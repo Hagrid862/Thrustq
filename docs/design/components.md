@@ -13,7 +13,7 @@
 | `icon/status/*` (6): backlog, todo, in-progress, in-review, done, canceled | — | 14 px, shape + `status/*` color |
 | `icon/priority/*` (5): urgent, high, medium, low, none | — | 16 px, bars or the urgent square |
 | `icon/*` (17) | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, plus `icon/x` (`3:1794`, page "Components", the remove target in filter chips). Mapping in [icons.md](icons.md) |
-| `avatar` | `Initials` (text) | 18 px, `avatar/text` on `avatar/*` |
+| `avatar` | `Initials` (text) | 18 px, `avatar/text` on `avatar/*`, initials `type/micro` (11). Shown at 16 px in `picker/item`, where the initials use `type/avatar-sm` (9) |
 | `chip/label` | `Label` (text) | Dot + name, `border/strong` edge, `type/small-medium` |
 | `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels |
 | `kbd` | `Key` (text) | Keycap: `type/micro`, `border/strong`, `radius/4` |
@@ -99,7 +99,7 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **Old buttons still in the file:** `button/secondary` (`1:178`) and `button/icon` (`1:182`) in frame `1:89` have no instances left. Delete them in the next cleanup of `1:89`.
 - **Nested segment states aren't exposed:** hover, pressed, focus and labels inside a `segmented/control` are set on the nested `segmented/segment` instances, not on the control.
 - **Swapping an icon drops its color override.** Changing the `Icon` property on an instance resets the icon's color, so a primary or `icon-primary` button turns grey on teal and a selected icon-only segment loses `text/primary`. Swap the nested icon instance directly instead (the Create issue buttons are set up this way), or re-apply the color token.
-- **`picker/item` leading slot is 16 × 16.** A swapped nested instance keeps the slot's size: avatars show at 16 px (18 elsewhere) and 14 px status icons sit 1 px up-left of center.
+- **`picker/item` leading slot is 16 × 16.** A swapped nested instance keeps the slot's size: avatars show at 16 px (18 elsewhere) and 14 px status icons sit 1 px up-left of center. The avatar's initials don't scale with it, so the nested initials text is set to `type/avatar-sm` (9 / 12, about 56 % of the circle) in every picker specimen, dark and light; a new avatar placed in the slot needs the same override.
 - **Per-variant text is an override.** Figma text properties share one default across all variants of a set, so the search `input` has a fixed placeholder and always shows its icon (`Leading icon` and `Placeholder` only affect `Type=text`), and `picker` has no `Query` property. The keycap key is the nested `kbd`'s own `Key` property ("I"), not a property of `picker/item`.
 - **The light picker shadow is an override.** Effect styles don't follow variable modes: the component carries `shadow/overlay`, and Light instances override it with `shadow/overlay-light`.
 - **No footer in the labels picker.** "Create label" appears only in the `create` and `offline` states, as the single item.

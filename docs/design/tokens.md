@@ -102,6 +102,7 @@ Ratios on panel / selected / bg.
 | `type/micro` | 11 / 16 | 500 | +1% (0.01em) | Keycaps, badges |
 | `type/small` | 12 / 16 | 400 | 0 | Metadata, issue IDs, dates |
 | `type/small-medium` | 12 / 16 | 500 | 0 | Chips, labels |
+| `type/avatar-sm` | 9 / 12 | 500 | 0 | Initials in a 16 px avatar (picker items). 18 and 20 px avatars use `type/micro` |
 | `type/body` | 13 / 20 | 400 | −0.5% | Rows, sidebar, menus |
 | `type/body-medium` | 13 / 20 | 500 | −0.5% | Selected sidebar item, buttons, group headers |
 | `type/reading` | 14 / 22 | 400 | −0.5% | Description, comments |
@@ -146,7 +147,7 @@ Ratios on panel / selected / bg.
 | Filter bar (row under the header, when filters are set) | 36 | `size/filter-bar` |
 | Toast | min 40 high, 360 wide | — |
 | Icons | 16 (default), 14 (chips, status in rows), 20 (large buttons) | — |
-| Avatar | 18 in rows, 20 in the sidebar | — |
+| Avatar | 18 in rows, 20 in the sidebar, 16 in picker items (initials `type/avatar-sm`) | — |
 
 Sizes marked "—" have no Figma variable yet. Add one before a second component needs the same value.
 
@@ -211,3 +212,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-06 | New `danger/text` (dark `#F26D5B`, light `#D03A28`) | Error edge and message on inputs. No semantic error color existed; status and priority colors are for icons |
 | 2026-12-06 | New `surface/overlay-hover` (dark `#252C2B`, light `#EEF1F0`) and `surface/overlay-pressed` (dark `#2A3130`, light `#E8ECEA`) | On the dark overlay `surface/hover` was 1.06:1 and `surface/selected` 1.04:1, i.e. invisible, and darker than the menu. `#252C2B` is the darkest value reaching 1.10 with `text/tertiary` still at 4.56. Light pressed was `#E4E9E7` first, which dropped `label/green` to 2.93 |
 | 2026-12-06 | New effect styles `shadow/overlay` and `shadow/overlay-light` | Level-3 shadow had no Figma style |
+| 2026-12-06 | New text style `type/avatar-sm` (9 / 12, 500) | Initials in the 16 px avatars of the assignee picker filled the whole circle at 11 px (69 %); 9 px is 56 % |

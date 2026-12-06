@@ -1,0 +1,71 @@
+# Design
+
+> Issues: [#14 Design tokens](https://github.com/Hagrid862/Thrustq/issues/14), [#16 Component library](https://github.com/Hagrid862/Thrustq/issues/16), [#17 Responsive rules](https://github.com/Hagrid862/Thrustq/issues/17), [#18 Accessibility](https://github.com/Hagrid862/Thrustq/issues/18) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq)
+>
+> **Figma is the visual source; these docs are the written spec.** Token and component names here match the Figma variable, text style and component names exactly. If the two disagree, fix one in the same change and note it.
+
+## Index
+
+| Document | Covers | Issue |
+| --- | --- | --- |
+| [tokens.md](tokens.md) | Colors (dark, light), accent, status / priority / label colors, type, spacing, radii, sizes, elevation, motion, focus and selection | #14 |
+| [layout.md](layout.md) | Shell C anatomy and dimensions, sidebar behavior, breakpoints, per-platform navigation, list columns, max widths | #17 |
+| [accessibility.md](accessibility.md) | Contrast, focus, keyboard selection, color independence, motion, touch targets, screen readers, testing | #18 |
+| [components.md](components.md) | Existing components and their props, the to-build list for #16 | #16 |
+| [icons.md](icons.md) | Tabler Icons (web), SF Symbols (native), custom status and priority icons | #15, #14, #16 |
+
+## Principles
+
+From the Design system page, section 01.
+
+| Principle | Means |
+| --- | --- |
+| **Calm UI** | Information when you need it, quiet when you don't. Neutral surfaces, one accent, no decoration. |
+| **Dense** | 36 px rows, 13 px body text, 28 px controls. Whitespace comes from rhythm, not big paddings. |
+| **Keyboard-first** | Every action has a shortcut and a visible focus. The selected row is always obvious (2 px accent bar). |
+| **Dark-first, light equal** | Designed in dark, shipped with an equal light theme. Same tokens, two modes, following the system. |
+| **One accent: teal** | Teal is the only brand color: selection, focus, primary action. Statuses never use it. |
+| **Never color alone** | Statuses have shapes, priorities have bars, labels show names. Color only reinforces. |
+
+## Chosen shell: Shell C
+
+**Bare 240 px sidebar on the canvas, a 44 px header card, and a content card below it.** 8 px margins and gap; cards use radius 12, a 1 px `border/default` and `surface/panel`. Details in [layout.md](layout.md).
+
+Why: the sidebar stays quiet on the canvas (it's navigation, not content). The header reads as a toolbar for the page. The content card is the loudest surface. It costs no width compared with a single panel.
+
+Rejected:
+- **Shell A, flush sidebar + one panel** (header inside the panel as a sticky bar). Calmest, and one scroll surface. Not chosen: the owner preferred the header as its own card.
+- **Shell B, three cards** (sidebar, header, content each a card). Three outlines and gutters compete with the content, and the sidebar card costs about 8 px of width.
+
+## Figma file
+
+[Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq):
+
+| Page | What's there |
+| --- | --- |
+| **Design system** | Sections 01–09: overview, color, status and priority, typography, spacing / sizes / radii (with the icons block), layout, elevation and motion, components, accessibility and open items. |
+| **Shell prototype** | Shell C dark (`1:1683`), Shell C light (`1:2073`), Components (`1:89`). Shells A and B stay for reference. |
+| Page 1 | The owner's original sketch. Not a source for the spec. |
+
+Variable collections: `Thrustq / colors` (modes Dark, Light) and `Thrustq / dimensions`. Text styles: `type/*` (product) and `doc/*` (only for the documentation page).
+
+## From design to code
+
+> **Proposed, finalized in the setup issue [#32](https://github.com/Hagrid862/Thrustq/issues/32).**
+
+One rule: **a Figma name becomes a code name by replacing `/` with `-`.** The token values live in one generated file per platform; nobody types hex values in components.
+
+| Figma | Web: CSS variable | Web: Tailwind theme | Swift |
+| --- | --- | --- | --- |
+| `surface/bg` | `--surface-bg` | `bg-surface-bg` (color mapped to `var(--surface-bg)`) | Asset catalog color set `surface/bg`, exposed as `Color.Thrustq.surfaceBg` |
+| `text/secondary` | `--text-secondary` | `text-text-secondary` | `Color.Thrustq.textSecondary` |
+| `accent/600` | `--accent-600` | `bg-accent-600` | `Color.Thrustq.accent600` |
+| `space/8` | `--space-8` (`8px`) | spacing `8` | `Spacing.s8` (CGFloat) |
+| `radius/6` | `--radius-6` | `rounded-6` | `Radius.r6` |
+| `size/row` | `--size-row` | `h-row` | `Size.row` |
+| `type/body` | `--type-body-*` (size, line height, weight, tracking) | text utility `text-body` | `Font.Thrustq.body` (SF Pro, same size and weight) |
+
+- **Modes:** web uses `prefers-color-scheme` to pick Dark or Light values (system-driven; no manual override in the MVP). Swift uses the asset catalog's Any / Dark appearances.
+- **Generation:** export the variables from Figma (or a JSON copy kept in the repo) and generate the CSS, Tailwind theme and asset catalog from it. The exact tool is decided in #32.
+- **Effect styles:** `shadow/card-light` (light mode only, verified in Figma) becomes `--shadow-card-light`; in dark mode the variable is `none`.
+- **Not tokens yet:** the level-3 shadow, motion durations and easing exist in the spec ([tokens.md](tokens.md)) but not as Figma variables or styles. They are added in code under the same naming rule (`--shadow-overlay`, `--motion-menu-in`).

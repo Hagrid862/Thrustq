@@ -44,7 +44,7 @@
 **Actor:** anyone. **Trigger:** opens the app URL while signed out.
 
 1. `[SIGNIN]` asks for an email address (D16).
-2. User gets a magic link by email (sent through Resend, D25) and opens it. `[SIGNIN]` shows "Check your email" meanwhile.
+2. User gets one email (sent through Resend, D25) with a magic link **and** a short sign-in code (D16). They open the link, or type the code on `[SIGNIN]`, which shows "Check your email" with a code field meanwhile.
 3. **Has a workspace:** lands on `[MYISSUES]` (F10). Done.
 4. **Has a pending invitation:** continues in F3.
 5. **Neither, and allowed to create one** (first user or on the allowlist, D17): `[WS-CREATE]` asks for the workspace name, with one field.
@@ -54,6 +54,9 @@
 **Alternatives and errors**
 - **Neither, and not allowed to create one** (D17): `[SIGNIN]` no-access state, "Thrustq is invite-only for now. Ask someone to invite you."
 - Magic link expired or already used: back to `[SIGNIN]` with "This link has expired, send a new one".
+- Wrong code: inline "That code doesn't match. Check the email or send a new one." After a few wrong tries, the code stops working and a new email is needed.
+- Code expired or already used (same expiry as the link, single-use): inline "This code has expired, send a new one".
+- Link opened on another device than the one that asked: that device is signed in; the original screen keeps waiting, and the code still works there until it's used or expires.
 - Email doesn't arrive: "Resend link" after a short delay.
 - Session expired while working: signed-out state. Unsynced local changes are kept and sync after sign-in (F17).
 - User already has a workspace and opens a link to a different one: "Not found" (D13).
@@ -423,7 +426,7 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | `[SEARCH]` | Search: as-you-type results, old-ID "moved to" hint | F11 | #22 / #24 |
 | `[FILTERS]` | Filter builder and chips | F11 | #24 |
 | `[PICKER]` | Inline pickers: status, priority, assignee, labels (+ create label) | F6, F8, F11 | #19 / #21 |
-| `[SIGNIN]` | Sign-in: email field, "check your email", expired link, invite-only (no access) | F1, F3 | _none_ |
+| `[SIGNIN]` | Sign-in: email field, "check your email" with sign-in code field, wrong code, expired link or code, invite-only (no access) | F1, F3 | _none_ |
 | `[WS-CREATE]` | First run: name the workspace | F1 | _none_ |
 | `[INVITE]` | Invite dialog: emails, copy link, scope explanation | F2 | _none_ |
 | `[INVITE-ACCEPT]` | Accept invitation: valid, expired / revoked, wrong account, blocked | F3 | _none_ |
@@ -448,7 +451,7 @@ Recorded as D16–D25 in the [MVP scope](mvp-scope.md#decisions). Former questio
 
 | # | Topic | Decision |
 | --- | --- | --- |
-| D16 (G1) | Sign-in method | Email magic link. |
+| D16 (G1) | Sign-in method | Email magic link, plus a sign-in code in the same email (added in the platform review, #13). |
 | D17 (G2) | Workspace creation | First user or an allowlist only. Everyone else joins through an invitation. |
 | D18 (G3) | Invitation rules | Email invitations work only for that address. Link invitations are single-use. Both expire after 7 days. |
 | D19 (G4) | Already in another workspace | Blocked, with a message to leave the current workspace first (D13). |

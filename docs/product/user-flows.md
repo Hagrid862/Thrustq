@@ -4,7 +4,7 @@
 >
 > **Source of truth:** [MVP scope](mvp-scope.md). Decisions are referenced as D1–D25. Only **Must** flows are covered.
 >
-> **Status:** agreed. The owner decisions from this review are D16–D25 in the scope. One assumption remains for #12, see [Decisions and assumptions](#decisions-and-assumptions).
+> **Status:** agreed. The owner decisions from this review are D16–D25 in the scope. The offline assumptions are settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md), see [Decisions and assumptions](#decisions-and-assumptions).
 
 ## How to read this
 
@@ -223,7 +223,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Alternatives and errors**
 - Assignee picker lists only people who can see the project (permission rule). `I` assigns the selected issue to yourself, from the list, board or picker.
 - Sync rejected by the server (e.g. access removed meanwhile): the change is rolled back with a toast "Couldn't save: you no longer have access".
-- New label: typing a name that doesn't exist offers "Create label". Anyone can create one, and it's workspace-wide (D14, D22).
+- New label: typing a name that doesn't exist offers "Create label". Anyone can create one, and it's workspace-wide (D14, D22). Creating a label needs a connection; applying existing labels works offline ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)).
 
 **Screens:** `[LIST]`, `[BOARD]`, `[PICKER]` (status, priority, assignee, labels), toast.
 
@@ -343,7 +343,7 @@ flowchart LR
 5. Anyone opening `WEB-42` (URL, search, `⌘K`) is sent to `API-7`, **if they can see API**. Otherwise "Not found".
 
 **Alternatives and errors**
-- Offline: the action is disabled with "Needs a connection" (the new ID is assigned by the server, assumption A1).
+- Offline: the action is disabled with "Needs a connection" (the new ID is assigned by the server, ADR 0002).
 - Moving back to the original project gives a **new** number there, not the old one. Both old IDs redirect.
 
 **Screens:** `[CMDK]` move step, confirm dialog, `[ISSUE]` with new ID, redirect, not-found state.
@@ -393,11 +393,11 @@ flowchart LR
 **Actor:** anyone. **Trigger:** the connection drops while working (D11).
 
 1. A calm indicator appears (e.g. "Offline, changes will sync") in `[SHELL]`. No modal, no blocking.
-2. The user keeps working on data already loaded: edit status, priority, assignee, labels, title and description, create issues (temporary IDs), and comment. Each change is queued.
+2. The user keeps working with the local copy, which holds everything they can see: edit status, priority, assignee, labels, title and description, create issues (temporary IDs), comment, search and filter. Each change is queued.
 3. Connection returns: the queue syncs in order, the indicator shows "Syncing…", then disappears. Temporary IDs become real ones.
 
 **Alternatives and errors**
-- Needs a connection, disabled with a tooltip: move issue (F14), invitations, team and project management, member removal, search for issues not loaded locally.
+- Needs a connection, disabled with a tooltip: move issue (F14), invitations, team and project management, member removal, creating a new label ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)).
 - A queued change is rejected (lost access, issue moved or deleted, conflict): rolled back with a toast that names the issue. Conflict rules are designed in #12.
 - Tab closed while offline: the queue survives and syncs on next open (success criterion 9).
 - Offline for a long time: still works with the local copy. Full long-term offline is later (D11).
@@ -460,14 +460,14 @@ Recorded as D16–D25 in the [MVP scope](mvp-scope.md#decisions). Former questio
 | D25 | Transactional email | Resend sends magic links and invitations. |
 | — | Shortcuts | `⌘Enter` submit, `Tab` switch project in quick create, `I` assign to me, arrow keys on the board. Added to the README table. |
 
-### Assumptions for #12 (offline and sync)
+### Offline and sync (#12)
 
-Not owner decisions. To be confirmed or changed in #12.
+Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 
 | # | Assumption |
 | --- | --- |
-| A1 (G9) | Offline, issue edits, creation (temporary IDs) and comments queue. Moving issues, invitations, member and project management need a connection, because they change IDs or access. |
-| A2 | Rejected queued changes roll back with a toast naming the issue. Conflict rules, and what happens to a removed member's local copy, are decided in #12. |
+| A1 (G9) | Confirmed in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md), with two changes: search works offline, and creating a new label needs a connection. Offline, issue edits, creation (temporary IDs) and comments queue. Moving issues, invitations, member and project management need a connection, because they change IDs or access. |
+| A2 | Confirmed: rejected queued changes roll back with a toast naming the issue. Conflict rules and the removed member's local copy are defined in ADR 0002. |
 
 ### Not covered on purpose
 

@@ -1,67 +1,125 @@
 # Components
 
-> Issue: [#16 Build component library in Figma](https://github.com/Hagrid862/Thrustq/issues/16) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), frame "Components" (`1:89`) on page "Shell prototype", and section 08 on page "Design system"
+> Issue: [#16 Build component library in Figma](https://github.com/Hagrid862/Thrustq/issues/16) (sub-issues #33–#39) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Components" (`2:1604`), frame "Components" (`1:89`) on page "Shell prototype", and section 08 on page "Design system"
 >
-> **Figma is the visual source; this doc is the written spec.** Names and props match the Figma components exactly. Tokens: [tokens.md](tokens.md). Icons: [icons.md](icons.md).
+> **Figma is the visual source; this doc is the written spec.** Names and props match the Figma components exactly. Tokens: [tokens.md](tokens.md). Icons: [icons.md](icons.md). Accessibility: [accessibility.md](accessibility.md).
 
 ## Existing (done)
+
+### Foundations (frame `1:89`, page "Shell prototype")
 
 | Component | Props (Figma) | Notes |
 | --- | --- | --- |
 | `icon/status/*` (6): backlog, todo, in-progress, in-review, done, canceled | — | 14 px, shape + `status/*` color |
 | `icon/priority/*` (5): urgent, high, medium, low, none | — | 16 px, bars or the urgent square |
-| `icon/*` (16) | — | Tabler outline paths, 16 px, 1.5 px stroke. Mapping in [icons.md](icons.md) |
+| `icon/*` (17) | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, plus `icon/x` (`3:1794`, page "Components", the remove target in filter chips). Mapping in [icons.md](icons.md) |
 | `avatar` | `Initials` (text) | 18 px, `avatar/text` on `avatar/*` |
 | `chip/label` | `Label` (text) | Dot + name, `border/strong` edge, `type/small-medium` |
 | `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels |
 | `kbd` | `Key` (text) | Keycap: `type/micro`, `border/strong`, `radius/4` |
 | `badge/count` | `Count` (text) | The "new" marker count |
 | `sidebar/item` (component set, `2:1574`) | Variant `Selected` (`false` / `true`); `Label` (text), `Icon` (instance swap), `Badge` (bool), `Key` (bool) | 28 px. `Selected=true`: `surface/selected`, `text/primary` label, `accent/text` icon |
-| `button/secondary` | `Label` (text), `Icon` (instance swap) | 28 px, radius 6 |
-| `button/icon` | `Icon` (instance swap) | Ghost until hover |
 | `list/group-header` | `Name` (text), `Count` (text), `Status` (instance swap) | 32 px, `surface/group-header`, radius 6, status icon + name + count + add |
-| `list/issue-row` | `Priority`, `Status` (instance swap); `ID`, `Title`, `Date` (text); `Label 1`, `Label 2`, `More labels` (bool); **`Selected`, `Hover`, `Assignee` (bool; `Assignee` defaults to true)** | 36 px, radius 6, clipped. ID and date widths bound to `size/col-id` and `size/col-date`. Selected = `surface/selected` + 2 px `accent/focus` bar |
+| `list/issue-row` | `Priority`, `Status` (instance swap); `ID`, `Title`, `Date` (text); `Label 1`, `Label 2`, `More labels` (bool); `Selected`, `Hover`, `Assignee` (bool; `Assignee` defaults to true) | 36 px, radius 6, clipped. ID and date widths bound to `size/col-id` and `size/col-date`. Selected = `surface/selected` + 2 px `accent/focus` bar |
 
-**Known limits**
-- `Selected` and `Hover` are booleans (overlay layers), not a variant set, so both can be turned on at once by mistake. Don't.
-- `Assignee` only shows or hides the avatar. The assignee's initials and color are overrides on the nested `avatar` instance, not row props.
+### Buttons, filter bar, segmented control (#33, page "Components" `2:1604`)
+
+Each section on the page has a Dark card with the real component set, a Light card with an instance of every variant, a legend and usage notes. Sections: 01 `button` `3:2216`, 02 `filter/chip` `3:2420`, 03 `filter/bar` `3:2491`, 04 `segmented/segment` `3:2546`, 05 `segmented/control` `3:2622`.
+
+| Component set | Node | Variants | Variant properties | Other properties |
+| --- | --- | --- | --- | --- |
+| `button` | `2:1785` | 50 | `Type` (primary, secondary, text, icon-only, icon-primary) · `Size` (default, small) · `State` (default, hover, pressed, focus, disabled) | `Label` (text), `Leading icon` (bool, default on), `Shortcut` (bool, default off), `Shortcut key` (text), `Icon` (instance swap) |
+| `filter/chip` | `3:1847` | 12 | `Kind` (filter, add, overflow) · `State` (default, hover, pressed, focus) | `Field`, `Operator`, `Value`, `Label`, `Count` (text) |
+| `filter/bar` | `3:1891` | 2 | `State` (filled, empty) | — |
+| `segmented/segment` | `3:1953` | 16 | `Selected` (true, false) · `State` (default, hover, pressed, focus) · `Style` (icon-label, icon-only) | `Label` (text), `Icon` (instance swap) |
+| `segmented/control` | `3:2135` | 10 | `Segments` (2, 3) · `Active` (first, second, third) · `Style` (icon-label, icon-only) | — (built from nested `segmented/segment` instances) |
+
+**`button`**
+- Heights bound to `size/button` (28) and `size/button-sm` (24); icon-only width bound too; radius `radius/6`.
+- `Type=primary`: `accent/button` with `accent/on-button`; hover `accent/button-hover`, pressed `accent/button-pressed`.
+- `Type=icon-primary`: the same fills and states as primary, icon only (`accent/on-button` icon), 28 / 24 px square, all five states. Used for the sidebar Create issue button.
+- Secondary, text, icon-only: hover `surface/hover`, pressed `border/default`. Secondary has a `border/strong` edge.
+- Focus: a 2 px `accent/focus` ring layer, 2 px outside. Disabled: label, shortcut and icon in `text/disabled`.
+- Shortcut hint (`Shortcut` on): plain `type/small` text after the label, `text/tertiary` (`text/secondary` when pressed).
+
+**`filter/chip` and `filter/bar`**
+- `Kind=filter`: reads "Status: Todo" (glossary): `Field` + `Operator` (":") + `Value`, then a × remove target (`icon/x`) with its own 24 × 24 hit area. `Kind=add`: the dashed "+ Filter" chip. `Kind=overflow`: the "+n" chip.
+- Hover: `surface/chip-hover` fill + `border/strong` edge. Default: `surface/raised` with a decorative `border/default` edge.
+- `filter/bar`: the 36 px row (`size/filter-bar`) under the header. `filled`: chips, "+n", "+ Filter", a spacer, then "Clear filters" as a small text `button`. `empty`: only "+ Filter". Padding and gap bound to space tokens.
+
+**`segmented/segment` and `segmented/control`**
+- Selected segment: `surface/segment-selected` fill, `text/primary` label. Selected + pressed uses `surface/selected`. Unselected: no fill, `text/tertiary` label; hover `surface/hover`.
+- The segment's focus ring sits **inside** the segment (inset), because the control clips its children.
+- In Shell C the view switcher is `Segments=2, Active=first, Style=icon-label` (List | Board). `Segments=3` exists for later use; its third segment is a neutral placeholder, not a product view.
+
+**Usage rules**
+- **At most one primary button per view.** Everything else is secondary, text or icon-only.
+- **Destructive actions** use the verb in the label and repeat it in the confirm ("Remove Ana", not "OK"). Glossary wording.
+- **Keyboard hint:** turn on `Shortcut` when the action has a README shortcut ("Create issue `C`"). Icon-only buttons show the shortcut in their tooltip instead.
+- **Icon-only buttons** always have an accessible name and a tooltip.
+- **Segmented control** is a single-choice group: `radiogroup` semantics, arrow keys move between segments (see [accessibility.md](accessibility.md#segmented-control)).
+
+### Shell C uses the new components
+
+The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
+
+### Known limits
+
+- `list/issue-row`: `Selected` and `Hover` are booleans (overlay layers), not a variant set, so both can be turned on at once by mistake. Don't.
+- `list/issue-row`: `Assignee` only shows or hides the avatar. The assignee's initials and color are overrides on the nested `avatar` instance, not row props.
 - The annotated Shell C clone in Design system section 06 still uses the old selected-row override. It looks identical to `Selected=true`.
+- **Old buttons still in the file:** `button/secondary` (`1:178`) and `button/icon` (`1:182`) in frame `1:89` have no instances left. Delete them in the next cleanup of `1:89`.
+- **Nested segment states aren't exposed:** hover, pressed, focus and labels inside a `segmented/control` are set on the nested `segmented/segment` instances, not on the control.
+- **Swapping an icon drops its color override.** Changing the `Icon` property on an instance resets the icon's color, so a primary or `icon-primary` button turns grey on teal and a selected icon-only segment loses `text/primary`. Swap the nested icon instance directly instead (the Create issue buttons are set up this way), or re-apply the color token.
+- **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
+- **The filter chip's default border is decorative** (1.28 dark, 1.36 light); the text carries the meaning.
+- **Light mode:** unselected segment hover (`surface/hover`) and selected-pressed (`surface/selected`) are only 1.08 and 1.07 away from the selected fill. Brief states, and the label color still changes.
+- **Light chip hover** is a subtle step (fill 1.16, border 1.12); stronger would push `text/tertiary` on the chip below 4.5.
+- **Light specimens** on the Components page are hand-placed instances; if variants move inside a set, update the Light grids.
 
 ## States per component
 
-Every interactive component needs these states, in both modes, before it's done. ✓ = required.
+Every interactive component needs these states, in both modes, before it's done. ✓ = required, ● = built.
 
 | Component | Default | Hover | Pressed | Focus | Disabled | Other |
 | --- | --- | --- | --- | --- | --- | --- |
-| Button (primary, secondary, icon, text) | ✓ | ✓ | ✓ | ✓ | ✓ | Loading not used for core actions |
+| `button` (primary, secondary, text, icon-only, icon-primary) | ● | ● | ● | ● | ● | Small size ●; loading not used for core actions |
+| `filter/chip` (filter, add, overflow) | ● | ● | ● | ● | — | Removable (×) ● |
+| `segmented/segment` / `segmented/control` | ● | ● | ● | ● (inset) | — | Selected ●, selected + pressed ● |
+| `sidebar/item` | ● | ✓ | ✓ | ✓ (inset) | — | Selected ●, with badge ●, with keycap ● |
+| `list/issue-row` | ● | ● | — | ✓ (inset ring) | — | Selected ●, selected + hover |
 | Input (text, search) | ✓ | ✓ | — | ✓ | ✓ | Error, filled |
-| Issue row | ✓ | ✓ | — | ✓ (inset ring) | — | Selected, selected + hover |
-| Sidebar item | ✓ | ✓ | ✓ | ✓ | — | Selected, with badge, with keycap |
-| Chip (label, filter) | ✓ | ✓ (filter) | — | ✓ (filter) | — | Removable (filter) |
 | Menu item, picker item, command menu item | ✓ | ✓ | ✓ | ✓ (= active item) | ✓ | Checked (labels), with shortcut |
-| Segmented control | ✓ | ✓ | ✓ | ✓ | — | Active segment |
 | Board card | ✓ | ✓ | — | ✓ | — | Selected, dragging, drop target |
 
-## To build (for #16)
+## To build
 
-Proposed grouping into sub-issues. Notes come from the Design system page, section 08.
+Sub-issues of #16. Notes come from the Design system page, section 08.
 
-### 1. Inputs and pickers
+| Sub-issue | Group | Status |
+| --- | --- | --- |
+| [#33](https://github.com/Hagrid862/Thrustq/issues/33) | Buttons, filter chip and filter bar, segmented control | **Done** (above) |
+| [#34](https://github.com/Hagrid862/Thrustq/issues/34) | Inputs and pickers | To build |
+| [#35](https://github.com/Hagrid862/Thrustq/issues/35) | Menus and command menu | To build |
+| [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | To build |
+| [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | To build |
+| [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | To build |
+| [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | To build |
+| [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | Tech Stack milestone; specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
+
+### #34 Inputs and pickers
 | Component | Notes |
 | --- | --- |
-| Button: primary, text | `accent/button` + `accent/on-button`; 28 / 24 px |
-| Input: text, search | 32 px, `surface/raised`, **`border/input`**, focus ring |
+| Input: text, search | 32 px, `surface/raised`, `border/input` (3:1), focus ring |
 | Pickers: status, priority, assignee, labels | Type to filter; "Create label" in the label picker (needs a connection, ADR 0002) |
-| Segmented control | List \| Board; promote the header frame to a component |
-| Filter chip and filter bar | "Status: Todo" chips, "Clear filters" |
 
-### 2. Menus and command menu
+### #35 Menus and command menu
 | Component | Notes |
 | --- | --- |
 | Menu / dropdown | Level 3 surface, items 32 px, `J` / `K` |
 | Command menu (`⌘K`) | 640 wide, input 48, items 36, nested steps (Move to project) |
 
-### 3. Feedback
+### #36 Feedback
 | Component | Notes |
 | --- | --- |
 | Toast | 360 wide, calm copy; a rollback names the issue |
@@ -69,23 +127,19 @@ Proposed grouping into sub-issues. Notes come from the Design system page, secti
 | Tooltip with shortcut | Action + keycap: "Create issue `C`" |
 | Skeleton rows | Level 1 rows with the hover tone; no shimmer under reduced motion |
 
-### 4. Board
+### #37 Board
 | Component | Notes |
 | --- | --- |
 | Board card and column | Columns 300, plain lanes; cards level 2; drag and arrow keys; drag and drop-target states |
 
-### 5. Issue view blocks
+### #38 Issue view blocks
 | Component | Notes |
 | --- | --- |
 | Issue view blocks | Title, properties column 280, description 760, comments, Activity |
 
-### 6. Empty and error states
+### #39 Empty and error states
 | Component | Notes |
 | --- | --- |
 | Empty state | One sentence + one action ("No issues yet. Create issue") |
 | "Not found" page | Glossary copy; same for missing and no access |
 | Sync indicator | Only "Offline, changes will sync" or "Syncing…"; renders nothing when synced (glossary) |
-
-### Done since section 08 was written
-- **Row "Selected" variant:** done as the `Selected` and `Hover` boolean props on `list/issue-row`.
-- **Icon wrapper (web):** specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`); built in code, not in Figma.

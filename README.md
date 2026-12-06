@@ -19,16 +19,16 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 
 - **Issues** — title, description (Markdown), status, priority, assignee, labels, due date
 - **Workflow statuses** — Backlog → Todo → In Progress → In Review → Done / Canceled
-- **Priorities** — Urgent, High, Medium, Low, None
+- **Priorities** — Urgent, High, Medium, Low, No priority
 - **Labels** — colored tags for filtering and grouping
 - **Sub-issues & relations** — break work down, mark blockers and duplicates
-- **Comments & activity log** — discussion and a full history of changes on every issue
+- **Comments & activity** — discussion and a full record of changes on every issue
 
 ### Organizing work
 
-- **Workspaces, teams & projects** — a workspace holds teams, teams hold projects with public or private access; each project has its own identifier prefix (e.g. `WEB-42`) and shows its progress at a glance
+- **Workspaces, teams & projects** — a workspace holds teams, teams hold projects with public or private access; each project has its own prefix for issue IDs (e.g. `WEB-42`) and shows its progress at a glance
 - **Cycles** — time-boxed sprints with automatic rollover of unfinished work
-- **Views** — list and board layouts, plus saved filters for the queries you run daily
+- **Views** — list and board layouts, plus saved views for the queries you run daily
 - **My issues** — everything assigned to you, across all projects
 
 ### Speed & ergonomics
@@ -73,7 +73,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 - [ ] List and board views
 - [ ] Command menu and keyboard shortcuts
 - [ ] Teams, projects, and cycles
-- [ ] Comments, activity log, and notifications
+- [ ] Comments, activity, and notifications
 - [ ] Saved views and advanced filters
 - [ ] Authentication and workspace invitations
 - [ ] API and webhooks

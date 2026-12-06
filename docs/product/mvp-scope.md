@@ -38,7 +38,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | D13 | **Workspaces per user** | One in the MVP. Several workspaces with a switcher come in a later version. The data model already allows it. |
 | D14 | **Labels** | Workspace-wide, one list for all teams. |
 | D15 | **Project prefix** | Fixed after creation, because renaming would renumber every issue in the project. |
-| D16 | **Sign-in method** | Email magic link. No passwords, no OAuth providers in the MVP. |
+| D16 | **Sign-in method** | Email magic link. The same email also contains a short one-time **sign-in code** that can be typed in instead (for a link opened on another device than the app or browser that asked for it). Link and code are single-use and share the same expiry. No passwords, no OAuth providers in the MVP. |
 | D17 | **Workspace creation** | Only the first user, or someone on an allowlist, can create a workspace. Everyone else joins through an invitation. The allowlist is an operator setting (a list of emails in the server configuration), with no screen in the MVP. Open sign-up comes with the public launch. |
 | D18 | **Invitation rules** | Email invitations work only for the invited address. Link invitations are single-use. Both expire after 7 days and can be revoked. |
 | D19 | **Invited to a second workspace** | Blocked, with a message to leave the current workspace first (D13 stays: one workspace per user). |
@@ -47,7 +47,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | D22 | **Labels** | Anyone can create a label, straight from the label picker. |
 | D23 | **Moving issues across teams** | An issue can move to any project the person moving it can see, including other teams' projects. An assignee who loses access is unassigned (D9). |
 | D24 | **Assignment notification form** | The "new" marker: a dot on rows in My issues and a count next to My issues in the sidebar. No inbox page. |
-| D25 | **Transactional email** | Resend sends sign-in magic links and invitation emails. It is the only email the MVP sends. |
+| D25 | **Transactional email** | Resend sends sign-in emails (magic link and sign-in code) and invitation emails. It is the only email the MVP sends. |
 
 **Permission rule (one rule, everywhere):** you see an issue if you can see its project. You can see a project if it's public and you're in its team, or it's private and you're one of its members. Owners see everything. This applies to list, board, search, `⌘K`, direct URLs, old-ID redirects, Activity, comments and the API the web app uses.
 
@@ -95,7 +95,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 
 | Feature | Split | Rationale |
 | --- | --- | --- |
-| Sign-in by email magic link | Must | D5, D16. Emails sent through Resend (D25). |
+| Sign-in by email magic link or sign-in code (one email, both) | Must | D5, D16. Emails sent through Resend (D25). The email template carries both the link and the code. |
 | Invitations by email or single-use link, to workspace, team or project | Must | D5, D18, D19. Inviting to a project adds the person to its team and workspace. Invitation emails are sent through Resend (D25). |
 | Removing members (workspace, team, project) | Must | Access you can't take back is not access control. |
 | Permission checks (the rule above), enforced on the server | Must | A private project leaking is the worst possible bug. |
@@ -127,7 +127,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | Feature | Split | Rationale |
 | --- | --- | --- |
 | Web app, desktop browsers | Must | D6. |
-| Readable on a narrow screen (responsive, not mobile-optimized) | Should | D6. Checking an issue on a phone matters, triaging there doesn't. |
+| Readable on a narrow screen (responsive, not mobile-optimized), with light edits (status, comment) | Should | D6. Checking an issue on a phone matters, triaging there doesn't. Light edits come with the shared components at no extra cost (see [platform differences](platform-differences.md), D-N3). |
 | Export (JSON or Markdown), owner only | Should | Cheap, and builds trust: your data is never trapped. |
 | API and webhooks (public) | Later | No consumers yet. A public API this early freezes the model. |
 | Import (Linear, GitHub Issues, Jira) | Later | An adoption feature. GitHub Issues import is the likely first. |

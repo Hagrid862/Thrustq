@@ -1,0 +1,188 @@
+# Glossary and naming
+
+> Issue: [#9 Define glossary and naming](https://github.com/Hagrid862/Thrustq/issues/9) · Parent: [#2 Product definition & scope](https://github.com/Hagrid862/Thrustq/issues/2) · Milestone: Planning & Design
+>
+> **Status:** agreed. **This glossary is the naming authority** for UI copy, docs, designs and code. Meaning comes from the [MVP scope](mvp-scope.md) (D1–D25) and [user flows](user-flows.md); the words come from here. If another document uses a different word, this one wins and the other is fixed.
+>
+> Owner naming decisions: [N1–N5](#naming-decisions).
+
+## How to use this
+
+- **UI name:** exactly as shown in the product. Use it in docs, designs and copy.
+- **Code name:** the word used in the data model, API and code, written here in `snake_case`. Each language keeps the same words in its own case (`projectMember` in TypeScript, `ProjectMember` as a type). Table and type names are singular.
+- **Not:** what the term must not be confused with, or used for.
+- One concept, one word. If a term isn't here, add it before using it in UI or code.
+
+## Structure and people
+
+| UI name | Definition | Not | Code name | Copy rule |
+| --- | --- | --- | --- | --- |
+| **Workspace** | The top level: one company or organization. Holds teams, people and labels. One per user in the MVP (D13). | Not a team, not a project. Never "org", "organization", "company" or "space" in the UI. | `workspace` | Sentence case: "workspace" in running text, "Workspace" only at the start of a label. |
+| **Team** | A group of people inside a workspace. Owns projects. A person can be in several teams (D1). | Not a permission group: access is set per project. Not a "group" or "squad". | `team` | "team", plural "teams". Team names are written as the owner typed them. |
+| **Project** | A body of work inside one team, with its own prefix and issue numbers (D1, D4). Public or private. | Not a "space", "board", "epic" or "milestone". Not a team. Can't move between teams (D12). | `project` | "project", plural "projects". |
+| **Default project** (named **Triage**) | The project every team gets automatically. Quick create uses it when no other project applies. Always public, can't be deleted or made private. Named "Triage" by default; the owner can rename it. Its prefix stays fixed (D8, D15, D21, N3). | Not an inbox, not an "unassigned" bucket. It's a normal project for everything else (issues, IDs, views). | `project` with `team.default_project_id` | Its name is whatever the owner set ("Triage" by default). In docs: "the team's Triage project"; "default project" only when explaining the concept. Code never relies on the name. |
+| **Member** (membership) | A person who belongs to a workspace, team or private project. "In the team" and "member of the team" mean the same. | Not the **Member** role (below). Public projects have no members of their own: the whole team is in (D20). | `workspace_member`, `team_member`, `project_member` | Say which scope when it's unclear: "workspace members", "team members", "project members". |
+| **Owner** | Role that manages the workspace, teams, members, invitations and projects. Sees every project. A workspace has at least one (D3, D10). | Not "admin" or "creator". Not the owner *of* an issue (that's the assignee). Not a per-project or per-team role. | `role = owner` | "Owner", plural "owners". Lowercase in running text ("only owners can…"). |
+| **Member** (role) | Default role. Works on issues in the projects they can see (D3). | Not "guest", "user" or "editor". | `role = member` | Shown only next to people in member lists ("Owner", "Member"). |
+| **Role** | Owner or Member. Set per workspace. | No roles on teams or projects. No admin or guest in the MVP. | `role` (enum on `workspace_member`) | "Change role". |
+| **Person** | Anyone shown in the product: a member, an invitee, a former member. | — | `user` (the account), `workspace_member` (in a workspace) | UI says "people", not "users". "Former member" for people removed from the workspace. |
+| **Access** (Public / Private) | Who can see a project. **Public:** everyone in the team. **Private:** only its project members. Owners see all (D2, D20). | Not "visibility", "shared", "secret" or "restricted" in the UI. Not about workspace access. | `project.access` (`public`, `private`) | Field label "Access". Values "Public" and "Private", capitalized as options, lowercase in running text ("a private project"). |
+| **Invitation** | An offer to join a workspace, team or project. **Email invitation:** only for that address. **Invitation link:** single-use. Both expire after 7 days and can be revoked (D18). | Not a "share link" or "join code". Doesn't create a workspace. | `invitation` (`kind`: `email`, `link`) | Noun "invitation", verb "invite". Buttons: "Invite people", "Copy invitation link", "Revoke invitation". States: "Pending", "Expired", "Revoked". |
+| **Invitee** | A person with a pending invitation. | Not a member until they accept. | `invitation.email` | Used in docs. In the UI show the email or name. |
+| **Allowlist** | Operator setting: the emails allowed to create a workspace. No screen in the MVP (D17). | Not an invitation. Not visible to users. | `workspace_creation_allowlist` (server config) | Never shown in the UI. Users only see "Thrustq is invite-only for now." |
+| **Sign in** | Getting into Thrustq with an email **magic link** (D16). | Not "log in", "login", "sign on". No password. | `session`, `magic_link` | Verb "sign in" (two words), noun "sign-in". "Sign out". |
+
+## Issues
+
+| UI name | Definition | Not | Code name | Copy rule |
+| --- | --- | --- | --- | --- |
+| **Issue** | A unit of work: title, description, status, priority, assignee, labels. Belongs to exactly one project. | Never "task", "ticket", "story", "card" or "item" in the UI. "Bug" is a label, not a type. | `issue` | "issue", plural "issues". |
+| **Issue ID** | The project prefix plus the issue number: `WEB-42`. Changes when the issue moves to another project (D4). | Not the internal database id. Not "key", "ticket number" or "reference". | Display: `identifier`. Parts: `project.prefix`, `issue.number`. Internal: `issue.id` (never shown). | Always uppercase prefix, hyphen, number without leading zeros: `WEB-42`. Never split across lines. Temporary offline ID: `WEB-?`. (N2) |
+| **Project prefix** | 2–5 uppercase letters that start every issue ID in a project. Unique in the workspace, fixed after creation (D4, D15). | Not the project name. Not a "key" or "code". | `project.prefix` | Field label "Prefix". Write prefixes in uppercase: `WEB`. |
+| **Old ID** (redirect) | A previous ID of a moved issue. Opening it goes to the current ID, if you can see the issue (D4). | Not a second issue. Not reusable: a number is never given to another issue. | `issue_alias` (`prefix`, `number` → `issue_id`) | UI: "Moved to API-7". Docs: "old ID". Never "alias" in the UI. |
+| **Title** | One-line name of the issue. Required. | Not "summary" or "name". | `issue.title` | Placeholder "Issue title". |
+| **Description** | Markdown body of the issue. Optional. | Not "body", "details" or "notes". | `issue.description` | Placeholder "Add a description…". |
+| **Status** | Where the issue is in the one fixed workflow. Every issue has exactly one. | Not "state", "stage" or "column". Board columns *show* statuses. | `issue.status` | Label "Status". Values below. |
+| **Priority** | How urgent the issue is. | Not "severity" or "importance". | `issue.priority` | Label "Priority". Values below. |
+| **Label** | A colored, workspace-wide tag. Anyone can create one (D14, D22). An issue can have several. | Not "tag", "category", "type" or "component". | `label`, join `issue_label` | "label", plural "labels". Label names as typed. Button "Create label". |
+| **Assignee** | The one person responsible for an issue. Must be able to see its project, or they're unassigned (D9). | Not the creator, not the owner. Only one per issue. | `issue.assignee_id` | Label "Assignee". Verbs "Assign", "Assign to me", "Unassign". Empty value "Unassigned". |
+| **Creator** | The person who created the issue. Shown in activity. | Not the assignee. | `issue.creator_id` | "Created by Ana". |
+| **Sub-issue** | An issue with a parent issue in the same project. One level in the UI. Should, not Must. | Not a "subtask", "child task" or "checklist item". | `issue.parent_id` | "sub-issue", plural "sub-issues". "Parent issue". |
+| **Comment** | A Markdown message on an issue. Authors can edit and delete their own. | Not a "reply", "note" or "message". Not part of the description. | `comment` | "Comment" (button and noun). Edited comments show "edited". |
+| **Activity** | The record of every change to an issue: who, what, when (status, assignee, move, unassign because of lost access…). Recorded from day one, shown on the issue (Should). | Not comments, not notifications. Never edited. | `activity_event` | Section label "Activity". Entries in past tense: "Ana changed status to Done". Always "Activity", never "history" or "activity log" (N4). |
+| **"New" marker** | A dot on a newly assigned issue's row in My issues, plus the count next to My issues in the sidebar. Cleared by opening the issue or "Mark all as seen" (D7, D24). | Not a notification inbox, not "unread". No email or push. | `assignment_seen_at` (per issue and assignee) | In docs: "the 'new' marker" (dot and count). No text on the dot. Accessible label: "New assignment". Action: "Mark all as seen". |
+
+### Statuses
+
+One fixed workflow for the whole workspace. Listed in this order everywhere. Status names are fixed names, capitalized like proper nouns ("In Progress", not "In progress"), even inside sentences (N5).
+
+| UI name | Meaning | Code |
+| --- | --- | --- |
+| **Backlog** | Captured, not planned yet. Default for new issues. | `backlog` |
+| **Todo** | Planned, not started. | `todo` |
+| **In Progress** | Someone is working on it. | `in_progress` |
+| **In Review** | Done by the assignee, waiting for review. | `in_review` |
+| **Done** | Finished. | `done` |
+| **Canceled** | Won't be done. Replaces deleting issues in the MVP. | `canceled` |
+
+"Todo" is one word. "Canceled" uses US spelling, one "l". "Open" means any status before Done or Canceled; "closed" means Done or Canceled. These two are filter words, not statuses.
+
+### Priorities
+
+Listed from highest to lowest. Sorting uses this order, with No priority last.
+
+| UI name | Code |
+| --- | --- |
+| **Urgent** | `urgent` |
+| **High** | `high` |
+| **Medium** | `medium` |
+| **Low** | `low` |
+| **No priority** | `none` |
+
+The README lists the lowest level as "None". In menus and on issues, "No priority" reads better next to a value; the code value stays `none`.
+
+## Working with issues
+
+| UI name | Definition | Not | Code name | Copy rule |
+| --- | --- | --- | --- | --- |
+| **My issues** | All issues assigned to you, across the projects you can see. Default landing page. | Not "my tasks", "inbox" or "assigned to me". Doesn't include issues you created but aren't assigned to. | `my_issues` (view) | Always "My issues", capital M only. |
+| **List** | Issues as rows, grouped by status. | Not "table" or "grid". | `layout = list` | "List". |
+| **Board** | Issues as cards in status columns. | Never "kanban" in the UI. Not a separate object: it's a layout of the same issues. | `layout = board` | "Board". "Switch to board", "Switch to list". |
+| **View** | What you're looking at: a project, team or My issues, with a layout and filters. | Not a page, not a "perspective". | `view` | "view" in running text. |
+| **Saved view** | A view you saved with its filters, personal. Should, not Must. | Not "saved search", "saved filter" or "smart list". Not shared in the MVP. | `saved_view` | "Save view", "Saved views". |
+| **Filter** | A condition on status, priority, label, assignee or project. Filters on different fields combine with AND, within a field with OR. | Not search. | `filter` | "Filter", "Clear filters". Chips show "Status: Todo". |
+| **Search** | Finding issues by title or ID (`/`). Includes old IDs. | Not filtering. Only searches what you can see. | `search` | Placeholder "Search issues…". |
+| **Command menu** | The `⌘K` menu: run any action, jump to any issue, project or team. | Not "command palette", "spotlight" or "quick search". | `command_menu` | "command menu" in running text. Items are verb-first commands: "Create issue", "Move to project". |
+| **Quick create** | Creating an issue with `C` → title → `Enter`, in under 3 seconds. Uses the current, last-used or default project. | Not a separate issue type. Same issue as the full form. | `quick_create` | Docs only. In the UI the action is "Create issue". |
+| **Move** (to project) | Moving an issue to another project, including another team's. Gives a new ID, the old one redirects (D4, D23). | Not "transfer" or "convert". Not moving a project between teams (not possible, D12). | `move_issue` | "Move to project". Confirmation names both IDs. |
+| **Archived** | A project hidden from navigation, read-only. Should, not Must. | Not deleted, not Canceled. Issues aren't archived; they're Done or Canceled. | `project.archived_at` | "Archive project", "Archived". |
+| **Not found** (page) | The page shown when something doesn't exist **or** you can't see it. Same wording for both, so private projects don't leak. | Never "Access denied", "Forbidden" or "You don't have permission" for content. Called the "Not found" page in docs, not "no access page". | `not_found` | Title "Not found". Body: "This page doesn't exist, or you don't have access to it." Action: "Go to My issues". |
+| **Offline / Syncing** | The calm indicator while the connection is down and while queued changes sync (D11). | Not an error. No modal. | `sync_status` (`online`, `offline`, `syncing`) | "Offline, changes will sync". "Syncing…". |
+
+## Words to avoid or normalize
+
+| Avoid | Use | Why |
+| --- | --- | --- |
+| org, organization, company, account, space | **workspace** | One word for the top level (D1). "Company" is fine when explaining what a workspace is. |
+| group, squad, department | **team** | |
+| space, folder, epic, milestone, initiative | **project** | "Milestone" is a GitHub word for our planning, not a product term. |
+| task, ticket, story, item, bug (as a type), card | **issue** | "Card" only when describing the board's visual. "Bug" can be a label. |
+| key, issue number, ticket number, reference | **issue ID** | "Number" only for the numeric part in code. |
+| state, stage, column, lane | **status** | Board columns show statuses. |
+| severity, importance | **priority** | |
+| tag, category, component, type | **label** | |
+| owner (of an issue), responsible | **assignee** | "Owner" is a role. |
+| admin, administrator, manager | **owner** | No admin role (D3). |
+| user, account (in UI copy) | **person, people, member** | "User" is a code word for the account. |
+| kanban | **board** | |
+| sprint, iteration | **cycle** | **Reserved for later.** Cycles aren't in the MVP. Don't use "cycle" for anything else (e.g. a sync or billing period). |
+| inbox, notifications, unread | **"New" marker**, **My issues** | No inbox in the MVP (D24). "Inbox" is reserved for the later notification inbox. |
+| command palette, spotlight | **command menu** | |
+| log in, login, sign on, sign up | **sign in**, **sign-in** | No sign-up in the MVP: people are invited (D17). |
+| share, share link, join link | **invite**, **invitation link** | |
+| delete, remove, revoke, archive, cancel | Each has one meaning | **Delete:** gone for good (comments, labels). **Remove:** take someone out of a scope. **Revoke:** cancel an invitation. **Archive:** hide a project. **Canceled:** an issue status. **Cancel:** close a dialog without saving. |
+| close / reopen (an issue) | **set status** to Done or Canceled, or back | "Closed" is only a filter word. |
+| visibility, restricted, secret | **access**, **private** | |
+| alias, redirect (in UI) | **"Moved to …"** | Docs may say "old ID". |
+
+## UI writing rules
+
+**Case**
+- Sentence case for everything: buttons, menu items, titles, field labels, empty states ("Create issue", "My issues", "Invite people").
+- Proper nouns and fixed values keep their capitals: Thrustq, team and project names, status names ("In Progress", "In Review", N5), priority values, roles ("Owner"), and "Activity" as the section name.
+- Never all caps, except project prefixes and IDs (`WEB-42`) and key names.
+
+**Buttons and commands**
+- Start with a verb and name the thing: "Create issue", "Remove member", "Revoke invitation", "Move to project".
+- Never "OK", "Yes", "Submit" or "Confirm" alone. A destructive confirmation repeats the verb: "Remove Ana", then "Cancel".
+- Same action, same words, everywhere (command menu, buttons, tooltips).
+
+**Messages and errors**
+- Say what happened, then what to do: "Couldn't save: you no longer have access." "This link has expired, send a new one."
+- Calm and plain. No "Oops", no exclamation marks, no blame ("you entered an invalid…" → "Use 2–5 letters"). No error codes unless someone needs them for support.
+- Empty states: one short sentence, one action. "Nothing assigned to you." "No issues yet. Create issue (`C`)."
+- Impact before destructive actions, with numbers: "Ana will lose access to 3 private projects. 12 issues will be unassigned."
+
+**Numbers, names and dates**
+- Counts with the noun: "1 issue", "12 issues". No "issue(s)".
+- People by display name. Fall back to email when there's no name. "(former member)" after removed people.
+- Recent times relative: "just now", "5 min ago", "2 h ago", "Yesterday". Older: "Dec 6", and "Dec 6, 2025" for other years. Hover shows the full date and time. Times follow the browser's locale (12 h or 24 h).
+- Code and API: ISO 8601 in UTC (`2026-12-06T14:03:00Z`).
+- English is US English: "canceled", "colored", "organization".
+
+**IDs and shortcuts**
+- Issue IDs in a monospace or tabular style, never split, never lowercased: `WEB-42`.
+- Shortcuts shown as keys: `⌘K`, `⌘Enter`, `C`, `Esc`. Letters uppercase. On Windows and Linux, `⌘` is shown as `Ctrl` (`Ctrl K`).
+- In docs, shortcuts and IDs go in backticks: `⌘K`, `WEB-42`.
+- Tooltips add the shortcut after the action: "Create issue `C`".
+
+## Naming decisions
+
+Decided by the owner. The terms and rules above follow them.
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| N1 | Word for the top level | **Workspace.** Never "organization", "org" or "company" in the UI. |
+| N2 | Issue ID format | **`WEB-42`**: uppercase prefix, hyphen, number. |
+| N3 | Team's default project | Named **"Triage"** by default. **The owner can rename it.** Still always public, not deletable, prefix fixed (D21). |
+| N4 | Record of changes on an issue | **Activity.** Not "history" or "activity log". |
+| N5 | Status capitalization | **As in the README:** Backlog, Todo, In Progress, In Review, Done, Canceled. Treated as proper names. The rest of the UI is sentence case. |
+
+## Inconsistencies found
+
+Found while writing this glossary, and fixed in the other docs.
+
+| # | Where | What | Resolution |
+| --- | --- | --- | --- |
+| 1 | README, mvp-scope, user-flows | "Activity log" vs "history" / "issue history". | Fixed: "Activity" everywhere (N4). |
+| 2 | README | "identifier prefix". | Fixed: "prefix for issue IDs". |
+| 3 | README | "saved filters" vs "saved views". | Fixed: "saved views" (also in the scope's Saved views row). |
+| 4 | README, mvp-scope | Lowest priority "None". | Fixed: "No priority" (code stays `none`). |
+| 5 | user-flows F2 | "Copy invite link". | Fixed: "Copy invitation link". |
+| 6 | user-flows F2, F3 | "Already a member" (ambiguous with the Member role). | Fixed: "Already in this workspace / team / project". |
+| 7 | mvp-scope, user-flows | "new" marker, "new" dot, new-assignment count. | Fixed: "the 'new' marker" (a dot on the row and a count in the sidebar). |
+| 8 | user-flows | "Not found" state vs "not found or no access" page. | Fixed: the "Not found" page. |
+| 9 | user-flows F14 | `[MOVE]` used but not in the screens inventory. | Fixed: added as a nested `[CMDK]` step, #22. |
+| 10 | mvp-scope, user-flows | "default project", "Triage project", "default Triage project". | Fixed: "the team's Triage project"; D8 and D21 now say it's named "Triage" by default and the owner can rename it (N3). |
+| 11 | GitHub issue #21 title | "Prototype board (kanban)". | Not in the docs. Left to the coordinator. |
+| 12 | mvp-scope D2 vs D20 | D2 said every project has a member list. | Fixed: D2 now says public projects have no member list, private ones have project members. |

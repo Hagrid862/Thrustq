@@ -12,8 +12,8 @@
 - **Keyboard:** shortcuts come from the README table (`⌘K C S P A L I / J K Enter Esc ⌘Enter Tab`, arrows on the board). Everything else is reachable through `⌘K`.
 - **_(proposed)_** marks small UI details (fallbacks) left to the design work in #19–#26. They are not owner decisions. The other small defaults (Backlog as default status, 2–5 letter prefixes, "Mark all as seen", layout remembered per project) are approved.
 - **Screens:** codes like `[LIST]` refer to the [Screens and states inventory](#screens-and-states-inventory), which feeds the Figma prototype issues #19–#26.
-- **Every edit is optimistic** (shown instantly, synced in the background, D11) and **recorded in the issue history** with who made it. This is not repeated in each flow.
-- **No access looks like not found.** Anywhere a user hits something they can't see, they get the same "Not found" state, so private projects don't leak their existence.
+- **Every edit is optimistic** (shown instantly, synced in the background, D11) and **recorded in the issue's Activity** with who made it. This is not repeated in each flow.
+- **No access looks like not found.** Anywhere a user hits something they can't see, they get the same "Not found" page, so private projects don't leak their existence.
 
 ## Flows
 
@@ -48,7 +48,7 @@
 3. **Has a workspace:** lands on `[MYISSUES]` (F10). Done.
 4. **Has a pending invitation:** continues in F3.
 5. **Neither, and allowed to create one** (first user or on the allowlist, D17): `[WS-CREATE]` asks for the workspace name, with one field.
-6. The workspace is created. The user is its **owner** (D10). A first team is created with its default "Triage" project (D8, D21), so quick create works immediately.
+6. The workspace is created. The user is its **owner** (D10). A first team is created with its Triage project (the team's default project, D8, D21), so quick create works immediately.
 7. Lands on `[LIST]` of the Triage project in its empty state, with three hints: create an issue (`C`), invite people (F2), create a project (F5).
 
 **Alternatives and errors**
@@ -67,7 +67,7 @@
 **Actor:** owner (D3). **Trigger:** `⌘K` → "Invite people", or the Invite button in `[WS-MEMBERS]`, `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]`.
 
 1. `[INVITE]` opens, already scoped to where it was started: workspace, a team, or a project.
-2. Owner enters one or more email addresses (sent through Resend, D25), or chooses "Copy invite link". Email invitations work only for that address, links are single-use, both expire after 7 days (D18).
+2. Owner enters one or more email addresses (sent through Resend, D25), or chooses "Copy invitation link". Email invitations work only for that address, links are single-use, both expire after 7 days (D18).
 3. Scope rules, shown in the dialog:
    - **Workspace:** joins the workspace only, sees nothing until added to a team.
    - **Team:** joins the workspace and the team, sees the team's public projects.
@@ -75,7 +75,7 @@
 4. Owner sends. The invitation appears as **Pending** in the member list of that scope, with Revoke, Resend and its expiry date.
 
 **Alternatives and errors**
-- Email belongs to someone already in that scope: inline "Already a member".
+- Email belongs to someone already in that scope: inline "Already in this workspace" / "Already in this team" / "Already in this project".
 - Email belongs to someone in the workspace but not in this team or project: added directly, no invitation needed. They see it on next sync.
 - Email belongs to someone in **another** workspace: they can't join until they leave it (D19). The owner sees a hint; the invitation is still sent.
 - Invalid email: inline error, the rest of the list still sends.
@@ -113,7 +113,7 @@ flowchart TD
 - Expired (after 7 days), revoked or already used (links are single-use): `[INVITE-ACCEPT]` invalid state with "Ask the owner for a new invitation" (D18).
 - Email invitation, signed in with a different address: wrong-account state with "Sign out and use the invited address" (D18).
 - Already in another workspace: blocked state, "Leave your current workspace first" (D19).
-- Already a member: goes straight to the scope.
+- Already in that workspace, team or project: goes straight to it.
 
 **Screens:** `[INVITE-ACCEPT]` (valid, invalid, wrong account, blocked), `[SIGNIN]`.
 
@@ -123,9 +123,9 @@ flowchart TD
 
 **Actor:** owner. **Trigger:** `⌘K` → "Create team", or "+" next to Teams in the sidebar.
 
-1. `[TEAM-CREATE]` asks for a name and the prefix of its default Triage project (D21), proposed from the name (e.g. "Web" → `WEB`).
+1. `[TEAM-CREATE]` asks for a name and the prefix of its Triage project (D21), proposed from the name (e.g. "Web" → `WEB`).
 2. Optionally add members from the workspace, or invite new ones (F2).
-3. Create. The team appears in the sidebar with its Triage project: always public, can't be deleted or made private (D21). The creator does not have to be a member: owners see everything.
+3. Create. The team appears in the sidebar with its Triage project: always public, can't be deleted or made private. The owner can rename it later; the prefix stays (D21). The creator does not have to be a member: owners see everything.
 
 **Alternatives and errors**
 - Prefix taken in the workspace (D4): inline "WEB is already used by Web Platform", with a suggestion.
@@ -197,7 +197,7 @@ The three setups from the scope:
 **Which project the issue goes to**
 1. The project currently open, if any.
 2. Otherwise, the last project the user created an issue in.
-3. Otherwise, the default Triage project of the user's first team (D8).
+3. Otherwise, the Triage project of the user's first team (D8).
 
 The project chip shows the choice. Change it with `Tab` → type to filter.
 
@@ -254,7 +254,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone. **Trigger:** default landing page, the sidebar, or `⌘K` → "My issues".
 
 1. `[MYISSUES]` lists every issue assigned to the user, across all visible projects, grouped by status. Done and Canceled are collapsed.
-2. Newly assigned issues carry the "new" marker (F16).
+2. Newly assigned issues carry the "new" marker, a dot on the row (F16).
 3. Same keyboard, inline editing and filters as `[LIST]`.
 
 **Alternatives and errors**
@@ -310,7 +310,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 
 1. Write Markdown, `⌘Enter` posts. The comment appears instantly at the bottom of the thread.
 2. Own comments: Edit and Delete from the comment's menu. Edited comments show "edited".
-3. Delete asks for confirmation. The history records that a comment was deleted.
+3. Delete asks for confirmation. Activity records that a comment was deleted.
 
 **Alternatives and errors**
 - Lost access while writing: posting fails, the text is kept as a draft with a notice.
@@ -339,7 +339,7 @@ flowchart LR
 1. `[MOVE]` (in `[CMDK]`) lists projects the user can see, except the current one.
 2. Pick the target. A confirm step explains: "WEB-42 will get a new ID in API. Links to WEB-42 will keep working."
 3. If the assignee can't see the target, the step also says "Ana will be unassigned" (D9).
-4. Confirm. The issue gets the next number in the target (`API-7`). Comments, history, labels and status stay.
+4. Confirm. The issue gets the next number in the target (`API-7`). Comments, Activity, labels and status stay.
 5. Anyone opening `WEB-42` (URL, search, `⌘K`) is sent to `API-7`, **if they can see API**. Otherwise "Not found".
 
 **Alternatives and errors**
@@ -359,7 +359,7 @@ flowchart LR
    - **Project (private):** loses access to that project.
    - **Team:** loses access to the team's public projects and its private projects.
    - **Workspace:** loses all access. Signed out of the workspace on next request.
-3. Issues they can no longer see are unassigned automatically. Each unassignment is in the issue history ("Unassigned: lost access"). Their comments and history entries stay (D9).
+3. Issues they can no longer see are unassigned automatically. Each unassignment is recorded in the issue's Activity ("Unassigned: lost access"). Their comments and Activity entries stay (D9).
 4. On the removed member's side: the project disappears from the sidebar on next sync. An open issue in that project switches to "Not found". Unsynced changes to it are dropped with a notice (details in #12).
 
 **Alternatives and errors**
@@ -375,7 +375,7 @@ flowchart LR
 
 **Actor:** the assignee. **Trigger:** someone else assigns them an issue (D7).
 
-1. On next sync, a "new" marker appears: a count next to My issues in the sidebar, and a dot on the issue row in `[MYISSUES]` (D24). There is no inbox page.
+1. On next sync, the "new" marker appears: a dot on the issue row in `[MYISSUES]` and a count next to My issues in the sidebar (D24). There is no inbox page.
 2. Opening the issue clears its marker.
 3. ⌘K → "Mark all as seen" clears all.
 
@@ -412,13 +412,14 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 
 | Code | Screen or state | Flows | Proto |
 | --- | --- | --- | --- |
-| `[SHELL]` | App shell: sidebar (My issues, teams, projects, new-assignment count), offline / syncing indicator | all | #23 |
+| `[SHELL]` | App shell: sidebar (My issues with the "new" marker count, teams, projects), offline / syncing indicator | all | #23 |
 | `[LIST]` | Issue list: grouped by status, selection, inline cells, filter chips, empty state | F1, F8, F9, F11 | #19 |
-| `[MYISSUES]` | My issues: list variant with "new" markers | F10, F16 | #19 |
+| `[MYISSUES]` | My issues: list variant with "new" marker dots | F10, F16 | #19 |
 | `[BOARD]` | Board: status columns, cards, drag, keyboard selection | F8, F9 | #21 |
-| `[ISSUE]` | Issue view: fields, description, comments, history, new-ID after move | F9, F13, F14 | #20 |
+| `[ISSUE]` | Issue view: fields, description, comments, Activity, new ID after move | F9, F13, F14 | #20 |
 | `[CREATE]` | Create issue: collapsed (quick create) and expanded | F6, F7 | #22 |
-| `[CMDK]` | Command menu: root, nested step (incl. move), no results | F12, F14 | #22 |
+| `[CMDK]` | Command menu: root, nested step, no results | F12, F14 | #22 |
+| `[MOVE]` | Move to project: a nested `[CMDK]` step with project list and confirm (new ID, unassign notice) | F14 | #22 |
 | `[SEARCH]` | Search: as-you-type results, old-ID "moved to" hint | F11 | #22 / #24 |
 | `[FILTERS]` | Filter builder and chips | F11 | #24 |
 | `[PICKER]` | Inline pickers: status, priority, assignee, labels (+ create label) | F6, F8, F11 | #19 / #21 |
@@ -433,7 +434,7 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | Toast | Created (with ID), rolled back, rejected sync | F6, F8, F17 | #25 |
 | Empty states | Empty project, no results, nothing assigned, no team yet | F1, F7, F9, F10, F11 | #25 |
 | Loading state | Skeleton rows on first load | F9 | #25 |
-| Not found | Shared "not found or no access" page | F1, F9, F14, F15 | #25 |
+| Not found | The shared "Not found" page (doesn't exist or no access, same copy) | F1, F9, F14, F15 | #25 |
 | Offline states | Indicator, disabled actions, temporary IDs (`WEB-?`) | F6, F14, F17 | #25 |
 | Narrow screen | Readable list and issue view on a phone | F9, F10 | #26 |
 
@@ -452,10 +453,10 @@ Recorded as D16–D25 in the [MVP scope](mvp-scope.md#decisions). Former questio
 | D18 (G3) | Invitation rules | Email invitations work only for that address. Link invitations are single-use. Both expire after 7 days. |
 | D19 (G4) | Already in another workspace | Blocked, with a message to leave the current workspace first (D13). |
 | D20 (G5) | Public project membership | No member list, the whole team is in. Turning private, the owner chooses who stays. |
-| D21 (G6) | Default Triage project | Always public, can't be deleted, prefix chosen when the team is created. |
+| D21 (G6) | Default Triage project | Always public, can't be deleted, prefix chosen when the team is created. The owner can rename it. |
 | D22 (G7) | Label creation | Anyone, from the label picker. |
 | D23 (G8) | Moving issues across teams | Allowed to any project the mover can see. Assignee losing access is unassigned (D9). |
-| D24 (G10) | Assignment notification | "New" dot on rows in My issues, count in the sidebar. No inbox page. |
+| D24 (G10) | Assignment notification | The "new" marker: a dot on rows in My issues, a count in the sidebar. No inbox page. |
 | D25 | Transactional email | Resend sends magic links and invitations. |
 | — | Shortcuts | `⌘Enter` submit, `Tab` switch project in quick create, `I` assign to me, arrow keys on the board. Added to the README table. |
 
@@ -471,5 +472,5 @@ Not owner decisions. To be confirmed or changed in #12.
 ### Not covered on purpose
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
-- Due dates, sub-issues, saved views, activity shown on the issue: Should, not documented here.
+- Due dates, sub-issues, saved views, Activity shown on the issue: Should, not documented here.
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

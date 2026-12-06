@@ -30,7 +30,8 @@
 | **Invitation** | An offer to join a workspace, team or project. **Email invitation:** only for that address. **Invitation link:** single-use. Both expire after 7 days and can be revoked (D18). | Not a "share link" or "join code". Doesn't create a workspace. | `invitation` (`kind`: `email`, `link`) | Noun "invitation", verb "invite". Buttons: "Invite people", "Copy invitation link", "Revoke invitation". States: "Pending", "Expired", "Revoked". |
 | **Invitee** | A person with a pending invitation. | Not a member until they accept. | `invitation.email` | Used in docs. In the UI show the email or name. |
 | **Allowlist** | Operator setting: the emails allowed to create a workspace. No screen in the MVP (D17). | Not an invitation. Not visible to users. | `workspace_creation_allowlist` (server config) | Never shown in the UI. Users only see "Thrustq is invite-only for now." |
-| **Sign in** | Getting into Thrustq with an email **magic link** (D16). | Not "log in", "login", "sign on". No password. | `session`, `magic_link` | Verb "sign in" (two words), noun "sign-in". "Sign out". |
+| **Sign in** | Getting into Thrustq with an email **magic link** or **sign-in code** (D16). | Not "log in", "login", "sign on". No password. | `session`, `magic_link` | Verb "sign in" (two words), noun "sign-in". "Sign out". |
+| **Sign-in code** | The short one-time code in the sign-in email, next to the magic link. Typed in on the sign-in screen, e.g. when the link was opened on another device. Single-use, same expiry as the link (D16). | Not a password, not a "PIN", "OTP" or "verification code". Not an invitation code. | `sign_in_code` (stored hashed, with `magic_link`) | "sign-in code" in running text. Field label "Sign-in code". Shown and typed without spaces or dashes. Errors: "That code doesn't match…", "This code has expired, send a new one". |
 
 ## Issues
 

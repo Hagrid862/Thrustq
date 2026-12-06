@@ -23,6 +23,8 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 
 **Buttons, filter chips, segmented control (#33):** 164 state pairs checked by script in both modes. One failure, fixed: the light pressed shortcut hint on secondary and text buttons was `text/tertiary` on `border/default` (3.87); it now uses `text/secondary` (4.8). Lowest text pair after the fix: the filter chip operator when pressed, 4.85 dark / 4.6 light. Lowest ring pair: light focus ring on the page background, 3.5. Below 3:1 but decorative (the text explains the boundary): secondary button border (1.56 / 1.52), chip and segmented-control borders (1.28 / 1.36). Disabled is exempt.
 
+**Inputs and pickers (#34):** contrast checked by script in both modes. Input edge `border/input` 3.58 / 3.31 on raised, 3.31 / 3.31 on overlay (lowest 3.05 on the light page background); hover edge `text/tertiary` 5.45 / 5.27; error edge and text `danger/text` ≥ 4.86 on raised, panel and overlay (6.22 on the dark panel); placeholder `text/tertiary` 5.45 / 5.27. Picker item label on overlay, hover and pressed ≥ 11.48; the check (`accent/text`) ≥ 4.65 on pressed; the active bar `accent/focus` on the hover fill 7.09 / 3.34. Status, priority and label icons on the hover fill ≥ 3.16 and on the pressed fill ≥ 3.00 (tightest: dark `status/canceled` 3.0017, light `label/green` 3.0138). One failure, fixed: reusing `surface/segment-selected` for the light pressed item put `label/green` at 2.93; the new `surface/overlay-pressed` fixes it. Disabled is exempt. The picker edge (1.33 / 1.52) and divider are decorative.
+
 ## Focus
 
 - Every interactive element shows a focus ring on **`:focus-visible`** (keyboard focus), not on mouse clicks.
@@ -36,6 +38,21 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - **Icon-only buttons** (More, Create issue, sidebar toggle) always have an `aria-label` with the action ("More", "Create issue") **and** a tooltip that adds the shortcut ("Create issue `C`").
 - The visible shortcut hint on a labeled button is decorative for screen readers; expose the shortcut with `aria-keyshortcuts` instead.
 - Disabled buttons use `disabled` (or `aria-disabled` when they must stay focusable to explain why).
+
+## Inputs and fields
+
+- A visible `<label>` for every input. A placeholder never replaces a label (the search input has no visible label, so it carries `aria-label="Search issues"`).
+- Error: `aria-invalid="true"` and `aria-describedby` pointing at the message under the input. The message says what to do ("Use 2–5 letters"); the red edge alone never signals an error. Validate on blur or submit, not on every keystroke.
+- Focus: the 2 px `focus-ring`, 2 px outside, edge unchanged. Hover only strengthens the edge (`text/tertiary`); the fill never changes, because `surface/hover` under `border/input` drops below 3:1.
+- Disabled uses `disabled` and leaves the tab order. `/` focuses search from anywhere; `Esc` clears the query, a second `Esc` blurs.
+
+## Pickers
+
+- Pattern: the filter input is `role="combobox"` with `aria-expanded` and `aria-controls`; the list is `role="listbox"`, items `role="option"` with `aria-selected` for the checked value. The labels picker adds `aria-multiselectable="true"`.
+- Focus stays in the filter input. The active item (moved with `↑` / `↓` or `J` / `K`, or the first match while typing) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` **and** the 2 px left bar, not by tint alone.
+- `Enter` picks. Status, priority and assignee close on pick; labels stay open and toggle the check. `Esc` closes and returns focus to the trigger. `Tab` doesn't leave the popover.
+- Checked is the check icon, not color. Disabled options use `aria-disabled="true"` and are skipped by the arrows ("Create label" while offline, with the line "Needs a connection").
+- "No results" is plain text in a polite live region.
 
 ## Segmented control
 

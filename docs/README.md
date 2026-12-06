@@ -25,5 +25,5 @@ Folders are created when the first document lands in them.
 ## Index
 
 - Product: [MVP scope](product/mvp-scope.md) (#7), [user flows](product/user-flows.md) (#8), [glossary](product/glossary.md) (#9), _user model (#10)_
-- Architecture: _native app approach (#11), offline and sync (#12)_
+- Architecture: [decision records](architecture/decisions/README.md), [ADR 0001: native apps approach](architecture/decisions/0001-native-apps-approach.md) (#11), _offline and sync (#12)_
 - Design: _tokens (#14), components (#16)_

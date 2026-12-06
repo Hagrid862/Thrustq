@@ -238,7 +238,7 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **Issue view text is override.** Title, description, comment body, composer text and activity avatar/initials are edited on the instance. The Labels row in `issue/properties` is built from chips, not an `issue/property` instance, so it has no state variants.
 - **Issue view gaps:** sub-issues and "Mark all as seen" are not drawn (Should, not Must); the full date on hover, comment Markdown rendering and the responsive layout below 1024 are described, not drawn.
 - **Light pressed property row:** uses `surface/selected` (the keyboard-selection tone), because `border/default` failed contrast for light text/tertiary (3.87) and status icons (2.74).
-- **Empty and error text is an override.** The sentence, title and action of `empty/state` and `error/page` are edited on the instance (the Kinds only preset the common ones). `synced` in `sync/indicator` is a frame with every layer hidden; it takes no space in the sidebar once the component is placed with the indicator's own visibility.
+- **Empty and error text is an override.** The sentence, title and action of `empty/state` and `error/page` are edited on the instance (the Kinds only preset the common ones). `synced` in `sync/indicator` is an empty 28 px frame in Figma (a component can't be truly empty); in the product the indicator renders nothing when synced.
 - **Not drawn in #39:** the other sign-in and invitation screens (`[SIGNIN]` code field, `[INVITE-ACCEPT]` wrong account and blocked states), the app-level "something went wrong" error, and the spinning sync icon (specified in text).
 - **Not built:** the label color choice when creating a label (the MVP defines none), (the multi-line description editor was built in #38).
 - **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
@@ -283,5 +283,5 @@ Sub-issues of #16. Notes come from the Design system page, section 08.
 | [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | **Built, ready for approval** (above) |
 | [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | **Built, ready for approval** (above) |
 | [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | **Built, ready for approval** (above) |
-| [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | Tech Stack milestone; specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
+| [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | **Blocked, no Figma work.** Needs the project setup (#32); specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
 

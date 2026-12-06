@@ -39,7 +39,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | D14 | **Labels** | Workspace-wide, one list for all teams. |
 | D15 | **Project prefix** | Fixed after creation, because renaming would renumber every issue in the project. |
 | D16 | **Sign-in method** | Email magic link. No passwords, no OAuth providers in the MVP. |
-| D17 | **Workspace creation** | Only the first user, or someone on an allowlist, can create a workspace. Everyone else joins through an invitation. Open sign-up comes with the public launch. |
+| D17 | **Workspace creation** | Only the first user, or someone on an allowlist, can create a workspace. Everyone else joins through an invitation. The allowlist is an operator setting (a list of emails in the server configuration), with no screen in the MVP. Open sign-up comes with the public launch. |
 | D18 | **Invitation rules** | Email invitations work only for the invited address. Link invitations are single-use. Both expire after 7 days and can be revoked. |
 | D19 | **Invited to a second workspace** | Blocked, with a message to leave the current workspace first (D13 stays: one workspace per user). |
 | D20 | **Public project membership** | Public projects have no member list: the whole team is in. When a project turns private, the owner chooses who stays. "Member" always means "has access". |

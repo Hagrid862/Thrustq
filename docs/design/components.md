@@ -140,6 +140,28 @@ Section 10 `feedback` (frame `7:5398`): Dark card with the real sets, Light card
 - Motion: a soft highlight sweeps across the bars (1.4 s, linear). With `prefers-reduced-motion` there is no shimmer: the bars are static. The list is `aria-busy="true"`, the bars are `aria-hidden`.
 - Keyboard and ARIA: [accessibility.md](accessibility.md#feedback).
 
+### Board card and column (#37, page "Components" `2:1604`)
+
+Section 11 `board` (frame `12:5632`): Dark card with the real sets, Light card with an instance of every variant, usage notes.
+
+| Component set | Node | Variants | Variant properties | Other properties |
+| --- | --- | --- | --- | --- |
+| `board/card` | `12:5752` | 6 | `State` (default, hover, selected, focus, dragging, ghost) | — (priority, ID, title, avatar and label chips are overrides) |
+| `board/column` | `12:5954` | 3 | `State` (default, drop-target, empty) | — (status icon, name and count are overrides) |
+
+**`board/card`**
+- Level 2: `surface/raised`, 1 px `border/default`, `radius/8`, 284 wide, `space/12` padding, `space/8` gap. Row 1: `icon/priority/*`, issue ID (`type/small`, `text/tertiary`), spacer, `avatar`. Then the title (`type/body`, `text/primary`) and up to 2 `chip/label` instances.
+- `hover`: `surface/chip-hover` with a `border/strong` edge (`surface/hover` is only 1.01:1 on `surface/raised`). `selected` (keyboard selection, arrow keys): `surface/selected` plus the 2 px `accent/focus` bar, the same mark as the selected list row. `focus`: 2 px `accent/focus` ring outside. `dragging`: lifted to level 3 (`surface/overlay`, `border/strong`, `shadow/overlay`), no tilt. `ghost`: a dashed `border/strong` slot where the card left.
+
+**`board/column`**
+- 300 wide, a plain lane (no fill, no border) on the content card, `space/8` padding and gap. Header 32 px: status icon (14), status name (`type/body-medium`), count (`type/small`, `text/tertiary`), small icon-only add `button`.
+- `drop-target`: the lane in `surface/selected` with a dashed 2 px `accent/focus` edge and a 2 px `accent/focus` insertion line between cards. `empty`: "No issues", no action.
+- Columns follow the workflow order, Backlog → Canceled (glossary: status names, never "column" or "lane" in the UI; "Board", never "kanban").
+
+**Interaction**
+- Mouse: drag a card to another column or position; dropping in another column changes the status (optimistic).
+- Keyboard: `↑` `↓` move the selection between cards, `←` `→` between columns, `Enter` opens the issue, `Space` picks the card up, arrows move it, `Space` drops it, `Esc` cancels. `S`, `P`, `A`, `L`, `I` work on the selected card as in the list. Moves are announced ("Moved to In Review"). Details: [accessibility.md](accessibility.md#board).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
@@ -163,6 +185,10 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **Feedback text is an override.** Toast text and icon, dialog title, body and buttons are edited on the instance, not properties. The destructive dialog's confirm button is a `secondary` button with a `danger/text` label override (default state only; hover and pressed use the button's own colors). There is no `Type=danger` button yet.
 - **Not drawn in #36:** the scrim behind a dialog (no token), the toast stack and its position, the animated shimmer (specified in text), a toast with the `icon/info-circle` (the icon exists for later).
 - **Light destructive button, pressed:** `danger/text` on `border/default` is 4.07 (needs 4.5). A dedicated danger button would fix it.
+- **Board cards keep a faint `border/default` edge in dark mode.** Elevation says level 2 has no edge in dark; one bound stroke can't switch per mode, so the specimens keep the edge in both.
+- **Board focus ring has no 2 px gap.** The card `focus` state is a 2 px outside stroke instead of the separate `focus-ring` layer, so the card's own edge is replaced while focused.
+- **Board overrides:** priority, ID, title, avatar, label chips and the column header (status icon, name, count) are overrides on the instance. The label chip dot color is a fill override bound to `label/*`.
+- **Not drawn in #37:** the page-level board (several columns inside the content card, with the horizontal scroll), a keyboard "picked up" announcement, a drag preview of several cards, empty column add action, WIP limits (not in scope).
 - **Not built:** the label color choice when creating a label (the MVP defines none), and the multi-line description editor (#38).
 - **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
 - **The filter chip's default border is decorative** (1.28 dark, 1.36 light); the text carries the meaning.
@@ -186,7 +212,8 @@ Every interactive component needs these states, in both modes, before it's done.
 | `menu` (workspace, issue, member) rows | ● | ● | ● | ● (= active row) | ● | Submenu ●, destructive ● |
 | `command menu` | ● | ● | ● | ● (= active row) | — | Filtered ●, nested step ●, no results ● |
 | `toast` / `dialog` / `tooltip` / `skeleton/row` | ● | via `button` | via `button` | via `button` | — | Message, action, rollback; confirm, destructive; with and without shortcut; three widths |
-| Board card | ✓ | ✓ | — | ✓ | — | Selected, dragging, drop target |
+| `board/card` | ● | ● | — | ● | — | Selected ●, dragging ●, ghost (drag source) ● |
+| `board/column` | ● | — | — | — | — | Drop target ●, empty ● |
 
 ## To build
 
@@ -198,15 +225,10 @@ Sub-issues of #16. Notes come from the Design system page, section 08.
 | [#34](https://github.com/Hagrid862/Thrustq/issues/34) | Inputs and pickers | **Done** (above) |
 | [#35](https://github.com/Hagrid862/Thrustq/issues/35) | Menus and command menu | **Done** (above) |
 | [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | **Built, ready for approval** (above) |
-| [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | To build |
+| [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | **Built, ready for approval** (above) |
 | [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | To build |
 | [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | To build |
 | [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | Tech Stack milestone; specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
-
-### #37 Board
-| Component | Notes |
-| --- | --- |
-| Board card and column | Columns 300, plain lanes; cards level 2; drag and arrow keys; drag and drop-target states |
 
 ### #38 Issue view blocks
 | Component | Notes |

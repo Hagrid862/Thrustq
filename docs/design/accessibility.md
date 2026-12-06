@@ -69,6 +69,13 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - **Skeleton:** the list has `aria-busy="true"`, the bars are `aria-hidden`; nothing is announced. With reduced motion there is no shimmer.
 - **Contrast (#36, by script, both modes):** toast, title and tooltip text `text/primary` on `surface/overlay` 13.58 / 17.91; icons, body and the text button `text/secondary` 6.75 / 6.53; `danger/text` on overlay 5.32 / 5.55 and on the button hover fill 5.65 / 4.88; keycap `text/tertiary` on `surface/raised` 5.45 / 5.27; "Make public" 9.51 / 5.55. One open failure: light `danger/text` on the pressed secondary button (`border/default`) is 4.07 (needs 4.5); a dedicated danger button would fix it. Skeleton bars (`surface/hover` on panel, 1.10 / 1.14) are decorative placeholders, hidden from assistive tech.
 
+## Board
+
+- Columns are `role="group"` labelled by their heading (status name and count). Cards are list items with `aria-roledescription="draggable issue"`; the selected card holds focus (one roving `tabindex`), so the selection is announced like in the list.
+- Keyboard drag: `Space` picks up, `↑` `↓` `←` `→` move, `Space` drops, `Esc` cancels and returns the card. Each step is announced in the polite live region ("Picked up WEB-42", "Moved to In Review"). Everything the mouse drag does is possible without it (success criterion 5).
+- Not color alone: the selected bar, the focus ring, the dashed drop-target edge and the insertion line are shapes; the dragged card also lifts (shadow).
+- **Contrast (#37, by script, both modes):** title `text/primary` ≥ 12.65 on raised, hover, selected and overlay; ID and count `text/tertiary` ≥ 4.55 (tightest: light on the hover fill 4.55, dark 4.69; selected 4.85 / 4.60; raised 5.45 / 5.27); chip text and priority bars `text/secondary` ≥ 5.64; status icon and label dots ≥ 3.22 (tightest: light `status/in-progress` on the hover fill); `accent/focus` ring, bar and insertion line ≥ 3.28 (light on the hover fill), 3.31 on the selected lane, 3.50 on the page. The ghost slot's dashed edge (`border/strong`, 1.52–1.56) is decorative.
+
 ## Segmented control
 
 - Semantics: `role="radiogroup"` with an accessible name ("View"); each segment is `role="radio"` with `aria-checked`.

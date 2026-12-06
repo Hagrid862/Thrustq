@@ -1,0 +1,96 @@
+# Accessibility
+
+> Issue: [#18 Accessibility guidelines](https://github.com/Hagrid862/Thrustq/issues/18) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system", section 09
+>
+> **Figma is the visual source; this doc is the written spec.** Target: **WCAG 2.2 AA** on the web, plus the platform equivalents natively. Builds on [tokens](tokens.md), [platform differences](../product/platform-differences.md#accessibility) and the [glossary](../product/glossary.md).
+
+## Contrast
+
+| What | Minimum |
+| --- | --- |
+| Text (`text/primary`, `secondary`, `tertiary`, `accent/text`) on every surface it sits on | **4.5:1** (3:1 only at 18 px+, or 14 px+ semi-bold) |
+| Non-text: status and priority icons, label dots, focus ring, input borders | **3:1** |
+| `text/disabled` | Exempt (inactive UI only) |
+
+**Verified pairs** (by script, 2026-12-06, both modes; full numbers in [tokens.md](tokens.md#colors)):
+- Every text token ≥ 4.5 on all seven surfaces. Tightest: dark `text/tertiary` 4.85, light `text/tertiary` 4.60, light `accent/text` 4.84.
+- Every status, priority, label and focus pair ≥ 3.0 on panel, selected and bg. Tightest (light, on selected): `label/green` 3.14, `status/in-progress` 3.25, `accent/focus` 3.31.
+- `border/input` ≥ 3.0 on panel, raised and bg.
+
+**Rule:** `border/input` is **never used on `surface/selected` or `surface/hover`** (it drops to 2.89–3.19 there). Inputs don't sit inside selected or hovered rows.
+
+Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text carries the meaning, not the border.
+
+## Focus
+
+- Every interactive element shows a focus ring on **`:focus-visible`** (keyboard focus), not on mouse clicks.
+- Ring: **2 px `accent/focus`**. Offset **2 px** on controls (buttons, inputs, chips), **−2 px** (inset) on rows and sidebar items so the card's edge doesn't clip it.
+- Never remove the outline without replacing it. Never rely on a color change alone.
+- Focus order follows the visual order: sidebar, header, content. Dialogs and the command menu trap focus and return it to where it came from on close.
+
+## Keyboard selection vs focus
+
+- **Selection** is the list position moved with `J` / `K` (and arrows on the board): `surface/selected` + a 2 px `accent/focus` bar. It's where `S`, `P`, `A`, `L`, `I`, `Enter` act.
+- **Focus** is the browser's keyboard focus on a control: the ring.
+- In the list, the selected row also holds focus (one roving `tabindex`), so a screen reader announces the selection. The row shows the bar, not the ring.
+- Selection survives opening an issue and coming back with `Esc` (F9).
+
+## Never color alone
+
+- Statuses: shape (dashed, empty, half, three quarters, check, ×).
+- Priorities: bar count, or the "!" square for Urgent; dashes for No priority.
+- Labels: always the name next to the dot.
+- Selection: the bar, not only the tint. Errors: text, not only red.
+
+## Reduced motion
+
+With `prefers-reduced-motion` (web) or Reduce Motion (native): every animation becomes an **opacity fade with the same duration**. No scale, slide or spin; the sync icon doesn't rotate. See [tokens](tokens.md#motion).
+
+## Touch targets
+
+| Platform | Minimum |
+| --- | --- |
+| iOS, iPadOS | **44 × 44 pt** hit area. Visual size can stay smaller (e.g. a 16 px icon in a 44 pt button). |
+| Phone web | Rows 44 high (layout rule); buttons get a 44 px hit area. |
+| Desktop web, macOS | Dense sizes from the tokens (28 px controls, 36 px rows); keyboard is the primary input. |
+
+## Screen readers
+
+| Element | Announcement |
+| --- | --- |
+| Issue row | "WEB-42, Issue title, In Progress, High" (ID, title, status, priority); then assignee, labels, date as secondary info |
+| Status icon | Accessible name = status name ("In Progress"); never decorative |
+| Priority icon | Accessible name = priority name ("High", "No priority") |
+| "New" marker dot | "New assignment" (glossary) |
+| Sidebar count | "My issues, 3 new" |
+| Icon-only button | Accessible name + tooltip with the shortcut ("Create issue `C`"); decorative icons `aria-hidden` |
+| Keycap | Read as the key name ("Command K"), not the symbol |
+
+**Live regions**
+- **Optimistic updates:** a polite live region confirms the change ("Status set to Done"). A rollback is announced in the same region, using the toast's text ("Couldn't save: you no longer have access").
+- **Sync status:** "Offline, changes will sync" is announced politely, once, when the connection drops. "Syncing…" isn't announced on every poll. When everything is synced the indicator disappears and nothing is announced (there is no wording for the synced state, glossary).
+- **Toasts** use `role="status"`; only errors that need action use `role="alert"`.
+
+**Structure (web):** lists use a listbox or grid pattern with `aria-selected`; group headers are headings; the board uses columns with headings and announces moves ("Moved to In Review").
+
+## Native (later)
+
+- **VoiceOver:** the same labels as above (`accessibilityLabel`, `accessibilityValue`); rows are one element with custom actions (Set status, Assign to me) matching the swipe actions.
+- **Dynamic Type:** text styles map to SF Pro text styles and scale; rows grow in height instead of truncating the title.
+- **Reduce Motion, Increase Contrast, Bold Text:** respected through the system settings.
+- **Full Keyboard Access** on Mac and iPad, with the same shortcuts (platform differences).
+
+## Testing checklist
+
+Run before a page or component is called done.
+
+- [ ] Every action reachable and usable with the keyboard only (success criterion 5); focus is always visible.
+- [ ] Focus order matches the visual order; dialogs trap and restore focus.
+- [ ] New colors checked for contrast in **both** modes on every surface they sit on (4.5 text, 3.0 non-text).
+- [ ] Nothing depends on color alone (check in grayscale).
+- [ ] Screen reader (VoiceOver on Safari, NVDA on Firefox) reads rows, icons, the "new" marker and toasts as specified.
+- [ ] Optimistic change and rollback are announced.
+- [ ] Reduced motion: only fades.
+- [ ] Browser zoom 200 %: no lost content or overlapping text.
+- [ ] Phone width: touch targets 44, no horizontal scroll.
+- [ ] Automated check (e.g. axe) passes with no serious issues.

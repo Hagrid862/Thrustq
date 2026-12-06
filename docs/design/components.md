@@ -59,6 +59,34 @@ Each section on the page has a Dark card with the real component set, a Light ca
 - **Icon-only buttons** always have an accessible name and a tooltip.
 - **Segmented control** is a single-choice group: `radiogroup` semantics, arrow keys move between segments (see [accessibility.md](accessibility.md#segmented-control)).
 
+### Inputs and pickers (#34, page "Components" `2:1604`)
+
+Sections: 06 `input` · `field` `4:2998`, 07 `picker/item` `4:3242`, 08 `picker` `4:3891`. Same layout as the earlier sections (Dark card with the real sets, Light card with an instance of every variant, usage notes).
+
+| Component set | Node | Variants | Variant properties | Other properties |
+| --- | --- | --- | --- | --- |
+| `input` | `4:2967` | 10 | `Type` (text, search) · `State` (default, hover, focus, error, disabled) | `Placeholder`, `Value` (text), `Filled` (bool), `Leading icon` (bool), `Shortcut` (bool, off), `Icon` (instance swap, default `icon/search`) |
+| `field` | `4:2997` | 2 | `State` (default, error) | `Label`, `Hint`, `Error` (text) |
+| `picker/item` | `4:3241` | 10 | `State` (default, hover, pressed, active, disabled) · `Checked` (false, true) | `Leading` (instance swap, default `icon/status/todo`), `Label` (text), `Shortcut` (bool, off) |
+| `picker` | `4:3890` | 14 | `Kind` (status, priority, assignee, labels) · `State` (default, filtered, empty; labels also create, offline) | — (the query and placeholder are text overrides on the `query` layer) |
+
+**`input` and `field`**
+- 32 px (`size/input`), width 240 by default and resizable, `surface/raised`, 1 px `border/input` edge, `radius/6`, `space/8` padding and gap, `type/body`. Sits on `surface/panel` or `surface/overlay`, never inside a hovered or selected row.
+- Hover strengthens the edge to `text/tertiary`; the fill doesn't change (`surface/hover` under `border/input` would drop below 3:1). Focus is the 2 px `focus-ring`, 2 px outside, edge unchanged. Error: edge `danger/text`, always with the message in `field`. Disabled: `border/default`, `text/disabled`.
+- Search: `icon/search`, placeholder "Search issues…", optional `/` keycap (`Shortcut`) while empty and unfocused. Text: placeholder "Issue title".
+- `field` = label (`type/small-medium`, `text/secondary`) above, hint (`text/tertiary`) or error (`danger/text`) below. The error says what to do, e.g. "Use 2–5 letters".
+
+**`picker/item`**
+- The row of every list on `surface/overlay`: 32 px (`size/menu-item`), `radius/4` (concentric: popover 8 − padding 4), `space/8` padding and gap. Leading slot (status or priority icon, `avatar`, `dot/label`, `icon/user`), label, then the `kbd` keycap (`Shortcut`) and/or the `icon/check` (`Checked`).
+- hover: `surface/overlay-hover`. Pressed: `surface/overlay-pressed`, keycap `text/secondary`. Active (the keyboard-highlighted item, = focus): `surface/overlay-hover` plus a 2 px `accent/focus` bar on the left, the same mark as the selected issue row. Disabled: `text/disabled`. Checked is the check icon in `accent/text`, never a tint alone.
+- Reused by menus and the command menu in #35 (36 px items there).
+
+**`picker`** (the popover)
+- Level 3: `surface/overlay`, `border/strong`, `radius/8`, `shadow/overlay`, 240 wide, 4 px padding. A 32 px filter row (`icon/search` + query), a `border/default` divider, then the items.
+- **status** (Backlog … Canceled, workflow order) and **priority** (Urgent … No priority last) show the current value checked. **assignee**: "Assign to me" with the `I` keycap, divider, "Unassigned", then people with avatars; lists only people who can see the project. **labels**: multi-select with check marks and `dot/label` dots.
+- `filtered`: the query narrows the list and the first match is active. `empty`: one line "No results", no action. Labels only: `create` offers "Create label “…”" when nothing matches; `offline` shows it disabled with "Needs a connection" below (creating a label needs a connection, ADR 0002; applying existing labels works offline).
+- Opens next to its cell or button (status `S`, priority `P`, assignee `A`, labels `L`). Status, priority and assignee close on pick; labels stay open. Keyboard and ARIA: [accessibility.md](accessibility.md#pickers).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
@@ -71,6 +99,12 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **Old buttons still in the file:** `button/secondary` (`1:178`) and `button/icon` (`1:182`) in frame `1:89` have no instances left. Delete them in the next cleanup of `1:89`.
 - **Nested segment states aren't exposed:** hover, pressed, focus and labels inside a `segmented/control` are set on the nested `segmented/segment` instances, not on the control.
 - **Swapping an icon drops its color override.** Changing the `Icon` property on an instance resets the icon's color, so a primary or `icon-primary` button turns grey on teal and a selected icon-only segment loses `text/primary`. Swap the nested icon instance directly instead (the Create issue buttons are set up this way), or re-apply the color token.
+- **`picker/item` leading slot is 16 × 16.** A swapped nested instance keeps the slot's size: avatars show at 16 px (18 elsewhere) and 14 px status icons sit 1 px up-left of center.
+- **Per-variant text is an override.** Figma text properties share one default across all variants of a set, so the search `input` has a fixed placeholder and always shows its icon (`Leading icon` and `Placeholder` only affect `Type=text`), and `picker` has no `Query` property. The keycap key is the nested `kbd`'s own `Key` property ("I"), not a property of `picker/item`.
+- **The light picker shadow is an override.** Effect styles don't follow variable modes: the component carries `shadow/overlay`, and Light instances override it with `shadow/overlay-light`.
+- **No footer in the labels picker.** "Create label" appears only in the `create` and `offline` states, as the single item.
+- **Tight contrast on pressed items:** dark `status/canceled` 3.0017 and light `label/green` 3.0138 on `surface/overlay-pressed`. Brief state.
+- **Not built:** the label color choice when creating a label (the MVP defines none), and the multi-line description editor (#38).
 - **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
 - **The filter chip's default border is decorative** (1.28 dark, 1.36 light); the text carries the meaning.
 - **Light mode:** unselected segment hover (`surface/hover`) and selected-pressed (`surface/selected`) are only 1.08 and 1.07 away from the selected fill. Brief states, and the label color still changes.
@@ -88,8 +122,8 @@ Every interactive component needs these states, in both modes, before it's done.
 | `segmented/segment` / `segmented/control` | ● | ● | ● | ● (inset) | — | Selected ●, selected + pressed ● |
 | `sidebar/item` | ● | ✓ | ✓ | ✓ (inset) | — | Selected ●, with badge ●, with keycap ● |
 | `list/issue-row` | ● | ● | — | ✓ (inset ring) | — | Selected ●, selected + hover |
-| Input (text, search) | ✓ | ✓ | — | ✓ | ✓ | Error, filled |
-| Menu item, picker item, command menu item | ✓ | ✓ | ✓ | ✓ (= active item) | ✓ | Checked (labels), with shortcut |
+| `input` (text, search) | ● | ● | — | ● | ● | Error ●, filled ● |
+| `picker/item` (menus and command menu reuse it in #35) | ● | ● | ● | ● (= active item) | ● | Checked ●, with shortcut ● |
 | Board card | ✓ | ✓ | — | ✓ | — | Selected, dragging, drop target |
 
 ## To build
@@ -99,19 +133,13 @@ Sub-issues of #16. Notes come from the Design system page, section 08.
 | Sub-issue | Group | Status |
 | --- | --- | --- |
 | [#33](https://github.com/Hagrid862/Thrustq/issues/33) | Buttons, filter chip and filter bar, segmented control | **Done** (above) |
-| [#34](https://github.com/Hagrid862/Thrustq/issues/34) | Inputs and pickers | To build |
+| [#34](https://github.com/Hagrid862/Thrustq/issues/34) | Inputs and pickers | **Done** (above) |
 | [#35](https://github.com/Hagrid862/Thrustq/issues/35) | Menus and command menu | To build |
 | [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | To build |
 | [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | To build |
 | [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | To build |
 | [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | To build |
 | [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | Tech Stack milestone; specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
-
-### #34 Inputs and pickers
-| Component | Notes |
-| --- | --- |
-| Input: text, search | 32 px, `surface/raised`, `border/input` (3:1), focus ring |
-| Pickers: status, priority, assignee, labels | Type to filter; "Create label" in the label picker (needs a connection, ADR 0002) |
 
 ### #35 Menus and command menu
 | Component | Notes |

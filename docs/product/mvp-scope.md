@@ -24,14 +24,14 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | # | Topic | Decision |
 | --- | --- | --- |
 | D1 | **Hierarchy** | Workspace (a company) → Teams (groups of users) → Projects (belong to one team) → Issues (belong to one project). A user can be in several teams. |
-| D2 | **Project access** | Each project has its own member list, a subset of its team, and a public / private toggle. Public: the whole team sees it. Private: only its members see it. This covers a project with one person (private, owner alone), with half the team (private, chosen members) and with the whole team (public). Public projects have no member list (D20). |
+| D2 | **Project access** | Each project is public or private. Public: the whole team sees it, and it has no member list (D20). Private: only its project members, a subset of the team, see it. This covers a project with one person (private, owner alone), with half the team (private, chosen members) and with the whole team (public). |
 | D3 | **Roles** | Two roles: **owner** manages the workspace, teams, members, invitations and projects. **Member** works on issues in projects they can see. No admin or guest roles yet. |
 | D4 | **Issue IDs** | The prefix and numbering come from the **project** (`WEB-42`). Moving an issue to another project gives it a new ID (`WEB-42` → `API-7`). Old IDs keep working as redirects in URLs, search and `⌘K`. Prefixes are unique in the workspace. |
 | D5 | **Auth** | One sign-in method (D16), plus invitations to a workspace, team or project (D18). Both are Must. |
 | D6 | **Platform and hosting** | Desktop web only, readable on a phone. Private and owner-first, on a cheap managed host. Public launch is post-MVP. |
-| D7 | **Notifications** | In-app only and minimal: a "new" marker for issues assigned to you (form: D24). No email or push notifications, no mentions yet. |
-| D8 | **Issues without a project** | Each team gets an automatic default project (e.g. "Triage") used when none is chosen, so quick create stays one step and every issue has a prefix. Rules: D21. |
-| D9 | **Losing access** | When a member is removed from a private project or team, or an issue moves to a project its assignee can't see, the assignee is removed automatically. Comments and history stay. The change is logged in the issue history. |
+| D7 | **Notifications** | In-app only and minimal: the "new" marker for issues assigned to you (form: D24). No email or push notifications, no mentions yet. |
+| D8 | **Issues without a project** | Each team gets an automatic default project, named "Triage", used when none is chosen, so quick create stays one step and every issue has a prefix. Rules: D21. |
+| D9 | **Losing access** | When a member is removed from a private project or team, or an issue moves to a project its assignee can't see, the assignee is removed automatically. Comments and Activity stay. The change is recorded in the issue's Activity. |
 | D10 | **Owners** | A workspace can have several owners, with at least one always required. |
 | D11 | **Offline** | Local copy with a sync queue: the app keeps working through short connection drops, and changes sync when back online. Full long-term offline editing is later. Details (conflicts, removed members' local copies) are designed in #12. |
 | D12 | **Moving projects between teams** | Not in the MVP. |
@@ -43,13 +43,13 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | D18 | **Invitation rules** | Email invitations work only for the invited address. Link invitations are single-use. Both expire after 7 days and can be revoked. |
 | D19 | **Invited to a second workspace** | Blocked, with a message to leave the current workspace first (D13 stays: one workspace per user). |
 | D20 | **Public project membership** | Public projects have no member list: the whole team is in. When a project turns private, the owner chooses who stays. "Member" always means "has access". |
-| D21 | **Default Triage project** | Always public, can't be deleted or made private. Its prefix is chosen when the team is created. |
+| D21 | **Default Triage project** | Always public, can't be deleted or made private. Named "Triage" by default; the owner can rename it. Its prefix is chosen when the team is created and stays fixed (D15). |
 | D22 | **Labels** | Anyone can create a label, straight from the label picker. |
 | D23 | **Moving issues across teams** | An issue can move to any project the person moving it can see, including other teams' projects. An assignee who loses access is unassigned (D9). |
-| D24 | **Assignment notification form** | A "new" dot on rows in My issues and a count next to My issues in the sidebar. No inbox page. |
+| D24 | **Assignment notification form** | The "new" marker: a dot on rows in My issues and a count next to My issues in the sidebar. No inbox page. |
 | D25 | **Transactional email** | Resend sends sign-in magic links and invitation emails. It is the only email the MVP sends. |
 
-**Permission rule (one rule, everywhere):** you see an issue if you can see its project. You can see a project if it's public and you're in its team, or it's private and you're one of its members. Owners see everything. This applies to list, board, search, `⌘K`, direct URLs, old-ID redirects, activity, comments and the API the web app uses.
+**Permission rule (one rule, everywhere):** you see an issue if you can see its project. You can see a project if it's public and you're in its team, or it's private and you're one of its members. Owners see everything. This applies to list, board, search, `⌘K`, direct URLs, old-ID redirects, Activity, comments and the API the web app uses.
 
 ## Scope
 
@@ -61,12 +61,12 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | --- | --- | --- |
 | Issues: title, Markdown description | Must | The product *is* this. |
 | Status, fixed workflow (Backlog → Todo → In Progress → In Review → Done / Canceled) | Must | Core loop. One workflow for the whole workspace: fewer decisions. |
-| Priorities (Urgent → None) | Must | Cheap, and needed for triage and sorting. |
+| Priorities (Urgent → No priority) | Must | Cheap, and needed for triage and sorting. |
 | Labels (colored, workspace-wide, anyone can create) | Must | Main grouping and filtering tool. Workspace-wide keeps one list instead of one per team (D14, D22). |
 | Assignee (one person, must be able to see the project) | Must | Multi-user is pointless without "who's on it". |
 | Comments (Markdown, edit and delete your own) | Must | Discussion has to happen next to the issue. |
-| Activity log, recorded | Must | Recording history must start on day one. It can't be backfilled. |
-| Activity log, shown on the issue | Should | Cheap once events are recorded. Comments cover the essentials. |
+| Activity, recorded | Must | Recording Activity must start on day one. It can't be backfilled. |
+| Activity, shown on the issue | Should | Cheap once events are recorded. Comments cover the essentials. |
 | Due date | Should | Useful, but not part of the core loop. |
 | Sub-issues (same project, one level in the UI) | Should | Breaking work down is common. Same project keeps IDs and access simple. |
 | Relations (blocks, duplicate of) | Later | Rarely used in early backlogs. Adds UI surface. |
@@ -89,7 +89,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | List view (project, team, My issues) | Must | Default way to browse. |
 | Board view (by status) | Must | Second core layout. Same data and filters as the list. |
 | My issues (assigned to me, across projects) | Must | The daily starting point for every member. |
-| Saved views (personal) | Should | Saved filters for the queries you run every day. Shared views later. |
+| Saved views (personal) | Should | Views you save for the queries you run every day. Shared views later. |
 
 ### People and access
 
@@ -117,7 +117,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | Filters: status, priority, label, assignee, project | Must | Basic triage across a team. |
 | Advanced filters (and / or, negation) | Later | Basic filters cover the daily queries. |
 | Full-text search in descriptions and comments | Should | Nice to have, adds backend work. |
-| In-app notification for assignment ("new" dot in My issues, count in the sidebar) | Must | D7, D24. Without it, people miss new assignments. |
+| In-app notification for assignment (the "new" marker: dot in My issues, count in the sidebar) | Must | D7, D24. Without it, people miss new assignments. |
 | Notification inbox (mentions, status changes), email and push notifications | Later | Calm UI by default. Email is used only for sign-in and invitations (D25). |
 | Dark and light themes (follow system) | Must | Stated in the README. Cheap if designed into the tokens from the start (#14). |
 | Shortcut customization | Later | Fewer decisions. Good defaults first. |
@@ -141,7 +141,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | List and board views | **Must** |
 | Command menu and keyboard shortcuts | **Must** |
 | Teams, projects, and cycles | **Partial:** workspace, teams and projects with access control (Must), cycles (Later) |
-| Comments, activity log, and notifications | **Partial:** comments and recorded activity (Must), activity shown on the issue (Should), in-app assignment notification (Must, D7), full notifications (Later) |
+| Comments, activity, and notifications | **Partial:** comments and recorded Activity (Must), Activity shown on the issue (Should), in-app assignment notification (Must, D7), full notifications (Later) |
 | Saved views and advanced filters | **Partial:** basic filters (Must), personal saved views (Should), advanced filters (Later) |
 | Authentication and workspace invitations | **Must:** one sign-in method and invitations to workspace, team and project |
 | API and webhooks | **Later** |
@@ -168,14 +168,14 @@ These are out of scope for the MVP. Some are out of scope for good.
 The MVP is done when all of these hold:
 
 1. **Dogfooding:** at least 2 people track Thrustq's own work in Thrustq for 2 consecutive weeks, assigning and commenting on each other's issues, without falling back to GitHub Issues.
-2. **Access is right, tested:** automated tests show that a non-member never sees a private project's issues, through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, activity or comments. A member can't perform owner actions. A removed member loses access immediately.
+2. **Access is right, tested:** automated tests show that a non-member never sees a private project's issues, through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity or comments. A member can't perform owner actions. A removed member loses access immediately.
 3. **All three project setups work:** a private project with only the owner, a private project with half the team, and a public project for the whole team.
 4. **Invitations:** an owner can invite someone who has never used Thrustq to a project, and that person sees it after signing in, in under 2 minutes.
 5. **Keyboard-complete:** every Must issue action works without a mouse, and the README shortcut table is accurate. Admin screens (teams, members) may need the mouse.
 6. **Quick create:** from anywhere, `C` → type a title → `Enter` takes under 3 seconds, and the issue appears immediately.
 7. **Fast:** core actions feel instant (UI updates in under 100 ms, optimistic). Search returns results as you type. Measured with at least 1,000 issues across several projects.
 8. **IDs are stable:** moving an issue to another project gives it a new ID, and every old ID still opens it (for people who can see it).
-9. **No data loss:** changes survive a refresh, a closed tab and a flaky connection. Every change is in the activity history with who made it.
+9. **No data loss:** changes survive a refresh, a closed tab and a flaky connection. Every change is in the issue's Activity with who made it.
 10. **Deployed:** reachable at a stable URL on the chosen host, behind sign-in.
 11. **Everything Must is shipped.** Dropped Should items are moved to post-MVP issues, not left open-ended.
 
@@ -186,7 +186,7 @@ The MVP is done when all of these hold:
 | [#10 Initial user model](https://github.com/Hagrid862/Thrustq/issues/10) | **Decided** (D1–D3). Still needs a written data model (workspace, team, membership, project, project membership, issue, ID aliases) and the permission rule in `docs/architecture/`, before building starts. |
 | [#12 Offline and sync model](https://github.com/Hagrid862/Thrustq/issues/12) | Instant updates are Must, and now several people edit the same issues. Sync must also handle losing access (a removed member's local copy). Must be decided before the data layer. |
 | [#11 Native app approach](https://github.com/Hagrid862/Thrustq/issues/11) | Natives are Later, but the choice picks the web stack, so it must be settled before building starts. |
-| [#9 Glossary](https://github.com/Hagrid862/Thrustq/issues/9) | Now blocking: workspace, team, project, member, owner, prefix and public / private must be defined before UI copy and code names are written. Cycle can wait. |
+| [#9 Glossary](https://github.com/Hagrid862/Thrustq/issues/9) | Now blocking: workspace, team, project, member, owner, prefix and public / private must be defined before UI copy and code names are written. Cycle can wait. Done: the [glossary](glossary.md) is the naming authority. |
 | [#8 User flows](https://github.com/Hagrid862/Thrustq/issues/8) | Documented in [user flows](user-flows.md). Its open questions became D16–D25. |
 
 ## Open questions

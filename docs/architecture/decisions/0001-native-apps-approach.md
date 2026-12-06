@@ -91,7 +91,7 @@ Why:
 - SwiftUI app structure, minimum iOS / macOS versions, local store (SQLite with GRDB, SwiftData, or a sync engine's SDK).
 - Which native extras ship first (widgets, Spotlight, share extension, push).
 - Push setup (APNs directly or through a provider), and web push for the PWA.
-- macOS distribution: Mac App Store or notarized direct download.
+- macOS distribution: decided later, in [platform differences](../../product/platform-differences.md) (D-N4): Mac App Store.
 - Android: maybe someday. Nothing Android-specific now; the API and sync stay client-neutral (choices 1–3, 5) so the door stays open.
 - Platform differences in detail (#13).
 
@@ -168,7 +168,7 @@ Checked with web searches on 2026-12-06. Fast-moving, re-check when native start
 | React Native core at 0.86+ in 2026; current `react-native-macos` version **not confirmed** | [React Native releases](https://reactnative.dev/docs/releases) |
 | Tauri 2 iOS push via community plugins; **WidgetKit support not found** | [tauri-plugin-mobile-push](https://github.com/yanqianglu/tauri-plugin-mobile-push), [Tauri docs](https://v2.tauri.app/start/) |
 | .NET 10 is LTS, released Nov 11, 2025, supported until Nov 14, 2028 | [.NET support policy](https://dotnet.microsoft.com/platform/support/policy/dotnet-core) |
-| EU status of Home Screen web apps | **Not confirmed**, sources conflict |
+| EU status of Home Screen web apps | **Resolved later** (see the list below): kept in the EU |
 
 ## Owner decisions
 
@@ -184,8 +184,8 @@ Accepted on 2026-12-06.
 
 ## To verify before native work starts
 
-These facts were not confirmed on 2026-12-06 and matter for native work:
+Open on 2026-12-06; followed up in [platform differences](../../product/platform-differences.md#what-i-verified) (#13):
 
-1. The current `react-native-macos` version and how far it lags behind core React Native (relevant if Android brings React Native back).
-2. Whether Tauri 2 supports iOS widgets (WidgetKit) (relevant only if a wrapper is reconsidered).
-3. Whether Home Screen web apps and web push work in the EU (relevant for PWA push as a bridge).
+1. ~~The current `react-native-macos` version and its lag behind core React Native.~~ **Moot** given the SwiftUI decision. For the record: npm listings show the 0.81 line while core is at 0.86+. Relevant again only if Android brings React Native back.
+2. ~~Whether Tauri 2 supports iOS widgets (WidgetKit).~~ **Moot** given the SwiftUI decision; still unverified. Relevant only if a wrapper is reconsidered.
+3. ~~Whether Home Screen web apps work in the EU.~~ **Resolved:** Apple kept WebKit-based Home Screen web apps in the EU before iOS 17.4 shipped ([MacRumors](https://www.macrumors.com/2024/03/01/apple-walks-back-decision-to-disable-eu-web-apps/)). Web push is part of that capability, but no separate EU confirmation was found.

@@ -1,2 +1,89 @@
 # Thrustq
-Simple but elegant issue tracker inspired by linear
+
+A simple, elegant issue tracker inspired by [Linear](https://linear.app). Fast, keyboard-first, and out of your way — tracking work should never feel like work.
+
+> **Status:** early development. The scope below describes where Thrustq is heading, not everything that exists today.
+
+## Why Thrustq
+
+Most issue trackers grow into configuration mazes: dozens of fields, nested menus, and screens that load slower than the bug takes to fix. Thrustq goes the other way.
+
+- **Simple by default.** One obvious way to do each thing. No setup wizard before your first issue.
+- **Fast.** Instant interactions, optimistic updates, no spinners for things that should be immediate.
+- **Keyboard-first.** Everything reachable from a command menu and shortcuts; the mouse is optional.
+- **Elegant.** Clean typography, generous spacing, dark and light themes, no visual noise.
+
+## Features
+
+### Core
+
+- **Issues** — title, description (Markdown), status, priority, assignee, labels, due date
+- **Workflow statuses** — Backlog → Todo → In Progress → In Review → Done / Canceled
+- **Priorities** — Urgent, High, Medium, Low, None
+- **Labels** — colored tags for filtering and grouping
+- **Sub-issues & relations** — break work down, mark blockers and duplicates
+- **Comments & activity log** — discussion and a full history of changes on every issue
+
+### Organizing work
+
+- **Teams & workspaces** — each team gets its own identifier prefix (e.g. `ENG-42`)
+- **Projects** — group issues toward a goal, with progress at a glance
+- **Cycles** — time-boxed sprints with automatic rollover of unfinished work
+- **Views** — list and board layouts, plus saved filters for the queries you run daily
+- **My issues** — a personal inbox of everything assigned to or created by you
+
+### Speed & ergonomics
+
+- **Command menu** (`⌘K`) — search issues, jump anywhere, run any action
+- **Quick create** (`C`) — create an issue from anywhere in under three seconds
+- **Inline editing** — change status, assignee, or priority without opening the issue
+- **Fast search & filters** — combine status, assignee, label, priority, and project
+- **Notifications** — mentions, assignments, and status changes, with a clear inbox
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `⌘K` | Open command menu |
+| `C` | Create issue |
+| `S` | Set status |
+| `P` | Set priority |
+| `A` | Assign |
+| `L` | Add label |
+| `/` | Search |
+| `J` / `K` | Move down / up in a list |
+| `Enter` | Open selected issue |
+| `Esc` | Close / go back |
+
+*Shortcuts are the intended defaults and may change as the app takes shape.*
+
+## Design principles
+
+1. **Speed is a feature.** If an action feels slow, it's a bug.
+2. **Fewer decisions.** Sensible defaults over endless settings.
+3. **Consistency.** The same pattern for the same problem, everywhere.
+4. **Calm UI.** Information when you need it, quiet when you don't.
+
+## Roadmap
+
+- [ ] Issues with statuses, priorities, assignees, and labels
+- [ ] List and board views
+- [ ] Command menu and keyboard shortcuts
+- [ ] Teams, projects, and cycles
+- [ ] Comments, activity log, and notifications
+- [ ] Saved views and advanced filters
+- [ ] Authentication and workspace invitations
+- [ ] API and webhooks
+- [ ] Import from Linear / GitHub Issues / Jira
+
+## Getting started
+
+Setup instructions will land here once the first version of the app is in place.
+
+## Contributing
+
+Ideas and bug reports are welcome — open an issue. If you'd like to contribute code, please start a discussion first so we can agree on the approach before you invest time.
+
+## License
+
+To be decided.

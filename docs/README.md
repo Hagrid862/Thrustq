@@ -1,0 +1,29 @@
+# Thrustq documentation
+
+This folder is the source of truth for product, architecture and design decisions. Documents are plain Markdown, versioned together with the code.
+
+## Structure
+
+| Folder | Contents |
+| --- | --- |
+| [`product/`](product/) | MVP scope, user flows, glossary |
+| [`architecture/`](architecture/) | Tech stack, data model, sync and offline |
+| [`architecture/decisions/`](architecture/decisions/) | ADRs: one decision per file |
+| [`design/`](design/) | Design tokens, guidelines, links to Figma |
+| [`guides/`](guides/) | Local setup, conventions, release process |
+
+Folders are created when the first document lands in them.
+
+## Conventions
+
+- **One topic per file.** Short, scannable, linked from here.
+- **File names** are lowercase kebab-case (`mvp-scope.md`).
+- **ADRs** are numbered: `0001-short-title.md`. Each states context, options considered, decision and consequences. Superseded ADRs are kept and marked as such.
+- **Issues ↔ docs.** Planning issues end with a document in this folder (or a Figma link). The issue links to the document, and the document links back to the issue.
+- **Language:** English.
+
+## Index
+
+- Product: [MVP scope](product/mvp-scope.md) (#7), _user flows (#8), glossary (#9), user model (#10)_
+- Architecture: _native app approach (#11), offline and sync (#12)_
+- Design: _tokens (#14), components (#16)_

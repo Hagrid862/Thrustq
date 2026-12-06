@@ -58,6 +58,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `Enter` | Open selected issue |
 | `⌘Enter` | Submit (create issue, post comment) |
 | `Tab` | Switch project in quick create |
+| `⌘\` | Toggle sidebar |
 | `Esc` | Close / go back |
 
 *Shortcuts are the intended defaults and may change as the app takes shape.*

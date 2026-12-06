@@ -98,7 +98,7 @@ The README lists the lowest level as "None". In menus and on issues, "No priorit
 | **Move** (to project) | Moving an issue to another project, including another team's. Gives a new ID, the old one redirects (D4, D23). | Not "transfer" or "convert". Not moving a project between teams (not possible, D12). | `move_issue` | "Move to project". Confirmation names both IDs. |
 | **Archived** | A project hidden from navigation, read-only. Should, not Must. | Not deleted, not Canceled. Issues aren't archived; they're Done or Canceled. | `project.archived_at` | "Archive project", "Archived". |
 | **Not found** (page) | The page shown when something doesn't exist **or** you can't see it. Same wording for both, so private projects don't leak. | Never "Access denied", "Forbidden" or "You don't have permission" for content. Called the "Not found" page in docs, not "no access page". | `not_found` | Title "Not found". Body: "This page doesn't exist, or you don't have access to it." Action: "Go to My issues". |
-| **Offline / Syncing** | The calm indicator while the connection is down and while queued changes sync (D11). | Not an error. No modal. | `sync_status` (`online`, `offline`, `syncing`) | "Offline, changes will sync". "Syncing…". |
+| **Sync indicator** (Offline / Syncing) | The calm indicator in the sidebar footer, shown only while the connection is down or queued changes sync (D11). **Nothing is shown when everything is synced.** | Not an error. No modal. Not a "Synced" or "Saved" badge. | `sync_status` (`online`, `offline`, `syncing`); `online` renders nothing | Exactly two texts: "Offline, changes will sync" and "Syncing…". No wording for the synced state. |
 
 ## Words to avoid or normalize
 

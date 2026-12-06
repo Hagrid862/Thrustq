@@ -110,7 +110,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | Command menu (`⌘K`): actions and jump to issue | Must | The keyboard-first promise depends on it. Only shows what you can see. |
 | Quick create (`C`), under 3 seconds | Must | The README's headline speed claim. Defaults to the current or last-used project, else the team's Triage project. |
 | Inline editing (status, priority, assignee, labels from list and board) | Must | Removes the open, edit, close round trip. |
-| Default shortcuts (`C S P A L I / J K Enter Esc ⌘Enter Tab`, arrows on the board) | Must | The README's shortcut table. |
+| Default shortcuts (`C S P A L I / J K Enter Esc ⌘Enter Tab ⌘\`, arrows on the board) | Must | The README's shortcut table. |
 | Instant (optimistic) updates, no spinners on core actions | Must | "Speed is a feature." Shapes the architecture (#12), so it can't wait. |
 | Seeing others' changes without a full reload | Should _(D11)_ | Refresh on focus or polling is enough. Live multi-cursor is a non-goal. |
 | Search (issue title and ID, old IDs too) | Must | Finding an issue must be instant. Respects permissions. |

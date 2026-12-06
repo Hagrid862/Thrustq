@@ -33,6 +33,7 @@ Display rule (glossary): keys are shown as keycaps, `⌘` on Apple platforms, `C
 | Submit `⌘Enter` | `⌘Enter` / `Ctrl Enter` | "Create" / "Comment" button | `⌘Enter` | "Create" / "Send" button, Return key on a hardware keyboard | MVP web, later native |
 | Switch project in quick create `Tab` | `Tab` | Tap the project chip | `Tab` | Tap the project chip | MVP web, later native |
 | Hardware keyboard on iPad and iPhone | — | — | — | Same shortcuts as the Mac. iPad lists them when you hold `⌘`. | Later |
+| Toggle sidebar `⌘\` | `⌘\` / `Ctrl \` | Menu button opens the drawer | `⌘\`, also in the View menu | iPhone: — (tab bar, no sidebar). iPad with a hardware keyboard: `⌘\` | MVP web, later native |
 | Shortcut customization | — | — | — | — | Never in MVP (scope: Later) |
 
 ## Navigation
@@ -113,7 +114,7 @@ Same model on every platform (ADR 0002): a full local copy of what you can see, 
 | Several tabs or windows | Tabs share one store; one tab syncs for all (e.g. Web Locks) | One app process, one sync client for all windows | One sync client | MVP |
 | "Visible" for polling | Tab visible | App active (any window) | App in the foreground | MVP web, later native |
 | Background sync | None | While running, even in the background | **Best effort only.** iOS decides when background refresh runs, and may not run it for rarely used apps. Sync on launch and foreground; later silent push can trigger a pull. | Later |
-| Offline indicator (F17) | Calm indicator in the shell | Same, in the window | Same, under the navigation bar | MVP web, later native |
+| Sync indicator (F17) | Calm indicator in the shell, only when offline or syncing; nothing when synced | Same, in the window | Same, under the navigation bar | MVP web, later native |
 
 ## Windows (macOS)
 

@@ -83,6 +83,13 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - **Edit and Delete** appear on hover and on keyboard focus within the comment (not hover-only). Delete opens the confirm dialog (#36).
 - **Contrast (#38, by script, both modes):** value and body text `text/primary` ≥ 12.44; names, times, placeholder and hints `text/tertiary` ≥ 4.64 on panel, hover and raised (light on hover 4.64, dark on panel 5.88); `text/secondary` ≥ 4.80; status icon ≥ 3.28 (light, on hover); ring ≥ 3.34; `border/input` 3.86 / 3.31 on the panel. One failure, fixed: the pressed property row used `border/default`, where light `text/tertiary` was 3.87 and the status icon 2.74; it now uses `surface/selected` (4.60 and 3.25).
 
+## Empty, error and sync states
+
+- Empty and error messages are plain text in the main region; the page title is the `h1` and, for the Not found page, also the document title. The action is a normal button reachable first with `Tab`.
+- **Sync indicator:** a polite live region. "Offline, changes will sync" is announced once when it appears; "Syncing…" is not announced on every poll; the synced state renders nothing and announces nothing. The icon spins only without reduced motion.
+- **Disabled actions** while offline use `aria-disabled="true"` (not `disabled`) so the tooltip with the reason ("Needs a connection") stays reachable by keyboard.
+- **Contrast (#39):** sentence, body and indicator text use `text/secondary` (lowest 6.50 dark, 5.70 light over all surfaces), the title `text/primary`, the temporary ID `text/tertiary` (≥ 4.60); icons `text/secondary` ≥ 3:1. No new color pairs were introduced, so no new failures. Disabled is exempt.
+
 ## Segmented control
 
 - Semantics: `role="radiogroup"` with an accessible name ("View"); each segment is `role="radio"` with `aria-checked`.

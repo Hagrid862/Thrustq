@@ -185,6 +185,29 @@ Section 12 `issue view` (frame `12:6396`): Dark card with the real sets and the 
 - **`issue/activity`:** avatar, past-tense text, relative time. The section label is "Activity" (never history). Entries are never edited; comments share the chronological stream.
 - Keyboard and ARIA: [accessibility.md](accessibility.md#issue-view).
 
+### Empty and error states (#39, page "Components" `2:1604`)
+
+Section 13 `empty and error states` (frame `12:6982`): Dark card with the real sets, Light card with an instance of every variant, usage notes.
+
+| Component set | Node | Variants | Variant properties | Other properties |
+| --- | --- | --- | --- | --- |
+| `empty/state` | `12:7021` | 4 | `Kind` (project, my-issues, no-results, no-team) | — (text and action are overrides) |
+| `error/page` | `12:7046` | 3 | `Kind` (not-found, link-expired, invite-only) | — |
+| `sync/indicator` | `12:7064` | 3 | `State` (offline, syncing, synced) | — |
+
+**`empty/state`**
+- One short sentence (`type/reading`, `text/secondary`) and at most one action, centered, 360 wide, `space/48` padding. No illustration. The action is a secondary `button` (the sidebar already carries the one primary action).
+- `project`: "No issues yet." + Create issue `C`. `my-issues`: "Nothing assigned to you." `no-results`: "No issues match these filters." + Clear filters. `no-team`: "You're not in a team yet. Ask an owner to add you." (no dead-end form). Board columns keep their own one-line "No issues" (#37).
+
+**`error/page`**
+- The shared "Not found" page: title "Not found" (`type/section`), body "This page doesn't exist, or you don't have access to it.", action Go to My issues. The same page for a missing page and for no access, so private projects don't leak. Never "Access denied", "Forbidden" or "You don't have permission" (glossary).
+- `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). Calm and plain: no "Oops", no exclamation marks, no error codes.
+
+**`sync/indicator`**
+- Sidebar footer, 28 px (`size/sidebar-item`). Exactly two texts: "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion), `type/small`, `text/secondary`. `synced` renders nothing: no wording, no "Saved" badge, no modal.
+- **Offline states** (specimen row): actions that need a connection are disabled with the reason in a tooltip ("Needs a connection"); a new issue keeps the temporary ID `WEB-?` until it syncs. Searching, applying existing labels, editing, creating issues and comments keep working (ADR 0002).
+- Keyboard and ARIA: [accessibility.md](accessibility.md#empty-error-and-sync-states).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
@@ -215,6 +238,8 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **Issue view text is override.** Title, description, comment body, composer text and activity avatar/initials are edited on the instance. The Labels row in `issue/properties` is built from chips, not an `issue/property` instance, so it has no state variants.
 - **Issue view gaps:** sub-issues and "Mark all as seen" are not drawn (Should, not Must); the full date on hover, comment Markdown rendering and the responsive layout below 1024 are described, not drawn.
 - **Light pressed property row:** uses `surface/selected` (the keyboard-selection tone), because `border/default` failed contrast for light text/tertiary (3.87) and status icons (2.74).
+- **Empty and error text is an override.** The sentence, title and action of `empty/state` and `error/page` are edited on the instance (the Kinds only preset the common ones). `synced` in `sync/indicator` is a frame with every layer hidden; it takes no space in the sidebar once the component is placed with the indicator's own visibility.
+- **Not drawn in #39:** the other sign-in and invitation screens (`[SIGNIN]` code field, `[INVITE-ACCEPT]` wrong account and blocked states), the app-level "something went wrong" error, and the spinning sync icon (specified in text).
 - **Not built:** the label color choice when creating a label (the MVP defines none), (the multi-line description editor was built in #38).
 - **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
 - **The filter chip's default border is decorative** (1.28 dark, 1.36 light); the text carries the meaning.
@@ -240,6 +265,8 @@ Every interactive component needs these states, in both modes, before it's done.
 | `toast` / `dialog` / `tooltip` / `skeleton/row` | ● | via `button` | via `button` | via `button` | — | Message, action, rollback; confirm, destructive; with and without shortcut; three widths |
 | `issue/title`, `issue/description`, `issue/comment`, `issue/composer` | ● | ● | — | ● | — | Empty ●, editing ●, filled ●, edited ● |
 | `issue/property` | ● | ● | ● | ● (inset) | — | — |
+| `empty/state`, `error/page` | ● | via `button` | via `button` | via `button` | — | Four empty kinds, three error kinds |
+| `sync/indicator` | ● | — | — | — | — | Offline ●, syncing ●, synced (renders nothing) ● |
 | `board/card` | ● | ● | — | ● | — | Selected ●, dragging ●, ghost (drag source) ● |
 | `board/column` | ● | — | — | — | — | Drop target ●, empty ● |
 
@@ -255,12 +282,6 @@ Sub-issues of #16. Notes come from the Design system page, section 08.
 | [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | **Built, ready for approval** (above) |
 | [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | **Built, ready for approval** (above) |
 | [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | **Built, ready for approval** (above) |
-| [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | To build |
+| [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | **Built, ready for approval** (above) |
 | [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | Tech Stack milestone; specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
 
-### #39 Empty and error states
-| Component | Notes |
-| --- | --- |
-| Empty state | One sentence + one action ("No issues yet. Create issue") |
-| "Not found" page | Glossary copy; same for missing and no access |
-| Sync indicator | Only "Offline, changes will sync" or "Syncing…"; renders nothing when synced (glossary) |

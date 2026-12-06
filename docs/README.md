@@ -9,7 +9,7 @@ This folder is the source of truth for product, architecture and design decision
 | [`product/`](product/) | MVP scope, user flows, glossary |
 | [`architecture/`](architecture/) | Tech stack, data model, sync and offline |
 | [`architecture/decisions/`](architecture/decisions/) | ADRs: one decision per file |
-| [`design/`](design/) | Design tokens, guidelines, links to Figma |
+| [`design/`](design/) | Design tokens, guidelines. Design source: [Figma file](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq) |
 | [`guides/`](guides/) | Local setup, conventions, release process |
 
 Folders are created when the first document lands in them.

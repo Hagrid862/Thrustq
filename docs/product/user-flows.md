@@ -10,7 +10,7 @@
 
 - **Roles:** _Owner_ and _Member_ (D3). "Anyone" means any signed-in user who can see the project ([permission rule](mvp-scope.md#decisions)).
 - **Keyboard:** shortcuts come from the README table (`⌘K C S P A L I / J K Enter Esc ⌘Enter Tab`, arrows on the board). Everything else is reachable through `⌘K`.
-- **_(proposed)_** marks small UI details (defaults, fallbacks) left to the design work in #19–#26. They are not owner decisions.
+- **_(proposed)_** marks small UI details (fallbacks) left to the design work in #19–#26. They are not owner decisions. The other small defaults (Backlog as default status, 2–5 letter prefixes, "Mark all as seen", layout remembered per project) are approved.
 - **Screens:** codes like `[LIST]` refer to the [Screens and states inventory](#screens-and-states-inventory), which feeds the Figma prototype issues #19–#26.
 - **Every edit is optimistic** (shown instantly, synced in the background, D11) and **recorded in the issue history** with who made it. This is not repeated in each flow.
 - **No access looks like not found.** Anywhere a user hits something they can't see, they get the same "Not found" state, so private projects don't leak their existence.
@@ -129,7 +129,7 @@ flowchart TD
 
 **Alternatives and errors**
 - Prefix taken in the workspace (D4): inline "WEB is already used by Web Platform", with a suggestion.
-- Prefix format invalid: inline error (allowed format: 2–5 letters _(proposed)_).
+- Prefix format invalid: inline error (allowed format: 2–5 letters).
 - Name empty: Create stays disabled.
 
 **Screens:** `[TEAM-CREATE]`, `[TEAM-SETTINGS]` (members tab), `[SHELL]` sidebar.
@@ -173,7 +173,7 @@ The three setups from the scope:
 **Actor:** anyone with access to at least one project. **Trigger:** `⌘K` → "Create issue", or `C` then expand.
 
 1. `[CREATE]` opens with focus in **Title**.
-2. Optional fields, all keyboard-reachable from the open form: **Description** (Markdown), **Project** (prefilled, see F7 rule), **Status** (Backlog by default _(proposed)_), **Priority** (`P`), **Assignee** (`A`), **Labels** (`L`).
+2. Optional fields, all keyboard-reachable from the open form: **Description** (Markdown), **Project** (prefilled, see F7 rule), **Status** (Backlog by default), **Priority** (`P`), **Assignee** (`A`), **Labels** (`L`).
 3. `⌘Enter` creates. The dialog closes, a toast shows the new ID (`WEB-43`) with "Open".
 4. The issue appears in all open lists that match.
 
@@ -237,7 +237,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 2. A project opens in `[LIST]`, grouped by status. A team opens all its visible projects' issues together.
 3. `J`/`K` move the selection, `Enter` opens `[ISSUE]`, `Esc` goes back to the list with the selection kept.
 4. `⌘K` → "Switch to board" (or the view toggle) opens `[BOARD]`: columns by status, the same filters. Arrow keys move between cards and columns.
-5. The chosen layout is remembered per project _(proposed)_.
+5. The chosen layout is remembered per project.
 
 **Alternatives and errors**
 - Empty project: empty state with "Create issue (`C`)".
@@ -377,7 +377,7 @@ flowchart LR
 
 1. On next sync, a "new" marker appears: a count next to My issues in the sidebar, and a dot on the issue row in `[MYISSUES]` (D24). There is no inbox page.
 2. Opening the issue clears its marker.
-3. ⌘K → "Mark all as seen" clears all _(proposed)_.
+3. ⌘K → "Mark all as seen" clears all.
 
 **Alternatives and errors**
 - Assigning yourself: no marker.

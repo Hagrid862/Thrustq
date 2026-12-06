@@ -76,6 +76,13 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - Not color alone: the selected bar, the focus ring, the dashed drop-target edge and the insertion line are shapes; the dragged card also lifts (shadow).
 - **Contrast (#37, by script, both modes):** title `text/primary` ≥ 12.65 on raised, hover, selected and overlay; ID and count `text/tertiary` ≥ 4.55 (tightest: light on the hover fill 4.55, dark 4.69; selected 4.85 / 4.60; raised 5.45 / 5.27); chip text and priority bars `text/secondary` ≥ 5.64; status icon and label dots ≥ 3.22 (tightest: light `status/in-progress` on the hover fill); `accent/focus` ring, bar and insertion line ≥ 3.28 (light on the hover fill), 3.31 on the selected lane, 3.50 on the page. The ghost slot's dashed edge (`border/strong`, 1.52–1.56) is decorative.
 
+## Issue view
+
+- **Structure:** the title is the page `h1`; Properties is a description list whose values are buttons that open the pickers (`aria-haspopup="listbox"`); description and comments are regions with headings; Activity is a list with the heading "Activity". New comments and changes by others are announced politely.
+- **Editing:** the title, description and comments are editable in place with the same ring as other fields; Esc leaves the field without losing the text. The composer has a visible label ("Add a comment" as `aria-label`), and the disabled Comment button uses `aria-disabled` while the field is empty. `⌘Enter` sends.
+- **Edit and Delete** appear on hover and on keyboard focus within the comment (not hover-only). Delete opens the confirm dialog (#36).
+- **Contrast (#38, by script, both modes):** value and body text `text/primary` ≥ 12.44; names, times, placeholder and hints `text/tertiary` ≥ 4.64 on panel, hover and raised (light on hover 4.64, dark on panel 5.88); `text/secondary` ≥ 4.80; status icon ≥ 3.28 (light, on hover); ring ≥ 3.34; `border/input` 3.86 / 3.31 on the panel. One failure, fixed: the pressed property row used `border/default`, where light `text/tertiary` was 3.87 and the status icon 2.74; it now uses `surface/selected` (4.60 and 3.25).
+
 ## Segmented control
 
 - Semantics: `role="radiogroup"` with an accessible name ("View"); each segment is `role="radio"` with `aria-checked`.

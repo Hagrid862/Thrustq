@@ -162,6 +162,29 @@ Section 11 `board` (frame `12:5632`): Dark card with the real sets, Light card w
 - Mouse: drag a card to another column or position; dropping in another column changes the status (optimistic).
 - Keyboard: `↑` `↓` move the selection between cards, `←` `→` between columns, `Enter` opens the issue, `Space` picks the card up, arrows move it, `Space` drops it, `Esc` cancels. `S`, `P`, `A`, `L`, `I` work on the selected card as in the list. Moves are announced ("Moved to In Review"). Details: [accessibility.md](accessibility.md#board).
 
+### Issue view blocks (#38, page "Components" `2:1604`)
+
+Section 12 `issue view` (frame `12:6396`): Dark card with the real sets and the assembled page, Light card with the assembled page and an instance of every variant, usage notes.
+
+| Component set | Node | Variants | Variant properties | Other properties |
+| --- | --- | --- | --- | --- |
+| `issue/title` | `12:6415` | 4 | `State` (default, hover, focus, empty) | — (the text is an override) |
+| `issue/property` | `12:6440` | 4 | `State` (default, hover, pressed, focus) | `Name`, `Value` (text), `Leading` (instance swap) |
+| `issue/properties` (component) | `12:6454` | 1 | — | — (4 `issue/property` rows + a Labels row) |
+| `issue/description` | `12:6501` | 3 | `State` (default, empty, editing) | — |
+| `issue/comment` | `12:6578` | 3 | `State` (default, hover, editing) | `Edited` (bool) |
+| `issue/composer` | `12:6612` | 3 | `State` (default, focus, filled) | — |
+| `issue/activity` (component) | `12:6613` | 1 | — | `Text`, `Time` (text) |
+
+- **Layout:** main column up to 760, properties column 280, 40 apart. The title, description, Activity and composer are in the main column; the issue ID (`type/small`, `text/tertiary`) sits above the title. The assembled page is in the Dark and the Light card.
+- **`issue/title`:** `type/issue-title`, placeholder "Issue title". Hover `surface/hover`; focus the 2 px `accent/focus` ring.
+- **`issue/property` / `issue/properties`:** 32 px rows (`size/menu-item`): Status, Priority, Assignee, Labels (chips wrap), Project. Each opens the picker from #34 (`S`, `P`, `A`, `L`). Hover `surface/hover`, pressed `surface/selected` (`border/default` would put light `text/tertiary` at 3.87), focus an inset 2 px ring. Empty values: "Unassigned", "No priority".
+- **`issue/description`:** Markdown body (`type/reading`), placeholder "Add a description…". `editing` is the multi-line editor deferred from #34: `surface/raised`, `border/input`, `radius/6`, a separate 2 px `focus-ring` layer, min height 120, hint line. Changes save when the field loses focus.
+- **`issue/comment`:** avatar, name, relative time, "edited" (`Edited`), Markdown body. Edit and Delete are small text buttons shown on hover and keyboard focus, only for the author. `editing` shows the field with "Save comment" and "Cancel". Delete asks to confirm with the verb (dialog, #36).
+- **`issue/composer`:** "Add a comment…" and a primary "Comment" button, disabled while empty. `focus` has the ring, `filled` enables the button.
+- **`issue/activity`:** avatar, past-tense text, relative time. The section label is "Activity" (never history). Entries are never edited; comments share the chronological stream.
+- Keyboard and ARIA: [accessibility.md](accessibility.md#issue-view).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
@@ -189,7 +212,10 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **Board focus ring has no 2 px gap.** The card `focus` state is a 2 px outside stroke instead of the separate `focus-ring` layer, so the card's own edge is replaced while focused.
 - **Board overrides:** priority, ID, title, avatar, label chips and the column header (status icon, name, count) are overrides on the instance. The label chip dot color is a fill override bound to `label/*`.
 - **Not drawn in #37:** the page-level board (several columns inside the content card, with the horizontal scroll), a keyboard "picked up" announcement, a drag preview of several cards, empty column add action, WIP limits (not in scope).
-- **Not built:** the label color choice when creating a label (the MVP defines none), and the multi-line description editor (#38).
+- **Issue view text is override.** Title, description, comment body, composer text and activity avatar/initials are edited on the instance. The Labels row in `issue/properties` is built from chips, not an `issue/property` instance, so it has no state variants.
+- **Issue view gaps:** sub-issues and "Mark all as seen" are not drawn (Should, not Must); the full date on hover, comment Markdown rendering and the responsive layout below 1024 are described, not drawn.
+- **Light pressed property row:** uses `surface/selected` (the keyboard-selection tone), because `border/default` failed contrast for light text/tertiary (3.87) and status icons (2.74).
+- **Not built:** the label color choice when creating a label (the MVP defines none), (the multi-line description editor was built in #38).
 - **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
 - **The filter chip's default border is decorative** (1.28 dark, 1.36 light); the text carries the meaning.
 - **Light mode:** unselected segment hover (`surface/hover`) and selected-pressed (`surface/selected`) are only 1.08 and 1.07 away from the selected fill. Brief states, and the label color still changes.
@@ -212,6 +238,8 @@ Every interactive component needs these states, in both modes, before it's done.
 | `menu` (workspace, issue, member) rows | ● | ● | ● | ● (= active row) | ● | Submenu ●, destructive ● |
 | `command menu` | ● | ● | ● | ● (= active row) | — | Filtered ●, nested step ●, no results ● |
 | `toast` / `dialog` / `tooltip` / `skeleton/row` | ● | via `button` | via `button` | via `button` | — | Message, action, rollback; confirm, destructive; with and without shortcut; three widths |
+| `issue/title`, `issue/description`, `issue/comment`, `issue/composer` | ● | ● | — | ● | — | Empty ●, editing ●, filled ●, edited ● |
+| `issue/property` | ● | ● | ● | ● (inset) | — | — |
 | `board/card` | ● | ● | — | ● | — | Selected ●, dragging ●, ghost (drag source) ● |
 | `board/column` | ● | — | — | — | — | Drop target ●, empty ● |
 
@@ -226,14 +254,9 @@ Sub-issues of #16. Notes come from the Design system page, section 08.
 | [#35](https://github.com/Hagrid862/Thrustq/issues/35) | Menus and command menu | **Done** (above) |
 | [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | **Built, ready for approval** (above) |
 | [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | **Built, ready for approval** (above) |
-| [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | To build |
+| [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | **Built, ready for approval** (above) |
 | [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | To build |
 | [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | Tech Stack milestone; specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
-
-### #38 Issue view blocks
-| Component | Notes |
-| --- | --- |
-| Issue view blocks | Title, properties column 280, description 760, comments, Activity |
 
 ### #39 Empty and error states
 | Component | Notes |

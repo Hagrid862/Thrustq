@@ -129,11 +129,12 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/more` | More menu | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |
 | `icon/sidebar` | Show or hide the sidebar | `layout-sidebar` (`IconLayoutSidebar`) | `sidebar.left` | |
+| `icon/x` | Remove a filter chip (×) | `x` (`IconX`) | `xmark` | On page "Components" (`3:1794`), not in frame `1:89`. Tabler `x` checked on jsDelivr (3.55.0); SF Symbol to verify in the SF Symbols app, like the others |
 | `icon/status/*` (6) | Statuses | custom | custom | See "Custom icons" |
 | `icon/priority/*` (5) | Priorities | custom | custom | See "Custom icons" |
 
 ## Figma
 
-- The 16 `icon/*` components in "Components" use the Tabler outline paths, scaled from 24 to 16 units, with a 1.5 px stroke bound to `text/secondary` and round caps and joins. Component names didn't change, so every instance updated in place.
+- The 17 general `icon/*` components (16 in frame "Components" `1:89`, plus `icon/x` on page "Components") use the Tabler outline paths, scaled from 24 to 16 units, with a 1.5 px stroke bound to `text/secondary` and round caps and joins. Component names didn't change, so every instance updated in place.
 - **Limit:** Figma doesn't scale strokes when an instance is resized. A 20 px icon in Figma needs its stroke set by hand (1.5 px), or a 20 px variant.
 - New icons come from the official Tabler Figma plugin, at 16 px with stroke 1.5 px, wrapped in a 16 × 16 `icon/<name>` component. Add the icon to the mapping table above in the same change.

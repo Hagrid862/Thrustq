@@ -1,0 +1,197 @@
+# Design tokens
+
+> Issue: [#14 Design tokens](https://github.com/Hagrid862/Thrustq/issues/14) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system", sections 02–05 and 07
+>
+> **Figma is the visual source; this doc is the written spec.** Names match the Figma variables (`Thrustq / colors`, `Thrustq / dimensions`) and text styles exactly. Contrast ratios are WCAG 2.x, computed by script on 2026-12-06.
+
+## Colors
+
+All colors are opaque. Neutrals are slightly green-tinted so the teal feels at home.
+
+### Surfaces and borders
+
+Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
+
+| Token | Dark | Light | Usage |
+| --- | --- | --- | --- |
+| `surface/bg` | `#0B0D0D` (1.06) | `#F4F6F5` (1.09) | Canvas and the bare sidebar (level 0) |
+| `surface/panel` | `#121515` | `#FFFFFF` | Header card and content card (level 1) |
+| `surface/raised` | `#191D1D` (1.08) | `#FFFFFF` (1.00) | Board cards, inputs (level 2) |
+| `surface/overlay` | `#1F2424` (1.17) | `#FFFFFF` (1.00) | Menus, pickers, command menu, toasts, dialogs (level 3) |
+| `surface/hover` | `#1A1F1F` (1.10) | `#EEF1F0` (1.14) | Row and item hover |
+| `surface/selected` | `#1E2826` (1.21) | `#E3F3EF` (1.15) | Keyboard-selected row, active sidebar item |
+| `surface/group-header` | `#171B1B` (1.06) | `#F7F9F8` (1.06) | Status group header band in lists |
+| `border/default` | `#252B2B` (1.28 / 1.35 / 1.18) | `#D9DEDC` (1.36 / 1.25 / 1.36) | Card edges, dividers |
+| `border/strong` | `#323939` (1.56 / 1.65 / 1.44) | `#CDD3D1` (1.52 / 1.40 / 1.52) | Overlay edges, keycaps, label chip borders |
+| `border/input` | `#6B7573` (3.86 / 4.10 / 3.58) | `#878F8D` (3.31 / 3.05 / 3.31) | Input edges (needs 3:1). **Not on `surface/selected` or `surface/hover`** (drops to 2.89–3.19). |
+
+### Text
+
+Ratios: lowest over all 7 surfaces; on panel; on selected.
+
+| Token | Dark | Light | Usage |
+| --- | --- | --- | --- |
+| `text/primary` | `#ECEFEE` (13.09; 15.87; 13.09) | `#141817` (15.63; 17.91; 15.63) | Titles, selected items, main content |
+| `text/secondary` | `#A2ACAA` (6.50; 7.88; 6.50) | `#55605D` (5.70; 6.53; 5.70) | Default UI text, icons |
+| `text/tertiary` | `#8A9491` (4.85; 5.88; 4.85) | `#646E6B` (4.60; 5.27; 4.60) | Metadata: issue IDs, dates, counts, "No priority" |
+| `text/disabled` | `#525A58` (2.14; 2.59; 2.14) | `#B4BCB9` (1.69; 1.94; 1.69) | Disabled controls and empty priority bars only (exempt from contrast rules) |
+| `avatar/text` | `#FFFFFF` | `#FFFFFF` | Initials on `avatar/*` (5.51 / 5.63 / 8.51) |
+
+### Accent
+
+| Token | Dark | Light | Usage |
+| --- | --- | --- | --- |
+| `accent/text` | `#52DFC2` (lowest 9.15; panel 11.10) | `#0B7663` (lowest 4.84; panel 5.55) | Accent text and icons (active project, links) |
+| `accent/button` | `#2CCDAE` (panel 9.14) | `#0B7663` (panel 5.55) | Primary button fill |
+| `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
+| `accent/focus` | `#2CCDAE` (panel 9.14, selected 7.54, bg 9.70) | `#0E9479` (panel 3.80, selected 3.31, bg 3.50) | Focus ring, selected-row bar |
+
+**Ramp** (`accent/50`…`accent/950`), the same in both modes. Ratio on the dark panel / on white:
+
+| 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 950 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `#E6FBF6` | `#C2F5EA` | `#8EECD8` | `#52DFC2` | `#2CCDAE` | `#16B394` | `#0E9479` | `#0B7663` | `#0B5D4F` | `#0A3F37` | `#06231F` |
+| 17.04 / 1.08 | 15.34 / 1.20 | 13.24 / 1.39 | 11.10 / 1.65 | 9.14 / 2.01 | 6.92 / 2.65 | 4.84 / 3.80 | 3.31 / 5.55 | 2.35 / 7.80 | 1.56 / 11.80 | 1.11 / 16.56 |
+
+**Rules**
+- Use the semantic tokens (`accent/text`, `accent/button`, `accent/on-button`, `accent/focus`) in components, not ramp steps.
+- Dark: accent text 300, primary button 400 with dark text, focus 400.
+- Light: accent text 700, primary button 700 with white text, focus 600.
+- **Never white text on 400–600** (2.0–3.8:1).
+- Teal means selection, focus or primary action. **Never** for statuses, priorities or labels.
+
+### Status, priority, label, avatar
+
+Ratios on panel / selected / bg.
+
+| Token | Dark | Light | Shape (see [icons.md](icons.md)) |
+| --- | --- | --- | --- |
+| `status/backlog` | `#78827F` (4.63 / 3.82 / 4.92) | `#7A8481` (3.86 / 3.37 / 3.55) | Dashed circle |
+| `status/todo` | `#A2ACAA` (7.88 / 6.50 / 8.37) | `#55605D` (6.53 / 5.70 / 6.01) | Empty circle |
+| `status/in-progress` | `#F0B544` (9.96 / 8.22 / 10.58) | `#B07A08` (3.73 / 3.25 / 3.43) | Half-filled circle |
+| `status/in-review` | `#6C9EFF` (6.97 / 5.75 / 7.40) | `#336BDB` (4.92 / 4.30 / 4.53) | Three-quarter circle |
+| `status/done` | `#9B87F5` (6.28 / 5.18 / 6.66) | `#7357E0` (5.04 / 4.40 / 4.64) | Filled circle with check |
+| `status/canceled` | `#707A78` (4.15 / 3.42 / 4.40) | `#7A8481` (3.86 / 3.37 / 3.55) | Filled circle with × |
+| `priority/urgent` | `#F26D5B` (6.22 / 5.13 / 6.60) | `#D03A28` (4.86 / 4.25 / 4.48) | Filled square with "!" |
+| High, Medium, Low | `text/secondary` (filled bars), `text/disabled` (empty bars) | same | 3, 2, 1 filled bars of 3 |
+| No priority | `text/tertiary` | same | Three short dashes |
+| `label/red` | `#F26D5B` (6.22 / 5.13 / 6.60) | `#D03A28` (4.86 / 4.25 / 4.48) | Dot + label name |
+| `label/blue` | `#6C9EFF` (6.97 / 5.75 / 7.40) | `#336BDB` (4.92 / 4.30 / 4.53) | Dot + label name |
+| `label/purple` | `#B48CF2` (6.97 / 5.75 / 7.40) | `#8A4FD8` (5.01 / 4.37 / 4.62) | Dot + label name |
+| `label/orange` | `#F59E4B` (8.63 / 7.12 / 9.16) | `#C46A12` (3.88 / 3.38 / 3.57) | Dot + label name |
+| `label/green` | `#5CCB7A` (8.99 / 7.41 / 9.54) | `#2E9A4D` (3.59 / 3.14 / 3.31) | Dot + label name |
+| `avatar/1`, `avatar/2`, `avatar/3` | `#3B6E8F`, `#8F5B3B`, `#5B3B8F` | same | Circle with initials |
+
+- **Never color alone.** Every status has a shape, every priority has bars or a square, every label shows its name. Color only reinforces.
+- Done is violet on purpose: "finished" never reads as "selected" or as the brand accent.
+- Status and priority colors are for icons (3:1 rule), not body text.
+
+## Typography
+
+**Inter** on the web, **SF Pro** natively (same sizes and weights). Weights 400, 500, 600 only. Issue IDs use `font-variant-numeric: tabular-nums`. Inter Display (optical size) at 20 px and above.
+
+| Text style | Size / line height | Weight | Tracking | Use |
+| --- | --- | --- | --- | --- |
+| `type/micro` | 11 / 16 | 500 | +1% (0.01em) | Keycaps, badges |
+| `type/small` | 12 / 16 | 400 | 0 | Metadata, issue IDs, dates |
+| `type/small-medium` | 12 / 16 | 500 | 0 | Chips, labels |
+| `type/body` | 13 / 20 | 400 | −0.5% | Rows, sidebar, menus |
+| `type/body-medium` | 13 / 20 | 500 | −0.5% | Selected sidebar item, buttons, group headers |
+| `type/reading` | 14 / 22 | 400 | −0.5% | Description, comments |
+| `type/header-title` | 14 / 20 | 500 | −1% | Header breadcrumb, card titles |
+| `type/section` | 18 / 26 | 600 | −1.2% | Section headings |
+| `type/issue-title` | 24 / 32 | 600 | −1.8% | Issue title in the issue view |
+
+`doc/*` text styles exist only for the Figma documentation page. Don't use them in the product.
+
+## Spacing
+
+4 px grid with 2 and 6 px half-steps for dense controls. Variables: `space/2`, `space/4`, `space/6`, `space/8`, `space/12`, `space/16`, `space/20`, `space/24`, `space/32`, `space/40`, `space/48`, `space/64`.
+
+## Radii
+
+**Concentric rule:** inner radius = outer radius − padding (a 12 px card with 6 px padding holds 6 px controls). No corner smoothing on the web.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `radius/4` | 4 | Keycap |
+| `radius/6` | 6 | Button, input, row highlight, group header, chip |
+| `radius/8` | 8 | Menu, popover, board card |
+| `radius/12` | 12 | Header card, content card, dialog, command menu |
+| `radius/full` | 999 | Avatar, badge, pill |
+
+## Sizes
+
+| Element | Size | Token |
+| --- | --- | --- |
+| Header (header card) | 44 high | `size/header` |
+| Issue row | 36 high | `size/row` |
+| Status group header | 32 high | — |
+| Sidebar item | 28 high | `size/sidebar-item` |
+| Sidebar | 240 wide (200–320) | `size/sidebar` |
+| ID column | 56 wide | `size/col-id` |
+| Date column | 64 wide, right-aligned | `size/col-date` |
+| Button / small button | 28 / 24 | — |
+| Input | 32 | — |
+| Command menu | input 48, items 36, width 640 | — |
+| Chip / keycap / badge | 20 / 18 / 18 | — |
+| Filter chip row (when filters are set) | 36 | — |
+| Toast | min 40 high, 360 wide | — |
+| Icons | 16 (default), 14 (chips, status in rows), 20 (large buttons) | — |
+| Avatar | 18 in rows, 20 in the sidebar | — |
+
+Sizes marked "—" have no Figma variable yet. Add one before a second component needs the same value.
+
+## Elevation
+
+Four opaque levels. **Level 3 casts the strong shadow.** In light mode, level-1 cards also get a very soft shadow so they separate from the canvas (panel vs bg is only 1.09:1). Dark mode has no card shadow.
+
+| Level | Surface | Edge | Used for |
+| --- | --- | --- | --- |
+| 0 | `surface/bg` | — | Canvas, bare sidebar |
+| 1 | `surface/panel` | `border/default`; light mode also `shadow/card-light` | Header card, content card |
+| 2 | `surface/raised` | `border/default` (light), none (dark) | Board cards, inputs |
+| 3 | `surface/overlay` | `border/strong` + level-3 shadow | Menus, pickers, command menu, toasts, dialogs, the overlay sidebar (768–1023 and peek) |
+
+| Shadow | Dark | Light | Figma |
+| --- | --- | --- | --- |
+| `shadow/card-light` (level 1) | none | `0 1px 2px rgba(16, 24, 22, 0.06)` | Effect style `shadow/card-light`: drop shadow y 1, blur radius 2.35, 6 % `#101816`. **Verified in Figma** on Shell C light (header card `1:2103`, content card `1:2119`). |
+| Level 3 | `0 8px 24px rgba(0, 0, 0, .5)` | `0 8px 24px rgba(16, 24, 22, .12)` | No effect style yet |
+
+## Motion
+
+Short and functional: things appear fast, nothing bounces, optimistic changes never slide. **The UI responds in under 100 ms** (success criterion 7). Animations never block input; core actions show no spinner.
+
+| Interaction | Duration | Easing | Properties |
+| --- | --- | --- | --- |
+| Hover | 0 ms in, 120 ms out | linear | background |
+| Menus, pickers, popovers | 140 ms in, 100 ms out | `cubic-bezier(.16, 1, .3, 1)` in, ease-in out | opacity, scale .98 → 1 |
+| Command menu | 160 ms in, 100 ms out | `cubic-bezier(.16, 1, .3, 1)` | opacity, scale .98 → 1 |
+| Sidebar collapse / peek | 200 ms | `cubic-bezier(.2, .8, .2, 1)` | width / transform |
+| Toast | 200 ms in, 150 ms out; shown 4 s (6 s with an action) | `cubic-bezier(.16, 1, .3, 1)` | opacity, translateY 8 → 0 |
+| Optimistic change (status, assignee…) | 120 ms cross-fade | linear | opacity |
+| Page change, list to issue | none (instant) | — | — |
+| **Reduced motion** | same durations | — | **opacity only** (`prefers-reduced-motion`, Reduce Motion) |
+
+## Focus and selection
+
+| State | Treatment |
+| --- | --- |
+| Focus (`:focus-visible`) | 2 px `accent/focus` outline. Offset 2 px on controls, −2 px (inset) on rows so the card doesn't clip it. |
+| Keyboard selection (`J` / `K`) | `surface/selected` + a **2 px `accent/focus` bar** on the left, inside the row's rounded corner. Not the focus ring. |
+| Hover | `surface/hover`. |
+| Selected sidebar item | `surface/selected` + `text/primary`. |
+
+## Changelog
+
+| Date | Change | Why |
+| --- | --- | --- |
+| 2026-12-06 | `text/tertiary` dark `#838D8A` → `#8A9491` | Was 4.43 on `surface/selected`; now 4.85 |
+| 2026-12-06 | `status/canceled` dark `#5E6866` → `#707A78` | Was 2.63 on selected; now 3.42 |
+| 2026-12-06 | `border/default` light `#E1E5E4` → `#D9DEDC` | Card edges now read on the canvas (1.25 on bg). Light `surface/bg` unchanged, because darkening it would hide hover and the selected sidebar item. |
+| 2026-12-06 | New `border/input` (dark `#6B7573`, light `#878F8D`) | `border/strong` was only 1.52–1.56 as an input edge; inputs need 3:1 |
+| 2026-12-06 | New `size/col-id` (56) and `size/col-date` (64) | Real column system for the issue row |
+| 2026-12-06 | New `shadow/card-light` (light mode only) on level-1 cards; the rule "only level 3 casts a shadow" is replaced | Light cards relied on the border alone (panel vs bg 1.09:1). Owner decision. |
+| 2026-12-06 | New `space/40` and `space/64` (variables) | The Figma spacing section showed 64; the scale is now complete |
+| 2026-12-06 | `sidebar/item` became a component set with a `Selected` variant; `list/issue-row` gained an `Assignee` boolean | See [components.md](components.md) |
+| 2026-12-06 | Overlay sidebar (768–1023, peek) is level 3 | Was drawn as `surface/raised` + shadow, which broke the elevation rule |

@@ -1,6 +1,6 @@
 # Components
 
-> Issue: [#16 Build component library in Figma](https://github.com/Hagrid862/Thrustq/issues/16) (sub-issues #33–#39) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Components" (`2:1604`), frame "Components" (`1:89`) on page "Shell prototype", and section 08 on page "Design system"
+> Issue: [#16 Build component library in Figma](https://github.com/Hagrid862/Thrustq/issues/16) (sub-issues #33–#40) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Components" (`2:1604`), frame "Components" (`1:89`) on page "Shell prototype", and section 08 on page "Design system"
 >
 > **Figma is the visual source; this doc is the written spec.** Names and props match the Figma components exactly. Tokens: [tokens.md](tokens.md). Icons: [icons.md](icons.md). Accessibility: [accessibility.md](accessibility.md).
 
@@ -87,6 +87,30 @@ Sections: 06 `input` · `field` `4:2998`, 07 `picker/item` `4:3242`, 08 `picker`
 - `filtered`: the query narrows the list and the first match is active. `empty`: one line "No results", no action. Labels only: `create` offers "Create label “…”" when nothing matches; `offline` shows it disabled with "Needs a connection" below (creating a label needs a connection, ADR 0002; applying existing labels works offline).
 - Opens next to its cell or button (status `S`, priority `P`, assignee `A`, labels `L`). Status, priority and assignee close on pick; labels stay open. Keyboard and ARIA: [accessibility.md](accessibility.md#pickers).
 
+### Menus and command menu (#35, page "Components" `2:1604`)
+
+Section 09 `menu` (frame `7:4519`): Dark card with the real sets, Light card with an instance of every variant, usage notes.
+
+| Component set | Node | Variants | Variant properties | Other properties |
+| --- | --- | --- | --- | --- |
+| `menu` | `7:4778` | 3 | `Kind` (workspace, issue, member) | — (rows are `picker/item` instances) |
+| `command menu` | `7:5003` | 4 | `State` (default, filtered, step, empty) | — (query text and step chip are overrides) |
+| `command/group` | `7:4871` | 1 | — | `Label` (text) |
+| `picker/item` (extended) | `4:3241` | 10 | unchanged | new `Submenu` (bool, off): trailing `icon/chevron-right` |
+
+**`menu`** (dropdown and context menu)
+- Level 3: `surface/overlay`, 1 px `border/strong`, `radius/8`, `shadow/overlay`, 240 wide, `space/4` padding. Every row is a `picker/item` (32 px, `size/menu-item`) with its hover, pressed, active and disabled states from #34; dividers are the same `border/default` line as in pickers.
+- `workspace`: Invite people, Create team, Create project, divider, Sign out. `issue` (right-click or `Shift+F10` on a row): Set status `S`, Set priority `P`, Assign to… `A`, Assign to me `I` (disabled in the specimen: already yours), Add labels `L`, divider, Copy issue ID, Move to project with the `Submenu` chevron. `member` (people lists): Change role (submenu), divider, Remove Ana.
+- **Destructive item:** "Remove Ana" has the label and icon in `danger/text` (overrides on the instance), is last behind a divider and never first. It opens a confirm dialog that repeats the verb (#36). Glossary: "Remove" takes someone out of a scope.
+- The first row in each specimen is the keyboard-active item (`J` / `K` or `↑` / `↓`: `surface/overlay-hover` + 2 px `accent/focus` bar). Focus returns to the trigger on `Esc`.
+- Submenu: `→` or `Enter` opens it, `←` closes it. Keycaps show the action's own shortcut.
+
+**`command menu`** (`⌘K`)
+- 640 wide, level 3 with `radius/12`. Input row 48 px (`size/command-input`): `icon/search`, the query (`type/reading`; placeholder "Type a command or search…" in `text/tertiary`) and an `Esc` keycap. Items are `picker/item` instances set to 36 px (`size/command-item`); the list has `space/8` padding, so the `radius/4` items are concentric with the 12 px card. Groups use `command/group` (28 px, `type/small-medium`, `text/tertiary`). The footer shows the keys: `↑↓` Navigate, `Enter` Select, `Esc` Close.
+- `default`: Commands (Create issue `C`, Switch to board, Invite people) and Issues (ID + title, status icon). Items are verb-first commands (glossary). `filtered`: the query "move" leaves Move to project, active, with the submenu chevron. `empty`: one plain line "No results", no action.
+- `step` (nested): picking Move to project replaces the list with the projects (Triage, Web app, API) and adds a step chip to the input (`surface/overlay-hover`, `radius/4`, `type/small-medium`); the placeholder becomes "Find a project…" and the footer says `Esc` Back. `Esc` or `Backspace` on an empty query goes back one step; at the first level `Esc` closes. The confirmation that follows names both IDs (glossary, "Move").
+- Keyboard and ARIA: [accessibility.md](accessibility.md#menus-and-command-menu).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
@@ -104,6 +128,9 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **The light picker shadow is an override.** Effect styles don't follow variable modes: the component carries `shadow/overlay`, and Light instances override it with `shadow/overlay-light`.
 - **No footer in the labels picker.** "Create label" appears only in the `create` and `offline` states, as the single item.
 - **Tight contrast on pressed items:** dark `status/canceled` 3.0017 and light `label/green` 3.0138 on `surface/overlay-pressed`. Brief state.
+- **Menu rows are `picker/item` instances.** The danger tone is an override (label and icon bound to `danger/text`), not a property. The command menu's 36 px rows are an override of the height binding (`size/command-item` instead of `size/menu-item`).
+- **`command menu` text is an override.** Query, placeholder, step chip and the footer's "Back" are edited on the instance layers, not properties. `command menu` is built from fixed specimens: add rows by creating `picker/item` instances in the `list` frame.
+- **Keycaps inside an item** are set on the nested `kbd` (its `Key` property); in the `active` and `disabled` item variants the nested keycap has a different layer id than in `default`.
 - **Not built:** the label color choice when creating a label (the MVP defines none), and the multi-line description editor (#38).
 - **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
 - **The filter chip's default border is decorative** (1.28 dark, 1.36 light); the text carries the meaning.
@@ -124,6 +151,8 @@ Every interactive component needs these states, in both modes, before it's done.
 | `list/issue-row` | ● | ● | — | ✓ (inset ring) | — | Selected ●, selected + hover |
 | `input` (text, search) | ● | ● | — | ● | ● | Error ●, filled ● |
 | `picker/item` (menus and command menu reuse it in #35) | ● | ● | ● | ● (= active item) | ● | Checked ●, with shortcut ● |
+| `menu` (workspace, issue, member) rows | ● | ● | ● | ● (= active row) | ● | Submenu ●, destructive ● |
+| `command menu` | ● | ● | ● | ● (= active row) | — | Filtered ●, nested step ●, no results ● |
 | Board card | ✓ | ✓ | — | ✓ | — | Selected, dragging, drop target |
 
 ## To build
@@ -134,18 +163,12 @@ Sub-issues of #16. Notes come from the Design system page, section 08.
 | --- | --- | --- |
 | [#33](https://github.com/Hagrid862/Thrustq/issues/33) | Buttons, filter chip and filter bar, segmented control | **Done** (above) |
 | [#34](https://github.com/Hagrid862/Thrustq/issues/34) | Inputs and pickers | **Done** (above) |
-| [#35](https://github.com/Hagrid862/Thrustq/issues/35) | Menus and command menu | To build |
+| [#35](https://github.com/Hagrid862/Thrustq/issues/35) | Menus and command menu | **Done** (above) |
 | [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | To build |
 | [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | To build |
 | [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | To build |
 | [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | To build |
 | [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | Tech Stack milestone; specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
-
-### #35 Menus and command menu
-| Component | Notes |
-| --- | --- |
-| Menu / dropdown | Level 3 surface, items 32 px, `J` / `K` |
-| Command menu (`⌘K`) | 640 wide, input 48, items 36, nested steps (Move to project) |
 
 ### #36 Feedback
 | Component | Notes |

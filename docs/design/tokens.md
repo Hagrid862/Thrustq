@@ -45,7 +45,7 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
-| `danger/text` | `#F26D5B` (raised 5.76, panel 6.22, overlay 5.32) | `#D03A28` (4.86 on raised, panel and overlay) | Error edge and error text on inputs; destructive text later. Same hues as `priority/urgent` but a separate token. Always with a message, never the red edge alone |
+| `danger/text` | `#F26D5B` (raised 5.76, panel 6.22, overlay 5.32, overlay hover 4.83, pressed 4.50) | `#C2331F` (5.55 on raised, panel and overlay; overlay hover 4.88, pressed 4.65) | Error edge and error text on inputs; destructive text later. Same hues as `priority/urgent` but a separate token. Always with a message, never the red edge alone |
 | `accent/text` | `#52DFC2` (lowest 9.15; panel 11.10) | `#0B7663` (lowest 4.84; panel 5.55) | Accent text and icons (active project, links) |
 | `accent/button` | `#2CCDAE` (panel 9.14) | `#0B7663` (panel 5.55) | Primary button fill |
 | `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
@@ -142,7 +142,7 @@ Ratios on panel / selected / bg.
 | Button / small button | 28 / 24 | `size/button` / `size/button-sm` |
 | Input | 32 | `size/input` |
 | Menu, picker and command-menu item (picker) | 32 | `size/menu-item` |
-| Command menu | input 48, items 36, width 640 | — |
+| Command menu | input 48, items 36, width 640 | `size/command-input`, `size/command-item` (width has no variable) |
 | Chip / keycap / badge | 20 / 18 / 18 | — |
 | Filter bar (row under the header, when filters are set) | 36 | `size/filter-bar` |
 | Toast | min 40 high, 360 wide | — |
@@ -213,3 +213,5 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-06 | New `surface/overlay-hover` (dark `#252C2B`, light `#EEF1F0`) and `surface/overlay-pressed` (dark `#2A3130`, light `#E8ECEA`) | On the dark overlay `surface/hover` was 1.06:1 and `surface/selected` 1.04:1, i.e. invisible, and darker than the menu. `#252C2B` is the darkest value reaching 1.10 with `text/tertiary` still at 4.56. Light pressed was `#E4E9E7` first, which dropped `label/green` to 2.93 |
 | 2026-12-06 | New effect styles `shadow/overlay` and `shadow/overlay-light` | Level-3 shadow had no Figma style |
 | 2026-12-06 | New text style `type/avatar-sm` (9 / 12, 500) | Initials in the 16 px avatars of the assignee picker filled the whole circle at 11 px (69 %); 9 px is 56 % |
+| 2026-12-06 | Light `danger/text` `#D03A28` → `#C2331F` | The destructive menu item ("Remove Ana") on `surface/overlay-hover` and `surface/overlay-pressed` was 4.28 and 4.08 (needs 4.5 for text). Now 4.88 and 4.65; on white 5.55. Dark unchanged (4.83 / 4.50) |
+| 2026-12-06 | New `size/command-item` (36) and `size/command-input` (48) | Command menu rows and input (#35) |

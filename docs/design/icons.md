@@ -132,12 +132,19 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/x` | Remove a filter chip (×) | `x` (`IconX`) | `xmark` | On page "Components" (`3:1794`), not in frame `1:89`. Tabler `x` checked on jsDelivr (3.55.0); SF Symbol to verify in the SF Symbols app, like the others |
 | `icon/check` | Checked picker item | `check` (`IconCheck`) | `checkmark` | In `accent/text` on the item. On page "Components" (`4:2881`). Tabler `check` checked on jsDelivr (3.55.0) |
 | `icon/user` | "Assign to me", "Unassigned" in the assignee picker | `user` (`IconUser`) | `person` | On page "Components" (`4:2883`). Tabler `user` checked on jsDelivr (3.55.0) |
+| `icon/logout` | Sign out (workspace menu) | `logout` (`IconLogout`) | `rectangle.portrait.and.arrow.right` | On page "Components" (`7:4558`). Tabler `logout` checked on jsDelivr (3.55.0) |
+| `icon/user-minus` | Remove a member (member menu, danger tone) | `user-minus` (`IconUserMinus`) | `person.badge.minus` | `7:4562`; shown in `danger/text` on the destructive item |
+| `icon/copy` | Copy issue ID | `copy` (`IconCopy`) | `doc.on.doc` | `7:4564` |
+| `icon/alert-triangle` | Error and warning (#36, #39) | `alert-triangle` (`IconAlertTriangle`) | `exclamationmark.triangle` | `7:4559` |
+| `icon/info-circle` | Information (#36) | `info-circle` (`IconInfoCircle`) | `info.circle` | `7:4560` |
+| `icon/cloud-off` | Offline (#39) | `cloud-off` (`IconCloudOff`) | `icloud.slash` | `7:4561` |
+| `icon/message` | Comments (#38) | `message` (`IconMessage`) | `bubble.left` | `7:4563` |
 | `dot/label` | Label color in pickers | custom | `circle.fill` | 8 px dot (`4:3139`), fill bound to a `label/*` color. A helper, not an icon: the picker's leading slot takes it like an icon |
 | `icon/status/*` (6) | Statuses | custom | custom | See "Custom icons" |
 | `icon/priority/*` (5) | Priorities | custom | custom | See "Custom icons" |
 
 ## Figma
 
-- The 19 general `icon/*` components (16 in frame "Components" `1:89`, plus `icon/x`, `icon/check` and `icon/user` on page "Components") use the Tabler outline paths, scaled from 24 to 16 units, with a 1.5 px stroke bound to `text/secondary` and round caps and joins. Component names didn't change, so every instance updated in place.
+- The 26 general `icon/*` components (16 in frame "Components" `1:89`, plus `icon/x`, `icon/check`, `icon/user` and, from #35, `icon/logout`, `icon/user-minus`, `icon/copy`, `icon/alert-triangle`, `icon/info-circle`, `icon/cloud-off`, `icon/message` on page "Components") use the Tabler outline paths, scaled from 24 to 16 units, with a 1.5 px stroke bound to `text/secondary` and round caps and joins. Component names didn't change, so every instance updated in place.
 - **Limit:** Figma doesn't scale strokes when an instance is resized. A 20 px icon in Figma needs its stroke set by hand (1.5 px), or a 20 px variant.
 - New icons come from the official Tabler Figma plugin, at 16 px with stroke 1.5 px, wrapped in a 16 × 16 `icon/<name>` component. Add the icon to the mapping table above in the same change.

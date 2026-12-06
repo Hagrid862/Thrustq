@@ -178,9 +178,10 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | Command menu | 160 ms in, 100 ms out | `cubic-bezier(.16, 1, .3, 1)` | opacity, scale .98 → 1 |
 | Sidebar collapse / peek | 200 ms | `cubic-bezier(.2, .8, .2, 1)` | width / transform |
 | Toast | 200 ms in, 150 ms out; shown 4 s (6 s with an action) | `cubic-bezier(.16, 1, .3, 1)` | opacity, translateY 8 → 0 |
+| Skeleton rows | shimmer sweep 1.4 s, linear, looping | linear | highlight position over the bars |
 | Optimistic change (status, assignee…) | 120 ms cross-fade | linear | opacity |
 | Page change, list to issue | none (instant) | — | — |
-| **Reduced motion** | same durations | — | **opacity only** (`prefers-reduced-motion`, Reduce Motion) |
+| **Reduced motion** | same durations; skeleton shimmer off (static) | — | **opacity only** (`prefers-reduced-motion`, Reduce Motion) |
 
 ## Focus and selection
 

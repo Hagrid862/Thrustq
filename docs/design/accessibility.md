@@ -61,6 +61,14 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - **Command menu:** `role="dialog"` with `aria-modal="true"` and an accessible name ("Command menu"). The input is a combobox, the list a listbox with `aria-activedescendant`, groups are `role="group"` labelled by their `command/group`. Focus is trapped, and restored to where it came from on close. "No results" is plain text in a polite live region. Nested step: the step chip is part of the input's accessible name ("Move to project, Find a project…"); `Esc` goes back one step.
 - **Contrast (#35, by script, both modes):** group label, placeholder, "No results" and footer hints `text/tertiary` on `surface/overlay` 5.03 / 5.27 and on `surface/overlay-hover` 4.56 / 4.64; item text and the step chip at least 5.48; status icons on overlay, hover and pressed at least 3.13 (light). One failure, fixed: light `danger/text` on `surface/overlay-hover` and `surface/overlay-pressed` was 4.28 and 4.08, so it moved from `#D03A28` to `#C2331F` (4.88 and 4.65; dark 4.83 and 4.50). The tightest text pair is now dark `danger/text` on the pressed fill (4.50). Disabled is exempt. The menu edge and dividers (1.28–1.52) are decorative.
 
+## Feedback
+
+- **Toast:** `role="status"` in a polite live region, the same text as shown. Only a rollback that needs action uses `role="alert"`. Timer pauses on hover and focus; the action button is reachable with `Tab` while the toast shows. A rollback names the issue (WEB-42) and the reason.
+- **Dialog:** `role="alertdialog"` for the destructive confirm, `role="dialog"` otherwise, `aria-modal="true"`, labelled by the title and described by the body. Focus is trapped, starts on the least destructive button (Cancel) in the destructive dialog, and returns to the trigger on close. `Esc` cancels.
+- **Tooltip:** `role="tooltip"` linked with `aria-describedby`; the shortcut is also exposed with `aria-keyshortcuts` on the control. It appears on keyboard focus, is dismissible with `Esc` and stays while hovered (WCAG 1.4.13).
+- **Skeleton:** the list has `aria-busy="true"`, the bars are `aria-hidden`; nothing is announced. With reduced motion there is no shimmer.
+- **Contrast (#36, by script, both modes):** toast, title and tooltip text `text/primary` on `surface/overlay` 13.58 / 17.91; icons, body and the text button `text/secondary` 6.75 / 6.53; `danger/text` on overlay 5.32 / 5.55 and on the button hover fill 5.65 / 4.88; keycap `text/tertiary` on `surface/raised` 5.45 / 5.27; "Make public" 9.51 / 5.55. One open failure: light `danger/text` on the pressed secondary button (`border/default`) is 4.07 (needs 4.5); a dedicated danger button would fix it. Skeleton bars (`surface/hover` on panel, 1.10 / 1.14) are decorative placeholders, hidden from assistive tech.
+
 ## Segmented control
 
 - Semantics: `role="radiogroup"` with an accessible name ("View"); each segment is `role="radio"` with `aria-checked`.

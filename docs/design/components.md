@@ -111,6 +111,35 @@ Section 09 `menu` (frame `7:4519`): Dark card with the real sets, Light card wit
 - `step` (nested): picking Move to project replaces the list with the projects (Triage, Web app, API) and adds a step chip to the input (`surface/overlay-hover`, `radius/4`, `type/small-medium`); the placeholder becomes "Find a project…" and the footer says `Esc` Back. `Esc` or `Backspace` on an empty query goes back one step; at the first level `Esc` closes. The confirmation that follows names both IDs (glossary, "Move").
 - Keyboard and ARIA: [accessibility.md](accessibility.md#menus-and-command-menu).
 
+### Feedback (#36, page "Components" `2:1604`)
+
+Section 10 `feedback` (frame `7:5398`): Dark card with the real sets, Light card with an instance of every variant, usage notes.
+
+| Component | Node | Variants | Variant properties | Other properties |
+| --- | --- | --- | --- | --- |
+| `toast` | `12:5430` | 3 | `Kind` (message, action, rollback) | — (text and icon are overrides) |
+| `dialog` | `12:5464` | 2 | `Kind` (confirm, destructive) | — (title, body and buttons are overrides) |
+| `tooltip` | `12:5465` | 1 | — | `Label` (text), `Shortcut` (bool, on) |
+| `skeleton/row` | `12:5487` | 3 | `Title` (long, medium, short) | — |
+
+**`toast`**
+- Level 3: `surface/overlay`, `border/strong`, `radius/8`, `shadow/overlay`. 360 wide, min 40 high, `space/8` and `space/12` padding, `icon/check` or `icon/alert-triangle` (16) + `type/body` text.
+- `message`: confirmation ("Invitation link copied"). `action`: confirmation plus one small text `button` ("WEB-43 created", "Open"). `rollback`: an optimistic change that was refused; it names the issue and the reason ("Couldn’t save WEB-42: you no longer have access."), with the alert icon in `danger/text`. No exclamation mark, no blame (glossary).
+- Shown 4 s (6 s with an action), paused on hover and focus, newest on top, at most 3. `role="status"`; only a rollback that needs action uses `role="alert"`.
+
+**`dialog`**
+- Level 3 with `radius/12`, 400 wide, `space/24` padding. Title (`type/section`) is a question naming the object ("Make Web public?", "Remove Ana?"), body (`type/reading`, `text/secondary`), buttons right-aligned: Cancel (secondary) then the confirm button.
+- `confirm`: primary button "Make public". `destructive`: the confirm button repeats the verb and the name ("Remove Ana") and the body states the impact with numbers ("Ana will lose access to 3 private projects. 12 issues will be unassigned."). Never "OK", "Yes" or "Submit" (glossary).
+- Focus is trapped and returned to the trigger. `Esc` cancels.
+
+**`tooltip`**
+- Level 3 (`surface/overlay`, `border/strong`, `radius/6`), `type/small` label and the boxed `kbd` when `Shortcut` is on: "Create issue `C`". The same words as the button and the command menu. After 400 ms on hover or at once on keyboard focus; `Esc` hides it. Every icon-only button has one.
+
+**`skeleton/row`**
+- 36 px (`size/row`) in a level-1 card (`space/6` padding, `radius/12`): a status disc, ID bar, title bar (140, 220 or 320), date bar in `surface/hover`, the hover tone. Shown only while a first load has no cached data (never a spinner, never for cached data).
+- Motion: a soft highlight sweeps across the bars (1.4 s, linear). With `prefers-reduced-motion` there is no shimmer: the bars are static. The list is `aria-busy="true"`, the bars are `aria-hidden`.
+- Keyboard and ARIA: [accessibility.md](accessibility.md#feedback).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
@@ -131,6 +160,9 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **Menu rows are `picker/item` instances.** The danger tone is an override (label and icon bound to `danger/text`), not a property. The command menu's 36 px rows are an override of the height binding (`size/command-item` instead of `size/menu-item`).
 - **`command menu` text is an override.** Query, placeholder, step chip and the footer's "Back" are edited on the instance layers, not properties. `command menu` is built from fixed specimens: add rows by creating `picker/item` instances in the `list` frame.
 - **Keycaps inside an item** are set on the nested `kbd` (its `Key` property); in the `active` and `disabled` item variants the nested keycap has a different layer id than in `default`.
+- **Feedback text is an override.** Toast text and icon, dialog title, body and buttons are edited on the instance, not properties. The destructive dialog's confirm button is a `secondary` button with a `danger/text` label override (default state only; hover and pressed use the button's own colors). There is no `Type=danger` button yet.
+- **Not drawn in #36:** the scrim behind a dialog (no token), the toast stack and its position, the animated shimmer (specified in text), a toast with the `icon/info-circle` (the icon exists for later).
+- **Light destructive button, pressed:** `danger/text` on `border/default` is 4.07 (needs 4.5). A dedicated danger button would fix it.
 - **Not built:** the label color choice when creating a label (the MVP defines none), and the multi-line description editor (#38).
 - **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
 - **The filter chip's default border is decorative** (1.28 dark, 1.36 light); the text carries the meaning.
@@ -153,6 +185,7 @@ Every interactive component needs these states, in both modes, before it's done.
 | `picker/item` (menus and command menu reuse it in #35) | ● | ● | ● | ● (= active item) | ● | Checked ●, with shortcut ● |
 | `menu` (workspace, issue, member) rows | ● | ● | ● | ● (= active row) | ● | Submenu ●, destructive ● |
 | `command menu` | ● | ● | ● | ● (= active row) | — | Filtered ●, nested step ●, no results ● |
+| `toast` / `dialog` / `tooltip` / `skeleton/row` | ● | via `button` | via `button` | via `button` | — | Message, action, rollback; confirm, destructive; with and without shortcut; three widths |
 | Board card | ✓ | ✓ | — | ✓ | — | Selected, dragging, drop target |
 
 ## To build
@@ -164,19 +197,11 @@ Sub-issues of #16. Notes come from the Design system page, section 08.
 | [#33](https://github.com/Hagrid862/Thrustq/issues/33) | Buttons, filter chip and filter bar, segmented control | **Done** (above) |
 | [#34](https://github.com/Hagrid862/Thrustq/issues/34) | Inputs and pickers | **Done** (above) |
 | [#35](https://github.com/Hagrid862/Thrustq/issues/35) | Menus and command menu | **Done** (above) |
-| [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | To build |
+| [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | **Built, ready for approval** (above) |
 | [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | To build |
 | [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | To build |
 | [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | To build |
 | [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | Tech Stack milestone; specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
-
-### #36 Feedback
-| Component | Notes |
-| --- | --- |
-| Toast | 360 wide, calm copy; a rollback names the issue |
-| Dialog and confirm | A destructive confirm repeats the verb ("Remove Ana") |
-| Tooltip with shortcut | Action + keycap: "Create issue `C`" |
-| Skeleton rows | Level 1 rows with the hover tone; no shimmer under reduced motion |
 
 ### #37 Board
 | Component | Notes |

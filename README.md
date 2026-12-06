@@ -26,8 +26,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 
 ### Organizing work
 
-- **Teams & workspaces** — each team gets its own identifier prefix (e.g. `ENG-42`)
-- **Projects** — group issues toward a goal, with progress at a glance
+- **Workspaces, teams & projects** — a workspace holds teams, teams hold projects with public or private access; each project has its own identifier prefix (e.g. `WEB-42`) and shows its progress at a glance
 - **Cycles** — time-boxed sprints with automatic rollover of unfinished work
 - **Views** — list and board layouts, plus saved filters for the queries you run daily
 - **My issues** — a personal inbox of everything assigned to or created by you

@@ -21,6 +21,8 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/hover` | `#1A1F1F` (1.10) | `#EEF1F0` (1.14) | Row and item hover |
 | `surface/selected` | `#1E2826` (1.21) | `#E3F3EF` (1.15) | Keyboard-selected row, active sidebar item |
 | `surface/group-header` | `#171B1B` (1.06) | `#F7F9F8` (1.06) | Status group header band in lists |
+| `surface/segment-selected` | `#2A3130` (1.38) | `#E4E9E7` (1.23) | Selected segment fill in a segmented control. `text/primary` on it 11.48 / 14.59; inset focus ring on it 6.61 / 3.09 |
+| `surface/chip-hover` | `#232A29` | `#ECEFEE` | Filter chip hover fill (with a `border/strong` edge). 1.16 against the chip default (`surface/raised`) in both modes; `text/tertiary` on it 4.69 / 4.55 |
 | `border/default` | `#252B2B` (1.28 / 1.35 / 1.18) | `#D9DEDC` (1.36 / 1.25 / 1.36) | Card edges, dividers |
 | `border/strong` | `#323939` (1.56 / 1.65 / 1.44) | `#CDD3D1` (1.52 / 1.40 / 1.52) | Overlay edges, keycaps, label chip borders |
 | `border/input` | `#6B7573` (3.86 / 4.10 / 3.58) | `#878F8D` (3.31 / 3.05 / 3.31) | Input edges (needs 3:1). **Not on `surface/selected` or `surface/hover`** (drops to 2.89–3.19). |
@@ -45,6 +47,8 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 | `accent/button` | `#2CCDAE` (panel 9.14) | `#0B7663` (panel 5.55) | Primary button fill |
 | `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
 | `accent/focus` | `#2CCDAE` (panel 9.14, selected 7.54, bg 9.70) | `#0E9479` (panel 3.80, selected 3.31, bg 3.50) | Focus ring, selected-row bar |
+| `accent/button-hover` | `#52DFC2` (`accent/on-button` on it 11.55) | `#0B5D4F` (white on it 7.80) | Primary button hover |
+| `accent/button-pressed` | `#16B394` (`accent/on-button` on it 7.20) | `#0A3F37` (white on it 11.80) | Primary button pressed |
 
 **Ramp** (`accent/50`…`accent/950`), the same in both modes. Ratio on the dark panel / on white:
 
@@ -131,11 +135,11 @@ Ratios on panel / selected / bg.
 | Sidebar | 240 wide (200–320) | `size/sidebar` |
 | ID column | 56 wide | `size/col-id` |
 | Date column | 64 wide, right-aligned | `size/col-date` |
-| Button / small button | 28 / 24 | — |
+| Button / small button | 28 / 24 | `size/button` / `size/button-sm` |
 | Input | 32 | — |
 | Command menu | input 48, items 36, width 640 | — |
 | Chip / keycap / badge | 20 / 18 / 18 | — |
-| Filter chip row (when filters are set) | 36 | — |
+| Filter bar (row under the header, when filters are set) | 36 | `size/filter-bar` |
 | Toast | min 40 high, 360 wide | — |
 | Icons | 16 (default), 14 (chips, status in rows), 20 (large buttons) | — |
 | Avatar | 18 in rows, 20 in the sidebar | — |
@@ -177,7 +181,7 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 
 | State | Treatment |
 | --- | --- |
-| Focus (`:focus-visible`) | 2 px `accent/focus` outline. Offset 2 px on controls, −2 px (inset) on rows so the card doesn't clip it. |
+| Focus (`:focus-visible`) | 2 px `accent/focus` outline. Offset 2 px on controls, −2 px (inset) on rows and segments so the parent doesn't clip it. In Figma: a `focus-ring` layer with a 2 px `accent/focus` stroke. |
 | Keyboard selection (`J` / `K`) | `surface/selected` + a **2 px `accent/focus` bar** on the left, inside the row's rounded corner. Not the focus ring. |
 | Hover | `surface/hover`. |
 | Selected sidebar item | `surface/selected` + `text/primary`. |
@@ -194,4 +198,8 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-06 | New `shadow/card-light` (light mode only) on level-1 cards; the rule "only level 3 casts a shadow" is replaced | Light cards relied on the border alone (panel vs bg 1.09:1). Owner decision. |
 | 2026-12-06 | New `space/40` and `space/64` (variables) | The Figma spacing section showed 64; the scale is now complete |
 | 2026-12-06 | `sidebar/item` became a component set with a `Selected` variant; `list/issue-row` gained an `Assignee` boolean | See [components.md](components.md) |
+| 2026-12-06 | New `size/button` (28), `size/button-sm` (24), `size/filter-bar` (36) | Bound in the `button` and `filter/bar` sets (#33) |
+| 2026-12-06 | New `accent/button-hover` (dark `#52DFC2`, light `#0B5D4F`) and `accent/button-pressed` (dark `#16B394`, light `#0A3F37`) | Primary button states (#33) |
+| 2026-12-06 | New `surface/segment-selected` (dark `#2A3130`, light `#E4E9E7`) | In light mode the selected segment had no visible fill (`surface/raised` = panel). Light `#DFE4E2` was tried first but put the inset focus ring at 2.95:1. |
+| 2026-12-06 | New `surface/chip-hover` (dark `#232A29`, light `#ECEFEE`) | Chip hover was almost identical to default in dark mode |
 | 2026-12-06 | Overlay sidebar (768–1023, peek) is level 3 | Was drawn as `surface/raised` + shadow, which broke the elevation rule |

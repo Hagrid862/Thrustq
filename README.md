@@ -29,15 +29,15 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 - **Workspaces, teams & projects** — a workspace holds teams, teams hold projects with public or private access; each project has its own identifier prefix (e.g. `WEB-42`) and shows its progress at a glance
 - **Cycles** — time-boxed sprints with automatic rollover of unfinished work
 - **Views** — list and board layouts, plus saved filters for the queries you run daily
-- **My issues** — a personal inbox of everything assigned to or created by you
+- **My issues** — everything assigned to you, across all projects
 
 ### Speed & ergonomics
 
 - **Command menu** (`⌘K`) — search issues, jump anywhere, run any action
 - **Quick create** (`C`) — create an issue from anywhere in under three seconds
-- **Inline editing** — change status, assignee, or priority without opening the issue
+- **Inline editing** — change status, assignee, priority, or labels without opening the issue
 - **Fast search & filters** — combine status, assignee, label, priority, and project
-- **Notifications** — mentions, assignments, and status changes, with a clear inbox
+- **Notifications** — a clear marker for new assignments, with mentions and status changes in a full inbox later
 
 ## Keyboard shortcuts
 
@@ -49,9 +49,13 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `P` | Set priority |
 | `A` | Assign |
 | `L` | Add label |
+| `I` | Assign to me |
 | `/` | Search |
 | `J` / `K` | Move down / up in a list |
+| `←` `↑` `↓` `→` | Move between cards and columns on the board |
 | `Enter` | Open selected issue |
+| `⌘Enter` | Submit (create issue, post comment) |
+| `Tab` | Switch project in quick create |
 | `Esc` | Close / go back |
 
 *Shortcuts are the intended defaults and may change as the app takes shape.*

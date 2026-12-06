@@ -21,12 +21,28 @@
 
 Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text carries the meaning, not the border.
 
+**Buttons, filter chips, segmented control (#33):** 164 state pairs checked by script in both modes. One failure, fixed: the light pressed shortcut hint on secondary and text buttons was `text/tertiary` on `border/default` (3.87); it now uses `text/secondary` (4.8). Lowest text pair after the fix: the filter chip operator when pressed, 4.85 dark / 4.6 light. Lowest ring pair: light focus ring on the page background, 3.5. Below 3:1 but decorative (the text explains the boundary): secondary button border (1.56 / 1.52), chip and segmented-control borders (1.28 / 1.36). Disabled is exempt.
+
 ## Focus
 
 - Every interactive element shows a focus ring on **`:focus-visible`** (keyboard focus), not on mouse clicks.
-- Ring: **2 px `accent/focus`**. Offset **2 px** on controls (buttons, inputs, chips), **−2 px** (inset) on rows and sidebar items so the card's edge doesn't clip it.
+- Ring: **2 px `accent/focus`**. Offset **2 px** outside on controls (buttons, inputs, chips), **−2 px** (inset) on rows, sidebar items and segments so the parent's edge doesn't clip it.
+- In Figma the ring is a separate `focus-ring` layer: a 2 px `accent/focus` stroke, 2 px outside the button; inside the segment for segments, because the segmented control clips its children. On the web it's `outline` + `outline-offset`, not a box-shadow spread.
 - Never remove the outline without replacing it. Never rely on a color change alone.
 - Focus order follows the visual order: sidebar, header, content. Dialogs and the command menu trap focus and return it to where it came from on close.
+
+## Buttons
+
+- **Icon-only buttons** (More, Create issue, sidebar toggle) always have an `aria-label` with the action ("More", "Create issue") **and** a tooltip that adds the shortcut ("Create issue `C`").
+- The visible shortcut hint on a labeled button is decorative for screen readers; expose the shortcut with `aria-keyshortcuts` instead.
+- Disabled buttons use `disabled` (or `aria-disabled` when they must stay focusable to explain why).
+
+## Segmented control
+
+- Semantics: `role="radiogroup"` with an accessible name ("View"); each segment is `role="radio"` with `aria-checked`.
+- Keyboard: `Tab` enters the group on the selected segment (roving `tabindex`); `←` / `→` move **and** select; `Tab` leaves the group. No separate confirm step.
+- Icon-only segments get an `aria-label` ("List", "Board") and a tooltip.
+- The selected segment is marked by fill (`surface/segment-selected`) **and** label color, not by color alone.
 
 ## Keyboard selection vs focus
 

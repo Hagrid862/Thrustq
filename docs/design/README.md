@@ -44,7 +44,8 @@ Rejected:
 | Page | What's there |
 | --- | --- |
 | **Design system** | Sections 01–09: overview, color, status and priority, typography, spacing / sizes / radii (with the icons block), layout, elevation and motion, components, accessibility and open items. |
-| **Shell prototype** | Shell C dark (`1:1683`), Shell C light (`1:2073`), Components (`1:89`). Shells A and B stay for reference. |
+| **Shell prototype** | Shell C dark (`1:1683`), Shell C light (`1:2073`), Components frame (`1:89`, foundations: icons, avatar, chips, `sidebar/item`, list row). Shells A and B stay for reference. |
+| **Components** (`2:1604`) | Built component sets, one numbered section each (Dark card with the set, Light card with every variant, usage notes): 01 `button`, 02 `filter/chip`, 03 `filter/bar`, 04 `segmented/segment`, 05 `segmented/control`. New sets from #34–#39 go here. |
 | Page 1 | The owner's original sketch. Not a source for the spec. |
 
 Variable collections: `Thrustq / colors` (modes Dark, Light) and `Thrustq / dimensions`. Text styles: `type/*` (product) and `doc/*` (only for the documentation page).
@@ -53,7 +54,15 @@ Variable collections: `Thrustq / colors` (modes Dark, Light) and `Thrustq / dime
 
 > **Proposed, finalized in the setup issue [#32](https://github.com/Hagrid862/Thrustq/issues/32).**
 
-One rule: **a Figma name becomes a code name by replacing `/` with `-`.** The token values live in one generated file per platform; nobody types hex values in components.
+Figma names are lowercase slash names, for tokens (`surface/bg`) and components (`list/issue-row`, `segmented/control`) alike. Code names are derived mechanically:
+
+| Figma | Rule | Example |
+| --- | --- | --- |
+| Token or style name | `/` → `-` (kebab-case CSS variable) | `surface/bg` → `--surface-bg`, `shadow/card-light` → `--shadow-card-light` |
+| Component name | Parts joined: **PascalCase** for the component (React and SwiftUI), **kebab-case** for the file | `button` → `Button` (`button.tsx`); `filter/chip` → `FilterChip` (`filter-chip.tsx`); `segmented/control` → `SegmentedControl`; `list/issue-row` → `ListIssueRow`; `sidebar/item` → `SidebarItem` |
+| Component property | camelCase prop; variant values stay as written | `Leading icon` → `leadingIcon`; `Type=icon-primary` → `type="icon-primary"` |
+
+The token values live in one generated file per platform; nobody types hex values in components.
 
 | Figma | Web: CSS variable | Web: Tailwind theme | Swift |
 | --- | --- | --- | --- |

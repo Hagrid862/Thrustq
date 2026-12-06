@@ -22,6 +22,8 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/selected` | `#1E2826` (1.21) | `#E3F3EF` (1.15) | Keyboard-selected row, active sidebar item |
 | `surface/group-header` | `#171B1B` (1.06) | `#F7F9F8` (1.06) | Status group header band in lists |
 | `surface/segment-selected` | `#2A3130` (1.38) | `#E4E9E7` (1.23) | Selected segment fill in a segmented control. `text/primary` on it 11.48 / 14.59; inset focus ring on it 6.61 / 3.09 |
+| `surface/overlay-hover` | `#252C2B` (1.10 vs overlay) | `#EEF1F0` (1.14) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` is only 1.06:1 on the dark overlay, `surface/selected` 1.04:1. `text/tertiary` on it 4.56 / 4.64 |
+| `surface/overlay-pressed` | `#2A3130` (1.18 vs overlay) | `#E8ECEA` (1.19) | Pressed item on a level-3 surface. Text on it is `text/secondary` (5.71 / 5.48), not tertiary (4.26 / 4.42). Light is one step lighter than `surface/segment-selected` so `label/green` keeps 3.01 |
 | `surface/chip-hover` | `#232A29` | `#ECEFEE` | Filter chip hover fill (with a `border/strong` edge). 1.16 against the chip default (`surface/raised`) in both modes; `text/tertiary` on it 4.69 / 4.55 |
 | `border/default` | `#252B2B` (1.28 / 1.35 / 1.18) | `#D9DEDC` (1.36 / 1.25 / 1.36) | Card edges, dividers |
 | `border/strong` | `#323939` (1.56 / 1.65 / 1.44) | `#CDD3D1` (1.52 / 1.40 / 1.52) | Overlay edges, keycaps, label chip borders |
@@ -43,6 +45,7 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
+| `danger/text` | `#F26D5B` (raised 5.76, panel 6.22, overlay 5.32) | `#D03A28` (4.86 on raised, panel and overlay) | Error edge and error text on inputs; destructive text later. Same hues as `priority/urgent` but a separate token. Always with a message, never the red edge alone |
 | `accent/text` | `#52DFC2` (lowest 9.15; panel 11.10) | `#0B7663` (lowest 4.84; panel 5.55) | Accent text and icons (active project, links) |
 | `accent/button` | `#2CCDAE` (panel 9.14) | `#0B7663` (panel 5.55) | Primary button fill |
 | `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
@@ -136,7 +139,8 @@ Ratios on panel / selected / bg.
 | ID column | 56 wide | `size/col-id` |
 | Date column | 64 wide, right-aligned | `size/col-date` |
 | Button / small button | 28 / 24 | `size/button` / `size/button-sm` |
-| Input | 32 | — |
+| Input | 32 | `size/input` |
+| Menu, picker and command-menu item (picker) | 32 | `size/menu-item` |
 | Command menu | input 48, items 36, width 640 | — |
 | Chip / keycap / badge | 20 / 18 / 18 | — |
 | Filter bar (row under the header, when filters are set) | 36 | `size/filter-bar` |
@@ -160,7 +164,7 @@ Four opaque levels. **Level 3 casts the strong shadow.** In light mode, level-1 
 | Shadow | Dark | Light | Figma |
 | --- | --- | --- | --- |
 | `shadow/card-light` (level 1) | none | `0 1px 2px rgba(16, 24, 22, 0.06)` | Effect style `shadow/card-light`: drop shadow y 1, blur radius 2.35, 6 % `#101816`. **Verified in Figma** on Shell C light (header card `1:2103`, content card `1:2119`). |
-| Level 3 | `0 8px 24px rgba(0, 0, 0, .5)` | `0 8px 24px rgba(16, 24, 22, .12)` | No effect style yet |
+| Level 3 | `0 8px 24px rgba(0, 0, 0, .5)` | `0 8px 24px rgba(16, 24, 22, .12)` | Effect styles `shadow/overlay` (dark) and `shadow/overlay-light`. Figma effect styles don't follow variable modes, so Light instances override the style (blur radius 28.24 = CSS 24 px) |
 
 ## Motion
 
@@ -203,3 +207,7 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-06 | New `surface/segment-selected` (dark `#2A3130`, light `#E4E9E7`) | In light mode the selected segment had no visible fill (`surface/raised` = panel). Light `#DFE4E2` was tried first but put the inset focus ring at 2.95:1. |
 | 2026-12-06 | New `surface/chip-hover` (dark `#232A29`, light `#ECEFEE`) | Chip hover was almost identical to default in dark mode |
 | 2026-12-06 | Overlay sidebar (768–1023, peek) is level 3 | Was drawn as `surface/raised` + shadow, which broke the elevation rule |
+| 2026-12-06 | New `size/input` (32) and `size/menu-item` (32) | Bound in `input` and `picker/item` (#34) |
+| 2026-12-06 | New `danger/text` (dark `#F26D5B`, light `#D03A28`) | Error edge and message on inputs. No semantic error color existed; status and priority colors are for icons |
+| 2026-12-06 | New `surface/overlay-hover` (dark `#252C2B`, light `#EEF1F0`) and `surface/overlay-pressed` (dark `#2A3130`, light `#E8ECEA`) | On the dark overlay `surface/hover` was 1.06:1 and `surface/selected` 1.04:1, i.e. invisible, and darker than the menu. `#252C2B` is the darkest value reaching 1.10 with `text/tertiary` still at 4.56. Light pressed was `#E4E9E7` first, which dropped `label/green` to 2.93 |
+| 2026-12-06 | New effect styles `shadow/overlay` and `shadow/overlay-light` | Level-3 shadow had no Figma style |

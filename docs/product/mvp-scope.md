@@ -1,0 +1,194 @@
+# MVP scope
+
+> Issue: [#7 Define MVP scope](https://github.com/Hagrid862/Thrustq/issues/7) · Parent: [#2 Product definition & scope](https://github.com/Hagrid862/Thrustq/issues/2) · Milestone: Planning & Design
+>
+> **Status:** proposal, with owner decisions applied (see [Decisions](#decisions)). Items marked _(depends on Q#)_ change if an [open question](#open-questions) is answered differently than the recommended default.
+
+## Goal
+
+Ship the smallest Thrustq that a small company would rather use than GitHub Issues or a spreadsheet to run its work, and that already *feels* like Thrustq: instant, keyboard-first, calm.
+
+The MVP is **a workspace with a few teams and their projects, where several people create, assign, discuss and finish issues, on the web**. It proves the core loop (capture, triage, assign, discuss, done), the feel (speed and keyboard), and safe sharing (people see exactly the projects they should). Breadth comes after.
+
+**How we cut.** Multi-user makes the MVP bigger, so everything else stays as small as possible. Every feature is judged against the README principles:
+
+- **Speed is a feature:** anything that makes the core loop slower, or the app heavier, waits.
+- **Fewer decisions:** fixed defaults (one workflow, two roles), settings later.
+- **Consistency:** one permission rule applied everywhere beats many special cases.
+- **Calm UI:** if a feature mostly adds screens, menus or noise, it's not MVP.
+
+## Decisions
+
+Owner decisions that this scope is built on. They replace all former open questions (Q1–Q11).
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| D1 | **Hierarchy** | Workspace (a company) → Teams (groups of users) → Projects (belong to one team) → Issues (belong to one project). A user can be in several teams. |
+| D2 | **Project access** | Each project has its own member list, a subset of its team, and a public / private toggle. Public: the whole team sees it. Private: only its members see it. This covers a project with one person (private, owner alone), with half the team (private, chosen members) and with the whole team (public). |
+| D3 | **Roles** | Two roles: **owner** manages the workspace, teams, members, invitations and projects. **Member** works on issues in projects they can see. No admin or guest roles yet. |
+| D4 | **Issue IDs** | The prefix and numbering come from the **project** (`WEB-42`). Moving an issue to another project gives it a new ID (`WEB-42` → `API-7`). Old IDs keep working as redirects in URLs, search and `⌘K`. Prefixes are unique in the workspace. |
+| D5 | **Auth** | One sign-in method, plus invitations to a workspace, team or project. Both are Must. |
+| D6 | **Platform and hosting** | Desktop web only, readable on a phone. Private and owner-first, on a cheap managed host. Public launch is post-MVP. |
+| D7 | **Notifications** | In-app only and minimal: a "new" marker or small inbox for issues assigned to you. No email or push, no mentions yet. |
+| D8 | **Issues without a project** | Each team gets an automatic default project (e.g. "Triage") used when none is chosen, so quick create stays one step and every issue has a prefix. |
+| D9 | **Losing access** | When a member is removed from a private project or team, or an issue moves to a project its assignee can't see, the assignee is removed automatically. Comments and history stay. The change is logged in the issue history. |
+| D10 | **Owners** | A workspace can have several owners, with at least one always required. |
+| D11 | **Offline** | Local copy with a sync queue: the app keeps working through short connection drops, and changes sync when back online. Full long-term offline editing is later. Details (conflicts, removed members' local copies) are designed in #12. |
+| D12 | **Moving projects between teams** | Not in the MVP. |
+| D13 | **Workspaces per user** | One in the MVP. Several workspaces with a switcher come in a later version. The data model already allows it. |
+| D14 | **Labels** | Workspace-wide, one list for all teams. |
+| D15 | **Project prefix** | Fixed after creation, because renaming would renumber every issue in the project. |
+
+**Permission rule (one rule, everywhere):** you see an issue if you can see its project. You can see a project if it's public and you're in its team, or it's private and you're one of its members. Owners see everything. This applies to list, board, search, `⌘K`, direct URLs, old-ID redirects, activity, comments and the API the web app uses.
+
+## Scope
+
+**Must:** MVP is not done without it. **Should:** planned for MVP, first thing to drop if time runs short. **Later:** explicitly after MVP.
+
+### Core
+
+| Feature | Split | Rationale |
+| --- | --- | --- |
+| Issues: title, Markdown description | Must | The product *is* this. |
+| Status, fixed workflow (Backlog → Todo → In Progress → In Review → Done / Canceled) | Must | Core loop. One workflow for the whole workspace: fewer decisions. |
+| Priorities (Urgent → None) | Must | Cheap, and needed for triage and sorting. |
+| Labels (colored, workspace-wide) | Must | Main grouping and filtering tool. Workspace-wide keeps one list instead of one per team. |
+| Assignee (one person, must be able to see the project) | Must | Multi-user is pointless without "who's on it". |
+| Comments (Markdown, edit and delete your own) | Must | Discussion has to happen next to the issue. |
+| Activity log, recorded | Must | Recording history must start on day one. It can't be backfilled. |
+| Activity log, shown on the issue | Should | Cheap once events are recorded. Comments cover the essentials. |
+| Due date | Should | Useful, but not part of the core loop. |
+| Sub-issues (same project, one level in the UI) | Should | Breaking work down is common. Same project keeps IDs and access simple. |
+| Relations (blocks, duplicate of) | Later | Rarely used in early backlogs. Adds UI surface. |
+| @mentions in comments | Later | Only useful together with notifications. |
+
+### Organizing work
+
+| Feature | Split | Rationale |
+| --- | --- | --- |
+| Workspace: create, rename | Must | D1. Created at first sign-in. The creator becomes owner. |
+| Teams: create, rename, add and remove members | Must | D1. Owner only (D3). |
+| Projects: create, rename, prefix, public / private, member list | Must | D1, D2, D4. Owner only. |
+| Project progress (done / total) | Should | Cheap once projects exist. Nice at a glance, not needed for the loop. |
+| Moving issues between projects (new ID, old ID redirects) | Must | D4. Without it, a mis-filed issue is stuck. |
+| Renaming a project prefix | Later | Renumbers every issue. Fixed after creation in the MVP. |
+| Moving a project to another team | Later _(D12)_ | Changes who can see it. Rare. |
+| Archiving projects | Should | Done projects shouldn't clutter navigation. |
+| Several workspaces per user, workspace switcher | Later _(D13)_ | One workspace per user covers a private, owner-first launch. Data model allows more. |
+| Cycles (sprints, rollover) | Later | Process feature. Rollover adds scheduled logic. Projects and statuses are enough to start. |
+| List view (project, team, My issues) | Must | Default way to browse. |
+| Board view (by status) | Must | Second core layout. Same data and filters as the list. |
+| My issues (assigned to me, across projects) | Must | The daily starting point for every member. |
+| Saved views (personal) | Should | Saved filters for the queries you run every day. Shared views later. |
+
+### People and access
+
+| Feature | Split | Rationale |
+| --- | --- | --- |
+| Sign-in, one method | Must | D5. |
+| Invitations by link or email address, to workspace, team or project | Must | D5. Inviting to a project adds the person to its team and workspace. The email can be sent by the auth provider or copied as a link: no own email system. |
+| Removing members (workspace, team, project) | Must | Access you can't take back is not access control. |
+| Permission checks (the rule above), enforced on the server | Must | A private project leaking is the worst possible bug. |
+| Roles: owner, member | Must | D3. |
+| Admin, guest, per-project roles | Later | D3. |
+| Several owners per workspace | Must | Avoids locking a workspace if one owner leaves. Same role, no extra concept. |
+
+### Speed and ergonomics
+
+| Feature | Split | Rationale |
+| --- | --- | --- |
+| Command menu (`⌘K`): actions and jump to issue | Must | The keyboard-first promise depends on it. Only shows what you can see. |
+| Quick create (`C`), under 3 seconds | Must | The README's headline speed claim. Defaults to the current or last-used project. |
+| Inline editing (status, priority, assignee, labels from list and board) | Must | Removes the open, edit, close round trip. |
+| Default shortcuts (`C S P A L / J K Enter Esc`) | Must | The README's shortcut table. |
+| Instant (optimistic) updates, no spinners on core actions | Must | "Speed is a feature." Shapes the architecture (#12), so it can't wait. |
+| Seeing others' changes without a full reload | Should _(D11)_ | Refresh on focus or polling is enough. Live multi-cursor is a non-goal. |
+| Search (issue title and ID, old IDs too) | Must | Finding an issue must be instant. Respects permissions. |
+| Filters: status, priority, label, assignee, project | Must | Basic triage across a team. |
+| Advanced filters (and / or, negation) | Later | Basic filters cover the daily queries. |
+| Full-text search in descriptions and comments | Should | Nice to have, adds backend work. |
+| In-app notification for assignment ("new" marker or small inbox) | Must | D7. Without it, people miss new assignments. |
+| Notification inbox (mentions, status changes), email, push | Later | Calm UI by default. Email and push need delivery infrastructure. |
+| Dark and light themes (follow system) | Must | Stated in the README. Cheap if designed into the tokens from the start (#14). |
+| Shortcut customization | Later | Fewer decisions. Good defaults first. |
+
+### Platform and data
+
+| Feature | Split | Rationale |
+| --- | --- | --- |
+| Web app, desktop browsers | Must | D6. |
+| Readable on a narrow screen (responsive, not mobile-optimized) | Should | D6. Checking an issue on a phone matters, triaging there doesn't. |
+| Export (JSON or Markdown), owner only | Should | Cheap, and builds trust: your data is never trapped. |
+| API and webhooks (public) | Later | No consumers yet. A public API this early freezes the model. |
+| Import (Linear, GitHub Issues, Jira) | Later | An adoption feature. GitHub Issues import is the likely first. |
+| iOS and macOS apps | Later | Stated: later. The approach (#11) still shapes the web stack now. |
+
+### Roadmap milestones mapped to MVP
+
+| Milestone | MVP split |
+| --- | --- |
+| Issues with statuses, priorities, assignees, and labels | **Must** |
+| List and board views | **Must** |
+| Command menu and keyboard shortcuts | **Must** |
+| Teams, projects, and cycles | **Partial:** workspace, teams and projects with access control (Must), cycles (Later) |
+| Comments, activity log, and notifications | **Partial:** comments and recorded activity (Must), activity shown on the issue (Should), in-app assignment notification (Must, D7), full notifications (Later) |
+| Saved views and advanced filters | **Partial:** basic filters (Must), personal saved views (Should), advanced filters (Later) |
+| Authentication and workspace invitations | **Must:** one sign-in method and invitations to workspace, team and project |
+| API and webhooks | **Later** |
+| Import from Linear / GitHub Issues / Jira | **Later** |
+
+## Non-goals
+
+These are out of scope for the MVP. Some are out of scope for good.
+
+- **Custom workflows, custom fields, issue templates.** The configuration maze Thrustq exists to avoid.
+- **Roles beyond owner and member.** No admins, guests, per-project roles or fine-grained permissions.
+- **Cycles and sprints.**
+- **Notifications by email or push**, and an in-app inbox beyond assignment (D7).
+- **Real-time multi-cursor collaboration.** Others' changes appear on refresh or sync, not character by character.
+- **File attachments and image uploads.** Need storage, quotas and access control per project. Links in Markdown are enough for now.
+- **Integrations** (GitHub PR linking, Slack, email-to-issue).
+- **Estimates, time tracking, roadmaps, Gantt charts, reports and analytics.**
+- **Several workspaces per user** (D13), public signup, billing, marketing site.
+- **Native iOS and macOS apps.**
+- **Full offline editing** (D11).
+
+## Success criteria
+
+The MVP is done when all of these hold:
+
+1. **Dogfooding:** at least 2 people track Thrustq's own work in Thrustq for 2 consecutive weeks, assigning and commenting on each other's issues, without falling back to GitHub Issues.
+2. **Access is right, tested:** automated tests show that a non-member never sees a private project's issues, through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, activity or comments. A member can't perform owner actions. A removed member loses access immediately.
+3. **All three project setups work:** a private project with only the owner, a private project with half the team, and a public project for the whole team.
+4. **Invitations:** an owner can invite someone who has never used Thrustq to a project, and that person sees it after signing in, in under 2 minutes.
+5. **Keyboard-complete:** every Must issue action works without a mouse, and the README shortcut table is accurate. Admin screens (teams, members) may need the mouse.
+6. **Quick create:** from anywhere, `C` → type a title → `Enter` takes under 3 seconds, and the issue appears immediately.
+7. **Fast:** core actions feel instant (UI updates in under 100 ms, optimistic). Search returns results as you type. Measured with at least 1,000 issues across several projects.
+8. **IDs are stable:** moving an issue to another project gives it a new ID, and every old ID still opens it (for people who can see it).
+9. **No data loss:** changes survive a refresh, a closed tab and a flaky connection. Every change is in the activity history with who made it.
+10. **Deployed:** reachable at a stable URL on the chosen host, behind sign-in.
+11. **Everything Must is shipped.** Dropped Should items are moved to post-MVP issues, not left open-ended.
+
+## Dependencies
+
+| Issue | Why it blocks or shapes this scope |
+| --- | --- |
+| [#10 Initial user model](https://github.com/Hagrid862/Thrustq/issues/10) | **Decided** (D1–D3). Still needs a written data model (workspace, team, membership, project, project membership, issue, ID aliases) and the permission rule in `docs/architecture/`, before building starts. |
+| [#12 Offline and sync model](https://github.com/Hagrid862/Thrustq/issues/12) | Instant updates are Must, and now several people edit the same issues. Sync must also handle losing access (a removed member's local copy). Must be decided before the data layer. |
+| [#11 Native app approach](https://github.com/Hagrid862/Thrustq/issues/11) | Natives are Later, but the choice picks the web stack, so it must be settled before building starts. |
+| [#9 Glossary](https://github.com/Hagrid862/Thrustq/issues/9) | Now blocking: workspace, team, project, member, owner, prefix and public / private must be defined before UI copy and code names are written. Cycle can wait. |
+| [#8 User flows](https://github.com/Hagrid862/Thrustq/issues/8) | Must now also cover: creating a workspace, inviting people, creating a project and setting its access, and moving an issue between projects. |
+
+## Open questions
+
+None. All questions are decided (see [Decisions](#decisions)). New ones are added here as they come up.
+
+## What changed from the single-user draft
+
+- Single user, one implicit team → workspace, teams and projects with access control (D1–D3).
+- Issue IDs moved from a team prefix (`THQ-42`) to project prefixes (`WEB-42`), with redirects when issues move (D4).
+- Moved to Must: assignee, comments, My issues, creating workspaces, teams and projects, managing members, invitations, permission checks, moving issues between projects, assignee and project filters.
+- Sign-in went from a minimal single-user sign-in to one sign-in method **plus** invitations (D5).
+- All former open questions are now decisions (D1–D15).
+- Success criteria now require dogfooding with 2+ people and tested access control.
+- #10 is decided but needs a written data model. #9 and #8 now block more.

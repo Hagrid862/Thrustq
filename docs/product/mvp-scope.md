@@ -117,7 +117,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | Search (issue title and ID, old IDs too) | Must | Finding an issue must be instant. Respects permissions. |
 | Filters: status, priority, label, assignee, project | Must | Basic triage across a team. |
 | Advanced filters (and / or, negation) | Later | Basic filters cover the daily queries. |
-| Remembering which list groups are collapsed, per account across sessions ([#41](https://github.com/Hagrid862/Thrustq/issues/41)) | Later | The default (Done and Canceled collapsed) is enough to start. |
+| Remembering which list groups are collapsed, per account across sessions ([#41](https://github.com/Hagrid862/Thrustq/issues/41), [design](../architecture/group-collapse-state.md)) | Later | The default (Done and Canceled collapsed) is enough to start. |
 | Full-text search in descriptions and comments | Should | Nice to have, adds backend work. |
 | In-app notification for assignment (the "new" marker: dot in My issues, count in the sidebar) | Must | D7, D24. Without it, people miss new assignments. |
 | Notification inbox (mentions, status changes), email and push notifications | Later | Calm UI by default. Email is used only for sign-in and invitations (D25). |

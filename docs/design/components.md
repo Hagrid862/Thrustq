@@ -288,11 +288,20 @@ Section "15 mobile" (`23:44027`) on the Components page.
 ### Onboarding, members and settings (#29)
 
 - `member/row` (`23:62147`, section "16 member row" `23:64622` on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member"; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
-- Sign-in and invitation screens: one centred 360 px column (product name, title, one sentence, at most one field and one primary button).
+- Sign-in and invitation screens (auth redesign, **open**): split layout. Form side on the left (`brand/lockup` top left, the 360 px column centred, one `type/small` `text/tertiary` footer line), `auth/brand-panel` on the right (720 px). Phones stack `auth/brand-hero` above the form; inputs and buttons are 44 px there. Titles use `type/issue-title`.
+
+#### Auth components (new, section "Auth components" `23:64751` on the #29 page)
+
+Kept on the #29 page so the redesign did not touch the Components page; move them to a numbered section there at handoff (#28).
+
+- `brand/mark` (`23:64752`): 24 px, `radius/6`, `accent/button` fill, three "thrust" lines in `accent/on-button`. Placeholder logo (**open**).
+- `brand/lockup` (`23:64756`): `brand/mark` + "Thrustq" in `type/section` `text/primary`, gap 8. Used top left on every desktop auth screen and inside `auth/brand-hero`.
+- `auth/brand-panel` (`25:67876`), variants `Preview=product | email | invitation`; text properties `Headline`, `Body`, `Changelog`. Shell C card look (`surface/panel`, `border/default`, `radius/12`, padding 48). Background built only from tokens: a 48 px grid of `border/default` lines and one blurred `surface/selected` glow (decorative). Top: a "New" strip (`surface/raised` pill, `accent/text` on `surface/selected` chip). Middle: the preview, built from real components: `product` = three `board/card` instances (default, selected, dragging) and a `kbd` hint; `email` = the sign-in email (`brand/mark`, primary `button`, the sign-in code); `invitation` = the workspace card (`avatar/*` initial, member count, stacked `avatar`s). Bottom: headline (`type/issue-title`), body (`type/reading`) and three shortcut hints (`kbd` + `type/small`).
+- `auth/brand-hero` (`25:69091`): the phone version, 374 × 176, same card, grid and glow, `brand/lockup` and a `Headline` text property (`type/section`). No preview.
 - Form dialogs (create team, create project, invite): the `dialog` look (400 px, `radius/12`, scrim) with `field`s; Cancel then the verb.
 - Project access uses `segmented/control` (Public | Private).
 
-The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/header`, `member/row`) show only the states the prototypes use. Hover, pressed and focus states and Light specimen cards are still to be drawn before handoff (#28).
+The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/header`, `member/row`, `brand/mark`, `brand/lockup`, `auth/brand-panel`, `auth/brand-hero`) show only the states the prototypes use. Hover, pressed and focus states and Light specimen cards are still to be drawn before handoff (#28).
 
 ### Shell C uses the new components
 

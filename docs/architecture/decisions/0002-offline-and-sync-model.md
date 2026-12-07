@@ -15,7 +15,7 @@ Decided elsewhere, and binding here:
 - **ADR 0001:** our own small protocol **or** an engine with JS **and** Swift SDKs. JS-only engines are ruled out. Next.js is a UI client only. The backend is the only place for business logic and permission checks. Client-generated UUID v7 IDs; the server assigns `WEB-42` numbers.
 - **Access:** the permission rule and D9 (losing access → unassigned, local data dropped). **A private project leaking through sync is the worst possible bug** (success criterion 2).
 - **IDs:** D4 and D15 (project prefixes, new ID on move, old IDs redirect through aliases).
-- **People:** a solo hobbyist, a few hours a week, a lot of the code written by AI agents. Database leaning PostgreSQL. Backend NestJS or ASP.NET, decided in ADR 0003.
+- **People:** a solo hobbyist, a few hours a week, a lot of the code written by AI agents. Database leaning PostgreSQL. Backend NestJS or ASP.NET, decided in ADR 0003 ([NestJS and PostgreSQL](0003-backend-and-database.md)).
 - **Product:** desktop web at launch, no live co-editing. Seeing other people's changes on refresh or by polling is enough for the MVP.
 - **Scale:** small workspaces (success criterion 7: 1,000+ issues). Everything one person can see fits easily on their device.
 
@@ -142,7 +142,7 @@ Tests that prove it are in [Testing](#testing).
 
 ### Schema migrations and client versions
 
-- **Server:** migrations via the framework's tool (decided in ADR 0003), always **expand, then contract**: add new columns and tables first, remove old ones only after no supported client uses them.
+- **Server:** migrations via `drizzle-kit` ([ADR 0003](0003-backend-and-database.md)), always **expand, then contract**: add new columns and tables first, remove old ones only after no supported client uses them.
 - **Protocol version** in every sync request. The server supports the current and the previous version (needed once App Store clients lag behind). Too old → `upgrade_required`: the web reloads, native shows "Update Thrustq".
 - **Mutation names are versioned** (`issue.set_status` stays stable; a changed meaning gets a new name). The server keeps old handlers for one protocol version, so queued mutations survive an app update.
 - **Local schema version** in the client store. On a mismatch: flush the queue if online, then drop the local copy and re-download. Simple, and cheap at our size.

@@ -45,7 +45,7 @@
 **Actor:** anyone. **Trigger:** opens the app URL while signed out.
 
 1. `[SIGNIN]` asks for an email address (D16).
-2. User gets one email (sent through Resend, D25) with a magic link **and** a short sign-in code (D16). They open the link, or type the code on `[SIGNIN]`, which shows "Check your email" with a code field meanwhile.
+2. User gets one email (sent through Resend, D25) with a magic link **and** a short sign-in code (D16). They open the link and press "Sign in" on the page it opens ([ADR 0003](../architecture/decisions/0003-backend-and-database.md#sign-in)), or type the code on `[SIGNIN]`, which shows "Check your email" with a code field meanwhile.
 3. **Has a workspace:** lands on `[MYISSUES]` (F10). Done.
 4. **Has a pending invitation:** continues in F3.
 5. **Neither, and allowed to create one** (first user or on the allowlist, D17): `[WS-CREATE]` asks for the workspace name, with one field.

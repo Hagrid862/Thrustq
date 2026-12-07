@@ -25,5 +25,5 @@ Folders are created when the first document lands in them.
 ## Index
 
 - Product: [MVP scope](product/mvp-scope.md) (#7), [user flows](product/user-flows.md) (#8), [glossary](product/glossary.md) (#9), [platform differences](product/platform-differences.md) (#13), _user model (#10)_
-- Architecture: [decision records](architecture/decisions/README.md), [ADR 0001: native apps approach](architecture/decisions/0001-native-apps-approach.md) (#11), [ADR 0002: offline and sync model](architecture/decisions/0002-offline-and-sync-model.md) (#12)
+- Architecture: [decision records](architecture/decisions/README.md), [ADR 0001: native apps approach](architecture/decisions/0001-native-apps-approach.md) (#11), [ADR 0002: offline and sync model](architecture/decisions/0002-offline-and-sync-model.md) (#12), [ADR 0003: backend and database](architecture/decisions/0003-backend-and-database.md) (#30)
 - Design: [Figma file](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), [overview](design/README.md), [tokens](design/tokens.md) (#14), [layout and responsive rules](design/layout.md) (#17), [accessibility](design/accessibility.md) (#18), [components](design/components.md) (#16), [icons](design/icons.md)

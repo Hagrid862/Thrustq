@@ -125,7 +125,7 @@ Why:
 
 ## Inputs for the backend ADR
 
-ADR 0003 decides the backend framework and database (renumbered: ADR 0002 is the offline and sync model). This ADR only states what native and sync need from it.
+[ADR 0003](0003-backend-and-database.md) decides the backend framework and database (renumbered: ADR 0002 is the offline and sync model). This ADR only states what native and sync need from it.
 
 **Requirements**
 

@@ -2,10 +2,10 @@
 
 > Issue: [#12 Decide on offline and sync model](https://github.com/Hagrid862/Thrustq/issues/12) · Parent: [#3 Cross-platform strategy](https://github.com/Hagrid862/Thrustq/issues/3) · Builds on: [ADR 0001](0001-native-apps-approach.md)
 >
-> **Status:** Accepted, with one open item · **Date:** 2026-12-06
+> **Status:** Accepted · **Date:** 2026-12-06, engine decided 2026-12-07
 >
 > **Accepted:** the model: what works offline, conflict rules, the access-loss guarantee, IDs, upgrades, polling, sign-out purge, staged plan and testing.
-> **Open:** the engine, our own protocol or PowerSync. It's decided by a [spike](#spike-own-protocol-vs-powersync). If the spike isn't done or is inconclusive, the default is our own protocol.
+> **Engine:** our own small protocol, decided by the [spike result](#addendum-spike-result-2026-12-07). Where the text below still says the engine is open, the addendum replaces it.
 
 ## Context
 
@@ -282,3 +282,27 @@ Decided on 2026-12-06.
 | 2 | Description edit conflicts | Reject the second edit and keep it as the author's draft. |
 | 3 | Local data on sign-out | Always deleted. |
 | 4 | Freshness of other people's changes | Poll every 30 s while the tab is visible, on focus, and after each send. Real time later as a "pull now" signal. |
+
+## Addendum: spike result (2026-12-07)
+
+**The engine is our own small protocol (option A).** Issue [#31](https://github.com/Hagrid862/Thrustq/issues/31), code and numbers in [`spikes/sync/`](https://github.com/Hagrid862/Thrustq/pull/42).
+
+Both engines passed the leak gate on the same five JSON cases, so rule 2 of the decision rule applies. PowerSync wins only if it meets all three conditions, and it did not:
+
+| Condition | Result |
+| --- | --- |
+| Clearly less effort, about a third less of our code and time | No. 151 lines of our code and config against 116 for the own protocol. The product client will cost us more than the spike's in-memory one (IndexedDB, persisted queue, retries), so the gap may close, but not clearly in PowerSync's favor. |
+| No hosting blocker | No blocker, but one more service, logical replication, a storage database and JWT keys. |
+| Read rules generated from or checked against the backend's visibility rule | Not without extra work. Sync Streams needed 10 hand-written queries for what the backend states in one view. |
+
+Learned along the way:
+
+- **PowerSync removes data the user lost access to by itself**, including from its local operation log. This answers the item under "Not verified" above.
+- Its Swift SDK synced the same data. A Swift pull for our protocol took 20 lines with no dependency.
+- The purge rule must cover **references**, not only rows: a kept Activity entry may name a lost project. The client clears it, and gaining access re-sends such entries.
+- The other project of a move is stored apart from the Activity entry, so it can be left out per viewer.
+- Pull reads visibility, rows and the new cursor in one repeatable-read transaction.
+
+**Effects on [ADR 0003](0003-backend-and-database.md):** none to change. The web keeps its session cookie, no JWT or JWKS endpoint is needed for sync, and PostgreSQL needs no logical replication.
+
+**Revisit if** stage 1 sync takes much longer than planned or keeps producing bugs, as under [Consequences](#consequences). PowerSync is now a tested fallback.

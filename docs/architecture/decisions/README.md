@@ -7,7 +7,7 @@ One decision per file, numbered in order: `0001-short-title.md`. See the [docs c
 | # | Decision | Status | Issue |
 | --- | --- | --- | --- |
 | [0001](0001-native-apps-approach.md) | Native apps approach | Accepted (2026-12-06) | [#11](https://github.com/Hagrid862/Thrustq/issues/11) |
-| [0002](0002-offline-and-sync-model.md) | Offline and sync model | Accepted, engine open (spike) (2026-12-06) | [#12](https://github.com/Hagrid862/Thrustq/issues/12) |
+| [0002](0002-offline-and-sync-model.md) | Offline and sync model | Accepted (2026-12-06), engine: own protocol (2026-12-07) | [#12](https://github.com/Hagrid862/Thrustq/issues/12) |
 | [0003](0003-backend-and-database.md) | Backend framework and database | Accepted (2026-12-07) | [#30](https://github.com/Hagrid862/Thrustq/issues/30) |
 
 ## Status

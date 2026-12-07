@@ -104,7 +104,7 @@ The build must fail if a schema can't be converted to OpenAPI: the contract is n
 - The same session record, with a different transport (ADR 0001 rule 5).
 - A short-lived **access token** sent as a bearer token, and a **refresh token** kept in the Keychain.
 - The refresh token rotates on every use. Reuse of an old one revokes the session.
-- If PowerSync wins the sync spike (ADR 0002), the backend also has to issue signed JWTs with a JWKS endpoint.
+- The [sync spike](0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07) chose our own protocol, so sync needs no JWTs. If we ever switch to PowerSync, the backend has to issue signed JWTs with a JWKS endpoint.
 
 ### Background jobs
 

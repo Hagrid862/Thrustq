@@ -33,7 +33,7 @@ Open:
 1. Quick create expands with an "Add details" `⇧Enter` button (F6 says "C then expand", not how).
 2. Quick create opens at the command menu's position with a scrim, not as a centred modal.
 3. With no team, `C` and the Create issue button show the F7 sentence as a toast.
-4. `Esc` with content uses the destructive dialog "Discard this issue?"; drafts are not saved.
+4. `Esc` with content uses the destructive dialog "Discard this issue?" with "Discard issue"; drafts are not saved.
 
 ## Navigation (#23)
 
@@ -54,3 +54,12 @@ Open:
 2. A saved view stores scope, filters and layout; the sidebar section is hidden until one exists; the header shows only the view name.
 3. Changed filters are not saved automatically: "Update view", with "Save as new view" in the header menu.
 4. Deleting a saved view asks for confirmation.
+
+## Empty, loading and error states (#25)
+
+Page "Prototype: States" (`23:53605`), flow "States" (click to step through): first run, My issues empty, no results, no team, skeleton rows, offline with a temporary ID, action that needs a connection, syncing, rejected change, not found, app error, blocked clipboard; first run, offline and not found also in Light. All use the existing [empty and error state](components.md#empty-and-error-states-39-page-components-21604) and [feedback](components.md#feedback-36-page-components-21604) components.
+
+Open:
+1. Not found renders inside the app shell; "Something went wrong" replaces the whole window.
+2. Skeleton rows appear only when the first load takes longer than 150 ms.
+3. An issue created offline differs only by its temporary ID `WEB-?`.

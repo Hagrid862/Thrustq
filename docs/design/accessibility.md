@@ -23,7 +23,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 
 **Buttons, filter chips, segmented control (#33):** 164 state pairs checked by script in both modes. One failure, fixed: the light pressed shortcut hint on secondary and text buttons was `text/tertiary` on `border/default` (3.87); it now uses `text/secondary` (4.8). Lowest text pair after the fix: the filter chip operator when pressed, 4.85 dark / 4.6 light. Lowest ring pair: light focus ring on the page background, 3.5. Below 3:1 but decorative (the text explains the boundary): secondary button border (1.56 / 1.52), chip and segmented-control borders (1.28 / 1.36). Disabled is exempt.
 
-**Inputs and pickers (#34):** contrast checked by script in both modes. Input edge `border/input` 3.58 / 3.31 on raised, 3.31 / 3.31 on overlay (lowest 3.05 on the light page background); hover edge `text/tertiary` 5.45 / 5.27; error edge and text `danger/text` ≥ 5.32 dark and 5.55 light on raised, panel and overlay (light value `#C2331F` since #35; edge on the page background 6.60 / 5.11); placeholder `text/tertiary` 5.45 / 5.27. Picker item label on overlay, hover and pressed ≥ 11.48; the check (`accent/text`) ≥ 4.65 on pressed; the active bar `accent/focus` on the hover fill 7.09 / 3.34. Status, priority and label icons on the hover fill ≥ 3.16 and on the pressed fill ≥ 3.00 (tightest: dark `status/canceled` 3.0017, light `label/green` 3.0138). One failure, fixed: reusing `surface/segment-selected` for the light pressed item put `label/green` at 2.93; the new `surface/overlay-pressed` fixes it. Disabled is exempt. The picker edge (1.33 / 1.52) and divider are decorative.
+**Inputs and pickers (#34):** contrast checked by script in both modes. Input edge `border/input` 3.58 / 3.31 on raised, 3.31 / 3.31 on overlay (lowest 3.05 on the light page background); hover edge `text/tertiary` 5.45 / 5.27; error edge and text `danger/text` ≥ 5.32 dark and 5.55 light on raised, panel and overlay (light value `#C2331F` since #35; edge on the page background 6.60 / 5.11); placeholder `text/tertiary` 5.45 / 5.27. Picker item label on overlay, hover and pressed ≥ 11.48; the check (`accent/text`) ≥ 4.65 on pressed; the active outline `accent/focus` on the hover fill 7.09 / 3.34. Status, priority and label icons on the hover fill ≥ 3.16 and on the pressed fill ≥ 3.00 (tightest: dark `status/canceled` 3.0017, light `label/green` 3.0138). One failure, fixed: reusing `surface/segment-selected` for the light pressed item put `label/green` at 2.93; the new `surface/overlay-pressed` fixes it. Disabled is exempt. The picker edge (1.33 / 1.52) and divider are decorative.
 
 ## Focus
 
@@ -49,14 +49,14 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 ## Pickers
 
 - Pattern: the filter input is `role="combobox"` with `aria-expanded` and `aria-controls`; the list is `role="listbox"`, items `role="option"` with `aria-selected` for the checked value. The labels picker adds `aria-multiselectable="true"`.
-- Focus stays in the filter input. The active item (moved with `↑` / `↓` or `J` / `K`, or the first match while typing) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` **and** the 2 px left bar, not by tint alone.
+- Focus stays in the filter input. The active item (moved with `↑` / `↓` or `J` / `K`, or the first match while typing) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline, not by tint alone.
 - `Enter` picks. Status, priority and assignee close on pick; labels stay open and toggle the check. `Esc` closes and returns focus to the trigger. `Tab` doesn't leave the popover.
 - Checked is the check icon, not color. Disabled options use `aria-disabled="true"` and are skipped by the arrows ("Create label" while offline, with the line "Needs a connection").
 - "No results" is plain text in a polite live region.
 
 ## Menus and command menu
 
-- **Menu:** `role="menu"` with `role="menuitem"` rows and roving focus. `↑` / `↓` or `J` / `K` move, `Enter` runs, `→` opens a submenu and `←` closes it, `Esc` closes and returns focus to the trigger. Disabled items use `aria-disabled="true"` and are skipped. The active row is shown by `surface/overlay-hover` **and** the 2 px left bar.
+- **Menu:** `role="menu"` with `role="menuitem"` rows and roving focus. `↑` / `↓` or `J` / `K` move, `Enter` runs, `→` opens a submenu and `←` closes it, `Esc` closes and returns focus to the trigger. Disabled items use `aria-disabled="true"` and are skipped. The active row is shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline.
 - **Destructive item:** `picker/item` `Tone=danger`: `danger/text` plus the verb in the label ("Remove Ana", "Sign out"); the red is never the only signal. A removal opens a confirm dialog.
 - **Copy actions** (Copy issue ID, Copy link, Copy prompt) are menu items and command-menu items; each confirms with a polite toast ("Issue ID copied", "Link copied", "Prompt copied").
 - **Command menu:** `role="dialog"` with `aria-modal="true"` and an accessible name ("Command menu"). The input is a combobox, the list a listbox with `aria-activedescendant`, groups are `role="group"` labelled by their `command/group`. Focus is trapped, and restored to where it came from on close. "No results" is plain text in a polite live region. Nested step: the step name is part of the input's accessible name ("Move to project, Find a project…"). The step chip (`command/step-chip`) is a button with the accessible name "Back" and a visible focus ring; activating it, `Esc` or `Backspace` on an empty query goes back one step. The scrim behind the menu is decorative (`aria-hidden`); clicking it closes the menu.
@@ -75,9 +75,9 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 
 - Columns are `role="group"` labelled by their heading (status name and count). Cards are list items with `aria-roledescription="draggable issue"`; the selected card holds focus (one roving `tabindex`), so the selection is announced like in the list.
 - Keyboard drag: `Space` picks up, `↑` `↓` `←` `→` move, `Space` drops, `Esc` cancels and returns the card. Each step is announced in the polite live region ("Picked up WEB-42", "Moved to In Review"). Everything the mouse drag does is possible without it (success criterion 5).
-- Not color alone: the selected bar, the focus ring and the insertion line are shapes; the dragged card also lifts (shadow). The drop target is the lane tint plus the insertion line (no outline since 2026-12-07).
+- Not color alone: the selected outline, the focus ring and the insertion line are shapes; the dragged card also lifts (shadow). The drop target is the lane tint plus the insertion line (no outline since 2026-12-07).
 - **Card details:** the due date, sub-issue count and comment count are text with an icon, read as "Due Dec 12", "2 of 5 sub-issues done", "3 comments" (icons `aria-hidden`). Details that don't fit in the card's two rows are not shown on the card; the issue view has them all.
-- **Contrast (#37, by script, both modes):** title `text/primary` ≥ 12.65 on raised, hover, selected and overlay; ID and count `text/tertiary` ≥ 4.55 (tightest: light on the hover fill 4.55, dark 4.69; selected 4.85 / 4.60; raised 5.45 / 5.27); chip text and priority bars `text/secondary` ≥ 5.64; status icon and label dots ≥ 3.22 (tightest: light `status/in-progress` on the hover fill); `accent/focus` ring, bar and insertion line ≥ 3.28 (light on the hover fill), 3.31 on the selected lane, 3.50 on the page. The ghost slot's dashed edge (`border/strong`, 1.52–1.56) is decorative. Card details (2026-12-07): text `text/tertiary` ≥ 4.55 (light on the hover fill; raised 5.45 / 5.27, selected 4.85 / 4.60, dragging 5.03 / 5.27), icons `text/secondary` ≥ 5.64.
+- **Contrast (#37, by script, both modes):** title `text/primary` ≥ 12.65 on raised, hover, selected and overlay; ID and count `text/tertiary` ≥ 4.55 (tightest: light on the hover fill 4.55, dark 4.69; selected 4.85 / 4.60; raised 5.45 / 5.27); chip text and priority bars `text/secondary` ≥ 5.64; status icon and label dots ≥ 3.22 (tightest: light `status/in-progress` on the hover fill); `accent/focus` ring, outline and insertion line ≥ 3.28 (light on the hover fill), 3.31 on the selected lane, 3.50 on the page. The ghost slot's dashed edge (`border/strong`, 1.52–1.56) is decorative. Card details (2026-12-07): text `text/tertiary` ≥ 4.55 (light on the hover fill; raised 5.45 / 5.27, selected 4.85 / 4.60, dragging 5.03 / 5.27), icons `text/secondary` ≥ 5.64.
 
 ## Issue view
 
@@ -113,9 +113,9 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 
 ## Keyboard selection vs focus
 
-- **Selection** is the list position moved with `J` / `K` (and arrows on the board): `surface/selected` + a 2 px `accent/focus` bar. It's where `S`, `P`, `A`, `L`, `I`, `Enter` act.
+- **Selection** is the list position moved with `J` / `K` (and arrows on the board): `surface/selected` + a 1 px `accent/focus` inner outline. It's where `S`, `P`, `A`, `L`, `I`, `Enter` act.
 - **Focus** is the browser's keyboard focus on a control: the ring.
-- In the list, the selected row also holds focus (one roving `tabindex`), so a screen reader announces the selection. The row shows the bar, not the ring.
+- In the list, the selected row also holds focus (one roving `tabindex`), so a screen reader announces the selection. The row shows the 1 px outline, not the 2 px ring.
 - Selection survives opening an issue and coming back with `Esc` (F9).
 
 ## Never color alone
@@ -123,7 +123,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - Statuses: shape (dashed, empty, half, three quarters, check, ×).
 - Priorities: bar count, or the "!" square for Urgent; dashes for No priority.
 - Labels: always the name next to the dot.
-- Selection: the bar, not only the tint. Errors: text, not only red.
+- Selection: the outline, not only the tint. Errors: text, not only red.
 
 ## Reduced motion
 

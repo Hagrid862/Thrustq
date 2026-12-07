@@ -60,7 +60,7 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 | `accent/text` | `#52DFC2` (lowest 9.15; panel 11.10) | `#0B7663` (lowest 4.84; panel 5.55) | Accent text and icons (active project, links) |
 | `accent/button` | `#2CCDAE` (panel 9.14) | `#0B7663` (panel 5.55) | Primary button fill |
 | `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
-| `accent/focus` | `#2CCDAE` (panel 9.14, selected 7.54, bg 9.70) | `#0E9479` (panel 3.80, selected 3.31, bg 3.50) | Focus ring, selected-row bar |
+| `accent/focus` | `#2CCDAE` (panel 9.14, selected 7.54, bg 9.70) | `#0E9479` (panel 3.80, selected 3.31, bg 3.50) | Focus ring, selected outline |
 | `accent/button-hover` | `#52DFC2` (`accent/on-button` on it 11.55) | `#0B5D4F` (white on it 7.80) | Primary button hover |
 | `accent/button-pressed` | `#16B394` (`accent/on-button` on it 7.20) | `#0A3F37` (white on it 11.80) | Primary button pressed |
 
@@ -221,9 +221,8 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | State | Treatment |
 | --- | --- |
 | Focus (`:focus-visible`) | 2 px `accent/focus` outline. Offset 2 px on controls, −2 px (inset) on rows and segments so the parent doesn't clip it. In Figma: a `focus-ring` layer with a 2 px `accent/focus` stroke. |
-| Keyboard selection (`J` / `K`) | `surface/selected` + a **2 px `accent/focus` bar** on the left, inside the row's rounded corner. Not the focus ring. |
+| Selected or active (rows, board cards, picker, menu and command items, sidebar items) | `surface/selected` (menu items: `surface/overlay-hover`) + a **1 px `accent/focus` inner outline** that is the element's own border, so it follows its radius. No straight side bars. Thinner than the focus ring. |
 | Hover | `surface/hover`. |
-| Selected sidebar item | `surface/selected` + `text/primary`. |
 
 ## Changelog
 

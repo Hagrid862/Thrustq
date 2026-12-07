@@ -88,7 +88,7 @@ Consistent with [platform differences](../product/platform-differences.md).
 | Assignee | 18 | Avatar. Hidden in My issues (always you) |
 | Date | 64 (`size/col-date`), right-aligned | `type/small`, `text/tertiary` |
 
-Selected: `surface/selected` + 2 px `accent/focus` bar inside the rounded corner. Hover: `surface/hover`. A new assignment (My issues) has a 6 px dot in the left padding, before the priority.
+Selected: `surface/selected` + 1 px `accent/focus` inner outline following the radius. Hover: `surface/hover`. A new assignment (My issues) has a 6 px dot in the left padding, before the priority.
 
 Groups are listed active work first (In Progress, In Review, Todo, Backlog, Done, Canceled); Done and Canceled start collapsed.
 

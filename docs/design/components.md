@@ -273,7 +273,7 @@ Rules the prototype adds (defaults pending final approval):
 Section "15 mobile" (`23:44027`) on the Components page.
 
 - `mobile/tab-bar` (`23:44096`, iPhone, D-N1): My issues, Projects, Search, Settings; `Selected` variant. A **floating solid capsule**: 64 px, `radius/full`, `surface/overlay`, `border/strong`, `shadow/overlay` (light mode: the light overlay shadow), 16 px from the sides and 24 px above the bottom edge. No blur, translucency or glass effect. Four 52 px targets (at least 44) with 24 px icons and a label. Selected: a capsule with `surface/selected`, the 1 px `accent/focus` outline, `accent/text` icon and label; the others `text/secondary` icon and `text/tertiary` label.
-- `mobile/header` (`23:44097`): 48 px, 44 px leading and trailing targets (menu or back; create). Leading is hidden on iPhone tab roots.
+- `mobile/header` (`23:44097`): 48 px, 44 px leading and trailing targets (menu or back; create), and an optional `Filter` property that adds `filter/toggle` before create. Leading is hidden on iPhone tab roots.
 - Phone rows reuse `list/issue-row` at 44 px with labels, assignee and date hidden (**open**).
 - Phone web uses a drawer (85 %, max 320) behind the menu button, not a tab bar.
 - **Mobile modals and sheets** (quick create, pickers, the drawer) are floating cards: 8 px from the screen edges (and from the keyboard), `radius/12` on all four corners, on the scrim. Never edge to edge.
@@ -287,6 +287,8 @@ Section "15 mobile" (`23:44027`) on the Components page.
 - Chips read "Status: Todo, In Progress". The panel does not replace them: they stay visible when it is closed and each can be removed there.
 - On first open Status and Label are expanded; collapsed sections are remembered per browser (per account: #41).
 - `picker` stays for editing an issue's properties, not for filtering.
+- Narrow screens (**open**, [layout](layout.md#filters-panel)): an overlay with the scrim; values still apply at once and "Show N issues" closes it.
+- Every toolbar uses `filter/toggle`; there is no plain Filter button.
 - Saved views (Should, personal) list under "Saved views" in the sidebar with `icon/filter`.
 
 ### Onboarding, members and settings (#29)

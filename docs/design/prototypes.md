@@ -56,7 +56,14 @@ Approved by Nikodem:
 4. Deleting a saved view asks for confirmation.
 5. Filters live in a right-side panel of collapsible sections; collapsed sections are remembered per browser (per account is post-MVP, #41).
 
-Open: the panel below 1024 px and on phone web is not designed (iOS uses a sheet, [platform differences](../product/platform-differences.md)).
+Narrow forms ([layout](layout.md#filters-panel)): width 900 closed `38:75828`, overlay `38:76115` (Light `38:76554`); phone web list `38:76624`, drawer `38:77056` (Light `39:77826`, `39:77760`); iPhone list `39:78066`, filter sheet `38:77449` (Light `39:78099`, `39:77793`).
+
+Open:
+- At 768–1023 px the panel is an overlay with a scrim, close and "Show N issues".
+- Phone web uses a 320 px drawer; chips show above the list, without Save view.
+- The iPhone filter sheet has the same five sections.
+
+The issue list and board prototypes open the same panel (`38:74133`, `38:74198`), and every Filter button in the file is `filter/toggle`.
 
 ## Empty, loading and error states (#25)
 

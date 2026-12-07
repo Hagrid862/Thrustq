@@ -43,7 +43,14 @@ y 0  ┌──────────┬─────────────
 
 ## Filters panel
 
-Opened by the Filter toggle: a 240 px card to the right of the main column, same height, 8 px gap; header and content cards shrink. It is its own part of the layout, not page content, and slides in from the right in 200 ms (opacity only with reduced motion). Below 1024 px its form is not designed yet.
+Opened by the Filter toggle: a 240 px card to the right of the main column, same height, 8 px gap; header and content cards shrink. It is its own part of the layout, not page content, and slides in from the right in 200 ms (opacity only with reduced motion). 
+
+| Width | Form of the filters panel |
+| --- | --- |
+| ≥ 1024 | The side card beside the main column |
+| 768–1023 | Overlay from the right: 300 px, 8 px from the edges, `radius/12`, level 3, on the scrim, with close and "Show N issues" |
+| < 768 (phone web) | The same overlay as a 320 px drawer with 44 px rows; Filter button in the header, chips above the list, no Save view |
+| iPhone app | A floating filter sheet, 8 px from the edges, with the same sections |
 
 ## Sidebar behavior
 

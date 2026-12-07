@@ -246,9 +246,17 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 **Filters:** the `filter/bar` sits inside the list card, above the first group (not as a band between the two cards).
 
-### Issue view prototype (#20, in review)
+### Issue view prototype (#20, ready for approval)
 
-Page "Prototype: Issue view" (`18:21338`), flow "Issue view" (starts on a copy of the issue list, `19:27312`; Figma can't link across pages). Built only from existing components and tokens. Screens: default Dark `18:21339` and Light `18:22312`; title and description editing; status, priority, assignee and labels pickers; writing, editing and deleting a comment; issue menu; "Prompt copied"; rollback; loading; empty; Not found `18:23040`; below 1024 px `19:26539`; moved to another project; comment not posted. The open decisions are annotated on the page as "TO DECIDE" and are **not part of this spec until agreed**.
+Page "Prototype: Issue view" (`18:21338`), flow "Issue view" (starts on a copy of the issue list, `19:27312`; Figma can't link across pages). Built only from existing components and tokens: default Dark `18:21339` and Light `18:22312`, editing, the four pickers, comments, issue menu, move to project, rollback, loading, empty, Not found, below 1024 px.
+
+Rules the prototype adds (defaults pending final approval):
+- The header card holds only the breadcrumb; the ID, Copy prompt and "⋯" stay above the title.
+- Pickers open under their property row. The **Project** row opens the "Move to project" step of the command menu (without the current project), then a confirm dialog. The due date picker is designed later.
+- **Title:** `Enter` or leaving the field saves; `Esc` restores the previous title; an empty title is not saved.
+- With no sub-issues, only a small text `button` "Add sub-issue" shows under the description.
+- Loading reuses `skeleton/row` in both columns. Below 1024 px the properties are a list under the title and the sidebar is behind a button.
+- Not in the MVP: previous / next issue, a marker on comments queued offline.
 
 ### Shell C uses the new components
 

@@ -268,6 +268,15 @@ Rules the prototype adds (defaults pending final approval):
 - After creating: the overlay closes, the issue appears in matching lists, and a toast shows the new ID with "Open".
 - `Esc`: closes an empty form; with content it asks "Discard this issue?" (destructive dialog) (**open**).
 
+### Mobile navigation (#23)
+
+Section "15 mobile" (`23:44027`) on the Components page.
+
+- `mobile/tab-bar` (`23:44096`, iPhone, D-N1): My issues, Projects, Search, Settings; `Selected` variant. Selected item uses `accent/text` for icon and label, the others `text/secondary` icon and `text/tertiary` label. 80 px including the home indicator area.
+- `mobile/header` (`23:44097`): 48 px, 44 px leading and trailing targets (menu or back; create). Leading is hidden on iPhone tab roots.
+- Phone rows reuse `list/issue-row` at 44 px with labels, assignee and date hidden (**open**).
+- Phone web uses a drawer (85 %, max 320) behind the menu button, not a tab bar.
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.

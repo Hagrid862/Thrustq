@@ -34,3 +34,13 @@ Open:
 2. Quick create opens at the command menu's position with a scrim, not as a centred modal.
 3. With no team, `C` and the Create issue button show the F7 sentence as a toast.
 4. `Esc` with content uses the destructive dialog "Discard this issue?"; drafts are not saved.
+
+## Navigation (#23)
+
+Page "Prototype: Navigation" (`23:44105`), flows "Navigation", "Navigation · iPhone", "Navigation · phone web": sidebar (project, My issues, Light), collapsed, peek, workspace menu, 900 px overlay; iPhone tabs (My issues Dark and Light, Projects, Search, Settings); phone web list and drawer. iOS uses the tab bar (D-N1), not a drawer. Components: [mobile navigation](components.md#mobile-navigation-23).
+
+Open:
+1. At 768–1023 px the overlay sidebar has no scrim and closes on outside click or `Esc`.
+2. Phone rows show priority, ID, status, title and the new dot; labels, assignee and date are hidden.
+3. The iPhone Settings tab holds the workspace, Invite people (owners) and Sign out.
+4. The iPhone Projects tab is one list of teams with their projects, with no separate team screen.

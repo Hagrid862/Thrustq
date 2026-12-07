@@ -133,6 +133,9 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/check` | Checked picker item | `check` (`IconCheck`) | `checkmark` | In `accent/text` on the item. On page "Components" (`4:2881`). Tabler `check` checked on jsDelivr (3.55.0) |
 | `icon/user` | "Assign to me", "Unassigned" in the assignee picker | `user` (`IconUser`) | `person` | On page "Components" (`4:2883`). Tabler `user` checked on jsDelivr (3.55.0) |
 | `icon/logout` | Sign out (workspace menu) | `logout` (`IconLogout`) | `rectangle.portrait.and.arrow.right` | On page "Components" (`7:4558`). Tabler `logout` checked on jsDelivr (3.55.0) |
+| `icon/settings` | Settings tab (iPhone), settings entries | `settings` (`IconSettings`) | `gearshape` | `23:44024`. Tabler path checked on jsDelivr (3.55.0) |
+| `icon/menu` | Open the drawer (phone web) | `menu-2` (`IconMenu2`) | `line.3.horizontal` | `23:44025`. Same check |
+| `icon/chevron-left` | Back (phone screens) | `chevron-left` (`IconChevronLeft`) | `chevron.left` | `23:44026`. Same check |
 | `icon/user-minus` | Remove a member (member menu, danger tone) | `user-minus` (`IconUserMinus`) | `person.badge.minus` | `7:4562`; shown in `danger/text` on the destructive item |
 | `icon/copy` | Copy issue ID | `copy` (`IconCopy`) | `doc.on.doc` | `7:4564` |
 | `icon/users` | Members (workspace menu) | `users` (`IconUsers`) | `person.2` | `15:7757`. Added 2026-12-07; Tabler `users` checked on jsDelivr (3.55.0) |

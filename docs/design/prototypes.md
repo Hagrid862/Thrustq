@@ -79,13 +79,21 @@ Open:
 Page "Prototype: Onboarding and settings" (`23:60097`), flows "Sign in and first run", "Invitation", "Members and settings": sign-in (email, check inbox, wrong code, expired link, invite-only), workspace, first run, create project and team (taken prefix); accept invitation (valid, invalid, wrong account, blocked); invite, members, member menu, remove, last owner, team settings, project settings, make public, make private, archive; sign-in, members and project settings also in Light. Rules: [components.md](components.md#onboarding-members-and-settings-29).
 
 Open:
-1. Sign-in and invitation screens are one centred column with no card or illustration.
+1. Sign-in and invitation screens (auth redesign): split layout, form left and `auth/brand-panel` right; phones put `auth/brand-hero` above the form.
 2. The automatically created first team takes the workspace name.
 3. First-run hints are one secondary button and two text buttons in the empty state.
 4. Members, team settings and project settings are pages in the content card.
 5. Making a project private: a "who stays" picker, then an impact dialog.
 6. Archive asks for confirmation; listing and unarchiving archived projects is not designed.
 7. The blocked invitation offers only "Go to My issues"; leaving a workspace has no screen.
+8. `brand/mark` (teal square, three thrust lines) is a placeholder logo.
+9. No password, SSO or open sign-up screens (D16, D17). Sign-up maps to the invite-only screen, forgot/reset password to link expired, verification sent to check your email.
+10. The email is validated when the form is sent, not while typing.
+11. The panel's "New" strip shows one release note or a fact about the step; no testimonials.
+12. Phones: 44 px inputs and buttons; the hero has no product preview.
+13. The invitation landing shows inviter, workspace, role and team in a details card.
+
+**Auth redesign (2026-12-07).** Desktop: sign in (Dark, Light, email not valid `25:69536`), check your email (Dark, Light `25:69372`), wrong code, link expired, invite-only, accept invitation (Dark, Light `25:69451`), invalid, wrong account, blocked. Phones (390 × 844, row at y 6600): sign in `25:69105` (flow "Sign in · iPhone"), check your email `25:69139`, link expired `25:69170`, invite-only `25:69201`, accept invitation `25:69232`, and Light sign in `25:69295` and accept invitation `25:69326`. Existing flows and their links are unchanged. Components: [components.md](components.md#auth-components-new-section-auth-components-2364751-on-the-29-page).
 
 ## Experiment: filters side panel (after review)
 

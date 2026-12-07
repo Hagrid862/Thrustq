@@ -1,0 +1,26 @@
+# Screen prototypes
+
+> Epic: [#5 Screen prototypes](https://github.com/Hagrid862/Thrustq/issues/5) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq)
+>
+> One Figma page per issue, Dark with key screens in Light, one clickable flow each. Components: [components.md](components.md). Everything marked **open** is a default I chose where the docs are silent; it is not final until approved. Open points are also red annotations ("Needs Nikodem's approval") on the page.
+
+Shell used by the desktop prototypes: Shell C (sidebar, header card, content card) as in the issue list (#19). Contrast: the pairs the screens use are checked by script in both modes, with no failures.
+
+## Issue list (#19, done)
+
+Page "Prototype: Issue list" (`16:10846`). Spec in [components.md](components.md#issue-list-19).
+
+## Issue view (#20)
+
+Page "Prototype: Issue view" (`18:21338`), flow "Issue view". Spec and the ten applied defaults in [components.md](components.md#issue-view-prototype-20-ready-for-approval).
+
+## Board (#21)
+
+Page "Prototype: Board" (`19:28484`), flow "Board": default (Dark, Light), dragging, status picker on a card, refused move, filtered, empty project, loading. Keys and drag rules: [components.md](components.md#board-card-and-column-37-page-components-21604).
+
+Open:
+1. All six statuses are columns, scrolling sideways; Done and Canceled are not collapsed.
+2. Inside a column: by priority, then newest. No manual ordering; a drop changes only the status.
+3. "+" in a column header opens quick create with that status.
+4. A filtered board keeps every column ("No issues" in empty ones).
+5. An empty project shows the list's empty state, not six empty columns.

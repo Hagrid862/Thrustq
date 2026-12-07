@@ -12,6 +12,7 @@
 | [layout.md](layout.md) | Shell C anatomy and dimensions, sidebar behavior, breakpoints, per-platform navigation, list columns, max widths | #17 |
 | [accessibility.md](accessibility.md) | Contrast, focus, keyboard selection, color independence, motion, touch targets, screen readers, testing | #18 |
 | [components.md](components.md) | Existing components and their props, the to-build list for #16 | #16 |
+| [prototypes.md](prototypes.md) | Screen prototypes per issue (#5): Figma pages, flows and open points | #5 |
 | [icons.md](icons.md) | Tabler Icons (web), SF Symbols (native), custom status and priority icons | #15, #14, #16 |
 
 ## Principles

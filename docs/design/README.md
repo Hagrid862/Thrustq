@@ -53,7 +53,7 @@ Variable collections: `Thrustq / colors` (modes Dark, Light) and `Thrustq / dime
 
 ## From design to code
 
-> **Proposed, finalized in the setup issue [#32](https://github.com/Hagrid862/Thrustq/issues/32).**
+> **Final since the setup issue [#32](https://github.com/Hagrid862/Thrustq/issues/32).**
 
 Figma names are lowercase slash names, for tokens (`surface/bg`) and components (`list/issue-row`, `segmented/control`) alike. Code names are derived mechanically:
 
@@ -76,6 +76,6 @@ The token values live in one generated file per platform; nobody types hex value
 | `type/body` | `--type-body-*` (size, line height, weight, tracking) | text utility `text-body` | `Font.Thrustq.body` (SF Pro, same size and weight) |
 
 - **Modes:** web uses `prefers-color-scheme` to pick Dark or Light values (system-driven; no manual override in the MVP). Swift uses the asset catalog's Any / Dark appearances.
-- **Generation:** export the variables from Figma (or a JSON copy kept in the repo) and generate the CSS, Tailwind theme and asset catalog from it. The exact tool is decided in #32.
+- **Generation:** export the variables from Figma (or a JSON copy kept in the repo) and generate the CSS, Tailwind theme and asset catalog from it with [Style Dictionary](https://styledictionary.com/), set up with the first styled screen ([setup guide](../guides/setup.md#conventions)).
 - **Effect styles:** `shadow/card-light` (light mode only, verified in Figma) becomes `--shadow-card-light`; in dark mode the variable is `none`.
 - **Not tokens yet:** the level-3 shadow, motion durations and easing exist in the spec ([tokens.md](tokens.md)) but not as Figma variables or styles. They are added in code under the same naming rule (`--shadow-overlay`, `--motion-menu-in`).

@@ -44,25 +44,25 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 
 ## Keyboard shortcuts
 
-| Shortcut | Action |
-| --- | --- |
-| `⌘K` | Open command menu |
-| `C` | Create issue |
-| `S` | Set status |
-| `P` | Set priority |
-| `A` | Assign |
-| `L` | Add label |
-| `I` | Assign to me |
-| `/` | Search |
-| `J` / `K` | Move down / up in a list |
+| Shortcut        | Action                                      |
+| --------------- | ------------------------------------------- |
+| `⌘K`            | Open command menu                           |
+| `C`             | Create issue                                |
+| `S`             | Set status                                  |
+| `P`             | Set priority                                |
+| `A`             | Assign                                      |
+| `L`             | Add label                                   |
+| `I`             | Assign to me                                |
+| `/`             | Search                                      |
+| `J` / `K`       | Move down / up in a list                    |
 | `←` `↑` `↓` `→` | Move between cards and columns on the board |
-| `Enter` | Open selected issue |
-| `⌘Enter` | Submit (create issue, post comment) |
-| `Tab` | Switch project in quick create |
-| `⌘\` | Toggle sidebar |
-| `Esc` | Close / go back |
+| `Enter`         | Open selected issue                         |
+| `⌘Enter`        | Submit (create issue, post comment)         |
+| `Tab`           | Switch project in quick create              |
+| `⌘\`            | Toggle sidebar                              |
+| `Esc`           | Close / go back                             |
 
-*Shortcuts are the intended defaults and may change as the app takes shape.*
+_Shortcuts are the intended defaults and may change as the app takes shape._
 
 ## Design principles
 
@@ -85,7 +85,17 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 
 ## Getting started
 
-Setup instructions will land here once the first version of the app is in place.
+You need Node.js 26, pnpm and Docker.
+
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d --wait
+set -a; source .env; set +a
+pnpm dev
+```
+
+Open <http://localhost:3000>. Details, CI and deployment are in the [setup guide](docs/guides/setup.md). The app is an empty shell so far: one page and a health check.
 
 ## Contributing
 

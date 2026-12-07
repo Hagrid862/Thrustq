@@ -24,7 +24,7 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/segment-selected` | `#2A3130` (1.38) | `#E4E9E7` (1.23) | Selected segment fill in a segmented control. `text/primary` on it 11.48 / 14.59; inset focus ring on it 6.61 / 3.09 |
 | `surface/overlay-hover` | `#252C2B` (1.10 vs overlay) | `#EEF1F0` (1.14) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` is only 1.06:1 on the dark overlay, `surface/selected` 1.04:1. `text/tertiary` on it 4.56 / 4.64 |
 | `surface/overlay-pressed` | `#2A3130` (1.18 vs overlay) | `#E8ECEA` (1.19) | Pressed item on a level-3 surface. Text on it is `text/secondary` (5.71 / 5.48), not tertiary (4.26 / 4.42). Light is one step lighter than `surface/segment-selected` so `label/green` keeps 3.01 |
-| `surface/chip-hover` | `#232A29` | `#ECEFEE` | Filter chip hover fill (with a `border/strong` edge). 1.16 against the chip default (`surface/raised`) in both modes; `text/tertiary` on it 4.69 / 4.55 |
+| `surface/chip-hover` | `#232A29` | `#ECEFEE` | Filter chip hover fill (with a `border/strong` edge); also the list group header hover and the editable-cell outline. 1.16 against the chip default (`surface/raised`) in both modes; `text/tertiary` on it 4.69 / 4.55 |
 | `surface/skeleton` | `#303837` (1.53) | `#D0D5D3` (1.49) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
 | `border/default` | `#252B2B` (1.28 / 1.35 / 1.18) | `#D9DEDC` (1.36 / 1.25 / 1.36) | Card edges, dividers |
 | `border/strong` | `#323939` (1.56 / 1.65 / 1.44) | `#CDD3D1` (1.52 / 1.40 / 1.52) | Overlay edges, keycaps, label chip borders |
@@ -98,11 +98,30 @@ Ratios on panel / selected / bg.
 | `label/purple` | `#B48CF2` (6.97 / 5.75 / 7.40) | `#8A4FD8` (5.01 / 4.37 / 4.62) | Dot + label name |
 | `label/orange` | `#F59E4B` (8.63 / 7.12 / 9.16) | `#C46A12` (3.88 / 3.38 / 3.57) | Dot + label name |
 | `label/green` | `#5CCB7A` (8.99 / 7.41 / 9.54) | `#2E9A4D` (3.59 / 3.14 / 3.31) | Dot + label name |
-| `avatar/1`, `avatar/2`, `avatar/3` | `#3B6E8F`, `#8F5B3B`, `#5B3B8F` | same | Circle with initials |
+| `avatar/01` … `avatar/16` | see [Avatar palette](#avatar-palette) | same | Circle with initials |
 
 - **Never color alone.** Every status has a shape, every priority has bars or a square, every label shows its name. Color only reinforces.
 - Done is violet on purpose: "finished" never reads as "selected" or as the brand accent.
 - Status and priority colors are for icons (3:1 rule), not body text.
+
+### Avatar palette
+
+16 predefined swatches, the same in both modes. Initials are always `avatar/text` (white). Ratio: white initials on the swatch (needs 4.5).
+
+| Token | Value | Ratio | Token | Value | Ratio |
+| --- | --- | --- | --- | --- | --- |
+| `avatar/01` | `#3B6E8F` | 5.51 | `avatar/09` | `#8F3B8F` | 6.58 |
+| `avatar/02` | `#8F5B3B` | 5.63 | `avatar/10` | `#126E7C` | 5.92 |
+| `avatar/03` | `#5B3B8F` | 8.51 | `avatar/11` | `#A8541A` | 5.32 |
+| `avatar/04` | `#8F3B5B` | 7.13 | `avatar/12` | `#566B2A` | 5.95 |
+| `avatar/05` | `#3B7A4B` | 5.16 | `avatar/13` | `#1F66C1` | 5.63 |
+| `avatar/06` | `#B03A3A` | 5.98 | `avatar/14` | `#B2367A` | 5.67 |
+| `avatar/07` | `#3B4F9C` | 7.54 | `avatar/15` | `#56616F` | 6.30 |
+| `avatar/08` | `#7A6A1F` | 5.37 | `avatar/16` | `#6B3A32` | 9.22 |
+
+- **Assignment:** stable per user id, `avatar/(hash(user id) mod 16 + 1)`, zero-padded. The same person has the same color on every screen and device; it never depends on the list order, the name or the theme.
+- Two people can share a swatch. The initials and the accessible name (the person's name) identify them, never the color alone.
+- Some darker swatches are below 3:1 against the dark panel (lowest `avatar/16`, 1.99). The circle is decoration; the white initials carry the information and pass on every swatch.
 
 ## Typography
 
@@ -155,7 +174,7 @@ Ratios on panel / selected / bg.
 | Menu, picker and command-menu item (picker) | 32 | `size/menu-item` |
 | Command menu | input 48, items 36, width 640 | `size/command-input`, `size/command-item` (width has no variable) |
 | Chip / keycap / badge | 20 / 18 / 18 | — |
-| Filter bar (row under the header, when filters are set) | 36 | `size/filter-bar` |
+| Filter bar (top row of the list card, when filters are set) | 36 | `size/filter-bar` |
 | Toast | min 40 high, 360 wide | — |
 | Icons | 16 (default), 14 (chips, status in rows), 20 (large buttons) | — |
 | Avatar | 18 in rows, 20 in the sidebar, 16 in picker items (initials `type/avatar-sm`) | — |
@@ -191,6 +210,7 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | Sidebar collapse / peek | 200 ms | `cubic-bezier(.2, .8, .2, 1)` | width / transform |
 | Toast | 200 ms in, 150 ms out; shown 4 s (6 s with an action), at most 3, bottom-right | `cubic-bezier(.16, 1, .3, 1)` | opacity, translateY 8 → 0 |
 | Tooltip | after 400 ms on hover, at once on keyboard focus | — | opacity |
+| Group chevron (collapse / expand) | 120 ms | `cubic-bezier(.16, 1, .3, 1)` | rotate 0° ↔ 90°; rows appear without sliding |
 | Skeleton rows | shimmer sweep 1.4 s, linear, looping | linear | highlight position over the bars |
 | Optimistic change (status, assignee…) | 120 ms cross-fade | linear | opacity |
 | Page change, list to issue | none (instant) | — | — |
@@ -235,3 +255,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-07 | New `surface/skeleton` (dark `#303837`, light `#D0D5D3`) | Skeleton bars were `surface/hover` (1.10 / 1.14) and too faint; now about 1.5:1 on the panel (1.53 / 1.49). Owner decision |
 | 2026-12-07 | Elevation table: level 2 keeps the `border/default` edge in both modes | Owner decision: the faint edge on dark board cards stays; the table said "none (dark)" |
 | 2026-12-07 | `picker/item`: `Destructive` (false, true) renamed to `Tone` (default, danger); `Destructive icon` renamed to `Danger icon` | A named variant instead of a boolean-looking flag. See [components.md](components.md) |
+| 2026-12-07 | `avatar/1`–`avatar/3` renamed to `avatar/01`–`avatar/03`; new `avatar/04`–`avatar/16`; `avatar` became a set with a `Color` variant | Owner decision (#19): 16 colors assigned per user id. With three, Dan Ruiz and Ana had the same color |

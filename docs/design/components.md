@@ -13,14 +13,14 @@
 | `icon/status/*` (6): backlog, todo, in-progress, in-review, done, canceled | — | 14 px, shape + `status/*` color |
 | `icon/priority/*` (5): urgent, high, medium, low, none | — | 16 px, bars or the urgent square |
 | `icon/*` | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, the rest elsewhere on the same page (`icon/x` `3:1794` and the icons added in #34–#39 and on 2026-12-07). Mapping in [icons.md](icons.md) |
-| `avatar` | `Initials` (text) | 18 px, `avatar/text` on `avatar/*`, initials `type/micro` (11). Shown at 16 px in `picker/item`, where the initials use `type/avatar-sm` (9) |
+| `avatar` (component set, `16:20504`) | Variant `Color` (`01`–`16`); `Initials` (text) | 18 px circle, `avatar/text` on `avatar/01`…`avatar/16` ([palette](tokens.md#avatar-palette)), initials `type/micro` (11). The color is assigned stably per user id. Shown at 16 px in `picker/item`, where the initials use `type/avatar-sm` (9) |
 | `chip/label` | `Label` (text) | Dot + name, `border/strong` edge, `type/small-medium` |
 | `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels |
 | `kbd` | `Key` (text) | Keycap: `type/micro`, `border/strong`, `radius/4` |
 | `badge/count` | `Count` (text) | The "new" marker count |
 | `sidebar/item` (component set, `2:1574`) | Variant `Selected` (`false` / `true`); `Label` (text), `Icon` (instance swap), `Badge` (bool), `Key` (bool) | 28 px. `Selected=true`: `surface/selected`, `text/primary` label, `accent/text` icon |
-| `list/group-header` | `Name` (text), `Count` (text), `Status` (instance swap) | 32 px, `surface/group-header`, radius 6, status icon + name + count + add |
-| `list/issue-row` | `Priority`, `Status` (instance swap); `ID`, `Title`, `Date` (text); `Label 1`, `Label 2`, `More labels` (bool); `Selected`, `Hover`, `Assignee` (bool; `Assignee` defaults to true) | 36 px, radius 6, clipped. ID and date widths bound to `size/col-id` and `size/col-date`. Selected = `surface/selected` + 2 px `accent/focus` bar |
+| `list/group-header` (component set, `16:11085`) | Variants `Collapsed` (`false` / `true`) × `State` (`default` / `hover`); `Name` (text), `Count` (text), `Status` (instance swap) | 32 px, radius 6: status icon, name, count, chevron, spacer, add. See [Issue list](#issue-list-19) |
+| `list/issue-row` (component set, `16:11072`) | Variant `Cell hover` (`none` / `priority` / `status` / `assignee` / `labels`); `Priority`, `Status` (instance swap); `ID`, `Title`, `Date`, `Project name` (text); `Label 1`, `Label 2`, `More labels`, `Selected`, `Hover`, `Assignee` (bool, on), `New` (bool, off), `Project` (bool, off) | 36 px, radius 6, clipped. ID and date widths bound to `size/col-id` and `size/col-date`. Selected = `surface/selected` + 2 px `accent/focus` bar. See [Issue list](#issue-list-19) |
 
 ### Buttons, filter bar, segmented control (#33, page "Components" `2:1604`)
 
@@ -47,7 +47,7 @@ Each section on the page has a Dark card with the real component set, a Light ca
 **`filter/chip` and `filter/bar`**
 - `Kind=filter`: reads "Status: Todo" (glossary): `Field` + `Operator` (":") + `Value`, then a × remove target (`icon/x`) with its own 24 × 24 hit area. `Kind=add`: the dashed "+ Filter" chip. `Kind=overflow`: the "+n" chip.
 - Hover: `surface/chip-hover` fill + `border/strong` edge. Default: `surface/raised` with a decorative `border/default` edge.
-- `filter/bar`: the 36 px row (`size/filter-bar`) under the header. `filled`: chips, "+n", "+ Filter", a spacer, then "Clear filters" as a small text `button`. `empty`: only "+ Filter". Padding and gap bound to space tokens.
+- `filter/bar`: the 36 px row (`size/filter-bar`) at the top of the list (content) card, above the first group (#19). `filled`: chips, "+n", "+ Filter", a spacer, then "Clear filters" as a small text `button`. `empty`: only "+ Filter". Padding and gap bound to space tokens.
 
 **`segmented/segment` and `segmented/control`**
 - Selected segment: `surface/segment-selected` fill, `text/primary` label. Selected + pressed uses `surface/selected`. Unselected: no fill, `text/tertiary` label; hover `surface/hover`.
@@ -193,7 +193,7 @@ Section 12 `issue view` (frame `12:6396`): Dark card with the real sets and the 
 - **`issue/comment`:** avatar, name, relative time, "edited" (`Edited`), Markdown body. Edit (`Type=text`) and Delete (`Type=danger-text`) are small buttons shown on hover and keyboard focus, only for the author. `editing` shows the field with "Save comment" and "Cancel". Delete asks to confirm with the verb (dialog, #36).
 - **`issue/composer`:** "Add a comment…" and a primary "Comment" button, disabled while empty. `focus` has the ring, `filled` enables the button.
 - **`issue/activity`:** avatar, past-tense text, relative time. The section label is "Activity" (never history). Entries are never edited; comments share the chronological stream, **oldest first**, with the composer at the bottom. The specimen reads: Ana created WEB-42 (Yesterday), Ana changed status to In Progress (2 h ago), Ben Lee's comment (25 min ago), Ana Kowalska's edited reply (5 min ago).
-- **Avatars** match the pickers: Ana Kowalska "AK" on `avatar/1`, Ben Lee "BL" on `avatar/2`.
+- **Avatars** match the pickers: Ana Kowalska "AK" on `avatar/01`, Ben Lee "BL" on `avatar/02`.
 - Keyboard and ARIA: [accessibility.md](accessibility.md#issue-view).
 
 ### Empty and error states (#39, page "Components" `2:1604`)
@@ -219,6 +219,33 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 - **Offline states** (specimen row): actions that need a connection are disabled with the reason in a tooltip ("Needs a connection"); a new issue keeps the temporary ID `WEB-?` until it syncs. Searching, applying existing labels, editing, creating issues and comments keep working (ADR 0002).
 - Keyboard and ARIA: [accessibility.md](accessibility.md#empty-error-and-sync-states).
 
+### Issue list (#19)
+
+Page "Prototype: Issue list" (`16:10846`).
+
+The screens and flow ("Issue list") built from the components above. Owner decisions from the review of #19:
+
+**Groups**
+- Order: **active work first**: In Progress, In Review, Todo, Backlog, Done, Canceled. Pickers, filters, menus and the board keep the workflow order (Backlog → Canceled, [glossary](../product/glossary.md#statuses)).
+- Done and Canceled are **collapsed by default** and can be expanded; the others start expanded. Remembering this across sessions per account is **post-MVP** ([#41](https://github.com/Hagrid862/Thrustq/issues/41)).
+- Empty groups are hidden in a filtered list.
+
+**`list/group-header`**
+- Counts live on the group headers; the view header has **no** total ("12 / 40" was removed).
+- Every header has a chevron after the count: `icon/chevron-down` when expanded, `icon/chevron-right` when collapsed. Motion: one chevron rotates 90° in 120 ms, `cubic-bezier(.16, 1, .3, 1)`; with reduced motion it swaps without rotating, and rows appear or disappear without sliding.
+- `State=default`: `surface/group-header`. `State=hover`: `surface/chip-hover` (`surface/hover` is almost the same as the band). A click anywhere on the header except "+" toggles the group.
+
+**`list/issue-row`**
+- **Editable-cell hover** (`Cell hover`): only the cell under the pointer gets an outline (`surface/chip-hover` + `border/strong`, radius 6) and a tooltip with the action and shortcut ("Set status `S`"). The labels cell has 4 px padding for it.
+- **"New" marker** (`New`): a 6 px `accent/text` dot in the left padding, before the priority; accessible name "New assignment".
+- **Rolled-back change:** the row simply shows the old value again. The rollback toast alone explains it; no highlight on the row.
+
+**My issues**
+- Rows turn **`Project` on** (a quiet text column, 72 px, `type/small`, `text/tertiary`) and **`Assignee` off**: the assignee is always you.
+- **Header action "Mark all as seen":** a `button` with `Type=text`, `Size=small`, no icon, left of Filter. Shown **only while there are unseen assignments**; the command stays in `⌘K`. It clears the dots and the sidebar count, then disappears (screens 14 → 14b; default, hover, pressed and focus are drawn in Dark and Light next to screen 14).
+
+**Filters:** the `filter/bar` sits inside the list card, above the first group (not as a band between the two cards).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
@@ -226,9 +253,10 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 ### Known limits
 
 - `list/issue-row`: `Selected` and `Hover` are booleans (overlay layers), not a variant set, so both can be turned on at once by mistake. Don't.
-- `list/issue-row`: `Assignee` only shows or hides the avatar. The assignee's initials and color are overrides on the nested `avatar` instance, not row props.
+- `list/issue-row`: `Assignee` only shows or hides the avatar. The assignee's `Initials` and `Color` are set on the nested `avatar` instance, not row props. Rows built before the `Color` variant carry a fill override bound to the same `avatar/*` token instead.
+- `list/group-header`: no `focus` or `pressed` variant is drawn; keyboard focus uses the standard inset 2 px `accent/focus` ring.
 - The annotated Shell C clone in Design system section 06 still uses the old selected-row override. It looks identical to `Selected=true`.
-- **Old buttons still in the file:** `button/secondary` (`1:178`) and `button/icon` (`1:182`) in frame `1:89` have no instances left. Delete them in the next cleanup of `1:89`.
+- **Old buttons still in the file:** `button/secondary` (`1:178`) and `button/icon` (`1:182`) in frame `1:89`. `list/group-header` still uses `button/icon` for its add button; swap it for `button` `icon-only` before deleting either.
 - **Nested segment states aren't exposed:** hover, pressed, focus and labels inside a `segmented/control` are set on the nested `segmented/segment` instances, not on the control.
 - **Swapping an icon drops its color override.** Changing the `Icon` property on an instance resets the icon's color, so a primary or `icon-primary` button turns grey on teal and a selected icon-only segment loses `text/primary`. Swap the nested icon instance directly instead (the Create issue buttons are set up this way), or re-apply the color token.
 - **`picker/item` leading slot is 16 × 16.** A swapped nested instance keeps the slot's size: avatars show at 16 px (18 elsewhere) and 14 px status icons sit 1 px up-left of center. The avatar's initials don't scale with it, so the nested initials text is set to `type/avatar-sm` (9 / 12, about 56 % of the circle) in every picker specimen, dark and light; a new avatar placed in the slot needs the same override.

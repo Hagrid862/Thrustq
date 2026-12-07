@@ -97,6 +97,13 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - **App error page:** "Something went wrong" is the `h1` and document title; Reload is the first button in the tab order.
 - **Contrast (#39):** sentence, body and indicator text use `text/secondary` (lowest 6.50 dark, 5.70 light over all surfaces), the title `text/primary`, the temporary ID `text/tertiary` (≥ 4.60); icons `text/secondary` ≥ 3:1. No new color pairs were introduced, so no new failures. Disabled is exempt.
 
+## Issue list
+
+- **Group headers** are headings that contain a button with `aria-expanded` (name: status and count, "Done, 8 issues"). `Enter` or `Space` toggles. The chevron is decorative; the state is announced by `aria-expanded`, and shown by the chevron's direction, not by color.
+- **Mark all as seen** is a normal button in the header, in the tab order only while it exists. After it runs, a polite live region says "Marked all as seen", and focus moves to the list so it isn't lost with the button.
+- **Avatars** have the person's name as accessible name; the color is never the only difference between two people.
+- **Contrast (#19, by script, both modes):** group header name and count on `surface/group-header` and on the hover fill pass 4.5 (the count is `text/tertiary`, ≥ 4.55); status icons on the hover fill ≥ 3.22; the button label `text/secondary` ≥ 4.80 (pressed, light); initials on all 16 avatar swatches ≥ 5.16. No failures.
+
 ## Segmented control
 
 - Semantics: `role="radiogroup"` with an accessible name ("View"); each segment is `role="radio"` with `aria-checked`.

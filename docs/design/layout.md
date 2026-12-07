@@ -39,7 +39,7 @@ y 0  ┌──────────┬─────────────
 
 **Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; My issues with the "new" marker count; Saved views (Should); "Teams" with "+" for owners, each team with its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**.
 
-**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should); List | Board switch; Filter; more menu. When filters are set, a filter chip row (36) appears under the header.
+**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should); List | Board switch; Filter; more menu. No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. When filters are set, a filter chip row (36) appears at the top of the content card, above the first group.
 
 ## Sidebar behavior
 
@@ -84,10 +84,13 @@ Consistent with [platform differences](../product/platform-differences.md).
 | Status | 14 | Icon |
 | Title | fills | `type/body`, truncates with an ellipsis |
 | Labels | up to 2 chips + overflow chip (`+n`) | Hidden first when space runs out |
-| Assignee | 18 | Avatar |
+| Project | 72 | My issues only: `type/small`, `text/tertiary` |
+| Assignee | 18 | Avatar. Hidden in My issues (always you) |
 | Date | 64 (`size/col-date`), right-aligned | `type/small`, `text/tertiary` |
 
-Selected: `surface/selected` + 2 px `accent/focus` bar inside the rounded corner. Hover: `surface/hover`.
+Selected: `surface/selected` + 2 px `accent/focus` bar inside the rounded corner. Hover: `surface/hover`. A new assignment (My issues) has a 6 px dot in the left padding, before the priority.
+
+Groups are listed active work first (In Progress, In Review, Todo, Backlog, Done, Canceled); Done and Canceled start collapsed.
 
 ## Max widths
 

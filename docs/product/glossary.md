@@ -53,11 +53,11 @@
 | **Sub-issue** | An issue with a parent issue in the same project. One level in the UI. Should, not Must. | Not a "subtask", "child task" or "checklist item". | `issue.parent_id` | "sub-issue", plural "sub-issues". "Parent issue". Section label "Sub-issues". Action "Add sub-issue". Progress "1/3" (done of total), read as "1 of 3 sub-issues done". |
 | **Comment** | A Markdown message on an issue. Authors can edit and delete their own. | Not a "reply", "note" or "message". Not part of the description. | `comment` | "Comment" (button and noun). Edited comments show "edited". |
 | **Activity** | The record of every change to an issue: who, what, when (status, assignee, move, unassign because of lost access…). Recorded from day one, shown on the issue (Should). | Not comments, not notifications. Never edited. | `activity_event` | Section label "Activity". Entries in past tense: "Ana changed status to Done". Always "Activity", never "history" or "activity log" (N4). |
-| **"New" marker** | A dot on a newly assigned issue's row in My issues, plus the count next to My issues in the sidebar. Cleared by opening the issue or "Mark all as seen" (D7, D24). | Not a notification inbox, not "unread". No email or push. | `assignment_seen_at` (per issue and assignee) | In docs: "the 'new' marker" (dot and count). No text on the dot. Accessible label: "New assignment". Action: "Mark all as seen". |
+| **"New" marker** | A dot on a newly assigned issue's row in My issues, plus the count next to My issues in the sidebar. Cleared by opening the issue or "Mark all as seen", a command in `⌘K` and a button in the My issues header while something is unseen (D7, D24). | Not a notification inbox, not "unread". No email or push. | `assignment_seen_at` (per issue and assignee) | In docs: "the 'new' marker" (dot and count). No text on the dot. Accessible label: "New assignment". Action: "Mark all as seen". |
 
 ### Statuses
 
-One fixed workflow for the whole workspace. Listed in this order everywhere. Status names are fixed names, capitalized like proper nouns ("In Progress", not "In progress"), even inside sentences (N5).
+One fixed workflow for the whole workspace. The table is the **workflow order**, used in pickers, filters, menus and the board. **Issue list groups are the one exception:** they show active work first: In Progress, In Review, Todo, Backlog, Done, Canceled (owner decision, #19). Status names are fixed names, capitalized like proper nouns ("In Progress", not "In progress"), even inside sentences (N5).
 
 | UI name | Meaning | Code |
 | --- | --- | --- |
@@ -193,3 +193,4 @@ Found while writing this glossary, and fixed in the other docs.
 | 10 | mvp-scope, user-flows | "default project", "Triage project", "default Triage project". | Fixed: "the team's Triage project"; D8 and D21 now say it's named "Triage" by default and the owner can rename it (N3). |
 | 11 | GitHub issue #21 title | "Prototype board (kanban)". | Not in the docs. Left to the coordinator. |
 | 12 | mvp-scope D2 vs D20 | D2 said every project has a member list. | Fixed: D2 now says public projects have no member list, private ones have project members. |
+| 13 | glossary vs the issue list prototype (#19) | Statuses "listed in this order everywhere", but list groups show active work first. | Fixed: workflow order everywhere except list groups. |

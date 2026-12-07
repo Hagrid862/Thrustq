@@ -117,8 +117,8 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/search` | Search issues, `/` | `search` (`IconSearch`) | `magnifyingglass` | |
 | `icon/plus` | Create team, add in group header, Add sub-issue | `plus` (`IconPlus`) | `plus` | |
 | `icon/create` | Create issue button (`C`) | `edit` (`IconEdit`) | `square.and.pencil` | On the primary button: `accent/on-button` |
-| `icon/chevron-down` | Workspace menu, expanded team | `chevron-down` (`IconChevronDown`) | `chevron.down` | |
-| `icon/chevron-right` | Collapsed team | `chevron-right` (`IconChevronRight`) | `chevron.right` | |
+| `icon/chevron-down` | Workspace menu, expanded team, expanded status group | `chevron-down` (`IconChevronDown`) | `chevron.down` | |
+| `icon/chevron-right` | Collapsed team, collapsed status group | `chevron-right` (`IconChevronRight`) | `chevron.right` | |
 | `icon/lock` | Private project | `lock` (`IconLock`) | `lock` | |
 | `icon/filter` | Filter button | `filter-2` (`IconFilter2`) | `line.3.horizontal.decrease` | Lines, not a funnel |
 | `icon/list` | View switcher: List | `list` (`IconList`) | `list.bullet` | |

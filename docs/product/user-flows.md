@@ -238,7 +238,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone. **Trigger:** picks a project or team in the sidebar.
 
 1. `[SHELL]` sidebar lists: My issues, then each team the user is in, with the projects they can see.
-2. A project opens in `[LIST]`, grouped by status. A team opens all its visible projects' issues together.
+2. A project opens in `[LIST]`, grouped by status: active work first (In Progress, In Review, Todo, Backlog, Done, Canceled), with Done and Canceled collapsed. A team opens all its visible projects' issues together.
 3. `J`/`K` move the selection, `Enter` opens `[ISSUE]`, `Esc` goes back to the list with the selection kept. In `[ISSUE]` the title and description edit in place: the description saves when focus leaves the field or on `⌘Enter` (no Save button); if someone else changed it meanwhile, your text is kept as a draft ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)). Sub-issues (Should) are listed under the description with "Add sub-issue".
 4. `⌘K` → "Switch to board" (or the view toggle) opens `[BOARD]`: columns by status, the same filters. Arrow keys move between cards and columns.
 5. The chosen layout is remembered per project.
@@ -258,7 +258,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 
 **Actor:** anyone. **Trigger:** default landing page, the sidebar, or `⌘K` → "My issues".
 
-1. `[MYISSUES]` lists every issue assigned to the user, across all visible projects, grouped by status. Done and Canceled are collapsed.
+1. `[MYISSUES]` lists every issue assigned to the user, across all visible projects, grouped by status in the same order as `[LIST]`. Done and Canceled are collapsed. Rows show the project and no assignee avatar.
 2. Newly assigned issues carry the "new" marker, a dot on the row (F16).
 3. Same keyboard, inline editing and filters as `[LIST]`.
 
@@ -384,7 +384,7 @@ flowchart LR
 
 1. On next sync, the "new" marker appears: a dot on the issue row in `[MYISSUES]` and a count next to My issues in the sidebar (D24). There is no inbox page.
 2. Opening the issue clears its marker.
-3. ⌘K → "Mark all as seen" clears all.
+3. "Mark all as seen" clears all: ⌘K, or the button in the `[MYISSUES]` header, shown only while something is unseen.
 
 **Alternatives and errors**
 - Assigning yourself: no marker.

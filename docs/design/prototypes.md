@@ -70,8 +70,8 @@ Page "Prototype: Mobile" (`23:58667`), flow "Mobile": list, issue view, status s
 
 Open:
 1. All issue properties are listed under the title, before the description, with a 44 px row pitch.
-2. Pickers open as bottom sheets, without shortcut hints.
-3. Quick create is a bottom sheet above the keyboard; "Add details" turns it into a full-screen form.
+2. Pickers open as floating bottom sheets (inset 8 px), without shortcut hints.
+3. Quick create is a floating sheet above the keyboard, inset 8 px; "Add details" turns it into a full-screen form.
 4. iPhone creates from the header "+", with no floating action button.
 
 ## Onboarding, invitations and settings (#29)

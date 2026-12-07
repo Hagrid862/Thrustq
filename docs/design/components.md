@@ -276,6 +276,8 @@ Section "15 mobile" (`23:44027`) on the Components page.
 - `mobile/header` (`23:44097`): 48 px, 44 px leading and trailing targets (menu or back; create). Leading is hidden on iPhone tab roots.
 - Phone rows reuse `list/issue-row` at 44 px with labels, assignee and date hidden (**open**).
 - Phone web uses a drawer (85 %, max 320) behind the menu button, not a tab bar.
+- **Mobile modals and sheets** (quick create, pickers, the drawer) are floating cards: 8 px from the screen edges (and from the keyboard), `radius/12` on all four corners, on the scrim. Never edge to edge.
+- **Full-bleed** group headers and rows have no corner radius on phones; fields are inset from the edges.
 
 ### Filters and saved views (#24)
 

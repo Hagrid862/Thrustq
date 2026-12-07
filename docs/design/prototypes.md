@@ -73,3 +73,16 @@ Open:
 2. Pickers open as bottom sheets, without shortcut hints.
 3. Quick create is a bottom sheet above the keyboard; "Add details" turns it into a full-screen form.
 4. iPhone creates from the header "+", with no floating action button.
+
+## Onboarding, invitations and settings (#29)
+
+Page "Prototype: Onboarding and settings" (`23:60097`), flows "Sign in and first run", "Invitation", "Members and settings": sign-in (email, check inbox, wrong code, expired link, invite-only), workspace, first run, create project and team (taken prefix); accept invitation (valid, invalid, wrong account, blocked); invite, members, member menu, remove, last owner, team settings, project settings, make public, make private, archive; sign-in, members and project settings also in Light. Rules: [components.md](components.md#onboarding-members-and-settings-29).
+
+Open:
+1. Sign-in and invitation screens are one centred column with no card or illustration.
+2. The automatically created first team takes the workspace name.
+3. First-run hints are one secondary button and two text buttons in the empty state.
+4. Members, team settings and project settings are pages in the content card.
+5. Making a project private: a "who stays" picker, then an impact dialog.
+6. Archive asks for confirmation; listing and unarchiving archived projects is not designed.
+7. The blocked invitation offers only "Go to My issues"; leaving a workspace has no screen.

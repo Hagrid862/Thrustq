@@ -283,6 +283,13 @@ Section "15 mobile" (`23:44027`) on the Components page.
 - Filter menu and value lists reuse `picker`: first the field (status, priority, label, assignee, project, with submenu chevrons), then its values with checkmarks. Chips read "Status: Todo, In Progress" in workflow order.
 - Saved views (Should, personal) list under "Saved views" in the sidebar with `icon/filter`.
 
+### Onboarding, members and settings (#29)
+
+- `member/row` (`23:62147`, section "15 mobile" frame on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member"; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
+- Sign-in and invitation screens: one centred 360 px column (product name, title, one sentence, at most one field and one primary button).
+- Form dialogs (create team, create project, invite): the `dialog` look (400 px, `radius/12`, scrim) with `field`s; Cancel then the verb.
+- Project access uses `segmented/control` (Public | Private).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.

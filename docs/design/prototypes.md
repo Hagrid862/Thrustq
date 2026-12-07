@@ -100,3 +100,7 @@ Open:
 Page "Experiment: filters side panel" (`25:65348`): panel closed and open, Dark and Light, with the Filter button as a toggle (pressed-in look: `surface/selected` + 1 px `accent/focus` outline). The panel is its own 240 px card to the right of the main column. An experiment on one screen only; the filter menus of #24 are unchanged.
 
 Open: side panel or menus. Recommendation: keep the menus for the MVP (no width cost, type-to-filter, same keys as elsewhere) and consider the panel later as an option on screens 1440 px and wider.
+
+The panel is an accordion of the five filter fields, each a [`filter/section`](components.md#filter-section-filters-panel-experiment-24): open screens show Status and Label expanded, the others collapsed; clicking Priority expands it; header states are shown on screens 07 and 08.
+
+Open: should collapsed sections be remembered? Default: yes, per browser.

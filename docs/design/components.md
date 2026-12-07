@@ -303,6 +303,18 @@ Kept on the #29 page so the redesign did not touch the Components page; move the
 
 The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/header`, `member/row`, `brand/mark`, `brand/lockup`, `auth/brand-panel`, `auth/brand-hero`) show only the states the prototypes use. Hover, pressed and focus states and Light specimen cards are still to be drawn before handoff (#28).
 
+### Filter section (filters panel experiment, #24)
+
+`filter/section` (`25:69776`, section "17 filter section" `25:69719` on the Components page): the collapsible category header of the experimental filters side panel. Same pattern as `list/group-header`: name, count, chevron (down open, right collapsed).
+
+| Property | Values |
+| --- | --- |
+| `Collapsed` | false, true |
+| `State` | default, hover (`surface/hover`), focus (2 px `accent/focus` inset ring) |
+| `Name`, `Badge` | text; boolean (the `badge/count` of active filters in the section, hidden at zero, visible when collapsed) |
+
+30 px, `radius/6`, `type/body-medium`. A button with `aria-expanded`: `Enter` or `Space` toggles. Its options are `picker/item` rows. Sections follow the filter fields: Status, Priority, Label, Assignee, Project.
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.

@@ -1,0 +1,7 @@
+{
+  "name": "first sync: Ben gets PUB, never SEC",
+  "steps": [
+    { "expect": { "user": "ben", "issues": { "iss-1": "todo" }, "lacks": "SEC" } },
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo", "iss-2": "todo" } } }
+  ]
+}

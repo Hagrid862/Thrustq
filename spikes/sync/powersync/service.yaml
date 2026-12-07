@@ -1,0 +1,27 @@
+replication:
+  connections:
+    - type: postgresql
+      uri: postgresql://postgres:spike@db:5432/app
+      sslmode: disable
+storage:
+  type: postgresql
+  uri: postgresql://postgres:spike@db:5432/ps_storage
+  sslmode: disable
+port: 8080
+sync_config:
+  path: sync-config.yaml
+client_auth:
+  audience: ['powersync-spike']
+  jwks:
+    keys:
+      - kty: oct
+        alg: HS256
+        kid: spike
+        # base64url of "spike-only-secret-spike-only-secret"
+        k: c3Bpa2Utb25seS1zZWNyZXQtc3Bpa2Utb25seS1zZWNyZXQ
+telemetry:
+  disable_telemetry_sharing: true
+system:
+  logging:
+    level: warn
+    format: text

@@ -1,0 +1,14 @@
+{
+  "name": "offline status change: queued, applied once, duplicate send ignored",
+  "steps": [
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo", "iss-2": "todo" } } },
+    { "offline": "ana" },
+    { "setStatus": { "user": "ana", "issue": "iss-2", "status": "done" } },
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo", "iss-2": "done" }, "pending": 1 } },
+    { "server": { "activity": 0, "status": { "iss-2": "todo" } } },
+    { "online": "ana" },
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo", "iss-2": "done" }, "pending": 0 } },
+    { "resend": "ana" },
+    { "server": { "activity": 1, "status": { "iss-2": "done" } } }
+  ]
+}

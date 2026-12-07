@@ -1,0 +1,15 @@
+{
+  "name": "removed from SEC: purged on next sync, including queued changes and references",
+  "steps": [
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo", "iss-2": "todo" } } },
+    { "move": { "by": "owner", "issue": "iss-1", "to": "SEC" } },
+    { "move": { "by": "owner", "issue": "iss-1", "to": "PUB" } },
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo", "iss-2": "todo" } } },
+    { "offline": "ana" },
+    { "setStatus": { "user": "ana", "issue": "iss-2", "status": "done" } },
+    { "remove": { "user": "ana", "project": "SEC" } },
+    { "online": "ana" },
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo" }, "pending": 0, "lacks": "SEC" } },
+    { "server": { "activity": 0, "status": { "iss-2": "todo" } } }
+  ]
+}

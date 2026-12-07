@@ -1,0 +1,17 @@
+{
+  "name": "concurrent status changes: the later one wins, both are in Activity",
+  "steps": [
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo", "iss-2": "todo" } } },
+    { "expect": { "user": "ben", "issues": { "iss-1": "todo" } } },
+    { "offline": "ana" },
+    { "offline": "ben" },
+    { "setStatus": { "user": "ana", "issue": "iss-1", "status": "in_progress" } },
+    { "setStatus": { "user": "ben", "issue": "iss-1", "status": "done" } },
+    { "online": "ana" },
+    { "expect": { "user": "ana", "pending": 0 } },
+    { "online": "ben" },
+    { "expect": { "user": "ben", "issues": { "iss-1": "done" }, "pending": 0, "lacks": "SEC" } },
+    { "expect": { "user": "ana", "issues": { "iss-1": "done", "iss-2": "todo" } } },
+    { "server": { "activity": 2, "status": { "iss-1": "done" } } }
+  ]
+}

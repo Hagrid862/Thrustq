@@ -1,0 +1,53 @@
+# The second definition of read access (the first is the visible_project view).
+config:
+  edition: 3
+
+with:
+  my_teams: SELECT team_id FROM team_member WHERE user_id = auth.user_id()
+  my_private: SELECT project_id FROM project_member WHERE user_id = auth.user_id()
+
+streams:
+  public_projects:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM project WHERE visibility = 'public' AND team_id IN my_teams
+      - SELECT issue.* FROM issue INNER JOIN project ON project.id = issue.project_id
+          WHERE project.visibility = 'public' AND project.team_id IN my_teams
+      - SELECT activity.* FROM activity INNER JOIN project ON project.id = activity.project_id
+          WHERE project.visibility = 'public' AND project.team_id IN my_teams
+  private_projects:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM project WHERE id IN my_private AND team_id IN my_teams
+      - SELECT issue.* FROM issue INNER JOIN project ON project.id = issue.project_id
+          WHERE project.id IN my_private AND project.team_id IN my_teams
+      - SELECT activity.* FROM activity INNER JOIN project ON project.id = activity.project_id
+          WHERE project.id IN my_private AND project.team_id IN my_teams
+  # A move reference needs both ends visible. Four combinations of public and private.
+  refs_public_public:
+    auto_subscribe: true
+    query: >
+      SELECT activity_ref.* FROM activity_ref
+      INNER JOIN project AS here ON here.id = activity_ref.project_id
+      INNER JOIN project AS there ON there.id = activity_ref.other_project_id
+      WHERE here.visibility = 'public' AND here.team_id IN my_teams
+        AND there.visibility = 'public' AND there.team_id IN my_teams
+  refs_public_private:
+    auto_subscribe: true
+    query: >
+      SELECT activity_ref.* FROM activity_ref
+      INNER JOIN project AS here ON here.id = activity_ref.project_id
+      WHERE here.visibility = 'public' AND here.team_id IN my_teams
+        AND activity_ref.other_project_id IN my_private
+  refs_private_public:
+    auto_subscribe: true
+    query: >
+      SELECT activity_ref.* FROM activity_ref
+      INNER JOIN project AS there ON there.id = activity_ref.other_project_id
+      WHERE activity_ref.project_id IN my_private
+        AND there.visibility = 'public' AND there.team_id IN my_teams
+  refs_private_private:
+    auto_subscribe: true
+    query: >
+      SELECT * FROM activity_ref
+      WHERE project_id IN my_private AND other_project_id IN my_private

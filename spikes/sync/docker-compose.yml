@@ -1,0 +1,25 @@
+# Throwaway setup for the sync spike (#31). Local only, the passwords mean nothing.
+name: thrustq-spike-sync
+services:
+  db:
+    image: postgres:18-alpine
+    command: ['postgres', '-c', 'wal_level=logical']
+    environment:
+      POSTGRES_PASSWORD: spike
+      POSTGRES_DB: app
+    ports: ['127.0.0.1:54329:5432']
+    volumes: ['./db:/docker-entrypoint-initdb.d:ro']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'app']
+      interval: 2s
+      retries: 30
+  powersync:
+    image: journeyapps/powersync-service:1.29.1
+    command: ['start', '-r', 'unified']
+    environment:
+      POWERSYNC_CONFIG_PATH: /config/service.yaml
+    ports: ['127.0.0.1:8089:8080']
+    volumes: ['./powersync:/config:ro']
+    depends_on:
+      db:
+        condition: service_healthy

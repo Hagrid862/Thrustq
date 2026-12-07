@@ -1,0 +1,16 @@
+{
+  "name": "thrustq-spike-sync",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "up": "docker compose up -d --wait",
+    "down": "docker compose down -v",
+    "test:own": "node src/run.ts own",
+    "test:powersync": "node src/run.ts powersync"
+  },
+  "dependencies": {
+    "@powersync/node": "1.4.0",
+    "pg": "8.23.1"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "issue moved into SEC: gone for Ben, Activity left in PUB is redacted",
+  "steps": [
+    { "expect": { "user": "ben", "issues": { "iss-1": "todo" } } },
+    { "move": { "by": "owner", "issue": "iss-1", "to": "SEC" } },
+    { "expect": { "user": "ben", "issues": {}, "lacks": "SEC" } },
+    { "expect": { "user": "ana", "issues": { "iss-1": "todo", "iss-2": "todo" } } }
+  ]
+}

@@ -115,7 +115,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | --- | --- | --- | --- | --- |
 | `icon/my-issues` | Sidebar: My issues | `user-circle` (`IconUserCircle`) | `person.crop.circle` | |
 | `icon/search` | Search issues, `/` | `search` (`IconSearch`) | `magnifyingglass` | |
-| `icon/plus` | Create team, add in group header | `plus` (`IconPlus`) | `plus` | |
+| `icon/plus` | Create team, add in group header, Add sub-issue | `plus` (`IconPlus`) | `plus` | |
 | `icon/create` | Create issue button (`C`) | `edit` (`IconEdit`) | `square.and.pencil` | On the primary button: `accent/on-button` |
 | `icon/chevron-down` | Workspace menu, expanded team | `chevron-down` (`IconChevronDown`) | `chevron.down` | |
 | `icon/chevron-right` | Collapsed team | `chevron-right` (`IconChevronRight`) | `chevron.right` | |
@@ -126,25 +126,30 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/project` | Project in the sidebar | `square-rounded` (`IconSquareRounded`) | `square` | Neutral placeholder until projects get colors |
 | `icon/triage` | Triage project | `inbox` (`IconInbox`) | `tray` | The icon only; the word "inbox" is reserved (glossary) |
 | `icon/invite` | Invite people | `user-plus` (`IconUserPlus`) | `person.badge.plus` | |
-| `icon/more` | More menu | `dots` (`IconDots`) | `ellipsis` | |
+| `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |
 | `icon/sidebar` | Show or hide the sidebar | `layout-sidebar` (`IconLayoutSidebar`) | `sidebar.left` | |
-| `icon/x` | Remove a filter chip (×) | `x` (`IconX`) | `xmark` | On page "Components" (`3:1794`), not in frame `1:89`. Tabler `x` checked on jsDelivr (3.55.0); SF Symbol to verify in the SF Symbols app, like the others |
+| `icon/x` | Remove a filter chip (×), the command menu step chip (Back) | `x` (`IconX`) | `xmark` | On page "Components" (`3:1794`), not in frame `1:89`. Tabler `x` checked on jsDelivr (3.55.0); SF Symbol to verify in the SF Symbols app, like the others |
 | `icon/check` | Checked picker item | `check` (`IconCheck`) | `checkmark` | In `accent/text` on the item. On page "Components" (`4:2881`). Tabler `check` checked on jsDelivr (3.55.0) |
 | `icon/user` | "Assign to me", "Unassigned" in the assignee picker | `user` (`IconUser`) | `person` | On page "Components" (`4:2883`). Tabler `user` checked on jsDelivr (3.55.0) |
 | `icon/logout` | Sign out (workspace menu) | `logout` (`IconLogout`) | `rectangle.portrait.and.arrow.right` | On page "Components" (`7:4558`). Tabler `logout` checked on jsDelivr (3.55.0) |
 | `icon/user-minus` | Remove a member (member menu, danger tone) | `user-minus` (`IconUserMinus`) | `person.badge.minus` | `7:4562`; shown in `danger/text` on the destructive item |
 | `icon/copy` | Copy issue ID | `copy` (`IconCopy`) | `doc.on.doc` | `7:4564` |
+| `icon/users` | Members (workspace menu) | `users` (`IconUsers`) | `person.2` | `15:7757`. Added 2026-12-07; Tabler `users` checked on jsDelivr (3.55.0) |
+| `icon/link` | Copy link | `link` (`IconLink`) | `link` | `15:7758`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
+| `icon/sparkles` | Copy prompt (menu, `⌘K`, issue header button) | `sparkles` (`IconSparkles`) | `sparkles` | `15:7759`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
+| `icon/calendar` | Due date (board card details, issue properties) | `calendar` (`IconCalendar`) | `calendar` | `15:7760`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
+| `icon/subtask` | Sub-issue count on board cards | `subtask` (`IconSubtask`) | `list.bullet.indent` | `15:7761`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
 | `icon/alert-triangle` | Error and warning (#36, #39) | `alert-triangle` (`IconAlertTriangle`) | `exclamationmark.triangle` | `7:4559` |
 | `icon/info-circle` | Information (#36) | `info-circle` (`IconInfoCircle`) | `info.circle` | `7:4560` |
 | `icon/cloud-off` | Offline (#39) | `cloud-off` (`IconCloudOff`) | `icloud.slash` | `7:4561` |
-| `icon/message` | Comments (#38) | `message` (`IconMessage`) | `bubble.left` | `7:4563` |
+| `icon/message` | Comments (#38), comment count on board cards | `message` (`IconMessage`) | `bubble.left` | `7:4563`. Reused for the card's comment count instead of adding `message-circle` |
 | `dot/label` | Label color in pickers | custom | `circle.fill` | 8 px dot (`4:3139`), fill bound to a `label/*` color. A helper, not an icon: the picker's leading slot takes it like an icon |
 | `icon/status/*` (6) | Statuses | custom | custom | See "Custom icons" |
 | `icon/priority/*` (5) | Priorities | custom | custom | See "Custom icons" |
 
 ## Figma
 
-- The 26 general `icon/*` components (16 in frame "Components" `1:89`, plus `icon/x`, `icon/check`, `icon/user` and, from #35, `icon/logout`, `icon/user-minus`, `icon/copy`, `icon/alert-triangle`, `icon/info-circle`, `icon/cloud-off`, `icon/message` on page "Components") use the Tabler outline paths, scaled from 24 to 16 units, with a 1.5 px stroke bound to `text/secondary` and round caps and joins. Component names didn't change, so every instance updated in place.
+- The 31 general `icon/*` components (16 in frame "Components" `1:89`, plus `icon/x`, `icon/check`, `icon/user`; from #35 `icon/logout`, `icon/user-minus`, `icon/copy`, `icon/alert-triangle`, `icon/info-circle`, `icon/cloud-off`, `icon/message`; and on 2026-12-07 `icon/users`, `icon/link`, `icon/sparkles`, `icon/calendar`, `icon/subtask`, all on page "Components") use the Tabler outline paths, scaled from 24 to 16 units, with a 1.5 px stroke bound to `text/secondary` and round caps and joins. Component names didn't change, so every instance updated in place.
 - **Limit:** Figma doesn't scale strokes when an instance is resized. A 20 px icon in Figma needs its stroke set by hand (1.5 px), or a 20 px variant.
 - New icons come from the official Tabler Figma plugin, at 16 px with stroke 1.5 px, wrapped in a 16 × 16 `icon/<name>` component. Add the icon to the mapping table above in the same change.

@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | `icon/status/*` (6): backlog, todo, in-progress, in-review, done, canceled | — | 14 px, shape + `status/*` color |
 | `icon/priority/*` (5): urgent, high, medium, low, none | — | 16 px, bars or the urgent square |
-| `icon/*` (17) | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, plus `icon/x` (`3:1794`, page "Components", the remove target in filter chips). Mapping in [icons.md](icons.md) |
+| `icon/*` | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, the rest on page "Components" (`icon/x` `3:1794` and the icons added in #34–#39 and on 2026-12-07). Mapping in [icons.md](icons.md) |
 | `avatar` | `Initials` (text) | 18 px, `avatar/text` on `avatar/*`, initials `type/micro` (11). Shown at 16 px in `picker/item`, where the initials use `type/avatar-sm` (9) |
 | `chip/label` | `Label` (text) | Dot + name, `border/strong` edge, `type/small-medium` |
 | `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels |
@@ -40,7 +40,8 @@ Each section on the page has a Dark card with the real component set, a Light ca
 - `Type=icon-primary`: the same fills and states as primary, icon only (`accent/on-button` icon), 28 / 24 px square, all five states. Used for the sidebar Create issue button.
 - Secondary, text, icon-only: hover `surface/hover`, pressed `border/default`. Secondary has a `border/strong` edge.
 - Focus: a 2 px `accent/focus` ring layer, 2 px outside. Disabled: label, shortcut and icon in `text/disabled`.
-- `Type=danger` (bordered like secondary) and `Type=danger-text` (like text): destructive actions, all five states in both sizes. Label and icon are bound to `danger/text` inside the variant; hover `surface/overlay-hover`, pressed `surface/overlay-pressed` (the secondary and text fills would drop light `danger/text` below 4.5). Used by the destructive `dialog` (`danger`) and the comment Delete (`danger-text`).
+- `Type=danger`: the **filled red** button for a destructive confirm, all five states in both sizes. Fill `danger/button` (hover `danger/button-hover`, pressed `danger/button-pressed`), no border, label, icon and shortcut in `danger/on-button`; focus is the usual ring layer; disabled is `surface/hover` with `text/disabled`, like primary. Used by the destructive `dialog`.
+- `Type=danger-text` (like text): the low-emphasis destructive action, label and icon bound to `danger/text` inside the variant; hover `surface/overlay-hover`, pressed `surface/overlay-pressed` (the text-button fills would drop light `danger/text` below 4.5). Used by the comment Delete.
 - Shortcut hint (`Shortcut` on): plain `type/small` text after the label, `text/tertiary` (`text/secondary` when pressed).
 
 **`filter/chip` and `filter/bar`**
@@ -54,7 +55,7 @@ Each section on the page has a Dark card with the real component set, a Light ca
 - In Shell C the view switcher is `Segments=2, Active=first, Style=icon-label` (List | Board). `Segments=3` exists for later use; its third segment is a neutral placeholder, not a product view.
 
 **Usage rules**
-- **At most one primary button per view.** Everything else is secondary, text or icon-only.
+- **At most one primary button per view.** Everything else is secondary, text or icon-only. A destructive dialog uses `Type=danger` as its one filled button.
 - **Destructive actions** use the verb in the label and repeat it in the confirm ("Remove Ana", not "OK"). Glossary wording.
 - **Keyboard hint:** turn on `Shortcut` when the action has a README shortcut ("Create issue `C`"). Icon-only buttons show the shortcut in their tooltip instead.
 - **Icon-only buttons** always have an accessible name and a tooltip.
@@ -68,7 +69,7 @@ Sections: 06 `input` · `field` `4:2998`, 07 `picker/item` `4:3242`, 08 `picker`
 | --- | --- | --- | --- | --- |
 | `input` | `4:2967` | 10 | `Type` (text, search) · `State` (default, hover, focus, error, disabled) | `Placeholder`, `Value` (text), `Filled` (bool), `Leading icon` (bool), `Shortcut` (bool, off), `Icon` (instance swap, default `icon/search`) |
 | `field` | `4:2997` | 2 | `State` (default, error) | `Label`, `Hint`, `Error` (text) |
-| `picker/item` | `4:3241` | 15 | `State` (default, hover, pressed, active, disabled) · `Checked` (false, true) · `Destructive` (false, true; true only with `Checked=false`) | `Leading` (instance swap, default `icon/status/todo`), `Label` (text), `Shortcut` (bool, off), `Submenu` (bool, off), `Destructive icon` (instance swap, default `icon/user-minus`) |
+| `picker/item` | `4:3241` | 15 | `State` (default, hover, pressed, active, disabled) · `Checked` (false, true) · `Tone` (default, danger; danger only with `Checked=false`) | `Leading` (instance swap, default `icon/status/todo`), `Label` (text), `Shortcut` (bool, off), `Submenu` (bool, off), `Danger icon` (instance swap, default `icon/user-minus`) |
 | `picker` | `4:3890` | 14 | `Kind` (status, priority, assignee, labels) · `State` (default, filtered, empty; labels also create, offline) | — (the query and placeholder are text overrides on the `query` layer) |
 
 **`input` and `field`**
@@ -80,7 +81,7 @@ Sections: 06 `input` · `field` `4:2998`, 07 `picker/item` `4:3242`, 08 `picker`
 **`picker/item`**
 - The row of every list on `surface/overlay`: 32 px (`size/menu-item`), `radius/4` (concentric: popover 8 − padding 4), `space/8` padding and gap. Leading slot (status or priority icon, `avatar`, `dot/label`, `icon/user`), label, then the `kbd` keycap (`Shortcut`) and/or the `icon/check` (`Checked`).
 - hover: `surface/overlay-hover`. Pressed: `surface/overlay-pressed`, keycap `text/secondary`. Active (the keyboard-highlighted item, = focus): `surface/overlay-hover` plus a 2 px `accent/focus` bar on the left, the same mark as the selected issue row. Disabled: `text/disabled`. Checked is the check icon in `accent/text`, never a tint alone.
-- `Destructive=true`: label and icon bound to `danger/text` (disabled: `text/disabled`), same fills and states as a normal row. The icon comes from `Destructive icon`; `Leading` has no effect on these variants.
+- `Tone=danger`: a real variant (renamed from `Destructive=true` on 2026-12-07). Label and icon bound to `danger/text` (disabled: `text/disabled`), same fills and states as a normal row. The icon comes from `Danger icon`; `Leading` has no effect on these variants. Set the text with `Label` on every instance: the set itself shows the shared `Label` default ("Todo") in every variant, so section 07 also has danger instances with real labels in the Dark card.
 - Reused by menus and the command menu in #35 (36 px items there).
 
 **`picker`** (the popover)
@@ -96,21 +97,23 @@ Section 09 `menu` (frame `7:4519`): Dark card with the real sets, Light card wit
 | Component set | Node | Variants | Variant properties | Other properties |
 | --- | --- | --- | --- | --- |
 | `menu` | `7:4778` | 3 | `Kind` (workspace, issue, member) | — (rows are `picker/item` instances) |
-| `command menu` | `7:5003` | 4 | `State` (default, filtered, step, empty) | — (query text and step chip are overrides) |
+| `command menu` | `7:5003` | 5 | `State` (default, filtered, step, empty, filtered-copy) | — (query text is an override; the step chip is a `command/step-chip` instance) |
+| `command/step-chip` | `15:7927` | 4 | `State` (default, hover, pressed, focus) | `Label` (text) |
 | `command/group` | `7:4871` | 1 | — | `Label` (text) |
-| `picker/item` (extended) | `4:3241` | 15 | new `Destructive` (false, true) | new `Submenu` (bool, off): trailing `icon/chevron-right`; new `Destructive icon` (instance swap) |
+| `picker/item` (extended) | `4:3241` | 15 | `Tone` (default, danger) | `Submenu` (bool, off): trailing `icon/chevron-right`; `Danger icon` (instance swap) |
 
 **`menu`** (dropdown and context menu)
 - Level 3: `surface/overlay`, 1 px `border/strong`, `radius/8`, `shadow/overlay`, 240 wide, `space/4` padding. Every row is a `picker/item` (32 px, `size/menu-item`) with its hover, pressed, active and disabled states from #34; dividers are the same `border/default` line as in pickers.
-- `workspace`: Invite people, Create team, Create project, divider, Sign out. `issue` (right-click or `Shift+F10` on a row): Set status `S`, Set priority `P`, Assign to… `A`, Assign to me `I` (disabled in the specimen: already yours), Add labels `L`, divider, Copy issue ID, Move to project with the `Submenu` chevron. `member` (people lists): Change role (submenu), divider, Remove Ana.
-- **Destructive items:** "Remove Ana" and "Sign out" are `picker/item` with `Destructive=true` (label and icon in `danger/text`, no overrides), last behind a divider and never first. "Remove Ana" opens a confirm dialog that repeats the verb (#36). Glossary: "Remove" takes someone out of a scope.
+- `workspace`: Members (`icon/users`, opens `[WS-MEMBERS]`), Invite people, divider, Sign out. Create team and Create project are not here: they live under "+" in the sidebar and in `⌘K`. `issue` (right-click or `Shift+F10` on a row, or the issue view's "⋯"): Set status `S`, Set priority `P`, Assign to… `A`, Assign to me `I` (disabled in the specimen: already yours), Add labels `L`, divider, Move to project with the `Submenu` chevron, divider, Copy issue ID (`icon/copy`), Copy link (`icon/link`), Copy prompt (`icon/sparkles`). `member` (people lists): Change role (submenu), divider, Remove Ana.
+- **Destructive items:** "Remove Ana" and "Sign out" are `picker/item` with `Tone=danger` (label and icon in `danger/text`, no color overrides), last behind a divider and never first. "Remove Ana" opens a confirm dialog that repeats the verb (#36). Glossary: "Remove" takes someone out of a scope.
 - The first row in each specimen is the keyboard-active item (`J` / `K` or `↑` / `↓`: `surface/overlay-hover` + 2 px `accent/focus` bar). Focus returns to the trigger on `Esc`.
 - Submenu: `→` or `Enter` opens it, `←` closes it. Keycaps show the action's own shortcut.
 
 **`command menu`** (`⌘K`)
 - 640 wide, level 3 with `radius/12`. Input row 48 px (`size/command-input`): `icon/search`, the query (`type/reading`; placeholder "Type a command or search…" in `text/tertiary`) and an `Esc` keycap. Items are `picker/item` instances set to 36 px (`size/command-item`); the list has `space/8` padding, so the `radius/4` items are concentric with the 12 px card. Groups use `command/group` (28 px, `type/small-medium`, `text/tertiary`). The footer shows the keys: `↑↓` Navigate, `Enter` Select, `Esc` Close.
-- `default`: Commands (Create issue `C`, Switch to board, Invite people) and Issues (ID + title, status icon). Items are verb-first commands (glossary). `filtered`: the query "move" leaves Move to project, active, with the submenu chevron. `empty`: one plain line "No results", no action.
-- `step` (nested): picking Move to project replaces the list with the projects (Triage, Web app, API) and adds a step chip to the input (`surface/overlay-hover`, `radius/4`, `type/small-medium`); the placeholder becomes "Find a project…" and the footer says `Esc` Back. `Esc` or `Backspace` on an empty query goes back one step; at the first level `Esc` closes. The confirmation that follows names both IDs (glossary, "Move").
+- `default`: Commands (Create issue `C`, Switch to board, Invite people) and Issues (ID + title, status icon). Items are verb-first commands (glossary). `filtered`: the query "move" leaves Move to project, active, with the submenu chevron. `filtered-copy`: the query "copy" leaves Copy issue ID (active), Copy link and Copy prompt for the selected or open issue. `empty`: one plain line "No results", no action.
+- **Scrim:** the command menu sits on `overlay/scrim` over the whole window (specimens in the Dark and Light cards of section 09). Clicking the scrim closes it.
+- `step` (nested): picking Move to project replaces the list with the projects (Triage, Web app, API) and puts a `command/step-chip` in the input; the placeholder becomes "Find a project…" and the footer says `Esc` Back. The chip is a button (accessible name "Back") with the step name and an `icon/x`: clicking it goes back one step, and so do `Esc` and `Backspace` on an empty query; at the first level `Esc` closes. Chip states: default `surface/overlay-hover` with `text/secondary`, hover `surface/overlay-pressed` with `text/primary`, pressed `border/strong` with `text/primary`, focus the 2 px ring with a 2 px gap; `radius/4`, `type/small-medium`. The confirmation that follows names both IDs (glossary, "Move").
 - Keyboard and ARIA: [accessibility.md](accessibility.md#menus-and-command-menu).
 
 ### Feedback (#36, page "Components" `2:1604`)
@@ -126,19 +129,19 @@ Section 10 `feedback` (frame `7:5398`): Dark card with the real sets, Light card
 
 **`toast`**
 - Level 3: `surface/overlay`, `border/strong`, `radius/8`, `shadow/overlay`. 360 wide, min 40 high, `space/8` and `space/12` padding, `icon/check` or `icon/alert-triangle` (16) + `type/body` text.
-- `message`: confirmation ("Invitation link copied"). `action`: confirmation plus one small text `button` ("WEB-43 created", "Open"). `rollback`: an optimistic change that was refused; it names the issue and the reason ("Couldn’t save WEB-42: you no longer have access."), with the alert icon bound to `danger/text` inside the `rollback` variant. No exclamation mark, no blame (glossary).
-- Shown 4 s (6 s with an action), paused on hover and focus, newest on top, at most 3. `role="status"`; only a rollback that needs action uses `role="alert"`.
+- `message`: confirmation ("Invitation link copied", "Prompt copied"); the check icon stays `text/secondary` (no accent: teal is never a status). `action`: confirmation plus one small text `button` ("WEB-43 created", "Open"). `rollback`: an optimistic change that was refused; it names the issue and the reason ("Couldn’t save WEB-42: you no longer have access."), with the alert icon bound to `danger/text` inside the `rollback` variant. No exclamation mark, no blame (glossary).
+- **Bottom-right** of the window, 16 from the content card edge (bottom-left would cover the sidebar footer and the sync indicator). Shown 4 s (6 s with an action), paused on hover and focus, newest on top, at most 3. `role="status"`; only a rollback that needs action uses `role="alert"`.
 
 **`dialog`**
-- Level 3 with `radius/12`, 400 wide, `space/24` padding. Title (`type/section`) is a question naming the object ("Make Web public?", "Remove Ana?"), body (`type/reading`, `text/secondary`), buttons right-aligned: Cancel (secondary) then the confirm button.
-- `confirm`: primary button "Make public". `destructive`: the confirm button repeats the verb and the name ("Remove Ana", `button` with `Type=danger`) and the body states the impact with numbers ("Ana will lose access to 3 private projects. 12 issues will be unassigned."). Never "OK", "Yes" or "Submit" (glossary).
+- Level 3 with `radius/12`, 400 wide, `space/24` padding, on `overlay/scrim` (specimens in section 10, both modes). Title (`type/section`) is a question naming the object ("Make Web public?", "Remove Ana?"), body (`type/reading`, `text/secondary`), buttons right-aligned: Cancel (secondary) then the confirm button.
+- `confirm`: primary button "Make public". `destructive`: the confirm button repeats the verb and the name ("Remove Ana", the filled red `button` with `Type=danger`) and the body states the impact with numbers ("Ana will lose access to 3 private projects. 12 issues will be unassigned."). Never "OK", "Yes" or "Submit" (glossary).
 - Focus is trapped and returned to the trigger. `Esc` cancels.
 
 **`tooltip`**
 - Level 3 (`surface/overlay`, `border/strong`, `radius/6`), `type/small` label and the boxed `kbd` when `Shortcut` is on: "Create issue `C`". The same words as the button and the command menu. After 400 ms on hover or at once on keyboard focus; `Esc` hides it. Every icon-only button has one.
 
 **`skeleton/row`**
-- 36 px (`size/row`) in a level-1 card (`space/6` padding, `radius/12`): a status disc, ID bar, title bar (140, 220 or 320), date bar in `surface/hover`, the hover tone. Shown only while a first load has no cached data (never a spinner, never for cached data).
+- 36 px (`size/row`) in a level-1 card (`space/6` padding, `radius/12`): a status disc, ID bar, title bar (140, 220 or 320), date bar in `surface/skeleton` (about 1.5:1 on the panel). Shown only while a first load has no cached data (never a spinner, never for cached data).
 - Motion: a soft highlight sweeps across the bars (1.4 s, linear). With `prefers-reduced-motion` there is no shimmer: the bars are static. The list is `aria-busy="true"`, the bars are `aria-hidden`.
 - Keyboard and ARIA: [accessibility.md](accessibility.md#feedback).
 
@@ -148,16 +151,17 @@ Section 11 `board` (frame `12:5632`): Dark card with the real sets, Light card w
 
 | Component set | Node | Variants | Variant properties | Other properties |
 | --- | --- | --- | --- | --- |
-| `board/card` | `12:5752` | 6 | `State` (default, hover, selected, focus, dragging, ghost) | — (priority, ID, title, avatar and label chips are overrides) |
+| `board/card` | `12:5752` | 6 | `State` (default, hover, selected, focus, dragging, ghost) | `Due date`, `Sub-issues`, `Comments` (bool, default on) with `Due`, `Sub-issue count`, `Comment count` (text); priority, ID, title, avatar and label chips are overrides |
 | `board/column` | `12:5954` | 3 | `State` (default, drop-target, empty) | — (status icon, name and count are overrides) |
 
 **`board/card`**
-- Level 2: `surface/raised`, 1 px `border/default`, `radius/8`, 284 wide, `space/12` padding, `space/8` gap. Row 1: `icon/priority/*`, issue ID (`type/small`, `text/tertiary`), spacer, `avatar`. Then the title (`type/body`, `text/primary`) and up to 2 `chip/label` instances.
+- Level 2: `surface/raised`, 1 px `border/default` (in both modes), `radius/8`, 284 wide, `space/12` padding, `space/8` gap. Row 1: `icon/priority/*`, issue ID (`type/small`, `text/tertiary`), spacer, `avatar`. Then the title (`type/body`, `text/primary`).
+- **Under the title, at most two rows.** Row 1 (`details`): due date (`icon/calendar` + "Dec 12"), sub-issues (`icon/subtask` + "2/5", done of total) and comments (`icon/message` + "3"), each only when set (`Due date`, `Sub-issues`, `Comments`), 14 px `text/secondary` icons with `type/small` `text/tertiary` text, `space/12` apart. Row 2: up to 2 `chip/label` instances (+ `chip/more`). Both rows are one line and clip: whatever doesn't fit is not shown (no third row, no wrapping). The column specimens show cards without a due date, and with comments only.
 - `hover`: `surface/chip-hover` with a `border/strong` edge (`surface/hover` is only 1.01:1 on `surface/raised`). `selected` (keyboard selection, arrow keys): `surface/selected` plus the 2 px `accent/focus` bar, the same mark as the selected list row. `focus`: 2 px `accent/focus` ring outside. `dragging`: lifted to level 3 (`surface/overlay`, `border/strong`, `shadow/overlay`), no tilt. `ghost`: a dashed `border/strong` slot where the card left.
 
 **`board/column`**
 - 300 wide, a plain lane (no fill, no border) on the content card, `space/8` padding and gap. Header 32 px: status icon (14), status name (`type/body-medium`), count (`type/small`, `text/tertiary`), small icon-only add `button`.
-- `drop-target`: the lane in `surface/selected` with a dashed 2 px `accent/focus` edge and a 2 px `accent/focus` insertion line between cards. `empty`: "No issues", no action.
+- `drop-target`: quiet: the lane in `surface/selected` and a 2 px `accent/focus` insertion line between cards, no outline. `empty`: "No issues" (glossary), no action.
 - Columns follow the workflow order, Backlog → Canceled (glossary: status names, never "column" or "lane" in the UI; "Board", never "kanban").
 
 **Interaction**
@@ -172,19 +176,24 @@ Section 12 `issue view` (frame `12:6396`): Dark card with the real sets and the 
 | --- | --- | --- | --- | --- |
 | `issue/title` | `12:6415` | 4 | `State` (default, hover, focus, empty) | — (the text is an override) |
 | `issue/property` | `12:6440` | 4 | `State` (default, hover, pressed, focus) | `Name`, `Value` (text), `Leading` (instance swap) |
-| `issue/properties` (component) | `12:6454` | 1 | — | — (4 `issue/property` rows + a Labels row) |
+| `issue/properties` (component) | `12:6454` | 1 | — | — (5 `issue/property` rows, a read-only Created by row and a Labels row) |
 | `issue/description` | `12:6501` | 3 | `State` (default, empty, editing) | — |
+| `issue/sub-issue` | `15:10612` | 3 | `State` (default, hover, focus) | `Status` (instance swap), `ID`, `Title` (text) |
+| `issue/sub-issues` (component) | `15:10669` | 1 | — | — (header with progress and Add sub-issue, 3 `issue/sub-issue` rows) |
 | `issue/comment` | `12:6578` | 3 | `State` (default, hover, editing) | `Edited` (bool) |
 | `issue/composer` | `12:6612` | 3 | `State` (default, focus, filled) | — |
 | `issue/activity` (component) | `12:6613` | 1 | — | `Text`, `Time` (text) |
 
-- **Layout:** main column up to 760, properties column 280, 40 apart. The title, description, Activity and composer are in the main column; the issue ID (`type/small`, `text/tertiary`) sits above the title. The assembled page is in the Dark and the Light card.
+- **Layout:** main column up to 760, properties column 280, 40 apart. The main column holds, top to bottom: the header row, the title, the description, Sub-issues, Activity and the composer. The assembled page is in the Dark and the Light card. Not drawn yet (recorded for #20): the layout below 1024 px and the page loading skeleton.
+- **Header row:** the issue ID (`type/small`, `text/tertiary`), a spacer, a secondary small `button` "Copy prompt" (`icon/sparkles`) and an icon-only small `button` "⋯" (`icon/more`, accessible name "More") that opens the issue `menu` with Copy issue ID, Copy link and Copy prompt. The same actions are in `⌘K`.
 - **`issue/title`:** `type/issue-title`, placeholder "Issue title". Hover `surface/hover`; focus the 2 px `accent/focus` ring.
-- **`issue/property` / `issue/properties`:** 32 px rows (`size/menu-item`): Status, Priority, Assignee, Labels (chips wrap), Project. Each opens the picker from #34 (`S`, `P`, `A`, `L`). Hover `surface/hover`, pressed `surface/selected` (`border/default` would put light `text/tertiary` at 3.87), focus an inset 2 px ring. Empty values: "Unassigned", "No priority".
-- **`issue/description`:** Markdown body (`type/reading`), placeholder "Add a description…". `editing` is the multi-line editor deferred from #34: `surface/raised`, `border/input`, `radius/6`, a separate 2 px `focus-ring` layer, min height 120, hint line. Changes save when the field loses focus.
+- **`issue/property` / `issue/properties`:** 32 px rows (`size/menu-item`): Status, Priority, Created by, Assignee, Labels (chips wrap), Project, Due date (`icon/calendar`). Each editable row opens its picker (`S`, `P`, `A`, `L`; the due date opens a date picker, not drawn). Hover `surface/hover`, pressed `surface/selected` (`border/default` would put light `text/tertiary` at 3.87), focus an inset 2 px ring. **Created by** sits directly above Assignee and is read-only: a plain row (not an `issue/property`), 14 px avatar and the name in `text/secondary`, no hover or focus. Avatars in the 14 px slot use `type/avatar-sm` initials. Empty values: "Unassigned", "No priority", "No due date".
+- **`issue/description`:** Markdown body (`type/reading`), placeholder "Add a description…". `editing` is the multi-line editor: `surface/raised`, `border/input`, `radius/6`, a separate 2 px `focus-ring` layer, min height 120, **no buttons and no helper line**. It autosaves when focus leaves the field or on `⌘Enter`; `Esc` leaves the field and keeps the text. A conflicting edit by someone else keeps your text as a draft (ADR 0002).
+- **`issue/sub-issues`** (Should): header "Sub-issues" (`type/header-title`), the progress "1/3" (done of total, `type/small`, `text/tertiary`) and a small text `button` "Add sub-issue" (`icon/plus`); rows are `issue/sub-issue`: 32 px, status icon, ID (`size/col-id`, `text/tertiary`), title (`type/body`, truncates); hover `surface/hover`, focus an inset 2 px ring; `Enter` opens the sub-issue. Same project, one level (scope).
 - **`issue/comment`:** avatar, name, relative time, "edited" (`Edited`), Markdown body. Edit (`Type=text`) and Delete (`Type=danger-text`) are small buttons shown on hover and keyboard focus, only for the author. `editing` shows the field with "Save comment" and "Cancel". Delete asks to confirm with the verb (dialog, #36).
 - **`issue/composer`:** "Add a comment…" and a primary "Comment" button, disabled while empty. `focus` has the ring, `filled` enables the button.
-- **`issue/activity`:** avatar, past-tense text, relative time. The section label is "Activity" (never history). Entries are never edited; comments share the chronological stream.
+- **`issue/activity`:** avatar, past-tense text, relative time. The section label is "Activity" (never history). Entries are never edited; comments share the chronological stream, **oldest first**, with the composer at the bottom. The specimen reads: Ana created WEB-42 (Yesterday), Ana changed status to In Progress (2 h ago), Ben Lee's comment (25 min ago), Ana Kowalska's edited reply (5 min ago).
+- **Avatars** match the pickers: Ana Kowalska "AK" on `avatar/1`, Ben Lee "BL" on `avatar/2`.
 - Keyboard and ARIA: [accessibility.md](accessibility.md#issue-view).
 
 ### Empty and error states (#39, page "Components" `2:1604`)
@@ -194,16 +203,16 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 | Component set | Node | Variants | Variant properties | Other properties |
 | --- | --- | --- | --- | --- |
 | `empty/state` | `12:7021` | 4 | `Kind` (project, my-issues, no-results, no-team) | — (text and action are overrides) |
-| `error/page` | `12:7046` | 3 | `Kind` (not-found, link-expired, invite-only) | — |
+| `error/page` | `12:7046` | 4 | `Kind` (not-found, link-expired, invite-only, app-error) | — |
 | `sync/indicator` | `12:7064` | 3 | `State` (offline, syncing, synced) | — |
 
 **`empty/state`**
-- One short sentence (`type/reading`, `text/secondary`) and at most one action, centered, 360 wide, `space/48` padding. No illustration. The action is a secondary `button` (the sidebar already carries the one primary action).
-- `project`: "No issues yet." + Create issue `C`. `my-issues`: "Nothing assigned to you." `no-results`: "No issues match these filters." + Clear filters. `no-team`: "You're not in a team yet. Ask an owner to add you." (no dead-end form). Board columns keep their own one-line "No issues" (#37).
+- One short sentence (`type/reading`, `text/secondary`) and at most one action, centered, 360 wide, `space/48` padding. Text only: no icon, no illustration (owner decision). The action is a secondary `button` (the sidebar already carries the one primary action).
+- `project`: "No issues yet." + Create issue `C`. `my-issues`: "Nothing assigned to you." (no action, owner decision) `no-results`: "No issues match these filters." + Clear filters. `no-team`: "You're not in a team yet. Ask an owner to add you." (no dead-end form). Board columns keep their own one-line "No issues" (#37).
 
 **`error/page`**
 - The shared "Not found" page: title "Not found" (`type/section`), body "This page doesn't exist, or you don't have access to it.", action Go to My issues. The same page for a missing page and for no access, so private projects don't leak. Never "Access denied", "Forbidden" or "You don't have permission" (glossary).
-- `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). Calm and plain: no "Oops", no exclamation marks, no error codes.
+- `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). `app-error` (`15:10790`): the generic app error page, title "Something went wrong", body "Reload the page to try again.", action Reload (secondary); queued changes stay in the local queue. Calm and plain: no "Oops", no exclamation marks, no error codes.
 
 **`sync/indicator`**
 - Sidebar footer, 28 px (`size/sidebar-item`). Exactly two texts: "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion), `type/small`, `text/secondary`. `synced` renders nothing: no wording, no "Saved" badge, no modal.
@@ -227,21 +236,21 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **The light picker shadow is an override.** Effect styles don't follow variable modes: the component carries `shadow/overlay`, and Light instances override it with `shadow/overlay-light`.
 - **No footer in the labels picker.** "Create label" appears only in the `create` and `offline` states, as the single item.
 - **Tight contrast on pressed items:** dark `status/canceled` 3.0017 and light `label/green` 3.0138 on `surface/overlay-pressed`. Brief state.
-- **Menu rows are `picker/item` instances.** The command menu's 36 px rows are an override of the height binding (`size/command-item` instead of `size/menu-item`).
-- **`command menu` text is an override.** Query, placeholder, step chip and the footer's "Back" are edited on the instance layers, not properties. `command menu` is built from fixed specimens: add rows by creating `picker/item` instances in the `list` frame.
-- **Destructive rows have their own icon property.** Figma keeps the red icon across a swap only when the icon layers match, so `Destructive icon` is meant for the 16 px Tabler components built from #35 on (`user-minus`, `logout`, `copy`, …). An older icon (layer name `path`) may come in grey: check after swapping. The same applies to a leading icon on a `danger` button.
+- **Menu rows are `picker/item` instances.** The command menu's 36 px rows are an override of the height binding (`size/command-item` instead of `size/menu-item`). Hover, pressed and disabled rows are the `picker/item` states; the menu specimens show only default, active and one disabled row.
+- **`command menu` text is an override.** Query, placeholder and the footer's "Back" are edited on the instance layers, not properties; the step chip's text is `command/step-chip`'s `Label`. `command menu` is built from fixed specimens: add rows by creating `picker/item` instances in the `list` frame.
+- **The set preview shows text defaults.** A Figma text property has one default for all variants, so the `picker/item` set reads "Todo" in every row, also in the `Tone=danger` rows. Instances always set `Label`.
+- **Danger rows have their own icon property.** Figma keeps the red icon across a swap only when the icon layers match, so `Danger icon` is meant for the 16 px Tabler components built from #35 on (`user-minus`, `logout`, `copy`, …). An older icon (layer name `path`) may come in grey: check after swapping. The same applies to a leading icon on a `danger-text` button.
 - **Keycaps inside an item** are set on the nested `kbd` (its `Key` property); in the `active` and `disabled` item variants the nested keycap has a different layer id than in `default`.
-- **Feedback text is an override.** Toast text and icon, dialog title, body and buttons are edited on the instance, not properties. The destructive dialog's confirm button is a `button` instance with `Type=danger`, so its states keep the danger color.
-- **Not drawn in #36:** the scrim behind a dialog (no token), the toast stack and its position, the animated shimmer (specified in text), a toast with the `icon/info-circle` (the icon exists for later).
-- **Board cards keep a faint `border/default` edge in dark mode.** Elevation says level 2 has no edge in dark; one bound stroke can't switch per mode, so the specimens keep the edge in both.
-- **Board focus ring has no 2 px gap.** The card `focus` state is a 2 px outside stroke instead of the separate `focus-ring` layer, so the card's own edge is replaced while focused.
-- **Board overrides:** priority, ID, title, avatar, label chips and the column header (status icon, name, count) are overrides on the instance. The label chip dot color is a fill override bound to `label/*`.
-- **Not drawn in #37:** the page-level board (several columns inside the content card, with the horizontal scroll), a keyboard "picked up" announcement, a drag preview of several cards, empty column add action, WIP limits (not in scope).
-- **Issue view text is override.** Title, description, comment body, composer text and activity avatar/initials are edited on the instance. The Labels row in `issue/properties` is built from chips, not an `issue/property` instance, so it has no state variants.
-- **Issue view gaps:** sub-issues and "Mark all as seen" are not drawn (Should, not Must); the full date on hover, comment Markdown rendering and the responsive layout below 1024 are described, not drawn.
+- **Feedback text is an override.** Toast text and icon, dialog title, body and buttons are edited on the instance, not properties. The destructive dialog's confirm button is a `button` instance with `Type=danger`, so its states keep the danger fill.
+- **Not drawn in #36:** the toast stack and its bottom-right position (specified in text), toast hover and pause, the animated shimmer (specified in text), a toast with the `icon/info-circle` or an offline toast (the icons exist for later).
+- **Board focus ring has no 2 px gap.** The card `focus` state is a 2 px outside stroke instead of the separate `focus-ring` layer, so the card's own edge is replaced while focused. Cards have no pressed state; dragging has no tilt.
+- **Board overrides:** priority, ID, title, avatar, label chips and the column header (status icon, name, count) are overrides on the instance. The label chip dot color is a fill override bound to `label/*`. The details row icons stay `text/secondary` (the text is `text/tertiary`).
+- **Not drawn in #37:** the page-level board (several columns inside the content card, with the horizontal scroll), a keyboard "picked up" announcement, a drag preview of several cards, empty column add action, WIP limits (not in scope), an overdue due date style.
+- **Issue view text is override.** Title, description, comment author, time and body, composer text and avatar initials are edited on the instance. The Labels row in `issue/properties` is built from chips, not an `issue/property` instance, so it has no state variants; Created by is a plain read-only row.
+- **Issue view gaps (recorded for #20):** the layout below 1024 px and the page loading skeleton. Also not drawn: "Mark all as seen", the due date picker, the full date on hover and comment Markdown rendering (described). The comment-editing focus ring was hand-sized and needs adjusting if the comment width changes.
 - **Light pressed property row:** uses `surface/selected` (the keyboard-selection tone), because `border/default` failed contrast for light text/tertiary (3.87) and status icons (2.74).
 - **Empty and error text is an override.** The sentence, title and action of `empty/state` and `error/page` are edited on the instance (the Kinds only preset the common ones). `synced` in `sync/indicator` is an empty 28 px frame in Figma (a component can't be truly empty); in the product the indicator renders nothing when synced.
-- **Not drawn in #39:** the other sign-in and invitation screens (`[SIGNIN]` code field, `[INVITE-ACCEPT]` wrong account and blocked states), the app-level "something went wrong" error, and the spinning sync icon (specified in text).
+- **Not drawn in #39:** the other sign-in and invitation screens (`[SIGNIN]` code field, `[INVITE-ACCEPT]` wrong account and blocked states) and the spinning sync icon (specified in text).
 - **Not built:** the label color choice when creating a label (the MVP defines none), (the multi-line description editor was built in #38).
 - **The button keycap is plain text** (`type/small`), not the boxed `kbd`, to keep 28 px.
 - **The filter chip's default border is decorative** (1.28 dark, 1.36 light); the text carries the meaning.
@@ -262,14 +271,16 @@ Every interactive component needs these states, in both modes, before it's done.
 | `list/issue-row` | ● | ● | — | ✓ (inset ring) | — | Selected ●, selected + hover |
 | `input` (text, search) | ● | ● | — | ● | ● | Error ●, filled ● |
 | `picker/item` (menus and command menu reuse it in #35) | ● | ● | ● | ● (= active item) | ● | Checked ●, with shortcut ● |
-| `menu` (workspace, issue, member) rows | ● | ● | ● | ● (= active row) | ● | Submenu ●, destructive ● |
-| `command menu` | ● | ● | ● | ● (= active row) | — | Filtered ●, nested step ●, no results ● |
-| `toast` / `dialog` / `tooltip` / `skeleton/row` | ● | via `button` | via `button` | via `button` | — | Message, action, rollback; confirm, destructive; with and without shortcut; three widths |
+| `menu` (workspace, issue, member) rows | ● | ● | ● | ● (= active row) | ● | Submenu ●, `Tone=danger` ● |
+| `command menu` | ● | ● | ● | ● (= active row) | — | Filtered ●, filtered-copy ●, nested step ●, no results ●, on scrim ● |
+| `command/step-chip` | ● | ● | ● | ● | — | — |
+| `toast` / `dialog` / `tooltip` / `skeleton/row` | ● | via `button` | via `button` | via `button` | — | Message, action, rollback; confirm, destructive (filled red), on scrim; with and without shortcut; three widths |
 | `issue/title`, `issue/description`, `issue/comment`, `issue/composer` | ● | ● | — | ● | — | Empty ●, editing ●, filled ●, edited ● |
-| `issue/property` | ● | ● | ● | ● (inset) | — | — |
-| `empty/state`, `error/page` | ● | via `button` | via `button` | via `button` | — | Four empty kinds, three error kinds |
+| `issue/property` | ● | ● | ● | ● (inset) | — | Created by is read-only (no states) |
+| `issue/sub-issue` | ● | ● | — | ● (inset) | — | — |
+| `empty/state`, `error/page` | ● | via `button` | via `button` | via `button` | — | Four empty kinds, four error kinds |
 | `sync/indicator` | ● | — | — | — | — | Offline ●, syncing ●, synced (renders nothing) ● |
-| `board/card` | ● | ● | — | ● | — | Selected ●, dragging ●, ghost (drag source) ● |
+| `board/card` | ● | ● | — | ● | — | Selected ●, dragging ●, ghost (drag source) ●, details on/off ● |
 | `board/column` | ● | — | — | — | — | Drop target ●, empty ● |
 
 ## To build
@@ -281,9 +292,9 @@ Sub-issues of #16. Notes come from the Design system page, section 08.
 | [#33](https://github.com/Hagrid862/Thrustq/issues/33) | Buttons, filter chip and filter bar, segmented control | **Done** (above) |
 | [#34](https://github.com/Hagrid862/Thrustq/issues/34) | Inputs and pickers | **Done** (above) |
 | [#35](https://github.com/Hagrid862/Thrustq/issues/35) | Menus and command menu | **Done** (above) |
-| [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | **Built, ready for approval** (above) |
-| [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | **Built, ready for approval** (above) |
-| [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | **Built, ready for approval** (above) |
-| [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | **Built, ready for approval** (above) |
+| [#36](https://github.com/Hagrid862/Thrustq/issues/36) | Feedback | **Done** (above; owner review applied 2026-12-07) |
+| [#37](https://github.com/Hagrid862/Thrustq/issues/37) | Board | **Done** (above; owner review applied 2026-12-07) |
+| [#38](https://github.com/Hagrid862/Thrustq/issues/38) | Issue view blocks | **Done** (above; owner review applied 2026-12-07) |
+| [#39](https://github.com/Hagrid862/Thrustq/issues/39) | Empty and error states | **Done** (above; owner review applied 2026-12-07) |
 | [#40](https://github.com/Hagrid862/Thrustq/issues/40) | Icon wrapper (web), code only | **Blocked, no Figma work.** Needs the project setup (#32); specified in [icons.md](icons.md) (one `Icon` component, `stroke = 1.5 × 24 / size`) |
 

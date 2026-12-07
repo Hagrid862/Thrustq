@@ -67,16 +67,17 @@ Considered: Lucide (very similar, also MIT; Tabler has more icons and an officia
 
 **Recommended:** `@tabler/icons-react` with named imports, wrapped in one `Icon` component.
 
+The wrapper is [`apps/web/components/icon.tsx`](../../apps/web/components/icon.tsx) (#40). Never render a Tabler icon without it.
+
 ```tsx
 import { IconSearch } from '@tabler/icons-react';
+import { Icon } from './icon';
 
-// Shared wrapper: one place for size and stroke rules.
-export function Icon({ as: Svg, size = 16, ...rest }) {
-  return <Svg size={size} stroke={(1.5 * 24) / size} aria-hidden {...rest} />;
-}
-
-<Icon as={IconSearch} />
+<Icon as={IconSearch} />            // 16 px
+<Icon as={IconSearch} size={20} />  // 14, 16 or 20
 ```
+
+It sets `size`, the stroke width (`1.5 × 24 / size`) and `aria-hidden`. Callers can't override size, stroke or color: the color is `currentColor`, taken from the parent's text token.
 
 **Why not an inline SVG sprite:**
 - **No build step.** Named imports already include only the icons we use, and Next.js optimizes the package by default.

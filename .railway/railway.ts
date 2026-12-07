@@ -1,0 +1,36 @@
+// The Railway project as code (ADR 0003). Preview with `railway config plan`, then `railway config apply`.
+// Nothing here is applied automatically. See docs/guides/setup.md.
+import { defineRailway, github, postgres, project, service } from 'railway/iac';
+
+const source = github('Hagrid862/Thrustq', { branch: 'main' });
+const region = { 'europe-west4': 1 };
+
+export default defineRailway(() => {
+  const db = postgres('postgres');
+
+  // Private: no public domain. Only `web` reaches it.
+  const api = service('api', {
+    source,
+    healthcheck: '/api/health',
+    replicas: region,
+    env: {
+      RAILWAY_DOCKERFILE_PATH: 'apps/api/Dockerfile',
+      DATABASE_URL: db.env.DATABASE_URL,
+      PORT: '3001',
+    },
+  });
+
+  const web = service('web', {
+    source,
+    healthcheck: '/',
+    replicas: region,
+    env: {
+      RAILWAY_DOCKERFILE_PATH: 'apps/web/Dockerfile',
+      // Read at build time (see apps/web/next.config.ts). Railway fills in the ${{...}} reference.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Railway's variable syntax, not a JS template
+      API_URL: 'http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001',
+    },
+  });
+
+  return project('thrustq', { resources: [db, api, web] });
+});

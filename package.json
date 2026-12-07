@@ -1,0 +1,27 @@
+{
+  "name": "thrustq",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm run prepare:shared && pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
+    "typecheck": "pnpm run prepare:shared && pnpm -r run typecheck && tsc -p .railway/tsconfig.json",
+    "test": "pnpm run prepare:shared && pnpm -r run test",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "prepare:shared": "pnpm --filter @thrustq/shared build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "railway": "^3.20.3",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

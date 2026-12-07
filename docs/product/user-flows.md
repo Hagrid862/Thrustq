@@ -2,7 +2,7 @@
 
 > Issue: [#8 Document user flows](https://github.com/Hagrid862/Thrustq/issues/8) · Parent: [#2 Product definition & scope](https://github.com/Hagrid862/Thrustq/issues/2) · Milestone: Planning & Design
 >
-> **Source of truth:** [MVP scope](mvp-scope.md). Decisions are referenced as D1–D25. Only **Must** flows are covered.
+> **Source of truth:** [MVP scope](mvp-scope.md). Decisions are referenced as D1–D26. Only **Must** flows are covered, plus F18 (Copy prompt, Should).
 >
 > **Status:** agreed. The owner decisions from this review are D16–D25 in the scope. The offline assumptions are settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md), see [Decisions and assumptions](#decisions-and-assumptions).
 
@@ -36,6 +36,7 @@
 | F15 | [Remove a member](#f15-remove-a-member) | Owner |
 | F16 | [See a new assignment](#f16-see-a-new-assignment) | Assignee |
 | F17 | [Work through a connection drop](#f17-work-through-a-connection-drop) | Anyone |
+| F18 | [Copy an issue for an AI coding agent](#f18-copy-an-issue-for-an-ai-coding-agent) (Should) | Anyone |
 
 ---
 
@@ -67,7 +68,7 @@
 
 ### F2. Invite people
 
-**Actor:** owner (D3). **Trigger:** `⌘K` → "Invite people", or the Invite button in `[WS-MEMBERS]`, `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]`.
+**Actor:** owner (D3). **Trigger:** `⌘K` → "Invite people", the workspace menu → "Invite people", or the Invite button in `[WS-MEMBERS]` (workspace menu → "Members"), `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]`.
 
 1. `[INVITE]` opens, already scoped to where it was started: workspace, a team, or a project.
 2. Owner enters one or more email addresses (sent through Resend, D25), or chooses "Copy invitation link". Email invitations work only for that address, links are single-use, both expire after 7 days (D18).
@@ -238,7 +239,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 
 1. `[SHELL]` sidebar lists: My issues, then each team the user is in, with the projects they can see.
 2. A project opens in `[LIST]`, grouped by status. A team opens all its visible projects' issues together.
-3. `J`/`K` move the selection, `Enter` opens `[ISSUE]`, `Esc` goes back to the list with the selection kept.
+3. `J`/`K` move the selection, `Enter` opens `[ISSUE]`, `Esc` goes back to the list with the selection kept. In `[ISSUE]` the title and description edit in place: the description saves when focus leaves the field or on `⌘Enter` (no Save button); if someone else changed it meanwhile, your text is kept as a draft ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)). Sub-issues (Should) are listed under the description with "Add sub-issue".
 4. `⌘K` → "Switch to board" (or the view toggle) opens `[BOARD]`: columns by status, the same filters. Arrow keys move between cards and columns.
 5. The chosen layout is remembered per project.
 
@@ -247,6 +248,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 - Team member who can see none of the team's projects (all private, not a member): the team still shows in the sidebar, with an empty state.
 - Loading on first open: skeleton rows, never a spinner for cached data.
 - Opening a URL for a project the user can't see: "Not found".
+- An unexpected app error: the "Something went wrong" page with Reload. Queued changes stay in the local queue.
 
 **Screens:** `[SHELL]`, `[LIST]`, `[BOARD]`, `[ISSUE]`, empty, loading, not-found states.
 
@@ -296,8 +298,10 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 
 1. `[CMDK]` opens. Empty query shows context actions first (for the selected issue: set status, assign, move to project…), then navigation.
 2. Typing matches: actions, issues (by ID or title), projects, teams.
-3. `Enter` runs the action or opens the item. Actions that need a value continue in the same menu (e.g. "Set status" → status list).
-4. `Esc` closes, or goes back one step.
+3. `Enter` runs the action or opens the item. Actions that need a value continue in the same menu (e.g. "Set status" → status list); the step shows as a chip in the input.
+4. `Esc` closes, or goes back one step. Clicking the step chip (×, "Back") or `Backspace` on an empty query also goes back one step; clicking outside, on the scrim, closes.
+
+Typing "copy" with an issue selected or open lists Copy issue ID, Copy link and Copy prompt (F18).
 
 **Alternatives and errors**
 - Owner-only actions (create team or project, invite, remove member) are hidden for members.
@@ -312,7 +316,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone who can see the issue. **Trigger:** in `[ISSUE]`, focus the comment box (`⌘K` → "Comment", or click).
 
 1. Write Markdown, `⌘Enter` posts. The comment appears instantly at the bottom of the thread.
-2. Own comments: Edit and Delete from the comment's menu. Edited comments show "edited".
+2. Own comments: Edit and Delete on the comment (shown on hover and keyboard focus). Editing shows Save comment and Cancel. Edited comments show "edited".
 3. Delete asks for confirmation. Activity records that a comment was deleted.
 
 **Alternatives and errors**
@@ -355,7 +359,7 @@ flowchart LR
 
 ### F15. Remove a member
 
-**Actor:** owner. **Trigger:** member list in `[WS-MEMBERS]`, `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]` → "Remove".
+**Actor:** owner. **Trigger:** member list in `[WS-MEMBERS]` (workspace menu → "Members"), `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]` → "Remove".
 
 1. Confirm dialog shows the impact: "Ana will lose access to 3 private projects. 12 issues assigned to Ana will be unassigned."
 2. Confirm. Effect by scope:
@@ -409,6 +413,25 @@ flowchart LR
 
 ---
 
+### F18. Copy an issue for an AI coding agent
+
+**Should** (D26). **Actor:** anyone who can see the issue. **Trigger:** the "Copy prompt" button in the `[ISSUE]` header, the issue menu ("⋯", right-click or `Shift+F10` on a row) or `⌘K` → "Copy prompt".
+
+1. Thrustq builds a Markdown prompt: issue ID, link, title, description, status, priority, assignee, labels, project, the parent issue and the sub-issues (ID, title, status, description), and the comments.
+2. Only what the person copying can see goes in (permission rule): a sub-issue or comment they can't see is left out, never named.
+3. It goes to the clipboard; a toast confirms ("Prompt copied").
+
+The same menus also offer **Copy issue ID** (`WEB-42`) and **Copy link** (the issue URL), each with its own toast.
+
+**Alternatives and errors**
+- Offline: works from the local copy (it only reads what is already visible).
+- Clipboard blocked by the browser: a toast says so ("Couldn't copy. Allow clipboard access and try again.").
+- Relations (blocks, duplicate of) join the prompt when relations ship (Later). Custom instructions or a prompt template are Later (D26).
+
+**Screens:** `[ISSUE]` header, issue menu, `[CMDK]` (query "copy"), toast.
+
+---
+
 ## Screens and states inventory
 
 Derived from the flows above. "Proto" is the Figma prototype issue that should cover it.
@@ -419,9 +442,9 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | `[LIST]` | Issue list: grouped by status, selection, inline cells, filter chips, empty state | F1, F8, F9, F11 | #19 |
 | `[MYISSUES]` | My issues: list variant with "new" marker dots | F10, F16 | #19 |
 | `[BOARD]` | Board: status columns, cards, drag, keyboard selection | F8, F9 | #21 |
-| `[ISSUE]` | Issue view: fields, description, comments, Activity, new ID after move | F9, F13, F14 | #20 |
+| `[ISSUE]` | Issue view: header (ID, Copy prompt, "⋯" menu), properties (incl. Created by, Due date), description (autosaves), sub-issues, comments, Activity, new ID after move | F9, F13, F14, F18 | #20 |
 | `[CREATE]` | Create issue: collapsed (quick create) and expanded | F6, F7 | #22 |
-| `[CMDK]` | Command menu: root, nested step, no results | F12, F14 | #22 |
+| `[CMDK]` | Command menu: root, nested step (clickable step chip), no results, copy actions; on the scrim | F12, F14, F18 | #22 |
 | `[MOVE]` | Move to project: a nested `[CMDK]` step with project list and confirm (new ID, unassign notice) | F14 | #22 |
 | `[SEARCH]` | Search: as-you-type results, old-ID "moved to" hint | F11 | #22 / #24 |
 | `[FILTERS]` | Filter builder and chips | F11 | #24 |
@@ -430,14 +453,15 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | `[WS-CREATE]` | First run: name the workspace | F1 | _none_ |
 | `[INVITE]` | Invite dialog: emails, copy link, scope explanation | F2 | _none_ |
 | `[INVITE-ACCEPT]` | Accept invitation: valid, expired / revoked, wrong account, blocked | F3 | _none_ |
-| `[WS-MEMBERS]` | Workspace members: list, roles, pending invitations, remove | F2, F15 | _none_ |
+| `[WS-MEMBERS]` | Workspace members: list, roles, pending invitations, remove. Opened from the workspace menu → "Members" | F2, F15 | _none_ |
 | `[TEAM-CREATE]` / `[TEAM-SETTINGS]` | Create team, team members | F4, F15 | _none_ |
 | `[PROJECT-CREATE]` / `[PROJECT-SETTINGS]` | Create project, access toggle, members | F5, F15 | _none_ |
 | Confirm dialog | Impact confirmations: access change, move, remove member, delete comment | F5, F13, F14, F15 | _none_ |
-| Toast | Created (with ID), rolled back, rejected sync | F6, F8, F17 | #25 |
+| Toast | Created (with ID), rolled back, rejected sync, copied (bottom-right) | F6, F8, F17, F18 | #25 |
 | Empty states | Empty project, no results, nothing assigned, no team yet | F1, F7, F9, F10, F11 | #25 |
 | Loading state | Skeleton rows on first load | F9 | #25 |
 | Not found | The shared "Not found" page (doesn't exist or no access, same copy) | F1, F9, F14, F15 | #25 |
+| App error | "Something went wrong" with Reload | F9 | #25 |
 | Offline states | Indicator, disabled actions, temporary IDs (`WEB-?`) | F6, F14, F17 | #25 |
 | Narrow screen | Readable list and issue view on a phone | F9, F10 | #26 |
 
@@ -475,5 +499,5 @@ Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 ### Not covered on purpose
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
-- Due dates, sub-issues, saved views, Activity shown on the issue: Should, not documented here.
+- Due dates, sub-issues, saved views, Activity shown on the issue: Should, not documented as flows here (the issue view in [components](../design/components.md#issue-view-blocks-38-page-components-21604) shows them). Copy prompt (Should) is F18.
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

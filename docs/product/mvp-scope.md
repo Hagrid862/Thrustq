@@ -19,7 +19,7 @@ The MVP is **a workspace with a few teams and their projects, where several peop
 
 ## Decisions
 
-Owner decisions that this scope is built on. D1–D15 replace all former open questions (Q1–Q11). D16–D25 come from the [user flows](user-flows.md) review (#8).
+Owner decisions that this scope is built on. D1–D15 replace all former open questions (Q1–Q11). D16–D25 come from the [user flows](user-flows.md) review (#8). D26 comes from the component review (#16).
 
 | # | Topic | Decision |
 | --- | --- | --- |
@@ -48,8 +48,9 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | D23 | **Moving issues across teams** | An issue can move to any project the person moving it can see, including other teams' projects. An assignee who loses access is unassigned (D9). |
 | D24 | **Assignment notification form** | The "new" marker: a dot on rows in My issues and a count next to My issues in the sidebar. No inbox page. |
 | D25 | **Transactional email** | Resend sends sign-in emails (magic link and sign-in code) and invitation emails. It is the only email the MVP sends. |
+| D26 | **Copy prompt** | An issue action (issue menu, `⌘K`, and a button in the issue view header) that copies a Markdown prompt for an AI coding agent: issue ID, link, title, description, status, priority, assignee, labels, project, the parent issue and the sub-issues (ID, title, status, description), and the comments. **Only content the copying person can see goes in** (the permission rule; private projects never leak, success criterion 2). Relations (blocks, duplicate of) join the prompt when relations ship (Later). The format is fixed in the MVP; custom instructions or a prompt template are Later. Linear offers the equivalent with templates. |
 
-**Permission rule (one rule, everywhere):** you see an issue if you can see its project. You can see a project if it's public and you're in its team, or it's private and you're one of its members. Owners see everything. This applies to list, board, search, `⌘K`, direct URLs, old-ID redirects, Activity, comments and the API the web app uses.
+**Permission rule (one rule, everywhere):** you see an issue if you can see its project. You can see a project if it's public and you're in its team, or it's private and you're one of its members. Owners see everything. This applies to list, board, search, `⌘K`, direct URLs, old-ID redirects, Activity, comments, copied prompts (D26) and the API the web app uses.
 
 ## Scope
 
@@ -121,6 +122,8 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | Notification inbox (mentions, status changes), email and push notifications | Later | Calm UI by default. Email is used only for sign-in and invitations (D25). |
 | Dark and light themes (follow system) | Must | Stated in the README. Cheap if designed into the tokens from the start (#14). |
 | Shortcut customization | Later | Fewer decisions. Good defaults first. |
+| Copy issue ID, Copy link, Copy prompt (Markdown prompt for an AI coding agent) | Should _(D26)_ | Cheap, and hands an issue to a coding agent in one step. Fixed format, only what you can see. |
+| Custom prompt instructions or prompt template for Copy prompt | Later _(D26)_ | A setting; the fixed format comes first. |
 
 ### Platform and data
 
@@ -168,7 +171,7 @@ These are out of scope for the MVP. Some are out of scope for good.
 The MVP is done when all of these hold:
 
 1. **Dogfooding:** at least 2 people track Thrustq's own work in Thrustq for 2 consecutive weeks, assigning and commenting on each other's issues, without falling back to GitHub Issues.
-2. **Access is right, tested:** automated tests show that a non-member never sees a private project's issues, through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity or comments. A member can't perform owner actions. A removed member loses access immediately.
+2. **Access is right, tested:** automated tests show that a non-member never sees a private project's issues, through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity, comments or a copied prompt (Copy prompt). A member can't perform owner actions. A removed member loses access immediately.
 3. **All three project setups work:** a private project with only the owner, a private project with half the team, and a public project for the whole team.
 4. **Invitations:** an owner can invite someone who has never used Thrustq to a project, and that person sees it after signing in, in under 2 minutes.
 5. **Keyboard-complete:** every Must issue action works without a mouse, and the README shortcut table is accurate. Admin screens (teams, members) may need the mouse.

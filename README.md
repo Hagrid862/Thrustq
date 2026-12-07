@@ -38,6 +38,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 - **Command menu** (`⌘K`) — search issues, jump anywhere, run any action
 - **Quick create** (`C`) — create an issue from anywhere in under three seconds
 - **Inline editing** — change status, assignee, priority, or labels without opening the issue
+- **Copy prompt** — copy an issue as a Markdown prompt for an AI coding agent, with only what you can see
 - **Fast search & filters** — combine status, assignee, label, priority, and project
 - **Notifications** — a clear marker for new assignments, with mentions and status changes in a full inbox later
 

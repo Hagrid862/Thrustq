@@ -246,6 +246,10 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 **Filters:** the `filter/bar` sits inside the list card, above the first group (not as a band between the two cards).
 
+### Issue view prototype (#20, in review)
+
+Page "Prototype: Issue view" (`18:21338`), flow "Issue view" (starts on a copy of the issue list, `19:27312`; Figma can't link across pages). Built only from existing components and tokens. Screens: default Dark `18:21339` and Light `18:22312`; title and description editing; status, priority, assignee and labels pickers; writing, editing and deleting a comment; issue menu; "Prompt copied"; rollback; loading; empty; Not found `18:23040`; below 1024 px `19:26539`; moved to another project; comment not posted. The open decisions are annotated on the page as "TO DECIDE" and are **not part of this spec until agreed**.
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
@@ -275,7 +279,7 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **Board overrides:** priority, ID, title, avatar, label chips and the column header (status icon, name, count) are overrides on the instance. The label chip dot color is a fill override bound to `label/*`. The details row icons stay `text/secondary` (the text is `text/tertiary`).
 - **Not drawn in #37:** the page-level board (several columns inside the content card, with the horizontal scroll), a keyboard "picked up" announcement, a drag preview of several cards, empty column add action, WIP limits (not in scope), an overdue due date style.
 - **Issue view text is override.** Title, description, comment author, time and body, composer text and avatar initials are edited on the instance. The Labels row in `issue/properties` is built from chips, not an `issue/property` instance, so it has no state variants; Created by is a plain read-only row.
-- **Issue view gaps (recorded for #20):** the layout below 1024 px and the page loading skeleton. Also not drawn: "Mark all as seen", the due date picker, the full date on hover and comment Markdown rendering (described). The comment-editing focus ring was hand-sized and needs adjusting if the comment width changes.
+- **Issue view gaps:** the layout below 1024 px and the page loading skeleton are drawn in the #20 prototype (in review). Not drawn: "Mark all as seen", the due date picker, the full date on hover and comment Markdown rendering (described). The comment-editing focus ring was hand-sized and needs adjusting if the comment width changes.
 - **Light pressed property row:** uses `surface/selected` (the keyboard-selection tone), because `border/default` failed contrast for light text/tertiary (3.87) and status icons (2.74).
 - **Empty and error text is an override.** The sentence, title and action of `empty/state` and `error/page` are edited on the instance (the Kinds only preset the common ones). `synced` in `sync/indicator` is an empty 28 px frame in Figma (a component can't be truly empty); in the product the indicator renders nothing when synced.
 - **Not drawn in #39:** the other sign-in and invitation screens (`[SIGNIN]` code field, `[INVITE-ACCEPT]` wrong account and blocked states) and the spinning sync icon (specified in text).

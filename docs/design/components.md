@@ -277,6 +277,12 @@ Section "15 mobile" (`23:44027`) on the Components page.
 - Phone rows reuse `list/issue-row` at 44 px with labels, assignee and date hidden (**open**).
 - Phone web uses a drawer (85 %, max 320) behind the menu button, not a tab bar.
 
+### Filters and saved views (#24)
+
+- `filter/bar` has a `Save view` property (off by default). On, it shows a small text button left of "Clear filters"; on a changed saved view its label is "Update view".
+- Filter menu and value lists reuse `picker`: first the field (status, priority, label, assignee, project, with submenu chevrons), then its values with checkmarks. Chips read "Status: Todo, In Progress" in workflow order.
+- Saved views (Should, personal) list under "Saved views" in the sidebar with `icon/filter`.
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.

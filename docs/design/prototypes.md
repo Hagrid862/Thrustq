@@ -44,3 +44,13 @@ Open:
 2. Phone rows show priority, ID, status, title and the new dot; labels, assignee and date are hidden.
 3. The iPhone Settings tab holds the workspace, Invite people (owners) and Sign out.
 4. The iPhone Projects tab is one list of teams with their projects, with no separate team screen.
+
+## Filters and saved views (#24)
+
+Page "Prototype: Filters" (`23:48937`), flow "Filters and saved views": field menu, status values, filtered list (Dark, Light), save popover, saved view (Dark, Light), changed view, view menu, delete confirmation, no results. The filtered board is in the Board prototype. Rules: [filters and saved views](components.md#filters-and-saved-views-24).
+
+Open:
+1. "Save view" sits in the filter bar and opens a popover with one name field.
+2. A saved view stores scope, filters and layout; the sidebar section is hidden until one exists; the header shows only the view name.
+3. Changed filters are not saved automatically: "Update view", with "Save as new view" in the header menu.
+4. Deleting a saved view asks for confirmation.

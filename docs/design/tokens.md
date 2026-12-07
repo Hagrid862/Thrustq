@@ -2,11 +2,11 @@
 
 > Issue: [#14 Design tokens](https://github.com/Hagrid862/Thrustq/issues/14) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system", sections 02–05 and 07
 >
-> **Figma is the visual source; this doc is the written spec.** Names match the Figma variables (`Thrustq / colors`, `Thrustq / dimensions`) and text styles exactly. Contrast ratios are WCAG 2.x, computed by script on 2026-12-06.
+> **Figma is the visual source; this doc is the written spec.** Names match the Figma variables (`Thrustq / colors`, `Thrustq / dimensions`) and text styles exactly. Contrast ratios are WCAG 2.x, computed by script on 2026-12-06 (new tokens on 2026-12-07).
 
 ## Colors
 
-All colors are opaque. Neutrals are slightly green-tinted so the teal feels at home.
+All colors are opaque except `overlay/scrim`, the one translucent color. Neutrals are slightly green-tinted so the teal feels at home.
 
 ### Surfaces and borders
 
@@ -25,9 +25,16 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/overlay-hover` | `#252C2B` (1.10 vs overlay) | `#EEF1F0` (1.14) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` is only 1.06:1 on the dark overlay, `surface/selected` 1.04:1. `text/tertiary` on it 4.56 / 4.64 |
 | `surface/overlay-pressed` | `#2A3130` (1.18 vs overlay) | `#E8ECEA` (1.19) | Pressed item on a level-3 surface. Text on it is `text/secondary` (5.71 / 5.48), not tertiary (4.26 / 4.42). Light is one step lighter than `surface/segment-selected` so `label/green` keeps 3.01 |
 | `surface/chip-hover` | `#232A29` | `#ECEFEE` | Filter chip hover fill (with a `border/strong` edge). 1.16 against the chip default (`surface/raised`) in both modes; `text/tertiary` on it 4.69 / 4.55 |
+| `surface/skeleton` | `#303837` (1.53) | `#D0D5D3` (1.49) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
 | `border/default` | `#252B2B` (1.28 / 1.35 / 1.18) | `#D9DEDC` (1.36 / 1.25 / 1.36) | Card edges, dividers |
 | `border/strong` | `#323939` (1.56 / 1.65 / 1.44) | `#CDD3D1` (1.52 / 1.40 / 1.52) | Overlay edges, keycaps, label chip borders |
 | `border/input` | `#6B7573` (3.86 / 4.10 / 3.58) | `#878F8D` (3.31 / 3.05 / 3.31) | Input edges (needs 3:1). **Not on `surface/selected` or `surface/hover`** (drops to 2.89–3.19). |
+
+### Overlay
+
+| Token | Dark | Light | Usage |
+| --- | --- | --- | --- |
+| `overlay/scrim` | `#000000` at 50 % | `#101816` at 32 % | **The one non-opaque color.** The scrim behind the command menu and dialogs, over the whole window. It turns the dark panel into `#090A0A` and the light panel into `#B3B5B4`; the level-3 surface stands 1.26 / 2.06 above it (decorative, the `border/strong` edge and shadow still separate it). Clicking it closes the command menu; a dialog stays open (Cancel or `Esc`) |
 
 ### Text
 
@@ -45,7 +52,11 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
-| `danger/text` | `#F26D5B` (raised 5.76, panel 6.22, overlay 5.32, overlay hover 4.83, pressed 4.50) | `#C2331F` (5.55 on raised, panel and overlay; overlay hover 4.88, pressed 4.65) | The one semantic danger color: input error edge and text (#34), destructive menu rows (`picker/item` `Destructive=true`), `button` `Type=danger` and `danger-text`, the rollback toast icon. Dark keeps the hue of `priority/urgent`; light is darker (`#C2331F`) so text passes 4.5:1 on hover and pressed fills. Always with a message or a verb, never red alone |
+| `danger/text` | `#F26D5B` (raised 5.76, panel 6.22, overlay 5.32, overlay hover 4.83, pressed 4.50) | `#C2331F` (5.55 on raised, panel and overlay; overlay hover 4.88, pressed 4.65) | The one semantic danger color for text and icons: input error edge and text (#34), destructive menu rows (`picker/item` `Tone=danger`), `button` `Type=danger-text`, the rollback toast icon. The filled `Type=danger` button uses `danger/button` instead. Dark keeps the hue of `priority/urgent`; light is darker (`#C2331F`) so text passes 4.5:1 on hover and pressed fills. Always with a message or a verb, never red alone |
+| `danger/button` | `#C2331F` (white 5.55) | `#C2331F` (white 5.55) | Fill of the filled red `button` `Type=danger` (the destructive confirm in a dialog) |
+| `danger/button-hover` | `#D03A28` (white 4.86) | `#A82A18` (white 6.98) | Danger button hover. Lighter in dark and darker in light, like the primary button |
+| `danger/button-pressed` | `#A82A18` (white 6.98) | `#8E2213` (white 8.79) | Danger button pressed |
+| `danger/on-button` | `#FFFFFF` | `#FFFFFF` | Label and icon on the danger button |
 | `accent/text` | `#52DFC2` (lowest 9.15; panel 11.10) | `#0B7663` (lowest 4.84; panel 5.55) | Accent text and icons (active project, links) |
 | `accent/button` | `#2CCDAE` (panel 9.14) | `#0B7663` (panel 5.55) | Primary button fill |
 | `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
@@ -153,13 +164,13 @@ Sizes marked "—" have no Figma variable yet. Add one before a second component
 
 ## Elevation
 
-Four opaque levels. **Level 3 casts the strong shadow.** In light mode, level-1 cards also get a very soft shadow so they separate from the canvas (panel vs bg is only 1.09:1). Dark mode has no card shadow.
+Four opaque levels. **Level 3 casts the strong shadow**; the command menu and dialogs also dim the window with `overlay/scrim`. In light mode, level-1 cards also get a very soft shadow so they separate from the canvas (panel vs bg is only 1.09:1). Dark mode has no card shadow.
 
 | Level | Surface | Edge | Used for |
 | --- | --- | --- | --- |
 | 0 | `surface/bg` | — | Canvas, bare sidebar |
 | 1 | `surface/panel` | `border/default`; light mode also `shadow/card-light` | Header card, content card |
-| 2 | `surface/raised` | `border/default` (light), none (dark) | Board cards, inputs |
+| 2 | `surface/raised` | `border/default` in both modes (inputs: `border/input`) | Board cards, inputs |
 | 3 | `surface/overlay` | `border/strong` + level-3 shadow | Menus, pickers, command menu, toasts, dialogs, the overlay sidebar (768–1023 and peek) |
 
 | Shadow | Dark | Light | Figma |
@@ -176,8 +187,10 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | Hover | 0 ms in, 120 ms out | linear | background |
 | Menus, pickers, popovers | 140 ms in, 100 ms out | `cubic-bezier(.16, 1, .3, 1)` in, ease-in out | opacity, scale .98 → 1 |
 | Command menu | 160 ms in, 100 ms out | `cubic-bezier(.16, 1, .3, 1)` | opacity, scale .98 → 1 |
+| Scrim (command menu, dialogs) | the same timing as its overlay | linear | opacity |
 | Sidebar collapse / peek | 200 ms | `cubic-bezier(.2, .8, .2, 1)` | width / transform |
-| Toast | 200 ms in, 150 ms out; shown 4 s (6 s with an action) | `cubic-bezier(.16, 1, .3, 1)` | opacity, translateY 8 → 0 |
+| Toast | 200 ms in, 150 ms out; shown 4 s (6 s with an action), at most 3, bottom-right | `cubic-bezier(.16, 1, .3, 1)` | opacity, translateY 8 → 0 |
+| Tooltip | after 400 ms on hover, at once on keyboard focus | — | opacity |
 | Skeleton rows | shimmer sweep 1.4 s, linear, looping | linear | highlight position over the bars |
 | Optimistic change (status, assignee…) | 120 ms cross-fade | linear | opacity |
 | Page change, list to issue | none (instant) | — | — |
@@ -217,3 +230,8 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-06 | Light `danger/text` `#D03A28` → `#C2331F` | The destructive menu item ("Remove Ana") on `surface/overlay-hover` and `surface/overlay-pressed` was 4.28 and 4.08 (needs 4.5 for text). Now 4.88 and 4.65; on white 5.55. Dark unchanged (4.83 / 4.50) |
 | 2026-12-06 | New `size/command-item` (36) and `size/command-input` (48) | Command menu rows and input (#35) |
 | 2026-12-07 | `danger/text` confirmed as the single danger color, light `#C2331F` | Owner decision. This also changes the #34 input error edge and message (light only, now 5.55:1 instead of 4.86). Destructive rows and buttons became variants (`picker/item` `Destructive`, `button` `Type=danger` / `danger-text`) instead of color overrides |
+| 2026-12-07 | New `danger/button` (`#C2331F`), `danger/button-hover` (dark `#D03A28`, light `#A82A18`), `danger/button-pressed` (dark `#A82A18`, light `#8E2213`), `danger/on-button` (`#FFFFFF`) | Owner decision: `button` `Type=danger` is a filled red button (all five states, both sizes), not red text on a bordered button. White on every fill ≥ 4.86 |
+| 2026-12-07 | New `overlay/scrim` (dark black 50 %, light `#101816` 32 %) | Scrim behind the command menu and dialogs (owner decision). The only non-opaque color |
+| 2026-12-07 | New `surface/skeleton` (dark `#303837`, light `#D0D5D3`) | Skeleton bars were `surface/hover` (1.10 / 1.14) and too faint; now about 1.5:1 on the panel (1.53 / 1.49). Owner decision |
+| 2026-12-07 | Elevation table: level 2 keeps the `border/default` edge in both modes | Owner decision: the faint edge on dark board cards stays; the table said "none (dark)" |
+| 2026-12-07 | `picker/item`: `Destructive` (false, true) renamed to `Tone` (default, danger); `Destructive icon` renamed to `Danger icon` | A named variant instead of a boolean-looking flag. See [components.md](components.md) |

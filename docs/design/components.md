@@ -1,18 +1,18 @@
 # Components
 
-> Issue: [#16 Build component library in Figma](https://github.com/Hagrid862/Thrustq/issues/16) (sub-issues #33–#40) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Components" (`2:1604`), frame "Components" (`1:89`) on page "Shell prototype", and section 08 on page "Design system"
+> Issue: [#16 Build component library in Figma](https://github.com/Hagrid862/Thrustq/issues/16) (sub-issues #33–#40) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Components" (`2:1604`, foundations in frame `1:89`), and section 08 on page "Design system"
 >
 > **Figma is the visual source; this doc is the written spec.** Names and props match the Figma components exactly. Tokens: [tokens.md](tokens.md). Icons: [icons.md](icons.md). Accessibility: [accessibility.md](accessibility.md).
 
 ## Existing (done)
 
-### Foundations (frame `1:89`, page "Shell prototype")
+### Foundations (frame "00 foundations" `1:89`, page "Components")
 
 | Component | Props (Figma) | Notes |
 | --- | --- | --- |
 | `icon/status/*` (6): backlog, todo, in-progress, in-review, done, canceled | — | 14 px, shape + `status/*` color |
 | `icon/priority/*` (5): urgent, high, medium, low, none | — | 16 px, bars or the urgent square |
-| `icon/*` | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, the rest on page "Components" (`icon/x` `3:1794` and the icons added in #34–#39 and on 2026-12-07). Mapping in [icons.md](icons.md) |
+| `icon/*` | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, the rest elsewhere on the same page (`icon/x` `3:1794` and the icons added in #34–#39 and on 2026-12-07). Mapping in [icons.md](icons.md) |
 | `avatar` | `Initials` (text) | 18 px, `avatar/text` on `avatar/*`, initials `type/micro` (11). Shown at 16 px in `picker/item`, where the initials use `type/avatar-sm` (9) |
 | `chip/label` | `Label` (text) | Dot + name, `border/strong` edge, `type/small-medium` |
 | `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels |

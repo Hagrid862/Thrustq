@@ -1,6 +1,6 @@
 # Layout and responsive rules
 
-> Issue: [#17 Define responsive rules](https://github.com/Hagrid862/Thrustq/issues/17) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system" section 06, and Shell C on page "Shell prototype" (dark `1:1683`, light `1:2073`)
+> Issue: [#17 Define responsive rules](https://github.com/Hagrid862/Thrustq/issues/17) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system" section 06, and Shell C on page "Prototype: Issue list" (dark `1:1683`, light `1:2073`)
 >
 > **Figma is the visual source; this doc is the written spec.** Builds on [platform differences](../product/platform-differences.md) and [tokens](tokens.md).
 

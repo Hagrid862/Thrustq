@@ -44,9 +44,8 @@ Rejected:
 | Page | What's there |
 | --- | --- |
 | **Design system** | Sections 01–09: overview, color, status and priority, typography, spacing / sizes / radii (with the icons block), layout, elevation and motion, components, accessibility and open items. |
-| **Shell prototype** | Shell C dark (`1:1683`), Shell C light (`1:2073`), Components frame (`1:89`, foundations: icons, avatar, chips, `sidebar/item`, list row). Shells A and B stay for reference. |
-| **Components** (`2:1604`) | Built component sets, one numbered section each (Dark card with the set, Light card with every variant, usage notes): 01 `button`, 02 `filter/chip`, 03 `filter/bar`, 04 `segmented/segment`, 05 `segmented/control`, 06 `input` and `field`, 07 `picker/item`, 08 `picker`, 09 `menu` and `command menu`, 10 feedback, 11 board, 12 issue view, 13 empty and error states. |
-| Page 1 | The owner's original sketch. Not a source for the spec. |
+| **Components** (`2:1604`) | Foundations in frame "00 foundations" (`1:89`: icons, avatar, chips, `sidebar/item`, list row). Built component sets, one numbered section each (Dark card with the set, Light card with every variant, usage notes): 01 `button`, 02 `filter/chip`, 03 `filter/bar`, 04 `segmented/segment`, 05 `segmented/control`, 06 `input` and `field`, 07 `picker/item`, 08 `picker`, 09 `menu` and `command menu`, 10 feedback, 11 board, 12 issue view, 13 empty and error states. |
+| **Prototype: Issue list** (`16:10846`) | Screen prototypes for #19, built from the components. Includes the Shell C frames (dark `1:1683`, light `1:2073`). Other prototype issues under #5 get their own page. |
 
 Variable collections: `Thrustq / colors` (modes Dark, Light) and `Thrustq / dimensions`. All colors are opaque except `overlay/scrim` (the scrim behind the command menu and dialogs). Text styles: `type/*` (product) and `doc/*` (only for the documentation page).
 

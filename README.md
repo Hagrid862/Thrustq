@@ -4,7 +4,7 @@ A simple, elegant issue tracker inspired by [Linear](https://linear.app). Fast, 
 
 > **Status:** early development. The scope below describes where Thrustq is heading, not everything that exists today.
 >
-> **Docs:** [`docs/`](docs/) · **Design:** [Figma file](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq) (pages: Design system, Shell prototype)
+> **Docs:** [`docs/`](docs/) · **Design:** [Figma file](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq) (pages: Design system, Components, prototypes)
 
 ## Why Thrustq
 

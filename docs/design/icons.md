@@ -2,7 +2,7 @@
 
 > Related: [#14 Design tokens](https://github.com/Hagrid862/Thrustq/issues/14), [#16 Components](https://github.com/Hagrid862/Thrustq/issues/16) · Builds on: [platform differences](../product/platform-differences.md), [glossary](../product/glossary.md)
 >
-> **Status:** decided by the owner on 2026-12-06. Figma: file "Thrustq", page "Design system" (section 05, "Icons" block) and the `icon/*` components in "Components" (page "Shell prototype").
+> **Status:** decided by the owner on 2026-12-06. Figma: file "Thrustq", page "Design system" (section 05, "Icons" block) and the `icon/*` components on page "Components".
 
 ## Decision
 

@@ -161,7 +161,7 @@ How each flow from the [user flows](user-flows.md) changes on the native apps. W
 | Flow | macOS app | iOS app |
 | --- | --- | --- |
 | F1 Sign in and first run | Magic link opens the app (universal link), or type the sign-in code. First-run screens in a window. | Same. Workspace creation possible, but likely done on the web first. |
-| F2 Invite people | Same as web, in the Settings window. | Invite sheet, plus the system share sheet for invitation links. |
+| F2 Invite people | Same as web: bottom of the sidebar. | iPad: bottom of the sidebar, plus the system share sheet for links. iPhone: no entry (no sidebar). |
 | F3 Accept an invitation | Invitation link opens the app if installed. | Same. |
 | F4 Create a team | Settings window. | Settings screen. Owner-only, rare on a phone. |
 | F5 Create a project | Settings window or `⌘K`. | Settings screen. |

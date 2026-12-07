@@ -50,7 +50,7 @@
 4. **Has a pending invitation:** continues in F3.
 5. **Neither, and allowed to create one** (first user or on the allowlist, D17): `[WS-CREATE]` asks for the workspace name, with one field.
 6. The workspace is created. The user is its **owner** (D10). A first team is created with its Triage project (the team's default project, D8, D21), so quick create works immediately.
-7. Lands on `[LIST]` of the Triage project in its empty state, with three hints: create an issue (`C`), invite people (F2), create a project (F5).
+7. Lands on `[LIST]` of the Triage project in its empty state, with two hints: create an issue (`C`) and create a project (F5).
 
 **Alternatives and errors**
 - **Neither, and not allowed to create one** (D17): `[SIGNIN]` no-access state, "Thrustq is invite-only for now. Ask someone to invite you."
@@ -68,9 +68,9 @@
 
 ### F2. Invite people
 
-**Actor:** owner (D3). **Trigger:** `⌘K` → "Invite people", the "Invite people" entry in the sidebar footer, or the Invite button in `[WS-MEMBERS]` (workspace menu → "Members"), `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]`.
+**Actor:** owner (D3). **Trigger:** "Invite people" at the bottom of the sidebar (the only entry).
 
-1. `[INVITE]` opens, already scoped to where it was started: workspace, a team, or a project.
+1. `[INVITE]` opens, scoped to the page you are on: a team or a project on its pages and settings, otherwise the workspace.
 2. Owner enters one or more email addresses (sent through Resend, D25), or chooses "Copy invitation link". Email invitations work only for that address, links are single-use, both expire after 7 days (D18).
 3. Scope rules, shown in the dialog:
    - **Workspace:** joins the workspace only, sees nothing until added to a team.
@@ -83,7 +83,7 @@
 - Email belongs to someone in the workspace but not in this team or project: added directly, no invitation needed. They see it on next sync.
 - Email belongs to someone in **another** workspace: they can't join until they leave it (D19). The owner sees a hint; the invitation is still sent.
 - Invalid email: inline error, the rest of the list still sends.
-- Member (not owner) tries via `⌘K`: the action isn't listed.
+- Member (not owner): the sidebar entry isn't shown.
 
 **Screens:** `[INVITE]`, `[WS-MEMBERS]`, `[TEAM-SETTINGS]`, `[PROJECT-SETTINGS]` (pending invitations), toast.
 
@@ -162,7 +162,7 @@ The three setups from the scope:
 
 **Alternatives and errors**
 - Prefix taken: inline error with a suggestion (`WEB2`, `WEBA`).
-- Picking someone not in the team: not possible. "Invite to project" (F2) adds them to the team too.
+- Picking someone not in the team: not possible. Inviting them from that project (F2) adds them to the team too.
 - Later change of access (`[PROJECT-SETTINGS]`):
   - Public → Private: the owner picks who stays (D20), then a confirm dialog lists people who lose access and how many issues get unassigned (D9).
   - The Triage project has no access toggle (D21).

@@ -42,7 +42,7 @@ Page "Prototype: Navigation" (`23:44105`), flows "Navigation", "Navigation · iP
 Open:
 1. At 768–1023 px the overlay sidebar has no scrim and closes on outside click or `Esc`.
 2. Phone rows show priority, ID, status, title and the new dot; labels, assignee and date are hidden.
-3. The iPhone Settings tab holds the workspace, Invite people (owners) and Sign out.
+3. The iPhone Settings tab holds the workspace and Sign out. "Invite people" is only at the bottom of the sidebar (approved by Nikodem), so iPhone has no invite entry.
 4. The iPhone Projects tab is one list of teams with their projects, with no separate team screen.
 
 ## Filters and saved views (#24)
@@ -84,7 +84,7 @@ Page "Prototype: Onboarding and settings" (`23:60097`), flows "Sign in and first
 Approved by Nikodem:
 1. Sign-in and invitation screens (auth redesign): split layout, form left and `auth/brand-panel` right; phones put `auth/brand-hero` above the form.
 2. The automatically created first team takes the workspace name.
-3. First-run hints are one secondary button and two text buttons in the empty state.
+3. First-run hints are Create issue and Create project in the empty state.
 4. Members, team settings and project settings are pages in the content card.
 5. Making a project private: a "who stays" picker, then an impact dialog.
 6. Archive asks for confirmation; listing and unarchiving archived projects is not designed.
@@ -97,3 +97,5 @@ Approved by Nikodem:
 13. The invitation landing shows inviter, workspace, role and team in a details card.
 
 **Auth redesign (2026-12-07).** Desktop: sign in (Dark, Light, email not valid `25:69536`), check your email (Dark, Light `25:69372`), wrong code, link expired, invite-only, accept invitation (Dark, Light `25:69451`), invalid, wrong account, blocked. Phones (390 × 844, row at y 6600): sign in `25:69105` (flow "Sign in · iPhone"), check your email `25:69139`, link expired `25:69170`, invite-only `25:69201`, accept invitation `25:69232`, and Light sign in `25:69295` and accept invitation `25:69326`. Existing flows and their links are unchanged. Components: [components.md](components.md#auth-components-new-section-auth-components-2364751-on-the-29-page).
+
+**Invite people (after review).** The only entry is at the bottom of the sidebar. Members, team and project settings have no invite button, the command menu no longer lists it, and iPhone has no entry. Open: the invitation is scoped to the page you are on.

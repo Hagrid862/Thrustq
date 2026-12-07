@@ -24,3 +24,13 @@ Open:
 3. "+" in a column header opens quick create with that status.
 4. A filtered board keeps every column ("No issues" in empty ones).
 5. An empty project shows the list's empty state, not six empty columns.
+
+## Command menu and quick create (#22)
+
+Page "Prototype: Command menu" (`23:35562`), flow "Command menu": `⌘K` menu (Dark, Light), filtered, Move to project step and confirmation, no results; quick create empty, typed, project picker, expanded (Dark, Light), created toast, no team, discard confirmation. Component: [create-issue](components.md#create-issue-22).
+
+Open:
+1. Quick create expands with an "Add details" `⇧Enter` button (F6 says "C then expand", not how).
+2. Quick create opens at the command menu's position with a scrim, not as a centred modal.
+3. With no team, `C` and the Create issue button show the F7 sentence as a toast.
+4. `Esc` with content uses the destructive dialog "Discard this issue?"; drafts are not saved.

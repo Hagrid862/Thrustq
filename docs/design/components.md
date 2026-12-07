@@ -258,6 +258,16 @@ Rules the prototype adds (defaults pending final approval):
 - Loading reuses `skeleton/row` in both columns. Below 1024 px the properties are a list under the title and the sidebar is behind a button.
 - Not in the MVP: previous / next issue, a marker on comments queued offline.
 
+### Create issue (#22)
+
+`create-issue` set (`23:35509`, section "14 create-issue" on the Components page). 640 px overlay on the scrim, opening at the same top position as the command menu (**open**).
+
+- `State=collapsed` (quick create, F7): title field ("Issue title"), project chip, text button "Add details" `⇧Enter` (**open**), primary "Create issue" `Enter`.
+- `State=expanded` (full form, F6): title, description, then project, status, priority (`P`), assignee (`A`), labels (`L`) as small secondary buttons that open the pickers; "Create issue" creates with `⌘Enter`.
+- The component shows the empty form, so "Create issue" is disabled until the title has text. `Tab` from the title goes to the project chip.
+- After creating: the overlay closes, the issue appears in matching lists, and a toast shows the new ID with "Open".
+- `Esc`: closes an empty form; with content it asks "Discard this issue?" (destructive dialog) (**open**).
+
 ### Shell C uses the new components
 
 The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.

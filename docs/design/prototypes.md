@@ -63,3 +63,13 @@ Open:
 1. Not found renders inside the app shell; "Something went wrong" replaces the whole window.
 2. Skeleton rows appear only when the first load takes longer than 150 ms.
 3. An issue created offline differs only by its temporary ID `WEB-?`.
+
+## Mobile variants (#26)
+
+Page "Prototype: Mobile" (`23:58667`), flow "Mobile": list, issue view, status sheet, writing a comment, quick create sheet, created toast, phone web project list; list, issue view and quick create also in Light. Built from `mobile/header`, `mobile/tab-bar` and the desktop components. Phone web edits only status and comments (D-N3).
+
+Open:
+1. All issue properties are listed under the title, before the description, with a 44 px row pitch.
+2. Pickers open as bottom sheets, without shortcut hints.
+3. Quick create is a bottom sheet above the keyboard; "Add details" turns it into a full-screen form.
+4. iPhone creates from the header "+", with no floating action button.

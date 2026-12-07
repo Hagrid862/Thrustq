@@ -86,3 +86,9 @@ Open:
 5. Making a project private: a "who stays" picker, then an impact dialog.
 6. Archive asks for confirmation; listing and unarchiving archived projects is not designed.
 7. The blocked invitation offers only "Go to My issues"; leaving a workspace has no screen.
+
+## Experiment: filters side panel (after review)
+
+Page "Experiment: filters side panel" (`25:65348`): panel closed and open, Dark and Light, with the Filter button as a toggle (pressed-in look: `surface/selected` + 1 px `accent/focus` outline). The panel is its own 240 px card to the right of the main column. An experiment on one screen only; the filter menus of #24 are unchanged.
+
+Open: side panel or menus. Recommendation: keep the menus for the MVP (no width cost, type-to-filter, same keys as elsewhere) and consider the panel later as an option on screens 1440 px and wider.

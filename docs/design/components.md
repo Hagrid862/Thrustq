@@ -104,7 +104,7 @@ Section 09 `menu` (frame `7:4519`): Dark card with the real sets, Light card wit
 
 **`menu`** (dropdown and context menu)
 - Level 3: `surface/overlay`, 1 px `border/strong`, `radius/8`, `shadow/overlay`, 240 wide, `space/4` padding. Every row is a `picker/item` (32 px, `size/menu-item`) with its hover, pressed, active and disabled states from #34; dividers are the same `border/default` line as in pickers.
-- `workspace`: Members (`icon/users`, opens `[WS-MEMBERS]`), Invite people, divider, Sign out. Create team and Create project are not here: they live under "+" in the sidebar and in `⌘K`. `issue` (right-click or `Shift+F10` on a row, or the issue view's "⋯"): Set status `S`, Set priority `P`, Assign to… `A`, Assign to me `I` (disabled in the specimen: already yours), Add labels `L`, divider, Move to project with the `Submenu` chevron, divider, Copy issue ID (`icon/copy`), Copy link (`icon/link`), Copy prompt (`icon/sparkles`). `member` (people lists): Change role (submenu), divider, Remove Ana.
+- `workspace`: Members (`icon/users`, opens `[WS-MEMBERS]`), divider, Sign out. "Invite people" is not repeated here: it lives in the sidebar footer (owners) and in `⌘K`. Create team and Create project are not here: they live under "+" in the sidebar and in `⌘K`. `issue` (right-click or `Shift+F10` on a row, or the issue view's "⋯"): Set status `S`, Set priority `P`, Assign to… `A`, Assign to me `I` (disabled in the specimen: already yours), Add labels `L`, divider, Move to project with the `Submenu` chevron, divider, Copy issue ID (`icon/copy`), Copy link (`icon/link`), Copy prompt (`icon/sparkles`). `member` (people lists): Change role (submenu), divider, Remove Ana.
 - **Destructive items:** "Remove Ana" and "Sign out" are `picker/item` with `Tone=danger` (label and icon in `danger/text`, no color overrides), last behind a divider and never first. "Remove Ana" opens a confirm dialog that repeats the verb (#36). Glossary: "Remove" takes someone out of a scope.
 - The first row in each specimen is the keyboard-active item (`J` / `K` or `↑` / `↓`: `surface/overlay-hover` + 1 px `accent/focus` inner outline). Focus returns to the trigger on `Esc`.
 - Submenu: `→` or `Enter` opens it, `←` closes it. Keycaps show the action's own shortcut.
@@ -272,7 +272,7 @@ Rules the prototype adds (defaults pending final approval):
 
 Section "15 mobile" (`23:44027`) on the Components page.
 
-- `mobile/tab-bar` (`23:44096`, iPhone, D-N1): My issues, Projects, Search, Settings; `Selected` variant. Selected item uses `accent/text` for icon and label, the others `text/secondary` icon and `text/tertiary` label. 80 px including the home indicator area.
+- `mobile/tab-bar` (`23:44096`, iPhone, D-N1): My issues, Projects, Search, Settings; `Selected` variant. A **floating solid capsule**: 64 px, `radius/full`, `surface/overlay`, `border/strong`, `shadow/overlay` (light mode: the light overlay shadow), 16 px from the sides and 24 px above the bottom edge. No blur, translucency or glass effect. Four 52 px targets (at least 44) with 24 px icons and a label. Selected: a capsule with `surface/selected`, the 1 px `accent/focus` outline, `accent/text` icon and label; the others `text/secondary` icon and `text/tertiary` label.
 - `mobile/header` (`23:44097`): 48 px, 44 px leading and trailing targets (menu or back; create). Leading is hidden on iPhone tab roots.
 - Phone rows reuse `list/issue-row` at 44 px with labels, assignee and date hidden (**open**).
 - Phone web uses a drawer (85 %, max 320) behind the menu button, not a tab bar.

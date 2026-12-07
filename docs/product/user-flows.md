@@ -68,7 +68,7 @@
 
 ### F2. Invite people
 
-**Actor:** owner (D3). **Trigger:** `⌘K` → "Invite people", the workspace menu → "Invite people", or the Invite button in `[WS-MEMBERS]` (workspace menu → "Members"), `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]`.
+**Actor:** owner (D3). **Trigger:** `⌘K` → "Invite people", the "Invite people" entry in the sidebar footer, or the Invite button in `[WS-MEMBERS]` (workspace menu → "Members"), `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]`.
 
 1. `[INVITE]` opens, already scoped to where it was started: workspace, a team, or a project.
 2. Owner enters one or more email addresses (sent through Resend, D25), or chooses "Copy invitation link". Email invitations work only for that address, links are single-use, both expire after 7 days (D18).

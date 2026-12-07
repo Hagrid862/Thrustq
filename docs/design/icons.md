@@ -48,6 +48,7 @@ Considered: Lucide (very similar, also MIT; Tabler has more icons and an officia
 | Default size | **16 px** (rows, sidebar, buttons, menus) |
 | Chips, inline status | **14 px** |
 | Large buttons, empty states | **20 px** |
+| iPhone tab bar | **24 px** |
 | Visual stroke | **1.5 px at every size** |
 | Color | `currentColor`. The parent sets the color from a text token: `text/secondary` by default, `text/primary` on selected items, `accent/text` for the active project, `accent/on-button` on the primary button |
 | Caps and joins | Round (Tabler default) |

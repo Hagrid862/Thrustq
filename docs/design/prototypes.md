@@ -47,13 +47,16 @@ Open:
 
 ## Filters and saved views (#24)
 
-Page "Prototype: Filters" (`23:48937`), flow "Filters and saved views": field menu, status values, filtered list (Dark, Light), save popover, saved view (Dark, Light), changed view, view menu, delete confirmation, no results. The filtered board is in the Board prototype. Rules: [filters and saved views](components.md#filters-and-saved-views-24).
+Page "Prototype: Filters" (`23:48937`), flows "Filters and saved views" and "Filters panel · Light". The filter UI is the **right-side filters panel** (chosen by Nikodem; the earlier dropdown menus are retired): start `23:48938`, panel open without filters `32:71483`, values picked with chips `25:65839`, Priority expanded `25:69779`, panel closed with chips `23:49440`, board with the same filters `38:72702`; saved views: name popover `23:51186`, open view `23:51486`, panel on a saved view `38:72202`, changed view `23:51790`, view menu `23:52086`, delete `23:52493`, no results `23:52804`. Light: panel open `25:70342`, Priority expanded `25:70406`, panel closed `23:53097`, saved view `23:53143`. Rules: [filters and saved views](components.md#filters-and-saved-views-24).
 
-Open:
+Approved by Nikodem:
 1. "Save view" sits in the filter bar and opens a popover with one name field.
 2. A saved view stores scope, filters and layout; the sidebar section is hidden until one exists; the header shows only the view name.
 3. Changed filters are not saved automatically: "Update view", with "Save as new view" in the header menu.
 4. Deleting a saved view asks for confirmation.
+5. Filters live in a right-side panel of collapsible sections; collapsed sections are remembered per browser (per account is post-MVP, #41).
+
+Open: the panel below 1024 px and on phone web is not designed (iOS uses a sheet, [platform differences](../product/platform-differences.md)).
 
 ## Empty, loading and error states (#25)
 
@@ -78,7 +81,7 @@ Open:
 
 Page "Prototype: Onboarding and settings" (`23:60097`), flows "Sign in and first run", "Invitation", "Members and settings": sign-in (email, check inbox, wrong code, expired link, invite-only), workspace, first run, create project and team (taken prefix); accept invitation (valid, invalid, wrong account, blocked); invite, members, member menu, remove, last owner, team settings, project settings, make public, make private, archive; sign-in, members and project settings also in Light. Rules: [components.md](components.md#onboarding-members-and-settings-29).
 
-Open:
+Approved by Nikodem:
 1. Sign-in and invitation screens (auth redesign): split layout, form left and `auth/brand-panel` right; phones put `auth/brand-hero` above the form.
 2. The automatically created first team takes the workspace name.
 3. First-run hints are one secondary button and two text buttons in the empty state.
@@ -94,13 +97,3 @@ Open:
 13. The invitation landing shows inviter, workspace, role and team in a details card.
 
 **Auth redesign (2026-12-07).** Desktop: sign in (Dark, Light, email not valid `25:69536`), check your email (Dark, Light `25:69372`), wrong code, link expired, invite-only, accept invitation (Dark, Light `25:69451`), invalid, wrong account, blocked. Phones (390 × 844, row at y 6600): sign in `25:69105` (flow "Sign in · iPhone"), check your email `25:69139`, link expired `25:69170`, invite-only `25:69201`, accept invitation `25:69232`, and Light sign in `25:69295` and accept invitation `25:69326`. Existing flows and their links are unchanged. Components: [components.md](components.md#auth-components-new-section-auth-components-2364751-on-the-29-page).
-
-## Experiment: filters side panel (after review)
-
-Page "Experiment: filters side panel" (`25:65348`): panel closed and open, Dark and Light, with the Filter button as a toggle (pressed-in look: `surface/selected` + 1 px `accent/focus` outline). The panel is its own 240 px card to the right of the main column. An experiment on one screen only; the filter menus of #24 are unchanged.
-
-Open: side panel or menus. Recommendation: keep the menus for the MVP (no width cost, type-to-filter, same keys as elsewhere) and consider the panel later as an option on screens 1440 px and wider.
-
-The panel is an accordion of the five filter fields, each a [`filter/section`](components.md#filter-section-filters-panel-experiment-24): open screens show Status and Label expanded, the others collapsed; clicking Priority expands it; header states are shown on screens 07 and 08.
-
-Open: should collapsed sections be remembered? Default: yes, per browser.

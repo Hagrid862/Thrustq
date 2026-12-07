@@ -280,7 +280,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 3. `J`/`K` or arrows, `Enter` opens `[ISSUE]`.
 
 **Filter.** Trigger: `⌘K` → "Filter", or the filter button in `[LIST]` / `[BOARD]`.
-1. `[FILTERS]` adds a filter for status, priority, label, assignee or project, each through `[PICKER]`.
+1. `[FILTERS]` is a panel on the right, toggled by the filter button: one collapsible section per field (status, priority, label, assignee, project). Picking a value applies it at once.
 2. Filters combine (AND across fields, OR within a field). Active filters show as removable chips.
 3. Filters stay while switching between list and board.
 

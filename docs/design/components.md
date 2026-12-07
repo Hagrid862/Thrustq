@@ -282,19 +282,23 @@ Section "15 mobile" (`23:44027`) on the Components page.
 ### Filters and saved views (#24)
 
 - `filter/bar` has a `Save view` property (off by default). On, it shows a small text button left of "Clear filters"; on a changed saved view its label is "Update view".
-- Filter menu and value lists reuse `picker`: first the field (status, priority, label, assignee, project, with submenu chevrons), then its values with checkmarks. Chips read "Status: Todo, In Progress" in workflow order.
+- **Filters panel** (the filter UI; dropdown filter menus are retired): a 240 px card to the right of the main column (`surface/panel`, `border/default`, `radius/12`, 8 px gap), outside the page content. Header "Filters" with "Clear filters" (only while filters are set), then one `filter/section` per field: Status, Priority, Label, Assignee, Project. Options are `picker/item` rows with checkmarks, in workflow order.
+- The toolbar **`filter/toggle`** opens and closes it, as do `⌘K` → "Filter", a chip and "+ Filter". Picking a value applies it at once and adds or updates its chip; the panel stays open until closed. It works the same in list and board, and filters stay when switching.
+- Chips read "Status: Todo, In Progress". The panel does not replace them: they stay visible when it is closed and each can be removed there.
+- On first open Status and Label are expanded; collapsed sections are remembered per browser (per account: #41).
+- `picker` stays for editing an issue's properties, not for filtering.
 - Saved views (Should, personal) list under "Saved views" in the sidebar with `icon/filter`.
 
 ### Onboarding, members and settings (#29)
 
 - `member/row` (`23:62147`, section "16 member row" `23:64622` on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member"; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
-- Sign-in and invitation screens (auth redesign, **open**): split layout. Form side on the left (`brand/lockup` top left, the 360 px column centred, one `type/small` `text/tertiary` footer line), `auth/brand-panel` on the right (720 px). Phones stack `auth/brand-hero` above the form; inputs and buttons are 44 px there. Titles use `type/issue-title`.
+- Sign-in and invitation screens (auth redesign, approved): split layout. Form side on the left (`brand/lockup` top left, the 360 px column centred, one `type/small` `text/tertiary` footer line), `auth/brand-panel` on the right (720 px). Phones stack `auth/brand-hero` above the form; inputs and buttons are 44 px there. Titles use `type/issue-title`.
 
 #### Auth components (new, section "Auth components" `23:64751` on the #29 page)
 
 Kept on the #29 page so the redesign did not touch the Components page; move them to a numbered section there at handoff (#28).
 
-- `brand/mark` (`23:64752`): 24 px, `radius/6`, `accent/button` fill, three "thrust" lines in `accent/on-button`. Placeholder logo (**open**).
+- `brand/mark` (`23:64752`): 24 px, `radius/6`, `accent/button` fill, three "thrust" lines in `accent/on-button`. Placeholder logo until a real one exists (approved).
 - `brand/lockup` (`23:64756`): `brand/mark` + "Thrustq" in `type/section` `text/primary`, gap 8. Used top left on every desktop auth screen and inside `auth/brand-hero`.
 - `auth/brand-panel` (`25:67876`), variants `Preview=product | email | invitation`; text properties `Headline`, `Body`, `Changelog`. Shell C card look (`surface/panel`, `border/default`, `radius/12`, padding 48). Background built only from tokens: a 48 px grid of `border/default` lines and one blurred `surface/selected` glow (decorative). Top: a "New" strip (`surface/raised` pill, `accent/text` on `surface/selected` chip). Middle: the preview, built from real components: `product` = three `board/card` instances (default, selected, dragging) and a `kbd` hint; `email` = the sign-in email (`brand/mark`, primary `button`, the sign-in code); `invitation` = the workspace card (`avatar/*` initial, member count, stacked `avatar`s). Bottom: headline (`type/issue-title`), body (`type/reading`) and three shortcut hints (`kbd` + `type/small`).
 - `auth/brand-hero` (`25:69091`): the phone version, 374 × 176, same card, grid and glow, `brand/lockup` and a `Headline` text property (`type/section`). No preview.
@@ -303,9 +307,9 @@ Kept on the #29 page so the redesign did not touch the Components page; move the
 
 The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/header`, `member/row`, `brand/mark`, `brand/lockup`, `auth/brand-panel`, `auth/brand-hero`) show only the states the prototypes use. Hover, pressed and focus states and Light specimen cards are still to be drawn before handoff (#28).
 
-### Filter section (filters panel experiment, #24)
+### Filter section and toggle (#24)
 
-`filter/section` (`25:69776`, section "17 filter section" `25:69719` on the Components page): the collapsible category header of the experimental filters side panel. Same pattern as `list/group-header`: name, count, chevron (down open, right collapsed).
+`filter/section` (`25:69776`, section "17 filter section" `25:69719` on the Components page): the collapsible category header of the filters panel. Same pattern as `list/group-header`: name, count, chevron (down open, right collapsed).
 
 | Property | Values |
 | --- | --- |
@@ -313,7 +317,17 @@ The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/h
 | `State` | default, hover (`surface/hover`), focus (2 px `accent/focus` inset ring) |
 | `Name`, `Badge` | text; boolean (the `badge/count` of active filters in the section, hidden at zero, visible when collapsed) |
 
-30 px, `radius/6`, `type/body-medium`. A button with `aria-expanded`: `Enter` or `Space` toggles. Its options are `picker/item` rows. Sections follow the filter fields: Status, Priority, Label, Assignee, Project.
+30 px, `radius/6`, `type/body-medium`. A button with `aria-expanded`: `Enter` or `Space` toggles.
+
+`filter/toggle` (`32:71250`, section "18 filter toggle" `32:71213`): the toolbar button, 28 px, `icon/filter` + "Filter".
+
+| Property | Values |
+| --- | --- |
+| `Active` | false (`border/strong`); true while the panel is open or filters are set (`surface/selected` + 1 px `accent/focus` outline) |
+| `State` | default, hover, focus (2 px ring outside) |
+| `Badge` | boolean: the number of selected filter values, shown only when above zero |
+
+`aria-pressed` follows the panel being open.
 
 ### Shell C uses the new components
 

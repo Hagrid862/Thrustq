@@ -39,7 +39,11 @@ y 0  ┌──────────┬─────────────
 
 **Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; My issues with the "new" marker count; Saved views (Should); "Teams" with "+" for owners, each team with its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**.
 
-**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should); List | Board switch; Filter; more menu. No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. When filters are set, a filter chip row (36) appears at the top of the content card, above the first group.
+**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should); List | Board switch; Filter (`filter/toggle`); more menu. No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. When filters are set, a filter chip row (36) appears at the top of the content card, above the first group.
+
+## Filters panel
+
+Opened by the Filter toggle: a 240 px card to the right of the main column, same height, 8 px gap; header and content cards shrink. It is its own part of the layout, not page content, and slides in from the right in 200 ms (opacity only with reduced motion). Below 1024 px its form is not designed yet.
 
 ## Sidebar behavior
 

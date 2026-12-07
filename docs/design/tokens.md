@@ -45,7 +45,7 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
-| `danger/text` | `#F26D5B` (raised 5.76, panel 6.22, overlay 5.32, overlay hover 4.83, pressed 4.50) | `#C2331F` (5.55 on raised, panel and overlay; overlay hover 4.88, pressed 4.65) | Error edge and error text on inputs; destructive text later. Same hues as `priority/urgent` but a separate token. Always with a message, never the red edge alone |
+| `danger/text` | `#F26D5B` (raised 5.76, panel 6.22, overlay 5.32, overlay hover 4.83, pressed 4.50) | `#C2331F` (5.55 on raised, panel and overlay; overlay hover 4.88, pressed 4.65) | The one semantic danger color: input error edge and text (#34), destructive menu rows (`picker/item` `Destructive=true`), `button` `Type=danger` and `danger-text`, the rollback toast icon. Dark keeps the hue of `priority/urgent`; light is darker (`#C2331F`) so text passes 4.5:1 on hover and pressed fills. Always with a message or a verb, never red alone |
 | `accent/text` | `#52DFC2` (lowest 9.15; panel 11.10) | `#0B7663` (lowest 4.84; panel 5.55) | Accent text and icons (active project, links) |
 | `accent/button` | `#2CCDAE` (panel 9.14) | `#0B7663` (panel 5.55) | Primary button fill |
 | `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
@@ -216,3 +216,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-06 | New text style `type/avatar-sm` (9 / 12, 500) | Initials in the 16 px avatars of the assignee picker filled the whole circle at 11 px (69 %); 9 px is 56 % |
 | 2026-12-06 | Light `danger/text` `#D03A28` → `#C2331F` | The destructive menu item ("Remove Ana") on `surface/overlay-hover` and `surface/overlay-pressed` was 4.28 and 4.08 (needs 4.5 for text). Now 4.88 and 4.65; on white 5.55. Dark unchanged (4.83 / 4.50) |
 | 2026-12-06 | New `size/command-item` (36) and `size/command-input` (48) | Command menu rows and input (#35) |
+| 2026-12-07 | `danger/text` confirmed as the single danger color, light `#C2331F` | Owner decision. This also changes the #34 input error edge and message (light only, now 5.55:1 instead of 4.86). Destructive rows and buttons became variants (`picker/item` `Destructive`, `button` `Type=danger` / `danger-text`) instead of color overrides |

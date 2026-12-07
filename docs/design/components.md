@@ -28,7 +28,7 @@ Each section on the page has a Dark card with the real component set, a Light ca
 
 | Component set | Node | Variants | Variant properties | Other properties |
 | --- | --- | --- | --- | --- |
-| `button` | `2:1785` | 50 | `Type` (primary, secondary, text, icon-only, icon-primary) · `Size` (default, small) · `State` (default, hover, pressed, focus, disabled) | `Label` (text), `Leading icon` (bool, default on), `Shortcut` (bool, default off), `Shortcut key` (text), `Icon` (instance swap) |
+| `button` | `2:1785` | 70 | `Type` (primary, secondary, text, icon-only, icon-primary, danger, danger-text) · `Size` (default, small) · `State` (default, hover, pressed, focus, disabled) | `Label` (text), `Leading icon` (bool, default on), `Shortcut` (bool, default off), `Shortcut key` (text), `Icon` (instance swap) |
 | `filter/chip` | `3:1847` | 12 | `Kind` (filter, add, overflow) · `State` (default, hover, pressed, focus) | `Field`, `Operator`, `Value`, `Label`, `Count` (text) |
 | `filter/bar` | `3:1891` | 2 | `State` (filled, empty) | — |
 | `segmented/segment` | `3:1953` | 16 | `Selected` (true, false) · `State` (default, hover, pressed, focus) · `Style` (icon-label, icon-only) | `Label` (text), `Icon` (instance swap) |
@@ -40,6 +40,7 @@ Each section on the page has a Dark card with the real component set, a Light ca
 - `Type=icon-primary`: the same fills and states as primary, icon only (`accent/on-button` icon), 28 / 24 px square, all five states. Used for the sidebar Create issue button.
 - Secondary, text, icon-only: hover `surface/hover`, pressed `border/default`. Secondary has a `border/strong` edge.
 - Focus: a 2 px `accent/focus` ring layer, 2 px outside. Disabled: label, shortcut and icon in `text/disabled`.
+- `Type=danger` (bordered like secondary) and `Type=danger-text` (like text): destructive actions, all five states in both sizes. Label and icon are bound to `danger/text` inside the variant; hover `surface/overlay-hover`, pressed `surface/overlay-pressed` (the secondary and text fills would drop light `danger/text` below 4.5). Used by the destructive `dialog` (`danger`) and the comment Delete (`danger-text`).
 - Shortcut hint (`Shortcut` on): plain `type/small` text after the label, `text/tertiary` (`text/secondary` when pressed).
 
 **`filter/chip` and `filter/bar`**
@@ -67,18 +68,19 @@ Sections: 06 `input` · `field` `4:2998`, 07 `picker/item` `4:3242`, 08 `picker`
 | --- | --- | --- | --- | --- |
 | `input` | `4:2967` | 10 | `Type` (text, search) · `State` (default, hover, focus, error, disabled) | `Placeholder`, `Value` (text), `Filled` (bool), `Leading icon` (bool), `Shortcut` (bool, off), `Icon` (instance swap, default `icon/search`) |
 | `field` | `4:2997` | 2 | `State` (default, error) | `Label`, `Hint`, `Error` (text) |
-| `picker/item` | `4:3241` | 10 | `State` (default, hover, pressed, active, disabled) · `Checked` (false, true) | `Leading` (instance swap, default `icon/status/todo`), `Label` (text), `Shortcut` (bool, off) |
+| `picker/item` | `4:3241` | 15 | `State` (default, hover, pressed, active, disabled) · `Checked` (false, true) · `Destructive` (false, true; true only with `Checked=false`) | `Leading` (instance swap, default `icon/status/todo`), `Label` (text), `Shortcut` (bool, off), `Submenu` (bool, off), `Destructive icon` (instance swap, default `icon/user-minus`) |
 | `picker` | `4:3890` | 14 | `Kind` (status, priority, assignee, labels) · `State` (default, filtered, empty; labels also create, offline) | — (the query and placeholder are text overrides on the `query` layer) |
 
 **`input` and `field`**
 - 32 px (`size/input`), width 240 by default and resizable, `surface/raised`, 1 px `border/input` edge, `radius/6`, `space/8` padding and gap, `type/body`. Sits on `surface/panel` or `surface/overlay`, never inside a hovered or selected row.
-- Hover strengthens the edge to `text/tertiary`; the fill doesn't change (`surface/hover` under `border/input` would drop below 3:1). Focus is the 2 px `focus-ring`, 2 px outside, edge unchanged. Error: edge `danger/text`, always with the message in `field`. Disabled: `border/default`, `text/disabled`.
+- Hover strengthens the edge to `text/tertiary`; the fill doesn't change (`surface/hover` under `border/input` would drop below 3:1). Focus is the 2 px `focus-ring`, 2 px outside, edge unchanged. Error: edge `danger/text`, always with the message in `field`. In light mode `danger/text` is `#C2331F` since #35 (was `#D03A28`), so the error edge and message are slightly darker than first built; one token for errors and destructive actions (owner decision). Disabled: `border/default`, `text/disabled`.
 - Search: `icon/search`, placeholder "Search issues…", optional `/` keycap (`Shortcut`) while empty and unfocused. Text: placeholder "Issue title".
 - `field` = label (`type/small-medium`, `text/secondary`) above, hint (`text/tertiary`) or error (`danger/text`) below. The error says what to do, e.g. "Use 2–5 letters".
 
 **`picker/item`**
 - The row of every list on `surface/overlay`: 32 px (`size/menu-item`), `radius/4` (concentric: popover 8 − padding 4), `space/8` padding and gap. Leading slot (status or priority icon, `avatar`, `dot/label`, `icon/user`), label, then the `kbd` keycap (`Shortcut`) and/or the `icon/check` (`Checked`).
 - hover: `surface/overlay-hover`. Pressed: `surface/overlay-pressed`, keycap `text/secondary`. Active (the keyboard-highlighted item, = focus): `surface/overlay-hover` plus a 2 px `accent/focus` bar on the left, the same mark as the selected issue row. Disabled: `text/disabled`. Checked is the check icon in `accent/text`, never a tint alone.
+- `Destructive=true`: label and icon bound to `danger/text` (disabled: `text/disabled`), same fills and states as a normal row. The icon comes from `Destructive icon`; `Leading` has no effect on these variants.
 - Reused by menus and the command menu in #35 (36 px items there).
 
 **`picker`** (the popover)
@@ -96,12 +98,12 @@ Section 09 `menu` (frame `7:4519`): Dark card with the real sets, Light card wit
 | `menu` | `7:4778` | 3 | `Kind` (workspace, issue, member) | — (rows are `picker/item` instances) |
 | `command menu` | `7:5003` | 4 | `State` (default, filtered, step, empty) | — (query text and step chip are overrides) |
 | `command/group` | `7:4871` | 1 | — | `Label` (text) |
-| `picker/item` (extended) | `4:3241` | 10 | unchanged | new `Submenu` (bool, off): trailing `icon/chevron-right` |
+| `picker/item` (extended) | `4:3241` | 15 | new `Destructive` (false, true) | new `Submenu` (bool, off): trailing `icon/chevron-right`; new `Destructive icon` (instance swap) |
 
 **`menu`** (dropdown and context menu)
 - Level 3: `surface/overlay`, 1 px `border/strong`, `radius/8`, `shadow/overlay`, 240 wide, `space/4` padding. Every row is a `picker/item` (32 px, `size/menu-item`) with its hover, pressed, active and disabled states from #34; dividers are the same `border/default` line as in pickers.
 - `workspace`: Invite people, Create team, Create project, divider, Sign out. `issue` (right-click or `Shift+F10` on a row): Set status `S`, Set priority `P`, Assign to… `A`, Assign to me `I` (disabled in the specimen: already yours), Add labels `L`, divider, Copy issue ID, Move to project with the `Submenu` chevron. `member` (people lists): Change role (submenu), divider, Remove Ana.
-- **Destructive item:** "Remove Ana" has the label and icon in `danger/text` (overrides on the instance), is last behind a divider and never first. It opens a confirm dialog that repeats the verb (#36). Glossary: "Remove" takes someone out of a scope.
+- **Destructive items:** "Remove Ana" and "Sign out" are `picker/item` with `Destructive=true` (label and icon in `danger/text`, no overrides), last behind a divider and never first. "Remove Ana" opens a confirm dialog that repeats the verb (#36). Glossary: "Remove" takes someone out of a scope.
 - The first row in each specimen is the keyboard-active item (`J` / `K` or `↑` / `↓`: `surface/overlay-hover` + 2 px `accent/focus` bar). Focus returns to the trigger on `Esc`.
 - Submenu: `→` or `Enter` opens it, `←` closes it. Keycaps show the action's own shortcut.
 
@@ -124,12 +126,12 @@ Section 10 `feedback` (frame `7:5398`): Dark card with the real sets, Light card
 
 **`toast`**
 - Level 3: `surface/overlay`, `border/strong`, `radius/8`, `shadow/overlay`. 360 wide, min 40 high, `space/8` and `space/12` padding, `icon/check` or `icon/alert-triangle` (16) + `type/body` text.
-- `message`: confirmation ("Invitation link copied"). `action`: confirmation plus one small text `button` ("WEB-43 created", "Open"). `rollback`: an optimistic change that was refused; it names the issue and the reason ("Couldn’t save WEB-42: you no longer have access."), with the alert icon in `danger/text`. No exclamation mark, no blame (glossary).
+- `message`: confirmation ("Invitation link copied"). `action`: confirmation plus one small text `button` ("WEB-43 created", "Open"). `rollback`: an optimistic change that was refused; it names the issue and the reason ("Couldn’t save WEB-42: you no longer have access."), with the alert icon bound to `danger/text` inside the `rollback` variant. No exclamation mark, no blame (glossary).
 - Shown 4 s (6 s with an action), paused on hover and focus, newest on top, at most 3. `role="status"`; only a rollback that needs action uses `role="alert"`.
 
 **`dialog`**
 - Level 3 with `radius/12`, 400 wide, `space/24` padding. Title (`type/section`) is a question naming the object ("Make Web public?", "Remove Ana?"), body (`type/reading`, `text/secondary`), buttons right-aligned: Cancel (secondary) then the confirm button.
-- `confirm`: primary button "Make public". `destructive`: the confirm button repeats the verb and the name ("Remove Ana") and the body states the impact with numbers ("Ana will lose access to 3 private projects. 12 issues will be unassigned."). Never "OK", "Yes" or "Submit" (glossary).
+- `confirm`: primary button "Make public". `destructive`: the confirm button repeats the verb and the name ("Remove Ana", `button` with `Type=danger`) and the body states the impact with numbers ("Ana will lose access to 3 private projects. 12 issues will be unassigned."). Never "OK", "Yes" or "Submit" (glossary).
 - Focus is trapped and returned to the trigger. `Esc` cancels.
 
 **`tooltip`**
@@ -180,7 +182,7 @@ Section 12 `issue view` (frame `12:6396`): Dark card with the real sets and the 
 - **`issue/title`:** `type/issue-title`, placeholder "Issue title". Hover `surface/hover`; focus the 2 px `accent/focus` ring.
 - **`issue/property` / `issue/properties`:** 32 px rows (`size/menu-item`): Status, Priority, Assignee, Labels (chips wrap), Project. Each opens the picker from #34 (`S`, `P`, `A`, `L`). Hover `surface/hover`, pressed `surface/selected` (`border/default` would put light `text/tertiary` at 3.87), focus an inset 2 px ring. Empty values: "Unassigned", "No priority".
 - **`issue/description`:** Markdown body (`type/reading`), placeholder "Add a description…". `editing` is the multi-line editor deferred from #34: `surface/raised`, `border/input`, `radius/6`, a separate 2 px `focus-ring` layer, min height 120, hint line. Changes save when the field loses focus.
-- **`issue/comment`:** avatar, name, relative time, "edited" (`Edited`), Markdown body. Edit and Delete are small text buttons shown on hover and keyboard focus, only for the author. `editing` shows the field with "Save comment" and "Cancel". Delete asks to confirm with the verb (dialog, #36).
+- **`issue/comment`:** avatar, name, relative time, "edited" (`Edited`), Markdown body. Edit (`Type=text`) and Delete (`Type=danger-text`) are small buttons shown on hover and keyboard focus, only for the author. `editing` shows the field with "Save comment" and "Cancel". Delete asks to confirm with the verb (dialog, #36).
 - **`issue/composer`:** "Add a comment…" and a primary "Comment" button, disabled while empty. `focus` has the ring, `filled` enables the button.
 - **`issue/activity`:** avatar, past-tense text, relative time. The section label is "Activity" (never history). Entries are never edited; comments share the chronological stream.
 - Keyboard and ARIA: [accessibility.md](accessibility.md#issue-view).
@@ -225,12 +227,12 @@ The Shell C header (dark and light) uses `segmented/control` for List | Board, `
 - **The light picker shadow is an override.** Effect styles don't follow variable modes: the component carries `shadow/overlay`, and Light instances override it with `shadow/overlay-light`.
 - **No footer in the labels picker.** "Create label" appears only in the `create` and `offline` states, as the single item.
 - **Tight contrast on pressed items:** dark `status/canceled` 3.0017 and light `label/green` 3.0138 on `surface/overlay-pressed`. Brief state.
-- **Menu rows are `picker/item` instances.** The danger tone is an override (label and icon bound to `danger/text`), not a property. The command menu's 36 px rows are an override of the height binding (`size/command-item` instead of `size/menu-item`).
+- **Menu rows are `picker/item` instances.** The command menu's 36 px rows are an override of the height binding (`size/command-item` instead of `size/menu-item`).
 - **`command menu` text is an override.** Query, placeholder, step chip and the footer's "Back" are edited on the instance layers, not properties. `command menu` is built from fixed specimens: add rows by creating `picker/item` instances in the `list` frame.
+- **Destructive rows have their own icon property.** Figma keeps the red icon across a swap only when the icon layers match, so `Destructive icon` is meant for the 16 px Tabler components built from #35 on (`user-minus`, `logout`, `copy`, …). An older icon (layer name `path`) may come in grey: check after swapping. The same applies to a leading icon on a `danger` button.
 - **Keycaps inside an item** are set on the nested `kbd` (its `Key` property); in the `active` and `disabled` item variants the nested keycap has a different layer id than in `default`.
-- **Feedback text is an override.** Toast text and icon, dialog title, body and buttons are edited on the instance, not properties. The destructive dialog's confirm button is a `secondary` button with a `danger/text` label override (default state only; hover and pressed use the button's own colors). There is no `Type=danger` button yet.
+- **Feedback text is an override.** Toast text and icon, dialog title, body and buttons are edited on the instance, not properties. The destructive dialog's confirm button is a `button` instance with `Type=danger`, so its states keep the danger color.
 - **Not drawn in #36:** the scrim behind a dialog (no token), the toast stack and its position, the animated shimmer (specified in text), a toast with the `icon/info-circle` (the icon exists for later).
-- **Light destructive button, pressed:** `danger/text` on `border/default` is 4.07 (needs 4.5). A dedicated danger button would fix it.
 - **Board cards keep a faint `border/default` edge in dark mode.** Elevation says level 2 has no edge in dark; one bound stroke can't switch per mode, so the specimens keep the edge in both.
 - **Board focus ring has no 2 px gap.** The card `focus` state is a 2 px outside stroke instead of the separate `focus-ring` layer, so the card's own edge is replaced while focused.
 - **Board overrides:** priority, ID, title, avatar, label chips and the column header (status icon, name, count) are overrides on the instance. The label chip dot color is a fill override bound to `label/*`.
@@ -253,7 +255,7 @@ Every interactive component needs these states, in both modes, before it's done.
 
 | Component | Default | Hover | Pressed | Focus | Disabled | Other |
 | --- | --- | --- | --- | --- | --- | --- |
-| `button` (primary, secondary, text, icon-only, icon-primary) | ● | ● | ● | ● | ● | Small size ●; loading not used for core actions |
+| `button` (primary, secondary, text, icon-only, icon-primary, danger, danger-text) | ● | ● | ● | ● | ● | Small size ●; loading not used for core actions |
 | `filter/chip` (filter, add, overflow) | ● | ● | ● | ● | — | Removable (×) ● |
 | `segmented/segment` / `segmented/control` | ● | ● | ● | ● (inset) | — | Selected ●, selected + pressed ● |
 | `sidebar/item` | ● | ✓ | ✓ | ✓ (inset) | — | Selected ●, with badge ●, with keycap ● |

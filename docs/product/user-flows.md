@@ -2,16 +2,16 @@
 
 > Issue: [#8 Document user flows](https://github.com/Hagrid862/Thrustq/issues/8) · Parent: [#2 Product definition & scope](https://github.com/Hagrid862/Thrustq/issues/2) · Milestone: Planning & Design
 >
-> **Source of truth:** [MVP scope](mvp-scope.md). Decisions are referenced as D1–D26. Only **Must** flows are covered, plus F18 (Copy prompt, Should).
+> **Source of truth:** [MVP scope](mvp-scope.md). Decisions are referenced as D1–D26. All **Must** flows are covered, plus three Should flows: F18 (Copy prompt), F19 (saved views) and F20 (archive a project).
 >
-> **Status:** agreed. The owner decisions from this review are D16–D25 in the scope. The offline assumptions are settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md), see [Decisions and assumptions](#decisions-and-assumptions).
+> **Status:** agreed, and in line with the [screen prototypes](../design/prototypes.md) (#19–#26, #29), which the owner approved on 2026-12-07. The owner decisions from the flows review are D16–D25 in the scope. The offline assumptions are settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md), see [Decisions and assumptions](#decisions-and-assumptions).
 
 ## How to read this
 
 - **Roles:** _Owner_ and _Member_ (D3). "Anyone" means any signed-in user who can see the project ([permission rule](mvp-scope.md#decisions)).
 - **Keyboard:** shortcuts come from the README table (`⌘K C S P A L I / J K Enter Esc ⌘Enter Tab`, arrows on the board). Everything else is reachable through `⌘K`.
-- **_(proposed)_** marks small UI details (fallbacks) left to the design work in #19–#26. They are not owner decisions. The other small defaults (Backlog as default status, 2–5 letter prefixes, "Mark all as seen", layout remembered per project) are approved.
-- **Screens:** codes like `[LIST]` refer to the [Screens and states inventory](#screens-and-states-inventory), which feeds the Figma prototype issues #19–#26.
+- **_(proposed)_** marks small UI details that no prototype shows. They are not owner decisions. The other small defaults (Backlog as default status, 2–5 letter prefixes, "Mark all as seen", layout remembered per project) are approved.
+- **Screens:** codes like `[LIST]` refer to the [Screens and states inventory](#screens-and-states-inventory), with the prototype that shows each one.
 - **Every edit is optimistic** (shown instantly, synced in the background, D11) and **recorded in the issue's Activity** with who made it. This is not repeated in each flow.
 - **No access looks like not found.** Anywhere a user hits something they can't see, they get the same "Not found" page, so private projects don't leak their existence.
 
@@ -37,6 +37,11 @@
 | F16 | [See a new assignment](#f16-see-a-new-assignment) | Assignee |
 | F17 | [Work through a connection drop](#f17-work-through-a-connection-drop) | Anyone |
 | F18 | [Copy an issue for an AI coding agent](#f18-copy-an-issue-for-an-ai-coding-agent) (Should) | Anyone |
+| F19 | [Save a view](#f19-save-a-view) (Should) | Anyone |
+| F20 | [Change or archive a project](#f20-change-or-archive-a-project) (archive is Should) | Owner |
+| F21 | [Sign out](#f21-sign-out) | Anyone |
+
+On a phone, see [phone web](#phone-web).
 
 ---
 
@@ -44,12 +49,12 @@
 
 **Actor:** anyone. **Trigger:** opens the app URL while signed out.
 
-1. `[SIGNIN]` asks for an email address (D16).
+1. `[SIGNIN]` asks for an email address (D16). The address is checked when the form is sent, not while typing.
 2. User gets one email (sent through Resend, D25) with a magic link **and** a short sign-in code (D16). They open the link and press "Sign in" on the page it opens ([ADR 0003](../architecture/decisions/0003-backend-and-database.md#sign-in)), or type the code on `[SIGNIN]`, which shows "Check your email" with a code field meanwhile.
 3. **Has a workspace:** lands on `[MYISSUES]` (F10). Done.
 4. **Has a pending invitation:** continues in F3.
 5. **Neither, and allowed to create one** (first user or on the allowlist, D17): `[WS-CREATE]` asks for the workspace name, with one field.
-6. The workspace is created. The user is its **owner** (D10). A first team is created with its Triage project (the team's default project, D8, D21), so quick create works immediately.
+6. The workspace is created. The user is its **owner** (D10). A first team, named like the workspace, is created with its Triage project (the team's default project, D8, D21), so quick create works immediately.
 7. Lands on `[LIST]` of the Triage project in its empty state, with two hints: create an issue (`C`) and create a project (F5).
 
 **Alternatives and errors**
@@ -62,7 +67,7 @@
 - Session expired while working: signed-out state. Unsynced local changes are kept and sync after sign-in (F17).
 - User already has a workspace and opens a link to a different one: "Not found" (D13).
 
-**Screens:** `[SIGNIN]`, `[WS-CREATE]`, `[LIST]` empty state, `[SHELL]`.
+**Screens:** `[SIGNIN]`, `[SIGNIN-CONFIRM]`, `[WS-CREATE]`, `[LIST]` empty state, `[SHELL]`.
 
 ---
 
@@ -174,7 +179,7 @@ The three setups from the scope:
 
 ### F6. Create an issue (full form)
 
-**Actor:** anyone with access to at least one project. **Trigger:** `⌘K` → "Create issue", or `C` then expand.
+**Actor:** anyone with access to at least one project. **Trigger:** `⌘K` → "Create issue", or `C` then "Add details" (`⇧Enter`).
 
 1. `[CREATE]` opens with focus in **Title**.
 2. Optional fields, all keyboard-reachable from the open form: **Description** (Markdown), **Project** (prefilled, see F7 rule), **Status** (Backlog by default), **Priority** (`P`), **Assignee** (`A`), **Labels** (`L`).
@@ -185,7 +190,7 @@ The three setups from the scope:
 - Empty title: Create disabled.
 - Assignee picker only lists people who can see the selected project. Changing the project to one the chosen assignee can't see clears the assignee with a short notice.
 - Offline: created locally with a temporary ID (`WEB-?`), which becomes final after sync (F17).
-- `Esc` with content typed: discard confirmation.
+- `Esc` with content typed: "Discard this issue?" with "Discard issue". Drafts are not saved. `Esc` on an empty form just closes it.
 
 **Screens:** `[CREATE]` (collapsed and expanded), inline pickers `[PICKER]`, toast.
 
@@ -193,9 +198,9 @@ The three setups from the scope:
 
 ### F7. Quick create (`C`)
 
-**Actor:** anyone. **Trigger:** `C` from anywhere outside a text field.
+**Actor:** anyone. **Trigger:** `C` from anywhere outside a text field, the Create issue button, or "+" on a board column header (which also sets that status).
 
-1. `[CREATE]` opens collapsed: a title field plus a small project chip.
+1. `[CREATE]` opens collapsed on a scrim, where the command menu opens: a title field, a small project chip and "Add details".
 2. Type the title, `Enter`. Created. Target: **under 3 seconds** (success criterion 6).
 
 **Which project the issue goes to**
@@ -206,7 +211,7 @@ The three setups from the scope:
 The project chip shows the choice. Change it with `Tab` → type to filter.
 
 **Alternatives and errors**
-- User is in no team: `C` shows "You're not in a team yet. Ask an owner to add you." (no dead-end form).
+- User is in no team: `C` and the Create issue button show a toast, "You're not in a team yet. Ask an owner to add you." (no dead-end form).
 - The last-used project is no longer visible (access removed): falls back to the next rule.
 
 **Screens:** `[CREATE]` collapsed, toast.
@@ -222,11 +227,11 @@ The project chip shows the choice. Change it with `Tab` → type to filter.
 3. `Enter` applies. Labels are multi-select: `Enter` toggles, `Esc` closes.
 4. The row or card updates instantly. On the board, a status change moves the card to its new column and keeps it selected.
 
-With the mouse: click the status, priority, assignee or label cell to open the same picker. On the board, drag a card between columns to change status.
+With the mouse: click the status, priority, assignee or label cell to open the same picker. On the board, drag a card between columns to change status. A drop changes only the status: there is no manual ordering.
 
 **Alternatives and errors**
 - Assignee picker lists only people who can see the project (permission rule). `I` assigns the selected issue to yourself, from the list, board or picker.
-- Sync rejected by the server (e.g. access removed meanwhile): the change is rolled back with a toast "Couldn't save: you no longer have access".
+- Sync rejected by the server (e.g. access removed meanwhile): the change is rolled back with a toast "Couldn't save: you no longer have access". The row or card shows the old value again, with no extra highlight.
 - New label: typing a name that doesn't exist offers "Create label". Anyone can create one, and it's workspace-wide (D14, D22). Creating a label needs a connection; applying existing labels works offline ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)).
 
 **Screens:** `[LIST]`, `[BOARD]`, `[PICKER]` (status, priority, assignee, labels), toast.
@@ -238,17 +243,17 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone. **Trigger:** picks a project or team in the sidebar.
 
 1. `[SHELL]` sidebar lists: My issues, then each team the user is in, with the projects they can see.
-2. A project opens in `[LIST]`, grouped by status: active work first (In Progress, In Review, Todo, Backlog, Done, Canceled), with Done and Canceled collapsed. A team opens all its visible projects' issues together.
+2. A project opens in `[LIST]`, grouped by status: active work first (In Progress, In Review, Todo, Backlog, Done, Canceled), with Done and Canceled collapsed. A click on a group header opens or closes it. In the MVP this resets on the next visit; remembering it per account is later ([#41](https://github.com/Hagrid862/Thrustq/issues/41)). A filtered list hides empty groups. A team opens all its visible projects' issues together.
 3. `J`/`K` move the selection, `Enter` opens `[ISSUE]`, `Esc` goes back to the list with the selection kept. In `[ISSUE]` the title and description edit in place: the description saves when focus leaves the field or on `⌘Enter` (no Save button); if someone else changed it meanwhile, your text is kept as a draft ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)). Sub-issues (Should) are listed under the description with "Add sub-issue".
-4. `⌘K` → "Switch to board" (or the view toggle) opens `[BOARD]`: columns by status, the same filters. Arrow keys move between cards and columns.
+4. `⌘K` → "Switch to board" (or the view toggle) opens `[BOARD]`: all six statuses as columns, scrolling sideways, with the same filters. Inside a column cards sort by priority, then newest. Arrow keys move between cards and columns. A filtered board keeps every column and says "No issues" in the empty ones.
 5. The chosen layout is remembered per project.
 
 **Alternatives and errors**
-- Empty project: empty state with "Create issue (`C`)".
+- Empty project: empty state with "Create issue (`C`)", on the board too (not six empty columns).
 - Team member who can see none of the team's projects (all private, not a member): the team still shows in the sidebar, with an empty state.
-- Loading on first open: skeleton rows, never a spinner for cached data.
-- Opening a URL for a project the user can't see: "Not found".
-- An unexpected app error: the "Something went wrong" page with Reload. Queued changes stay in the local queue.
+- Loading on first open: skeleton rows if it takes longer than 150 ms, never a spinner for cached data.
+- Opening a URL for a project the user can't see: "Not found", inside the app shell.
+- An unexpected app error: the "Something went wrong" page with Reload replaces the whole window. Queued changes stay in the local queue.
 
 **Screens:** `[SHELL]`, `[LIST]`, `[BOARD]`, `[ISSUE]`, empty, loading, not-found states.
 
@@ -281,11 +286,13 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 
 **Filter.** Trigger: `⌘K` → "Filter", or the filter button in `[LIST]` / `[BOARD]`.
 1. `[FILTERS]` is a panel on the right, toggled by the filter button: one collapsible section per field (status, priority, label, assignee, project). Picking a value applies it at once.
-2. Filters combine (AND across fields, OR within a field). Active filters show as removable chips.
-3. Filters stay while switching between list and board.
+2. Filters combine (AND across fields, OR within a field). Active filters show as removable chips, which stay when the panel is closed.
+3. On first open, Status and Label are expanded. Which sections are collapsed is remembered per browser.
+4. Filters stay while switching between list and board. To keep a set of filters, save it as a view (F19).
 
 **Alternatives and errors**
 - No results: empty state with "Clear filters".
+- Between 768 and 1023 px the panel lies over the list with a scrim, and "Show N issues" closes it.
 - Only issues the user can see are searchable: a private issue ID returns no result, same as a non-existent one.
 
 **Screens:** `[SEARCH]`, `[FILTERS]`, filter chips in `[LIST]` / `[BOARD]`, no-results state.
@@ -367,7 +374,7 @@ flowchart LR
    - **Team:** loses access to the team's public projects and its private projects.
    - **Workspace:** loses all access. Signed out of the workspace on next request.
 3. Issues they can no longer see are unassigned automatically. Each unassignment is recorded in the issue's Activity ("Unassigned: lost access"). Their comments and Activity entries stay (D9).
-4. On the removed member's side: the project disappears from the sidebar on next sync. An open issue in that project switches to "Not found". Unsynced changes to it are dropped with a notice (details in #12).
+4. On the removed member's side: the project disappears from the sidebar on next sync. An open issue in that project switches to "Not found". Unsynced changes to it are dropped with a notice, and the local copy is deleted on that sync ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#access-loss-the-guarantee)).
 
 **Alternatives and errors**
 - Removing the last owner, or yourself as the last owner: blocked with "A workspace needs at least one owner" (D10).
@@ -405,7 +412,7 @@ flowchart LR
 
 **Alternatives and errors**
 - Needs a connection, disabled with a tooltip: move issue (F14), invitations, team and project management, member removal, creating a new label ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)).
-- A queued change is rejected (lost access, issue moved or deleted, conflict): rolled back with a toast that names the issue. Conflict rules are designed in #12.
+- A queued change is rejected (lost access, issue moved or deleted, conflict): rolled back with a toast that names the issue. A description changed by someone else meanwhile is kept as your draft ([conflict rules](../architecture/decisions/0002-offline-and-sync-model.md#conflicts)).
 - Tab closed while offline: the queue survives and syncs on next open (success criterion 9).
 - Offline for a long time: still works with the local copy. Full long-term offline is later (D11).
 
@@ -432,6 +439,69 @@ The same menus also offer **Copy issue ID** (`WEB-42`) and **Copy link** (the is
 
 ---
 
+### F19. Save a view
+
+**Should.** **Actor:** anyone. Views are personal. **Trigger:** "Save view" in the filter bar, shown while filters are set.
+
+1. A popover asks for one thing, the name. The view stores the scope, the filters and the layout.
+2. The view appears under "Saved views" in the sidebar. The section is hidden until a view exists. The page header shows only the view name.
+3. Changing filters on a saved view does not save them. The button reads "Update view", and the header menu offers "Save as new view".
+4. Delete from the view menu, after a confirmation.
+
+**Alternatives and errors**
+- A view never shows more than the person can see now. A lost project simply has no issues in it.
+- No results: the same empty state as F11.
+
+**Screens:** `[SAVEDVIEW]` (name popover, open, changed, menu, delete), `[SHELL]` sidebar.
+
+---
+
+### F20. Change or archive a project
+
+**Actor:** owner. **Trigger:** the project's settings page.
+
+1. `[PROJECT-SETTINGS]` is a page in the content card: name, access (Public | Private), members of a private project.
+2. Access changes follow F5. Member changes follow F2 and F15.
+3. **Archive** (Should) asks for confirmation, then the project leaves the navigation.
+
+**Alternatives and errors**
+- The prefix can't be changed (D15). The Triage project has no access toggle and can't be deleted (D21).
+- Listing and unarchiving archived projects is not designed yet.
+- Offline: these actions need a connection (F17).
+
+**Screens:** `[PROJECT-SETTINGS]`, confirm dialog.
+
+---
+
+### F21. Sign out
+
+**Actor:** anyone. **Trigger:** workspace menu → "Sign out" (last, behind a divider).
+
+1. Online: queued changes are sent first.
+2. The session ends and the **whole local copy is deleted** ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#access-loss-the-guarantee)).
+3. `[SIGNIN]`.
+
+**Alternatives and errors**
+- Offline with unsent changes: a dialog says they will be lost and asks to confirm _(proposed layout, the destructive dialog)_.
+
+**Screens:** `[SHELL]` workspace menu, confirm dialog, `[SIGNIN]`.
+
+---
+
+## Phone web
+
+Desktop web is the target. A phone can read everything and make light edits: status and comments (D6, [platform differences](platform-differences.md), D-N3).
+
+- The sidebar becomes a drawer. List rows show priority, ID, status, title and the "new" dot. Labels, assignee and date are hidden.
+- The issue view lists all properties under the title, before the description.
+- Pickers open as floating bottom sheets, without shortcut hints.
+- Filters open in a drawer; chips show above the list, without "Save view".
+- Sign-in and invitation screens put the brand block above the form, with 44 px inputs and buttons.
+
+Prototypes: [navigation](../design/prototypes.md#navigation-23), [mobile variants](../design/prototypes.md#mobile-variants-26). The iPhone app frames there are for the later native app.
+
+---
+
 ## Screens and states inventory
 
 Derived from the flows above. "Proto" is the Figma prototype issue that should cover it.
@@ -446,17 +516,19 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | `[CREATE]` | Create issue: collapsed (quick create) and expanded | F6, F7 | #22 |
 | `[CMDK]` | Command menu: root, nested step (clickable step chip), no results, copy actions; on the scrim | F12, F14, F18 | #22 |
 | `[MOVE]` | Move to project: a nested `[CMDK]` step with project list and confirm (new ID, unassign notice) | F14 | #22 |
-| `[SEARCH]` | Search: as-you-type results, old-ID "moved to" hint | F11 | #22 / #24 |
-| `[FILTERS]` | Filter builder and chips | F11 | #24 |
+| `[SEARCH]` | Search: as-you-type results, old-ID "moved to" hint | F11 | #22 |
+| `[FILTERS]` | Filters panel on the right, and chips | F11 | #24 |
+| `[SAVEDVIEW]` | Saved views: name popover, open, changed, menu, delete | F19 | #24 |
 | `[PICKER]` | Inline pickers: status, priority, assignee, labels (+ create label) | F6, F8, F11 | #19 / #21 |
-| `[SIGNIN]` | Sign-in: email field, "check your email" with sign-in code field, wrong code, expired link or code, invite-only (no access) | F1, F3 | _none_ |
-| `[WS-CREATE]` | First run: name the workspace | F1 | _none_ |
-| `[INVITE]` | Invite dialog: emails, copy link, scope explanation | F2 | _none_ |
-| `[INVITE-ACCEPT]` | Accept invitation: valid, expired / revoked, wrong account, blocked | F3 | _none_ |
-| `[WS-MEMBERS]` | Workspace members: list, roles, pending invitations, remove. Opened from the workspace menu → "Members" | F2, F15 | _none_ |
-| `[TEAM-CREATE]` / `[TEAM-SETTINGS]` | Create team, team members | F4, F15 | _none_ |
-| `[PROJECT-CREATE]` / `[PROJECT-SETTINGS]` | Create project, access toggle, members | F5, F15 | _none_ |
-| Confirm dialog | Impact confirmations: access change, move, remove member, delete comment | F5, F13, F14, F15 | _none_ |
+| `[SIGNIN]` | Sign-in: email field, "check your email" with sign-in code field, wrong code, expired link or code, invite-only (no access) | F1, F3 | #29 |
+| `[SIGNIN-CONFIRM]` | The page a magic link opens, with one "Sign in" button ([ADR 0003](../architecture/decisions/0003-backend-and-database.md#sign-in)) | F1 | _none yet_ |
+| `[WS-CREATE]` | First run: name the workspace | F1 | #29 |
+| `[INVITE]` | Invite dialog: emails, copy link, scope explanation | F2 | #29 |
+| `[INVITE-ACCEPT]` | Accept invitation: valid, expired / revoked, wrong account, blocked | F3 | #29 |
+| `[WS-MEMBERS]` | Workspace members: list, roles, pending invitations, remove. Opened from the workspace menu → "Members" | F2, F15 | #29 |
+| `[TEAM-CREATE]` / `[TEAM-SETTINGS]` | Create team, team members | F4, F15 | #29 |
+| `[PROJECT-CREATE]` / `[PROJECT-SETTINGS]` | Create project, access toggle, members | F5, F15 | #29 |
+| Confirm dialog | Impact confirmations: access change, move, remove member, delete comment, discard issue, delete view, archive, sign out offline | F5, F6, F13, F14, F15, F19, F20, F21 | #22, #24, #29 |
 | Toast | Created (with ID), rolled back, rejected sync, copied (bottom-right) | F6, F8, F17, F18 | #25 |
 | Empty states | Empty project, no results, nothing assigned, no team yet | F1, F7, F9, F10, F11 | #25 |
 | Loading state | Skeleton rows on first load | F9 | #25 |
@@ -465,7 +537,7 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | Offline states | Indicator, disabled actions, temporary IDs (`WEB-?`) | F6, F14, F17 | #25 |
 | Narrow screen | Readable list and issue view on a phone | F9, F10 | #26 |
 
-**Gap:** no prototype issue covers sign-in, onboarding, invitations or the settings screens (members, teams, projects). Suggested: one more prototype issue, "Prototype onboarding, invitations and settings".
+**Not prototyped:** `[SIGNIN-CONFIRM]` (use the auth split layout with one button), the list of archived projects, and leaving a workspace (the blocked invitation offers only "Go to My issues").
 
 ## Decisions and assumptions
 
@@ -499,5 +571,6 @@ Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 ### Not covered on purpose
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
-- Due dates, sub-issues, saved views, Activity shown on the issue: Should, not documented as flows here (the issue view in [components](../design/components.md#issue-view-blocks-38-page-components-21604) shows them). Copy prompt (Should) is F18.
+- Due dates, sub-issues and Activity on the issue: Should, with no flow of their own. They are fields and blocks of the issue view ([components](../design/components.md#issue-view-blocks-38-page-components-21604)).
+- Leaving a workspace: no screen yet, although D19 asks people to leave before joining another one.
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

@@ -2,7 +2,7 @@
 
 > Epic: [#5 Screen prototypes](https://github.com/Hagrid862/Thrustq/issues/5) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq)
 >
-> One Figma page per issue, Dark with key screens in Light, one clickable flow each. Components: [components.md](components.md). Everything marked **open** is a default I chose where the docs are silent; it is not final until approved. Open points are also red annotations ("Needs Nikodem's approval") on the page.
+> One Figma page per issue, Dark with key screens in Light, one clickable flow each. Components: [components.md](components.md). **Approved by Nikodem on 2026-12-07** ([#5](https://github.com/Hagrid862/Thrustq/issues/5)), including the points listed as **open** below: they were defaults chosen where the docs were silent, and are now accepted. Red "Needs Nikodem's approval" annotations still in Figma are out of date.
 
 Shell used by the desktop prototypes: Shell C (sidebar, header card, content card) as in the issue list (#19). Contrast: the pairs the screens use are checked by script in both modes, with no failures.
 

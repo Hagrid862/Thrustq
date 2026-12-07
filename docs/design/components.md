@@ -285,10 +285,12 @@ Section "15 mobile" (`23:44027`) on the Components page.
 
 ### Onboarding, members and settings (#29)
 
-- `member/row` (`23:62147`, section "15 mobile" frame on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member"; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
+- `member/row` (`23:62147`, section "16 member row" `23:64622` on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member"; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
 - Sign-in and invitation screens: one centred 360 px column (product name, title, one sentence, at most one field and one primary button).
 - Form dialogs (create team, create project, invite): the `dialog` look (400 px, `radius/12`, scrim) with `field`s; Cancel then the verb.
 - Project access uses `segmented/control` (Public | Private).
+
+The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/header`, `member/row`) show only the states the prototypes use. Hover, pressed and focus states and Light specimen cards are still to be drawn before handoff (#28).
 
 ### Shell C uses the new components
 

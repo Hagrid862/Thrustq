@@ -12,6 +12,10 @@ export type SyncEnvironment = {
    * back. Returns a function that stops it.
    */
   onWake(wake: () => void): () => void;
+  /** Whether the browser says it has a connection (`navigator.onLine`). `false` is reliable; `true` is a hope. */
+  isOnline(): boolean;
+  /** Calls `change` when the connection goes or comes back (`offline` and `online`). Returns a function that stops it. */
+  onConnectionChange(change: () => void): () => void;
 };
 
 /** Visibility, focus and `online` of this tab. Without a `document` (tests, a worker) it is always visible. */
@@ -32,25 +36,64 @@ export function browserEnvironment(): SyncEnvironment {
         window.removeEventListener('online', wake);
       };
     },
+    isOnline: () => typeof navigator === 'undefined' || navigator.onLine !== false,
+    onConnectionChange(change) {
+      window.addEventListener('online', change);
+      window.addEventListener('offline', change);
+      return () => {
+        window.removeEventListener('online', change);
+        window.removeEventListener('offline', change);
+      };
+    },
   };
 }
 
-const alwaysVisible: SyncEnvironment = { isVisible: () => true, onWake: () => () => {} };
+const alwaysVisible: SyncEnvironment = {
+  isVisible: () => true,
+  onWake: () => () => {},
+  isOnline: () => true,
+  onConnectionChange: () => () => {},
+};
 
-/** An environment a test drives: `hidden` and `wake()`. */
-export type ManualEnvironment = SyncEnvironment & { hidden: boolean; wake(): void };
+/**
+ * An environment a test drives: `hidden`, `wake()`, and `goOffline()` / `goOnline()`, which also wakes, as the
+ * browser's `online` event does.
+ */
+export type ManualEnvironment = SyncEnvironment & {
+  hidden: boolean;
+  offline: boolean;
+  wake(): void;
+  goOffline(): void;
+  goOnline(): void;
+};
 
 export function manualEnvironment(): ManualEnvironment {
   const listeners = new Set<() => void>();
+  const connection = new Set<() => void>();
   const environment: ManualEnvironment = {
     hidden: false,
+    offline: false,
     isVisible: () => !environment.hidden,
     onWake(wake) {
       listeners.add(wake);
       return () => listeners.delete(wake);
     },
     wake() {
-      for (const listener of listeners) listener();
+      for (const listener of [...listeners]) listener();
+    },
+    isOnline: () => !environment.offline,
+    onConnectionChange(change) {
+      connection.add(change);
+      return () => connection.delete(change);
+    },
+    goOffline() {
+      environment.offline = true;
+      for (const listener of [...connection]) listener();
+    },
+    goOnline() {
+      environment.offline = false;
+      for (const listener of [...connection]) listener();
+      environment.wake();
     },
   };
   return environment;

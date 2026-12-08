@@ -10,6 +10,7 @@ import {
   type PushRequest,
   pullRequestSchema,
   pushRequestSchema,
+  type RejectionCode,
 } from '@thrustq/shared';
 import type { PullSender, PushSender } from './engine';
 
@@ -52,6 +53,10 @@ export type FakeServer = {
   runs: Map<string, number>;
   /** Mutations to reject with `not_found`. */
   reject: Set<string>;
+  /** Mutations to reject with another code. */
+  rejectWith: Map<string, RejectionCode>;
+  /** While set, every request throws it before the server does anything: a `401`, a `500`, a dropped connection. */
+  failWith: unknown;
   /** Mutations that fail with `error` (not stored) this many more times. */
   failures: Map<string, number>;
   /** Answer, but lose the response on the way back: the next request(s) throw after the server did its work. */
@@ -67,11 +72,14 @@ export function fakeServer(): FakeServer {
     requests: [],
     runs: new Map(),
     reject: new Set(),
+    rejectWith: new Map(),
+    failWith: null,
     failures: new Map(),
     loseResponses: 0,
     gate: null,
     send: async (body: PushRequest) => {
       const request = pushRequestSchema.parse(body);
+      if (server.failWith !== null) throw server.failWith;
       server.requests.push(request.mutations.map((mutation) => mutation.mutation_id));
       if (server.gate) await server.gate;
       const results: MutationResultEntry[] = [];
@@ -89,8 +97,9 @@ export function fakeServer(): FakeServer {
           break;
         }
         server.runs.set(mutation_id, (server.runs.get(mutation_id) ?? 0) + 1);
-        const result: Stored = server.reject.has(mutation_id)
-          ? { mutation_id, status: 'rejected', code: 'not_found', message: 'Not found' }
+        const code = server.rejectWith.get(mutation_id) ?? (server.reject.has(mutation_id) ? 'not_found' : null);
+        const result: Stored = code
+          ? { mutation_id, status: 'rejected', code, message: code === 'not_found' ? 'Not found' : 'Rejected' }
           : { mutation_id, status: 'applied', result: name === 'issue.create' ? { number: nextNumber++ } : {} };
         stored.set(key, result);
         results.push(result);

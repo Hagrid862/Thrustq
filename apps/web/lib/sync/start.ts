@@ -7,6 +7,7 @@
 import { deleteAllLocalDatabases, listLocalDatabases, localDatabaseName, openLocalDatabase } from '../local-db';
 import type { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
+import { showRollbackNotices } from './rollbacks';
 import { sendPull, sendPush } from './transport';
 import { clearUpgradeReload, reloadForUpgrade } from './upgrade';
 
@@ -21,7 +22,7 @@ export type OpenedSync = {
   stop(): void;
 };
 
-/** Extra engine options: other senders in tests, and the outcome callbacks of #168. */
+/** Extra engine options: other senders in tests, the outcome callbacks, `onUnauthorized`. */
 export type StartOptions = Partial<Omit<SyncEngineOptions, 'db' | 'store' | 'userId' | 'workspaceId'>>;
 
 /** Opens the person's local database and reads it into `store`. Sends no request. */
@@ -35,6 +36,8 @@ export async function openWorkspaceSync(
   const engine = new SyncEngine({
     send: sendPush,
     sendPull,
+    // One rollback toast per issue and batch, announced by the toast viewport's live region.
+    onRollback: showRollbackNotices,
     ...options,
     db,
     store,

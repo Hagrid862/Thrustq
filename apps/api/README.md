@@ -6,21 +6,21 @@ NestJS 12 (ADR 0003). Every route is under `/api`: the web app forwards `/api/*`
 
 One module per domain area, each in its own folder under `src/`:
 
-| Folder        | What                                                                                                      |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| `config/`     | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere.     |
-| `database/`   | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.               |
-| `permission/` | Who may see and change what: `PermissionService` and the visibility SQL. See [Permissions](#permissions). |
-| `actor/`      | Who sent a request: `ActorGuard`, `@SignedIn()` and the resolver behind them. See [Actor](#actor).        |
-| `sync/`       | The sync protocol: `POST /api/sync/push`, the mutation handlers and the change writer. See [Push](#push). |
-| `test/`       | The database test harness, the factories and the leak-test fixture. Not part of the build.                |
-| `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.             |
-| `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                    |
-| `mail/`       | Every email the API sends, and the two transports (Resend and local).                                     |
-| `auth/`       | Sign-in: `POST /api/auth/sign-in` and the link token and code helpers. See [Sign-in](#sign-in).           |
-| `rate-limit/` | `RateLimiter`: fixed-window counters in PostgreSQL. See [Rate limits](#rate-limits).                      |
-| `workspace/`  | `POST /api/workspaces`: creating a workspace with its first team. See [Workspaces](#workspaces).          |
-| `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.           |
+| Folder        | What                                                                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config/`     | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere.                                              |
+| `database/`   | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.                                                        |
+| `permission/` | Who may see and change what: `PermissionService` and the visibility SQL. See [Permissions](#permissions).                                          |
+| `actor/`      | Who sent a request: `ActorGuard`, `@SignedIn()` and the resolver behind them. See [Actor](#actor).                                                 |
+| `sync/`       | The sync protocol: `POST /api/sync/pull`, `POST /api/sync/push`, the mutation handlers and the change writer. See [Pull](#pull) and [Push](#push). |
+| `test/`       | The database test harness, the factories and the leak-test fixture. Not part of the build.                                                         |
+| `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.                                                      |
+| `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                                                             |
+| `mail/`       | Every email the API sends, and the two transports (Resend and local).                                                                              |
+| `auth/`       | Sign-in: `POST /api/auth/sign-in` and the link token and code helpers. See [Sign-in](#sign-in).                                                    |
+| `rate-limit/` | `RateLimiter`: fixed-window counters in PostgreSQL. See [Rate limits](#rate-limits).                                                               |
+| `workspace/`  | `POST /api/workspaces`: creating a workspace with its first team. See [Workspaces](#workspaces).                                                   |
+| `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.                                                    |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.
 
@@ -83,6 +83,18 @@ Before it, the global `OriginGuard` (`actor/origin.guard.ts`) refuses with `403 
 
 **Tests:** `src/test/setup.ts` (vitest `setupFiles`) makes every `Test.createTestingModule(…).compile()` use `TestHeaderActorResolver` (`src/test/actor.ts`): the `x-test-user-id` header (`TEST_USER_HEADER`) names the person, and without it the real session resolver answers. It exists only in `src/test`, which the build leaves out; the app itself knows only the cookie. A spec that overrides `ActorResolver` keeps its own, which is how `actor/actor.spec.ts` tests the app exactly as it runs.
 
+## Pull
+
+`POST /api/sync/pull` (`sync/pull.service.ts`, spec: [sync-protocol.md](../../docs/architecture/sync-protocol.md#pull)). The same request checks as push (401, 400, `upgrade_required`, 503, the body against `pullRequestSchema`, 404 for a person who isn't a current member). Then, in one repeatable-read, read-only transaction (`database.snapshot`):
+
+1. The new cursor is the workspace's `workspace_counter.last_seq`, as a decimal string.
+2. A cursor that isn't one (`cursor_invalid`) or is above `last_seq` (`cursor_ahead`) answers `reset`.
+3. Every change after the cursor that passes `scopeVisibleTo` for the person **now** marks its row. Of each marked row the last change in the window is sent: a `delete` as it is, an `upsert` with the current row in wire form (`sync/sync-rows.ts`: exactly the columns of the shared row schema). A last change that doesn't pass the filter is sent as a `delete` (spec decision 27). A row that is missing, or whose scope (`currentScopesIn`, the change writer's own rule) differs from its change, answers `reset` with `inconsistent` and logs an error.
+
+Not built yet: `purge`, `bootstrap` and its snapshot, `cursor_expired` (#156), and the other scopes' snapshot rows (#157). Until #156, `purge` and `bootstrap` are always empty and `cursor: null` reads the whole log, as a cursor of `0`.
+
+Every read path gets a leak test: `expectNoLeak` from `test/leak.ts`. Return the whole supertest response from the read, not only its body, so the status is checked: an HTTP error other than `404 not_found` fails the test.
+
 ## Push
 
 `POST /api/sync/push` (`sync/sync.controller.ts`, spec: [sync-protocol.md](../../docs/architecture/sync-protocol.md#push)). The request checks run in the spec's order: `ActorGuard` (401), `ProtocolVersionInterceptor` (400, `upgrade_required`, 503, before the body is validated), the validation pipe with `pushRequestSchema` (400), then `PushService` checks membership (404) and that the `client_id` has no results of another person (409). Bodies up to 4 MB are accepted on `/api/sync/…` only; every other route takes Express's default 100 kB (`configureApp`). A larger body is `400 bad_request`. The body parser runs before the guard, so a body that isn't JSON or is too large answers `400` before `401` (sync-protocol.md, "Every request").
@@ -98,7 +110,7 @@ Batch semantics (sync-protocol.md, "Batch semantics"):
 
 - **A rejection doesn't stop the batch.** The server tracks no dependencies: a mutation that needs a row an earlier rejected mutation would have created (an edit of a refused `issue.create`) finds no row and is `not_found` on its own. The client drops dependants with its dangling rule.
 - **Membership is checked for every mutation**, in its own transaction, before the handler runs, also for a mutation that names no row (`label.create`). A batch that removes the person (their own `workspace_member.remove`) answers `not_found` for everything after it, and no handler runs for it.
-- **The push vectors** (`packages/shared/sync-vectors`) run against this endpoint in `sync/push-vectors.spec.ts`: each vector is seeded into an empty database, its `push` steps are sent and compared, its `expect_server` steps checked. `pull` steps are skipped until the pull endpoint exists (#155), which turns them on there.
+- **The vectors** (`packages/shared/sync-vectors`) run against both endpoints in `sync/push-vectors.spec.ts`: each vector is seeded into an empty database, its `push` and `pull` steps are sent and compared, its `expect_server` steps checked. A `pull` of the first sync or one that purges or bootstraps is skipped until #156 (its cursor is bound to the counter at that step).
 
 ### Writing a mutation handler
 
@@ -118,6 +130,8 @@ Each issue that implements a mutation does this:
 - **Membership is read, not locked.** A mutation checks the person's membership in its transaction, but doesn't lock the `workspace_member` row. A removal that commits while a mutation runs doesn't wait for it, so that last mutation may commit just after the removal. That is the same as the mutation running just before it: the person was a member when it was checked, and the change log scopes what it wrote to what each reader can see now. Locking the row (`FOR SHARE`) would make an owner's mutation and a removal by another owner wait for each other: `workspace_member.remove` locks the workspace row, then the member row, while the mutation would hold its own member row first, so two owners removing each other could deadlock. The spec's guarantee is that writes are re-checked when they run and the next pull purges, and that holds.
 - **A rule about another person must lock what it relies on.** A handler that checks someone else's access (an assignee, a new team or project member) locks those rows, so the check can't go stale before it commits (the D9 unassign rule depends on it).
 - **Reducing access to a project locks the project first.** Every mutation that can reduce who sees a project locks that project's row before its checks and writes. `issue.move` locks its target project, so the two run one at a time; without the lock each misses the other's write, and an issue stays assigned to someone who can't see it (D9). `project_member.remove` does this; `project.set_access` and `team_member.remove` must too when they get handlers (a `team_member.remove` that affects several projects locks them in id order). Lock with `FOR NO KEY UPDATE`: `FOR UPDATE` also blocks the foreign key checks of rows that point at the project, and deadlocks with a move out of it.
+- **Moves in opposite directions don't deadlock.** `issue.move` locks its target `FOR NO KEY UPDATE` too. It writes a `from` reference to the project it leaves, whose foreign key takes `KEY SHARE` on that row; with `FOR UPDATE`, a move from A to B and one from B to A would each hold the other's target and one would fail with a deadlock (`error`). `NO KEY UPDATE` lets the key checks through and still makes moves into one project, and a move and a member removal of one project, run one at a time. `mutations.spec.ts` forces both orders.
+- **A pull reads one snapshot.** `PullService` runs in `Database.snapshot`, a repeatable-read, read-only transaction: the membership, the visibility, the change log, the rows and the new cursor are all from the moment of its first query. A write that commits while the pull runs is in the next pull, never half in this one. Writers stay at READ COMMITTED.
 - **A `client_id` used by two people at once.** The 409 check runs before the batch. If another person's result for the same `client_id` appears during the batch, the push answers 409 at that mutation; the ones before it stay applied and stored, so a client that starts again gets their stored results.
 
 ## Mail

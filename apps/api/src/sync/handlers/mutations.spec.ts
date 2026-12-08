@@ -251,6 +251,27 @@ describe.runIf(hasTestDatabase)('mutation handlers', () => {
       expect((await issueRow(moving.id))?.assigneeId).toBe(member.userId);
       expect(await eventsOf(moving.id, 'assignee_changed')).toHaveLength(0);
     });
+
+    it('does not deadlock with two moves in opposite directions at the same time', async () => {
+      const projectA = await createProject(database.db, { teamId: fixture.team.id });
+      const projectB = await createProject(database.db, { teamId: fixture.team.id });
+      const fromA = await createIssue(database.db, { projectId: projectA.id });
+      const fromB = await createIssue(database.db, { projectId: projectB.id });
+      const childA = await createIssue(database.db, { parentId: fromA.id });
+      const childB = await createIssue(database.db, { parentId: fromB.id });
+
+      const results = await whileLocked(
+        // The sub-issues: each move stops holding its target and its issue, before it writes the refs to the
+        // project it leaves, which is the other move's target.
+        (tx) => tx.select().from(issue).where(sql`${issue.id} in (${childA.id}, ${childB.id})`).for('update'),
+        () => run(owner(), 'issue.move', { issue_id: fromA.id, project_id: projectB.id }),
+        () => run(owner(), 'issue.move', { issue_id: fromB.id, project_id: projectA.id }),
+      );
+
+      expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
+      expect((await issueRow(fromA.id))?.projectId).toBe(projectB.id);
+      expect((await issueRow(fromB.id))?.projectId).toBe(projectA.id);
+    });
   });
 
   describe('project_member.remove', () => {

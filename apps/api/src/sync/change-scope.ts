@@ -407,3 +407,28 @@ export function changeTargetsOfRows<E extends SyncEntity>(
   const scope: EntityScope<E> = scopes[entity];
   return scope.targets(client, rows);
 }
+
+/**
+ * The scope an upsert of each existing row would get **now**, in `workspaceId` (a `user` is fanned out to several
+ * workspaces; this is its entry for that one). An id without a row, or without an entry in that workspace, is not in
+ * the map. The pull's consistency check (sync-protocol.md, "What the server does on pull", step 7).
+ */
+export async function currentScopesIn<E extends SyncEntity>(
+  client: Client,
+  entity: E,
+  workspaceId: string,
+  ids: readonly string[],
+): Promise<Map<string, ChangeScope>> {
+  if (ids.length === 0) return new Map();
+  const scope: EntityScope<E> = scopes[entity];
+  const rows = await scope.load(client, ids);
+  const targets = await scope.targets(client, rows);
+  return new Map(
+    targets
+      .filter((target) => target.workspaceId === workspaceId)
+      .map(({ entityId, projectId, refProjectId, teamId, userId }) => [
+        entityId,
+        { projectId, refProjectId, teamId, userId },
+      ]),
+  );
+}

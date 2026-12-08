@@ -1,0 +1,198 @@
+import { TRIAGE_PROJECT_NAME } from '@thrustq/shared';
+import { and, eq } from 'drizzle-orm';
+import { isAnyUuid, type Transaction } from '../../database/database.js';
+import {
+  issue,
+  type ProjectMember,
+  project,
+  projectMember,
+  type TeamMember,
+  team,
+  teamMember,
+} from '../../database/schema.js';
+import { changes } from '../change-writer.js';
+import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
+import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
+
+// The team mutations (data-model.md, "Named mutations": owners only, online). `team.create` follows workspace
+// creation for the team and its Triage project; `team_member.remove` applies D9 to every project of the team.
+
+/** Locks the current workspace memberships of `userIds`; `membership_invalid` when one of them isn't a member. */
+async function lockCurrentMembers({ tx, actor, permissions }: MutationContext, userIds: readonly string[]) {
+  const found = await permissions.lockCurrentMembers(tx, actor.workspaceId, userIds);
+  if (found.length !== new Set(userIds).size) {
+    throw new MutationRejection('membership_invalid', 'Only current members of the workspace can join a team');
+  }
+}
+
+/**
+ * `team.create`. Checks: the actor an owner (step 4; it names no row to see), then `id_conflict` for either id,
+ * `membership_invalid` for someone in `member_ids` who isn't a current workspace member, `prefix_taken` for a prefix
+ * used in the workspace (D4). The team and its Triage project ("Triage", public, D8, D21) point at each other: both
+ * ids come with the mutation, and the team's foreign key to the project is deferred to the commit. The creator
+ * doesn't have to be a member (F4): owners see every team.
+ */
+export const teamCreate: MutationHandler<'team.create'> = async (
+  { id, name, default_project, member_ids },
+  context,
+) => {
+  const { tx, actor, permissions } = context;
+  await permissions.assertOwner(tx, actor);
+  const [teamTaken] = await tx.select({ id: team.id }).from(team).where(eq(team.id, id));
+  const [projectTaken] = await tx.select({ id: project.id }).from(project).where(eq(project.id, default_project.id));
+  if (teamTaken || projectTaken) throw new MutationRejection('id_conflict', 'This id is already in use');
+  const memberIds = [...new Set(member_ids)].sort();
+  await lockCurrentMembers(context, memberIds);
+
+  await tx.insert(team).values({ id, workspaceId: actor.workspaceId, name, defaultProjectId: default_project.id });
+  // A prefix taken by a creation that commits first is found here, not by an error: the insert waits for it.
+  const created = await tx
+    .insert(project)
+    .values({
+      id: default_project.id,
+      workspaceId: actor.workspaceId,
+      teamId: id,
+      name: TRIAGE_PROJECT_NAME,
+      prefix: default_project.prefix,
+      access: 'public',
+    })
+    .onConflictDoNothing({ target: [project.workspaceId, project.prefix] })
+    .returning({ id: project.id });
+  if (created.length === 0) {
+    throw new MutationRejection('prefix_taken', `${default_project.prefix} is already used in this workspace`);
+  }
+  const members =
+    memberIds.length === 0
+      ? []
+      : await tx
+          .insert(teamMember)
+          .values(memberIds.map((userId) => ({ teamId: id, userId })))
+          .returning({ id: teamMember.id });
+
+  // Parents before the rows that name them, as workspace creation does.
+  await changes.upsert(tx, 'team', id);
+  if (members.length > 0) {
+    await changes.upsert(
+      tx,
+      'team_member',
+      members.map((row) => row.id),
+    );
+  }
+  await changes.upsert(tx, 'project', default_project.id);
+  return {};
+};
+
+/** Locks the team row (`no key update`: rows that point at it don't wait) and checks visibility, then the role. */
+async function lockVisibleTeam({ tx, actor, permissions }: MutationContext, teamId: string) {
+  await tx
+    .select({ id: team.id })
+    .from(team)
+    .where(and(eq(team.id, teamId), eq(team.workspaceId, actor.workspaceId)))
+    .for('no key update');
+  const current = await permissions.assertCanSeeTeam(tx, actor, teamId);
+  await permissions.assertOwner(tx, actor);
+  return current;
+}
+
+/** `team.rename`. The Triage project's prefix stays (D21). The same name is a no-op. */
+export const teamRename: MutationHandler<'team.rename'> = async ({ team_id, name }, context) => {
+  const current = await lockVisibleTeam(context, team_id);
+  if (current.name === name) return {};
+  await context.tx.update(team).set({ name }).where(eq(team.id, team_id));
+  await changes.upsert(context.tx, 'team', team_id);
+  return {};
+};
+
+/**
+ * `team_member.add`. Checks: the team visible (step 3), the actor an owner (step 4), the person a current member of
+ * the workspace (`membership_invalid`), locked until the commit. Adding a member is a no-op. Gaining access needs no
+ * more: the person's next pull bootstraps the team and its projects.
+ */
+export const teamMemberAdd: MutationHandler<'team_member.add'> = async ({ team_id, user_id }, context) => {
+  const { tx } = context;
+  await lockVisibleTeam(context, team_id);
+  await lockCurrentMembers(context, [user_id]);
+  const added = await tx
+    .insert(teamMember)
+    .values({ teamId: team_id, userId: user_id })
+    .onConflictDoNothing({ target: [teamMember.teamId, teamMember.userId] })
+    .returning({ id: teamMember.id });
+  if (added.length === 0) return {};
+  await changes.upsert(
+    tx,
+    'team_member',
+    added.map((row) => row.id),
+  );
+  return {};
+};
+
+/**
+ * Locks every project of the team, in id order, `for no key update`. The lock every change that reduces access to a
+ * project takes first (README, "Concurrency"): an `issue.move` into one of them or a `project_member.remove` of one
+ * waits for it, and several team removals take them in the same order. Returns their ids.
+ */
+export async function lockTeamProjects(tx: Transaction, workspaceId: string, teamId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.teamId, teamId), eq(project.workspaceId, workspaceId)))
+    .orderBy(project.id)
+    .for('no key update');
+  return rows.map((row) => row.id);
+}
+
+/** What taking someone out of a team deleted. */
+export interface TeamRemoval {
+  readonly teamMembers: readonly TeamMember[];
+  readonly projectMembers: readonly ProjectMember[];
+}
+
+/**
+ * Deletes the person's membership of the team and of the team's private projects (data-model.md: "A team removal
+ * also deletes the person's `project_member` rows in that team"). Writes no change. Shared by `team_member.remove` and
+ * its dry run, so the impact the dialog shows is the impact the removal has.
+ */
+export async function removeFromTeam(
+  tx: Transaction,
+  projectIds: readonly string[],
+  teamId: string,
+  userId: string,
+): Promise<TeamRemoval> {
+  const teamMembers = await tx
+    .delete(teamMember)
+    .where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, userId)))
+    .returning();
+  if (teamMembers.length === 0) return { teamMembers, projectMembers: [] };
+  const projectMembers = await tx
+    .delete(projectMember)
+    .where(and(isAnyUuid(projectMember.projectId, projectIds), eq(projectMember.userId, userId)))
+    .returning();
+  return { teamMembers, projectMembers };
+}
+
+/** The issues of the team's projects: where a team removal can take access away. */
+export const issuesOfProjects = (projectIds: readonly string[]) => isAnyUuid(issue.projectId, projectIds);
+
+/**
+ * `team_member.remove`. Checks: the team visible (step 3), the actor an owner (step 4). Removing someone who isn't a
+ * member is a no-op. Removes their memberships of the team's private projects too, then D9: every issue of the team's
+ * projects whose assignee can no longer see it is unassigned. An owner keeps seeing everything, so nothing of theirs
+ * is unassigned.
+ *
+ * Lock order: the team's projects in id order (before the checks, as `project_member.remove` does), the team row, the
+ * issues to unassign, then the change writer's counter.
+ */
+export const teamMemberRemove: MutationHandler<'team_member.remove'> = async ({ team_id, user_id }, context) => {
+  const { tx, actor } = context;
+  const projectIds = await lockTeamProjects(tx, actor.workspaceId, team_id);
+  await lockVisibleTeam(context, team_id);
+
+  const removed = await removeFromTeam(tx, projectIds, team_id, user_id);
+  if (removed.teamMembers.length === 0) return {};
+  const lost = await unassignLostAccess(tx, actor.userId, issuesOfProjects(projectIds));
+
+  await changes.delete(tx, 'team_member', [...removed.teamMembers]);
+  if (removed.projectMembers.length > 0) await changes.delete(tx, 'project_member', [...removed.projectMembers]);
+  await writeLostAccessChanges(tx, lost);
+  return {};
+};

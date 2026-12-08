@@ -11,6 +11,7 @@ import { ExampleModule } from './example/example.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { SyncModule } from './sync/sync.module.js';
+import { TeamModule } from './team/team.module.js';
 import { WorkspaceModule } from './workspace/workspace.module.js';
 
 @Module({
@@ -22,6 +23,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     AuthModule,
     ActorModule,
     SyncModule,
+    TeamModule,
     WorkspaceModule,
     ExampleModule,
   ],

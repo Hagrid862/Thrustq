@@ -17,6 +17,9 @@ const allowed: Record<string, string> = {
   'sync/handlers/index.ts': 'names the membership mutations (`team_member.add`, …), not their tables',
   'sync/push.spec.ts': 'removes a member during a push to test the per-mutation re-check',
   'sync/handlers/project-member.ts': '`project_member.remove` deletes the membership row',
+  'sync/handlers/team.ts':
+    '`team.create` and `team_member.add` write team memberships, `team_member.remove` deletes them',
+  'sync/handlers/team.spec.ts': 'checks the membership rows the team mutations write and delete',
   'sync/handlers/mutations.spec.ts': 'checks the membership rows `project_member.remove` deletes',
   'sync/sync-rows.ts': 'maps every synced entity to its table, the membership tables included, to send their rows',
   'sync/pull.spec.ts': "pulls as the leak fixture's team member (`fixture.viewers.teamMember`)",

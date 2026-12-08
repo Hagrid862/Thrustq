@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, not, type SQL } from 'drizzle-orm';
+import { and, count, eq, isNotNull, not, type SQL } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import { type AssignmentMarker, activityEvent, assignmentMarker, issue } from '../../database/schema.js';
 import { projectVisibleTo } from '../../permission/visibility.js';
@@ -14,6 +14,20 @@ export interface LostAccess {
   readonly eventIds: readonly string[];
 }
 
+/** The issues matching `where` whose assignee can't see their project: the ones D9 unassigns. */
+function lostAccessWhere(where: SQL): SQL | undefined {
+  return and(where, isNotNull(issue.assigneeId), not(projectVisibleTo(issue.assigneeId, issue.projectId)));
+}
+
+/**
+ * How many issues `unassignLostAccess` would unassign now, for the same `where`. For a dry run: make the change that
+ * reduces access in a transaction that is rolled back, then count.
+ */
+export async function countLostAccess(tx: Transaction, where: SQL): Promise<number> {
+  const [row] = await tx.select({ n: count() }).from(issue).where(lostAccessWhere(where));
+  return row?.n ?? 0;
+}
+
 /**
  * D9, "Losing access unassigns" (data-model.md, "Rules that span tables"): after a change that can reduce access, in
  * the same transaction, every issue matching `where` whose assignee can no longer see its project is unassigned, its
@@ -27,7 +41,7 @@ export async function unassignLostAccess(tx: Transaction, actorId: string, where
   const lost = await tx
     .select({ id: issue.id, assigneeId: issue.assigneeId })
     .from(issue)
-    .where(and(where, isNotNull(issue.assigneeId), not(projectVisibleTo(issue.assigneeId, issue.projectId))))
+    .where(lostAccessWhere(where))
     .orderBy(issue.id)
     .for('update');
   const markers: AssignmentMarker[] = [];

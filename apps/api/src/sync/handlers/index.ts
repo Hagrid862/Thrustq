@@ -2,6 +2,7 @@ import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
 import { issueMove, issueSetStatus, issueSetTitle } from './issue.js';
 import { projectMemberRemove } from './project-member.js';
+import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
 import { workspaceRename } from './workspace.js';
 
 /**
@@ -29,10 +30,6 @@ export const notImplementedMutations = [
   'saved_view.delete',
   'workspace_member.set_role',
   'workspace_member.remove',
-  'team.create',
-  'team.rename',
-  'team_member.add',
-  'team_member.remove',
   'project.create',
   'project.rename',
   'project.set_access',
@@ -49,4 +46,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.move': issueMove,
   'project_member.remove': projectMemberRemove,
   'workspace.rename': workspaceRename,
+  'team.create': teamCreate,
+  'team.rename': teamRename,
+  'team_member.add': teamMemberAdd,
+  'team_member.remove': teamMemberRemove,
 };

@@ -1,0 +1,158 @@
+/**
+ * Test helpers for the local database: a fresh in-memory IndexedDB per test, and rows of the spec's example cast
+ * (sync-protocol.md, Conventions). Imported only by tests.
+ */
+import type { SyncChange, SyncRow } from '@thrustq/shared';
+import { Dexie } from 'dexie';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import type { PullChanges } from './confirmed-copy';
+
+/** Points Dexie and the global `indexedDB` at a new, empty fake IndexedDB. */
+export function useFreshIndexedDb(): IDBFactory {
+  const factory = new IDBFactory();
+  Dexie.dependencies.indexedDB = factory;
+  Dexie.dependencies.IDBKeyRange = IDBKeyRange;
+  globalThis.indexedDB = factory;
+  return factory;
+}
+
+/** `01939000-0000-7000-8000-000000000<suffix>`, the cast's IDs. */
+export const id = (suffix: string) => `01939000-0000-7000-8000-${suffix.padStart(12, '0')}`;
+
+export const WORKSPACE = id('1');
+export const ANA = id('a1');
+export const BEN = id('a2');
+export const TEAM = id('b1');
+export const WEB = id('c1');
+export const SEC = id('c2');
+export const OPS = id('c3');
+
+const at = '2026-12-08T09:00:00.000Z';
+
+export const rows = {
+  workspace: (): SyncRow<'workspace'> => ({
+    id: WORKSPACE,
+    name: 'Acme',
+    slug: 'acme',
+    created_at: at,
+    updated_at: at,
+  }),
+  team: (teamId = TEAM): SyncRow<'team'> => ({
+    id: teamId,
+    workspace_id: WORKSPACE,
+    name: 'Web',
+    default_project_id: WEB,
+    created_at: at,
+    updated_at: at,
+  }),
+  teamMember: (memberId: string, teamId = TEAM): SyncRow<'team_member'> => ({
+    id: memberId,
+    team_id: teamId,
+    user_id: ANA,
+    created_at: at,
+  }),
+  project: (projectId: string, prefix: string): SyncRow<'project'> => ({
+    id: projectId,
+    workspace_id: WORKSPACE,
+    team_id: TEAM,
+    name: prefix,
+    prefix,
+    access: 'public',
+    archived_at: null,
+    created_at: at,
+    updated_at: at,
+  }),
+  projectMember: (memberId: string, projectId: string): SyncRow<'project_member'> => ({
+    id: memberId,
+    project_id: projectId,
+    user_id: ANA,
+    created_at: at,
+  }),
+  issue: (issueId: string, projectId: string, number = 1): SyncRow<'issue'> => ({
+    id: issueId,
+    project_id: projectId,
+    number,
+    title: `Issue ${number}`,
+    description: '',
+    description_version: 0,
+    status: 'todo',
+    priority: 'none',
+    assignee_id: null,
+    creator_id: ANA,
+    parent_id: null,
+    due_date: null,
+    created_at: at,
+    updated_at: at,
+  }),
+  alias: (aliasId: string, issueId: string, projectId: string, number = 1): SyncRow<'issue_alias'> => ({
+    id: aliasId,
+    issue_id: issueId,
+    project_id: projectId,
+    number,
+    created_at: at,
+  }),
+  issueLabel: (rowId: string, issueId: string): SyncRow<'issue_label'> => ({
+    id: rowId,
+    issue_id: issueId,
+    label_id: id('f1'),
+    created_at: at,
+  }),
+  comment: (commentId: string, issueId: string): SyncRow<'comment'> => ({
+    id: commentId,
+    issue_id: issueId,
+    author_id: ANA,
+    body: 'Hi',
+    edited_at: null,
+    created_at: at,
+  }),
+  event: (eventId: string, issueId: string): SyncRow<'activity_event'> => ({
+    id: eventId,
+    issue_id: issueId,
+    actor_id: ANA,
+    kind: 'status_changed',
+    data: {},
+    comment_id: null,
+    created_at: at,
+  }),
+  eventRef: (refId: string, eventId: string, projectId: string): SyncRow<'activity_event_ref'> => ({
+    id: refId,
+    activity_event_id: eventId,
+    side: 'from',
+    project_id: projectId,
+    number: 1,
+  }),
+  marker: (markerId: string, issueId: string): SyncRow<'assignment_marker'> => ({
+    id: markerId,
+    issue_id: issueId,
+    user_id: ANA,
+    assigned_at: at,
+    assignment_seen_at: null,
+  }),
+};
+
+/** An upsert change of a row. */
+export function upsert<E extends SyncChange['entity']>(entity: E, row: SyncRow<E>): SyncChange {
+  return { entity, id: row.id, op: 'upsert', row } as SyncChange;
+}
+
+export function remove(entity: SyncChange['entity'], rowId: string): SyncChange {
+  return { entity, id: rowId, op: 'delete' };
+}
+
+/** A `changes` response; unspecified lists are empty. */
+export function pull(
+  cursor: string,
+  changes: SyncChange[],
+  scopes: {
+    purge?: Partial<PullChanges['purge']>;
+    bootstrap?: Partial<PullChanges['bootstrap']>;
+  } = {},
+): PullChanges {
+  return {
+    type: 'changes',
+    cursor,
+    purge: { teams: [], projects: [], ...scopes.purge },
+    bootstrap: { workspace: false, teams: [], projects: [], ...scopes.bootstrap },
+    changes,
+  };
+}

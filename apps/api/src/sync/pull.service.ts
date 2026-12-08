@@ -10,7 +10,7 @@ import {
 } from '@thrustq/shared';
 import { and, asc, eq, or, type SQL, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { Database, type Transaction } from '../database/database.js';
+import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import { change, project, team, workspaceCounter } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, scopeVisibleTo, teamVisibleTo } from '../permission/visibility.js';
@@ -52,13 +52,6 @@ interface LastChange extends ChangeScope {
 
 const sameScope = (a: ChangeScope, b: ChangeScope) =>
   a.projectId === b.projectId && a.refProjectId === b.refProjectId && a.teamId === b.teamId && a.userId === b.userId;
-
-/** `ids` as a list of uuid parameters for `in (…)`. Never empty: callers check. */
-const uuidList = (ids: readonly string[]) =>
-  sql.join(
-    ids.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  );
 
 /**
  * `POST /api/sync/pull` after the request checks (sync-protocol.md, "What the server does on pull"). Everything is read
@@ -177,10 +170,10 @@ export class PullService {
   private async snapshotChanges(tx: Transaction, actor: Actor, bootstrap: Bootstrap): Promise<SyncChange[]> {
     const touches: SQL[] = [];
     if (bootstrap.projects.length > 0) {
-      touches.push(sql`scope.project_id in (${uuidList(bootstrap.projects)})`);
-      touches.push(sql`scope.ref_project_id in (${uuidList(bootstrap.projects)})`);
+      touches.push(isAnyUuid(sql`scope.project_id`, bootstrap.projects));
+      touches.push(isAnyUuid(sql`scope.ref_project_id`, bootstrap.projects));
     }
-    if (bootstrap.teams.length > 0) touches.push(sql`scope.team_id in (${uuidList(bootstrap.teams)})`);
+    if (bootstrap.teams.length > 0) touches.push(isAnyUuid(sql`scope.team_id`, bootstrap.teams));
     if (!bootstrap.workspace && touches.length === 0) return [];
     const inBootstrap = bootstrap.workspace ? sql`true` : (or(...touches) ?? sql`false`);
     const passes = scopeVisibleTo(actor.userId, {

@@ -1,7 +1,7 @@
 import { type SyncEntity, type SyncRow, syncRowSchemas } from '@thrustq/shared';
-import { asc, getTableColumns, inArray, type SQL, sql } from 'drizzle-orm';
+import { asc, getTableColumns, type SQL, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
-import type { Client } from '../database/database.js';
+import { type Client, isAnyUuid } from '../database/database.js';
 import {
   activityEvent,
   activityEventRef,
@@ -76,10 +76,7 @@ export async function readWireRows<E extends SyncEntity>(
   const columns = wireColumns(entity);
   const idColumn = columns.id;
   if (!idColumn) throw new Error(`Sync: ${entity} has no id column`);
-  const rows = await client
-    .select(columns)
-    .from(syncTableOf(entity))
-    .where(inArray(idColumn, [...new Set(ids)]));
+  const rows = await client.select(columns).from(syncTableOf(entity)).where(isAnyUuid(idColumn, ids));
   return new Map(
     rows.map((row) => {
       const wire = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, toWire(value)]));

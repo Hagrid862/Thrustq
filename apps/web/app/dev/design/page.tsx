@@ -125,7 +125,9 @@ export default function DesignPage() {
       </Section>
 
       <Section title="Components">
-        <p>None yet. Each component is added here when it is built.</p>
+        <p>
+          The coded components are on <a href="/dev/components">/dev/components</a>.
+        </p>
       </Section>
     </main>
   );

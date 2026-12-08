@@ -56,9 +56,11 @@ function ToastItem({
     };
   }, [id, paused, leaving]);
 
-  // Covers `dismissToast()` from outside while the toast holds focus.
+  // Focus must not go down with a toast: dismissed from code, or pushed out by a newer one (unmount).
   useLayoutEffect(() => {
-    if (leaving) releaseFocus(ref.current, returnTo);
+    const node = ref.current;
+    if (leaving) releaseFocus(node, returnTo);
+    return () => releaseFocus(node, returnTo);
   }, [leaving, returnTo]);
 
   function dismiss() {
@@ -117,6 +119,13 @@ export function ToastViewport({ className }: { className?: string }) {
   const [focused, setFocused] = useState(false);
   const [mounted, setMounted] = useState(false);
   const returnTo = useRef<Element | null>(null);
+  const stack = useRef<HTMLElement>(null);
+
+  // React reports no blur for focus lost while it removes a toast, so look again after every change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `toasts` is the change to look after.
+  useLayoutEffect(() => {
+    if (!stack.current?.contains(document.activeElement)) setFocused(false);
+  }, [toasts]);
 
   // The regions render empty first, so a toast raised before this mounted is announced too.
   useEffect(() => setMounted(true), []);
@@ -140,6 +149,7 @@ export function ToastViewport({ className }: { className?: string }) {
       </div>
       {toasts.length > 0 && (
         <section
+          ref={stack}
           aria-label="Notifications"
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}

@@ -138,6 +138,25 @@ describe('ToastViewport stack and timing', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('does not stay paused when a newer toast pushes out the focused one', () => {
+    render(
+      <>
+        <button type="button">Create issue</button>
+        <ToastViewport />
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Create issue' });
+    raise('one', { action: { label: 'Open', onClick: () => {} } });
+    raise('two');
+    raise('three');
+    act(() => trigger.focus());
+    act(() => screen.getByRole('button', { name: 'Open' }).focus());
+    raise('four');
+    expect(document.activeElement).toBe(trigger);
+    pass(4000 + TOAST_OUT_MS);
+    expect(shown()).toEqual([]);
+  });
+
   it('does not stay paused after the hovered stack emptied', () => {
     render(<ToastViewport />);
     const id = raise('one');

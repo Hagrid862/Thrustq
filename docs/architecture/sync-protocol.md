@@ -10,6 +10,8 @@ The model behind it (what works offline, the conflict rules, the access-loss gua
 
 **MUST**, **MUST NOT** and **SHOULD** are used as in RFC 2119. Nothing here assumes a programming language: types are JSON types, and the examples are plain JSON.
 
+**In code**, this document is the zod schemas and the mutation registry in [`packages/shared/src/sync`](../../packages/shared/src/sync), which are also the `Sync*` components of the OpenAPI contract, and the [test vectors](#test-vectors). A unit test checks every JSON example below against those schemas, so a change here that the schemas don't follow fails the build.
+
 ## Contents
 
 - [Conventions](#conventions)
@@ -39,7 +41,7 @@ Types used below:
 | Type | JSON | Rule |
 | --- | --- | --- |
 | `uuid` | string | Canonical lowercase form, 36 characters: `0193a000-0000-7000-8000-000000000101`. Servers reject uppercase |
-| `uuid7` | string | A `uuid` whose version nibble is `7` (UUID v7, ADR 0001 rule 4). Every ID a client makes is one |
+| `uuid7` | string | A `uuid` whose version nibble is `7` and whose variant is RFC 9562's (the 17th hex digit is `8`, `9`, `a` or `b`): UUID v7, ADR 0001 rule 4. Every ID a client makes is one |
 | `timestamp` | string | RFC 3339 in UTC with a `Z` and exactly three fractional digits: `2026-12-08T09:00:00.000Z`. The server truncates to milliseconds |
 | `date` | string | `YYYY-MM-DD`, no time zone |
 | `integer` | number | A whole number. Every integer in this protocol fits in 53 bits |
@@ -178,7 +180,7 @@ Each element of `changes` is one of:
 | --- | --- | --- |
 | `entity` | string | The table name, from the list below |
 | `id` | `uuid` | The row's `id` |
-| `op` | string | `upsert`: insert or replace the whole row. `delete`: remove it if present; a delete of a row the client doesn't have is a no-op |
+| `op` | string | `upsert`: insert or replace the whole row. `delete`: remove it if present; a delete of a row the client doesn't have is a no-op. A `delete` of an `issue` also removes every row under it (`issue_alias`, `issue_label`, `comment`, `activity_event` with its `activity_event_ref` rows, `assignment_marker`): the server sends only the issue's delete when an issue moves to a project the person can't see |
 | `row` | object | Only for `upsert`. Every column below, always all of them, nullable ones as `null`. `row.id` equals `id` |
 
 Synced entities and the columns sent. Types follow the [data model](data-model.md): `uuid`, `text` as string, `integer`, `timestamptz` as `timestamp`, `date`, `jsonb` as an object.
@@ -202,7 +204,7 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `assignment_marker` | user and project | All columns |
 | `saved_view` | user | All columns |
 
-The scope of a row under an issue is always the issue's **current** project. Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation`, `workspace_counter`, `change`, `client_mutation_result`.
+The scope of a row under an issue is always the issue's **current** project. Taking an issue number (`project.next_issue_number`) is not a change of the `project` row: it doesn't touch `updated_at` and writes no `change`, so creating or moving an issue doesn't re-send its project. Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation`, `workspace_counter`, `change`, `client_mutation_result`.
 
 **Order of `changes`.** Incremental entries first, ascending by the `seq` of their last change. Then the snapshot, grouped by entity in the order of the table above, each group ascending by `id` (compared as strings). A client applies them in array order inside one local transaction; with each `(entity, id)` at most once, the order only matters for readability and test vectors.
 
@@ -304,7 +306,7 @@ Ben never receives SEC, its issues, their aliases or any Activity reference to i
 On `changes`, in **one local transaction**:
 
 1. **Purge.** For each project in `purge.projects`, delete: the `project` row, its `project_member` rows, every `issue` with that `project_id`, and every row under those issues (`issue_alias`, `issue_label`, `comment`, `activity_event`, `activity_event_ref`, `assignment_marker`). Then delete the **references**: every `activity_event_ref` and every `issue_alias` whose `project_id` is a purged project, wherever its issue is (spike finding 1). For each team in `purge.teams`, delete the `team` row and its `team_member` rows. The server always lists a team's projects in `purge.projects` too, so the client never infers them.
-2. **Apply `changes`** in array order.
+2. **Apply `changes`** in array order. A `delete` of an issue takes the rows under it along ([rows on the wire](#rows-on-the-wire)).
 3. **Save** the new `cursor`, and the held sets: `held = (held − purge) ∪ bootstrap`, for teams and projects.
 4. **Drop dangling mutations** from the queue ([rule](#dangling-mutations)), each with a notice (F15).
 5. **Remove applied mutations** whose result arrived before this pull was sent ([queue](#the-queue)).
@@ -431,7 +433,7 @@ The names, owners and offline column are in the [data model](data-model.md#named
 
 ### Arguments and results
 
-`?` marks an optional key. A key not listed is a `validation_failed` rejection. IDs that a mutation creates are `uuid7`; IDs it refers to are `uuid`. Arrays of IDs are unique and hold at most 100 entries (500 for `member_ids`).
+`?` marks an optional key. A key not listed is a `validation_failed` rejection. IDs that a mutation creates are `uuid7`; IDs it refers to are `uuid`. Arrays of IDs are unique and hold at most 100 entries (500 for `member_ids`). The arrays inside saved view `filters` follow the same rule, and a key of `filters` that the data model doesn't list is refused.
 
 Issues, comments, labels, markers:
 
@@ -494,7 +496,7 @@ Every mutation checks in this order; the first failure decides the code. Test ve
 5. **Archived:** issue and comment mutations in an archived project, and a move into or out of one, are `archived`.
 6. **Mutation rules:** conflicts, people, uniqueness and shape rules, each with its own code below.
 
-This refines the data model's "visibility, role, then arguments": the shape check runs first because it touches no data and reveals nothing.
+The shape check runs first because it touches no data and reveals nothing.
 
 ### No-ops
 
@@ -520,7 +522,7 @@ A rejected result is stored and final. Every rejection rolls the mutation back o
 | `description_conflict` | `issue.set_description` with `base_version` ≠ the issue's `description_version`. `details.current_version` | Keep the person's text as a local draft, show "… changed this description while you were editing" with Compare / Use mine / Discard. "Use mine" queues a new `issue.set_description` with the new `base_version` |
 | `comment_deleted` | `comment.edit` of a comment that was deleted (its `comment_deleted` Activity exists on a visible issue) | Notice "This comment was deleted" |
 | `assignee_no_access` | `issue.create` or `issue.set_assignee` with an assignee who isn't a current workspace member or can't see the project (D9) | Notice "… can't see this project" |
-| `id_conflict` | A created `id` (`uuid7`) is already in use, or isn't a fresh UUID v7 the server accepts | Report to the error tracker. Notice "Couldn't save …" |
+| `id_conflict` | A created `id` is already in use. (An ID that isn't a `uuid7` fails the argument check first: `validation_failed`) | Report to the error tracker. Notice "Couldn't save …" |
 | `invalid_parent` | `issue.create` or `issue.set_parent`: the parent is in another project, is the issue itself, has a parent, or the issue has sub-issues | Notice "Can't make this a sub-issue" |
 | `label_name_taken` | `label.create` with a name already used in the workspace, ignoring case | Show it inline in the label dialog |
 | `prefix_taken` | `team.create` or `project.create` with a prefix already used in the workspace | Show it inline in the dialog |
@@ -730,7 +732,7 @@ This one rule covers three cases:
 
 ## Test vectors
 
-The shared vectors (#151) are JSON files run by the server tests and later by every client. Each holds a starting state, steps (mutations from several clients, membership changes, pulls) and the expected responses and local states. The examples in this document are written to be lifted into them. The five [spike cases](decisions/0002-offline-and-sync-model.md#spike-own-protocol-vs-powersync) become the first vectors: first sync without the private project, a queued change sent twice and applied once, removal purging rows, references and queued mutations, a move into a private project redacting Activity, and concurrent status changes.
+The shared vectors are JSON files in [`packages/shared/sync-vectors`](../../packages/shared/sync-vectors), run by the server tests and later by every client. Each holds a starting state, steps (mutations from several clients, membership changes, pulls) and the expected responses and local states. The format is described in that folder's README and checked by `syncVectorSchema` in a unit test. The examples in this document are written to be lifted into them. The five [spike cases](decisions/0002-offline-and-sync-model.md#spike-own-protocol-vs-powersync) are the first vectors: first sync without the private project, a queued change sent twice and applied once, removal purging rows, references and queued mutations, a move into a private project removing the issue and its Activity for people who can't see it, and concurrent status changes.
 
 Invariants the property-based tests check, besides those in ADR 0002:
 
@@ -764,6 +766,9 @@ Open points the earlier documents left, decided for protocol version 1. Each is 
 18. **Online mutations use the same queue and push**, without optimistic apply.
 19. **Limits:** 100 mutations and 4 MB per push; 100 IDs per array argument, 500 for `member_ids`; timestamps in milliseconds.
 20. **Retired mutation names get a `_v2` suffix**, e.g. `issue.set_status_v2`.
+21. **A `uuid7` also has the RFC 9562 variant**, and an ID of the wrong shape is `validation_failed`, not `id_conflict` (found while writing the schemas, #151).
+22. **Deleting an issue on the client deletes the rows under it.** A move out of sight sends only the issue's `delete`; without this rule its aliases and Activity would stay behind (#151).
+23. **Taking an issue number doesn't change the `project` row**, so issue creates and moves don't re-send the project (#151).
 
 ## Left open
 

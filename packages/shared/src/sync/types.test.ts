@@ -55,6 +55,15 @@ describe('sync value types', () => {
     expect(ok(textSchema, 'a'.repeat(100_001))).toBe(false);
   });
 
+  it('refuse U+0000 and lone surrogates, which the database cannot store', () => {
+    for (const schema of [syncNameSchema, titleSchema, textSchema, bodySchema]) {
+      for (const value of ['a\u0000b', '\u0000', 'a\ud800', '\udc00a', '\ude00\ud83d']) {
+        expect(ok(schema, value)).toBe(false);
+      }
+      expect(ok(schema, 'a \ud83d\ude00 \ufffd')).toBe(true);
+    }
+  });
+
   it('write the code point limits into the JSON Schema', () => {
     expect(z.toJSONSchema(syncNameSchema)).toMatchObject({ type: 'string', minLength: 1, maxLength: 80 });
   });

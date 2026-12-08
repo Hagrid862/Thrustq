@@ -32,3 +32,12 @@ Blocks: the first deploy (#141): the production API does not start without `PUBL
 2. On the `api` service in Railway, set `PUBLIC_APP_URL` to that origin, e.g. `https://thrustq-production.up.railway.app` (no trailing path).
 3. Set `SIGN_IN_CODE_SECRET` to the output of `openssl rand -base64 48`. Keep it out of the repository. Changing it later only voids sign-in emails already sent.
 4. Optional: `SIGN_IN_ALLOWLIST` with your own address, so you can create the workspace even if someone else signed in first (D17).
+
+## #172 Check the client IP behind Railway once deployed
+
+Blocks: nothing. `railway config apply` sets `TRUSTED_PROXY_HOPS=1` on `api`; you set nothing. Railway documents `X-Real-IP` but not how its edge writes `X-Forwarded-For`, which the per-IP sign-in limit reads, so check it once after the first deploy (#141):
+
+1. From your computer, run (your own address, the `web` domain):
+   `curl -X POST https://<web domain>/api/auth/sign-in -H 'Content-Type: application/json' -H 'X-Forwarded-For: 192.0.2.1' -d '{"email":"<your address>"}'`
+2. On the Railway database, run `select key from rate_limit_counter where key like 'sign_in:ip:%' order by window_start desc;`.
+3. The key must end with your own public IP (for IPv6: its first four groups and `::/64`). If it shows `192.0.2.1`, a client can choose its address; if it shows some other address, visitors are counted together. In both cases tell an agent, referencing #172.

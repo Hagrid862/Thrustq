@@ -35,4 +35,8 @@ describe('workspaceSlugSchema', () => {
       expect(workspaceSlugSchema.safeParse(slug).success).toBe(false);
     }
   });
+
+  it('refuses the slugs the web app uses for itself', () => {
+    for (const slug of ['api', 'dev', 'sign-in']) expect(workspaceSlugSchema.safeParse(slug).success).toBe(false);
+  });
 });

@@ -1,0 +1,96 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { isIssueRef, isProjectPrefix, isTeamId, isWorkspaceSlug, routePatterns, routes } from './routes';
+
+const appDir = path.join(import.meta.dirname, '../app/(app)');
+
+describe('routes', () => {
+  it('builds every address under the workspace', () => {
+    expect(routes.workspace('acme')).toBe('/acme');
+    expect(routes.myIssues('acme')).toBe('/acme/my-issues');
+    expect(routes.team('acme', 't1')).toBe('/acme/team/t1');
+    expect(routes.teamSettings('acme', 't1')).toBe('/acme/team/t1/settings');
+    expect(routes.project('acme', 'WEB')).toBe('/acme/project/WEB');
+    expect(routes.projectSettings('acme', 'WEB')).toBe('/acme/project/WEB/settings');
+    expect(routes.issue('acme', 'WEB-42')).toBe('/acme/issue/WEB-42');
+    expect(routes.settings('acme')).toBe('/acme/settings');
+    expect(routes.members('acme')).toBe('/acme/settings/members');
+  });
+
+  it('encodes each value once, so it stays one segment', () => {
+    expect(routes.team('acme', 'a/b')).toBe('/acme/team/a%2Fb');
+    expect(routes.issue('acme', '../x')).toBe('/acme/issue/..%2Fx');
+  });
+
+  it('has a page in app/(app) for each pattern of the route table', () => {
+    for (const pattern of Object.values(routePatterns)) {
+      expect(existsSync(path.join(appDir, pattern, 'page.tsx')), pattern).toBe(true);
+    }
+  });
+
+  it('lists every pattern in the README route table', () => {
+    const readme = readFileSync(path.join(import.meta.dirname, '../README.md'), 'utf8');
+    for (const pattern of Object.values(routePatterns)) expect(readme).toContain(`\`${pattern}\``);
+  });
+
+  it('matches each builder to its pattern', () => {
+    const values = { workspace: 'acme', teamId: 't1', prefix: 'WEB', issue: 'WEB-42' };
+    const fill = (pattern: string) => pattern.replace(/\[(\w+)\]/g, (_, name: keyof typeof values) => values[name]);
+    expect(routes.workspace('acme')).toBe(fill(routePatterns.workspace));
+    expect(routes.myIssues('acme')).toBe(fill(routePatterns.myIssues));
+    expect(routes.team('acme', 't1')).toBe(fill(routePatterns.team));
+    expect(routes.teamSettings('acme', 't1')).toBe(fill(routePatterns.teamSettings));
+    expect(routes.project('acme', 'WEB')).toBe(fill(routePatterns.project));
+    expect(routes.projectSettings('acme', 'WEB')).toBe(fill(routePatterns.projectSettings));
+    expect(routes.issue('acme', 'WEB-42')).toBe(fill(routePatterns.issue));
+    expect(routes.settings('acme')).toBe(fill(routePatterns.settings));
+    expect(routes.members('acme')).toBe(fill(routePatterns.members));
+  });
+});
+
+describe('isWorkspaceSlug', () => {
+  it('accepts the slug rule of the data model', () => {
+    expect(isWorkspaceSlug('a')).toBe(true);
+    expect(isWorkspaceSlug('acme-2')).toBe(true);
+    expect(isWorkspaceSlug('a'.repeat(40))).toBe(true);
+  });
+
+  it('refuses anything else, and the segments the app uses itself', () => {
+    for (const value of ['', 'Acme', '-acme', 'a'.repeat(41), 'favicon.ico', 'a b', 'api', 'dev', 'sign-in', '_next']) {
+      expect(isWorkspaceSlug(value), value).toBe(false);
+    }
+  });
+});
+
+describe('isIssueRef', () => {
+  it('accepts an issue ID or a UUID', () => {
+    expect(isIssueRef('WEB-42')).toBe(true);
+    expect(isIssueRef('ABCDE-1')).toBe(true);
+    expect(isIssueRef('0190f5c2-7a1b-7c3d-8e4f-0123456789ab')).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    for (const value of ['web-42', 'W-1', 'ABCDEF-1', 'WEB-0', 'WEB-', 'WEB', '42']) {
+      expect(isIssueRef(value), value).toBe(false);
+    }
+  });
+});
+
+describe('isProjectPrefix', () => {
+  it('accepts 2 to 5 capitals only', () => {
+    expect(isProjectPrefix('WEB')).toBe(true);
+    expect(isProjectPrefix('AB')).toBe(true);
+    expect(isProjectPrefix('A')).toBe(false);
+    expect(isProjectPrefix('ABCDEF')).toBe(false);
+    expect(isProjectPrefix('web')).toBe(false);
+  });
+});
+
+describe('isTeamId', () => {
+  it('accepts a UUID only', () => {
+    expect(isTeamId('0190f5c2-7a1b-7c3d-8e4f-0123456789ab')).toBe(true);
+    expect(isTeamId('team')).toBe(false);
+    expect(isTeamId('0190F5C2-7A1B-7C3D-8E4F-0123456789AB')).toBe(false);
+  });
+});

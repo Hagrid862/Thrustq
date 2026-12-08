@@ -4,7 +4,10 @@
  */
 export const signInRoute = '/sign-in';
 
-/** Where to go after sign-in when no page was asked for. #169 changes it to My issues once that route exists. */
+/**
+ * Where to go after sign-in when no page was asked for. My issues (`routes.myIssues`) needs the workspace slug,
+ * which only the session knows, so this stays the start page, which leads on to My issues once it can (#82, #86).
+ */
 export const defaultReturnTo = '/';
 
 /** The query parameter of the sign-in route that holds the page the person wanted. */

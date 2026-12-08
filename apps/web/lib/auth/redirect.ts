@@ -2,9 +2,12 @@ import { isSignInPath, signInPath } from './return-to';
 
 let redirecting = false;
 
-/** A page restored by the Back button keeps its memory, and must be able to redirect again. */
-function reset() {
-  redirecting = false;
+/**
+ * A page restored by the Back button keeps its memory, and must be able to redirect again. `pageshow` also
+ * fires after an ordinary load, which can come after the first 401: that one must not allow a second redirect.
+ */
+function reset(event: PageTransitionEvent) {
+  if (event.persisted) redirecting = false;
 }
 
 /**
@@ -20,6 +23,6 @@ export function redirectToSignIn(): void {
   const { pathname, search, hash } = window.location;
   if (isSignInPath(pathname)) return;
   redirecting = true;
-  window.addEventListener('pageshow', reset, { once: true });
+  window.addEventListener('pageshow', reset);
   window.location.replace(signInPath(`${pathname}${search}${hash}`));
 }

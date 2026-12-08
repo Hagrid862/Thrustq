@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const replace = vi.fn<(url: string) => void>();
 const realLocation = window.location;
+const pageShow = (persisted: boolean) => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted }));
 
 /** jsdom can't navigate, so the location is replaced with one that records the redirect. */
 function visit(path: string) {
@@ -21,8 +22,6 @@ describe('redirectToSignIn', () => {
   });
 
   afterEach(() => {
-    // Removes the listener of the test that redirected.
-    window.dispatchEvent(new Event('pageshow'));
     Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
   });
 
@@ -49,8 +48,16 @@ describe('redirectToSignIn', () => {
   it('can redirect again after the page is restored by Back', () => {
     visit('/web/issues');
     redirectToSignIn();
-    window.dispatchEvent(new Event('pageshow'));
+    pageShow(true);
     redirectToSignIn();
     expect(replace).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays at one redirect when the page finishes loading after the first 401', () => {
+    visit('/web/issues');
+    redirectToSignIn();
+    pageShow(false);
+    redirectToSignIn();
+    expect(replace).toHaveBeenCalledOnce();
   });
 });

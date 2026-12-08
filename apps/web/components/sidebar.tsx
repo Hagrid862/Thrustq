@@ -13,10 +13,12 @@ import { usePathname } from 'next/navigation';
 import { useId } from 'react';
 import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
+import { useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { SidebarItem, sidebarRow } from './sidebar-item';
+import { SyncIndicator } from './sync-indicator';
 
 /**
  * Static stand-ins for the person's teams and projects, so the frame can be judged at its real density.
@@ -52,12 +54,13 @@ function isAt(pathname: string | null, href: string) {
  * bottom.
  *
  * Here it is the frame: the workspace menu, Create issue, Search and Invite people are wired by their own
- * issues (#91, #117, #193, #94); teams and projects are placeholders until #91. The sync indicator joins the
- * footer in #200.
+ * issues (#91, #117, #193, #94); teams and projects are placeholders until #91. The sync indicator in the footer
+ * reads the engine's status (#168); #200 finishes it against the States prototype.
  */
 export function Sidebar({ workspace, className }: Props) {
   const pathname = usePathname();
   const teamsHeading = useId();
+  const sync = useSyncStatus();
 
   return (
     <nav aria-label="Sidebar" className={cx('flex min-w-0 flex-1 flex-col gap-16 px-12', className)}>
@@ -114,6 +117,7 @@ export function Sidebar({ workspace, className }: Props) {
 
       <div className="flex shrink-0 flex-col gap-2">
         <SidebarItem icon={IconUserPlus} label="Invite people" />
+        <SyncIndicator state={sync.state} />
       </div>
     </nav>
   );

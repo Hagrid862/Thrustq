@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type Rollback, rollbackNotices, showRollbackNotices } from './rollbacks';
+
+const web42 = { id: 'i42', key: 'WEB-42' };
+const web7 = { id: 'i7', key: 'WEB-7' };
+
+const rejected = (code: Extract<Rollback['reason'], { kind: 'rejected' }>['code'], issue = web42): Rollback => ({
+  mutationId: `m-${code}-${issue?.id}`,
+  name: 'issue.set_status',
+  args: {},
+  reason: { kind: 'rejected', code },
+  issue,
+});
+
+describe('rollback notices', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says what happened per code, naming the issue', () => {
+    expect(rollbackNotices([rejected('not_found')])).toEqual(['Couldn’t save WEB-42: you no longer have access.']);
+    expect(rollbackNotices([rejected('forbidden')])).toEqual(['Couldn’t save WEB-42: you can’t change this.']);
+    expect(rollbackNotices([rejected('archived')])).toEqual(['Couldn’t save WEB-42: this project is archived.']);
+    expect(rollbackNotices([rejected('comment_deleted')])).toEqual(['Couldn’t save WEB-42: this comment was deleted.']);
+    expect(rollbackNotices([rejected('id_conflict')])).toEqual(['Couldn’t save WEB-42.']);
+  });
+
+  it('raises exactly one notice per issue, led by the first refused mutation, not its dependants', () => {
+    const dependant: Rollback = {
+      mutationId: 'm-dep',
+      name: 'comment.create',
+      args: {},
+      reason: { kind: 'dangling', anchor: { entity: 'issue', id: 'i42' } },
+      issue: web42,
+    };
+    expect(
+      rollbackNotices([dependant, rejected('archived'), rejected('forbidden'), rejected('not_found', web7)]),
+    ).toEqual(['Couldn’t save WEB-42: this project is archived.', 'Couldn’t save WEB-7: you no longer have access.']);
+  });
+
+  it('tells a purge and a comment deleted elsewhere apart', () => {
+    const purged: Rollback = {
+      mutationId: 'm1',
+      name: 'issue.set_title',
+      args: {},
+      reason: { kind: 'dangling', anchor: { entity: 'issue', id: 'i42' } },
+      issue: web42,
+    };
+    const deletedComment: Rollback = {
+      ...purged,
+      mutationId: 'm2',
+      reason: { kind: 'dangling', anchor: { entity: 'comment', id: 'c' } },
+      issue: web7,
+    };
+    expect(rollbackNotices([purged, deletedComment])).toEqual([
+      'Couldn’t save WEB-42: you no longer have access.',
+      'Couldn’t save WEB-7: this comment was deleted.',
+    ]);
+  });
+
+  it('leaves dialog codes to the dialog, and gives changes without an issue one notice', () => {
+    const other = (code: 'label_name_taken' | 'forbidden'): Rollback => ({ ...rejected(code), issue: null });
+    expect(rollbackNotices([other('label_name_taken')])).toEqual([]);
+    expect(rollbackNotices([other('forbidden'), other('forbidden')])).toEqual([
+      'Couldn’t save your change: you can’t change this.',
+    ]);
+  });
+
+  it('raises rollback toasts and reports rejections that mean a bug here', () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const raise = vi.fn(() => 'toast');
+    showRollbackNotices([rejected('validation_failed'), rejected('not_found', web7)], raise);
+    expect(raise.mock.calls).toEqual([
+      ['Couldn’t save WEB-42.', { kind: 'rollback' }],
+      ['Couldn’t save WEB-7: you no longer have access.', { kind: 'rollback' }],
+    ]);
+    expect(report).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+});

@@ -38,6 +38,10 @@ const envSchema = z.object({
   SIGN_IN_CODE_SECRET: optional(z.string().regex(/^[!-~]{32,}$/, 'Must be at least 32 characters, without spaces')),
   // D17: addresses that may sign in (and create a workspace) without an account or an invitation.
   SIGN_IN_ALLOWLIST: optional(emailList).default([]),
+  // Tests only, until sessions exist (#82): `1` lets the `x-test-user-id` header name the person. Only the vitest
+  // setup sets it (vitest.config.ts), and it is refused unless NODE_ENV is `test`, so a deployed environment that
+  // has `NODE_ENV=test` by mistake still can't be impersonated.
+  ALLOW_TEST_ACTOR: optional(z.literal('1')).transform((value) => value === '1'),
 });
 
 /** The validated environment. Read it through the `CONFIG` provider, never from `process.env`. */
@@ -70,6 +74,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     for (const name of ['RESEND_API_KEY', 'EMAIL_FROM']) {
       if (!env[name]) problems.push(`- ${name}: Required ${when}`);
     }
+  }
+  if (env.ALLOW_TEST_ACTOR && env.NODE_ENV !== 'test') {
+    problems.push('- ALLOW_TEST_ACTOR: Only allowed with NODE_ENV=test');
   }
   if (production) {
     for (const name of ['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET']) {

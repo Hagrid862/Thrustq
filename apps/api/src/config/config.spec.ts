@@ -10,6 +10,7 @@ describe('loadConfig', () => {
       MAIL_TRANSPORT: 'local',
       PUBLIC_APP_URL: 'http://localhost:3000',
       SIGN_IN_ALLOWLIST: [],
+      ALLOW_TEST_ACTOR: false,
     });
   });
 
@@ -40,6 +41,7 @@ describe('loadConfig', () => {
       PUBLIC_APP_URL: 'https://thrustq.example.com',
       SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
       SIGN_IN_ALLOWLIST: ['owner@example.com'],
+      ALLOW_TEST_ACTOR: false,
     });
   });
 

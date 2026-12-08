@@ -10,6 +10,9 @@ export type Db = NodePgDatabase<typeof schema>;
 /** The client inside a transaction. Functions that write take this, so they can't run outside one. */
 export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 
+/** Either: for functions that only read, so they run inside the caller's transaction when there is one. */
+export type Client = Db | Transaction;
+
 /** Wraps a pool in Drizzle. Used by the `Database` provider and by the test harness. */
 export function createDb(pool: pg.Pool): Db {
   return drizzle({ client: pool, schema, casing: 'snake_case' });

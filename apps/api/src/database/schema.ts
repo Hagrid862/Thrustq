@@ -30,6 +30,7 @@ import {
   jsonb,
   type PgTableExtraConfigValue,
   pgTable,
+  pgView,
   text,
   timestamp,
   unique,
@@ -239,6 +240,71 @@ export const projectMember = pgTable(
     index('project_member_user_id_idx').on(t.userId),
   ],
 );
+
+// The permission rule (data-model.md, "The permission rule"): two views, and nothing else in the codebase decides
+// read access. Read them only through `src/permission`, never join the membership tables yourself.
+// The SQL is the data model's, word for word. drizzle-kit writes it into the migration and its snapshot, so a change
+// here gets a migration like any table, and CI's "Migrations match the schema" check still covers it.
+
+/**
+ * One row per project and person who can see it: owners see every project of their workspace; a public project is
+ * seen by its team, a private one by its project members who are also in the team. Current members only.
+ * Archived projects stay visible.
+ */
+export const visibleProject = pgView('visible_project', {
+  projectId: uuid().notNull(),
+  userId: uuid().notNull(),
+}).as(sql`
+-- Owners see every project in their workspace.
+SELECT p.id AS project_id, wm.user_id
+FROM project p
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.removed_at IS NULL
+ AND wm.role = 'owner'
+
+UNION
+
+-- Public: everyone in the team.
+SELECT p.id, tm.user_id
+FROM project p
+JOIN team_member tm ON tm.team_id = p.team_id
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.user_id = tm.user_id
+ AND wm.removed_at IS NULL
+WHERE p.access = 'public'
+
+UNION
+
+-- Private: its project members, who are also in the team.
+SELECT p.id, pm.user_id
+FROM project p
+JOIN project_member pm ON pm.project_id = p.id
+JOIN team_member tm ON tm.team_id = p.team_id AND tm.user_id = pm.user_id
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.user_id = pm.user_id
+ AND wm.removed_at IS NULL
+WHERE p.access = 'private'
+`);
+
+/** One row per team and person who can see it: current owners of its workspace and its members. */
+export const visibleTeam = pgView('visible_team', {
+  teamId: uuid().notNull(),
+  userId: uuid().notNull(),
+}).as(sql`
+SELECT t.id AS team_id, wm.user_id
+FROM team t
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role = 'owner'
+UNION
+SELECT t.id, tm.user_id
+FROM team t
+JOIN team_member tm ON tm.team_id = t.id
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL
+`);
 
 /**
  * The issue ID (`WEB-42`) is the project's prefix and `number`, and is not stored. The writer takes `number` from

@@ -1,3 +1,5 @@
+'use client';
+
 import { IconAt } from '@tabler/icons-react';
 import { TextInput } from '../../../../components/text-input';
 import { Row, Specimen } from '../specimen';

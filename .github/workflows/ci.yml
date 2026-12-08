@@ -42,6 +42,12 @@ jobs:
         run: pnpm exec commitlint --from "$BASE" --to "$HEAD"
       - run: pnpm lint
       - run: pnpm typecheck
+      - name: Migrations apply to an empty PostgreSQL
+        run: pnpm --filter @thrustq/api migrate
+      - name: Migrations match the schema
+        run: |
+          pnpm --filter @thrustq/api db:generate
+          test -z "$(git status --porcelain apps/api/migrations)" || { echo "Run pnpm --filter @thrustq/api db:generate and commit the migration"; exit 1; }
       - run: pnpm test
       - run: pnpm build
 

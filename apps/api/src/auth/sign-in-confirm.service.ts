@@ -1,0 +1,170 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { SIGN_IN_MAX_CODE_ATTEMPTS, type SignInConfirm, type SignInConfirmResult } from '@thrustq/shared';
+import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { ipRateLimitSubject } from '../common/client-ip.js';
+import { RateLimitedException } from '../common/errors.js';
+import { CONFIG, type Config } from '../config/config.js';
+import { Database, type Transaction } from '../database/database.js';
+import { signInRequest, user } from '../database/schema.js';
+import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
+import { InvitedAddress } from './invited-address.js';
+import { type NewSession, SessionService } from './session.service.js';
+import { SIGN_IN_CODE_KEY } from './sign-in.service.js';
+import { hashSignInToken, sameDigest, signInCodeHmac } from './sign-in-secrets.js';
+
+/** What a confirmation did: the answer, and the session to put in the cookie when it signed someone in. */
+export interface SignInConfirmOutcome {
+  readonly result: SignInConfirmResult;
+  readonly session?: NewSession;
+}
+
+type Consumed = { email: string; redirectPath: string | null };
+type Refused = Exclude<SignInConfirmResult['status'], 'signed_in' | 'invite_only'>;
+
+/** Every new user is created under this lock, so "no user yet" (the first user, D17) is true for one of them only. */
+const NEW_USER_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('sign_in:new_user', 0))`;
+
+/**
+ * Uses a sign-in email and starts a session (F1, D16, ADR 0003).
+ *
+ * Using the request, finding or creating the user and creating the session are one transaction, and the request is
+ * used by one conditional update (`consumed_at is null and expires_at > now() and attempts < 5`), so of any number of
+ * parallel attempts with one email exactly one signs in, and the link and the code stop working together.
+ *
+ * The code path locks the request's row first. Each guess then waits for the one before it, so a burst of parallel
+ * guesses still gets only `SIGN_IN_MAX_CODE_ATTEMPTS` wrong codes before the request is used up.
+ *
+ * May the address still sign in? The sign-in request checked it, but things change in 15 minutes: an existing user
+ * always may, and a new one only if the address is allowlisted or invited, or if there is still no user at all. New
+ * users are created one at a time, so two people who both asked while there was no user can't both become the first.
+ */
+@Injectable()
+export class SignInConfirmService {
+  private readonly logger = new Logger(SignInConfirmService.name);
+  private readonly allowlist: ReadonlySet<string>;
+  private readonly ipLimit: RateLimit;
+
+  constructor(
+    private readonly database: Database,
+    private readonly rateLimiter: RateLimiter,
+    private readonly sessions: SessionService,
+    private readonly invitedAddress: InvitedAddress,
+    @Inject(SIGN_IN_CODE_KEY) private readonly codeKey: Buffer,
+    @Inject(CONFIG) config: Config,
+  ) {
+    this.allowlist = new Set(config.SIGN_IN_ALLOWLIST);
+    this.ipLimit = {
+      name: 'sign_in_confirm:ip',
+      limit: config.SIGN_IN_CONFIRM_IP_LIMIT,
+      windowSeconds: config.SIGN_IN_IP_WINDOW_MINUTES * 60,
+    };
+  }
+
+  /**
+   * `input` is validated by `signInConfirmSchema`. `previousToken` is the session cookie the browser already has, if
+   * any: signing in replaces that session.
+   */
+  async confirm(
+    input: SignInConfirm,
+    context: { ip: string | undefined; userAgent: string | undefined; previousToken: string | undefined },
+  ): Promise<SignInConfirmOutcome> {
+    const ipSubject = context.ip === undefined ? 'unknown' : ipRateLimitSubject(context.ip);
+    const limited = await this.rateLimiter.hit(this.ipLimit, ipSubject);
+    if (!limited.allowed) {
+      this.logger.warn({ event: 'sign_in_rate_limited', limit: this.ipLimit.name });
+      throw new RateLimitedException(limited.retryAfterSeconds);
+    }
+    const method = 'token' in input ? 'link' : 'code';
+
+    const outcome = await this.database.transaction(async (tx): Promise<SignInConfirmOutcome> => {
+      const consumed =
+        'token' in input ? await this.consumeByToken(tx, input.token) : await this.consumeByCode(tx, input);
+      if (typeof consumed === 'string') return { result: { status: consumed } };
+
+      const userId = await this.userFor(tx, consumed.email);
+      // The request stays used: the email can't be tried again.
+      if (!userId) return { result: { status: 'invite_only' } };
+
+      await this.sessions.revokeToken(tx, context.previousToken);
+      const session = await this.sessions.create(tx, userId, context.userAgent);
+      return { result: { status: 'signed_in', redirectPath: consumed.redirectPath }, session };
+    });
+    // The method and the answer only: no address, token or code.
+    this.logger.log({ event: 'sign_in_confirm', method, status: outcome.result.status });
+    return outcome;
+  }
+
+  /** The link: one conditional update by the token's hash. */
+  private async consumeByToken(tx: Transaction, token: string): Promise<Consumed | Refused> {
+    const [row] = await tx
+      .update(signInRequest)
+      .set({ consumedAt: sql`now()` })
+      .where(and(eq(signInRequest.tokenHash, hashSignInToken(token)), ...this.usable()))
+      .returning({ email: signInRequest.email, redirectPath: signInRequest.redirectPath });
+    return row ?? 'expired';
+  }
+
+  /** The code: the row is locked, then either one more wrong attempt is counted or the request is used. */
+  private async consumeByCode(tx: Transaction, input: { email: string; code: string }): Promise<Consumed | Refused> {
+    // Computed whether or not there is a request, so the time doesn't tell.
+    const codeHmac = signInCodeHmac(this.codeKey, input.code);
+    // At most one request per address (a new one deletes the old), so this is that one.
+    const [row] = await tx
+      .select({ id: signInRequest.id, codeHmac: signInRequest.codeHmac })
+      .from(signInRequest)
+      .where(and(eq(signInRequest.email, input.email), ...this.usable()))
+      .for('update');
+    if (!row) return 'expired';
+
+    if (!sameDigest(codeHmac, row.codeHmac)) {
+      const [counted] = await tx
+        .update(signInRequest)
+        .set({ attempts: sql`${signInRequest.attempts} + 1` })
+        .where(eq(signInRequest.id, row.id))
+        .returning({ attempts: signInRequest.attempts });
+      // The last allowed wrong code uses the request up, so say so now rather than on the next try.
+      return (counted?.attempts ?? SIGN_IN_MAX_CODE_ATTEMPTS) >= SIGN_IN_MAX_CODE_ATTEMPTS ? 'expired' : 'wrong_code';
+    }
+
+    const [consumed] = await tx
+      .update(signInRequest)
+      .set({ consumedAt: sql`now()` })
+      .where(and(eq(signInRequest.id, row.id), ...this.usable()))
+      .returning({ email: signInRequest.email, redirectPath: signInRequest.redirectPath });
+    return consumed ?? 'expired';
+  }
+
+  /** Not used, not expired (by the database clock, which set the expiry), not used up by wrong codes. */
+  private usable() {
+    return [
+      isNull(signInRequest.consumedAt),
+      gt(signInRequest.expiresAt, sql`now()`),
+      lt(signInRequest.attempts, SIGN_IN_MAX_CODE_ATTEMPTS),
+    ];
+  }
+
+  /** The user of `email`, created at the first sign-in when the address may sign in; null when it may not. */
+  private async userFor(tx: Transaction, email: string): Promise<string | null> {
+    const existing = await this.findUser(tx, email);
+    if (existing) return existing;
+
+    await tx.execute(NEW_USER_LOCK);
+    // Read after the lock: a user created by a sign-in that held it before is visible now.
+    const { rows } = await tx.execute<{ first: boolean }>(sql`select not exists(select 1 from ${user}) as first`);
+    const first = rows[0]?.first === true;
+    const may = first || this.allowlist.has(email) || (await this.invitedAddress.isInvited(tx, email));
+    if (!may) return null;
+
+    const [created] = await tx
+      .insert(user)
+      .values({ email })
+      .onConflictDoNothing({ target: user.email })
+      .returning({ id: user.id });
+    return created?.id ?? (await this.findUser(tx, email));
+  }
+
+  private async findUser(tx: Transaction, email: string): Promise<string | null> {
+    const [row] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
+    return row?.id ?? null;
+  }
+}

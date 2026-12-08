@@ -86,7 +86,7 @@ A person's account (glossary: person). Not tied to a workspace, so one person ca
 | `name` | `text` | Null. Display name. The UI falls back to the email when it's null |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-Created at the first successful sign-in of an email that may sign in (allowlisted, first user, or holding a valid invitation). Never deleted in the MVP.
+Created at the first successful sign-in of an email that may sign in (allowlisted, first user, or holding a valid invitation). Never deleted in the MVP. At sign-in, "first user" means no `user` row exists yet; new users are created one at a time (an advisory lock in the confirmation), so only one person can be it. Creating a workspace (D17) then checks that no workspace exists.
 
 #### `workspace`
 

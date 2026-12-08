@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels and mutation results, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, mutation results and sessions, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' order by conname`);
@@ -352,6 +352,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('project_member_user_id_user_id_fk', 'r'),
         key('project_team_fk', 'r'),
         key('project_workspace_id_workspace_id_fk', 'r'),
+        key('session_user_id_user_id_fk', 'c'),
         key('team_default_project_fk', 'r', true),
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
@@ -378,6 +379,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue USING btree (project_id, status)',
         'project_member USING btree (user_id)',
         'project USING btree (team_id)',
+        'session USING btree (user_id)',
         'sign_in_request USING btree (email)',
         'team_member USING btree (user_id)',
         'team USING btree (workspace_id)',

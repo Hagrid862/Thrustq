@@ -1,4 +1,5 @@
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { CONFIG, type Config } from '../config/config.js';
@@ -12,6 +13,15 @@ export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** Either: for functions that only read, so they run inside the caller's transaction when there is one. */
 export type Client = Db | Transaction;
+
+/**
+ * `operand = any($1::uuid[])`: `ids` as **one** array parameter, never empty-checked. Drizzle's `inArray` binds one
+ * parameter per id, so a statement grows with the list and fails at PostgreSQL's 65,535 parameters; read paths whose
+ * lists come from the data or the request (the sync pull) use this instead. An empty list matches nothing.
+ */
+export function isAnyUuid(operand: SQLWrapper, ids: Iterable<string>): SQL {
+  return sql`${operand} = any(${sql.param([...new Set(ids)])}::uuid[])`;
+}
 
 /** Wraps a pool in Drizzle. Used by the `Database` provider and by the test harness. */
 export function createDb(pool: pg.Pool): Db {

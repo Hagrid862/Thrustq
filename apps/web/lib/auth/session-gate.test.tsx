@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApiClient } from '../api/client';
+import { ApiRequestError } from '../api/error';
+import { SessionGate } from './session-gate';
+
+describe('SessionGate', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders at once, without waiting for the check', () => {
+    const check = vi.fn(() => new Promise<never>(() => {}));
+    render(<SessionGate check={check}>Issues</SessionGate>);
+    expect(screen.getByText('Issues')).toBeTruthy();
+    expect(check).toHaveBeenCalledOnce();
+  });
+
+  it('asks for sign-in when the session check answers 401', async () => {
+    const onUnauthorized = vi.fn();
+    const api = createApiClient({ fetch: async () => new Response(null, { status: 401 }), onUnauthorized });
+    // Stands in for `GET /api/auth/me` until #82 adds it to the contract.
+    const check = () => api('get', '/api/health');
+    render(<SessionGate check={check}>Issues</SessionGate>);
+    await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalledOnce());
+  });
+
+  it('stays open when the API cannot be reached', async () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const check = vi.fn(async () => {
+      throw new ApiRequestError('The server could not be reached', { code: 'network_error', status: 0 });
+    });
+    render(<SessionGate check={check}>Issues</SessionGate>);
+    await vi.waitFor(() => expect(check).toHaveBeenCalledOnce());
+    expect(screen.getByText('Issues')).toBeTruthy();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('reports a bug in the check instead of hiding it', async () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const bug = new TypeError('oops');
+    const check = async () => {
+      throw bug;
+    };
+    render(<SessionGate check={check}>Issues</SessionGate>);
+    await vi.waitFor(() => expect(report).toHaveBeenCalledExactlyOnceWith(bug));
+  });
+});

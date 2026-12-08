@@ -21,8 +21,7 @@ describe('SessionGate', () => {
   it('asks for sign-in when the session check answers 401', async () => {
     const onUnauthorized = vi.fn();
     const api = createApiClient({ fetch: async () => new Response(null, { status: 401 }), onUnauthorized });
-    // Stands in for `GET /api/auth/me` until #82 adds it to the contract.
-    const check = () => api('get', '/api/health');
+    const check = () => api('get', '/api/auth/me');
     render(<SessionGate check={check}>Issues</SessionGate>);
     await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalledOnce());
   });

@@ -672,6 +672,7 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Create workspace (F1) | First user or allowlisted (D17), not in a workspace | `workspace`, `workspace_counter`, `workspace_member` (owner), first `team` with its Triage project, `team_member` |
 | Create invitation, resend, revoke; list pending | Owners | `invitation`. Inviting someone already in the workspace adds them to the team or project directly (F2) |
 | Accept invitation | The invitee | `invitation`, memberships |
+| Impact of a team removal (F15 confirm, dry run of `team_member.remove`) | Owners | Nothing: the removal runs in a transaction that is rolled back, and the same D9 rule counts what it would unassign |
 
 ## Rules that span tables
 

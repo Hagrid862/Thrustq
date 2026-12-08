@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import type { Client } from '../database/database.js';
+import { type Client, isAnyUuid, type Transaction } from '../database/database.js';
 import {
   type Issue,
   issue,
@@ -85,6 +85,29 @@ export class PermissionService {
     const membership = await this.assertMember(client, actor);
     if (membership.role !== 'owner') throw new ForbiddenException();
     return membership;
+  }
+
+  /**
+   * Which of `userIds` are current members of the workspace, each membership locked `for share` until the commit, in
+   * id order. For a rule about other people (a new team member): a removal from the workspace then waits for the
+   * mutation, so the check can't go stale before it commits (README, "Concurrency").
+   */
+  async lockCurrentMembers(tx: Transaction, workspaceId: string, userIds: readonly string[]): Promise<string[]> {
+    const ids = [...new Set(userIds)].filter(isUuid);
+    if (ids.length === 0 || !isUuid(workspaceId)) return [];
+    const rows = await tx
+      .select({ userId: workspaceMember.userId })
+      .from(workspaceMember)
+      .where(
+        and(
+          eq(workspaceMember.workspaceId, workspaceId),
+          isAnyUuid(workspaceMember.userId, ids),
+          isNull(workspaceMember.removedAt),
+        ),
+      )
+      .orderBy(workspaceMember.userId)
+      .for('share');
+    return rows.map((row) => row.userId);
   }
 
   /** The project, if it is in the actor's workspace and they can see it. Archived projects stay visible. */

@@ -1,0 +1,144 @@
+import { syncEntities } from '@thrustq/shared';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { applyPullChanges, type LocalDatabase, openLocalDatabase, type PullChanges } from '../local-db';
+import {
+  ANA,
+  id,
+  OPS,
+  pull,
+  remove,
+  rows,
+  SEC,
+  TEAM,
+  upsert,
+  useFreshIndexedDb,
+  WEB,
+  WORKSPACE,
+} from '../local-db/testing';
+import { loadStore } from './load';
+import { Store } from './store';
+
+const ISSUE_WEB = id('d1');
+const ISSUE_SEC = id('d2');
+
+const firstSync = pull(
+  '1042',
+  [
+    upsert('workspace', rows.workspace()),
+    upsert('team', rows.team()),
+    upsert('team_member', rows.teamMember(id('b3'))),
+    upsert('project', rows.project(WEB, 'WEB')),
+    upsert('project', rows.project(SEC, 'SEC')),
+    upsert('project_member', rows.projectMember(id('c5'), SEC)),
+    upsert('issue', rows.issue(ISSUE_WEB, WEB)),
+    upsert('issue', rows.issue(ISSUE_SEC, SEC)),
+    upsert('issue_alias', rows.alias(id('d5'), ISSUE_WEB, WEB)),
+    upsert('issue_alias', rows.alias(id('d6'), ISSUE_WEB, SEC, 7)),
+    upsert('issue_alias', rows.alias(id('d7'), ISSUE_SEC, SEC)),
+    upsert('issue_label', rows.issueLabel(id('d8'), ISSUE_SEC)),
+    upsert('comment', rows.comment(id('e1'), ISSUE_SEC)),
+    upsert('comment', rows.comment(id('e2'), ISSUE_WEB)),
+    upsert('activity_event', rows.event(id('d9'), ISSUE_WEB)),
+    upsert('activity_event', rows.event(id('da'), ISSUE_SEC)),
+    upsert('activity_event_ref', rows.eventRef(id('db'), id('d9'), SEC)),
+    upsert('activity_event_ref', rows.eventRef(id('dc'), id('da'), SEC)),
+    upsert('assignment_marker', rows.marker(id('dd'), ISSUE_SEC)),
+  ],
+  { bootstrap: { workspace: true, teams: [TEAM], projects: [WEB, SEC] } },
+);
+
+/** Every row on disk, per entity, sorted by ID. */
+async function onDisk(db: LocalDatabase) {
+  const result: Record<string, unknown[]> = {};
+  for (const entity of syncEntities) result[entity] = await db[entity].orderBy('id').toArray();
+  return result;
+}
+
+function inMemory(store: Store) {
+  const result: Record<string, unknown[]> = {};
+  for (const entity of syncEntities) {
+    result[entity] = [...store.confirmed[entity].values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  }
+  return result;
+}
+
+describe('applyPull', () => {
+  let db: LocalDatabase;
+  let store: Store;
+
+  /** Applies a pull to disk and memory alike and checks both hold the same rows. */
+  async function both(response: PullChanges) {
+    await applyPullChanges(db, response, { resultMarkAtSend: 0 });
+    store.batch((tx) => tx.applyPull(response));
+    expect(inMemory(store)).toEqual(await onDisk(db));
+  }
+
+  beforeEach(async () => {
+    useFreshIndexedDb();
+    ({ db } = await openLocalDatabase(ANA, WORKSPACE));
+    store = new Store();
+    await both(firstSync);
+  });
+
+  it('stores a first sync like the local database', () => {
+    expect(store.row('issue', ISSUE_WEB)).toEqual(rows.issue(ISSUE_WEB, WEB));
+    expect(store.rows('issue_alias')).toHaveLength(3);
+  });
+
+  it('purges a lost project, everything in it and every reference to it', async () => {
+    await both(pull('1057', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('issue').map((issue) => issue.id)).toEqual([ISSUE_WEB]);
+    expect(store.unique('aliasByNumber', `${SEC}:7`)).toBeUndefined();
+    expect(store.groupIds('issuesByProjectStatus', `${SEC}:todo`)).toEqual([]);
+  });
+
+  it('purges a lost team with its members', async () => {
+    await both(pull('1057', [], { purge: { teams: [TEAM], projects: [WEB, SEC] } }));
+    expect(store.rows('workspace')).toHaveLength(1);
+    expect(store.rows('team')).toHaveLength(0);
+  });
+
+  it('purges before applying changes, so an issue moved out of a lost project survives', async () => {
+    await both(
+      pull(
+        '1057',
+        [upsert('issue', rows.issue(ISSUE_SEC, WEB, 2)), upsert('comment', rows.comment(id('e1'), ISSUE_SEC))],
+        {
+          purge: { projects: [SEC] },
+        },
+      ),
+    );
+    expect(store.unique('issueByNumber', `${WEB}:2`)).toBe(ISSUE_SEC);
+  });
+
+  it('takes the rows under an issue along with its delete', async () => {
+    await both(pull('1057', [remove('issue', ISSUE_SEC)]));
+    expect(store.groupIds('commentsByIssue', ISSUE_SEC)).toEqual([]);
+  });
+
+  it('applies changes in order, deletes of missing rows included', async () => {
+    await both(
+      pull('1057', [
+        remove('issue', ISSUE_WEB),
+        upsert('issue', rows.issue(ISSUE_WEB, WEB, 3)),
+        remove('comment', id('ff')),
+        upsert('project', rows.project(OPS, 'OPS')),
+        remove('issue', ISSUE_SEC),
+        remove('issue', id('fe')),
+      ]),
+    );
+    expect(store.unique('issueByNumber', `${WEB}:3`)).toBe(ISSUE_WEB);
+  });
+});
+
+describe('loadStore', () => {
+  it('reads the confirmed copy and becomes ready', async () => {
+    useFreshIndexedDb();
+    const { db } = await openLocalDatabase(ANA, WORKSPACE);
+    await applyPullChanges(db, firstSync, { resultMarkAtSend: 0 });
+    const store = new Store();
+    await loadStore(store, db);
+    expect(store.status).toBe('ready');
+    expect(inMemory(store)).toEqual(await onDisk(db));
+  });
+});

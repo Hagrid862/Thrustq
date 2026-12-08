@@ -1,0 +1,45 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { MutationHandlers, MutationName, RejectionCode } from '@thrustq/shared';
+import type { Transaction } from '../database/database.js';
+import type { Actor, PermissionService } from '../permission/permission.service.js';
+
+/** What a handler gets besides its arguments. Everything it writes goes through `tx`. */
+export interface MutationContext {
+  /** The mutation's own transaction (a savepoint of it): rolled back if the handler throws. */
+  readonly tx: Transaction;
+  /** The person, in the push's workspace. Their current membership is already checked in `tx`. */
+  readonly actor: Actor;
+  readonly permissions: PermissionService;
+}
+
+/** The handler of one mutation: its arguments are already validated by the registry's schema. */
+export type MutationHandler<N extends MutationName> = MutationHandlers<MutationContext>[N];
+
+export interface RejectionDetails {
+  readonly issues?: { path: (string | number)[]; message: string }[];
+  readonly current_version?: number;
+}
+
+/**
+ * Thrown by a handler to reject its mutation with a code of the spec (sync-protocol.md, "Rejection codes"). Its writes
+ * roll back and the rejection is stored, so a retry gets the same answer. A handler may also let `NotFoundException`
+ * (`not_found`) and `ForbiddenException` (`forbidden`) from `PermissionService` through.
+ */
+export class MutationRejection extends Error {
+  constructor(
+    readonly code: RejectionCode,
+    message: string,
+    readonly details?: RejectionDetails,
+  ) {
+    super(message);
+    this.name = 'MutationRejection';
+  }
+}
+
+/** The rejection an error stands for, or null for an unexpected failure (a bug, a lost connection, a deadlock). */
+export function toRejection(error: unknown): MutationRejection | null {
+  if (error instanceof MutationRejection) return error;
+  if (error instanceof NotFoundException) return new MutationRejection('not_found', 'Not found');
+  if (error instanceof ForbiddenException) return new MutationRejection('forbidden', error.message);
+  return null;
+}

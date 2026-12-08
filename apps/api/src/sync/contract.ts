@@ -13,8 +13,9 @@ const toOpenApi = (schema: z.ZodType, io: 'input' | 'output') =>
 
 /**
  * The sync protocol's messages and every mutation's arguments and result, as named components of the OpenAPI
- * document (docs/architecture/sync-protocol.md). The endpoints that use them come with the pull and push issues
- * (#153, #155); until then the components keep the contract, and its build check, complete.
+ * document (docs/architecture/sync-protocol.md). `POST /api/sync/push` refers to its two messages by name
+ * (`openApiDocument` swaps a body schema equal to a component for a `$ref`); pull's come with #155. A push carries
+ * `args` as an open object, so the mutation components are the only place the contract describes each mutation.
  */
 export function syncSchemaComponents(): Record<string, never> {
   const components: Record<string, never> = {

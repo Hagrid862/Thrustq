@@ -8,9 +8,10 @@ import { isApplePlatform } from './platform';
 
 /**
  * Where a shortcut works. `issue` acts on the selected or open issue, `dialog` inside an open dialog. In
- * this order, the first scope with a handler gets the key.
+ * this order, the first scope with a handler gets the key. `editor` keys are never registered: the
+ * Markdown editor matches them on its own `keydown` (`matchesShortcut`), so they act only while it has focus.
  */
-export const shortcutScopes = ['dialog', 'issue', 'board', 'list', 'global'] as const;
+export const shortcutScopes = ['editor', 'dialog', 'issue', 'board', 'list', 'global'] as const;
 export type ShortcutScope = (typeof shortcutScopes)[number];
 
 export type ShortcutDefinition = {
@@ -84,6 +85,24 @@ export const shortcuts = defineShortcuts({
 
   submit: { scope: 'dialog', label: 'Submit', keys: [{ key: 'Enter', mod: true }], whileTyping: true },
   'switch-project': { scope: 'dialog', label: 'Switch project in quick create', keys: [{ key: 'Tab' }] },
+
+  // Formatting in the Markdown editor (`markdown-editor.tsx`). `⌘K` stays the command menu, so a link is made by
+  // pasting a URL over selected text. `Tab` is never taken: it moves focus, so the field can't trap anyone.
+  'editor.bold': { scope: 'editor', label: 'Bold', keys: [{ key: 'b', mod: true }], whileTyping: true },
+  'editor.italic': { scope: 'editor', label: 'Italic', keys: [{ key: 'i', mod: true }], whileTyping: true },
+  'editor.code': { scope: 'editor', label: 'Code', keys: [{ key: 'e', mod: true }], whileTyping: true },
+  'editor.indent': {
+    scope: 'editor',
+    label: 'Indent',
+    keys: [{ key: ']', mod: true, code: 'BracketRight' }],
+    whileTyping: true,
+  },
+  'editor.outdent': {
+    scope: 'editor',
+    label: 'Outdent',
+    keys: [{ key: '[', mod: true, code: 'BracketLeft' }],
+    whileTyping: true,
+  },
 });
 
 export type ShortcutId = keyof typeof shortcuts;

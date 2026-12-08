@@ -14,12 +14,13 @@ import { syncSchemaComponents } from './sync/contract.js';
 export const DEFAULT_JSON_LIMIT = 100 * 1024;
 
 /**
- * A JSON body sent to a sync route (`/api/sync/…`), which takes up to the protocol's limit. The parser types its
- * argument as Node's request; Express has made it its own by then.
+ * A JSON body sent to a sync route (`/api/sync/…`), which takes up to the protocol's limit. The path is compared
+ * without case, as Express routes it. The parser types its argument as Node's request; Express has made it its own by
+ * then.
  */
 function isSyncJson(incoming: IncomingMessage): boolean {
   const request = incoming as Request;
-  return request.path.startsWith('/api/sync/') && Boolean(request.is('application/json'));
+  return request.path.toLowerCase().startsWith('/api/sync/') && Boolean(request.is('application/json'));
 }
 
 /** Settings shared by the server and the tests. */

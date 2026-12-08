@@ -199,6 +199,8 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       await expectError(await post('/api/no-such-route', 1_000), 404, 'not_found');
       // The same size is fine on a sync route (it gets as far as the sign-in check).
       await expectError(await post(PATH, DEFAULT_JSON_LIMIT), 401, 'unauthorized');
+      // Express routes without case, so the limit does too.
+      await expectError(await post(PATH.toUpperCase(), DEFAULT_JSON_LIMIT), 401, 'unauthorized');
     });
 
     it('answers 404 to someone who is not a current member of the workspace, as for a missing one', async () => {

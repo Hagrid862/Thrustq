@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from './config.js';
+import { EXAMPLE_SIGN_IN_CODE_SECRET, loadConfig } from './config.js';
 
 describe('loadConfig', () => {
   it('fills in defaults for development', () => {
@@ -8,6 +8,8 @@ describe('loadConfig', () => {
       PORT: 3001,
       LOG_LEVEL: 'info',
       MAIL_TRANSPORT: 'local',
+      PUBLIC_APP_URL: 'http://localhost:3000',
+      SIGN_IN_ALLOWLIST: [],
     });
   });
 
@@ -23,6 +25,9 @@ describe('loadConfig', () => {
       LOG_LEVEL: 'warn',
       RESEND_API_KEY: 'fake-key',
       EMAIL_FROM: 'Thrustq <no-reply@mail.example.com>',
+      PUBLIC_APP_URL: 'https://thrustq.example.com/',
+      SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
+      SIGN_IN_ALLOWLIST: 'Owner@Example.com',
     });
     expect(config).toEqual({
       NODE_ENV: 'production',
@@ -32,6 +37,9 @@ describe('loadConfig', () => {
       MAIL_TRANSPORT: 'resend',
       RESEND_API_KEY: 'fake-key',
       EMAIL_FROM: 'Thrustq <no-reply@mail.example.com>',
+      PUBLIC_APP_URL: 'https://thrustq.example.com',
+      SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
+      SIGN_IN_ALLOWLIST: ['owner@example.com'],
     });
   });
 
@@ -56,6 +64,8 @@ describe('loadConfig', () => {
       DATABASE_URL: 'postgres://user:pass@db:5432/thrustq',
       RESEND_API_KEY: 'fake-key',
       EMAIL_FROM: 'no-reply@mail.example.com',
+      PUBLIC_APP_URL: 'https://thrustq.example.com',
+      SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
     };
 
     it('starts in production with Resend, chosen by default or by name', () => {
@@ -104,6 +114,58 @@ describe('loadConfig', () => {
       const run = () => loadConfig({ ...production, RESEND_API_KEY: 'fake-secret\n' });
       expect(run).toThrow(/RESEND_API_KEY/);
       expect(run).not.toThrow(/fake-secret/);
+    });
+  });
+
+  describe('sign-in', () => {
+    const production = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://user:pass@db:5432/thrustq',
+      RESEND_API_KEY: 'fake-key',
+      EMAIL_FROM: 'no-reply@mail.example.com',
+      PUBLIC_APP_URL: 'https://thrustq.example.com',
+      SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
+    };
+
+    it.each(['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET'])('refuses to start in production without %s', (name) => {
+      for (const value of [undefined, '']) {
+        expect(() => loadConfig({ ...production, [name]: value })).toThrow(`${name}: Required in production`);
+      }
+    });
+
+    it('refuses the example secret in production, and accepts it in development', () => {
+      expect(() => loadConfig({ ...production, SIGN_IN_CODE_SECRET: EXAMPLE_SIGN_IN_CODE_SECRET })).toThrow(
+        'SIGN_IN_CODE_SECRET: The example value is not allowed in production',
+      );
+      expect(loadConfig({ SIGN_IN_CODE_SECRET: EXAMPLE_SIGN_IN_CODE_SECRET }).SIGN_IN_CODE_SECRET).toBe(
+        EXAMPLE_SIGN_IN_CODE_SECRET,
+      );
+    });
+
+    it('refuses a short secret without echoing it', () => {
+      const run = () => loadConfig({ SIGN_IN_CODE_SECRET: 'fake-short-secret' });
+      expect(run).toThrow(/SIGN_IN_CODE_SECRET/);
+      expect(run).not.toThrow(/fake-short-secret/);
+    });
+
+    it.each([
+      'thrustq.example.com',
+      'ftp://thrustq.example.com',
+      'https://thrustq.example.com/app',
+      'https://a:b@x.test',
+    ])('refuses the app URL %s', (url) => {
+      expect(() => loadConfig({ PUBLIC_APP_URL: url })).toThrow(/PUBLIC_APP_URL/);
+    });
+
+    it('normalises the allowlist and ignores empty entries', () => {
+      expect(loadConfig({ SIGN_IN_ALLOWLIST: ' A@Example.com, b@example.com ,,' }).SIGN_IN_ALLOWLIST).toEqual([
+        'a@example.com',
+        'b@example.com',
+      ]);
+    });
+
+    it('refuses an allowlist with something that is not an address', () => {
+      expect(() => loadConfig({ SIGN_IN_ALLOWLIST: 'a@example.com,nobody' })).toThrow(/SIGN_IN_ALLOWLIST/);
     });
   });
 });

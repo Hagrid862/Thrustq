@@ -1,3 +1,4 @@
+import { emailSchema } from '@thrustq/shared';
 import { z } from 'zod';
 
 // Empty values (`DATABASE_URL=` in .env) count as not set.
@@ -6,6 +7,15 @@ const optional = <T extends z.ZodType>(schema: T) =>
 
 // The two forms Resend accepts: a bare address, or `Name <address>`.
 const isSender = (value: string) => z.email().safeParse(/^[^<>\r\n]*<([^<>]*)>$/.exec(value)?.[1] ?? value).success;
+
+/** The development value in .env.example. Production refuses it, so a copied example file can't go live. */
+export const EXAMPLE_SIGN_IN_CODE_SECRET = 'development-only-not-a-secret-0123456789abcdef';
+
+// A comma-separated list of addresses; empty entries (a trailing comma) are ignored.
+const emailList = z
+  .string()
+  .transform((value) => value.split(',').filter((entry) => entry.trim() !== ''))
+  .pipe(z.array(emailSchema));
 
 const envSchema = z.object({
   NODE_ENV: optional(z.enum(['development', 'test', 'production'])).default('development'),
@@ -17,12 +27,27 @@ const envSchema = z.object({
   // It goes into an HTTP header: `fetch` rejects a line break there with an error that quotes the whole value.
   RESEND_API_KEY: optional(z.string().regex(/^[!-~]+$/, 'Must not contain spaces or line breaks')),
   EMAIL_FROM: optional(z.string().refine(isSender, 'Must be an address or "Name <address>"')),
+  // Where people open the web app. Links in emails point here. Required in production.
+  PUBLIC_APP_URL: optional(
+    z.url({ protocol: /^https?$/ }).refine((value) => {
+      const url = URL.parse(value);
+      return url?.pathname === '/' && !url.search && !url.hash && !url.username && !url.password;
+    }, 'Must be an origin, like https://thrustq.example.com'),
+  ),
+  // The HMAC key of sign-in codes. Required in production; elsewhere a random key per process is used.
+  SIGN_IN_CODE_SECRET: optional(z.string().regex(/^[!-~]{32,}$/, 'Must be at least 32 characters, without spaces')),
+  // D17: addresses that may sign in (and create a workspace) without an account or an invitation.
+  SIGN_IN_ALLOWLIST: optional(emailList).default([]),
 });
 
 /** The validated environment. Read it through the `CONFIG` provider, never from `process.env`. */
-export type Config = Omit<z.infer<typeof envSchema>, 'MAIL_TRANSPORT'> & {
+export type Config = Omit<z.infer<typeof envSchema>, 'MAIL_TRANSPORT' | 'PUBLIC_APP_URL'> & {
   MAIL_TRANSPORT: 'resend' | 'local';
+  /** An origin without a trailing slash, e.g. `https://thrustq.example.com`. */
+  PUBLIC_APP_URL: string;
 };
+
+const DEVELOPMENT_APP_URL = 'http://localhost:3000';
 
 /** Injection token of the `Config`. */
 export const CONFIG = Symbol('Config');
@@ -46,8 +71,20 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       if (!env[name]) problems.push(`- ${name}: Required ${when}`);
     }
   }
+  if (production) {
+    for (const name of ['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET']) {
+      if (!env[name]) problems.push(`- ${name}: Required in production`);
+    }
+    if (env.SIGN_IN_CODE_SECRET === EXAMPLE_SIGN_IN_CODE_SECRET) {
+      problems.push('- SIGN_IN_CODE_SECRET: The example value is not allowed in production');
+    }
+  }
   if (result.success && problems.length === 0) {
-    return { ...result.data, MAIL_TRANSPORT: result.data.MAIL_TRANSPORT ?? (production ? 'resend' : 'local') };
+    return {
+      ...result.data,
+      MAIL_TRANSPORT: result.data.MAIL_TRANSPORT ?? (production ? 'resend' : 'local'),
+      PUBLIC_APP_URL: new URL(result.data.PUBLIC_APP_URL ?? DEVELOPMENT_APP_URL).origin,
+    };
   }
   throw new Error(`Invalid environment configuration:\n${problems.join('\n')}`);
 }

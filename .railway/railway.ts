@@ -23,6 +23,12 @@ export default defineRailway(() => {
       // Set in the dashboard, never here. The API does not start without them (docs/guides/setup.md, Email).
       RESEND_API_KEY: preserve(),
       EMAIL_FROM: preserve(),
+      // The `web` domain, e.g. https://thrustq.example.com: sign-in links point there (docs/guides/setup.md, Sign-in).
+      PUBLIC_APP_URL: preserve(),
+      // The HMAC key of sign-in codes. Generate it once; changing it voids sign-in emails already sent.
+      SIGN_IN_CODE_SECRET: preserve(),
+      // Optional: addresses that may sign in without an invitation (D17).
+      SIGN_IN_ALLOWLIST: preserve(),
     },
   });
 

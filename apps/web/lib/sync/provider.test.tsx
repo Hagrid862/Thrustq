@@ -7,8 +7,9 @@ import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } f
 import { useIssue, useStoreStatus } from '../store/hooks';
 import type { Store } from '../store/store';
 import { type ManualEnvironment, manualEnvironment } from './environment';
-import { SyncProvider, useSyncEngine } from './provider';
-import { openWorkspaceSync, type SyncIdentity, writeIdentityHint } from './start';
+import type { SyncLock } from './lock';
+import { SyncProvider, useCanEdit, useSyncEngine, useSyncStatus } from './provider';
+import { openWorkspaceSync, type StartOptions, type SyncIdentity, writeIdentityHint } from './start';
 
 const ISSUE = id('d1');
 const ana = { userId: ANA, workspaceId: WORKSPACE };
@@ -18,12 +19,36 @@ function Probe() {
   const status = useStoreStatus();
   const issue = useIssue(ISSUE);
   const engine = useSyncEngine();
+  const sync = useSyncStatus();
+  const canEdit = useCanEdit();
   return (
-    <p>
-      {status} {issue?.title ?? 'no issue'} {engine ? 'syncing' : 'no engine'}
-    </p>
+    <>
+      <p>
+        {status} {issue?.title ?? 'no issue'} {engine ? 'syncing' : 'no engine'}
+      </p>
+      <p data-testid="sync">
+        {sync.state} {sync.pending} {canEdit ? 'editable' : 'read-only'}
+      </p>
+    </>
   );
 }
+
+/**
+ * A sync lock of this test's own: each test stands for a fresh browser, and an engine an earlier test left closing
+ * must not hold the lock of a database with the same name.
+ */
+function freshLock(): SyncLock {
+  let tail: Promise<unknown> = Promise.resolve();
+  return (_name, run) => {
+    const result = tail.then(run, run);
+    tail = result.catch(() => undefined);
+    return result;
+  };
+}
+let lock: SyncLock = freshLock();
+
+/** While set, pushes fail with it at once (a `401`), instead of never answering. */
+let pushFailure: unknown = null;
 
 const opened: SyncIdentity[] = [];
 const stopped: SyncIdentity[] = [];
@@ -37,11 +62,13 @@ function untilAborted(signal: AbortSignal): Promise<never> {
 }
 
 /** The real open, with endpoints that count requests and never answer, and a loop that doesn't wake by itself. */
-async function open(identity: SyncIdentity, store: Store) {
+async function open(identity: SyncIdentity, store: Store, options: StartOptions = {}) {
   opened.push(identity);
   const copy = await openWorkspaceSync(identity, store, {
+    ...options,
     send: (_request, signal) => {
       sent.push({ kind: 'push', userId: identity.userId });
+      if (pushFailure !== null) return Promise.reject(pushFailure);
       return untilAborted(signal);
     },
     sendPull: (_request, signal) => {
@@ -50,6 +77,7 @@ async function open(identity: SyncIdentity, store: Store) {
     },
     pushDelay: 0,
     environment: loop,
+    lock,
   });
   return {
     ...copy,
@@ -75,6 +103,9 @@ async function seedLocalCopy(userId = ANA) {
   });
   db.close();
 }
+
+/** For the waits of a test that runs two providers one after the other: room under a loaded test run. */
+const slow = { timeout: 5000 };
 
 const never = () => new Promise<null>(() => {});
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -106,6 +137,8 @@ describe('SyncProvider', () => {
     stopped.length = 0;
     sent.length = 0;
     loop = manualEnvironment();
+    pushFailure = null;
+    lock = freshLock();
   });
   afterEach(() => {
     cleanup();
@@ -216,6 +249,41 @@ describe('SyncProvider', () => {
     expect((await listLocalDatabases()).map((database) => database.userId)).toEqual([ANA]);
   });
 
+  it('is read-only until the person is confirmed, then editable with the queue counted', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
+    expect(screen.getByTestId('sync').textContent).toBe('idle 0 read-only');
+
+    me.answer(ana);
+    await waitFor(() => expect(screen.getByTestId('sync').textContent).toBe('syncing 1 editable'));
+  });
+
+  it('stops sync at a 401 from a push, hides the copy and keeps its queue for the next sign-in', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    pushFailure = signedOut();
+    const first = renderProvider(async () => ana);
+    await waitFor(() => expect(sent).toEqual([{ kind: 'push', userId: ANA }]), slow);
+    await waitFor(() => expect(stopped).toEqual([ana]), slow);
+    expect(screen.getByText('loading no issue no engine')).toBeDefined();
+    loop.wake();
+    await sleep(50);
+    expect(sent).toEqual([{ kind: 'push', userId: ANA }]);
+    first.unmount();
+
+    // Signed in again as Ana: the next provider opens the same copy and pushes the queued change again.
+    const { db } = await openLocalDatabase(ANA, WORKSPACE);
+    expect(await db.queue.count()).toBe(1);
+    db.close();
+    pushFailure = null;
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
+    await waitFor(() => expect(sent.filter((request) => request.kind === 'push')).toHaveLength(2), slow);
+  }, 20_000);
+
   it('hides the local copy when the person is signed in to another workspace', async () => {
     await seedLocalCopy();
     writeIdentityHint('acme', ana);
@@ -234,7 +302,7 @@ describe('SyncProvider', () => {
     writeIdentityHint('acme', ana);
     await seedLocalCopy();
     const { unmount } = renderProvider(async () => ana);
-    await waitFor(() => expect(screen.getByText(/syncing/)).toBeDefined());
+    await waitFor(() => expect(screen.getByText(/\ssyncing$/)).toBeDefined());
     unmount();
     await waitFor(() => expect(stopped).toEqual([ana]));
   });

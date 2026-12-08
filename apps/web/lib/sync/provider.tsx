@@ -13,7 +13,7 @@
  * Offline, the remembered copy stays on screen, read-only, and `/api/auth/me` is asked again on the next wake-up
  * (focus, the tab showing, the connection back).
  */
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { safeReportError } from '../report-error';
@@ -27,15 +27,68 @@ import {
   type OpenedSync,
   openWorkspaceSync,
   readIdentityHint,
+  type StartOptions,
   type SyncIdentity,
   writeIdentityHint,
 } from './start';
+import type { SyncStatus } from './status';
 
 const SyncEngineContext = createContext<SyncEngine | null>(null);
+
+/** Gives a subtree an engine directly: for tests and stories. `SyncProvider` provides the real one. */
+export const SyncEngineProvider = SyncEngineContext.Provider;
 
 /** The running sync engine, for `mutate`; `null` until `/api/auth/me` confirmed the person and their copy is loaded. */
 export function useSyncEngine(): SyncEngine | null {
   return useContext(SyncEngineContext);
+}
+
+const readOnlyOnline: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: false };
+const readOnlyOffline: SyncStatus = { ...readOnlyOnline, state: 'offline' };
+
+const browserOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
+
+function subscribeToConnection(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('online', listener);
+  window.addEventListener('offline', listener);
+  return () => {
+    window.removeEventListener('online', listener);
+    window.removeEventListener('offline', listener);
+  };
+}
+
+const noEngine = {
+  subscribe: subscribeToConnection,
+  get: () => (browserOnline() ? readOnlyOnline : readOnlyOffline),
+};
+
+/**
+ * The sync status for the indicator and pages (#168): `idle`, `syncing`, `offline` (with the pending count) or
+ * `error`. Without an engine (the copy is read-only until `/api/auth/me` confirms the person, or there is no copy) it
+ * follows only the browser's connection: `offline` or `idle`, nothing pending.
+ */
+export function useSyncStatus(): SyncStatus {
+  const engine = useSyncEngine();
+  const source = useMemo(
+    () =>
+      engine
+        ? { subscribe: (listener: () => void) => engine.subscribeStatus(listener), get: () => engine.getStatus() }
+        : noEngine,
+    [engine],
+  );
+  return useSyncExternalStore(source.subscribe, source.get, () => readOnlyOnline);
+}
+
+/**
+ * Whether the person can change things now: there is a running engine (the session is confirmed and the copy
+ * loaded) and sync hasn't stopped (a `401`, a client bug, an upgrade). Offline counts as editable: offline mutations
+ * queue. Pages disable their edit controls while this is `false`.
+ */
+export function useCanEdit(): boolean {
+  const engine = useSyncEngine();
+  const { stopped } = useSyncStatus();
+  return engine !== null && stopped === null;
 }
 
 /** Who `GET /api/auth/me` says is signed in, in this workspace; `null` when not this workspace. */
@@ -52,7 +105,7 @@ type Props = {
   /** For tests. */
   identify?: (slug: string) => Promise<SyncIdentity | null>;
   /** For tests: opens a local copy without sending anything. */
-  open?: (identity: SyncIdentity, store: Store) => Promise<OpenedSync>;
+  open?: (identity: SyncIdentity, store: Store, options?: StartOptions) => Promise<OpenedSync>;
   /** For tests: when to ask `/api/auth/me` again after it failed. Defaults to this tab's wake-ups. */
   environment?: SyncEnvironment;
 };
@@ -83,7 +136,14 @@ export function SyncProvider({
     let current: { key: string; store: Store; opened: Promise<OpenedSync | null> } | null = null;
 
     const openCopy = (identity: SyncIdentity, store: Store) => {
-      const opened = open(identity, store)
+      // A `401` from a push or pull: sync stopped, the copy and its queue stay on disk, unseen; the API client sends
+      // the person to sign-in. Signed in again as the same person, the next provider pushes the queue (#84 decides
+      // what sign-out deletes).
+      const onUnauthorized = () => {
+        if (disposed || current?.store !== store) return;
+        void hide();
+      };
+      const opened = open(identity, store, { onUnauthorized })
         .then((copy) => {
           if (!disposed) return copy;
           copy.stop();

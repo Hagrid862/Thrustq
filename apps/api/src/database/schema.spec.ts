@@ -94,6 +94,28 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
     });
   });
 
+  describe('project team', () => {
+    it('is in the same workspace as the project', async () => {
+      const { id: teamId } = await createTeam(database.db);
+      const { id: otherWorkspaceId } = await createWorkspace(database.db);
+      await expectViolation(
+        createProject(database.db, { teamId, workspaceId: otherWorkspaceId }),
+        FOREIGN_KEY,
+        'project_team_fk',
+      );
+    });
+
+    it('keeps a team with projects in its workspace', async () => {
+      const { id: teamId } = await createTeam(database.db);
+      const { id: otherWorkspaceId } = await createWorkspace(database.db);
+      await expectViolation(
+        database.db.update(team).set({ workspaceId: otherWorkspaceId }).where(eq(team.id, teamId)),
+        FOREIGN_KEY,
+        'project_team_fk',
+      );
+    });
+  });
+
   describe('project prefix', () => {
     it('is unique in a workspace, across its teams (D4)', async () => {
       const { id: workspaceId } = await createWorkspace(database.db);
@@ -323,7 +345,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
       expect(rows).toEqual([
         key('project_member_project_id_project_id_fk', 'c'),
         key('project_member_user_id_user_id_fk', 'r'),
-        key('project_team_id_team_id_fk', 'r'),
+        key('project_team_fk', 'r'),
         key('project_workspace_id_workspace_id_fk', 'r'),
         key('team_default_project_fk', 'r', true),
         key('team_member_team_id_team_id_fk', 'c'),

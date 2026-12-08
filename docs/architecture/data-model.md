@@ -126,7 +126,8 @@ Who is in a workspace, and their role (D3).
 | `default_project_id` | `uuid` | U. The team's Triage project (D8, D21, glossary code name). FK `(default_project_id, id)` → `project (id, team_id)`, `DEFERRABLE INITIALLY DEFERRED`, so team and project are inserted in one transaction and the project must belong to this team |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-Index `(workspace_id)`.
+- U `(id, workspace_id)`, the target of the composite foreign key from `project`.
+- Index `(workspace_id)`.
 
 #### `team_member`
 
@@ -145,7 +146,7 @@ U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Onl
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `workspace_id` | `uuid` | FK `workspace`. Copied from the team, for prefix uniqueness and the change log |
-| `team_id` | `uuid` | FK `team`. Never changes (D12) |
+| `team_id` | `uuid` | FK `(team_id, workspace_id)` → `team (id, workspace_id)`, so the project is in its team's workspace. Never changes (D12) |
 | `name` | `text` | Not unique |
 | `prefix` | `text` | `^[A-Z]{2,5}$`. Never changes (D15) |
 | `access` | `text` | `public`, `private` (D2) |

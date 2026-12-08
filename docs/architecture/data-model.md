@@ -645,7 +645,7 @@ Everything that changes synced data is a named mutation through `POST /sync/push
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
 | `workspace.rename` | `name` | The slug stays |
-| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10) |
+| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership |
 | `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Applies D9 |
 | `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids` | Creates the Triage project ("Triage", public) in the same transaction |
 | `team.rename` | `team_id`, `name` | |
@@ -677,7 +677,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
 - **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then the workspace row when owner counts matter, then `workspace_counter` last. The change writer takes `workspace_counter` just before inserting changes and holds it to commit.
 - **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
-- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
+- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target.

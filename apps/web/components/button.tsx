@@ -1,0 +1,132 @@
+import type { Icon as TablerIcon } from '@tabler/icons-react';
+import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react';
+import { cx } from '../lib/cx';
+import { Icon } from './icon';
+
+/** Figma `button` `Type`, without the icon-only types (those are `IconButton`). */
+export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'danger' | 'danger-text';
+/** Figma `Size`: 28 px (`size/button`) or 24 px (`size/button-sm`). */
+export type ButtonSize = 'default' | 'small';
+
+/** Shared by `Button` and `IconButton`: shape, hover motion (0 ms in, 120 ms out) and disabled handling. */
+export const buttonBase =
+  'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-6 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+
+/** Fills and label colors per variant, enabled and disabled. */
+export const buttonTones = {
+  primary: {
+    enabled: 'bg-accent-button text-accent-on-button hover:bg-accent-button-hover active:bg-accent-button-pressed',
+    disabled: 'bg-surface-hover text-text-disabled',
+  },
+  secondary: {
+    enabled: 'border border-border-strong text-text-primary hover:bg-surface-hover active:bg-border-default',
+    disabled: 'border border-border-default text-text-disabled',
+  },
+  text: {
+    enabled: 'text-text-secondary hover:bg-surface-hover active:bg-border-default',
+    disabled: 'text-text-disabled',
+  },
+  danger: {
+    enabled: 'bg-danger-button text-danger-on-button hover:bg-danger-button-hover active:bg-danger-button-pressed',
+    disabled: 'bg-surface-hover text-text-disabled',
+  },
+  'danger-text': {
+    enabled: 'text-danger-text hover:bg-surface-overlay-hover active:bg-surface-overlay-pressed',
+    disabled: 'text-text-disabled',
+  },
+} as const satisfies Record<ButtonVariant, { enabled: string; disabled: string }>;
+
+/** The plain-text shortcut hint after the label: tertiary, secondary while pressed, the label color on filled buttons. */
+const shortcutTones: Record<ButtonVariant, string> = {
+  primary: 'text-accent-on-button',
+  secondary: 'text-text-tertiary group-active:text-text-secondary',
+  text: 'text-text-tertiary group-active:text-text-secondary',
+  danger: 'text-danger-on-button',
+  'danger-text': 'text-text-tertiary group-active:text-text-secondary',
+};
+
+/** On secondary and text buttons the icon is `text/secondary`; elsewhere it follows the label. */
+const iconTones: Partial<Record<ButtonVariant, string>> = {
+  secondary: 'text-text-secondary',
+  text: 'text-text-secondary',
+};
+
+/**
+ * `disabled` takes the button out of the tab order. `aria-disabled` keeps it focusable (for a tooltip
+ * that explains why, e.g. offline): it swallows clicks and can't submit a form.
+ * No `'use client'`: without an `onClick` this renders in server components too (icons can't cross that boundary).
+ */
+export function inertProps({
+  disabled,
+  type,
+  onClick,
+  'aria-disabled': ariaDisabled,
+}: Pick<ComponentPropsWithRef<'button'>, 'disabled' | 'type' | 'onClick' | 'aria-disabled'>) {
+  const inert = Boolean(disabled) || ariaDisabled === true || ariaDisabled === 'true';
+  return {
+    inert,
+    props: {
+      disabled,
+      'aria-disabled': ariaDisabled,
+      type: inert ? 'button' : (type ?? 'button'),
+      onClick: onClick && ((event: MouseEvent<HTMLButtonElement>) => (inert ? event.preventDefault() : onClick(event))),
+    } as const,
+  };
+}
+
+type Props = Omit<ComponentPropsWithRef<'button'>, 'children'> & {
+  /** The label: a verb-first action ("Create issue"). */
+  children: ReactNode;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** Leading icon, 16 px. */
+  icon?: TablerIcon;
+  /**
+   * The shortcut hint shown after the label ("C"). Hidden from screen readers and exposed as
+   * `aria-keyshortcuts` instead; pass `aria-keyshortcuts` yourself when the hint isn't a key name ("⌘K" → "Meta+K").
+   */
+  shortcut?: string;
+};
+
+/** The labeled `button` (components.md, #33). At most one primary button per view. */
+export function Button({
+  children,
+  variant = 'secondary',
+  size = 'default',
+  icon,
+  shortcut,
+  className,
+  type,
+  disabled,
+  onClick,
+  'aria-disabled': ariaDisabled,
+  'aria-keyshortcuts': ariaKeyShortcuts,
+  ...rest
+}: Props) {
+  const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
+  const tone = buttonTones[variant];
+
+  return (
+    <button
+      {...props}
+      aria-keyshortcuts={ariaKeyShortcuts ?? shortcut}
+      className={cx(
+        'group',
+        buttonBase,
+        size === 'default' ? 'h-button gap-6 px-12' : 'h-button-sm gap-4 px-8',
+        icon && (size === 'default' ? 'pl-8' : 'pl-6'),
+        inert ? tone.disabled : tone.enabled,
+        className,
+      )}
+      {...rest}
+    >
+      {icon && <Icon as={icon} className={inert ? undefined : iconTones[variant]} />}
+      {children}
+      {shortcut && (
+        <span aria-hidden className={cx('text-small', inert ? 'text-text-disabled' : shortcutTones[variant])}>
+          {shortcut}
+        </span>
+      )}
+    </button>
+  );
+}

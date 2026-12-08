@@ -1,0 +1,316 @@
+{
+  "surface": {
+    "bg": {
+      "$value": "#F4F6F5",
+      "$type": "color"
+    },
+    "panel": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "raised": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "overlay": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "hover": {
+      "$value": "#EEF1F0",
+      "$type": "color"
+    },
+    "selected": {
+      "$value": "#E3F3EF",
+      "$type": "color"
+    },
+    "group-header": {
+      "$value": "#F7F9F8",
+      "$type": "color"
+    },
+    "segment-selected": {
+      "$value": "#E4E9E7",
+      "$type": "color"
+    },
+    "overlay-hover": {
+      "$value": "#EEF1F0",
+      "$type": "color"
+    },
+    "overlay-pressed": {
+      "$value": "#E8ECEA",
+      "$type": "color"
+    },
+    "chip-hover": {
+      "$value": "#ECEFEE",
+      "$type": "color"
+    },
+    "skeleton": {
+      "$value": "#D0D5D3",
+      "$type": "color"
+    }
+  },
+  "border": {
+    "default": {
+      "$value": "#D9DEDC",
+      "$type": "color"
+    },
+    "strong": {
+      "$value": "#CDD3D1",
+      "$type": "color"
+    },
+    "input": {
+      "$value": "#878F8D",
+      "$type": "color"
+    }
+  },
+  "overlay": {
+    "scrim": {
+      "$value": "rgb(16 24 22 / 32%)",
+      "$type": "color"
+    }
+  },
+  "text": {
+    "primary": {
+      "$value": "#141817",
+      "$type": "color"
+    },
+    "secondary": {
+      "$value": "#55605D",
+      "$type": "color"
+    },
+    "tertiary": {
+      "$value": "#646E6B",
+      "$type": "color"
+    },
+    "disabled": {
+      "$value": "#B4BCB9",
+      "$type": "color"
+    }
+  },
+  "danger": {
+    "text": {
+      "$value": "#C2331F",
+      "$type": "color"
+    },
+    "button": {
+      "$value": "#C2331F",
+      "$type": "color"
+    },
+    "button-hover": {
+      "$value": "#A82A18",
+      "$type": "color"
+    },
+    "button-pressed": {
+      "$value": "#8E2213",
+      "$type": "color"
+    },
+    "on-button": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    }
+  },
+  "accent": {
+    "50": {
+      "$value": "#E6FBF6",
+      "$type": "color"
+    },
+    "100": {
+      "$value": "#C2F5EA",
+      "$type": "color"
+    },
+    "200": {
+      "$value": "#8EECD8",
+      "$type": "color"
+    },
+    "300": {
+      "$value": "#52DFC2",
+      "$type": "color"
+    },
+    "400": {
+      "$value": "#2CCDAE",
+      "$type": "color"
+    },
+    "500": {
+      "$value": "#16B394",
+      "$type": "color"
+    },
+    "600": {
+      "$value": "#0E9479",
+      "$type": "color"
+    },
+    "700": {
+      "$value": "#0B7663",
+      "$type": "color"
+    },
+    "800": {
+      "$value": "#0B5D4F",
+      "$type": "color"
+    },
+    "900": {
+      "$value": "#0A3F37",
+      "$type": "color"
+    },
+    "950": {
+      "$value": "#06231F",
+      "$type": "color"
+    },
+    "text": {
+      "$value": "#0B7663",
+      "$type": "color"
+    },
+    "button": {
+      "$value": "#0B7663",
+      "$type": "color"
+    },
+    "on-button": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "focus": {
+      "$value": "#0E9479",
+      "$type": "color"
+    },
+    "button-hover": {
+      "$value": "#0B5D4F",
+      "$type": "color"
+    },
+    "button-pressed": {
+      "$value": "#0A3F37",
+      "$type": "color"
+    }
+  },
+  "status": {
+    "backlog": {
+      "$value": "#7A8481",
+      "$type": "color"
+    },
+    "todo": {
+      "$value": "#55605D",
+      "$type": "color"
+    },
+    "in-progress": {
+      "$value": "#B07A08",
+      "$type": "color"
+    },
+    "in-review": {
+      "$value": "#336BDB",
+      "$type": "color"
+    },
+    "done": {
+      "$value": "#7357E0",
+      "$type": "color"
+    },
+    "canceled": {
+      "$value": "#7A8481",
+      "$type": "color"
+    }
+  },
+  "priority": {
+    "urgent": {
+      "$value": "#D03A28",
+      "$type": "color"
+    }
+  },
+  "label": {
+    "red": {
+      "$value": "#D03A28",
+      "$type": "color"
+    },
+    "blue": {
+      "$value": "#336BDB",
+      "$type": "color"
+    },
+    "purple": {
+      "$value": "#8A4FD8",
+      "$type": "color"
+    },
+    "orange": {
+      "$value": "#C46A12",
+      "$type": "color"
+    },
+    "green": {
+      "$value": "#2E9A4D",
+      "$type": "color"
+    }
+  },
+  "avatar": {
+    "10": {
+      "$value": "#126E7C",
+      "$type": "color"
+    },
+    "11": {
+      "$value": "#A8541A",
+      "$type": "color"
+    },
+    "12": {
+      "$value": "#566B2A",
+      "$type": "color"
+    },
+    "13": {
+      "$value": "#1F66C1",
+      "$type": "color"
+    },
+    "14": {
+      "$value": "#B2367A",
+      "$type": "color"
+    },
+    "15": {
+      "$value": "#56616F",
+      "$type": "color"
+    },
+    "16": {
+      "$value": "#6B3A32",
+      "$type": "color"
+    },
+    "text": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "01": {
+      "$value": "#3B6E8F",
+      "$type": "color"
+    },
+    "02": {
+      "$value": "#8F5B3B",
+      "$type": "color"
+    },
+    "03": {
+      "$value": "#5B3B8F",
+      "$type": "color"
+    },
+    "04": {
+      "$value": "#8F3B5B",
+      "$type": "color"
+    },
+    "05": {
+      "$value": "#3B7A4B",
+      "$type": "color"
+    },
+    "06": {
+      "$value": "#B03A3A",
+      "$type": "color"
+    },
+    "07": {
+      "$value": "#3B4F9C",
+      "$type": "color"
+    },
+    "08": {
+      "$value": "#7A6A1F",
+      "$type": "color"
+    },
+    "09": {
+      "$value": "#8F3B8F",
+      "$type": "color"
+    }
+  },
+  "shadow": {
+    "card-light": {
+      "$value": "0 1px 2px rgb(16 24 22 / 6%)",
+      "$type": "shadow"
+    },
+    "overlay": {
+      "$value": "0 8px 24px rgb(16 24 22 / 12%)",
+      "$type": "shadow"
+    }
+  }
+}

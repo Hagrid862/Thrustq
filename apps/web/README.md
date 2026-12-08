@@ -39,3 +39,17 @@ There is deliberately no `error.tsx` under `app/(app)/`: one there would keep th
 The frame is [`components/app-shell.tsx`](components/app-shell.tsx) with [`sidebar.tsx`](components/sidebar.tsx), and each page renders [`shell-header.tsx`](components/shell-header.tsx) and [`shell-content.tsx`](components/shell-content.tsx) itself (pages without their screen yet use `shell-placeholder.tsx`). Measurements: [layout.md](../../docs/design/layout.md#shell-c-anatomy).
 
 Landmarks, in focus order: the skip link ("Skip to content", to the content card), the sidebar (`nav` "Sidebar"), the header card (`header`, the page's `h1`), the content card (`main`).
+
+### Sidebar
+
+The sidebar is rendered once and shown by two parts, both under [`sidebar-provider.tsx`](components/sidebar-provider.tsx) (the shared state) ([layout.md](../../docs/design/layout.md#sidebar-behavior)):
+
+| Width    | Form                                                                                                 | File                                                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| ≥ 1024   | Docked; resizable 200–320 by its edge; collapses to the 8 px margin and peeks on hover of that strip | [`sidebar-dock.tsx`](components/sidebar-dock.tsx), [`sidebar-resize-handle.tsx`](components/sidebar-resize-handle.tsx) |
+| 768–1023 | Hidden; opens as a level-3 overlay without a scrim                                                   | [`sidebar-drawer.tsx`](components/sidebar-drawer.tsx)                                                                  |
+| < 768    | Full-bleed cards, 48 px header with the menu button; the sidebar is a drawer on the scrim            | [`sidebar-drawer.tsx`](components/sidebar-drawer.tsx)                                                                  |
+
+The header's button ([`sidebar-toggle.tsx`](components/sidebar-toggle.tsx)) and `⌘\` / `Ctrl \` toggle the form the width shows. The overlay and drawer are modal: focus is trapped, `Esc` or a click outside closes them, and focus returns to the button. `⌘\` is bound in `SidebarProvider` until the shortcut registry (#77) takes it over through `toggle`.
+
+Collapse and width are remembered per browser in cookies ([`lib/sidebar-state.ts`](lib/sidebar-state.ts)), read by `app/(app)/[workspace]/layout.tsx`, so the server renders the remembered state: no flash and no hydration mismatch. Tests fake the window width with [`lib/testing/viewport.ts`](lib/testing/viewport.ts) (jsdom has no `matchMedia`).

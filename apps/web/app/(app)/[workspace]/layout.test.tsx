@@ -2,7 +2,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SIDEBAR_COLLAPSED_COOKIE, SIDEBAR_WIDTH_COOKIE } from '../../../lib/sidebar-state';
+import { setViewportWidth } from '../../../lib/testing/viewport';
 import RouteError from '../../error';
 import UnknownPage from './[...rest]/page';
 import IssuePage from './issue/[issue]/page';
@@ -18,6 +20,11 @@ vi.mock('next/navigation', async (importOriginal) => ({
   useParams: () => ({ workspace: 'acme' }),
 }));
 
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }),
+}));
+
 const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
 
 async function renderLayout(workspace: string, children: React.ReactNode) {
@@ -26,7 +33,11 @@ async function renderLayout(workspace: string, children: React.ReactNode) {
 }
 
 describe('workspace routes', () => {
-  afterEach(cleanup);
+  beforeEach(() => setViewportWidth(1440));
+  afterEach(() => {
+    cleanup();
+    jar.clear();
+  });
 
   it('renders Not found inside the shell', async () => {
     await renderLayout('acme', <WorkspaceNotFound />);
@@ -34,6 +45,15 @@ describe('workspace routes', () => {
     expect(screen.queryByRole('banner')).toBeNull();
     expect(screen.getByRole('main').textContent).toContain('Not found');
     expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/acme/my-issues');
+  });
+
+  it('renders the sidebar collapsed and at the width remembered in the cookies', async () => {
+    jar.set(SIDEBAR_COLLAPSED_COOKIE, '1');
+    jar.set(SIDEBAR_WIDTH_COOKIE, '280');
+    await renderLayout('acme', <WorkspaceNotFound />);
+    const panel = document.getElementById('sidebar-panel') as HTMLElement;
+    expect(panel.hasAttribute('inert')).toBe(true);
+    expect(panel.parentElement?.style.getPropertyValue('--sidebar-width')).toBe('280px');
   });
 
   it('sends an unclaimed address to that Not found', () => {

@@ -1,15 +1,34 @@
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../../components/app-shell';
 import { Sidebar } from '../../../components/sidebar';
 import { isWorkspaceSlug } from '../../../lib/routes';
+import {
+  parseSidebarCollapsed,
+  parseSidebarWidth,
+  SIDEBAR_COLLAPSED_COOKIE,
+  SIDEBAR_WIDTH_COOKIE,
+} from '../../../lib/sidebar-state';
 
 /**
  * Shell C around every page of a workspace (#169). A segment that can't be a workspace slug is Not found
  * outside the shell: there is no workspace to show a sidebar for.
+ *
+ * The sidebar's collapse and width are remembered per browser in cookies (#170), read here so the first
+ * render is already in that state: no flash and no hydration mismatch.
  */
 export default async function WorkspaceLayout({ children, params }: LayoutProps<'/[workspace]'>) {
   const { workspace } = await params;
   if (!isWorkspaceSlug(workspace)) notFound();
+  const jar = await cookies();
 
-  return <AppShell sidebar={<Sidebar workspace={workspace} />}>{children}</AppShell>;
+  return (
+    <AppShell
+      sidebar={<Sidebar workspace={workspace} />}
+      sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
+      sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+    >
+      {children}
+    </AppShell>
+  );
 }

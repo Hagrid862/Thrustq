@@ -26,9 +26,19 @@ type Props = Common &
     | { href?: never; selected?: never; onClick?: () => void }
   );
 
-/** Shared by the item and the sidebar's own rows (the workspace menu): 28 high, radius 6, inset focus ring. */
+/**
+ * Shared by the item and the sidebar's own rows (the workspace menu): 28 high, radius 6, inset focus ring. 44 high
+ * on phones, where the sidebar is the drawer and rows are touch targets (layout.md, "Breakpoints (web)").
+ */
 export const sidebarRow =
-  'flex h-sidebar-item min-w-0 items-center gap-8 rounded-6 px-8 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'flex h-sidebar-item min-w-0 max-md:h-44 items-center gap-8 rounded-6 px-8 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+
+/**
+ * For the containers that show the sidebar at level 3 (peek, overlay, drawer): `surface/selected` is invisible on
+ * the dark `surface/overlay` (1.04:1, tokens.md), so the selected item takes `surface/overlay-hover` there, like
+ * the active item of a menu.
+ */
+export const sidebarOnOverlay = '[&_[aria-current=page]]:bg-surface-overlay-hover';
 
 /**
  * `sidebar/item` (components.md): 28 px (`size/sidebar-item`), a 16 px icon and the label. `Selected`:

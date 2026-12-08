@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setViewportWidth } from '../lib/testing/viewport';
 import { AppShell } from './app-shell';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -24,6 +25,7 @@ function Shell() {
 }
 
 describe('AppShell', () => {
+  beforeEach(() => setViewportWidth(1440));
   afterEach(cleanup);
 
   it('has the sidebar, banner and main landmarks', () => {
@@ -38,11 +40,21 @@ describe('AppShell', () => {
     render(<Shell />);
     const user = userEvent.setup();
     const order: (string | null)[] = [];
-    for (let step = 0; step < 4; step += 1) {
+    for (let step = 0; step < 8; step += 1) {
       await user.tab();
-      order.push(document.activeElement?.textContent ?? null);
+      order.push(document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || null);
     }
-    expect(order).toEqual(['Skip to content', 'My issues', 'Filter', 'First row']);
+    // jsdom applies no CSS: of the three header buttons only one shows at a time (`SidebarToggle`).
+    expect(order).toEqual([
+      'Skip to content',
+      'My issues',
+      'Resize sidebar',
+      'Toggle sidebar',
+      'Toggle sidebar',
+      'Menu',
+      'Filter',
+      'First row',
+    ]);
   });
 
   it('skips to the content card, which takes focus without joining the tab order', () => {

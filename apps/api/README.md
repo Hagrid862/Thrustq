@@ -36,6 +36,10 @@ A new area (for example `issues/`) gets `issues.module.ts`, a controller and a s
 - **Writes:** always inside `database.transaction(async (tx) => …)`. Functions that write take the `Transaction`, so they can't run outside one. The change log rows ([below](#change-log)) and pg-boss jobs (ADR 0003) are written there too, so a change and its side effects commit together.
 - **Migrate:** `src/database/migrate.ts` is a standalone script that Node runs from source (`pnpm migrate`) or from `dist` (Railway's pre-deploy step). It reads `DATABASE_URL` itself and imports only packages.
 
+## Tests
+
+`setupTestDatabase()` gives a test file its own database ([setup guide](../../docs/guides/setup.md#tests)). Need more connections than `database.db` has? Use `database.openPool(max)`: the harness closes it, and waits for its connections, before dropping the database. A pool you end yourself with `pool.end()` may still be closing then.
+
 ## Permissions
 
 One rule decides read access (data-model.md, "The permission rule"): the views `visible_project` and `visible_team`, defined in `database/schema.ts` and created by a migration. Only `src/permission` uses them.

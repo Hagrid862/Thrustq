@@ -9,11 +9,27 @@
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
+  --animate-shimmer: shimmer var(--motion-skeleton) var(--motion-skeleton-easing) infinite;
+
+  /* The skeleton highlight, from just left of a bar to just right of it. */
+  @keyframes shimmer {
+    to {
+      translate: 100% 0;
+    }
+  }
 }
 
 @layer base {
   :root {
     color-scheme: dark light;
+    --skeleton-highlight: var(--text-disabled);
+  }
+
+  /* Lighter than `surface/skeleton` in both modes. */
+  @media (prefers-color-scheme: light) {
+    :root {
+      --skeleton-highlight: var(--surface-panel);
+    }
   }
 
   body {

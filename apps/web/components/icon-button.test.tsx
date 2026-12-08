@@ -50,4 +50,18 @@ describe('IconButton', () => {
     await user.click(screen.getByRole('button', { name: 'Create issue' }));
     expect(onClick).not.toHaveBeenCalled();
   });
+
+  it('keeps an aria-disabled click from a clickable ancestor', async () => {
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: a clickable row, like an issue row
+      // biome-ignore lint/a11y/useKeyWithClickEvents: the test needs only the click
+      <div onClick={onRowClick}>
+        <IconButton icon={IconDots} label="More" aria-disabled onClick={vi.fn()} />
+      </div>,
+    );
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
 });

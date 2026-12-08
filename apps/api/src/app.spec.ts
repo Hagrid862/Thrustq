@@ -1,12 +1,12 @@
 import 'reflect-metadata';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants.js';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum.js';
 import { ModulesContainer } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { apiErrorSchema, exampleSchema, healthSchema } from '@thrustq/shared';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureApp, openApiDocument } from './app.js';
 import { AppModule } from './app.module.js';
 import { CONFIG, loadConfig } from './config/config.js';
@@ -91,6 +91,18 @@ describe('api', () => {
     });
   });
 
+  it('logs the full path without the query string, also for an unknown route', async () => {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    try {
+      await request(app.getHttpServer()).get('/api/nothing-here?token=secret').expect(404);
+      await vi.waitFor(() => expect(log).toHaveBeenCalled());
+      const line = log.mock.calls.map(([message]) => message).find((message) => message?.status === 404);
+      expect(line).toMatchObject({ method: 'GET', path: '/api/nothing-here', status: 404 });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it('answers an unknown route and malformed JSON with the error body', async () => {
     const unknown = await request(app.getHttpServer()).get('/api/nothing-here').expect(404);
     expect(apiErrorSchema.parse(unknown.body).code).toBe('not_found');
@@ -131,7 +143,15 @@ describe('api', () => {
       const success = operation.responses['200'] ?? operation.responses['201'];
       expect(success.content['application/json'].schema).toBeDefined();
       expect(operation.responses.default.content['application/json'].schema.$ref).toBe('#/components/schemas/ApiError');
+      const responses: Record<string, { content?: Record<string, { schema?: { $ref?: string } }> }> =
+        operation.responses;
+      for (const [status, response] of Object.entries(responses)) {
+        if (!/^[45]\d\d$/.test(status)) continue;
+        expect(response.content?.['application/json']?.schema?.$ref, status).toBe('#/components/schemas/ApiError');
+      }
     }
+    // The health check declares its 503, so the loop above checks a declared error status.
+    expect(document.paths['/api/health']?.get?.responses['503']).toBeDefined();
     expect(document.components?.schemas?.ApiError).toBeDefined();
   });
 

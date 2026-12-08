@@ -94,7 +94,7 @@ Created at the first successful sign-in of an email that may sign in (allowliste
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `name` | `text` | |
-| `slug` | `text` | U. The `{workspace}` part of URLs (`/{workspace}/issue/WEB-42`, ADR 0001 rule 7). `^[a-z0-9][a-z0-9-]{1,39}$`. Made from the name at creation, fixed afterwards |
+| `slug` | `text` | U. The `{workspace}` part of URLs (`/{workspace}/issue/WEB-42`, ADR 0001 rule 7). `^[a-z0-9][a-z0-9-]{0,39}$`, so a one-character name still gives a slug. Made from the name at creation, fixed afterwards |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 #### `workspace_member`
@@ -126,7 +126,8 @@ Who is in a workspace, and their role (D3).
 | `default_project_id` | `uuid` | U. The team's Triage project (D8, D21, glossary code name). FK `(default_project_id, id)` → `project (id, team_id)`, `DEFERRABLE INITIALLY DEFERRED`, so team and project are inserted in one transaction and the project must belong to this team |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-Index `(workspace_id)`.
+- U `(id, workspace_id)`, the target of the composite foreign key from `project`.
+- Index `(workspace_id)`.
 
 #### `team_member`
 
@@ -145,7 +146,7 @@ U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Onl
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `workspace_id` | `uuid` | FK `workspace`. Copied from the team, for prefix uniqueness and the change log |
-| `team_id` | `uuid` | FK `team`. Never changes (D12) |
+| `team_id` | `uuid` | FK `(team_id, workspace_id)` → `team (id, workspace_id)`, so the project is in its team's workspace. Never changes (D12) |
 | `name` | `text` | Not unique |
 | `prefix` | `text` | `^[A-Z]{2,5}$`. Never changes (D15) |
 | `access` | `text` | `public`, `private` (D2) |
@@ -644,7 +645,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
 | `workspace.rename` | `name` | The slug stays |
-| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10) |
+| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership |
 | `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Applies D9 |
 | `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids` | Creates the Triage project ("Triage", public) in the same transaction |
 | `team.rename` | `team_id`, `name` | |
@@ -676,7 +677,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
 - **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then the workspace row when owner counts matter, then `workspace_counter` last. The change writer takes `workspace_counter` just before inserting changes and holds it to commit.
 - **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
-- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
+- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target.

@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, inject, it } from 'vitest';
-import { probes } from '../database/schema.js';
+import { user } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from './database.js';
-import { createProbe } from './factories.js';
+import { createUser } from './factories.js';
 
 // isolation-a.spec.ts and isolation-b.spec.ts are the same test. Whichever runs second, in parallel or not, would
 // see the other's row if the two files shared a database.
@@ -10,8 +10,8 @@ describe.runIf(hasTestDatabase)('test database isolation, file A', () => {
   const database = setupTestDatabase();
 
   it('sees only the rows this file wrote', async () => {
-    const mine = await createProbe(database.db, { label: 'isolation file A' });
-    expect(await database.db.select().from(probes)).toEqual([mine]);
+    const mine = await createUser(database.db, { name: 'isolation file A' });
+    expect(await database.db.select().from(user)).toEqual([mine]);
   });
 
   it('runs in its own database, not in the one DATABASE_URL names', async () => {

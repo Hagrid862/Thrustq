@@ -48,10 +48,9 @@ function strictConverter(schema: unknown, { schemaType }: { schemaType: 'input' 
   return undefined;
 }
 
-const errorResponse = {
-  description: 'Error. Every error has this body.',
-  content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
-};
+const errorContent = { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } };
+const errorResponse = { description: 'Error. Every error has this body.', content: errorContent };
+const isErrorStatus = (status: string) => /^[45]\d\d$/.test(status);
 
 export function openApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder().setTitle('Thrustq API').setVersion('0').build();
@@ -67,7 +66,12 @@ export function openApiDocument(app: INestApplication): OpenAPIObject {
   for (const path of Object.values(document.paths)) {
     for (const operation of Object.values(path)) {
       if (operation && typeof operation === 'object' && 'responses' in operation) {
-        operation.responses.default ??= errorResponse;
+        const responses = operation.responses as Record<string, { content?: unknown }>;
+        // The error filter answers every error with ApiError, so a declared error status gets that body too.
+        for (const [status, response] of Object.entries(responses)) {
+          if (isErrorStatus(status)) response.content ??= errorContent;
+        }
+        responses.default ??= errorResponse;
       }
     }
   }

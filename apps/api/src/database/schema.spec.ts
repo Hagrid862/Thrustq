@@ -1,0 +1,384 @@
+import { eq, sql } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import {
+  createProject,
+  createProjectMember,
+  createTeam,
+  createTeamMember,
+  createUser,
+  createWorkspace,
+  createWorkspaceMember,
+} from '../test/factories.js';
+import { CHECK, expectViolation, FOREIGN_KEY, NOT_NULL, RESTRICT, UNIQUE } from '../test/violations.js';
+import { project, projectMember, team, teamMember, user, workspace, workspaceMember } from './schema.js';
+
+describe.runIf(hasTestDatabase)('schema: people and structure', () => {
+  const database = setupTestDatabase();
+
+  describe('user and workspace', () => {
+    it('refuses a second account with the same email', async () => {
+      const { email } = await createUser(database.db);
+      await expectViolation(createUser(database.db, { email }), UNIQUE, 'user_email_unique');
+    });
+
+    it('allows a person without a name', async () => {
+      expect((await createUser(database.db, { name: null })).name).toBeNull();
+    });
+
+    it('checks the length of every name after trimming', async () => {
+      const longest = 'a'.repeat(80);
+      await createUser(database.db, { name: ` ${longest} ` });
+      for (const name of ['', '  \t\n ', `${longest}a`]) {
+        await expectViolation(createUser(database.db, { name }), CHECK, 'user_name_check');
+        await expectViolation(createWorkspace(database.db, { name }), CHECK, 'workspace_name_check');
+        await expectViolation(createTeam(database.db, { name }), CHECK, 'team_name_check');
+        await expectViolation(createProject(database.db, { name }), CHECK, 'project_name_check');
+      }
+    });
+
+    it('keeps slugs unique and URL-safe', async () => {
+      await createWorkspace(database.db, { slug: 'acme' });
+      await expectViolation(createWorkspace(database.db, { slug: 'acme' }), UNIQUE, 'workspace_slug_unique');
+      for (const slug of ['a', '7', 'a'.repeat(40)])
+        expect((await createWorkspace(database.db, { slug })).slug).toBe(slug);
+      for (const slug of ['', '-', '-acme', 'Acme', 'a_b', 'a'.repeat(41)]) {
+        await expectViolation(createWorkspace(database.db, { slug }), CHECK, 'workspace_slug_check');
+      }
+    });
+  });
+
+  describe('workspace_member', () => {
+    it('has one row per person and workspace, also for a former member', async () => {
+      const { workspaceId, userId } = await createWorkspaceMember(database.db, { removedAt: new Date() });
+      await expectViolation(
+        createWorkspaceMember(database.db, { workspaceId, userId }),
+        UNIQUE,
+        'workspace_member_workspace_id_user_id_unique',
+      );
+    });
+
+    it('knows only the owner and member roles', async () => {
+      await createWorkspaceMember(database.db, { role: 'owner' });
+      await expectViolation(
+        createWorkspaceMember(database.db, { role: 'admin' as 'owner' }),
+        CHECK,
+        'workspace_member_role_check',
+      );
+    });
+
+    it('moves updated_at on every update, and leaves created_at', async () => {
+      const longAgo = new Date('2020-01-01T00:00:00Z');
+      const member = await createWorkspaceMember(database.db, { createdAt: longAgo, updatedAt: longAgo });
+      const [updated] = await database.db
+        .update(workspaceMember)
+        .set({ role: 'owner' })
+        .where(eq(workspaceMember.id, member.id))
+        .returning();
+      expect(updated?.createdAt).toEqual(longAgo);
+      expect(updated?.updatedAt.getTime()).toBeGreaterThan(longAgo.getTime());
+    });
+  });
+
+  describe('project team', () => {
+    it('is in the same workspace as the project', async () => {
+      const { id: teamId } = await createTeam(database.db);
+      const { id: otherWorkspaceId } = await createWorkspace(database.db);
+      await expectViolation(
+        createProject(database.db, { teamId, workspaceId: otherWorkspaceId }),
+        FOREIGN_KEY,
+        'project_team_fk',
+      );
+    });
+
+    it('keeps a team with projects in its workspace', async () => {
+      const { id: teamId } = await createTeam(database.db);
+      const { id: otherWorkspaceId } = await createWorkspace(database.db);
+      await expectViolation(
+        database.db.update(team).set({ workspaceId: otherWorkspaceId }).where(eq(team.id, teamId)),
+        FOREIGN_KEY,
+        'project_team_fk',
+      );
+    });
+  });
+
+  describe('project prefix', () => {
+    it('is unique in a workspace, across its teams (D4)', async () => {
+      const { id: workspaceId } = await createWorkspace(database.db);
+      await createProject(database.db, { workspaceId, prefix: 'WEB' });
+      await expectViolation(
+        createProject(database.db, { workspaceId, prefix: 'WEB' }),
+        UNIQUE,
+        'project_workspace_id_prefix_unique',
+      );
+    });
+
+    it('can be used again in another workspace', async () => {
+      await createProject(database.db, { prefix: 'API' });
+      expect((await createProject(database.db, { prefix: 'API' })).prefix).toBe('API');
+    });
+
+    it('is 2 to 5 uppercase letters', async () => {
+      for (const prefix of ['A', 'ABCDEF', 'web', 'WE1', 'W B']) {
+        await expectViolation(createProject(database.db, { prefix }), CHECK, 'project_prefix_check');
+      }
+    });
+
+    it('never changes (D15), while the name can', async () => {
+      const { id } = await createProject(database.db, { prefix: 'FIX' });
+      const where = eq(project.id, id);
+      await expectViolation(
+        database.db.update(project).set({ prefix: 'NEW' }).where(where),
+        CHECK,
+        'project_prefix_immutable',
+      );
+      const [renamed] = await database.db
+        .update(project)
+        .set({ name: 'Renamed', prefix: 'FIX' })
+        .where(where)
+        .returning();
+      expect(renamed).toMatchObject({ name: 'Renamed', prefix: 'FIX' });
+    });
+  });
+
+  describe('project', () => {
+    it('is public or private', async () => {
+      await createProject(database.db, { access: 'private' });
+      await expectViolation(
+        createProject(database.db, { access: 'secret' as 'private' }),
+        CHECK,
+        'project_access_check',
+      );
+    });
+
+    it('starts its issue counter at 1 and is not archived', async () => {
+      const row = await createProject(database.db);
+      expect(row.nextIssueNumber).toBe(1);
+      expect(row.archivedAt).toBeNull();
+    });
+  });
+
+  describe('Triage project', () => {
+    it('is created with its team in one transaction, public, in the same team and workspace', async () => {
+      const row = await createTeam(database.db);
+      const [triage] = await database.db.select().from(project).where(eq(project.id, row.defaultProjectId));
+      expect(triage).toMatchObject({
+        name: 'Triage',
+        access: 'public',
+        teamId: row.id,
+        workspaceId: row.workspaceId,
+        archivedAt: null,
+      });
+    });
+
+    it('is required: a team has a default project', async () => {
+      const { id: workspaceId } = await createWorkspace(database.db);
+      await expectViolation(
+        database.db.execute(sql`insert into team (workspace_id, name) values (${workspaceId}, 'No Triage')`),
+        NOT_NULL,
+      );
+    });
+
+    it('must exist when the transaction commits', async () => {
+      const { id: workspaceId } = await createWorkspace(database.db);
+      await expectViolation(
+        database.db.insert(team).values({ workspaceId, name: 'Alone', defaultProjectId: sql`uuidv7()` }),
+        FOREIGN_KEY,
+        'team_default_project_fk',
+      );
+      expect(await database.db.select().from(team).where(eq(team.workspaceId, workspaceId))).toEqual([]);
+    });
+
+    it('must belong to this team, not to another one', async () => {
+      const first = await createTeam(database.db);
+      const other = await createProject(database.db, { teamId: first.id });
+      const second = await createTeam(database.db, { workspaceId: first.workspaceId });
+      await expectViolation(
+        database.db.update(team).set({ defaultProjectId: other.id }).where(eq(team.id, second.id)),
+        FOREIGN_KEY,
+        'team_default_project_fk',
+      );
+    });
+
+    it('is one per team', async () => {
+      const first = await createTeam(database.db);
+      await expectViolation(
+        database.db.insert(team).values({
+          workspaceId: first.workspaceId,
+          name: 'Copycat',
+          defaultProjectId: first.defaultProjectId,
+        }),
+        UNIQUE,
+        'team_default_project_id_unique',
+      );
+    });
+
+    it('cannot be made private or archived (D21), while another project can', async () => {
+      const row = await createTeam(database.db);
+      const triage = eq(project.id, row.defaultProjectId);
+      for (const change of [{ access: 'private' }, { archivedAt: new Date() }] as const) {
+        await expectViolation(database.db.update(project).set(change).where(triage), CHECK, 'triage_project_open');
+      }
+      const other = await createProject(database.db, { teamId: row.id });
+      await database.db
+        .update(project)
+        .set({ access: 'private', archivedAt: new Date() })
+        .where(eq(project.id, other.id));
+    });
+
+    it('cannot start private or archived, nor become one that is', async () => {
+      const { id: workspaceId } = await createWorkspace(database.db);
+      const privateTriage = database.db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(team)
+          .values({ workspaceId, name: 'Hidden', defaultProjectId: sql`uuidv7()` })
+          .returning();
+        if (!row) throw new Error('no team');
+        await createProject(tx, { id: row.defaultProjectId, teamId: row.id, access: 'private' });
+      });
+      await expectViolation(privateTriage, CHECK, 'triage_project_open');
+
+      const row = await createTeam(database.db, { workspaceId });
+      const archived = await createProject(database.db, { teamId: row.id, archivedAt: new Date() });
+      await expectViolation(
+        database.db.update(team).set({ defaultProjectId: archived.id }).where(eq(team.id, row.id)),
+        CHECK,
+        'triage_project_open',
+      );
+    });
+
+    it('cannot be deleted', async () => {
+      const row = await createTeam(database.db);
+      await expectViolation(
+        database.db.delete(project).where(eq(project.id, row.defaultProjectId)),
+        RESTRICT,
+        'team_default_project_fk',
+      );
+    });
+  });
+
+  describe('memberships', () => {
+    it('are unique per person and team or project', async () => {
+      const inTeam = await createTeamMember(database.db);
+      await expectViolation(
+        createTeamMember(database.db, { teamId: inTeam.teamId, userId: inTeam.userId }),
+        UNIQUE,
+        'team_member_team_id_user_id_unique',
+      );
+      const inProject = await createProjectMember(database.db);
+      await expectViolation(
+        createProjectMember(database.db, { projectId: inProject.projectId, userId: inProject.userId }),
+        UNIQUE,
+        'project_member_project_id_user_id_unique',
+      );
+    });
+
+    it('go with their project (cascade)', async () => {
+      const gone = await createProjectMember(database.db);
+      const kept = await createProjectMember(database.db);
+      await database.db.delete(project).where(eq(project.id, gone.projectId));
+      const left = await database.db.select({ id: projectMember.id }).from(projectMember);
+      expect(left).toContainEqual({ id: kept.id });
+      expect(left).not.toContainEqual({ id: gone.id });
+    });
+
+    it('go with their team (cascade)', async () => {
+      const gone = await createTeamMember(database.db);
+      const kept = await createTeamMember(database.db);
+      // A team and its projects only point at each other, so they are deleted in one statement.
+      await database.db.execute(sql`
+        with projects as (delete from project where team_id = ${gone.teamId})
+        delete from team where id = ${gone.teamId}`);
+      const left = await database.db.select({ id: teamMember.id }).from(teamMember);
+      expect(left).toContainEqual({ id: kept.id });
+      expect(left).not.toContainEqual({ id: gone.id });
+    });
+
+    it('keep their person from being deleted', async () => {
+      const inWorkspace = await createWorkspaceMember(database.db);
+      const { id: teamId } = await createTeam(database.db);
+      const inTeam = await createTeamMember(database.db, { teamId, userId: (await createUser(database.db)).id });
+      const { id: projectId } = await createProject(database.db, { access: 'private' });
+      const inProject = await createProjectMember(database.db, {
+        projectId,
+        userId: (await createUser(database.db)).id,
+      });
+      for (const [userId, constraint] of [
+        [inWorkspace.userId, 'workspace_member_user_id_user_id_fk'],
+        [inTeam.userId, 'team_member_user_id_user_id_fk'],
+        [inProject.userId, 'project_member_user_id_user_id_fk'],
+      ] as const) {
+        await expectViolation(database.db.delete(user).where(eq(user.id, userId)), RESTRICT, constraint);
+      }
+    });
+
+    it('keep their workspace from being deleted', async () => {
+      const { workspaceId } = await createWorkspaceMember(database.db);
+      await expectViolation(
+        database.db.delete(workspace).where(eq(workspace.id, workspaceId)),
+        RESTRICT,
+        'workspace_member_workspace_id_workspace_id_fk',
+      );
+    });
+  });
+
+  describe('catalog', () => {
+    it('restricts every delete except the memberships and issue labels, and defers only the Triage key', async () => {
+      const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
+        select conname as name, confdeltype as "onDelete", condeferred as deferred
+        from pg_constraint where contype = 'f' order by conname`);
+      const key = (name: string, onDelete: 'r' | 'c', deferred = false) => ({ name, onDelete, deferred });
+      expect(rows).toEqual([
+        key('activity_event_actor_id_user_id_fk', 'r'),
+        key('activity_event_issue_id_issue_id_fk', 'r'),
+        key('activity_event_ref_activity_event_id_activity_event_id_fk', 'r'),
+        key('activity_event_ref_project_id_project_id_fk', 'r'),
+        key('assignment_marker_issue_id_issue_id_fk', 'r'),
+        key('assignment_marker_user_id_user_id_fk', 'r'),
+        key('comment_author_id_user_id_fk', 'r'),
+        key('comment_issue_id_issue_id_fk', 'r'),
+        key('issue_alias_issue_id_issue_id_fk', 'r'),
+        key('issue_alias_project_id_project_id_fk', 'r'),
+        key('issue_assignee_id_user_id_fk', 'r'),
+        key('issue_creator_id_user_id_fk', 'r'),
+        key('issue_label_issue_id_issue_id_fk', 'c'),
+        key('issue_label_label_id_label_id_fk', 'c'),
+        key('issue_parent_fk', 'r'),
+        key('issue_project_id_project_id_fk', 'r'),
+        key('label_workspace_id_workspace_id_fk', 'r'),
+        key('project_member_project_id_project_id_fk', 'c'),
+        key('project_member_user_id_user_id_fk', 'r'),
+        key('project_team_fk', 'r'),
+        key('project_workspace_id_workspace_id_fk', 'r'),
+        key('team_default_project_fk', 'r', true),
+        key('team_member_team_id_team_id_fk', 'c'),
+        key('team_member_user_id_user_id_fk', 'r'),
+        key('team_workspace_id_workspace_id_fk', 'r'),
+        key('workspace_member_user_id_user_id_fk', 'r'),
+        key('workspace_member_workspace_id_workspace_id_fk', 'r'),
+      ]);
+    });
+
+    it('has the indexes of the data model', async () => {
+      const { rows } = await database.db.execute<{ definition: string }>(sql`
+        select indexdef as definition from pg_indexes
+        where schemaname = 'public' and indexname like '%\_idx' order by indexname`);
+      expect(rows.map((row) => row.definition.replace(/^.* ON public\./, ''))).toEqual([
+        'activity_event USING btree (issue_id, created_at)',
+        'activity_event_ref USING btree (project_id)',
+        'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
+        'comment USING btree (issue_id, created_at)',
+        'issue_alias USING btree (issue_id)',
+        'issue USING btree (assignee_id) WHERE (assignee_id IS NOT NULL)',
+        'issue_label USING btree (label_id)',
+        'issue USING btree (parent_id) WHERE (parent_id IS NOT NULL)',
+        'issue USING btree (project_id, status)',
+        'project_member USING btree (user_id)',
+        'project USING btree (team_id)',
+        'team_member USING btree (user_id)',
+        'team USING btree (workspace_id)',
+        'workspace_member USING btree (user_id) WHERE (removed_at IS NULL)',
+      ]);
+    });
+  });
+});

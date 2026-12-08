@@ -11,9 +11,20 @@ import { ExampleModule } from './example/example.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { SyncModule } from './sync/sync.module.js';
+import { WorkspaceModule } from './workspace/workspace.module.js';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, MailModule, HealthModule, AuthModule, ActorModule, SyncModule, ExampleModule],
+  imports: [
+    ConfigModule,
+    DatabaseModule,
+    MailModule,
+    HealthModule,
+    AuthModule,
+    ActorModule,
+    SyncModule,
+    WorkspaceModule,
+    ExampleModule,
+  ],
   providers: [
     { provide: APP_PIPE, useValue: validationPipe },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

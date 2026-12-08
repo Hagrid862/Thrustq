@@ -4,6 +4,7 @@ import { CONFIG, type Config } from '../config/config.js';
 import { MailModule } from '../mail/mail.module.js';
 import { PermissionModule } from '../permission/permission.module.js';
 import { RateLimitModule } from '../rate-limit/rate-limit.module.js';
+import { WorkspaceModule } from '../workspace/workspace.module.js';
 import { AuthController } from './auth.controller.js';
 import { CurrentUserService } from './current-user.service.js';
 import { InvitedAddress, NoInvitations } from './invited-address.js';
@@ -22,7 +23,7 @@ const codeKey = (config: Config): Buffer =>
  * session guard (`ActorModule`) uses the exported `SessionService` and `SessionCookie`.
  */
 @Module({
-  imports: [MailModule, PermissionModule, RateLimitModule],
+  imports: [MailModule, PermissionModule, RateLimitModule, WorkspaceModule],
   controllers: [AuthController],
   providers: [
     SignInService,

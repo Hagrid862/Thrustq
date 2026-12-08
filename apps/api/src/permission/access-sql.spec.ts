@@ -18,6 +18,9 @@ const allowed: Record<string, string> = {
   'sync/push.spec.ts': 'removes a member during a push to test the per-mutation re-check',
   'sync/handlers/project-member.ts': '`project_member.remove` deletes the membership row',
   'sync/handlers/mutations.spec.ts': 'checks the membership rows `project_member.remove` deletes',
+  'workspace/workspace.service.ts': "creating a workspace writes the owner's workspace and team memberships",
+  'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',
+  'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
   'sync/push-vectors.spec.ts': "seeds the vectors' rows, memberships included, and checks them by entity name",
 };
 

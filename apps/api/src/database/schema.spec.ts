@@ -56,7 +56,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
     it('keeps slugs unique and URL-safe', async () => {
       await createWorkspace(database.db, { slug: 'acme' });
       await expectViolation(createWorkspace(database.db, { slug: 'acme' }), UNIQUE, 'workspace_slug_unique');
-      for (const slug of ['a', '-acme', 'Acme', 'a_b', 'a'.repeat(41)]) {
+      for (const slug of ['a', '7', 'a'.repeat(40)])
+        expect((await createWorkspace(database.db, { slug })).slug).toBe(slug);
+      for (const slug of ['', '-', '-acme', 'Acme', 'a_b', 'a'.repeat(41)]) {
         await expectViolation(createWorkspace(database.db, { slug }), CHECK, 'workspace_slug_check');
       }
     });
@@ -91,6 +93,28 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         .returning();
       expect(updated?.createdAt).toEqual(longAgo);
       expect(updated?.updatedAt.getTime()).toBeGreaterThan(longAgo.getTime());
+    });
+  });
+
+  describe('project team', () => {
+    it('is in the same workspace as the project', async () => {
+      const { id: teamId } = await createTeam(database.db);
+      const { id: otherWorkspaceId } = await createWorkspace(database.db);
+      await expectViolation(
+        createProject(database.db, { teamId, workspaceId: otherWorkspaceId }),
+        FOREIGN_KEY,
+        'project_team_fk',
+      );
+    });
+
+    it('keeps a team with projects in its workspace', async () => {
+      const { id: teamId } = await createTeam(database.db);
+      const { id: otherWorkspaceId } = await createWorkspace(database.db);
+      await expectViolation(
+        database.db.update(team).set({ workspaceId: otherWorkspaceId }).where(eq(team.id, teamId)),
+        FOREIGN_KEY,
+        'project_team_fk',
+      );
     });
   });
 
@@ -323,7 +347,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
       expect(rows).toEqual([
         key('project_member_project_id_project_id_fk', 'c'),
         key('project_member_user_id_user_id_fk', 'r'),
-        key('project_team_id_team_id_fk', 'r'),
+        key('project_team_fk', 'r'),
         key('project_workspace_id_workspace_id_fk', 'r'),
         key('team_default_project_fk', 'r', true),
         key('team_member_team_id_team_id_fk', 'c'),

@@ -14,6 +14,7 @@ import {
   foreignKey,
   index,
   integer,
+  type PgTableExtraConfigValue,
   pgTable,
   text,
   timestamp,
@@ -128,6 +129,8 @@ export const team = pgTable(
   },
   (t) => [
     unique('team_default_project_id_unique').on(t.defaultProjectId),
+    // The target of the composite foreign key that keeps a project in its team's workspace.
+    unique('team_id_workspace_id_unique').on(t.id, t.workspaceId),
     // The Triage project belongs to this team. Deferred in the migration.
     foreignKey({
       name: 'team_default_project_fk',
@@ -165,10 +168,8 @@ export const project = pgTable(
     workspaceId: uuid()
       .notNull()
       .references(() => workspace.id, { onDelete: 'restrict' }),
-    /** Never changes (D12). */
-    teamId: uuid()
-      .notNull()
-      .references((): AnyPgColumn => team.id, { onDelete: 'restrict' }),
+    /** Never changes (D12). In the team's workspace: `project_team_fk`. */
+    teamId: uuid().notNull(),
     name: text().notNull(),
     /** Never changes (D15). */
     prefix: text().notNull(),
@@ -179,8 +180,15 @@ export const project = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
+  // Annotated: `team` and `project` reference each other's columns, which TypeScript can't infer.
+  (t): PgTableExtraConfigValue[] => [
     unique('project_workspace_id_prefix_unique').on(t.workspaceId, t.prefix),
+    // The team, in the same workspace as the project.
+    foreignKey({
+      name: 'project_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('restrict'),
     // The target of composite foreign keys that need the project to be in a given team.
     unique('project_id_team_id_unique').on(t.id, t.teamId),
     index('project_team_id_idx').on(t.teamId),

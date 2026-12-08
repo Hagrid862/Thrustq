@@ -29,12 +29,15 @@ export function requestContext(request: Request, response: Response, next: NextF
   response.locals.requestId = requestId;
   response.setHeader(REQUEST_ID_HEADER, requestId);
 
+  // `request.path` is relative to where a handler is mounted (Nest's 404 handler sees `/nope`, not `/api/nope`), so
+  // take the original URL, read before anything rewrites it, without the query string.
+  const path = request.originalUrl.split('?', 1)[0];
   const start = performance.now();
   response.on('finish', () => {
     logger.log({
       requestId,
       method: request.method,
-      path: request.path,
+      path,
       status: response.statusCode,
       durationMs: Math.round(performance.now() - start),
     });

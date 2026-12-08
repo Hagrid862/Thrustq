@@ -37,7 +37,14 @@
             }
           },
           "503": {
-            "description": "The database does not answer"
+            "description": "The database does not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "default": {
             "description": "Error. Every error has this body.",

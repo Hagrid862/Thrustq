@@ -15,6 +15,20 @@
       "when": 1796710902450,
       "tag": "0001_add-organization-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796711479934,
+      "tag": "0002_project-in-team-workspace",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796711508424,
+      "tag": "0003_one-character-workspace-slug",
+      "breakpoints": true
     }
   ]
 }

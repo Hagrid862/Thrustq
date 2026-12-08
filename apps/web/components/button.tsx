@@ -53,8 +53,10 @@ const iconTones: Partial<Record<ButtonVariant, string>> = {
 
 /**
  * `disabled` takes the button out of the tab order. `aria-disabled` keeps it focusable (for a tooltip
- * that explains why, e.g. offline): it swallows clicks and can't submit a form.
+ * that explains why, e.g. offline): it swallows clicks, so neither its `onClick` nor a clickable ancestor gets them,
+ * and can't submit a form.
  * No `'use client'`: without an `onClick` this renders in server components too (icons can't cross that boundary).
+ * There it can't swallow clicks; inside a clickable ancestor, pass an `onClick`.
  */
 export function inertProps({
   disabled,
@@ -69,7 +71,13 @@ export function inertProps({
       disabled,
       'aria-disabled': ariaDisabled,
       type: inert ? 'button' : (type ?? 'button'),
-      onClick: onClick && ((event: MouseEvent<HTMLButtonElement>) => (inert ? event.preventDefault() : onClick(event))),
+      onClick:
+        onClick &&
+        ((event: MouseEvent<HTMLButtonElement>) => {
+          if (!inert) return onClick(event);
+          event.preventDefault();
+          event.stopPropagation();
+        }),
     } as const,
   };
 }

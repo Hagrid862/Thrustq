@@ -5,6 +5,8 @@ WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/web apps/web
+# The build checks that the API client types match the contract (scripts/api-types.ts).
+COPY apps/api/openapi.json apps/api/openapi.json
 RUN pnpm install --frozen-lockfile --filter '@thrustq/web...'
 # Rewrites are fixed at build time (see next.config.ts).
 ARG API_URL

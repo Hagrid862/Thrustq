@@ -55,12 +55,12 @@ describe('SignInSent', () => {
 
   it('offers "Resend link" only after a short delay', async () => {
     const { request, user } = setup();
-    expect(resendButton().textContent).toBe(`Resend link in ${RESEND_DELAY_SECONDS} s`);
+    expect(resendButton().textContent).toBe('Resend link in 0:30');
     expect(resendButton().getAttribute('aria-disabled')).toBe('true');
     await user.click(resendButton());
     expect(request).not.toHaveBeenCalled();
     await wait(10);
-    expect(resendButton().textContent).toBe(`Resend link in ${RESEND_DELAY_SECONDS - 10} s`);
+    expect(resendButton().textContent).toBe('Resend link in 0:20');
     await wait(RESEND_DELAY_SECONDS - 10);
     expect(resendButton().textContent).toBe('Resend link');
     expect(resendButton().getAttribute('aria-disabled')).not.toBe('true');
@@ -88,7 +88,7 @@ describe('SignInSent', () => {
     await wait(RESEND_DELAY_SECONDS);
     await user.click(resendButton());
     expect((await screen.findByRole('status')).textContent).toBe('Too many sign-in requests. Try again in 5 minutes.');
-    expect(resendButton().textContent).toBe('Resend link in 300 s');
+    expect(resendButton().textContent).toBe('Resend link in 5:00');
     await user.click(resendButton());
     expect(request).toHaveBeenCalledOnce();
   });

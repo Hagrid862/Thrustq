@@ -32,18 +32,23 @@ type Props = {
   confirm?: typeof confirmWithCode;
 };
 
-/** Seconds left until `until` (a `Date.now()` time), ticking once a second; 0 once it has passed. */
+/** "0:24", "5:00": a wait as the button shows it. */
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Seconds left until `until` (a `Date.now()` time), 0 once it has passed. Worked out on every render, so a new `until`
+ * shows at once (no render where the button looks ready); a timer re-renders once a second while time is left.
+ */
 function useCountdown(until: number): number {
-  const left = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
-  const [seconds, setSeconds] = useState(left);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `left` only reads `until`.
+  const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  const [, tick] = useState(0);
   useEffect(() => {
-    setSeconds(left());
     if (until <= Date.now()) return;
     const timer = setInterval(() => {
-      const next = left();
-      setSeconds(next);
-      if (next === 0) clearInterval(timer);
+      tick((value) => value + 1);
+      if (until <= Date.now()) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
   }, [until]);
@@ -122,9 +127,10 @@ export function SignInSent({
         confirm={confirm}
       />
       <div className="flex flex-col gap-8">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+        {/* Pulled out by the text buttons' padding, so their labels line up with the column. */}
+        <div className="-ml-12 flex flex-wrap items-center gap-x-8 gap-y-4">
           <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-44">
-            {resending ? 'Sending…' : waiting ? `Resend link in ${wait} s` : 'Resend link'}
+            {resending ? 'Sending…' : waiting ? `Resend link in ${clock(wait)}` : 'Resend link'}
           </Button>
           <Button variant="text" onClick={onChangeEmail} className="max-lg:h-44">
             Use a different email

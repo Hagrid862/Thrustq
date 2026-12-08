@@ -19,11 +19,15 @@ function issueItems(onSelect: (id: string) => void): MenuSection[] {
     {
       id: 'set',
       items: [
-        item('status', 'Set status', { shortcut: 'S' }),
-        item('priority', 'Set priority', { shortcut: 'P' }),
-        item('assign', 'Assign to…', { shortcut: 'A' }),
-        item('me', 'Assign to me', { shortcut: 'I', disabled: true, disabledReason: 'Already assigned to you' }),
-        item('labels', 'Add labels', { shortcut: 'L' }),
+        item('status', 'Set status', { shortcut: 'issue.set-status' }),
+        item('priority', 'Set priority', { shortcut: 'issue.set-priority' }),
+        item('assign', 'Assign to…', { shortcut: 'issue.assign' }),
+        item('me', 'Assign to me', {
+          shortcut: 'issue.assign-to-me',
+          disabled: true,
+          disabledReason: 'Already assigned to you',
+        }),
+        item('labels', 'Add labels', { shortcut: 'issue.add-labels' }),
       ],
     },
     {

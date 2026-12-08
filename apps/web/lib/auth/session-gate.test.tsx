@@ -21,8 +21,7 @@ describe('SessionGate', () => {
   it('asks for sign-in when the session check answers 401', async () => {
     const onUnauthorized = vi.fn();
     const api = createApiClient({ fetch: async () => new Response(null, { status: 401 }), onUnauthorized });
-    // Stands in for `GET /api/auth/me` until #82 adds it to the contract.
-    const check = () => api('get', '/api/health');
+    const check = () => api('get', '/api/auth/me');
     render(<SessionGate check={check}>Issues</SessionGate>);
     await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalledOnce());
   });
@@ -48,5 +47,17 @@ describe('SessionGate', () => {
     };
     render(<SessionGate check={check}>Issues</SessionGate>);
     await vi.waitFor(() => expect(report).toHaveBeenCalledExactlyOnceWith(bug));
+  });
+
+  it('logs the bug where there is no global reportError', async () => {
+    vi.stubGlobal('reportError', undefined);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bug = new TypeError('oops');
+    const check = async () => {
+      throw bug;
+    };
+    render(<SessionGate check={check}>Issues</SessionGate>);
+    await vi.waitFor(() => expect(log).toHaveBeenCalledExactlyOnceWith(bug));
+    log.mockRestore();
   });
 });

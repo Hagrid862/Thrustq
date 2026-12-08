@@ -31,7 +31,7 @@ describe('TextInput', () => {
   });
 
   it('search: a searchbox with the search icon, the default placeholder and the shortcut keycap', () => {
-    render(<TextInput type="search" aria-label="Search issues" shortcut="/" />);
+    render(<TextInput type="search" aria-label="Search issues" shortcut="search" />);
     const input = screen.getByRole('searchbox', { name: 'Search issues' });
     expect(input.getAttribute('placeholder')).toBe('Search issues…');
     expect(input.getAttribute('aria-keyshortcuts')).toBe('/');

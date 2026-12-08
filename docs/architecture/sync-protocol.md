@@ -678,6 +678,7 @@ Everything a client must do for the guarantees to hold. The web engine (#164–#
 
 - Holds the confirmed copy, the queue, the cursor, the held sets, the `client_id` and a **local schema version**. All of it is per person and workspace.
 - **One sync loop per local database.** Several tabs share one database on the web; only one of them pushes and pulls at a time. At most one push or pull is in flight, and a pull is never sent while a push is.
+  The web client holds an exclusive [Web Lock](https://developer.mozilla.org/docs/Web/API/Web_Locks_API) named `<database name>:sync` around each push (read the `pending` entries, send, store the results in one local transaction) and each pull. A tab reads the queue only once it holds the lock, so an entry another tab just pushed is already `applied` and is not sent again, and pushes of two tabs never interleave out of order. Where the browser has no Web Locks the lock covers one tab only; two tabs may then send the same mutations, which the server answers from its stored results, so only the request is wasted.
 - **Sign-out** sends the queue first if online, then deletes the whole local database. Unsent changes are lost, and the sign-out dialog says so (ADR 0002 guarantee, point 3).
 - **A local schema version mismatch** after an app update: keep the queue and the `client_id`, delete everything else, pull with `cursor: null`.
 
@@ -687,6 +688,17 @@ Everything a client must do for the guarantees to hold. The web engine (#164–#
 - **Push** sends the `pending` entries, oldest first, at most 100 at a time. `applied` entries are never sent.
 - An `applied` entry stays in the queue, still replayed on top of the confirmed copy, until a pull **sent after its result arrived** has been applied. That pull contains its effect, so removing it then causes no flicker and replays nothing twice.
 - Entries are applied to the view in queue order; replaying an entry must be a pure function of the view and the entry, so a client rebuilds the same view every time.
+
+### Optimistic changes
+
+What a client shows for an offline mutation before the server confirms it. The mutators are shared (`optimisticMutators` in `packages/shared`), one per offline name; online mutations have none.
+
+- **Pure.** A mutator reads the view (the confirmed copy plus the entries before it) and the entry: its arguments (as the shared schema parses them), its `mutation_id`, its result once known, and the person and workspace. No clock, no randomness, so a rebase rebuilds the same rows every time.
+- **Times** of rows and values it writes (`created_at`, `updated_at`, `edited_at`, `assignment_seen_at`) are the time inside the `mutation_id`, a `uuid7`: when the person acted. The server's own times replace them with the next pull.
+- **Issue numbers.** An issue created offline has `number: 0` until the `applied` result brings its number. No server row has `0` (numbers start at 1), so it means "not numbered yet": the UI shows `WEB-?`, lookups by key leave it out, and it is never sent. Once the result is stored, the replay uses its number, so `WEB-?` becomes `WEB-7` before the next pull. `issue.set_description` likewise takes `description_version` from its result, or `base_version + 1` before it.
+- **Only what the client can know.** A mutator writes the rows the person sees change: the issue, its labels, a comment, markers marked seen, a saved view. It writes no Activity entries, aliases or markers: the server writes those with IDs and rules of its own, and they arrive with the pull. A label row added optimistically has the local ID `<mutation_id>:<label_id>`; the pull's row replaces it.
+- **A missing target** (an issue deleted or purged meanwhile, a create that was dropped) makes the mutator do nothing. The [dangling rule](#dangling-mutations) then removes the entry.
+- **Values the server keeps** are kept too: setting a field to its value, adding a label the issue has, writes nothing ([no-ops](#no-ops)).
 
 ### Dangling mutations
 
@@ -777,7 +789,10 @@ Open points the earlier documents left, decided for protocol version 1. Each is 
 21. **A `uuid7` also has the RFC 9562 variant**, and an ID of the wrong shape is `validation_failed`, not `id_conflict` (found while writing the schemas, #151).
 22. **Deleting an issue on the client deletes the rows under it.** A move out of sight sends only the issue's `delete`; without this rule its aliases and Activity would stay behind (#151).
 23. **Taking an issue number doesn't change the `project` row**, so issue creates and moves don't re-send the project (#151).
-24. **The collapse looks at every change of a row in the window, not only the visible ones** (step 7). A move writes a `delete` only for the issue; the rows under it get an `upsert` under the new project. For a person who sees only the old project, a comment's last *visible* change is an upsert whose scope is no longer the row's, which would answer a false `inconsistent`, and sending the row would leak it. The last change overall is the invisible one, so the comment is sent as a `delete`, which is a no-op after the issue's own `delete` (#155).
+24. **An issue created offline has `number: 0` until its result arrives** (#166). The row type stays the wire's, and `0` can't be a server number. See [optimistic changes](#optimistic-changes).
+25. **Optimistic times come from the `mutation_id`** (a `uuid7`), so replaying an entry is pure (#166).
+26. **The web client pushes and pulls under one Web Lock per local database** (#166), so two tabs don't send the same mutations or reorder them. See [the local database](#the-local-database).
+27. **The collapse looks at every change of a row in the window, not only the visible ones** (step 7). A move writes a `delete` only for the issue; the rows under it get an `upsert` under the new project. For a person who sees only the old project, a comment's last *visible* change is an upsert whose scope is no longer the row's, which would answer a false `inconsistent`, and sending the row would leak it. The last change overall is the invisible one, so the comment is sent as a `delete`, which is a no-op after the issue's own `delete` (#155).
 
 ## Left open
 

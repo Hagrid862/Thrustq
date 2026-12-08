@@ -41,10 +41,6 @@ const envSchema = z.object({
   SIGN_IN_CODE_SECRET: optional(z.string().regex(/^[!-~]{32,}$/, 'Must be at least 32 characters, without spaces')),
   // D17: addresses that may sign in (and create a workspace) without an account or an invitation.
   SIGN_IN_ALLOWLIST: optional(emailList).default([]),
-  // Tests only, until sessions exist (#82): `1` lets the `x-test-user-id` header name the person. Only the vitest
-  // setup sets it (vitest.config.ts), and it is refused unless NODE_ENV is `test`, so a deployed environment that
-  // has `NODE_ENV=test` by mistake still can't be impersonated.
-  ALLOW_TEST_ACTOR: optional(z.literal('1')).transform((value) => value === '1'),
   // Rate limits of sign-in requests (docs/guides/setup.md, Sign-in). Each one counts in fixed windows.
   // Requests for one address per window, whatever the address (an account, invite-only or unknown).
   SIGN_IN_EMAIL_LIMIT: optional(whole(1, 1000)).default(5),
@@ -54,6 +50,8 @@ const envSchema = z.object({
   // Requests from one IPv4 address, or one IPv6 /64, per window.
   SIGN_IN_IP_LIMIT: optional(whole(1, 100_000)).default(30),
   SIGN_IN_IP_WINDOW_MINUTES: optional(whole(1, 1440)).default(60),
+  // Confirmations (link or code) from one IPv4 address, or one IPv6 /64, per window of SIGN_IN_IP_WINDOW_MINUTES.
+  SIGN_IN_CONFIRM_IP_LIMIT: optional(whole(1, 100_000)).default(60),
   // How many addresses at the end of X-Forwarded-For were written by proxies we trust. 0 ignores the header and uses
   // the connection's address. Required in production (Railway: 1). See common/client-ip.ts.
   TRUSTED_PROXY_HOPS: optional(whole(0, 10)).default(0),
@@ -89,9 +87,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     for (const name of ['RESEND_API_KEY', 'EMAIL_FROM']) {
       if (!env[name]) problems.push(`- ${name}: Required ${when}`);
     }
-  }
-  if (env.ALLOW_TEST_ACTOR && env.NODE_ENV !== 'test') {
-    problems.push('- ALLOW_TEST_ACTOR: Only allowed with NODE_ENV=test');
   }
   if (production) {
     // Required so the deploy says how the client's address arrives: a wrong value either trusts a header anyone can

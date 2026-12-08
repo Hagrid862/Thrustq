@@ -370,10 +370,4 @@ export type MutationHandlers<Context> = {
   [N in MutationName]: (args: ParsedMutationArgs<N>, context: Context) => Promise<MutationResult<N>>;
 };
 
-/**
- * The client's optimistic mutators (#164–#168): one per offline name, replayed on top of the confirmed copy. A pure
- * function of the view and the arguments (spec, The queue). Online mutations are not applied optimistically.
- */
-export type OptimisticMutators<View> = {
-  [N in OfflineMutationName]: (view: View, args: ParsedMutationArgs<N>) => View;
-};
+// The client's optimistic mutators and their view: `OptimisticMutators` in `optimistic.ts`.

@@ -22,7 +22,19 @@ Outside the workspace: `/` (start; leads to the person's My issues once there is
 
 **Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
 
-**Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` is where `SessionGate` goes once `GET /api/auth/me` exists (#82), with no page moving. `[workspace]/layout.tsx` draws Shell C around every page.
+**Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in. `[workspace]/layout.tsx` draws Shell C around every page.
+
+## Sign-in
+
+`/sign-in` is `[SIGNIN]` (F1). The page reads `returnTo` once, through `safeReturnTo`, and hands it to [`sign-in-screen.tsx`](components/sign-in-screen.tsx), which holds the steps on this one page: the email form, "Check your email" (#174 adds the code entry there) and the invite-only state. The address stays in memory, never in the URL. Someone already signed in (`GET /api/auth/me` answers) goes straight on to `returnTo`.
+
+| Piece                                                                                                              | What it does                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`auth-layout.tsx`](components/auth-layout.tsx)                                                                    | The split layout: form column left, `auth-brand-panel` right from 1024 px; below that `auth-brand-hero` above the form and 44 px controls                               |
+| [`auth-brand-panel.tsx`](components/auth-brand-panel.tsx), [`auth-brand-hero.tsx`](components/auth-brand-hero.tsx) | `auth/brand-panel` (preview passed in: `auth-product-preview.tsx` for `product`) and its phone version                                                                  |
+| [`lib/auth/sign-in-request.ts`](lib/auth/sign-in-request.ts)                                                       | `POST /api/auth/sign-in` through `api`, every answer mapped to a state (sent, invite-only, invalid, rate-limited with the wait, not sent, offline, failed) and its copy |
+
+The address is checked with the API's own `emailSchema` when the form is sent, not while typing.
 
 ## Not found and errors
 
@@ -50,6 +62,33 @@ The sidebar is rendered once and shown by two parts, both under [`sidebar-provid
 | 768–1023 | Hidden; opens as a level-3 overlay without a scrim                                                   | [`sidebar-drawer.tsx`](components/sidebar-drawer.tsx)                                                                  |
 | < 768    | Full-bleed cards, 48 px header with the menu button; the sidebar is a drawer on the scrim            | [`sidebar-drawer.tsx`](components/sidebar-drawer.tsx)                                                                  |
 
-The header's button ([`sidebar-toggle.tsx`](components/sidebar-toggle.tsx)) and `⌘\` / `Ctrl \` toggle the form the width shows. The overlay and drawer are modal: focus is trapped, `Esc` or a click outside closes them, and focus returns to the button. `⌘\` is bound in `SidebarProvider` until the shortcut registry (#77) takes it over through `toggle`.
+The header's button ([`sidebar-toggle.tsx`](components/sidebar-toggle.tsx)) and `⌘\` / `Ctrl \` toggle the form the width shows. The overlay and drawer are modal: focus is trapped, `Esc` or a click outside closes them, and focus returns to the button. `⌘\` is bound by `SidebarProvider` in the [shortcut registry](#keyboard-shortcuts).
 
 Collapse and width are remembered per browser in cookies ([`lib/sidebar-state.ts`](lib/sidebar-state.ts)), read by `app/(app)/[workspace]/layout.tsx`, so the server renders the remembered state: no flash and no hydration mismatch. Tests fake the window width with [`lib/testing/viewport.ts`](lib/testing/viewport.ts) (jsdom has no `matchMedia`).
+
+## Keyboard shortcuts
+
+Every shortcut is defined once, in [`lib/shortcuts/definitions.ts`](lib/shortcuts/definitions.ts): its scope, its keys and its words. A key may mean one thing per scope; a duplicate throws, in the table and when two handlers are bound at once (in production the second binding is only logged with `console.error`, and the first one stays). There are no key sequences and no customization.
+
+| To                                  | Use                                                                                                                        |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Act on a shortcut                   | `useShortcut(id, handler)` ([`hooks.ts`](lib/shortcuts/hooks.ts)); return `false` to decline the key                       |
+| Close something or go back on `Esc` | `useEscape(handler, { level })`                                                                                            |
+| Handle a key inside a field         | `matchesShortcut(event, id)` (`⌘Enter` in a composer)                                                                      |
+| Show a hint                         | `shortcut={id}` on `Button`, `IconButton`, `Tooltip`, menu and picker items, `TextInput`, `SidebarItem`; or `ShortcutKeys` |
+| Move a selection in a list or board | [`useSelection`](lib/use-selection.ts), on the headless model in [`lib/selection.ts`](lib/selection.ts)                    |
+
+**When a key fires** ([`registry.ts`](lib/shortcuts/registry.ts)). Not while typing (inputs, textareas, `contenteditable`, comboboxes), unless it is a `⌘` / `Ctrl` shortcut marked `whileTyping` (`⌘K`, `⌘\`, `⌘Enter`). Not while a menu, popover, picker or dialog is open, unless it is in the `dialog` scope or the handler accepts that overlay (`⌘\` inside the sidebar drawer). `Enter` stays with a focused button or link.
+
+**`Esc`**, one press per step: an open tooltip or overlay, then the field being typed in, then the newest `layer` (the peeking sidebar), then `back` (the issue view returns to the page it came from, or to My issues).
+
+**`key` or `code`** ([`keys.ts`](lib/shortcuts/keys.ts)):
+
+| Shortcut                      | Matches                                      | Why                                                                                                                      |
+| ----------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Letters (`C`, `J`, `⌘K`)      | `key`; `code` when the layout types no Latin | The letter on the key (AZERTY, Dvorak), and still usable on Cyrillic or Greek layouts                                    |
+| `/`                           | `key`, with `Shift` or `AltGr` allowed       | Some layouts need them to type it                                                                                        |
+| `⌘\`                          | `key`, or the physical key `code: Backslash` | Windows reports `AltGr` as `Ctrl Alt`, so a typed `\` can't count. `Ctrl` + the key left of `Enter` (`#` in German) does |
+| `Enter`, `Esc`, arrows, `Tab` | `key`, exact modifiers                       | The same on every layout                                                                                                 |
+
+**Selection** is one item, where `J` / `K`, the arrows, `Enter` and `S P A I L` act; it also holds focus (one roving `tabindex`) and is remembered per `memoryKey` while the app is open. It stops at the ends. There is no multi-row selection. Try it on `/dev/components`.

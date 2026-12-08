@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { slowdown, timeCalibration } from '../lib/testing/budget';
 import { Markdown, safeUrl } from './markdown';
 
 /** Tags the renderer may output (plus its wrapping `div` and the table's scroll `div`). */
@@ -275,16 +276,21 @@ describe('Markdown performance', () => {
     expect(markdown).toHaveLength(10_000);
 
     renderToStaticMarkup(<Markdown>{markdown}</Markdown>); // warm-up
-    const runs = Array.from({ length: 5 }, () => {
+    const calibrations: number[] = [];
+    const runs = Array.from({ length: 7 }, () => {
+      calibrations.push(timeCalibration());
       const start = performance.now();
       renderToStaticMarkup(<Markdown>{markdown}</Markdown>);
       return performance.now() - start;
-    }).sort((a, b) => a - b);
-    const median = runs[2] ?? Number.POSITIVE_INFINITY;
-    console.info(`Markdown: 10,000 characters in ${median.toFixed(1)} ms (median of 5)`);
-    // Budget: 100 ms to parse and render on a developer laptop (about 30 ms measured on Apple Silicon).
-    // Shared CI runners measured about 140 ms while other packages test in parallel, so CI only guards
-    // against a blow-up (say, quadratic parsing), not the budget itself.
-    expect(median).toBeLessThan(process.env.CI ? 400 : 100);
+    });
+    const best = Math.min(...runs);
+    const factor = slowdown(calibrations);
+    console.info(
+      `Markdown: 10,000 characters in ${best.toFixed(1)} ms (best of 7, machine slowdown ${factor.toFixed(1)}x)`,
+    );
+    // Budget: 100 ms to parse and render on a developer laptop (about 30 ms measured on Apple Silicon), stretched
+    // when the machine is busy (see `lib/testing/budget.ts`). Shared CI runners measured about 140 ms while other
+    // packages test in parallel, so CI only guards against a blow-up (say, quadratic parsing).
+    expect(best).toBeLessThan(Math.max(100 * factor, process.env.CI ? 400 : 0));
   });
 });

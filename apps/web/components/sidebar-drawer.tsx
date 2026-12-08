@@ -5,7 +5,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { levelThree } from './overlay';
 import { sidebarOnOverlay } from './sidebar-item';
-import { useSidebar } from './sidebar-provider';
+import { sidebarDrawerAttribute, useSidebar } from './sidebar-provider';
 
 type Props = {
   /** The `Sidebar`, the same element the dock shows. */
@@ -41,6 +41,7 @@ export function SidebarDrawer({ children }: Props) {
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
           aria-label="Sidebar"
+          {...{ [sidebarDrawerAttribute]: '' }}
           onClick={closeOnLink}
           className={cx(
             levelThree,

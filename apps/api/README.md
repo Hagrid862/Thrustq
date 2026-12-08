@@ -19,6 +19,7 @@ One module per domain area, each in its own folder under `src/`:
 | `mail/`       | Every email the API sends, and the two transports (Resend and local).                                                                              |
 | `auth/`       | Sign-in: `POST /api/auth/sign-in` and the link token and code helpers. See [Sign-in](#sign-in).                                                    |
 | `rate-limit/` | `RateLimiter`: fixed-window counters in PostgreSQL. See [Rate limits](#rate-limits).                                                               |
+| `workspace/`  | `POST /api/workspaces`: creating a workspace with its first team. See [Workspaces](#workspaces).                                                   |
 | `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.                                                    |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.
@@ -74,14 +75,13 @@ The first change of a transaction locks the workspace's counter row until commit
 
 ## Actor
 
-A route that needs a signed-in person takes `@UseGuards(ActorGuard)` (import `ActorModule`) and reads them with `@SignedIn() user: RequestUser` (`{ userId }`). No one signed in is `401 unauthorized`. The workspace is never part of the actor: it comes from the request (a sync request's `workspace_id`) and is checked against the membership there.
+Every route needs a session unless it is marked `@Public()` (from `actor/actor.guard.ts`): `ActorGuard` is a global guard (`APP_GUARD` in `AppModule`). A route reads the person with `@SignedIn() user: RequestUser` (`{ userId }`). No valid session is `401 unauthorized`, the same answer for no cookie, an unknown, an expired or a revoked session. The workspace is never part of the actor: it comes from the request (a sync request's `workspace_id`) and is checked against the membership there. Public today: `GET /api/health`, `POST /api/auth/sign-in`, `POST /api/auth/sign-in/confirm` and `POST /api/auth/sign-out`; `actor/actor.spec.ts` sends every other route of the contract without a session and expects 401, and lists the public ones, so a new public route has to be added there on purpose.
 
-The guard asks `ActorResolver`. Sessions don't exist yet, so `ActorModule` provides:
+The guard asks `ActorResolver`, which is `SessionActorResolver`: it reads the session cookie and calls `SessionService.authenticate`. When that use extended the session, it sends the cookie again with the new expiry and `Cache-Control: no-store`.
 
-- `NoSessionActorResolver` in development and production: nobody is signed in, every such route answers `401`.
-- `TestHeaderActorResolver` only with two switches: `NODE_ENV=test` and `ALLOW_TEST_ACTOR=1`. The person is the user ID in the `x-test-user-id` header. Only `vitest.config.ts` sets `ALLOW_TEST_ACTOR`, and the config refuses it unless `NODE_ENV` is `test`, so a deployed environment with `NODE_ENV=test` by mistake still answers 401. The resolver refuses to be constructed without both switches, and answers nobody if they change after; `actor/actor.spec.ts` checks that a production app, and a `NODE_ENV=test` app without the switch, ignore the header.
+Before it, the global `OriginGuard` (`actor/origin.guard.ts`) refuses with `403 forbidden` any request that may change data (not GET, HEAD or OPTIONS) whose `Origin` is not exactly `PUBLIC_APP_URL` (scheme, host and port; `null` and look-alikes included), on public routes too. A request without `Origin` passes only if its `Referer` and `Sec-Fetch-Site`, when present, say the same origin: browsers send `Origin` on such requests, so a request without one is not a cross-site browser request, and the `SameSite=Lax` cookie doesn't travel cross-site anyway.
 
-The session guard (#82) replaces the provider in `actor.module.ts` with a resolver that reads the session. Nothing else changes.
+**Tests:** `src/test/setup.ts` (vitest `setupFiles`) makes every `Test.createTestingModule(…).compile()` use `TestHeaderActorResolver` (`src/test/actor.ts`): the `x-test-user-id` header (`TEST_USER_HEADER`) names the person, and without it the real session resolver answers. It exists only in `src/test`, which the build leaves out; the app itself knows only the cookie. A spec that overrides `ActorResolver` keeps its own, which is how `actor/actor.spec.ts` tests the app exactly as it runs.
 
 ## Pull
 
@@ -89,7 +89,7 @@ The session guard (#82) replaces the provider in `actor.module.ts` with a resolv
 
 1. The new cursor is the workspace's `workspace_counter.last_seq`, as a decimal string.
 2. A cursor that isn't one (`cursor_invalid`) or is above `last_seq` (`cursor_ahead`) answers `reset`.
-3. Every change after the cursor that passes `scopeVisibleTo` for the person **now** marks its row. Of each marked row the last change in the window is sent: a `delete` as it is, an `upsert` with the current row in wire form (`sync/sync-rows.ts`: exactly the columns of the shared row schema). A last change that doesn't pass the filter is sent as a `delete` (spec decision 24). A row that is missing, or whose scope (`currentScopesIn`, the change writer's own rule) differs from its change, answers `reset` with `inconsistent` and logs an error.
+3. Every change after the cursor that passes `scopeVisibleTo` for the person **now** marks its row. Of each marked row the last change in the window is sent: a `delete` as it is, an `upsert` with the current row in wire form (`sync/sync-rows.ts`: exactly the columns of the shared row schema). A last change that doesn't pass the filter is sent as a `delete` (spec decision 27). A row that is missing, or whose scope (`currentScopesIn`, the change writer's own rule) differs from its change, answers `reset` with `inconsistent` and logs an error.
 
 Not built yet: `purge`, `bootstrap` and its snapshot, `cursor_expired` (#156), and the other scopes' snapshot rows (#157). Until #156, `purge` and `bootstrap` are always empty and `cursor: null` reads the whole log, as a cursor of `0`.
 
@@ -123,7 +123,7 @@ Each issue that implements a mutation does this:
 5. In `sync/handlers/index.ts`, remove the name from `notImplementedMutations` and add the handler to `mutationHandlers`. The type of `mutationHandlers` then requires it, and `handlers.spec.ts` checks the two lists cover the registry. Until then a name answers `unknown_mutation`, as for a server that doesn't know it.
 6. Test it through the endpoint (`sync/push.spec.ts` shows how): the applied case with its Activity and changes, every rejection code it has, no access with the leak fixture's people.
 
-`issue.set_title` (`sync/handlers/issue.ts`) is the reference. Implemented so far: `issue.set_title`, `issue.set_status`, `issue.move` and `project_member.remove` (the last three for the push vectors). A mutation that can reduce access applies D9 with `unassignLostAccess` (`sync/handlers/lost-access.ts`) before its changes, then writes them with `writeLostAccessChanges` (or as part of a move's changes).
+`issue.set_title` (`sync/handlers/issue.ts`) is the reference. Implemented so far: `issue.set_title`, `issue.set_status`, `issue.move` and `project_member.remove` (the last three for the push vectors), and `workspace.rename` (`sync/handlers/workspace.ts`). A mutation that can reduce access applies D9 with `unassignLostAccess` (`sync/handlers/lost-access.ts`) before its changes, then writes them with `writeLostAccessChanges` (or as part of a move's changes).
 
 ### Concurrency
 
@@ -156,6 +156,15 @@ await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
 - **The link** is `PUBLIC_APP_URL/sign-in/confirm#token=…`: the token is in the fragment, which browsers never send to a server.
 - **Email not accepted:** 503 `service_unavailable`; the person asks again, right away: the address's interval is given back, the other limits keep the hit.
 - **Rate limits:** checked first, for every address alike, so a limited answer says nothing about the address: 429 `rate_limited` with `Retry-After`, and no new request, so the email already sent keeps working. Per client IP (`SIGN_IN_IP_LIMIT`), one request per address per `SIGN_IN_EMAIL_INTERVAL_SECONDS`, and `SIGN_IN_EMAIL_LIMIT` per address per window. A request refused by one limit doesn't count against the ones after it (IP, then interval, then window). Values: [setup guide](../../docs/guides/setup.md#rate-limits).
+
+## Workspaces
+
+`POST /api/workspaces` with `{ name, slug?, prefix? }` creates a workspace (F1) and answers `201` with the workspace, its first team and the team's Triage project. A plain endpoint, not a mutation: it runs before the person has a local copy (data-model.md, "Plain endpoints, not mutations"). Renaming is the `workspace.rename` mutation.
+
+- **Who:** someone who is not a current member of a workspace (D13; otherwise `409 conflict`), and either on `SIGN_IN_ALLOWLIST` or the first user, which here means that no workspace exists yet (D17; otherwise `403 forbidden`, F1's invite-only message). `GET /api/auth/me` answers the same rule as `canCreateWorkspace`.
+- **One at a time:** every creation holds `WORKSPACE_CREATION_LOCK` (an advisory lock) for its transaction and checks after taking it, so of several people creating at once only one is the first user, and one person sending twice gets one workspace.
+- **What:** in one transaction, the workspace, its `workspace_counter`, the owner's `workspace_member`, the first team (named like the workspace) with the person as its member, and its Triage project (`Triage`, public, D8, D21). Each synced row goes through the change writer, so the first pull delivers it. No other default rows: statuses are a fixed enum and labels are created by people (D22).
+- **Slug and prefix:** `slug` defaults to `workspaceSlugFromName`, made unique with `-2`, `-3`…; a chosen one that is taken is `409 conflict`. `workspaceSlugSchema` refuses reserved slugs; the database doesn't know them, so the API is the gate. `prefix` (the Triage project's, fixed, D15) defaults to `projectPrefixFromName`.
 
 ## Rate limits
 

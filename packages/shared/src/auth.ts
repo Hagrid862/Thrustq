@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workspaceRoleSchema } from './organization.js';
 
 // Sign-in (F1, D16, D17; ADR 0003 "Sign-in").
 
@@ -67,3 +68,69 @@ export const SIGN_IN_EXPIRES_IN_MINUTES = 15;
 
 /** Wrong codes before a sign-in request is used up (ADR 0003). */
 export const SIGN_IN_MAX_CODE_ATTEMPTS = 5;
+
+/** The link token of a sign-in email: 32 random bytes as base64url (43 characters). */
+export const signInTokenSchema = z.string().regex(/^[\w-]{43}$/, 'Must be the token from the sign-in link');
+
+/** The 6-digit sign-in code from the email. Spaces a person types around or inside it are dropped. */
+export const signInCodeSchema = z
+  .string()
+  .transform((value) => value.replace(/\s/g, ''))
+  .pipe(z.string().regex(/^\d{6}$/, 'Must be the 6-digit code from the email'));
+
+/**
+ * `POST /api/auth/sign-in/confirm`: uses a sign-in email, by its link token (the "Sign in" button of the page the link
+ * opens) or by its code with the address it was sent to. Opening the link alone never signs in (ADR 0003).
+ */
+export const signInConfirmSchema = z.union([
+  z.object({ token: signInTokenSchema }).strict(),
+  z.object({ email: emailSchema, code: signInCodeSchema }).strict(),
+]);
+
+export type SignInConfirm = z.infer<typeof signInConfirmSchema>;
+
+/**
+ * The answer to a confirmation. Always status 200 (429 only for rate limits):
+ * - `signed_in`: the session cookie is set. `redirectPath` is the page asked for with the sign-in request, if any.
+ * - `wrong_code`: the code doesn't match; the same email still works ("That code doesn't match").
+ * - `expired`: the link or code has expired, was used, was voided by a newer email or by too many wrong codes, or
+ *   there is no such sign-in ("This link has expired, send a new one").
+ * - `invite_only`: the email was valid, but the address may no longer sign in, e.g. someone else became the first
+ *   user meanwhile (D17). The sign-in is used up and nobody is signed in.
+ */
+export const signInConfirmResultSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('signed_in'), redirectPath: redirectPathSchema.nullable() }),
+  z.object({ status: z.literal('wrong_code') }),
+  z.object({ status: z.literal('expired') }),
+  z.object({ status: z.literal('invite_only') }),
+]);
+
+export type SignInConfirmResult = z.infer<typeof signInConfirmResultSchema>;
+
+/** How long a session lasts without use; each use pushes the end forward again (ADR 0003). */
+export const SESSION_LIFETIME_DAYS = 30;
+
+/**
+ * `GET /api/auth/me`: who is signed in. `workspace` is the person's current workspace and their role in it (one per
+ * person in the MVP, D13), or null before they create one or accept an invitation (F1, F3).
+ */
+export const currentUserSchema = z.object({
+  user: z.object({ id: z.uuid(), email: z.string(), name: z.string().nullable() }),
+  workspace: z.object({ id: z.uuid(), name: z.string(), slug: z.string(), role: workspaceRoleSchema }).nullable(),
+  /**
+   * Whether `POST /api/workspaces` would let the person create one now: no current workspace, and either the first
+   * user (no workspace exists yet) or on the allowlist (D17). With a null `workspace`, false is the invite-only state
+   * of F1.
+   */
+  canCreateWorkspace: z.boolean(),
+});
+
+export type CurrentUser = z.infer<typeof currentUserSchema>;
+
+/**
+ * The answer to `POST /api/auth/sign-out` (F21): always `signed_out`, also when there was no valid session. The
+ * session the cookie named, if any, is revoked and the cookie is cleared.
+ */
+export const signOutResultSchema = z.object({ status: z.literal('signed_out') });
+
+export type SignOutResult = z.infer<typeof signOutResultSchema>;

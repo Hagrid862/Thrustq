@@ -10,12 +10,12 @@ describe('loadConfig', () => {
       MAIL_TRANSPORT: 'local',
       PUBLIC_APP_URL: 'http://localhost:3000',
       SIGN_IN_ALLOWLIST: [],
-      ALLOW_TEST_ACTOR: false,
       SIGN_IN_EMAIL_LIMIT: 5,
       SIGN_IN_EMAIL_WINDOW_MINUTES: 60,
       SIGN_IN_EMAIL_INTERVAL_SECONDS: 60,
       SIGN_IN_IP_LIMIT: 30,
       SIGN_IN_IP_WINDOW_MINUTES: 60,
+      SIGN_IN_CONFIRM_IP_LIMIT: 60,
       TRUSTED_PROXY_HOPS: 0,
     });
   });
@@ -40,6 +40,7 @@ describe('loadConfig', () => {
       SIGN_IN_EMAIL_INTERVAL_SECONDS: '0',
       SIGN_IN_IP_LIMIT: '100',
       SIGN_IN_IP_WINDOW_MINUTES: '15',
+      SIGN_IN_CONFIRM_IP_LIMIT: '12',
       TRUSTED_PROXY_HOPS: '1',
     });
     expect(config).toEqual({
@@ -53,12 +54,12 @@ describe('loadConfig', () => {
       PUBLIC_APP_URL: 'https://thrustq.example.com',
       SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
       SIGN_IN_ALLOWLIST: ['owner@example.com'],
-      ALLOW_TEST_ACTOR: false,
       SIGN_IN_EMAIL_LIMIT: 3,
       SIGN_IN_EMAIL_WINDOW_MINUTES: 30,
       SIGN_IN_EMAIL_INTERVAL_SECONDS: 0,
       SIGN_IN_IP_LIMIT: 100,
       SIGN_IN_IP_WINDOW_MINUTES: 15,
+      SIGN_IN_CONFIRM_IP_LIMIT: 12,
       TRUSTED_PROXY_HOPS: 1,
     });
   });
@@ -233,6 +234,7 @@ describe('loadConfig', () => {
       ['SIGN_IN_EMAIL_INTERVAL_SECONDS', '1.5'],
       ['SIGN_IN_IP_LIMIT', '0'],
       ['SIGN_IN_IP_WINDOW_MINUTES', '0'],
+      ['SIGN_IN_CONFIRM_IP_LIMIT', '0'],
       ['TRUSTED_PROXY_HOPS', '-1'],
       ['TRUSTED_PROXY_HOPS', '11'],
     ])('refuses %s=%s', (name, value) => {

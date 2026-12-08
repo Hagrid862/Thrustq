@@ -6,9 +6,11 @@ import type { BaseUIEvent } from '@base-ui/react/types';
 import { IconChevronRight, type Icon as TablerIcon } from '@tabler/icons-react';
 import { type KeyboardEvent, type ReactElement, type Ref, useRef } from 'react';
 import { cx } from '../lib/cx';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
+import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { Icon } from './icon';
-import { Kbd } from './kbd';
 import { overlayItemClass, overlayMotion, overlaySurface } from './overlay';
+import { ShortcutKeys } from './shortcut-keys';
 import { Tooltip } from './tooltip';
 
 /** `default`, or `danger` for a destructive item ("Remove Ana", "Sign out"): `danger/text` on label and icon. */
@@ -23,10 +25,10 @@ export type MenuItem = {
   /** The 16 × 16 leading icon, decorative. */
   icon?: TablerIcon;
   /**
-   * The action's own shortcut as a keycap ("S" on "Set status"), and `aria-keyshortcuts`. A hint only:
-   * the shortcut registry (#77) handles the key; the menu just shows it.
+   * The action's shortcut in the registry: a keycap ("S" on "Set status") and `aria-keyshortcuts`. A hint
+   * only: the screen binds the key.
    */
-  shortcut?: string;
+  shortcut?: ShortcutId;
   /**
    * `danger` puts the label and icon in `danger/text`. The label still carries the verb (the red is
    * never the only signal), the item comes last behind a divider, and a removal opens a `ConfirmDialog`.
@@ -87,7 +89,7 @@ function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: bool
         />
       )}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {item.shortcut && <Kbd aria-hidden>{item.shortcut}</Kbd>}
+      {item.shortcut && <ShortcutKeys shortcut={item.shortcut} aria-hidden />}
       {submenu && (
         <Icon
           as={IconChevronRight}
@@ -107,6 +109,7 @@ function itemClass(item: MenuItem) {
  * (accessibility.md; Base UI would highlight disabled items). Announced with `aria-disabled`.
  */
 function DisabledItem({ item, submenu }: { item: MenuItem; submenu: boolean }) {
+  const { aria } = useShortcutHint(item.shortcut);
   const row = (
     // A disabled menu item is never focused: the roving focus skips it.
     // biome-ignore lint/a11y/useFocusableInteractive: see above.
@@ -114,7 +117,7 @@ function DisabledItem({ item, submenu }: { item: MenuItem; submenu: boolean }) {
       role="menuitem"
       aria-disabled="true"
       aria-haspopup={submenu ? 'menu' : undefined}
-      aria-keyshortcuts={item.shortcut}
+      aria-keyshortcuts={aria}
       aria-description={item.disabledReason}
       data-disabled=""
       // A click would move focus to the popup and lose the keyboard position.
@@ -135,13 +138,14 @@ function DisabledItem({ item, submenu }: { item: MenuItem; submenu: boolean }) {
 
 function Row({ item }: { item: MenuItem }) {
   const submenu = item.submenu !== undefined;
+  const { aria } = useShortcutHint(item.shortcut);
   if (item.disabled) return <DisabledItem item={item} submenu={submenu} />;
   if (item.submenu) {
     return (
       <BaseMenu.SubmenuRoot>
         <BaseMenu.SubmenuTrigger
           label={item.label}
-          aria-keyshortcuts={item.shortcut}
+          aria-keyshortcuts={aria}
           openOnHover
           className={cx(itemClass(item), 'data-popup-open:bg-surface-overlay-hover')}
         >
@@ -165,7 +169,7 @@ function Row({ item }: { item: MenuItem }) {
   return (
     <BaseMenu.Item
       label={item.label}
-      aria-keyshortcuts={item.shortcut}
+      aria-keyshortcuts={aria}
       onClick={() => item.onSelect?.()}
       className={itemClass(item)}
     >

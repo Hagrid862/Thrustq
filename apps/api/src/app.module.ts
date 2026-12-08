@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { ActorGuard } from './actor/actor.guard.js';
+import { ActorModule } from './actor/actor.module.js';
+import { OriginGuard } from './actor/origin.guard.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ApiExceptionFilter, validationPipe } from './common/errors.js';
 import { ConfigModule } from './config/config.module.js';
@@ -8,12 +11,26 @@ import { ExampleModule } from './example/example.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { SyncModule } from './sync/sync.module.js';
+import { WorkspaceModule } from './workspace/workspace.module.js';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, MailModule, HealthModule, AuthModule, SyncModule, ExampleModule],
+  imports: [
+    ConfigModule,
+    DatabaseModule,
+    MailModule,
+    HealthModule,
+    AuthModule,
+    ActorModule,
+    SyncModule,
+    WorkspaceModule,
+    ExampleModule,
+  ],
   providers: [
     { provide: APP_PIPE, useValue: validationPipe },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    // In this order: a foreign `Origin` is refused (403) before the session is looked up (401).
+    { provide: APP_GUARD, useExisting: OriginGuard },
+    { provide: APP_GUARD, useExisting: ActorGuard },
   ],
 })
 export class AppModule {}

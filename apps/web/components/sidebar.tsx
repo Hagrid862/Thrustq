@@ -16,7 +16,6 @@ import { routes } from '../lib/routes';
 import { Avatar } from './avatar';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { Kbd } from './kbd';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 
 /**
@@ -53,7 +52,7 @@ function isAt(pathname: string | null, href: string) {
  * bottom.
  *
  * Here it is the frame: the workspace menu, Create issue, Search and Invite people are wired by their own
- * issues (#91, #77, #193, #94); teams and projects are placeholders until #91. The sync indicator joins the
+ * issues (#91, #117, #193, #94); teams and projects are placeholders until #91. The sync indicator joins the
  * footer in #200.
  */
 export function Sidebar({ workspace, className }: Props) {
@@ -68,11 +67,11 @@ export function Sidebar({ workspace, className }: Props) {
           <span className="min-w-0 truncate text-body-medium">{workspace}</span>
           <Icon as={IconChevronDown} className="shrink-0 text-text-secondary" />
         </button>
-        <IconButton icon={IconEdit} label="Create issue" shortcut="C" variant="primary" />
+        <IconButton icon={IconEdit} label="Create issue" shortcut="create-issue" variant="primary" />
       </div>
 
       <div className="flex flex-col gap-2">
-        <SidebarItem icon={IconSearch} label="Search issues…" trailing={<Kbd>/</Kbd>} />
+        <SidebarItem icon={IconSearch} label="Search issues…" shortcut="search" />
         <SidebarItem
           icon={IconUserCircle}
           label="My issues"

@@ -40,7 +40,7 @@ describe('Button', () => {
 
   it('shows the shortcut as decorative text and exposes it as aria-keyshortcuts', () => {
     render(
-      <Button variant="primary" shortcut="C">
+      <Button variant="primary" shortcut="create-issue">
         Create issue
       </Button>,
     );
@@ -49,13 +49,11 @@ describe('Button', () => {
     expect(screen.getByText('C').getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('takes an explicit aria-keyshortcuts when the hint is not a key name', () => {
-    render(
-      <Button shortcut="⌘K" aria-keyshortcuts="Meta+K">
-        Search
-      </Button>,
-    );
-    expect(screen.getByRole('button', { name: 'Search' }).getAttribute('aria-keyshortcuts')).toBe('Meta+K');
+  it('writes a ⌘ / Ctrl shortcut from the registry, for both platforms until it knows', () => {
+    render(<Button shortcut="command-menu">Search</Button>);
+    const button = screen.getByRole('button', { name: 'Search' });
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Meta+K Control+K');
+    expect(screen.getByText('Ctrl K').getAttribute('aria-hidden')).toBe('true');
   });
 
   it('activates with Enter and Space', async () => {

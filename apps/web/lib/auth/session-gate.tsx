@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect } from 'react';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { safeReportError } from '../report-error';
 
 type Props = {
   /**
@@ -25,7 +26,7 @@ export function SessionGate({ check = checkSession, children }: Props) {
   useEffect(() => {
     check().catch((error: unknown) => {
       // Signed out is handled by the client. Offline or a server error must not lock the person out.
-      if (!(error instanceof ApiRequestError)) reportError(error);
+      if (!(error instanceof ApiRequestError)) safeReportError(error);
     });
   }, [check]);
   return children;

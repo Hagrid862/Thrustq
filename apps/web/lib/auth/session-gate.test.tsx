@@ -48,4 +48,16 @@ describe('SessionGate', () => {
     render(<SessionGate check={check}>Issues</SessionGate>);
     await vi.waitFor(() => expect(report).toHaveBeenCalledExactlyOnceWith(bug));
   });
+
+  it('logs the bug where there is no global reportError', async () => {
+    vi.stubGlobal('reportError', undefined);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bug = new TypeError('oops');
+    const check = async () => {
+      throw bug;
+    };
+    render(<SessionGate check={check}>Issues</SessionGate>);
+    await vi.waitFor(() => expect(log).toHaveBeenCalledExactlyOnceWith(bug));
+    log.mockRestore();
+  });
 });

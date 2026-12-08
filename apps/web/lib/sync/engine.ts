@@ -31,6 +31,7 @@ import {
   recordPushResults,
   uuid7,
 } from '../local-db';
+import { safeReportError } from '../report-error';
 import { loadStore } from '../store/load';
 import type { Store } from '../store/store';
 import type { OptimisticLayer } from '../store/view';
@@ -309,7 +310,7 @@ export class SyncEngine {
       } catch (error) {
         progress.callbackError ??= error;
         // Also to the global handler: nobody reads the outcome of a scheduled push.
-        reportError(error);
+        safeReportError(error);
       }
       if (recorded.errored.length > 0) return { status: 'retry', batches: progress.batches };
     }

@@ -364,6 +364,22 @@ describe('the sync engine', () => {
       expect(await queued(db)).toEqual([{ name: 'issue.set_status', state: 'applied', error_count: 0 }]);
     });
 
+    it('still reports the push as pushed where there is no global reportError', async () => {
+      vi.stubGlobal('reportError', undefined);
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const bug = new Error('A bug in the callback');
+      const { engine } = await openTab(server, {
+        onResults: () => {
+          throw bug;
+        },
+      });
+      await engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+
+      expect(await engine.push()).toEqual({ status: 'pushed', batches: 1, callbackError: bug });
+      expect(log).toHaveBeenCalledExactlyOnceWith(bug);
+      log.mockRestore();
+    });
+
     it('keeps a mutation with an error result at the head, and drops it after five in a row', async () => {
       const { db, store, engine } = await openTab(server);
       const failing = await engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });

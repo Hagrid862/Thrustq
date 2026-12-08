@@ -51,15 +51,26 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | — | Review follow-ups: shortcut double binding, reportError guard, timing tests | #263 | |
 | 026.1 | #173 Auth layout and sign-in email screen | #264 | Not compared against Figma; copy is the worker's; tablet uses the phone layout |
 | 028 | #85 Workspace API: create, rename, first team, Triage | #265 | Rules for who may create, slug and prefix to review |
+| 026.2 | #174 Code entry, resend link, magic-link page | #266 | Not compared against Figma |
+| 010.2 | #156 Pull: purge, bootstrap, reset, redacted references | #267 | |
+| 029 | #86 First run: name the workspace | #268 | Address and prefix not editable (F1 has one field); `?first-run` flag until #108; Create buttons do nothing until #105 / #181 |
+| 010.3 | #157 Pull scopes, leak tests, first-sync budget | #269 | First sync stays one answer without paging (decision 31) |
+| 018.2 | #167 Sync engine: pull loop, rebase, bootstrap, reset | #270 | Read-only until `/api/auth/me` confirms the person (decision 34) |
+| 030 | #87 Teams API | #271 | |
+| 031 | #88 Projects API: create, rename | #272 | Flow docs: `WEB2` prefix suggestion and preselected creator do not fit the rules |
+| 032.1 | #175 Private project members: add, remove | #273 | Remove dialog's unassign count (F15) has no issue yet |
+| 047.2 | #186 Multi-line Markdown editor | #274 | `readOnly` not respected yet (follow-up); shortcuts, max height and preview default to review |
 
 ## In progress
 
-| Order | Issue | State |
-| --- | --- | --- |
-| 010.2 | #156 Pull: purge, bootstrap, reset, redacted references | Worker running |
-| 026.2 | #174 Check your email, code entry, magic-link page | Worker running. Do not deploy dev before it lands: the magic link opens a page that does not exist yet |
+Stopped for the night on 2026-12-08 (usage limit, then the nightly stop). Workers were cut off by the usage limit and resumed by themselves after it reset; these two had not reported when this was written. If they did not finish, continue each from its worktree, do not start over.
 
-Next, in order: #157, then #167 and #168 (web sync engine), #86 (first run), #87 (teams API), #84 (sign out).
+| Order | Issue | Branch (local worktree only) | State |
+| --- | --- | --- | --- |
+| 018.3 | #168 Sync engine: rejections, backoff, 401, sync status | `feat/168-sync-rejections-status` | About 22 changed files, uncommitted |
+| 039.1 | #183 Background jobs: pg-boss, worker, cleanup | `feat/183-background-jobs` | About 11 changed files, uncommitted |
+
+Next, in order: #176 (make private / public), #177 and #178 (organization data in sync and the local copy), #91 (sidebar data), #84 (sign out, after #168), #94, #184.
 
 ## Blocked
 

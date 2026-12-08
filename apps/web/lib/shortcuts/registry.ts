@@ -122,6 +122,7 @@ function unlisten() {
 export function registerShortcut(id: ShortcutId, handler: ShortcutHandler, options: ShortcutOptions = {}) {
   if (id === 'close') throw new Error('Register "close" with registerEscape.');
   const { scope, keys } = shortcutDefinition(id);
+  if (scope === 'editor') throw new Error(`"${id}" belongs to the editor: match it with matchesShortcut.`);
   const mine = new Set(keys.map(chordId));
   for (const other of registrations) {
     const definition = shortcutDefinition(other.id);

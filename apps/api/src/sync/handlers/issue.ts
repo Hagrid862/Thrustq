@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { activityEvent, activityEventRef, issue, issueAlias, project } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import type { MutationContext, MutationHandler } from '../mutation.js';
@@ -63,7 +63,9 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
  * assignee who can't see the target is unassigned. A move into the project it is in is a no-op with its number.
  *
  * Lock order (data-model.md, "Rules that span tables"): the target project's counter row first, then the issue and
- * its sub-issues, then the change writer's counter.
+ * its sub-issues, then the change writer's counter. The issue and its sub-issues are locked together in id order, the
+ * order `unassignLostAccess` takes issues in: removing a member of the project the move leaves locks them too, and a
+ * sub-issue can be older than its parent.
  *
  * The target is locked `no key update`, not `update`: the move inserts a `from` ref to the project it leaves, whose
  * foreign key takes `key share` on that row. With `update`, two moves in opposite directions (A to B and B to A) would
@@ -78,7 +80,12 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
     .from(project)
     .where(and(eq(project.id, project_id), eq(project.workspaceId, actor.workspaceId)))
     .for('no key update');
-  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issue_id)).for('update');
+  await tx
+    .select({ id: issue.id })
+    .from(issue)
+    .where(or(eq(issue.id, issue_id), eq(issue.parentId, issue_id)))
+    .orderBy(issue.id)
+    .for('update');
   const current = await permissions.assertCanSeeIssue(tx, actor, issue_id);
   const target = await permissions.assertCanSeeProject(tx, actor, project_id);
   await assertProjectNotArchived(tx, current.projectId);

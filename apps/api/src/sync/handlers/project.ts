@@ -35,10 +35,11 @@ export async function insertProject(tx: Transaction, values: InsertedProject): P
 
 /**
  * `membership_invalid` unless every one of `userIds` is a current member of the workspace and in the team (D2: a
- * private project's members are a subset of the team). Their workspace memberships are locked until the commit; their
- * team memberships can't change meanwhile, because the caller holds the team row.
+ * private project's members are a subset of the team). Their workspace memberships are locked until the commit. Their
+ * team memberships can't change meanwhile, because the caller holds the team row (`project.create`) or the project's
+ * row (`project_member.add`), and `team_member.remove` takes both before it deletes.
  */
-async function assertTeamMembers(
+export async function assertTeamMembers(
   { tx, actor, permissions }: MutationContext,
   teamId: string,
   userIds: readonly string[],

@@ -132,3 +132,26 @@ Every shortcut is defined once, in [`lib/shortcuts/definitions.ts`](lib/shortcut
 | `Enter`, `Esc`, arrows, `Tab` | `key`, exact modifiers                       | The same on every layout                                                                                                 |
 
 **Selection** is one item, where `J` / `K`, the arrows, `Enter` and `S P A I L` act; it also holds focus (one roving `tabindex`) and is remembered per `memoryKey` while the app is open. It stops at the ends. There is no multi-row selection. Try it on `/dev/components`.
+
+**Editor keys** (`editor` scope) are never registered: [`markdown-editor.tsx`](components/markdown-editor.tsx) matches them on its own `keydown` with `matchesShortcut`, so they work only while it has focus. Single letters never fire in it, because it is a text field.
+
+## Markdown editor
+
+[`markdown-editor.tsx`](components/markdown-editor.tsx) is the multi-line editor of descriptions and comments (#186): a native `textarea`, plain Markdown in and out, `type/reading`, min height 120, growing with its text up to 480 and then scrolling (`field-sizing: content`, measured by hand where the browser lacks it). It is controlled (`value`, `onChange`) and knows nothing about sync or autosave.
+
+| Key or action                 | What it does                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| ⌘B, ⌘I, ⌘E (`Ctrl` elsewhere) | Bold `**`, italic `_`, code: wraps the selection, unwraps it when wrapped, or inserts the pair around the caret |
+| ⌘] and ⌘[                     | Indent the selected lines under the list item above (2 or 3 spaces), or outdent one level                       |
+| Enter in a list or quote      | Continues it (the next number, an unchecked task box); on an empty item ends it with a blank line               |
+| Shift Enter                   | A plain line break                                                                                              |
+| Paste a URL over a selection  | `[text](url)`. `⌘K` stays the command menu                                                                      |
+| Tab                           | Moves focus on: the field never traps the keyboard                                                              |
+| ⌘Enter                        | `onSubmit` when given (and stops there); otherwise the key goes on to the host (the dialog's `submit`)          |
+| Esc                           | `onEscape` when given; otherwise leaves the field and keeps the text. Never stopped, so a dialog still sees it  |
+
+- **Undo.** Formatting goes through the browser's `insertText` (`document.execCommand`), so `⌘Z` / `⌘⇧Z` undo and redo it like typing (checked in Chromium, Firefox and WebKit). WebKit (Safari) merges it into the typing just before it, so one `⌘Z` undoes both; redo brings both back. Where the browser refuses it, the text changes with `setRangeText` and that one step is not on the undo stack.
+- **Input methods.** Nothing is formatted or continued while composing (`isComposing`, `compositionstart`, and Safari's `keyCode` 229 for the committing `Enter`).
+- **Preview.** `previewToggle` shows the Write / Preview `SegmentedControl` ("Editor mode"); the description has none (components.md: no buttons, no helper line). Preview uses `Markdown`, so what is previewed is what is shown, raw HTML stays text, and it renders only while previewing: typing in a long description never renders Markdown. The field stays in the page (hidden) so its undo history survives.
+- **Seams for autosave (#107).** `onBlur`, `onIdle` (once after `idleDelay` ms without a change) and `onSubmit`. A new `value` from outside keeps the caret with its text (`mapOffset`); the same text leaves it alone.
+- **Name.** `Field` gives the label and hint; the composer uses `aria-label="Add a comment"` (accessibility.md, Issue view).

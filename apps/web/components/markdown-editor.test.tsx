@@ -1,0 +1,397 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { type ComponentProps, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerShortcut } from '../lib/shortcuts/registry';
+import { Field } from './field';
+import { MarkdownEditor } from './markdown-editor';
+
+const markdownRenders = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('./markdown', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./markdown')>();
+  return {
+    ...actual,
+    Markdown: (props: ComponentProps<typeof actual.Markdown>) => {
+      markdownRenders.count++;
+      return actual.Markdown(props);
+    },
+  };
+});
+
+type Partial = Omit<ComponentProps<typeof MarkdownEditor>, 'value' | 'onChange'> & {
+  initial?: string;
+  onValue?: (value: string) => void;
+};
+
+/** A host that keeps the value in state, like the issue view will. */
+function Host({ initial = '', onValue, ...rest }: Partial) {
+  const [value, setValue] = useState(initial);
+  return (
+    <MarkdownEditor
+      aria-label="Add a comment"
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onValue?.(next);
+      }}
+      {...rest}
+    />
+  );
+}
+
+/** A host whose text changes from outside, like a synced edit. */
+function Remote({ next }: { next: string }) {
+  const [value, setValue] = useState('Hello world');
+  return (
+    <>
+      <MarkdownEditor aria-label="Description" value={value} onChange={setValue} />
+      <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setValue(next)}>
+        Sync
+      </button>
+    </>
+  );
+}
+
+const field = () => screen.getByRole<HTMLTextAreaElement>('textbox');
+
+/** Puts the caret or selection, like a click or `Shift+arrow` would. */
+function select(start: number, end = start) {
+  act(() => {
+    field().focus();
+    field().setSelectionRange(start, end);
+    fireEvent.select(field());
+  });
+}
+
+const cleanups: (() => void)[] = [];
+
+beforeEach(() => {
+  markdownRenders.count = 0;
+});
+
+afterEach(() => {
+  for (const unbind of cleanups.splice(0)) unbind();
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  Reflect.deleteProperty(document, 'execCommand');
+});
+
+describe('MarkdownEditor', () => {
+  it('has the accessible name from Field, with the hint as its description', () => {
+    render(
+      <Field label="Description" hint="Markdown">
+        <MarkdownEditor value="" onChange={() => {}} placeholder="Add a description…" />
+      </Field>,
+    );
+    const textarea = screen.getByRole('textbox', { name: 'Description' });
+    expect(textarea.getAttribute('placeholder')).toBe('Add a description…');
+    expect(screen.getByText('Markdown').id).toBe(textarea.getAttribute('aria-describedby'));
+  });
+
+  it('takes the composer name "Add a comment" as aria-label (accessibility.md, Issue view)', () => {
+    render(<Host />);
+    expect(screen.getByRole('textbox', { name: 'Add a comment' })).toBeTruthy();
+  });
+
+  it('is controlled: typing reaches onChange, plain Markdown in and out', async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    render(<Host onValue={onValue} />);
+    await user.type(field(), 'Hello **there**');
+    expect(field().value).toBe('Hello **there**');
+    expect(onValue).toHaveBeenLastCalledWith('Hello **there**');
+  });
+
+  it('draws the issue/description edit look: raised, input edge, radius 6, min 120, max 480', () => {
+    render(<Host />);
+    for (const name of [
+      'bg-surface-raised',
+      'border-border-input',
+      'rounded-6',
+      'min-h-120',
+      'max-h-480',
+      'text-reading',
+    ]) {
+      expect(field().classList.contains(name)).toBe(true);
+    }
+  });
+
+  describe('⌘Enter and Esc', () => {
+    it('⌘Enter calls onSubmit and stops there', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const dialogSubmit = vi.fn();
+      cleanups.push(registerShortcut('submit', dialogSubmit));
+      render(<Host initial="Done" onSubmit={onSubmit} />);
+      await user.click(field());
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      expect(onSubmit).toHaveBeenCalledOnce();
+      expect(dialogSubmit).not.toHaveBeenCalled();
+      expect(field().value).toBe('Done');
+    });
+
+    it('without onSubmit, ⌘Enter goes on to the host (the dialog submit shortcut)', async () => {
+      const user = userEvent.setup();
+      const dialogSubmit = vi.fn();
+      cleanups.push(registerShortcut('submit', dialogSubmit));
+      render(<Host initial="Title" />);
+      await user.click(field());
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      expect(dialogSubmit).toHaveBeenCalledOnce();
+    });
+
+    it('Esc leaves the field and keeps the text, without stopping the key', async () => {
+      const user = userEvent.setup();
+      const seen = vi.fn();
+      render(
+        // biome-ignore lint/a11y/noStaticElementInteractions: listens for the key the editor lets through.
+        <div onKeyDown={(event) => seen(event.key, event.defaultPrevented)}>
+          <Host initial="Keep me" />
+        </div>,
+      );
+      await user.click(field());
+      await user.keyboard('{Escape}');
+      expect(document.activeElement).not.toBe(field());
+      expect(field().value).toBe('Keep me');
+      expect(seen).toHaveBeenCalledWith('Escape', false);
+    });
+
+    it('onEscape replaces the default', async () => {
+      const user = userEvent.setup();
+      const onEscape = vi.fn();
+      render(<Host onEscape={onEscape} />);
+      await user.click(field());
+      await user.keyboard('{Escape}');
+      expect(onEscape).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('a host onKeyDown that prevents the key wins', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      render(<Host onSubmit={onSubmit} onKeyDown={(event) => event.preventDefault()} />);
+      await user.click(field());
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+  });
+
+  it('single-letter shortcuts never fire while typing in it', async () => {
+    const user = userEvent.setup();
+    const create = vi.fn();
+    const status = vi.fn();
+    const next = vi.fn();
+    cleanups.push(registerShortcut('create-issue', create));
+    cleanups.push(registerShortcut('issue.set-status', status));
+    cleanups.push(registerShortcut('list.next', next));
+    render(<Host />);
+    await user.click(field());
+    await user.keyboard('csj/');
+    expect(field().value).toBe('csj/');
+    for (const handler of [create, status, next]) expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('Tab leaves the field: keyboard users are never trapped', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Host initial="- item" />
+        <button type="button">After</button>
+      </>,
+    );
+    await user.click(field());
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }));
+    expect(field().value).toBe('- item');
+  });
+
+  describe('formatting', () => {
+    it('⌘B wraps the selection in bold, ⌘I in italic, ⌘E in code', async () => {
+      const user = userEvent.setup();
+      render(<Host initial="one two" />);
+      select(0, 3);
+      await user.keyboard('{Control>}b{/Control}');
+      expect(field().value).toBe('**one** two');
+      expect([field().selectionStart, field().selectionEnd]).toEqual([2, 5]);
+      await user.keyboard('{Control>}b{/Control}');
+      expect(field().value).toBe('one two');
+      select(4, 7);
+      await user.keyboard('{Control>}i{/Control}');
+      expect(field().value).toBe('one _two_');
+      select(0, 3);
+      await user.keyboard('{Control>}e{/Control}');
+      expect(field().value).toBe('`one` _two_');
+    });
+
+    it('uses the browser insertion (undo stack) where it exists, and reports the value once', async () => {
+      const user = userEvent.setup();
+      const execCommand = vi.fn((command: string, _ui: boolean, text?: string) => {
+        const element = document.activeElement as HTMLTextAreaElement;
+        if (command !== 'insertText' || text === undefined) return false;
+        element.setRangeText(text, element.selectionStart, element.selectionEnd, 'end');
+        element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+        return true;
+      });
+      Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+      const onValue = vi.fn();
+      render(<Host initial="word" onValue={onValue} />);
+      select(0, 4);
+      await user.keyboard('{Control>}b{/Control}');
+      expect(execCommand).toHaveBeenCalledWith('insertText', false, '**word**');
+      expect(field().value).toBe('**word**');
+      expect(onValue.mock.calls).toEqual([['**word**']]);
+      expect([field().selectionStart, field().selectionEnd]).toEqual([2, 6]);
+    });
+
+    it('falls back to setRangeText when the browser refuses the insertion', async () => {
+      const user = userEvent.setup();
+      Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true });
+      const onValue = vi.fn();
+      render(<Host initial="word" onValue={onValue} />);
+      select(0, 4);
+      await user.keyboard('{Control>}i{/Control}');
+      expect(field().value).toBe('_word_');
+      expect(onValue.mock.calls).toEqual([['_word_']]);
+    });
+
+    it('⌘] and ⌘[ indent and outdent the lines', async () => {
+      const user = userEvent.setup();
+      render(<Host initial={'- one\n- two'} />);
+      select(11);
+      await user.keyboard('{Control>}]{/Control}');
+      expect(field().value).toBe('- one\n  - two');
+      await user.keyboard('{Control>}[[{/Control}');
+      expect(field().value).toBe('- one\n- two');
+    });
+
+    it('Enter continues a list and ends it on an empty item; Shift+Enter is a plain line break', async () => {
+      const user = userEvent.setup();
+      render(<Host />);
+      await user.click(field());
+      await user.keyboard('- one{Enter}two{Enter}{Enter}after');
+      expect(field().value).toBe('- one\n- two\n\nafter');
+      await user.clear(field());
+      await user.keyboard('1. a{Shift>}{Enter}{/Shift}b');
+      expect(field().value).toBe('1. a\nb');
+    });
+
+    it('pasting a URL over selected text makes a link; any other paste is plain text', async () => {
+      const user = userEvent.setup();
+      render(<Host initial="See the docs" />);
+      select(4, 12);
+      await user.paste('https://example.com/docs');
+      expect(field().value).toBe('See [the docs](https://example.com/docs)');
+      await user.clear(field());
+      await user.paste('<img src=x onerror=alert(1)>');
+      expect(field().value).toBe('<img src=x onerror=alert(1)>');
+    });
+
+    it('does nothing while an input method composes', () => {
+      render(<Host initial="- one" />);
+      select(5);
+      fireEvent.compositionStart(field());
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      fireEvent.keyDown(field(), { key: 'b', ctrlKey: true });
+      fireEvent.compositionEnd(field());
+      expect(field().value).toBe('- one');
+      // Safari's committing Enter arrives after compositionend with keyCode 229.
+      const commit = fireEvent.keyDown(field(), { key: 'Enter', keyCode: 229 });
+      expect(commit).toBe(true);
+      expect(field().value).toBe('- one');
+      const enter = fireEvent.keyDown(field(), { key: 'Enter' });
+      expect(enter).toBe(false);
+      expect(field().value).toBe('- one\n- ');
+    });
+  });
+
+  describe('a value from outside', () => {
+    it('keeps the caret with its text when the change is elsewhere', () => {
+      render(<Remote next="Oh, Hello world" />);
+      select(5);
+      act(() => screen.getByRole('button', { name: 'Sync' }).click());
+      expect(field().value).toBe('Oh, Hello world');
+      expect(field().selectionStart).toBe(9);
+    });
+
+    it('leaves the caret alone when the text did not change', () => {
+      render(<Remote next="Hello world" />);
+      select(3, 7);
+      act(() => screen.getByRole('button', { name: 'Sync' }).click());
+      expect([field().selectionStart, field().selectionEnd]).toEqual([3, 7]);
+    });
+  });
+
+  it('onIdle fires once after a pause in typing (the autosave seam), and onBlur passes through', () => {
+    vi.useFakeTimers();
+    const onIdle = vi.fn();
+    const onBlur = vi.fn();
+    render(<Host onIdle={onIdle} idleDelay={500} onBlur={onBlur} />);
+    fireEvent.change(field(), { target: { value: 'a' } });
+    act(() => vi.advanceTimersByTime(300));
+    fireEvent.change(field(), { target: { value: 'ab' } });
+    act(() => vi.advanceTimersByTime(499));
+    expect(onIdle).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onIdle.mock.calls).toEqual([['ab']]);
+    fireEvent.blur(field());
+    expect(onBlur).toHaveBeenCalledOnce();
+  });
+
+  describe('Write and Preview', () => {
+    it('has no switch by default (the description draws none)', () => {
+      render(<Host />);
+      expect(screen.queryByRole('radiogroup')).toBeNull();
+    });
+
+    it('previews with the safe renderer: raw HTML and script links stay text', async () => {
+      const user = userEvent.setup();
+      render(
+        <Host
+          previewToggle
+          initial={'**Bold** <script>alert(1)</script> <img src=x onerror=alert(1)> [x](javascript:alert(1))'}
+        />,
+      );
+      const group = screen.getByRole('radiogroup', { name: 'Editor mode' });
+      expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Write' }).checked).toBe(true);
+      await user.click(screen.getByRole('radio', { name: 'Preview' }));
+      expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Preview' }).checked).toBe(true);
+      const preview = screen.getByRole('region', { name: 'Preview' });
+      expect(preview.querySelector('strong')?.textContent).toBe('Bold');
+      expect(preview.querySelector('script, img, [onerror]')).toBeNull();
+      expect(preview.querySelector('a')).toBeNull();
+      expect(preview.textContent).toContain('<script>alert(1)</script>');
+      // The field stays in the page, hidden, so its undo history and value survive.
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Add a comment', { selector: 'textarea' }).hidden).toBe(true);
+      await user.click(screen.getByRole('radio', { name: 'Write' }));
+      expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
+      expect(field().value).toContain('**Bold**');
+      expect(group).toBeTruthy();
+    });
+
+    it('can be controlled by the host', async () => {
+      const user = userEvent.setup();
+      const onModeChange = vi.fn();
+      render(<Host previewToggle mode="preview" onModeChange={onModeChange} initial="Hi" />);
+      expect(screen.getByRole('region', { name: 'Preview' }).textContent).toBe('Hi');
+      await user.click(screen.getByRole('radio', { name: 'Write' }));
+      expect(onModeChange).toHaveBeenCalledWith('write');
+      expect(screen.getByRole('region', { name: 'Preview' })).toBeTruthy();
+    });
+  });
+
+  it('never renders Markdown while writing, even in a 20,000-character description', () => {
+    const long = `${'Lorem ipsum **dolor** sit amet. '.repeat(625)}`;
+    expect(long.length).toBe(20_000);
+    render(<Host previewToggle initial={long} />);
+    for (let i = 0; i < 50; i++) {
+      fireEvent.change(field(), { target: { value: `${long}${'x'.repeat(i + 1)}` } });
+    }
+    expect(field().value.length).toBe(20_050);
+    expect(markdownRenders.count).toBe(0);
+    fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
+    expect(markdownRenders.count).toBe(1);
+  });
+});

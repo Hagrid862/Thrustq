@@ -79,3 +79,25 @@ The token values live in one generated file per platform; nobody types hex value
 - **Generation:** export the variables from Figma (or a JSON copy kept in the repo) and generate the CSS, Tailwind theme and asset catalog from it with [Style Dictionary](https://styledictionary.com/), set up with the first styled screen ([setup guide](../guides/setup.md#conventions)).
 - **Effect styles:** `shadow/card-light` (light mode only, verified in Figma) becomes `--shadow-card-light`; in dark mode the variable is `none`.
 - **Not tokens yet:** the level-3 shadow, motion durations and easing exist in the spec ([tokens.md](tokens.md)) but not as Figma variables or styles. They are added in code under the same naming rule (`--shadow-overlay`, `--motion-menu-in`).
+
+## Headless primitives (web)
+
+> Decided in [#160](https://github.com/Hagrid862/Thrustq/issues/160), 2026-12-08.
+
+**[Base UI](https://base-ui.com) (`@base-ui/react`, 1.9) is the one headless library for behavior that HTML doesn't give us**: popover, tooltip, dialog and alert dialog, dropdown and context menu, combobox (pickers) and later the command menu and toasts. No second library (Radix, React Aria, Headless UI) is added next to it.
+
+Why Base UI:
+- **Coverage.** It has every overlay the components need in one package: `Popover`, `Tooltip`, `Dialog`, `AlertDialog`, `Menu`, `ContextMenu`, `Combobox` (input + listbox with `aria-activedescendant`, as in [accessibility.md](accessibility.md#pickers)), `Autocomplete` and `Toast`. Radix has no combobox, so pickers and the command menu would need a second library (cmdk).
+- **Alive and current.** Built by the Radix and Floating UI authors (MUI), stable since 1.0, a minor release about every month (1.9.0 on 2026-10-09). Peer range `react ^17 || ^18 || ^19`; works with React 19 and the App Router.
+- **Styles with Tailwind data attributes**, no CSS of its own: `data-open`, `data-highlighted`, `data-checked`, `data-disabled`, `data-side`, and `data-starting-style` / `data-ending-style` for enter and exit transitions, so the motion tokens stay plain transitions (and turn into opacity-only under reduced motion through `globals.css`).
+- **Size.** One package with per-component entry points (`@base-ui/react/popover`); only what is imported ships. Positioning is Floating UI, which we would need anyway.
+
+React Aria was the close second (the most thorough accessibility); rejected for its larger API and its own styling model (render props and `data-*` on many nested parts), which is heavier than we need for a dense, keyboard-first UI.
+
+**Usage rules**
+- **Native first.** Use the HTML element when it already has the behavior: `button`, `input`, `textarea`, `input type="checkbox"` (also for the toggle, with `role="switch"`), radios (`SegmentedControl`). These stay server-renderable and need no JavaScript. Base UI is for focus management, dismissal, positioning and composite keyboard patterns.
+- **One wrapper per Figma component.** Base UI is imported only inside `apps/web/components/<name>.tsx` (e.g. `popover.tsx`, `menu.tsx`, `picker.tsx`); screens use our components, never `@base-ui/react` directly. Import per component: `import { Popover } from '@base-ui/react/popover'`.
+- **Style with token classes and state data attributes** (`data-highlighted:bg-surface-overlay-hover`, `data-open:…`), joined with `cx`. Don't use the function form of `className` or `render`, so wrappers can stay server components where Base UI allows it.
+- **Motion:** enter and exit with `data-starting-style:` / `data-ending-style:` transitions using the motion tokens (`--motion-menu-in`, …), never keyframes.
+- **Labels and errors** for our inputs come from our own `Field` (`field.tsx`), which wires `aria-describedby` and `aria-invalid` on `TextInput` and `Textarea`. A Base UI control placed in a `Field` gets the same ids through `useFieldControl`.
+- Check new Base UI parts against [accessibility.md](accessibility.md) (roles, names, focus return, `Esc`) in the component's test; the library's defaults are not taken on trust.

@@ -4,6 +4,7 @@ import { apiErrorSchema } from '@thrustq/shared';
 import { z } from 'zod';
 import { requestContext } from './common/request-context.js';
 import type { Config } from './config/config.js';
+import { syncSchemaComponents } from './sync/contract.js';
 
 /** Settings shared by the server and the tests. */
 export function configureApp(app: INestApplication) {
@@ -59,6 +60,7 @@ export function openApiDocument(app: INestApplication): OpenAPIObject {
     schemas: {
       ...document.components?.schemas,
       ApiError: z.toJSONSchema(apiErrorSchema, { target: 'openapi-3.0' }) as never,
+      ...syncSchemaComponents(),
     },
   };
   for (const path of Object.values(document.paths)) {

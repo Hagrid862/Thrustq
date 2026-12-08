@@ -608,7 +608,7 @@ Rules for the change writer, so the scopes stay right:
 
 ## Named mutations
 
-Everything that changes synced data is a named mutation through `POST /sync/push` (ADR 0002), except the steps that happen before a person has a local copy. **Offline** means it can be queued; **online** means the client sends it and waits for the result, and the UI disables it offline (ADR 0002 offline table, F17). Each mutation checks visibility first, then the role, then validates its arguments with the shared zod schema. Names are stable; a changed meaning gets a new name.
+Everything that changes synced data is a named mutation through `POST /api/sync/push` (ADR 0002), except the steps that happen before a person has a local copy. **Offline** means it can be queued; **online** means the client sends it and waits for the result, and the UI disables it offline (ADR 0002 offline table, F17). Each mutation validates its arguments with the shared zod schema (`mutationRegistry` in `packages/shared`), then checks visibility, then the role, in the [order of checks](sync-protocol.md#order-of-checks) of the sync protocol. Names are stable; a changed meaning gets a new name.
 
 ### Issues, comments, labels, markers: any member who can see the project
 

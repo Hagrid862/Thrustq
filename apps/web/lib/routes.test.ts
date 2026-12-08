@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isIssueRef, isProjectPrefix, isTeamId, isWorkspaceSlug, routePatterns, routes } from './routes';
+import { firstRunPath, isIssueRef, isProjectPrefix, isTeamId, isWorkspaceSlug, routePatterns, routes } from './routes';
 
 const appDir = path.join(import.meta.dirname, '../app/(app)');
 
@@ -16,6 +16,10 @@ describe('routes', () => {
     expect(routes.issue('acme', 'WEB-42')).toBe('/acme/issue/WEB-42');
     expect(routes.settings('acme')).toBe('/acme/settings');
     expect(routes.members('acme')).toBe('/acme/settings/members');
+  });
+
+  it('marks the first run on the Triage project address', () => {
+    expect(firstRunPath('acme', 'ACM')).toBe('/acme/project/ACM?first-run');
   });
 
   it('encodes each value once, so it stays one segment', () => {

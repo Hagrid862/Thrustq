@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { EmptyState } from '../../../../../components/empty-state';
+import { ShellContent } from '../../../../../components/shell-content';
+import { ShellHeader } from '../../../../../components/shell-header';
 import { ShellPlaceholder } from '../../../../../components/shell-placeholder';
-import { isProjectPrefix } from '../../../../../lib/routes';
+import { firstRunParam, isProjectPrefix } from '../../../../../lib/routes';
 
 export async function generateMetadata({ params }: PageProps<'/[workspace]/project/[prefix]'>): Promise<Metadata> {
   const { prefix } = await params;
@@ -11,9 +14,20 @@ export async function generateMetadata({ params }: PageProps<'/[workspace]/proje
 /**
  * A project's issues, as list or board (#108, #110 onwards). Addressed by its prefix, which never changes
  * (D15) and is unique in the workspace.
+ *
+ * Right after the workspace is created (`firstRunPath`), its Triage project is known to be empty, so the first-run
+ * empty state shows (F1 step 7). Once the list reads the local store (#108), the data decides instead.
  */
-export default async function ProjectPage({ params }: PageProps<'/[workspace]/project/[prefix]'>) {
+export default async function ProjectPage({ params, searchParams }: PageProps<'/[workspace]/project/[prefix]'>) {
   const { prefix } = await params;
   if (!isProjectPrefix(prefix)) notFound();
-  return <ShellPlaceholder title={prefix} />;
+  if ((await searchParams)[firstRunParam] === undefined) return <ShellPlaceholder title={prefix} />;
+  return (
+    <>
+      <ShellHeader title={prefix} />
+      <ShellContent>
+        <EmptyState kind="first-run" />
+      </ShellContent>
+    </>
+  );
 }

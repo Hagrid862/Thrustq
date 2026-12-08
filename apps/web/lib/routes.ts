@@ -53,6 +53,14 @@ export const routes = {
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
 } as const;
 
+/** Marks the project page a person lands on right after creating the workspace (F1 step 7). */
+export const firstRunParam = 'first-run';
+
+/** The Triage project's list in its first-run empty state, with the Create issue and Create project hints. */
+export function firstRunPath(workspace: string, triagePrefix: string): string {
+  return `${routes.project(workspace, triagePrefix)}?${firstRunParam}`;
+}
+
 export type RouteName = keyof typeof routes;
 
 /**

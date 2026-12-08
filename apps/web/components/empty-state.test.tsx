@@ -17,6 +17,20 @@ describe('EmptyState', () => {
     expect(onCreateIssue).toHaveBeenCalledTimes(1);
   });
 
+  it('hints at Create issue and Create project on the first run', async () => {
+    const onCreateIssue = vi.fn();
+    const onCreateProject = vi.fn();
+    render(<EmptyState kind="first-run" onCreateIssue={onCreateIssue} onCreateProject={onCreateProject} />);
+    expect(screen.getByText('No issues yet.')).toBeDefined();
+    const user = userEvent.setup();
+    const issue = screen.getByRole('button', { name: 'Create issue' });
+    expect(issue.getAttribute('aria-keyshortcuts')).toBe('C');
+    await user.click(issue);
+    await user.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(onCreateIssue).toHaveBeenCalledTimes(1);
+    expect(onCreateProject).toHaveBeenCalledTimes(1);
+  });
+
   it('offers Clear filters when nothing matches', async () => {
     const onClearFilters = vi.fn();
     render(<EmptyState kind="no-results" onClearFilters={onClearFilters} />);

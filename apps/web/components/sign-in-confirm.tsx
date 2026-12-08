@@ -48,9 +48,13 @@ function SignInLink({ children }: { children: string }) {
 export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }: Props) {
   const [state, setState] = useState<State>({ kind: 'reading' });
   const sending = useRef(false);
+  // What the first read of the fragment found. The effect takes the token out of the address, and React runs effects
+  // twice in development (StrictMode): the second run must not read the empty address and call the link broken.
+  const link = useRef<{ token: string | undefined }>(null);
 
   useEffect(() => {
-    const token = tokenFromHash(window.location.hash);
+    link.current ??= { token: tokenFromHash(window.location.hash) };
+    const { token } = link.current;
     if (window.location.hash) {
       const { pathname, search } = window.location;
       window.history.replaceState(window.history.state, '', `${pathname}${search}`);

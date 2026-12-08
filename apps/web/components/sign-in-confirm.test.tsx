@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SignInConfirmOutcome } from '../lib/auth/sign-in-confirm';
 import { SignInConfirm } from './sign-in-confirm';
@@ -27,6 +28,21 @@ describe('SignInConfirm', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sign in to Thrustq' })).toBeTruthy();
     expect(confirm).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the token when React runs the effect twice (StrictMode, as under `next dev`)', async () => {
+    window.history.replaceState(null, '', `/sign-in/confirm#token=${token}`);
+    const confirm = vi.fn(async (): Promise<SignInConfirmOutcome> => ({ kind: 'expired' }));
+    render(
+      <StrictMode>
+        <SignInConfirm confirm={confirm} />
+      </StrictMode>,
+    );
+    const button = await signInButton();
+    expect(screen.queryByRole('heading', { name: "This link doesn't work" })).toBeNull();
+    expect(window.location.hash).toBe('');
+    await userEvent.setup().click(button);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(token);
   });
 
   it('takes the token out of the address and the history entry once read', async () => {

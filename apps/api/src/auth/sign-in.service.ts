@@ -1,11 +1,15 @@
+import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { SIGN_IN_EXPIRES_IN_MINUTES, type SignInRequest, type SignInRequestResult } from '@thrustq/shared';
 import { eq, sql } from 'drizzle-orm';
+import { ipRateLimitSubject } from '../common/client-ip.js';
+import { RateLimitedException } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database } from '../database/database.js';
 import { signInRequest, user } from '../database/schema.js';
 import { MailService } from '../mail/mail.service.js';
 import { MailDeliveryError } from '../mail/mail-transport.js';
+import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { InvitedAddress } from './invited-address.js';
 import { createSignInCode, createSignInToken, hashSignInToken, signInCodeHmac } from './sign-in-secrets.js';
 
@@ -21,15 +25,24 @@ export const SIGN_IN_CONFIRM_PATH = '/sign-in/confirm';
  * An address may get one when it belongs to a user, when there is no user yet (the first user), when it is on the
  * allowlist, or when it holds an invitation. Every check runs for every address, so the four reasons take the same
  * path and the same time; the answer names none of them.
+ *
+ * Rate limits (#172) come first, the same for every address, so a limited answer (429 `rate_limited`) says nothing
+ * about the address either. They also protect a person's own request: once an address is limited, no request for it
+ * is created, so the link and code already in their inbox keep working. Without them anyone could flood an inbox,
+ * and void each email with the next one before it can be used.
  */
 @Injectable()
 export class SignInService {
   private readonly logger = new Logger(SignInService.name);
   private readonly allowlist: ReadonlySet<string>;
   private readonly appUrl: string;
+  /** In the order they are checked. A request over one limit doesn't count against the ones after it. */
+  private readonly ipLimit: RateLimit;
+  private readonly emailLimits: readonly RateLimit[];
 
   constructor(
     private readonly database: Database,
+    private readonly rateLimiter: RateLimiter,
     private readonly mail: MailService,
     private readonly invitedAddress: InvitedAddress,
     @Inject(SIGN_IN_CODE_KEY) private readonly codeKey: Buffer,
@@ -37,11 +50,29 @@ export class SignInService {
   ) {
     this.allowlist = new Set(config.SIGN_IN_ALLOWLIST);
     this.appUrl = config.PUBLIC_APP_URL;
+    this.ipLimit = {
+      name: 'sign_in:ip',
+      limit: config.SIGN_IN_IP_LIMIT,
+      windowSeconds: config.SIGN_IN_IP_WINDOW_MINUTES * 60,
+    };
+    const interval = config.SIGN_IN_EMAIL_INTERVAL_SECONDS;
+    this.emailLimits = [
+      // One email at a time: the next request for the address waits, and so can't void the last one at once.
+      ...(interval > 0 ? [{ name: 'sign_in:email_interval', limit: 1, windowSeconds: interval }] : []),
+      {
+        name: 'sign_in:email',
+        limit: config.SIGN_IN_EMAIL_LIMIT,
+        windowSeconds: config.SIGN_IN_EMAIL_WINDOW_MINUTES * 60,
+      },
+    ];
   }
 
-  /** `email` and `redirectPath` are already validated and normalised by `signInRequestSchema`. */
-  async request({ email, redirectPath }: SignInRequest): Promise<SignInRequestResult> {
-    // #172: the per-address and per-IP rate limits go here, before any other work.
+  /**
+   * `email` and `redirectPath` are already validated and normalised by `signInRequestSchema`. `ip` is the client's
+   * address from `clientIp`.
+   */
+  async request({ email, redirectPath }: SignInRequest, ip: string | undefined): Promise<SignInRequestResult> {
+    await this.enforceLimits(email, ip);
     if (!(await this.mayRequest(email))) return { status: 'invite_only' };
 
     const token = createSignInToken();
@@ -79,6 +110,25 @@ export class SignInService {
       throw new ServiceUnavailableException('The sign-in email could not be sent. Try again.');
     }
     return { status: 'email_sent' };
+  }
+
+  /** Throws `RateLimitedException` at the first limit the request is over. */
+  private async enforceLimits(email: string, ip: string | undefined): Promise<void> {
+    // The counter's key holds a hash, never the address (data model, `rate_limit_counter`).
+    const emailHash = createHash('sha256').update(email, 'utf8').digest('hex');
+    const checks: [RateLimit, string][] = [
+      // Without an address (a socket already closed), all such requests share one counter.
+      [this.ipLimit, ip === undefined ? 'unknown' : ipRateLimitSubject(ip)],
+      ...this.emailLimits.map((limit): [RateLimit, string] => [limit, emailHash]),
+    ];
+    for (const [limit, subject] of checks) {
+      const result = await this.rateLimiter.hit(limit, subject);
+      if (!result.allowed) {
+        // The limit's name only: no address, no IP.
+        this.logger.warn({ event: 'sign_in_rate_limited', limit: limit.name });
+        throw new RateLimitedException(result.retryAfterSeconds);
+      }
+    }
   }
 
   private async mayRequest(email: string): Promise<boolean> {

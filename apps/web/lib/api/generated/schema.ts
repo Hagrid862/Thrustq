@@ -773,6 +773,15 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many sign-in requests for the address or from this IP. `Retry-After` says when to ask again. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description The email was not accepted for delivery. Ask again. */
             503: {
                 headers: {

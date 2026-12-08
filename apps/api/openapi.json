@@ -114,6 +114,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many sign-in requests for the address or from this IP. `Retry-After` says when to ask again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "503": {
             "description": "The email was not accepted for delivery. Ask again.",
             "content": {

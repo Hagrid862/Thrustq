@@ -31,6 +31,10 @@ describe.runIf(hasTestDatabase)('POST /api/auth/sign-in', () => {
       PUBLIC_APP_URL: appUrl,
       SIGN_IN_CODE_SECRET: secret,
       SIGN_IN_ALLOWLIST: ` ${allowlisted.toUpperCase()} ,other@example.test,`,
+      // These tests are about what one request does; the limits have their own file (sign-in-limits.spec.ts).
+      SIGN_IN_EMAIL_INTERVAL_SECONDS: '0',
+      SIGN_IN_EMAIL_LIMIT: '1000',
+      SIGN_IN_IP_LIMIT: '1000',
     });
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CONFIG)

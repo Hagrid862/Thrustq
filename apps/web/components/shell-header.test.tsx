@@ -14,6 +14,13 @@ describe('ShellHeader', () => {
     expect(screen.getByRole('button', { name: 'Filter' })).toBeDefined();
   });
 
+  it('is 48 high and full bleed on phones', () => {
+    render(<ShellHeader title="WEB" />);
+    const banner = screen.getByRole('banner');
+    expect(banner.className).toContain('max-md:h-48');
+    expect(banner.className).toContain('max-md:rounded-none');
+  });
+
   it('is an empty card, not an empty banner, without title or actions', () => {
     const { container } = render(<ShellHeader />);
     expect(screen.queryByRole('banner')).toBeNull();

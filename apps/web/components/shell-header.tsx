@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
+import { SidebarToggle } from './sidebar-toggle';
 
 type Props = {
   /**
@@ -12,18 +13,31 @@ type Props = {
   className?: string;
 };
 
-/** The two Shell C cards share this look: `surface/panel`, 1 px `border/default`, radius 12, the light card shadow. */
-export const shellCard = 'rounded-12 border border-border-default bg-surface-panel shadow-card-light';
+/**
+ * The two Shell C cards share this look: `surface/panel`, 1 px `border/default`, radius 12, the light card shadow.
+ * Below 768 px they are full bleed: no radius, border or shadow (layout.md, "Breakpoints (web)").
+ */
+export const shellCard =
+  'rounded-12 border border-border-default bg-surface-panel shadow-card-light max-md:rounded-none max-md:border-0 max-md:shadow-none';
 
 /**
- * The header card (layout.md): 44 high (`size/header`), the page title on the left, its actions on the right.
+ * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its
+ * actions on the right. On phones it is the 48 px `mobile/header` with the menu button, divided from the list by
+ * a 1 px `border/default` line.
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
  * it is drawn as a plain card, so screen readers don't meet an empty banner.
  */
 export function ShellHeader({ title, actions, className }: Props) {
   const Root = title || actions ? 'header' : 'div';
   return (
-    <Root className={cx(shellCard, 'flex h-header shrink-0 items-center gap-8 pr-8 pl-16', className)}>
+    <Root
+      className={cx(
+        shellCard,
+        'flex h-header shrink-0 items-center gap-8 px-8 max-md:h-48 max-md:border-b max-md:px-2',
+        className,
+      )}
+    >
+      <SidebarToggle />
       <div className="min-w-0 flex-1">
         {title && <h1 className="truncate text-header-title text-text-primary">{title}</h1>}
       </div>

@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
+import { apiErrorSchema } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import { expect } from 'vitest';
 import type { Client } from '../database/database.js';
@@ -140,6 +141,32 @@ export function isNotFound(error: unknown): boolean {
   return status === HttpStatus.NOT_FOUND || statusCode === HttpStatus.NOT_FOUND || code === 'not_found';
 }
 
+/** An HTTP response as supertest gives it: a status and a parsed body. */
+interface HttpAnswer {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+function isHttpAnswer(value: unknown): value is HttpAnswer {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Record<string, unknown>).status === 'number' &&
+    'body' in value
+  );
+}
+
+/**
+ * Whether an answer is an HTTP error, and if so whether it is "not found": a response with a status of 400 or more
+ * (only 404 is), or the API's error body on its own, from a caller that returned `response.body` (only `not_found`).
+ * Null when the answer is not an error.
+ */
+function httpError(value: unknown): { notFound: boolean } | null {
+  if (isHttpAnswer(value)) return value.status >= 400 ? { notFound: value.status === HttpStatus.NOT_FOUND } : null;
+  const body = apiErrorSchema.safeParse(value);
+  return body.success ? { notFound: body.data.code === 'not_found' } : null;
+}
+
 function serialize(value: unknown): string {
   if (value instanceof Error) return `${value.name}: ${value.message}`;
   return JSON.stringify(value, (_key, item) => (typeof item === 'bigint' ? item.toString() : item)) ?? '';
@@ -159,7 +186,10 @@ export interface ExpectNoLeakOptions {
  * - an error thrown to a viewer is "not found", never forbidden or anything that confirms the row exists;
  * - a viewer who may see a target gets an answer that names it.
  *
- * `read` returns what the caller would receive: a service's result, or the body of an HTTP response.
+ * `read` returns what the caller would receive: a service's result, or an HTTP response (supertest's, with `status`
+ * and `body`). An HTTP error counts like a thrown one: it must be a 404 `not_found`. A 403, 400 or 500 fails, so an
+ * answer that refuses without leaking a marker can't pass as "no leak". Return the whole response rather than only
+ * its body, so the status is checked too.
  */
 export async function expectNoLeak(
   fixture: LeakFixture,
@@ -171,7 +201,16 @@ export async function expectNoLeak(
     let answer: string;
     let threw = false;
     try {
-      answer = serialize(await read(viewer));
+      const value = await read(viewer);
+      const failed = httpError(value);
+      if (failed) {
+        threw = true;
+        expect(
+          failed.notFound,
+          `${viewer.name}: the read answered an HTTP error other than "not found": ${serialize(value)}`,
+        ).toBe(true);
+      }
+      answer = serialize(isHttpAnswer(value) ? value.body : value);
     } catch (error) {
       threw = true;
       expect(isNotFound(error), `${viewer.name}: the read threw something other than "not found": ${error}`).toBe(true);
@@ -184,7 +223,7 @@ export async function expectNoLeak(
           expect(answer, `${viewer.name} must not see the ${target} project`).not.toContain(marker);
         }
       } else if (targets.includes(target)) {
-        expect(threw, `${viewer.name} may see the ${target} project, but the read threw`).toBe(false);
+        expect(threw, `${viewer.name} may see the ${target} project, but the read failed`).toBe(false);
         expect(
           markers.some((marker) => answer.includes(marker)),
           `${viewer.name} may see the ${target} project, but the answer doesn't show it`,

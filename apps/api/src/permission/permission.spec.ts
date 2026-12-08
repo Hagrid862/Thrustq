@@ -285,13 +285,25 @@ describe.runIf(hasTestDatabase)('permission rule', () => {
       );
     });
 
-    it('catches a read that leaks, or answers forbidden, or shows nothing to anyone', async () => {
+    it('catches a read that leaks, or answers forbidden or another HTTP error, or shows nothing to anyone', async () => {
       const leaky = () => Promise.resolve([fixture.private.issue]);
       await expect(expectNoLeak(fixture, leaky, { targets: ['private'] })).rejects.toThrow(/must not see/);
       const forbidden = () => Promise.reject(new ForbiddenException());
       await expect(expectNoLeak(fixture, forbidden)).rejects.toThrow(/other than "not found"/);
       const empty = () => Promise.resolve([]);
       await expect(expectNoLeak(fixture, empty)).rejects.toThrow(/doesn't show it/);
+      // An HTTP answer is checked like a thrown error: only a 404 `not_found` passes, never a 403, 400 or 500.
+      const errorBody = (code: string) => ({ code, message: 'No', requestId: 'r' });
+      const forbiddenResponse = () => Promise.resolve({ status: 403, body: errorBody('forbidden') });
+      await expect(expectNoLeak(fixture, forbiddenResponse, { targets: [] })).rejects.toThrow(/HTTP error other than/);
+      const serverError = () => Promise.resolve({ status: 500, body: errorBody('internal_error') });
+      await expect(expectNoLeak(fixture, serverError, { targets: [] })).rejects.toThrow(/HTTP error other than/);
+      const forbiddenBody = () => Promise.resolve(errorBody('forbidden'));
+      await expect(expectNoLeak(fixture, forbiddenBody, { targets: [] })).rejects.toThrow(/HTTP error other than/);
+      const notFoundResponse = () => Promise.resolve({ status: 404, body: errorBody('not_found') });
+      await expect(expectNoLeak(fixture, notFoundResponse, { targets: ['private'] })).rejects.toThrow(/read failed/);
+      const leakyResponse = () => Promise.resolve({ status: 200, body: [fixture.private.issue] });
+      await expect(expectNoLeak(fixture, leakyResponse, { targets: ['private'] })).rejects.toThrow(/must not see/);
       expect(isNotFound({ status: 404 })).toBe(true);
       expect(isNotFound({ code: 'not_found' })).toBe(true);
       expect(isNotFound(new ForbiddenException())).toBe(false);

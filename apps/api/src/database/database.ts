@@ -53,6 +53,15 @@ export class Database implements OnModuleDestroy {
     return transaction(this.db, work);
   }
 
+  /**
+   * Runs `work` in one **repeatable-read, read-only** transaction: every query sees the same snapshot, taken at its
+   * first query, and nothing can be written. For reads that must agree with each other, such as a sync pull
+   * (visibility, rows and the cursor from one moment). Writers stay at READ COMMITTED (`transaction`).
+   */
+  snapshot<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.db.transaction(work, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  }
+
   async check(): Promise<'ok' | 'not-configured'> {
     if (!this.pool) return 'not-configured';
     await this.pool.query('select 1');

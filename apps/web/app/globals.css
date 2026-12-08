@@ -1,0 +1,51 @@
+@import "tailwindcss";
+@import "../styles/generated/tokens.css";
+@import "../styles/generated/theme.css";
+
+/* Inter at 400, 500 and 600 only (tokens.md, Typography). The font files are loaded in layout.tsx. */
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark light;
+  }
+
+  body {
+    @apply bg-surface-bg text-body text-text-secondary;
+  }
+
+  /* 2 px outside controls. Rows, sidebar items and segments add `-outline-offset-2` (inset). */
+  :focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+  }
+
+  /* Selected text. Selected rows and items are styled by their components. */
+  ::selection {
+    background: var(--accent-button);
+    color: var(--accent-on-button);
+  }
+
+  /*
+   * Reduced motion: opacity only, with the same durations. Keyframe animations (spin, shimmer, slide)
+   * are off, so fades that must survive are written as transitions.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    /* biome-ignore-start lint/complexity/noImportantStyles: must win over any component's motion. */
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      animation-name: none !important;
+      scroll-behavior: auto !important;
+      transition-property: opacity !important;
+    }
+    /* biome-ignore-end lint/complexity/noImportantStyles: end of the reduced motion rules. */
+  }
+}

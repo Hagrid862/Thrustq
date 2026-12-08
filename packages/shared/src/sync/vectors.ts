@@ -46,7 +46,7 @@ export const syncVectorStepSchema = z.discriminatedUnion('do', [
     do: z.literal('push'),
     note,
     actor: actorName,
-    /** The same request sent again, as after a lost response. Client runners skip it. */
+    /** The actor's last push sent again, as after a lost response: same request, same answer. Client runners skip it. */
     retry: z.literal(true).optional(),
     request: pushRequestSchema,
     response: response(pushResponseSchema),
@@ -121,6 +121,7 @@ export function checkSyncVector(vector: SyncVector): string[] {
   const clients = new Set(vector.clients);
   const queued = new Map<string, MutationEnvelope>();
   const cursors = new Map<string, Set<string>>();
+  const pushes = new Map<string, PushStep>();
   const seedIds = new Set(syncEntities.flatMap((entity) => (vector.seed[entity] ?? []).map((row) => row.id)));
 
   if (vector.seed.workspace?.length !== 1) problems.push('The seed needs exactly one workspace');
@@ -156,7 +157,7 @@ export function checkSyncVector(vector: SyncVector): string[] {
       if (clients.has(step.actor)) {
         for (const mutation of step.request.mutations) {
           const act = queued.get(mutation.mutation_id);
-          if (!act || JSON.stringify(act) !== JSON.stringify(mutation)) {
+          if (!act || !sameJson(act, mutation)) {
             problems.push(`${at}: ${mutation.mutation_id} was not queued by an earlier act step`);
           }
         }
@@ -164,9 +165,41 @@ export function checkSyncVector(vector: SyncVector): string[] {
       if (step.response.status === 200 && step.response.body.type === 'results') {
         problems.push(...checkResults(at, step.request.mutations, step.response.body.results));
       }
+      if (step.retry) problems.push(...checkRetry(at, step, pushes.get(step.actor)));
+      pushes.set(step.actor, step);
     }
   });
   return problems;
+}
+
+type PushStep = Extract<SyncVectorStep, { do: 'push' }>;
+
+/** A retry is the idempotency case: the server has seen exactly this request and answers it as before. */
+function checkRetry(at: string, retry: PushStep, original: PushStep | undefined): string[] {
+  if (!original) return [`${at}: no earlier push by ${retry.actor} to retry`];
+  const problems: string[] = [];
+  if (!sameJson(retry.request, original.request)) {
+    problems.push(`${at}: the retry's request differs from the push it retries`);
+  }
+  if (!sameJson(retry.response, original.response, ['message', 'requestId'])) {
+    problems.push(`${at}: the retry's response differs from the push it retries`);
+  }
+  return problems;
+}
+
+/** Equal as JSON, whatever the order of the keys. `ignore` names keys that runners don't compare. */
+function sameJson(a: unknown, b: unknown, ignore: readonly string[] = []): boolean {
+  const canonical = (value: unknown) =>
+    JSON.stringify(value, (_key, item: unknown) =>
+      item !== null && typeof item === 'object' && !Array.isArray(item)
+        ? Object.fromEntries(
+            Object.entries(item)
+              .filter(([key]) => !ignore.includes(key))
+              .sort(([x], [y]) => (x < y ? -1 : 1)),
+          )
+        : item,
+    );
+  return canonical(a) === canonical(b);
 }
 
 type Results = Extract<z.infer<typeof pushResponseSchema>, { type: 'results' }>['results'];

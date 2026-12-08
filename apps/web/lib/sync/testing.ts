@@ -1,0 +1,70 @@
+/**
+ * A fake push endpoint for engine tests, with the server's batch semantics (sync-protocol.md, Batch semantics): one
+ * mutation at a time in array order, a stored result per `(client_id, mutation_id)` answered again on a replay, and
+ * an `error` that stops the batch and stores nothing. Imported only by tests.
+ */
+import { type MutationResultEntry, type PushRequest, pushRequestSchema } from '@thrustq/shared';
+import type { PushSender } from './engine';
+
+type Stored = Exclude<MutationResultEntry, { status: 'error' }>;
+
+export type FakeServer = {
+  send: PushSender;
+  /** The `mutation_id`s of every request received, per request. */
+  requests: string[][];
+  /** How many times each mutation ran (not a replay). */
+  runs: Map<string, number>;
+  /** Mutations to reject with `not_found`. */
+  reject: Set<string>;
+  /** Mutations that fail with `error` (not stored) this many more times. */
+  failures: Map<string, number>;
+  /** Answer, but lose the response on the way back: the next request(s) throw after the server did its work. */
+  loseResponses: number;
+  /** While set, requests wait for it before being handled. */
+  gate: Promise<void> | null;
+};
+
+export function fakeServer(): FakeServer {
+  const stored = new Map<string, Stored>();
+  let nextNumber = 1;
+  const server: FakeServer = {
+    requests: [],
+    runs: new Map(),
+    reject: new Set(),
+    failures: new Map(),
+    loseResponses: 0,
+    gate: null,
+    send: async (body: PushRequest) => {
+      const request = pushRequestSchema.parse(body);
+      server.requests.push(request.mutations.map((mutation) => mutation.mutation_id));
+      if (server.gate) await server.gate;
+      const results: MutationResultEntry[] = [];
+      for (const { mutation_id, name } of request.mutations) {
+        const key = `${request.client_id}:${mutation_id}`;
+        const replay = stored.get(key);
+        if (replay) {
+          results.push(replay);
+          continue;
+        }
+        const failures = server.failures.get(mutation_id) ?? 0;
+        if (failures > 0) {
+          server.failures.set(mutation_id, failures - 1);
+          results.push({ mutation_id, status: 'error', code: 'internal_error', message: 'Something went wrong' });
+          break;
+        }
+        server.runs.set(mutation_id, (server.runs.get(mutation_id) ?? 0) + 1);
+        const result: Stored = server.reject.has(mutation_id)
+          ? { mutation_id, status: 'rejected', code: 'not_found', message: 'Not found' }
+          : { mutation_id, status: 'applied', result: name === 'issue.create' ? { number: nextNumber++ } : {} };
+        stored.set(key, result);
+        results.push(result);
+      }
+      if (server.loseResponses > 0) {
+        server.loseResponses--;
+        throw new Error('The connection dropped');
+      }
+      return { type: 'results', results };
+    },
+  };
+  return server;
+}

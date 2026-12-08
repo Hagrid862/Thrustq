@@ -12,10 +12,13 @@ export { type LocalDatabaseStatus, type OpenedLocalDatabase, openLocalDatabase }
 export {
   enqueueMutation,
   getResultMark,
+  MAX_ERROR_RESULTS,
   markMutationApplied,
   pendingMutations,
+  type RecordedPushResults,
   readQueue,
   recordMutationError,
+  recordPushResults,
   removeMutations,
 } from './queue';
 export {

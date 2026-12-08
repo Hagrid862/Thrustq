@@ -35,6 +35,8 @@ export interface StoreTransaction {
   removeLayers(ids: Iterable<string>): void;
   /** The whole queue again, e.g. read from the local database at start. */
   replaceLayers(layers: readonly OptimisticLayer[]): void;
+  /** Replays every layer again, e.g. after a layer learned its result (the issue `number` of a create). */
+  rebase(): void;
   setStatus(status: StoreStatus): void;
 }
 
@@ -225,6 +227,9 @@ export class Store {
       },
       replaceLayers: (layers) => {
         this.layers = [...layers];
+        state.rebase = true;
+      },
+      rebase: () => {
         state.rebase = true;
       },
       setStatus: (status) => {

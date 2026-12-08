@@ -17,6 +17,10 @@ describe('loadConfig', () => {
       SIGN_IN_IP_WINDOW_MINUTES: 60,
       SIGN_IN_CONFIRM_IP_LIMIT: 60,
       TRUSTED_PROXY_HOPS: 0,
+      JOBS_RUNNER: 'on',
+      JOBS_STOP_TIMEOUT_SECONDS: 25,
+      CLEANUP_CRON: '0 * * * *',
+      CLEANUP_TIME_ZONE: 'UTC',
     });
   });
 
@@ -42,6 +46,9 @@ describe('loadConfig', () => {
       SIGN_IN_IP_WINDOW_MINUTES: '15',
       SIGN_IN_CONFIRM_IP_LIMIT: '12',
       TRUSTED_PROXY_HOPS: '1',
+      JOBS_STOP_TIMEOUT_SECONDS: '50',
+      CLEANUP_CRON: ' 30 3 * * * ',
+      CLEANUP_TIME_ZONE: 'Europe/Warsaw',
     });
     expect(config).toEqual({
       NODE_ENV: 'production',
@@ -61,7 +68,26 @@ describe('loadConfig', () => {
       SIGN_IN_IP_WINDOW_MINUTES: 15,
       SIGN_IN_CONFIRM_IP_LIMIT: 12,
       TRUSTED_PROXY_HOPS: 1,
+      JOBS_RUNNER: 'on',
+      JOBS_STOP_TIMEOUT_SECONDS: 50,
+      CLEANUP_CRON: '30 3 * * *',
+      CLEANUP_TIME_ZONE: 'Europe/Warsaw',
     });
+  });
+
+  it('runs the job runner by default, except under NODE_ENV=test unless asked', () => {
+    expect(loadConfig({ NODE_ENV: 'production', ...productionBasics() }).JOBS_RUNNER).toBe('on');
+    expect(loadConfig({ NODE_ENV: 'test' }).JOBS_RUNNER).toBe('off');
+    expect(loadConfig({ NODE_ENV: 'test', JOBS_RUNNER: 'on' }).JOBS_RUNNER).toBe('on');
+    expect(loadConfig({ JOBS_RUNNER: 'off' }).JOBS_RUNNER).toBe('off');
+    expect(() => loadConfig({ JOBS_RUNNER: 'yes' })).toThrow('JOBS_RUNNER');
+  });
+
+  it('refuses a cleanup schedule that is not five cron fields or names no time zone', () => {
+    expect(() => loadConfig({ CLEANUP_CRON: '* * * *' })).toThrow('CLEANUP_CRON');
+    expect(() => loadConfig({ CLEANUP_CRON: '0 * * * * *' })).toThrow('CLEANUP_CRON');
+    expect(() => loadConfig({ CLEANUP_TIME_ZONE: 'Mars/Olympus' })).toThrow('CLEANUP_TIME_ZONE');
+    expect(() => loadConfig({ JOBS_STOP_TIMEOUT_SECONDS: '0' })).toThrow('JOBS_STOP_TIMEOUT_SECONDS');
   });
 
   it('requires a database in production', () => {
@@ -242,3 +268,14 @@ describe('loadConfig', () => {
     });
   });
 });
+
+function productionBasics() {
+  return {
+    DATABASE_URL: 'postgres://user:pass@db:5432/thrustq',
+    RESEND_API_KEY: 'fake-key',
+    EMAIL_FROM: 'no-reply@mail.example.com',
+    PUBLIC_APP_URL: 'https://thrustq.example.com',
+    SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
+    TRUSTED_PROXY_HOPS: '1',
+  };
+}

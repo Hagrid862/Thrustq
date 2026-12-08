@@ -9,6 +9,8 @@ import { ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExampleModule } from './example/example.module.js';
 import { HealthModule } from './health/health.module.js';
+import { CleanupModule } from './jobs/cleanup.js';
+import { JobsModule } from './jobs/jobs.js';
 import { MailModule } from './mail/mail.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { TeamModule } from './team/team.module.js';
@@ -18,6 +20,8 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
   imports: [
     ConfigModule,
     DatabaseModule,
+    JobsModule,
+    CleanupModule,
     MailModule,
     HealthModule,
     AuthModule,

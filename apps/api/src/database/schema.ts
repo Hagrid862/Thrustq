@@ -595,6 +595,8 @@ export const clientMutationResult = pgTable(
   },
   (t) => [
     primaryKey({ name: 'client_mutation_result_pkey', columns: [t.clientId, t.mutationId] }),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('client_mutation_result_created_at_idx').on(t.createdAt),
     check('client_mutation_result_outcome_check', isOneOf(t.outcome, mutationOutcomes)),
   ],
 );
@@ -630,6 +632,8 @@ export const signInRequest = pgTable(
   (t) => [
     unique('sign_in_request_token_hash_unique').on(t.tokenHash),
     index('sign_in_request_email_idx').on(t.email),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('sign_in_request_expires_at_idx').on(t.expiresAt),
     check('sign_in_request_attempts_check', sql`${t.attempts} >= 0`),
   ],
 );
@@ -662,6 +666,8 @@ export const session = pgTable(
   (t) => [
     unique('session_token_hash_unique').on(t.tokenHash),
     index('session_user_id_idx').on(t.userId),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('session_expires_at_idx').on(t.expiresAt),
     check('session_user_agent_check', isAtMost(t.userAgent, SESSION_USER_AGENT_MAX_LENGTH)),
   ],
 );

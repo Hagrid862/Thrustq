@@ -17,6 +17,15 @@ const emailList = z
   .transform((value) => value.split(',').filter((entry) => entry.trim() !== ''))
   .pipe(z.array(emailSchema));
 
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // A whole number from the environment, within bounds.
 const whole = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
 
@@ -55,11 +64,27 @@ const envSchema = z.object({
   // How many addresses at the end of X-Forwarded-For were written by proxies we trust. 0 ignores the header and uses
   // the connection's address. Required in production (Railway: 1). See common/client-ip.ts.
   TRUSTED_PROXY_HOPS: optional(whole(0, 10)).default(0),
+  // Background jobs (docs/guides/setup.md, Background jobs). `on` runs pg-boss's worker and schedules in this process;
+  // defaults to `on`, and to `off` when NODE_ENV is test, where only the job tests start it. With `off` nothing can be
+  // enqueued.
+  JOBS_RUNNER: optional(z.enum(['on', 'off'])),
+  // How long a stopping API lets running jobs finish before it
+  // fails them for a retry; keep it below the host's grace period after SIGTERM (Railway: RAILWAY_DEPLOYMENT_DRAINING_SECONDS, 30).
+  JOBS_STOP_TIMEOUT_SECONDS: optional(whole(1, 600)).default(25),
+  // When the cleanup of expired rows runs: five cron fields, read in CLEANUP_TIME_ZONE. Hourly by default.
+  CLEANUP_CRON: optional(
+    z
+      .string()
+      .trim()
+      .regex(/^\S+( \S+){4}$/, 'Must be five cron fields, like "0 * * * *"'),
+  ).default('0 * * * *'),
+  CLEANUP_TIME_ZONE: optional(z.string().refine(isTimeZone, 'Must be an IANA time zone, like UTC')).default('UTC'),
 });
 
 /** The validated environment. Read it through the `CONFIG` provider, never from `process.env`. */
-export type Config = Omit<z.infer<typeof envSchema>, 'MAIL_TRANSPORT' | 'PUBLIC_APP_URL'> & {
+export type Config = Omit<z.infer<typeof envSchema>, 'MAIL_TRANSPORT' | 'PUBLIC_APP_URL' | 'JOBS_RUNNER'> & {
   MAIL_TRANSPORT: 'resend' | 'local';
+  JOBS_RUNNER: 'on' | 'off';
   /** An origin without a trailing slash, e.g. `https://thrustq.example.com`. */
   PUBLIC_APP_URL: string;
 };
@@ -106,6 +131,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     return {
       ...result.data,
       MAIL_TRANSPORT: result.data.MAIL_TRANSPORT ?? (production ? 'resend' : 'local'),
+      JOBS_RUNNER: result.data.JOBS_RUNNER ?? (env.NODE_ENV === 'test' ? 'off' : 'on'),
       PUBLIC_APP_URL: new URL(result.data.PUBLIC_APP_URL ?? DEVELOPMENT_APP_URL).origin,
     };
   }

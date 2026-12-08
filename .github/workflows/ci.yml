@@ -59,6 +59,8 @@ jobs:
         run: docker compose -f compose.smoke.yaml up -d --build --wait
       - name: The web app reaches the API and the database
         run: curl --fail --silent http://127.0.0.1:3100/api/health | grep '"database":"ok"'
+      - name: The API's job runner started
+        run: docker compose -f compose.smoke.yaml logs api | grep 'Job runner started'
       - name: Logs on failure
         if: failure()
         run: docker compose -f compose.smoke.yaml logs

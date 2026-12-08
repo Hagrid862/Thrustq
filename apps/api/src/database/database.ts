@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
@@ -37,19 +37,36 @@ export function transaction<T>(db: Db, work: (tx: Transaction) => Promise<T>): P
   return db.transaction(work);
 }
 
+/**
+ * Ends `pool` and resolves once every one of its connections has closed. `pool.end()` alone resolves before that, so
+ * a `drop database … with (force)` right after it (the test harness) would terminate connections still closing.
+ */
+export function trackConnections(pool: pg.Pool): { end(): Promise<void> } {
+  const closed: Promise<unknown>[] = [];
+  pool.on('connect', (client) => closed.push(new Promise((resolve) => client.once('end', resolve))));
+  return {
+    async end() {
+      if (!pool.ending) await pool.end();
+      await Promise.all(closed);
+    },
+  };
+}
+
 /** The connection pool and the Drizzle client on top of it. */
 @Injectable()
-export class Database implements OnModuleDestroy {
-  private readonly pool: pg.Pool | null;
+export class Database implements OnApplicationShutdown {
+  private readonly connections: pg.Pool | null;
+  private readonly tracked: { end(): Promise<void> } | null;
   private readonly client: Db | null;
 
   constructor(@Inject(CONFIG) config: Config) {
     // Configuration makes DATABASE_URL required in production.
     const url = config.DATABASE_URL;
-    this.pool = url ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000 }) : null;
+    this.connections = url ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000 }) : null;
     // An idle connection that drops must not crash the process.
-    this.pool?.on('error', () => {});
-    this.client = this.pool ? createDb(this.pool) : null;
+    this.connections?.on('error', () => {});
+    this.tracked = this.connections ? trackConnections(this.connections) : null;
+    this.client = this.connections ? createDb(this.connections) : null;
   }
 
   /** The Drizzle client, for reads. Throws when no database is configured (development without DATABASE_URL). */
@@ -73,12 +90,16 @@ export class Database implements OnModuleDestroy {
   }
 
   async check(): Promise<'ok' | 'not-configured'> {
-    if (!this.pool) return 'not-configured';
-    await this.pool.query('select 1');
+    if (!this.connections) return 'not-configured';
+    await this.connections.query('select 1');
     return 'ok';
   }
 
-  async onModuleDestroy() {
-    await this.pool?.end();
+  /**
+   * Closed last, after every `onModuleDestroy` (the job runner stops there and may still finish a job, writing through
+   * this pool) and after the HTTP server stopped taking requests. Resolves once every connection has closed.
+   */
+  async onApplicationShutdown() {
+    await this.tracked?.end();
   }
 }

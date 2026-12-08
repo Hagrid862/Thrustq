@@ -326,7 +326,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
     it('restricts every delete except the memberships, issue labels, mutation results and sessions, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
-        from pg_constraint where contype = 'f' order by conname`);
+        from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
       const key = (name: string, onDelete: 'r' | 'c', deferred = false) => ({ name, onDelete, deferred });
       expect(rows).toEqual([
         key('activity_event_actor_id_user_id_fk', 'r'),
@@ -371,6 +371,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'activity_event USING btree (issue_id, created_at)',
         'activity_event_ref USING btree (project_id)',
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
+        'client_mutation_result USING btree (created_at)',
         'comment USING btree (issue_id, created_at)',
         'issue_alias USING btree (issue_id)',
         'issue USING btree (assignee_id) WHERE (assignee_id IS NOT NULL)',
@@ -379,8 +380,10 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue USING btree (project_id, status)',
         'project_member USING btree (user_id)',
         'project USING btree (team_id)',
+        'session USING btree (expires_at)',
         'session USING btree (user_id)',
         'sign_in_request USING btree (email)',
+        'sign_in_request USING btree (expires_at)',
         'team_member USING btree (user_id)',
         'team USING btree (workspace_id)',
         'workspace_member USING btree (user_id) WHERE (removed_at IS NULL)',

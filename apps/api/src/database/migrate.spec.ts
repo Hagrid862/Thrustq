@@ -5,7 +5,7 @@ import { applyMigrations } from './migrate.js';
 
 const config = inject('testDatabase');
 
-describe.runIf(config)('applyMigrations', () => {
+describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
   const adminUrl = config?.adminUrl ?? '';
   // An empty database, not a copy of the template: this tests the migrations themselves.
   const name = `thrustq_test_${randomBytes(6).toString('hex')}`;
@@ -53,6 +53,19 @@ describe.runIf(config)('applyMigrations', () => {
       'workspace_counter',
       'workspace_member',
     ]);
+  });
+
+  it('installs pg-boss’s schema, which Drizzle never sees', async () => {
+    const url = databaseUrl(adminUrl, name);
+    const version = () =>
+      withAdminConnection(url, (client) => client.query<{ version: number }>('select version from pgboss.version'));
+    const installed = (await version()).rows;
+    expect(installed).toHaveLength(1);
+    expect(installed[0]?.version).toBeGreaterThan(0);
+    // Drizzle's journal records only our own migrations.
+    expect(await countApplied(url)).toBe(
+      (await import('../../migrations/meta/_journal.json', { with: { type: 'json' } })).default.entries.length,
+    );
   });
 });
 

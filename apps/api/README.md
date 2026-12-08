@@ -6,21 +6,22 @@ NestJS 12 (ADR 0003). Every route is under `/api`: the web app forwards `/api/*`
 
 One module per domain area, each in its own folder under `src/`:
 
-| Folder        | What                                                                                                                                               |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config/`     | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere.                                              |
-| `database/`   | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.                                                        |
-| `permission/` | Who may see and change what: `PermissionService` and the visibility SQL. See [Permissions](#permissions).                                          |
-| `actor/`      | Who sent a request: `ActorGuard`, `@SignedIn()` and the resolver behind them. See [Actor](#actor).                                                 |
-| `sync/`       | The sync protocol: `POST /api/sync/pull`, `POST /api/sync/push`, the mutation handlers and the change writer. See [Pull](#pull) and [Push](#push). |
-| `test/`       | The database test harness, the factories and the leak-test fixture. Not part of the build.                                                         |
-| `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.                                                      |
-| `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                                                             |
-| `mail/`       | Every email the API sends, and the two transports (Resend and local).                                                                              |
-| `auth/`       | Sign-in: `POST /api/auth/sign-in` and the link token and code helpers. See [Sign-in](#sign-in).                                                    |
-| `rate-limit/` | `RateLimiter`: fixed-window counters in PostgreSQL. See [Rate limits](#rate-limits).                                                               |
-| `workspace/`  | `POST /api/workspaces`: creating a workspace with its first team. See [Workspaces](#workspaces).                                                   |
-| `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.                                                    |
+| Folder        | What                                                                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `config/`     | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere.                                                                                            |
+| `database/`   | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.                                                                                                      |
+| `permission/` | Who may see and change what: `PermissionService` and the visibility SQL. See [Permissions](#permissions).                                                                                        |
+| `actor/`      | Who sent a request: `ActorGuard`, `@SignedIn()` and the resolver behind them. See [Actor](#actor).                                                                                               |
+| `sync/`       | The sync protocol: `POST /api/sync/pull`, `POST /api/sync/push`, the mutation handlers and the change writer. See [Pull](#pull) and [Push](#push).                                               |
+| `test/`       | The database test harness, the factories and the leak-test fixture. Not part of the build.                                                                                                       |
+| `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.                                                                                                    |
+| `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                                                                                                           |
+| `mail/`       | Every email the API sends, and the two transports (Resend and local).                                                                                                                            |
+| `auth/`       | Sign-in: `POST /api/auth/sign-in` and the link token and code helpers. See [Sign-in](#sign-in).                                                                                                  |
+| `rate-limit/` | `RateLimiter`: fixed-window counters in PostgreSQL. See [Rate limits](#rate-limits).                                                                                                             |
+| `jobs/`       | Background jobs (pg-boss in this process): `defineJob`, `Jobs.register` and `Jobs.enqueue(tx, …)`, and the scheduled cleanup. See [the setup guide](../../docs/guides/setup.md#background-jobs). |
+| `workspace/`  | `POST /api/workspaces`: creating a workspace with its first team. See [Workspaces](#workspaces).                                                                                                 |
+| `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.                                                                                                  |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.
 
@@ -36,8 +37,8 @@ A new area (for example `issues/`) gets `issues.module.ts`, a controller and a s
 
 - **Schema:** every table in `database/schema.ts`; the migrations it generates are in `migrations/`. How to change it, and the expand-then-contract rule: [setup guide](../../docs/guides/setup.md#database).
 - **Reads:** inject `Database` and use `database.db`.
-- **Writes:** always inside `database.transaction(async (tx) => …)`. Functions that write take the `Transaction`, so they can't run outside one. The change log rows ([below](#change-log)) and pg-boss jobs (ADR 0003) are written there too, so a change and its side effects commit together.
-- **Migrate:** `src/database/migrate.ts` is a standalone script that Node runs from source (`pnpm migrate`) or from `dist` (Railway's pre-deploy step). It reads `DATABASE_URL` itself and imports only packages.
+- **Writes:** always inside `database.transaction(async (tx) => …)`. Functions that write take the `Transaction`, so they can't run outside one. The change log rows ([below](#change-log)) and pg-boss jobs (ADR 0003, `jobs.enqueue(tx, …)`) are written there too, so a change and its side effects commit together.
+- **Migrate:** `src/database/migrate.ts` is a standalone script that Node runs from source (`pnpm migrate`) or from `dist` (Railway's pre-deploy step). It reads `DATABASE_URL` itself and imports only packages. After our migrations it creates or upgrades pg-boss's own `pgboss` schema, which Drizzle never sees.
 
 ## Tests
 

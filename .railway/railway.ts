@@ -32,6 +32,10 @@ export default defineRailway(() => {
       // Railway's edge writes the client's address at the end of X-Forwarded-For and `web` passes the header on
       // unchanged, so one entry is trusted (apps/api/src/common/client-ip.ts). The rate limits keep their defaults.
       TRUSTED_PROXY_HOPS: '1',
+      // Seconds between SIGTERM and SIGKILL (Railway's deployment draining time). The job runner lets running jobs
+      // finish for JOBS_STOP_TIMEOUT_SECONDS (25 by default) within it, then fails the rest for a retry. The cleanup
+      // schedule and the other job settings keep their defaults (docs/guides/setup.md, Background jobs).
+      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: '30',
     },
   });
 

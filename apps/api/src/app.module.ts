@@ -6,9 +6,10 @@ import { DatabaseModule } from './database/database.module.js';
 import { ExampleModule } from './example/example.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
+import { SyncModule } from './sync/sync.module.js';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, MailModule, HealthModule, ExampleModule],
+  imports: [ConfigModule, DatabaseModule, MailModule, HealthModule, SyncModule, ExampleModule],
   providers: [
     { provide: APP_PIPE, useValue: validationPipe },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

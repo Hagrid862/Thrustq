@@ -1,0 +1,50 @@
+import type { MutationHandlers, MutationName } from '@thrustq/shared';
+import type { MutationContext } from '../mutation.js';
+import { issueSetTitle } from './issue.js';
+
+/**
+ * Mutations of the registry that have no handler yet. Push answers them `unknown_mutation`, exactly as a server that
+ * doesn't know the name would. The issue that implements one removes it here and adds its handler below; the type of
+ * `mutationHandlers` then requires the handler, and `handlers.spec.ts` checks that the two lists cover the registry.
+ */
+export const notImplementedMutations = [
+  'issue.create',
+  'issue.set_description',
+  'issue.set_status',
+  'issue.set_priority',
+  'issue.set_assignee',
+  'issue.add_label',
+  'issue.remove_label',
+  'issue.set_due_date',
+  'issue.set_parent',
+  'issue.move',
+  'comment.create',
+  'comment.edit',
+  'comment.delete',
+  'label.create',
+  'assignment.mark_seen',
+  'assignment.mark_all_seen',
+  'saved_view.create',
+  'saved_view.update',
+  'saved_view.delete',
+  'workspace.rename',
+  'workspace_member.set_role',
+  'workspace_member.remove',
+  'team.create',
+  'team.rename',
+  'team_member.add',
+  'team_member.remove',
+  'project.create',
+  'project.rename',
+  'project.set_access',
+  'project.archive',
+  'project_member.add',
+  'project_member.remove',
+] as const satisfies readonly MutationName[];
+
+type NotImplemented = (typeof notImplementedMutations)[number];
+
+/** One handler per registered mutation that isn't listed above: a missing one is a type error. */
+export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplemented> = {
+  'issue.set_title': issueSetTitle,
+};

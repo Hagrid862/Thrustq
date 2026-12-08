@@ -36,7 +36,28 @@ const focused = () => document.activeElement?.textContent;
 const tabStops = () => screen.getAllByRole('option').map((option) => option.tabIndex);
 
 describe('useSelection', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the page and the first list’s keys when a second list mounts in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const first = vi.fn();
+    const second = vi.fn();
+    render(<Issues columns={list} onOpen={first} />);
+    const other = render(<Issues columns={[['x', 'y']]} onOpen={second} />);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('already bound in scope "list"'));
+
+    const user = userEvent.setup();
+    await user.keyboard('j{Enter}');
+    other.unmount();
+    await user.keyboard('j{Enter}');
+    expect(first.mock.calls).toEqual([['a'], ['b']]);
+    expect(second).not.toHaveBeenCalled();
+  });
 
   it('moves with J / K and the arrows, and the selected row holds focus', async () => {
     render(<Issues columns={list} />);

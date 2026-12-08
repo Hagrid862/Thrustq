@@ -56,7 +56,7 @@ Collapse and width are remembered per browser in cookies ([`lib/sidebar-state.ts
 
 ## Keyboard shortcuts
 
-Every shortcut is defined once, in [`lib/shortcuts/definitions.ts`](lib/shortcuts/definitions.ts): its scope, its keys and its words. A key may mean one thing per scope; a duplicate throws, in the table and when two handlers are bound at once. There are no key sequences and no customization.
+Every shortcut is defined once, in [`lib/shortcuts/definitions.ts`](lib/shortcuts/definitions.ts): its scope, its keys and its words. A key may mean one thing per scope; a duplicate throws, in the table and when two handlers are bound at once (in production the second binding is only logged with `console.error`, and the first one stays). There are no key sequences and no customization.
 
 | To                                  | Use                                                                                                                        |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |

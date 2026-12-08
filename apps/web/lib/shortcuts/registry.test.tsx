@@ -62,6 +62,23 @@ describe('double registration', () => {
     vi.restoreAllMocks();
   });
 
+  it('only logs it in production, and keeps the first binding', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const first = bind('create-issue');
+    const second = vi.fn();
+    const unbindSecond = registerShortcut('create-issue', second);
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('already bound in scope "global"'));
+
+    fireEvent.keyDown(document.body, { key: 'c', code: 'KeyC' });
+    unbindSecond();
+    fireEvent.keyDown(document.body, { key: 'c', code: 'KeyC' });
+    expect(first).toHaveBeenCalledTimes(2);
+    expect(second).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
   it('allows it again once the first is gone, and the same key in another scope', () => {
     registerShortcut('list.open', vi.fn())();
     bind('list.open');

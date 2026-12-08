@@ -114,8 +114,10 @@ function unlisten() {
 }
 
 /**
- * Binds a shortcut until the returned function is called. Throws when its key is already bound in the
- * same scope: two handlers for one key is a bug, and which one wins would depend on render order.
+ * Binds a shortcut until the returned function is called. Its key being bound already in the same scope is a
+ * bug: two handlers for one key, and which one wins would depend on render order. It throws in development and
+ * tests. Production only logs it and keeps the first binding: callers register in effects, where a throw would
+ * replace the page with the error boundary.
  */
 export function registerShortcut(id: ShortcutId, handler: ShortcutHandler, options: ShortcutOptions = {}) {
   if (id === 'close') throw new Error('Register "close" with registerEscape.');
@@ -124,7 +126,11 @@ export function registerShortcut(id: ShortcutId, handler: ShortcutHandler, optio
   for (const other of registrations) {
     const definition = shortcutDefinition(other.id);
     if (definition.scope === scope && definition.keys.some((chord) => mine.has(chordId(chord)))) {
-      throw new Error(`Shortcut "${id}" is already bound in scope "${scope}" (by "${other.id}").`);
+      const message = `Shortcut "${id}" is already bound in scope "${scope}" (by "${other.id}").`;
+      if (process.env.NODE_ENV !== 'production') throw new Error(message);
+      console.error(message);
+      // Nothing was bound, so there is nothing to undo, and the first binding stays.
+      return () => {};
     }
   }
   const registration = { ...options, id, handler };

@@ -1,0 +1,37 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EmptyState } from './empty-state';
+
+describe('EmptyState', () => {
+  afterEach(cleanup);
+
+  it('offers Create issue in an empty project', async () => {
+    const onCreateIssue = vi.fn();
+    render(<EmptyState kind="project" onCreateIssue={onCreateIssue} />);
+    expect(screen.getByText('No issues yet.')).toBeDefined();
+    const button = screen.getByRole('button', { name: 'Create issue' });
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('C');
+    await userEvent.setup().click(button);
+    expect(onCreateIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Clear filters when nothing matches', async () => {
+    const onClearFilters = vi.fn();
+    render(<EmptyState kind="no-results" onClearFilters={onClearFilters} />);
+    expect(screen.getByText('No issues match these filters.')).toBeDefined();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['my-issues', 'Nothing assigned to you.'],
+    ['no-team', "You're not in a team yet. Ask an owner to add you."],
+  ] as const)('is only a sentence for %s', (kind, sentence) => {
+    const { container } = render(<EmptyState kind={kind} />);
+    expect(screen.getByText(sentence)).toBeDefined();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+});

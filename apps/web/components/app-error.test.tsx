@@ -20,6 +20,17 @@ describe('AppError', () => {
     expect(document.title).toBe('Thrustq');
   });
 
+  it('keeps the document title when the route renders its own again', async () => {
+    render(<AppError />);
+    const routeTitle = document.createElement('title');
+    routeTitle.textContent = 'Thrustq';
+    document.head.prepend(routeTitle);
+    await vi.waitFor(() => expect(document.title).toBe('Something went wrong'));
+    routeTitle.textContent = 'Thrustq';
+    await vi.waitFor(() => expect(document.title).toBe('Something went wrong'));
+    routeTitle.remove();
+  });
+
   it('reloads the page from the first button in the tab order', async () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { reload });

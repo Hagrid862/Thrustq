@@ -2,13 +2,14 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { type MutationEnvelope, type MutationResultEntry, pushResponseSchema } from '@thrustq/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
+import type { Transaction } from '../../database/database.js';
 import {
   activityEvent,
   activityEventRef,
@@ -18,6 +19,7 @@ import {
   issueAlias,
   project,
   projectMember,
+  workspaceCounter,
 } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import { createIssue, createProject, createProjectMember } from '../../test/factories.js';
@@ -63,6 +65,32 @@ describe.runIf(hasTestDatabase)('mutation handlers', () => {
     const parsed = pushResponseSchema.parse(response.body);
     if (parsed.type !== 'results' || !parsed.results[0]) throw new Error('expected one result');
     return parsed.results[0];
+  };
+
+  /**
+   * Holds the rows `lock` takes while it starts the pushes one by one, each after the one before it is waiting for a
+   * lock, then releases them. Returns the results in the order of the pushes.
+   */
+  const whileLocked = async (
+    lock: (tx: Transaction) => PromiseLike<unknown>,
+    ...pushes: (() => Promise<MutationResultEntry>)[]
+  ) => {
+    const running: Promise<MutationResultEntry>[] = [];
+    await database.db.transaction(async (tx) => {
+      await lock(tx);
+      for (const push of pushes) {
+        running.push(push());
+        await expect
+          .poll(async () => {
+            const { rows } = await database.db.execute(
+              sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+            );
+            return rows.length;
+          })
+          .toBe(running.length);
+      }
+    });
+    return Promise.all(running);
   };
 
   const issueRow = async (id: string) => (await database.db.select().from(issue).where(eq(issue.id, id)))[0];
@@ -252,6 +280,43 @@ describe.runIf(hasTestDatabase)('mutation handlers', () => {
       const [event] = await eventsOf(assigned.id, 'assignee_changed');
       expect(event).toMatchObject({ actorId: owner(), data: { from: member.userId, to: null, reason: 'lost_access' } });
       expect((await changesOf(assigned.id)).map((row) => row.op)).toEqual(['upsert']);
+    });
+
+    // The two races are forced, not left to timing: a row is held, so each push stops at a known point.
+    it('does not miss an issue that is moving into the project at the same time (D9)', async () => {
+      const member = await createProjectMember(database.db, { projectId: privateProject().id });
+      const moving = await createIssue(database.db, { projectId: publicProject().id, assigneeId: member.userId });
+
+      const results = await whileLocked(
+        // The change counter: the move stops after its D9 check, before it commits.
+        (tx) =>
+          tx
+            .select()
+            .from(workspaceCounter)
+            .where(eq(workspaceCounter.workspaceId, fixture.workspace.id))
+            .for('update'),
+        () => run(owner(), 'issue.move', { issue_id: moving.id, project_id: privateProject().id }),
+        () => remove(owner(), privateProject().id, member.userId),
+      );
+
+      expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
+      expect(await issueRow(moving.id)).toMatchObject({ projectId: privateProject().id, assigneeId: null });
+    });
+
+    it('does not deadlock with an issue that is moving out of the project at the same time', async () => {
+      const member = await createProjectMember(database.db, { projectId: privateProject().id });
+      const moving = await createIssue(database.db, { projectId: privateProject().id, assigneeId: member.userId });
+      const child = await createIssue(database.db, { parentId: moving.id });
+
+      const results = await whileLocked(
+        // A sub-issue: the move stops holding its issue, before it writes the ref to the project it leaves.
+        (tx) => tx.select().from(issue).where(eq(issue.id, child.id)).for('update'),
+        () => run(owner(), 'issue.move', { issue_id: moving.id, project_id: publicProject().id }),
+        () => remove(owner(), privateProject().id, member.userId),
+      );
+
+      expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
+      expect((await issueRow(moving.id))?.projectId).toBe(publicProject().id);
     });
 
     it('is a no-op for someone who is not a member', async () => {

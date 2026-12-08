@@ -39,16 +39,27 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 014.2 | #163 Dropdown and context menu | #250 | Keyboard users cannot read `disabledReason`; needs a design decision |
 | 009.2 | #153 Push endpoint and mutation handler framework | #251 | Review notes (global 4 MB body limit, 400 before 401, test actor switch, membership per mutation) go into #154 |
 | — | Review follow-ups for the store, menu and test pool | #253 | |
+| 019.1 | #169 Shell C layout, routes, Not found, error boundary | #254 | Not compared against Figma |
+| 023.2 | #172 Sign-in rate limits | #255 | Production needs `TRUSTED_PROXY_HOPS` (1 on Railway) |
+| 009.3 | #154 Push batch semantics, push vectors, first handlers | #256 | |
+| 019.2 | #170 Sidebar collapse, peek, tablet overlay, phone drawer | #257 | Not compared against Figma |
+| 024 | #81 Sign-in confirmation and sessions | #258 | Session row cleanup belongs to the cleanup job |
+| 018.1 | #166 Sync engine: mutate, shared mutators, queue | #259 | Offline issue has number 0 until the server answers |
+| 010.1 | #155 Pull endpoint: cursor, visibility, version | #260 | First sync is unbounded until #156 |
+| 020 | #77 Shortcut registry and selection model | #261 | Not tested on non-US keyboards, Windows, screen readers |
+| 025 | #82 Session guard, Origin check, me, sign-out | #262 | A request with no `Origin` passes; tighten with a token client |
+| — | Review follow-ups: shortcut double binding, reportError guard, timing tests | #263 | |
+| 026.1 | #173 Auth layout and sign-in email screen | #264 | Not compared against Figma; copy is the worker's; tablet uses the phone layout |
+| 028 | #85 Workspace API: create, rename, first team, Triage | #265 | Rules for who may create, slug and prefix to review |
 
 ## In progress
 
-Paused on 2026-12-08 at Nikodem's request. Workers were stopped; nothing is waiting to be merged. On restart: continue each item from its branch or worktree, do not start over.
+| Order | Issue | State |
+| --- | --- | --- |
+| 010.2 | #156 Pull: purge, bootstrap, reset, redacted references | Worker running |
+| 026.2 | #174 Check your email, code entry, magic-link page | Worker running. Do not deploy dev before it lands: the magic link opens a page that does not exist yet |
 
-| Order | Issue | Pull request | State when paused |
-| --- | --- | --- | --- |
-| 023.2 | #172 Sign-in rate limits | none | Branch `feat/172-sign-in-rate-limits` is pushed (four commits); a merge of dev exists only in the local worktree `work/172`. Left: check against the issue, migration number, security review, open the pull request |
-| 019.1 | #169 Shell C layout, routes, Not found, error boundary | none | Worker stopped mid-task; uncommitted work in the local worktree of `feat/169-shell-layout` (not pushed) |
-| 009.3 | #154 Push batch semantics and the push vectors | none | Worker stopped at the start; nothing written yet. The brief includes the review notes from #251 |
+Next, in order: #157, then #167 and #168 (web sync engine), #86 (first run), #87 (teams API), #84 (sign out).
 
 ## Blocked
 

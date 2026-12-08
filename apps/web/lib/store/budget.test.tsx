@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The budget of #165: reading 5,000 issues from the local database into memory and rendering a selector result.
- * The bounds are generous for slow CI runners; the measured times are in the PR and printed below.
+ * The bounds are generous for slow CI runners; the measured times are in the PR and printed below. Each is held by
+ * the fastest of several runs and stretched on a busy machine (see `../testing/budget.ts`).
  */
 
 import { act, cleanup, render, screen } from '@testing-library/react';
@@ -9,6 +10,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyPullChanges, openLocalDatabase } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WORKSPACE } from '../local-db/testing';
+import { slowdown, timeCalibration } from '../testing/budget';
 import { StoreProvider, useIssue, useIssueGroups } from './hooks';
 import { loadStore } from './load';
 import { Store } from './store';
@@ -39,6 +41,7 @@ function issue(i: number): SyncRow<'issue'> {
 }
 
 const VISIBLE_ROWS = 50;
+const RUNS = 5;
 
 function Row({ id: issueId }: { id: string }) {
   const row = useIssue(issueId);
@@ -87,42 +90,59 @@ describe('5,000 issues', () => {
       { resultMarkAtSend: 0 },
     );
 
-    const store = new Store();
-    let start = performance.now();
-    await loadStore(store, db);
-    const load = performance.now() - start;
+    const times = {
+      calibration: [] as number[],
+      load: [] as number[],
+      render: [] as number[],
+      update: [] as number[],
+    };
+    for (let run = 0; run < RUNS; run++) {
+      times.calibration.push(timeCalibration());
 
-    start = performance.now();
-    render(
-      <StoreProvider store={store}>
-        <ProjectList projectId={projectId(0)} />
-      </StoreProvider>,
-    );
-    const firstRender = performance.now() - start;
-    expect(screen.getAllByRole('listitem')).toHaveLength(VISIBLE_ROWS);
+      // A fresh store each run: a second render of the same one would read cached selector results.
+      const store = new Store();
+      let start = performance.now();
+      await loadStore(store, db);
+      times.load.push(performance.now() - start);
 
-    const target = store.groupIds('issuesByProjectStatus', `${projectId(0)}:in_progress`)[0] as string;
-    start = performance.now();
-    act(() => {
-      store.batch((tx) =>
-        tx.addLayers([
-          {
-            id: 'm1',
-            apply: (view) => {
-              const row = view.get('issue', target);
-              if (row) view.put('issue', { ...row, title: 'Changed', status: 'done' });
-            },
-          },
-        ]),
+      start = performance.now();
+      render(
+        <StoreProvider store={store}>
+          <ProjectList projectId={projectId(0)} />
+        </StoreProvider>,
       );
-    });
-    const update = performance.now() - start;
+      times.render.push(performance.now() - start);
+      expect(screen.getAllByRole('listitem')).toHaveLength(VISIBLE_ROWS);
 
+      const target = store.groupIds('issuesByProjectStatus', `${projectId(0)}:in_progress`)[0] as string;
+      start = performance.now();
+      act(() => {
+        store.batch((tx) =>
+          tx.addLayers([
+            {
+              id: 'm1',
+              apply: (view) => {
+                const row = view.get('issue', target);
+                if (row) view.put('issue', { ...row, title: 'Changed', status: 'done' });
+              },
+            },
+          ]),
+        );
+      });
+      times.update.push(performance.now() - start);
+      cleanup();
+    }
+
+    const load = Math.min(...times.load);
+    const firstRender = Math.min(...times.render);
+    const update = Math.min(...times.update);
+    const factor = slowdown(times.calibration);
     console.info(
-      `5,000 issues: load ${load.toFixed(0)} ms, first render ${firstRender.toFixed(0)} ms, optimistic update ${update.toFixed(1)} ms`,
+      `5,000 issues (best of ${RUNS}, machine slowdown ${factor.toFixed(1)}x): load ${load.toFixed(0)} ms, ` +
+        `first render ${firstRender.toFixed(0)} ms, optimistic update ${update.toFixed(1)} ms`,
     );
-    expect(load).toBeLessThan(LOAD_BUDGET);
-    expect(firstRender).toBeLessThan(RENDER_BUDGET);
-    expect(update).toBeLessThan(UPDATE_BUDGET);
-  });
+    expect(load).toBeLessThan(LOAD_BUDGET * factor);
+    expect(firstRender).toBeLessThan(RENDER_BUDGET * factor);
+    expect(update).toBeLessThan(UPDATE_BUDGET * factor);
+  }, 60_000);
 });

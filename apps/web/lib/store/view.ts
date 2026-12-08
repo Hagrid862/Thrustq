@@ -1,23 +1,13 @@
 /**
- * The view optimistic mutators work on (`OptimisticMutators<View>` in `@thrustq/shared`): the confirmed copy with the
+ * The view optimistic mutators work on (`OptimisticMutators<SyncView>` in `@thrustq/shared`): the confirmed copy with the
  * optimistic writes of the layers before it. Writes go to an overlay, never to the confirmed copy, so a rebase only
  * throws the overlay away and replays the layers (ADR 0002, optimistic changes and rebase).
  */
-import type { SyncEntity, SyncRow } from '@thrustq/shared';
+import type { SyncEntity, SyncRow, SyncView } from '@thrustq/shared';
 import type { AnyRow, ReadonlyTables } from './tables';
 
-/**
- * What an optimistic mutator reads and writes. Mutators are pure functions of the view and their arguments (spec,
- * The queue): they read rows, write whole new row objects (never change a row they read) and return the view.
- */
-export interface StoreView {
-  get<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined;
-  /** Every row of an entity, e.g. the labels of an issue or the person's markers. */
-  rows<E extends SyncEntity>(entity: E): Iterable<SyncRow<E>>;
-  put<E extends SyncEntity>(entity: E, row: SyncRow<E>): void;
-  /** Removes one row. Unlike a pull's delete of an issue, it takes nothing else along. */
-  delete(entity: SyncEntity, id: string): void;
-}
+/** What an optimistic mutator reads and writes: `SyncView` of `@thrustq/shared`, which the mutators are typed against. */
+export type StoreView = SyncView;
 
 /** One queued mutation as the store replays it: `apply` runs its optimistic mutator on the view. */
 export type OptimisticLayer = {

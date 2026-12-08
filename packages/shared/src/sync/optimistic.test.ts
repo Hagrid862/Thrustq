@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest';
+import { mutationRegistry, type OfflineMutationName, type ParsedMutationArgs } from './mutations.js';
+import {
+  hasIssueNumber,
+  type MutatorContext,
+  optimisticIssueLabelId,
+  optimisticMutators,
+  type SyncView,
+  UNASSIGNED_ISSUE_NUMBER,
+  uuid7Timestamp,
+} from './optimistic.js';
+import type { SyncEntity, SyncRow } from './rows.js';
+
+const id = (suffix: string) => `01939000-0000-7000-8000-${suffix.padStart(12, '0')}`;
+const ANA = id('a1');
+const WORKSPACE = id('1');
+const WEB = id('c1');
+const ISSUE = id('d1');
+/** A uuid7 made at 2026-12-08T09:00:00.000Z. */
+const MUTATION = '01a254e1-9680-7000-8000-000000000101';
+const AT = '2026-12-08T09:00:00.000Z';
+const EARLIER = '2026-12-01T09:00:00.000Z';
+
+/** A view over plain maps, as simple as a view gets. */
+function mapView(initial: { [E in SyncEntity]?: SyncRow<E>[] } = {}) {
+  const tables = new Map<SyncEntity, Map<string, SyncRow>>();
+  const table = (entity: SyncEntity) => {
+    let rows = tables.get(entity);
+    if (!rows) {
+      rows = new Map();
+      tables.set(entity, rows);
+    }
+    return rows;
+  };
+  for (const [entity, rows] of Object.entries(initial)) {
+    for (const row of rows) table(entity as SyncEntity).set(row.id, row);
+  }
+  const view: SyncView & { all: <E extends SyncEntity>(entity: E) => SyncRow<E>[] } = {
+    get: (entity, rowId) => table(entity).get(rowId) as never,
+    rows: (entity) => table(entity).values() as never,
+    put: (entity, row) => void table(entity).set(row.id, row),
+    delete: (entity, rowId) => void table(entity).delete(rowId),
+    all: (entity) => [...table(entity).values()] as never,
+  };
+  return view;
+}
+
+const issue = (overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'issue'> => ({
+  id: ISSUE,
+  project_id: WEB,
+  number: 1,
+  title: 'Login button does nothing',
+  description: '',
+  description_version: 0,
+  status: 'todo',
+  priority: 'none',
+  assignee_id: null,
+  creator_id: ANA,
+  parent_id: null,
+  due_date: null,
+  created_at: EARLIER,
+  updated_at: EARLIER,
+  ...overrides,
+});
+
+/** Runs a mutator the way a client does: arguments parsed by the shared schema, context from the entry. */
+function run<N extends OfflineMutationName>(
+  view: SyncView,
+  name: N,
+  args: unknown,
+  result: MutatorContext<N>['result'] = null,
+) {
+  const parsed = mutationRegistry.get(name).args.parse(args) as ParsedMutationArgs<N>;
+  const mutator = optimisticMutators[name] as (v: SyncView, a: unknown, c: MutatorContext<N>) => void;
+  mutator(view, parsed, { userId: ANA, workspaceId: WORKSPACE, mutationId: MUTATION, at: AT, result });
+}
+
+describe('optimistic mutators', () => {
+  it('exist for every offline mutation and for no online one', () => {
+    const offline = mutationRegistry.definitions.filter((d) => !d.online).map((d) => d.name);
+    expect(Object.keys(optimisticMutators).sort()).toEqual([...offline].sort());
+  });
+
+  it('take the time from the mutation_id, so a replay writes the same rows', () => {
+    expect(uuid7Timestamp(MUTATION)).toBe(AT);
+    expect(() => uuid7Timestamp('nope')).toThrow();
+  });
+
+  it('create an issue without a number until the result has it', () => {
+    const view = mapView();
+    const args = { id: ISSUE, project_id: WEB, title: '  Dark mode flickers  ', label_ids: [id('f1')] };
+    run(view, 'issue.create', args);
+    const created = view.get('issue', ISSUE);
+    expect(created).toMatchObject({
+      number: UNASSIGNED_ISSUE_NUMBER,
+      title: 'Dark mode flickers',
+      status: 'backlog',
+      priority: 'none',
+      creator_id: ANA,
+      created_at: AT,
+    });
+    expect(created && hasIssueNumber(created)).toBe(false);
+    expect(view.all('issue_label')).toEqual([
+      { id: optimisticIssueLabelId(MUTATION, id('f1')), issue_id: ISSUE, label_id: id('f1'), created_at: AT },
+    ]);
+
+    const replayed = mapView();
+    run(replayed, 'issue.create', args, { number: 7 });
+    expect(replayed.get('issue', ISSUE)?.number).toBe(7);
+    expect(hasIssueNumber({ number: 7 })).toBe(true);
+  });
+
+  it('set issue fields, and leave an unchanged value alone as the server does', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'todo' });
+    expect(view.get('issue', ISSUE)?.updated_at).toBe(EARLIER);
+
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'in_review' });
+    run(view, 'issue.set_priority', { issue_id: ISSUE, priority: 'high' });
+    run(view, 'issue.set_title', { issue_id: ISSUE, title: 'New title' });
+    run(view, 'issue.set_assignee', { issue_id: ISSUE, assignee_id: ANA });
+    run(view, 'issue.set_due_date', { issue_id: ISSUE, due_date: '2026-12-24' });
+    run(view, 'issue.set_parent', { issue_id: ISSUE, parent_id: id('d2') });
+    expect(view.get('issue', ISSUE)).toEqual(
+      issue({
+        status: 'in_review',
+        priority: 'high',
+        title: 'New title',
+        assignee_id: ANA,
+        due_date: '2026-12-24',
+        parent_id: id('d2'),
+        updated_at: AT,
+      }),
+    );
+  });
+
+  it('skip a target that is not in the view', () => {
+    const view = mapView();
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'done' });
+    run(view, 'comment.create', { id: id('e1'), issue_id: ISSUE, body: 'Hi' });
+    run(view, 'issue.add_label', { issue_id: ISSUE, label_id: id('f1') });
+    expect(view.all('issue')).toEqual([]);
+    expect(view.all('comment')).toEqual([]);
+    expect(view.all('issue_label')).toEqual([]);
+  });
+
+  it('bump the description version, or take it from the result', () => {
+    const view = mapView({ issue: [issue({ description_version: 3 })] });
+    run(view, 'issue.set_description', { issue_id: ISSUE, description: 'Steps', base_version: 3 });
+    expect(view.get('issue', ISSUE)).toMatchObject({ description: 'Steps', description_version: 4 });
+    const confirmed = mapView({ issue: [issue({ description_version: 3 })] });
+    run(
+      confirmed,
+      'issue.set_description',
+      { issue_id: ISSUE, description: 'Steps', base_version: 3 },
+      {
+        description_version: 5,
+      },
+    );
+    expect(confirmed.get('issue', ISSUE)?.description_version).toBe(5);
+  });
+
+  it('add a label once and remove it, also a confirmed one', () => {
+    const label = id('f1');
+    const confirmedRow = { id: id('91'), issue_id: ISSUE, label_id: label, created_at: EARLIER };
+    const view = mapView({ issue: [issue()], issue_label: [confirmedRow] });
+    run(view, 'issue.add_label', { issue_id: ISSUE, label_id: label });
+    expect(view.all('issue_label')).toEqual([confirmedRow]);
+    run(view, 'issue.remove_label', { issue_id: ISSUE, label_id: label });
+    expect(view.all('issue_label')).toEqual([]);
+    run(view, 'issue.add_label', { issue_id: ISSUE, label_id: label });
+    expect(view.all('issue_label')).toHaveLength(1);
+  });
+
+  it('create, edit and delete comments by the person', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'comment.create', { id: id('e1'), issue_id: ISSUE, body: ' Only in Safari. ' });
+    expect(view.get('comment', id('e1'))).toEqual({
+      id: id('e1'),
+      issue_id: ISSUE,
+      author_id: ANA,
+      body: ' Only in Safari. ',
+      edited_at: null,
+      created_at: AT,
+    });
+    run(view, 'comment.edit', { comment_id: id('e1'), body: 'Also Firefox.' });
+    expect(view.get('comment', id('e1'))).toMatchObject({ body: 'Also Firefox.', edited_at: AT });
+    run(view, 'comment.delete', { comment_id: id('e1') });
+    expect(view.get('comment', id('e1'))).toBeUndefined();
+  });
+
+  it('mark only the person’s unseen markers as seen', () => {
+    const marker = (markerId: string, issueId: string, userId = ANA) => ({
+      id: markerId,
+      issue_id: issueId,
+      user_id: userId,
+      assigned_at: EARLIER,
+      assignment_seen_at: null,
+    });
+    const view = mapView({
+      assignment_marker: [marker(id('71'), ISSUE), marker(id('72'), id('d2')), marker(id('73'), id('d3'), id('a2'))],
+    });
+    run(view, 'assignment.mark_seen', { issue_id: ISSUE });
+    expect(view.all('assignment_marker').map((m) => m.assignment_seen_at)).toEqual([AT, null, null]);
+    run(view, 'assignment.mark_all_seen', {});
+    expect(view.all('assignment_marker').map((m) => m.assignment_seen_at)).toEqual([AT, AT, null]);
+  });
+
+  it('create, update and delete saved views of the person', () => {
+    const view = mapView();
+    const viewId = id('5a');
+    run(view, 'saved_view.create', {
+      id: viewId,
+      name: 'Mine',
+      scope: 'project',
+      project_id: WEB,
+      filters: { status: ['todo'] },
+      layout: 'list',
+    });
+    expect(view.get('saved_view', viewId)).toMatchObject({
+      user_id: ANA,
+      workspace_id: WORKSPACE,
+      project_id: WEB,
+      team_id: null,
+      created_at: AT,
+    });
+    run(view, 'saved_view.update', { saved_view_id: viewId, layout: 'board' });
+    expect(view.get('saved_view', viewId)).toMatchObject({ name: 'Mine', layout: 'board' });
+    run(view, 'saved_view.delete', { saved_view_id: viewId });
+    expect(view.get('saved_view', viewId)).toBeUndefined();
+  });
+});

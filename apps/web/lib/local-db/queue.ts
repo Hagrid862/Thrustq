@@ -2,7 +2,7 @@
  * The persistent mutation queue (sync-protocol.md, The queue): named mutations not yet confirmed, in the order the
  * person made them. Storage only; when to push, roll back or drop is the sync engine's (#166–#168).
  */
-import { type MutationEnvelope, SYNC_LIMITS } from '@thrustq/shared';
+import { type MutationEnvelope, type MutationResultEntry, SYNC_LIMITS } from '@thrustq/shared';
 import type { LocalDatabase, QueueEntry } from './schema';
 import { readSyncMeta } from './sync-state';
 
@@ -69,6 +69,72 @@ export async function recordMutationError(db: LocalDatabase, mutationId: string)
     const count = entry.error_count + 1;
     await db.queue.put({ ...entry, error_count: count });
     return count;
+  });
+}
+
+/** `error` results in a row after which a mutation is dropped (spec, What the client does with push results). */
+export const MAX_ERROR_RESULTS = 5;
+
+/** What `recordPushResults` did, per result. Entries are as they were before the results, with `seq`. */
+export type RecordedPushResults = {
+  /** Now `applied`, with their result: confirmed, kept until a pull covers them. */
+  applied: QueueEntry[];
+  /** Removed: final rejections. Rolling back, the dangling rule and the notice are the engine's (#168). */
+  rejected: { entry: QueueEntry; result: Extract<MutationResultEntry, { status: 'rejected' }> }[];
+  /** Kept `pending` with one more error; push again with backoff. */
+  errored: { entry: QueueEntry; count: number }[];
+  /** Removed after `MAX_ERROR_RESULTS` errors in a row: never applied, so safe to drop. */
+  dropped: QueueEntry[];
+  /** `mutation_id`s not in the queue any more (dropped meanwhile, or handled by another tab): ignored. */
+  ignored: string[];
+};
+
+/**
+ * Stores the results of one push in one transaction, in their order: `applied` (also the stored result of a replay)
+ * marks the entry applied; `rejected` removes it; `error` counts it, removing it at `MAX_ERROR_RESULTS`. An entry
+ * already `applied` keeps its first result: a duplicated answer changes nothing. If the transaction fails, nothing
+ * is written and the same mutations are sent again, which the server answers from its stored results.
+ */
+export async function recordPushResults(
+  db: LocalDatabase,
+  results: readonly MutationResultEntry[],
+): Promise<RecordedPushResults> {
+  return db.transaction('rw', db.queue, db.meta, async () => {
+    const recorded: RecordedPushResults = { applied: [], rejected: [], errored: [], dropped: [], ignored: [] };
+    let meta = await readSyncMeta(db);
+    for (const result of results) {
+      const entry = await db.queue.get({ mutation_id: result.mutation_id });
+      if (!entry || entry.state === 'applied') {
+        recorded.ignored.push(result.mutation_id);
+        continue;
+      }
+      if (result.status === 'applied') {
+        meta = { ...meta, result_mark: meta.result_mark + 1 };
+        const applied: QueueEntry = {
+          ...entry,
+          state: 'applied',
+          result: result.result,
+          applied_mark: meta.result_mark,
+          error_count: 0,
+        };
+        await db.queue.put(applied);
+        recorded.applied.push(applied);
+      } else if (result.status === 'rejected') {
+        await db.queue.delete(entry.seq);
+        recorded.rejected.push({ entry, result });
+      } else {
+        const count = entry.error_count + 1;
+        if (count >= MAX_ERROR_RESULTS) {
+          await db.queue.delete(entry.seq);
+          recorded.dropped.push(entry);
+        } else {
+          await db.queue.put({ ...entry, error_count: count });
+          recorded.errored.push({ entry, count });
+        }
+      }
+    }
+    await db.meta.put(meta);
+    return recorded;
   });
 }
 

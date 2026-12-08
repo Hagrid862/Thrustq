@@ -46,6 +46,8 @@ describe('production logs', () => {
       DATABASE_URL: 'postgres://user:pass@db:5432/thrustq',
       RESEND_API_KEY: secrets.apiKey,
       EMAIL_FROM: 'no-reply@mail.example.com',
+      PUBLIC_APP_URL: 'https://app.example.com',
+      SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
     });
     const capture = (chunk: string | Uint8Array) => {
       output += chunk.toString();

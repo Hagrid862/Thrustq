@@ -53,6 +53,16 @@ The API starts without a database and reports `"database": "not-configured"`. In
 - **Web API client:** the web app calls the API only through `api` in `apps/web/lib/api/client.ts`: same-origin `/api/*`, typed from the contract, throwing `ApiRequestError`, and sending the person to `/sign-in` on a 401. Its types are generated into `apps/web/lib/api/generated/` and committed. After the contract changes run `pnpm --filter @thrustq/web api-types`; the web build and tests fail when they are stale.
 - **Design tokens:** `apps/web/tokens/*.json` is the copy of the Figma variables (values from [tokens](../design/tokens.md)). Style Dictionary turns it into `apps/web/styles/generated/`, which is committed: CSS variables and a [Tailwind 4](https://tailwindcss.com/) theme. After editing the JSON run `pnpm --filter @thrustq/web tokens`; the web build and tests fail when the files are stale. The naming rules are in the [design overview](../design/README.md). In development, <http://localhost:3000/dev/design> lists the tokens and, later, the coded components.
 
+## Sign-in
+
+`POST /api/auth/sign-in` sends the sign-in email (F1, D16). The API needs three settings for it:
+
+- `PUBLIC_APP_URL`: the origin people open, e.g. `https://thrustq.example.com` (the `web` domain). The link in the email points at `/sign-in/confirm` there. Required in production, where it must be `https` (the link carries the sign-in token); locally it defaults to `http://localhost:3000`.
+- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, nothing else. Outside production, leaving it unset uses a random key per process.
+- `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in.
+
+Everyone else gets the invite-only answer and no email.
+
 Not set up yet, on purpose: pg-boss (with the first queued job).
 
 ## Database

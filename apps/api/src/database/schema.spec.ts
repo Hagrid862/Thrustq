@@ -378,6 +378,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue USING btree (project_id, status)',
         'project_member USING btree (user_id)',
         'project USING btree (team_id)',
+        'sign_in_request USING btree (email)',
         'team_member USING btree (user_id)',
         'team USING btree (workspace_id)',
         'workspace_member USING btree (user_id) WHERE (removed_at IS NULL)',

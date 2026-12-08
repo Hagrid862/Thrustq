@@ -1,0 +1,20 @@
+# Build from the repository root: docker build -f apps/web/Dockerfile .
+FROM node:26-alpine AS build
+RUN npm install -g pnpm@11.29.0
+WORKDIR /repo
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/shared packages/shared
+COPY apps/web apps/web
+RUN pnpm install --frozen-lockfile --filter '@thrustq/web...'
+# Rewrites are fixed at build time (see next.config.ts).
+ARG API_URL
+ENV API_URL=$API_URL NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter '@thrustq/web...' run build
+
+FROM node:26-alpine
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+WORKDIR /app
+COPY --from=build /repo/apps/web/.next/standalone ./
+COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
+USER node
+CMD ["node", "apps/web/server.js"]

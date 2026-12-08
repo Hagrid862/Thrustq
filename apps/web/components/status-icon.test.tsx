@@ -28,11 +28,7 @@ describe('StatusIcon', () => {
 
   it('draws a different shape for every status', () => {
     const { container } = render(
-      <>
-        {issueStatusSchema.options.map((status) => (
-          <StatusIcon key={status} status={status} />
-        ))}
-      </>,
+      issueStatusSchema.options.map((status) => <StatusIcon key={status} status={status} />),
     );
     const shapes = Array.from(container.querySelectorAll('svg'), (svg) => svg.innerHTML);
     expect(new Set(shapes).size).toBe(issueStatusSchema.options.length);

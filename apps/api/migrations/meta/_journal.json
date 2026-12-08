@@ -71,6 +71,13 @@
       "when": 1796760110611,
       "tag": "0009_add-session",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796763558328,
+      "tag": "0010_add-expired-seq",
+      "breakpoints": true
     }
   ]
 }

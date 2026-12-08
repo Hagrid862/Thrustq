@@ -1,5 +1,6 @@
 import type { SyncEntity } from '@thrustq/shared';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
+import type { PgTable } from 'drizzle-orm/pg-core';
 import type { Client } from '../database/database.js';
 import {
   activityEvent,
@@ -408,27 +409,100 @@ export function changeTargetsOfRows<E extends SyncEntity>(
   return scope.targets(client, rows);
 }
 
+// The same rules as SQL, for the pull: its snapshot selects every row whose scope passes, and its consistency check
+// compares a change with the scope of the current row. One function for both (sync-protocol.md, step 8). The change
+// writer's rules above are the source; `change-scope.spec.ts` checks that both give every row the same scope.
+
+/** The columns of a scope query: the row's id, the workspace of its change, and its scope columns. */
+const scopeColumns = (
+  id: SQLWrapper,
+  workspaceId: SQLWrapper,
+  scope: { projectId?: SQLWrapper; refProjectId?: SQLWrapper; teamId?: SQLWrapper; userId?: SQLWrapper } = {},
+) => sql`select ${id} as id, ${workspaceId} as workspace_id,
+  ${scope.projectId ?? sql`null::uuid`} as project_id, ${scope.refProjectId ?? sql`null::uuid`} as ref_project_id,
+  ${scope.teamId ?? sql`null::uuid`} as team_id, ${scope.userId ?? sql`null::uuid`} as user_id`;
+
+/** A table under an issue, with the issue's current project: `from <table> join issue join project`. */
+const fromUnderIssue = (table: PgTable, issueId: SQLWrapper) =>
+  sql`from ${table} join ${issue} on ${issue.id} = ${issueId} join ${project} on ${project.id} = ${issue.projectId}`;
+
+const scopeQueries: { [E in SyncEntity]: () => SQL } = {
+  workspace: () => sql`${scopeColumns(workspace.id, workspace.id)} from ${workspace}`,
+  // One entry per workspace the person is or was a member of.
+  user: () =>
+    sql`${scopeColumns(user.id, workspaceMember.workspaceId)} from ${user} join ${workspaceMember} on ${workspaceMember.userId} = ${user.id}`,
+  workspace_member: () => sql`${scopeColumns(workspaceMember.id, workspaceMember.workspaceId)} from ${workspaceMember}`,
+  label: () => sql`${scopeColumns(label.id, label.workspaceId)} from ${label}`,
+  team: () => sql`${scopeColumns(team.id, team.workspaceId, { teamId: team.id })} from ${team}`,
+  team_member: () =>
+    sql`${scopeColumns(teamMember.id, team.workspaceId, { teamId: teamMember.teamId })} from ${teamMember} join ${team} on ${team.id} = ${teamMember.teamId}`,
+  project: () => sql`${scopeColumns(project.id, project.workspaceId, { projectId: project.id })} from ${project}`,
+  project_member: () =>
+    sql`${scopeColumns(projectMember.id, project.workspaceId, { projectId: projectMember.projectId })} from ${projectMember} join ${project} on ${project.id} = ${projectMember.projectId}`,
+  issue: () =>
+    sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId })} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
+  issue_alias: () =>
+    sql`${scopeColumns(issueAlias.id, project.workspaceId, {
+      projectId: issue.projectId,
+      refProjectId: sql`nullif(${issueAlias.projectId}, ${issue.projectId})`,
+    })} ${fromUnderIssue(issueAlias, issueAlias.issueId)}`,
+  issue_label: () =>
+    sql`${scopeColumns(issueLabel.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(issueLabel, issueLabel.issueId)}`,
+  comment: () =>
+    sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(comment, comment.issueId)}`,
+  activity_event: () =>
+    sql`${scopeColumns(activityEvent.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(activityEvent, activityEvent.issueId)}`,
+  activity_event_ref: () =>
+    sql`${scopeColumns(activityEventRef.id, project.workspaceId, {
+      projectId: issue.projectId,
+      refProjectId: activityEventRef.projectId,
+    })} from ${activityEventRef} join ${activityEvent} on ${activityEvent.id} = ${activityEventRef.activityEventId} join ${issue} on ${issue.id} = ${activityEvent.issueId} join ${project} on ${project.id} = ${issue.projectId}`,
+  assignment_marker: () =>
+    sql`${scopeColumns(assignmentMarker.id, project.workspaceId, {
+      projectId: issue.projectId,
+      userId: assignmentMarker.userId,
+    })} ${fromUnderIssue(assignmentMarker, assignmentMarker.issueId)}`,
+  // No table yet (#128): the data model's columns.
+  saved_view: () => sql`select id, workspace_id, null::uuid as project_id, null::uuid as ref_project_id,
+    null::uuid as team_id, user_id from saved_view`,
+};
+
+/**
+ * The scope of every current row of `entity`, as a subquery with the columns `id`, `workspace_id`, `project_id`,
+ * `ref_project_id`, `team_id` and `user_id`: the change an upsert of the row would get now. A `user` has one entry per
+ * workspace it is or was a member of.
+ */
+export function scopeQuery(entity: SyncEntity): SQL {
+  return scopeQueries[entity]();
+}
+
 /**
  * The scope an upsert of each existing row would get **now**, in `workspaceId` (a `user` is fanned out to several
  * workspaces; this is its entry for that one). An id without a row, or without an entry in that workspace, is not in
  * the map. The pull's consistency check (sync-protocol.md, "What the server does on pull", step 7).
  */
-export async function currentScopesIn<E extends SyncEntity>(
+export async function currentScopesIn(
   client: Client,
-  entity: E,
+  entity: SyncEntity,
   workspaceId: string,
   ids: readonly string[],
 ): Promise<Map<string, ChangeScope>> {
   if (ids.length === 0) return new Map();
-  const scope: EntityScope<E> = scopes[entity];
-  const rows = await scope.load(client, ids);
-  const targets = await scope.targets(client, rows);
+  const { rows } = await client.execute<{
+    id: string;
+    project_id: string | null;
+    ref_project_id: string | null;
+    team_id: string | null;
+    user_id: string | null;
+  }>(sql`select id, project_id, ref_project_id, team_id, user_id from (${scopeQuery(entity)}) as scope
+    where workspace_id = ${workspaceId} and id in (${sql.join(
+      unique(ids).map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})`);
   return new Map(
-    targets
-      .filter((target) => target.workspaceId === workspaceId)
-      .map(({ entityId, projectId, refProjectId, teamId, userId }) => [
-        entityId,
-        { projectId, refProjectId, teamId, userId },
-      ]),
+    rows.map((row) => [
+      row.id,
+      { projectId: row.project_id, refProjectId: row.ref_project_id, teamId: row.team_id, userId: row.user_id },
+    ]),
   );
 }

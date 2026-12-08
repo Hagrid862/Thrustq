@@ -533,6 +533,12 @@ export const workspaceCounter = pgTable('workspace_counter', {
     .references(() => workspace.id, { onDelete: 'restrict' }),
   /** The `seq` of the workspace's last change, 0 before the first. */
   lastSeq: bigint({ mode: 'number' }).notNull().default(0),
+  /**
+   * Changes with `seq` up to this one may have been deleted from the log: a pull from a cursor below it answers
+   * `reset` with `cursor_expired` (sync-protocol.md, decision 28). Whatever deletes changes raises it in the same
+   * transaction. 0 while the whole log is kept, as in the MVP.
+   */
+  expiredSeq: bigint({ mode: 'number' }).notNull().default(0),
 });
 
 /**

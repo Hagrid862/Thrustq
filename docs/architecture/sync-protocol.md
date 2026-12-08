@@ -153,11 +153,11 @@ First sync:
 All of it in **one repeatable-read, read-only transaction** (spike result), so visibility, rows and the new cursor come from the same moment.
 
 1. **Read the new cursor:** `last_seq` of `workspace_counter` for the workspace. Writers hold that row locked until commit, so every change with `seq ≤ last_seq` is visible in this snapshot and none above it is.
-2. **Check the cursor.** Answer [`reset`](#reset) if it can't be parsed (`cursor_invalid`), if it is greater than `last_seq` (`cursor_ahead`), or if it is older than the oldest change still kept (`cursor_expired`; not possible in the MVP, which keeps the whole log).
+2. **Check the cursor.** Answer [`reset`](#reset) if it can't be parsed (`cursor_invalid`), if it is greater than `last_seq` (`cursor_ahead`), or if it is older than the oldest change still kept (`cursor_expired`: below `workspace_counter.expired_seq`, decision 28; not possible in the MVP, which keeps the whole log).
 3. **Visibility:** the set `VP` of visible projects from `visible_project` and `VT` of visible teams from `visible_team`, for this person. Nothing else decides it (ADR 0002 guarantee, point 1).
 4. **Purge:** `purge.projects = held.projects − VP`, `purge.teams = held.teams − VT`. A held ID that doesn't exist, or belongs to another workspace, is purged too: the client can't tell, and doesn't need to.
 5. **Bootstrap:** `bootstrap.projects = VP − held.projects`, `bootstrap.teams = VT − held.teams`. With `cursor: null`, `bootstrap.workspace` is `true` and the lists are all of `VP` and `VT`.
-6. **Incremental changes** (only when `cursor` is not `null`): every `change` row with `cursor < seq ≤ last_seq` that passes the [pull filter](data-model.md#sync-scopes), and whose `project_id`, `ref_project_id` and `team_id` are not in the bootstrap lists (those scopes come as a snapshot instead).
+6. **Incremental changes** (only when `cursor` is not `null`): every `change` row with `cursor < seq ≤ last_seq` that passes the [pull filter](data-model.md#sync-scopes), and whose `project_id`, `ref_project_id` and `team_id` are not in the bootstrap lists (those scopes come as a snapshot instead). A row whose last change is a `delete` is sent even in a bootstrapped scope (decision 29).
 7. **Collapse:** for each `(entity, entity_id)` with at least one of those changes, keep only its last change in `cursor < seq ≤ last_seq` (highest `seq`), counting the changes that don't pass the filter too.
    - Last is `delete`: send a [`delete`](#rows-on-the-wire).
    - Last is `upsert`: read the current row and send it. If the row is missing, or its scope now differs from the scope of that change, the log and the tables disagree: answer [`reset`](#reset) with `inconsistent`, never a guess (ADR 0002 guarantee, point 6).
@@ -291,7 +291,7 @@ Ben never receives SEC, its issues, their aliases or any Activity reference to i
 | --- | --- |
 | `cursor_invalid` | The cursor can't be parsed |
 | `cursor_ahead` | The cursor is greater than the workspace's `last_seq`, e.g. after the database was restored from a backup |
-| `cursor_expired` | The cursor is older than the oldest kept change. Not possible in the MVP |
+| `cursor_expired` | The cursor is older than the oldest kept change: below the workspace's `expired_seq` (decision 28). Not possible in the MVP |
 | `inconsistent` | The server found the log and the tables disagree (step 7). Logged as an error |
 
 `reason` is for logs only. The client acts the same on every reason: see [below](#what-the-client-does-with-a-pull). A reset never carries rows.
@@ -793,6 +793,9 @@ Open points the earlier documents left, decided for protocol version 1. Each is 
 25. **Optimistic times come from the `mutation_id`** (a `uuid7`), so replaying an entry is pure (#166).
 26. **The web client pushes and pulls under one Web Lock per local database** (#166), so two tabs don't send the same mutations or reorder them. See [the local database](#the-local-database).
 27. **The collapse looks at every change of a row in the window, not only the visible ones** (step 7). A move writes a `delete` only for the issue; the rows under it get an `upsert` under the new project. For a person who sees only the old project, a comment's last *visible* change is an upsert whose scope is no longer the row's, which would answer a false `inconsistent`, and sending the row would leak it. The last change overall is the invisible one, so the comment is sent as a `delete`, which is a no-op after the issue's own `delete` (#155).
+28. **`cursor_expired` is decided by a watermark**, `workspace_counter.expired_seq`: changes with `seq` up to it may have been deleted, so a cursor below it answers `reset` with `cursor_expired`; a cursor equal to it is fine, every change after it is kept. Whatever deletes changes raises it in the same transaction, under the counter's row lock. It is read with `last_seq` from the same row, in the pull's snapshot. A watermark rather than "the oldest `seq` left in the log", so a compaction that keeps some old changes can't make a cursor look whole (#156).
+29. **A `delete` in a bootstrapped scope is still sent** (step 6 leaves out the bootstrap's scopes). Its row is gone, so the snapshot can't carry it, and the client may hold the row from another scope: a row moved out of a held project into the newly visible one and then deleted there. A `delete` of a row the client doesn't have is a no-op. A visible `upsert` there is left out, as step 6 says: its current row is in the snapshot (#156).
+30. **Redaction is by rows, not by rewriting.** "A kept Activity entry that names a lost project is re-sent redacted" (ADR 0002) needs no re-send: `activity_event.data` never names a project, and every name of another project is a row of its own (`activity_event_ref`, a cross-project `issue_alias`) scoped by `ref_project_id`. On purge the client deletes those rows and keeps the entry; the pull filter never sends them to someone who can't see the named project; and the snapshot of a project gained re-sends them. The `issue.move` and `project_member.remove` vectors (3 and 4) check it end to end (#156).
 
 ## Left open
 

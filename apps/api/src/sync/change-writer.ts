@@ -1,5 +1,5 @@
 import type { SyncChangeOp, SyncEntity } from '@thrustq/shared';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { Transaction } from '../database/database.js';
 import {
   activityEvent,
@@ -177,4 +177,22 @@ export const changes = { upsert, delete: remove, issueMoved };
 /** Creates the workspace's change counter. Workspace creation calls it in the transaction that inserts the workspace. */
 export async function createWorkspaceCounter(tx: Transaction, workspaceId: string): Promise<void> {
   await tx.insert(workspaceCounter).values({ workspaceId });
+}
+
+/**
+ * Deletes the workspace's changes up to `throughSeq` and raises `expired_seq` to it, in one transaction, so a pull
+ * from an older cursor answers `reset` with `cursor_expired` instead of missing them (sync-protocol.md, decision 28).
+ * The MVP keeps the whole log, so only the tests call it; a compaction job will. Takes the counter row like a writer,
+ * so it waits for writers of the workspace and they for it.
+ */
+export async function pruneChanges(tx: Transaction, workspaceId: string, throughSeq: number): Promise<void> {
+  const [counter] = await tx
+    .update(workspaceCounter)
+    .set({
+      expiredSeq: sql`greatest(${workspaceCounter.expiredSeq}, least(${throughSeq}, ${workspaceCounter.lastSeq}))`,
+    })
+    .where(eq(workspaceCounter.workspaceId, workspaceId))
+    .returning({ expiredSeq: workspaceCounter.expiredSeq });
+  if (!counter) throw new Error(`Change writer: workspace ${workspaceId} has no workspace_counter row`);
+  await tx.delete(change).where(and(eq(change.workspaceId, workspaceId), lte(change.seq, counter.expiredSeq)));
 }

@@ -1,22 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type {
-  PullRequest,
-  PullResponse,
-  SyncChange,
-  SyncChangeOp,
-  SyncEntity,
-  syncResetReasonSchema,
+import {
+  type PullRequest,
+  type PullResponse,
+  type SyncChange,
+  type SyncChangeOp,
+  type SyncEntity,
+  syncEntities,
+  type syncResetReasonSchema,
 } from '@thrustq/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, asc, eq, or, type SQL, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { Database, type Transaction } from '../database/database.js';
-import { change, workspaceCounter } from '../database/schema.js';
+import { change, project, team, workspaceCounter } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
-import { scopeVisibleTo } from '../permission/visibility.js';
-import { type ChangeScope, currentScopesIn } from './change-scope.js';
-import { readWireRows } from './sync-rows.js';
+import { projectVisibleTo, scopeVisibleTo, teamVisibleTo } from '../permission/visibility.js';
+import { type ChangeScope, currentScopesIn, scopeQuery } from './change-scope.js';
+import { readWireRows, readWireRowsIn, syncTables } from './sync-rows.js';
 
 type ResetReason = z.infer<typeof syncResetReasonSchema>;
+type Bootstrap = Extract<PullResponse, { type: 'changes' }>['bootstrap'];
 
 /** Thrown inside the pull's transaction to answer `reset`. */
 class PullReset extends Error {
@@ -51,15 +53,21 @@ interface LastChange extends ChangeScope {
 const sameScope = (a: ChangeScope, b: ChangeScope) =>
   a.projectId === b.projectId && a.refProjectId === b.refProjectId && a.teamId === b.teamId && a.userId === b.userId;
 
+/** `ids` as a list of uuid parameters for `in (…)`. Never empty: callers check. */
+const uuidList = (ids: readonly string[]) =>
+  sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+
 /**
  * `POST /api/sync/pull` after the request checks (sync-protocol.md, "What the server does on pull"). Everything is read
  * in one repeatable-read, read-only transaction (`Database.snapshot`), so the membership, the visibility, the rows and
  * the new cursor come from the same moment.
  *
- * Built here (#155): the cursor, the incremental changes filtered by what the person can see **now**, their collapse
- * and current rows, and the `reset` of a cursor this server didn't make or that is ahead of it, and of a log that
- * disagrees with the tables. Still to come: `purge`, `bootstrap` and the snapshot, and `cursor_expired` (#156); the
- * team, workspace and user scopes in the snapshot (#157). The seams are marked `#156` below.
+ * The cursor and its resets, the visibility of the person's scopes, `purge` and `bootstrap`, the incremental changes
+ * filtered by what the person can see **now** with their collapse and current rows, the snapshot of the bootstrap, and
+ * the merge of both (#155, #156). The snapshot covers every synced table; the `saved_view` table comes with #128.
  */
 @Injectable()
 export class PullService {
@@ -88,40 +96,111 @@ export class PullService {
     await this.permissions.assertMember(tx, actor);
 
     // 1. The new cursor. Writers hold the counter row until they commit, so this snapshot has every change up to it.
-    const lastSeq = await this.lastSeq(tx, actor.workspaceId);
+    const { lastSeq, expiredSeq } = await this.counter(tx, actor.workspaceId);
 
-    // 2. The cursor. `null` is the first sync. Until the snapshot exists (#156) it is answered like a cursor before
-    // the first change: the whole log, collapsed, which holds every row written since the workspace began.
-    let after = 0;
+    // 2. The cursor. `null` is the first sync: no incremental changes, the whole workspace as a snapshot.
+    let after: number | null = null;
     if (request.cursor !== null) {
       const seq = parseCursor(request.cursor);
       if (seq === null) throw new PullReset('cursor_invalid', `cursor ${JSON.stringify(request.cursor)}`);
       if (seq > lastSeq) throw new PullReset('cursor_ahead', `cursor ${seq} > last_seq ${lastSeq}`);
-      // #156: `cursor_expired` when `seq` is older than the oldest kept change (the MVP keeps the whole log).
+      // Changes up to `expired_seq` may be gone from the log, so the window after this cursor isn't complete.
+      if (seq < expiredSeq) throw new PullReset('cursor_expired', `cursor ${seq} < expired_seq ${expiredSeq}`);
       after = seq;
     }
 
-    // 3–5. #156: visibility of the held scopes, `purge` and `bootstrap` (with its snapshot, steps 8 and 9).
+    // 3. Visibility: the projects and teams of this workspace the person can see now. Nothing else decides it.
+    const visible = await this.visibleScopes(tx, actor);
 
-    // 6–7. The incremental changes, collapsed, with their current rows.
-    const changes = await this.incrementalChanges(tx, actor, after, lastSeq);
-
-    return {
-      type: 'changes',
-      cursor: String(lastSeq),
-      purge: { teams: [], projects: [] },
-      bootstrap: { workspace: false, teams: [], projects: [] },
-      changes,
+    // 4. Purge: held scopes the person can't see any more. A held id that doesn't exist, or is in another workspace,
+    // is not visible here, so it is purged too.
+    const purge = {
+      teams: request.held.teams.filter((id) => !visible.teams.has(id)),
+      projects: request.held.projects.filter((id) => !visible.projects.has(id)),
     };
+
+    // 5. Bootstrap: visible scopes the client doesn't hold. With `cursor: null` it holds nothing.
+    const heldTeams = new Set(request.held.teams);
+    const heldProjects = new Set(request.held.projects);
+    const bootstrap: Bootstrap = {
+      workspace: after === null,
+      teams: [...visible.teams].filter((id) => !heldTeams.has(id)),
+      projects: [...visible.projects].filter((id) => !heldProjects.has(id)),
+    };
+
+    // 6–7. The incremental changes, collapsed, with their current rows. 8. The snapshot of the bootstrap.
+    const incremental = after === null ? [] : await this.incrementalChanges(tx, actor, after, lastSeq, bootstrap);
+    const snapshot = await this.snapshotChanges(tx, actor, bootstrap);
+
+    // 9. Merge: a row in the snapshot is sent once, from there.
+    const key = (entry: SyncChange) => `${entry.entity} ${entry.id}`;
+    const inSnapshot = new Set(snapshot.map(key));
+    const changes = [...incremental.filter((entry) => !inSnapshot.has(key(entry))), ...snapshot];
+
+    return { type: 'changes', cursor: String(lastSeq), purge, bootstrap, changes };
   }
 
-  private async lastSeq(tx: Transaction, workspaceId: string): Promise<number> {
+  private async counter(tx: Transaction, workspaceId: string): Promise<{ lastSeq: number; expiredSeq: number }> {
     const [counter] = await tx
-      .select({ lastSeq: workspaceCounter.lastSeq })
+      .select({ lastSeq: workspaceCounter.lastSeq, expiredSeq: workspaceCounter.expiredSeq })
       .from(workspaceCounter)
       .where(eq(workspaceCounter.workspaceId, workspaceId));
     if (!counter) throw new Error(`Pull: workspace ${workspaceId} has no workspace_counter row`);
-    return counter.lastSeq;
+    return counter;
+  }
+
+  /** Step 3: the projects and teams of the workspace the person can see, ascending by id. */
+  private async visibleScopes(
+    tx: Transaction,
+    actor: Actor,
+  ): Promise<{ projects: ReadonlySet<string>; teams: ReadonlySet<string> }> {
+    const projects = await tx
+      .select({ id: project.id })
+      .from(project)
+      .where(and(eq(project.workspaceId, actor.workspaceId), projectVisibleTo(actor.userId, project.id)))
+      .orderBy(asc(project.id));
+    const teams = await tx
+      .select({ id: team.id })
+      .from(team)
+      .where(and(eq(team.workspaceId, actor.workspaceId), teamVisibleTo(actor.userId, team.id)))
+      .orderBy(asc(team.id));
+    return { projects: new Set(projects.map((row) => row.id)), teams: new Set(teams.map((row) => row.id)) };
+  }
+
+  /**
+   * Step 8: every current row whose scope passes the pull filter and touches the bootstrap: one of its scope columns
+   * is a bootstrapped project or team, or, on the first sync, any row of the workspace. A row's scope is the one an
+   * upsert of it would get now (`scopeQuery`), the same rules the change writer and the consistency check use. So the
+   * snapshot of a project also has the references that name it from other visible projects: `issue_alias` and
+   * `activity_event_ref` rows with that project as `ref_project_id`.
+   */
+  private async snapshotChanges(tx: Transaction, actor: Actor, bootstrap: Bootstrap): Promise<SyncChange[]> {
+    const touches: SQL[] = [];
+    if (bootstrap.projects.length > 0) {
+      touches.push(sql`scope.project_id in (${uuidList(bootstrap.projects)})`);
+      touches.push(sql`scope.ref_project_id in (${uuidList(bootstrap.projects)})`);
+    }
+    if (bootstrap.teams.length > 0) touches.push(sql`scope.team_id in (${uuidList(bootstrap.teams)})`);
+    if (!bootstrap.workspace && touches.length === 0) return [];
+    const inBootstrap = bootstrap.workspace ? sql`true` : (or(...touches) ?? sql`false`);
+    const passes = scopeVisibleTo(actor.userId, {
+      projectId: sql`scope.project_id`,
+      refProjectId: sql`scope.ref_project_id`,
+      teamId: sql`scope.team_id`,
+      userId: sql`scope.user_id`,
+    });
+
+    const snapshot: SyncChange[] = [];
+    for (const entity of syncEntities) {
+      // #128: `saved_view` has no table yet, so no rows.
+      if (!syncTables[entity]) continue;
+      const ids = sql`select scope.id from (${scopeQuery(entity)}) as scope
+        where scope.workspace_id = ${actor.workspaceId} and ${passes} and ${inBootstrap}`;
+      for (const row of await readWireRowsIn(tx, entity, ids)) {
+        snapshot.push({ entity, id: row.id, op: 'upsert', row } as SyncChange);
+      }
+    }
+    return snapshot;
   }
 
   /**
@@ -140,6 +219,7 @@ export class PullService {
     actor: Actor,
     after: number,
     lastSeq: number,
+    bootstrap: Bootstrap,
   ): Promise<SyncChange[]> {
     if (after >= lastSeq) return [];
     const visible = scopeVisibleTo(actor.userId, {
@@ -175,7 +255,7 @@ export class PullService {
       where position = 1 and ever_visible
       order by seq
     `);
-    const last: LastChange[] = rows.map((row) => ({
+    const all: LastChange[] = rows.map((row) => ({
       entity: row.entity,
       entityId: row.entity_id,
       seq: Number(row.seq),
@@ -186,6 +266,12 @@ export class PullService {
       userId: row.user_id,
       visible: row.visible,
     }));
+    // A visible upsert in a bootstrapped scope comes with the snapshot (step 6), so its row isn't read twice. A delete
+    // is still sent: its row is gone, so the snapshot can't have it, and the client may hold it from another scope.
+    const bootstrapped = new Set([...bootstrap.projects, ...bootstrap.teams]);
+    const inBootstrap = (entry: LastChange) =>
+      [entry.projectId, entry.refProjectId, entry.teamId].some((id) => id !== null && bootstrapped.has(id));
+    const last = all.filter((entry) => !(entry.visible && entry.op === 'upsert' && inBootstrap(entry)));
 
     const upserts = new Map<SyncEntity, string[]>();
     for (const entry of last) {

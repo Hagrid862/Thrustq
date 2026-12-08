@@ -23,6 +23,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -31,6 +32,7 @@ import {
   type PgTableExtraConfigValue,
   pgTable,
   pgView,
+  smallint,
   text,
   timestamp,
   unique,
@@ -510,6 +512,41 @@ export const assignmentMarker = pgTable(
   ],
 );
 
+/** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * One sign-in email (D16, ADR 0003): the link and the code share the row, its expiry and its single use. Only a hash
+ * of the link token and an HMAC of the code are stored, never the values (`auth/sign-in-secrets.ts`). Server-only:
+ * it doesn't sync.
+ */
+export const signInRequest = pgTable(
+  'sign_in_request',
+  {
+    id: id(),
+    /** Trimmed and lowercased, like `user.email`. */
+    email: text().notNull(),
+    /** SHA-256 of the link token. */
+    tokenHash: bytea().notNull(),
+    /** HMAC-SHA-256 of the 6-digit code, keyed by `SIGN_IN_CODE_SECRET`. */
+    codeHmac: bytea().notNull(),
+    /** A relative path to open after sign-in, checked by `redirectPathSchema` before it is written. */
+    redirectPath: text(),
+    /** Wrong codes. At `SIGN_IN_MAX_CODE_ATTEMPTS` the request is used up. */
+    attempts: smallint().notNull().default(0),
+    /** `created_at` + 15 minutes. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    /** Set by the one conditional update that uses the link or the code. */
+    consumedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('sign_in_request_token_hash_unique').on(t.tokenHash),
+    index('sign_in_request_email_idx').on(t.email),
+    check('sign_in_request_attempts_check', sql`${t.attempts} >= 0`),
+  ],
+);
+
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
 export type Workspace = typeof workspace.$inferSelect;
@@ -540,3 +577,5 @@ export type ActivityEventRef = typeof activityEventRef.$inferSelect;
 export type NewActivityEventRef = typeof activityEventRef.$inferInsert;
 export type AssignmentMarker = typeof assignmentMarker.$inferSelect;
 export type NewAssignmentMarker = typeof assignmentMarker.$inferInsert;
+export type SignInRequestRow = typeof signInRequest.$inferSelect;
+export type NewSignInRequestRow = typeof signInRequest.$inferInsert;

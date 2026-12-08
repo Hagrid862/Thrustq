@@ -12,7 +12,16 @@ describe('emailSchema', () => {
 });
 
 describe('redirectPathSchema', () => {
-  it.each(['/', '/invite/abc', '/acme/issue/WEB-42?tab=activity#c1'])('accepts %s', (path) => {
+  it.each([
+    '/',
+    '/invite/abc',
+    '/acme/issue/WEB-42?tab=activity#c1',
+    '/sign-input',
+    '/apiary',
+    '/.well-known/a/...',
+    '/a%20b',
+    '/search?next=%2Fa&from=//b/../c',
+  ])('accepts %s', (path) => {
     expect(redirectPathSchema.parse(path)).toBe(path);
   });
 
@@ -24,6 +33,30 @@ describe('redirectPathSchema', () => {
     '/a\\b',
     '/a b',
     '/a\nb',
+    '/a\tb',
+    '/a\u0000b',
+    '/a\u007fb',
+    '//[',
+    '/.//evil.com',
+    '/..//evil.com',
+    '/%2f/evil.com',
+    '/%2F%2Fevil.com',
+    '/%5cevil.com',
+    '/%2e//evil.com',
+    '/a/%2E%2e/b',
+    '/a/.',
+    '/a/..',
+    '/a//b',
+    '/a?',
+    '/a#',
+    '/a"b',
+    "/?q='",
+    '/api',
+    '/api/auth/me',
+    '/sign-in',
+    '/sign-in/confirm',
+    '/sign-in?returnTo=%2F',
+    '/a/../sign-in',
     `/${'a'.repeat(2048)}`,
   ])('refuses %j', (path) => {
     expect(redirectPathSchema.safeParse(path).success).toBe(false);

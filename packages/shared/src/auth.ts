@@ -14,13 +14,31 @@ export const emailSchema = z.string().trim().toLowerCase().max(EMAIL_MAX_LENGTH)
 /** The longest `redirectPath`. */
 export const REDIRECT_PATH_MAX_LENGTH = 2048;
 
-/**
- * A path on this site to open after sign-in (an invitation, say). Printable ASCII, starting with one `/`: no scheme,
- * no host, no `//` or `/\`, which browsers read as another site, and no backslash anywhere.
- */
+/** The characters of a `redirectPath`: printable ASCII without a backslash, starting with one `/`. */
 export const REDIRECT_PATH_PATTERN = /^\/(?![/\\])[!-[\]-~]*$/;
 
-export const redirectPathSchema = z.string().max(REDIRECT_PATH_MAX_LENGTH).regex(REDIRECT_PATH_PATTERN);
+/** True when a value that matches `REDIRECT_PATH_PATTERN` is a page of the web app, written the way browsers read it. */
+function isPagePath(value: string): boolean {
+  // Any host works: the value is a path, so it can't name another one.
+  const { pathname, search, hash } = new URL(value, 'http://same-origin.invalid');
+  // The parser resolves `.` and `..` (`%2e` too), drops an empty `?` or `#` and percent-encodes some characters.
+  if (`${pathname}${search}${hash}` !== value) return false;
+  // An empty segment, or an encoded slash or backslash, can turn into `//host` once something decodes the path.
+  if (/\/\/|%2f|%5c/i.test(pathname)) return false;
+  // Back to sign-in would be a loop, and `/api/*` is not a page.
+  return !/^\/(api|sign-in)(\/|$)/.test(pathname);
+}
+
+/**
+ * A page of this site to open after sign-in (an invitation, say): no scheme and no host. It accepts only values the web
+ * app's `safeReturnTo` returns unchanged.
+ */
+export const redirectPathSchema = z
+  .string()
+  .max(REDIRECT_PATH_MAX_LENGTH)
+  // `abort`: `isPagePath` only gets values that match.
+  .regex(REDIRECT_PATH_PATTERN, { abort: true })
+  .refine(isPagePath, 'Must be the path of a page on this site');
 
 /** `POST /api/auth/sign-in`: asks for the sign-in email. */
 export const signInRequestSchema = z.object({

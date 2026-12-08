@@ -32,6 +32,8 @@ describe.runIf(config)('applyMigrations', () => {
       'activity_event',
       'activity_event_ref',
       'assignment_marker',
+      'change',
+      'client_mutation_result',
       'comment',
       'issue',
       'issue_alias',
@@ -45,6 +47,7 @@ describe.runIf(config)('applyMigrations', () => {
       'visible_project',
       'visible_team',
       'workspace',
+      'workspace_counter',
       'workspace_member',
     ]);
   });

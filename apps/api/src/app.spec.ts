@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import { apiErrorSchema, exampleSchema, healthSchema } from '@thrustq/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { TEST_USER_HEADER } from './actor/actor-resolver.js';
 import { configureApp, openApiDocument } from './app.js';
 import { AppModule } from './app.module.js';
 import { CONFIG, loadConfig } from './config/config.js';
@@ -15,6 +16,7 @@ import { hasTestDatabase, setupTestDatabase } from './test/database.js';
 const visibleId = '0193c3a0-0000-7000-8000-000000000001';
 const hiddenId = '0193c3a0-0000-7000-8000-000000000002';
 const missingId = '0193c3a0-0000-7000-8000-0000000000ff';
+const exampleUserId = '0193c3a0-0000-7000-8000-000000000a01';
 
 describe('api', () => {
   let app: INestApplication;
@@ -50,13 +52,20 @@ describe('api', () => {
   });
 
   describe('the example routes', () => {
+    // They need a session like every route that isn't public (actor/actor.spec.ts tests the real cookie).
+    const signedIn = () => {
+      const agent = request.agent(app.getHttpServer());
+      agent.set(TEST_USER_HEADER, exampleUserId);
+      return agent;
+    };
+
     it('return a valid input', async () => {
-      const response = await request(app.getHttpServer()).get(`/api/examples/${visibleId}`).expect(200);
+      const response = await signedIn().get(`/api/examples/${visibleId}`).expect(200);
       expect(exampleSchema.parse(response.body).id).toBe(visibleId);
     });
 
     it('create from a validated body', async () => {
-      const response = await request(app.getHttpServer())
+      const response = await signedIn()
         .post('/api/examples')
         .send({ title: '  Trimmed  ', status: 'backlog' })
         .expect(201);
@@ -64,10 +73,7 @@ describe('api', () => {
     });
 
     it('reject an invalid body with the validation error', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/api/examples')
-        .send({ title: '', status: 'nope' })
-        .expect(400);
+      const response = await signedIn().post('/api/examples').send({ title: '', status: 'nope' }).expect(400);
       const error = apiErrorSchema.parse(response.body);
       expect(error.code).toBe('validation_failed');
       expect(error.issues?.map((issue) => issue.path)).toEqual([['title'], ['status']]);
@@ -75,7 +81,7 @@ describe('api', () => {
     });
 
     it('reject an invalid path parameter with the validation error', async () => {
-      const response = await request(app.getHttpServer()).get('/api/examples/not-a-uuid').expect(400);
+      const response = await signedIn().get('/api/examples/not-a-uuid').expect(400);
       expect(apiErrorSchema.parse(response.body)).toMatchObject({
         code: 'validation_failed',
         issues: [{ path: ['id'] }],
@@ -83,8 +89,8 @@ describe('api', () => {
     });
 
     it('answer something hidden exactly like something missing', async () => {
-      const hidden = await request(app.getHttpServer()).get(`/api/examples/${hiddenId}`).expect(404);
-      const missing = await request(app.getHttpServer()).get(`/api/examples/${missingId}`).expect(404);
+      const hidden = await signedIn().get(`/api/examples/${hiddenId}`).expect(404);
+      const missing = await signedIn().get(`/api/examples/${missingId}`).expect(404);
       const withoutRequestId = ({ requestId: _, ...rest }: Record<string, unknown>) => rest;
       expect(withoutRequestId(hidden.body)).toEqual(withoutRequestId(missing.body));
       expect(apiErrorSchema.parse(hidden.body)).toMatchObject({ code: 'not_found', message: 'Not found' });

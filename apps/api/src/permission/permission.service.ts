@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Client } from '../database/database.js';
 import {
   type Issue,
@@ -9,6 +9,7 @@ import {
   type Team,
   team,
   type WorkspaceMember,
+  workspace,
   workspaceMember,
 } from '../database/schema.js';
 import { projectVisibleTo, teamVisibleTo } from './visibility.js';
@@ -50,6 +51,25 @@ export class PermissionService {
           isNull(workspaceMember.removedAt),
         ),
       );
+    return row ?? null;
+  }
+
+  /**
+   * The workspace `userId` is a current member of, with their role, or null (`GET /api/auth/me`). One per person in
+   * the MVP (D13); should there ever be more, the oldest membership.
+   */
+  async currentWorkspace(
+    client: Client,
+    userId: string,
+  ): Promise<{ id: string; name: string; slug: string; role: WorkspaceMember['role'] } | null> {
+    if (!isUuid(userId)) return null;
+    const [row] = await client
+      .select({ id: workspace.id, name: workspace.name, slug: workspace.slug, role: workspaceMember.role })
+      .from(workspaceMember)
+      .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
+      .where(and(eq(workspaceMember.userId, userId), isNull(workspaceMember.removedAt)))
+      .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id))
+      .limit(1);
     return row ?? null;
   }
 

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { SESSION_LIFETIME_DAYS } from '@thrustq/shared';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
-import { Database, type Transaction } from '../database/database.js';
+import { Database, type Transaction, transaction } from '../database/database.js';
 import { SESSION_USER_AGENT_MAX_LENGTH, session } from '../database/schema.js';
 
 // Sessions (ADR 0003): a random opaque token in a cookie, never a JWT. The database keeps only its SHA-256.
@@ -41,8 +41,8 @@ export interface ActiveSession {
 }
 
 /**
- * Creates, finds and revokes sessions. The session guard (#82) calls `authenticate` with the cookie's token, and
- * `revoke` on sign-out.
+ * Creates, finds and revokes sessions. `SessionActorResolver` calls `authenticate` with the cookie's token, and
+ * sign-out calls `signOut`.
  */
 @Injectable()
 export class SessionService {
@@ -107,7 +107,13 @@ export class SessionService {
       .where(and(eq(session.tokenHash, hashSessionToken(token)), isNull(session.revokedAt)));
   }
 
-  /** Ends a session by its id (sign-out, #82). */
+  /** Sign-out (F21): ends the session of `token`, if it is valid. Nothing happens for no token or an unknown one. */
+  async signOut(token: string | undefined): Promise<void> {
+    if (!token || !SESSION_TOKEN_PATTERN.test(token)) return;
+    await transaction(this.database.db, (tx) => this.revokeToken(tx, token));
+  }
+
+  /** Ends a session by its id. */
   async revoke(sessionId: string): Promise<void> {
     await this.database.db
       .update(session)

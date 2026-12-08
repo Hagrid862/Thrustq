@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { CONFIG, type Config } from '../config/config.js';
 import { MailModule } from '../mail/mail.module.js';
+import { PermissionModule } from '../permission/permission.module.js';
 import { RateLimitModule } from '../rate-limit/rate-limit.module.js';
 import { AuthController } from './auth.controller.js';
+import { CurrentUserService } from './current-user.service.js';
 import { InvitedAddress, NoInvitations } from './invited-address.js';
 import { SessionService } from './session.service.js';
 import { SessionCookie } from './session-cookie.js';
@@ -16,17 +18,18 @@ const codeKey = (config: Config): Buffer =>
 
 /**
  * Sign-in and sessions: `POST /api/auth/sign-in` asks for the email, `POST /api/auth/sign-in/confirm` uses it and sets
- * the session cookie. The session guard, the current user and sign-out (#82) use the exported `SessionService` and
- * `SessionCookie`.
+ * the session cookie, `GET /api/auth/me` says who is signed in and `POST /api/auth/sign-out` ends the session. The
+ * session guard (`ActorModule`) uses the exported `SessionService` and `SessionCookie`.
  */
 @Module({
-  imports: [MailModule, RateLimitModule],
+  imports: [MailModule, PermissionModule, RateLimitModule],
   controllers: [AuthController],
   providers: [
     SignInService,
     SignInConfirmService,
     SessionService,
     SessionCookie,
+    CurrentUserService,
     { provide: SIGN_IN_CODE_KEY, inject: [CONFIG], useFactory: codeKey },
     // #96 replaces this with the real rule.
     { provide: InvitedAddress, useClass: NoInvitations },

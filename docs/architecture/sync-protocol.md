@@ -107,6 +107,8 @@ Then pull or push does its work. Every non-200 answer has the API's one error bo
 
 The server checks step 3 before step 4 because an old client's body may not match the current schema. It reads only `protocol_version` first.
 
+Before step 1 the server reads the body. A body that isn't JSON, or is over the limit (4 MB for the sync endpoints), is answered `400 bad_request` without looking at the session, so an unsigned request with such a body gets `400`, not `401`. That is the HTTP framework's order (the body parser runs before any route code) and reveals nothing: the answer is the same for everyone and names no data. A client treats it like any other `400` ([Request errors](#request-errors)).
+
 ## Pull
 
 ### Pull request
@@ -380,7 +382,7 @@ Consequences, all of which implementers MUST keep:
 - **A rejection doesn't stop the batch.** The next mutation runs normally (ADR 0002: a rejected mutation doesn't block the queue).
 - **Membership is checked per mutation.** The request's membership check passes once, but the person can stop being a member during the batch (their own `workspace_member.remove` or set by another owner meanwhile). Each mutation re-checks it in its own transaction ([step 3](#order-of-checks)), so every mutation after that is rejected `not_found` and stored as usual. The client rolls them back; its next pull gets `404 not_found` and deletes the local copy ([F15](#request-errors)).
 - **The server does not track dependencies.** A mutation that needs a row an earlier rejected mutation would have created fails on its own, with `not_found`, because the row doesn't exist. The client handles dependants ([dangling mutations](#dangling-mutations)).
-- **An unexpected failure stops the batch.** If a mutation fails for a reason that isn't a rejection (a bug, a lost database connection, a deadlock), its transaction rolls back, nothing is stored for it, and the server answers with the results so far plus one `error` result for it. Later mutations are not run and not listed. A client sends them again in the next push.
+- **An unexpected failure stops the batch.** If a mutation fails for a reason that isn't a rejection (a bug, a lost database connection, a deadlock), its transaction rolls back, nothing is stored for it, and the server answers with the results so far plus one `error` result for it. Later mutations are not run and not listed. A client sends them again in the next push. Because nothing was stored, the `error` mutation sent again is not a replay: it runs for the first time, against the data as it is then, and its answer (`applied` or any rejection) is the one stored and replayed from then on. It may differ from what it would have been at the first attempt (the project was archived meanwhile, say). That is correct because an `error` means the mutation had no effect, exactly as if the earlier push had never reached the server. Only `applied` and `rejected` are idempotent.
 - **Every push answers in the order sent**, one result per mutation run, so `results[i]` belongs to `mutations[i]`.
 
 ### Push responses

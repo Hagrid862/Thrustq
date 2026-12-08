@@ -23,31 +23,42 @@ export class NoSessionActorResolver extends ActorResolver {
   }
 }
 
-/** The header the test-only resolver reads. Never honoured outside `NODE_ENV=test`. */
+/** The header the test-only resolver reads. Honoured only with `NODE_ENV=test` and `ALLOW_TEST_ACTOR=1`. */
 export const TEST_USER_HEADER = 'x-test-user-id';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+type TestActorConfig = Pick<Config, 'NODE_ENV' | 'ALLOW_TEST_ACTOR'>;
+
 /**
- * Tests only: the person is whoever `x-test-user-id` names. `ActorModule` uses it only when `NODE_ENV` is `test`, and
- * it refuses to be constructed, and answers nobody, in any other environment, so a misconfigured module can't turn it
- * on in production.
+ * Two switches, both required: `NODE_ENV=test` and `ALLOW_TEST_ACTOR=1`. Only the vitest setup sets the second one, and
+ * the config refuses it outside `NODE_ENV=test`, so a deployed environment with `NODE_ENV=test` by mistake still
+ * answers 401.
+ */
+const testActorAllowed = (config: TestActorConfig) => config.NODE_ENV === 'test' && config.ALLOW_TEST_ACTOR === true;
+
+/**
+ * Tests only: the person is whoever `x-test-user-id` names. `ActorModule` uses it only when both switches are on
+ * (`testActorAllowed`), and it refuses to be constructed, and answers nobody, otherwise, so a misconfigured module
+ * can't turn it on in production.
  */
 @Injectable()
 export class TestHeaderActorResolver extends ActorResolver {
-  constructor(@Inject(CONFIG) private readonly config: Pick<Config, 'NODE_ENV'>) {
+  constructor(@Inject(CONFIG) private readonly config: TestActorConfig) {
     super();
-    if (config.NODE_ENV !== 'test') throw new Error('The test-only actor resolver runs only with NODE_ENV=test');
+    if (!testActorAllowed(config)) {
+      throw new Error('The test-only actor resolver runs only with NODE_ENV=test and ALLOW_TEST_ACTOR=1');
+    }
   }
 
   async resolve(request: Request): Promise<RequestUser | null> {
-    if (this.config.NODE_ENV !== 'test') return null;
+    if (!testActorAllowed(this.config)) return null;
     const value = request.headers[TEST_USER_HEADER];
     return typeof value === 'string' && UUID.test(value) ? { userId: value } : null;
   }
 }
 
 /** The resolver for this environment: the test header in tests, nobody otherwise (until #82). */
-export function actorResolverFor(config: Pick<Config, 'NODE_ENV'>): ActorResolver {
-  return config.NODE_ENV === 'test' ? new TestHeaderActorResolver(config) : new NoSessionActorResolver();
+export function actorResolverFor(config: TestActorConfig): ActorResolver {
+  return testActorAllowed(config) ? new TestHeaderActorResolver(config) : new NoSessionActorResolver();
 }

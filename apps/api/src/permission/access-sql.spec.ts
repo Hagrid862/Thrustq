@@ -16,6 +16,9 @@ const allowed: Record<string, string> = {
   'sync/change-scope.spec.ts': 'deletes a team member to test the scope of the delete',
   'sync/handlers/index.ts': 'names the membership mutations (`team_member.add`, …), not their tables',
   'sync/push.spec.ts': 'removes a member during a push to test the per-mutation re-check',
+  'sync/handlers/project-member.ts': '`project_member.remove` deletes the membership row',
+  'sync/handlers/mutations.spec.ts': 'checks the membership rows `project_member.remove` deletes',
+  'sync/push-vectors.spec.ts': "seeds the vectors' rows, memberships included, and checks them by entity name",
 };
 
 const ACCESS =

@@ -1,22 +1,42 @@
+import type { IncomingMessage } from 'node:http';
 import { isDeepStrictEqual } from 'node:util';
 import { ConsoleLogger, type INestApplication, type LogLevel } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { apiErrorSchema, SYNC_LIMITS } from '@thrustq/shared';
+import type { Request } from 'express';
 import { z } from 'zod';
 import { requestContext } from './common/request-context.js';
 import type { Config } from './config/config.js';
 import { syncSchemaComponents } from './sync/contract.js';
+
+/** The JSON body limit of every route outside `/api/sync/`: Express's default. */
+export const DEFAULT_JSON_LIMIT = 100 * 1024;
+
+/**
+ * A JSON body sent to a sync route (`/api/sync/…`), which takes up to the protocol's limit. The path is compared
+ * without case, as Express routes it. The parser types its argument as Node's request; Express has made it its own by
+ * then.
+ */
+function isSyncJson(incoming: IncomingMessage): boolean {
+  const request = incoming as Request;
+  return request.path.toLowerCase().startsWith('/api/sync/') && Boolean(request.is('application/json'));
+}
 
 /** Settings shared by the server and the tests. */
 export function configureApp(app: INestApplication) {
   // Every route is under /api: the web app forwards /api/* here, so there is no CORS.
   app.setGlobalPrefix('api');
   app.use(requestContext);
-  // Registered before Nest's own JSON parser, which it then replaces. The sync protocol's limit (4 MB) is the largest
-  // body any route takes; a larger one is answered `400 bad_request`.
+  // Two JSON parsers, both registered before Nest's own, which they then replace. The first reads only the sync
+  // routes, up to the protocol's limit (4 MB, sync-protocol.md "Push request"). The second reads every other route
+  // with the default limit (100 kB), so the routes before sign-in don't parse large bodies; it skips a body the first
+  // already read. Over either limit the answer is `400 bad_request` (`common/errors.ts`).
+  const express = app as NestExpressApplication;
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
-  (app as NestExpressApplication).useBodyParser('json', { limit: SYNC_LIMITS.requestBytes });
+  express.useBodyParser('json', { limit: SYNC_LIMITS.requestBytes, type: isSyncJson });
+  // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
+  express.useBodyParser('json', { limit: DEFAULT_JSON_LIMIT });
   app.enableShutdownHooks();
   return app;
 }

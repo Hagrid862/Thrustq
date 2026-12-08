@@ -1,6 +1,7 @@
 import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
-import { issueSetTitle } from './issue.js';
+import { issueMove, issueSetStatus, issueSetTitle } from './issue.js';
+import { projectMemberRemove } from './project-member.js';
 
 /**
  * Mutations of the registry that have no handler yet. Push answers them `unknown_mutation`, exactly as a server that
@@ -10,14 +11,12 @@ import { issueSetTitle } from './issue.js';
 export const notImplementedMutations = [
   'issue.create',
   'issue.set_description',
-  'issue.set_status',
   'issue.set_priority',
   'issue.set_assignee',
   'issue.add_label',
   'issue.remove_label',
   'issue.set_due_date',
   'issue.set_parent',
-  'issue.move',
   'comment.create',
   'comment.edit',
   'comment.delete',
@@ -39,7 +38,6 @@ export const notImplementedMutations = [
   'project.set_access',
   'project.archive',
   'project_member.add',
-  'project_member.remove',
 ] as const satisfies readonly MutationName[];
 
 type NotImplemented = (typeof notImplementedMutations)[number];
@@ -47,4 +45,7 @@ type NotImplemented = (typeof notImplementedMutations)[number];
 /** One handler per registered mutation that isn't listed above: a missing one is a type error. */
 export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplemented> = {
   'issue.set_title': issueSetTitle,
+  'issue.set_status': issueSetStatus,
+  'issue.move': issueMove,
+  'project_member.remove': projectMemberRemove,
 };

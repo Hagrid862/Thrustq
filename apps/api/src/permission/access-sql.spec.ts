@@ -17,6 +17,8 @@ const allowed: Record<string, string> = {
   'sync/handlers/index.ts': 'names the membership mutations (`team_member.add`, …), not their tables',
   'sync/push.spec.ts': 'removes a member during a push to test the per-mutation re-check',
   'sync/handlers/project-member.ts': '`project_member.remove` deletes the membership row',
+  'sync/handlers/project.ts': '`project.create` writes the members of a private project, checked against its team',
+  'sync/handlers/project.spec.ts': 'checks the members `project.create` writes, and lists the project mutations',
   'sync/handlers/team.ts':
     '`team.create` and `team_member.add` write team memberships, `team_member.remove` deletes them',
   'sync/handlers/team.spec.ts': 'checks the membership rows the team mutations write and delete',

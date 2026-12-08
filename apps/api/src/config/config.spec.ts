@@ -15,6 +15,7 @@ describe('loadConfig', () => {
       SIGN_IN_EMAIL_INTERVAL_SECONDS: 60,
       SIGN_IN_IP_LIMIT: 30,
       SIGN_IN_IP_WINDOW_MINUTES: 60,
+      SIGN_IN_CONFIRM_IP_LIMIT: 60,
       TRUSTED_PROXY_HOPS: 0,
     });
   });
@@ -39,6 +40,7 @@ describe('loadConfig', () => {
       SIGN_IN_EMAIL_INTERVAL_SECONDS: '0',
       SIGN_IN_IP_LIMIT: '100',
       SIGN_IN_IP_WINDOW_MINUTES: '15',
+      SIGN_IN_CONFIRM_IP_LIMIT: '12',
       TRUSTED_PROXY_HOPS: '1',
     });
     expect(config).toEqual({
@@ -57,6 +59,7 @@ describe('loadConfig', () => {
       SIGN_IN_EMAIL_INTERVAL_SECONDS: 0,
       SIGN_IN_IP_LIMIT: 100,
       SIGN_IN_IP_WINDOW_MINUTES: 15,
+      SIGN_IN_CONFIRM_IP_LIMIT: 12,
       TRUSTED_PROXY_HOPS: 1,
     });
   });
@@ -231,6 +234,7 @@ describe('loadConfig', () => {
       ['SIGN_IN_EMAIL_INTERVAL_SECONDS', '1.5'],
       ['SIGN_IN_IP_LIMIT', '0'],
       ['SIGN_IN_IP_WINDOW_MINUTES', '0'],
+      ['SIGN_IN_CONFIRM_IP_LIMIT', '0'],
       ['TRUSTED_PROXY_HOPS', '-1'],
       ['TRUSTED_PROXY_HOPS', '11'],
     ])('refuses %s=%s', (name, value) => {

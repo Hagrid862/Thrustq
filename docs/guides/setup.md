@@ -63,11 +63,21 @@ The API starts without a database and reports `"database": "not-configured"`. In
 
 Everyone else gets the invite-only answer and no email.
 
+`POST /api/auth/sign-in/confirm` uses the email: `{ "token" }` from the link (the web page at `/sign-in/confirm` reads it from the fragment and sends it when the person presses "Sign in"; opening the link alone signs nobody in), or `{ "email", "code" }`. It answers 200 with `signed_in` (and the session cookie), `wrong_code`, `expired` or `invite_only`:
+
+- The link and the code are one request: using either one uses both, by one conditional update, so parallel attempts give one session. The fifth wrong code uses the request up.
+- The user row is created at the first successful sign-in. New users are created one at a time, and an address that is not a user, not allowlisted and not invited signs in only while there is no user at all. So of several people who asked for an email before anyone signed in, exactly one becomes the first user; the others get `invite_only`. That is why your own address belongs in `SIGN_IN_ALLOWLIST` in production.
+- `expired` also answers an address that has no sign-in at all, so the answer doesn't tell whether one was asked for.
+
+### Sessions
+
+A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour). Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
+
 Not set up yet, on purpose: pg-boss (with the first queued job).
 
 ### Rate limits
 
-Sign-in requests are limited per address and per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
+Sign-in requests are limited per address and per client IP, and confirmations per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -76,6 +86,7 @@ Sign-in requests are limited per address and per client IP, with counters in Pos
 | `SIGN_IN_EMAIL_WINDOW_MINUTES` | `60` | That window. |
 | `SIGN_IN_IP_LIMIT` | `30` | Requests per client IP per window: an IPv4 address, or an IPv6 /64. |
 | `SIGN_IN_IP_WINDOW_MINUTES` | `60` | That window. |
+| `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing per email is capped separately: 5 wrong codes use the email up. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.

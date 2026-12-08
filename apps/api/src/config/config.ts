@@ -50,6 +50,8 @@ const envSchema = z.object({
   // Requests from one IPv4 address, or one IPv6 /64, per window.
   SIGN_IN_IP_LIMIT: optional(whole(1, 100_000)).default(30),
   SIGN_IN_IP_WINDOW_MINUTES: optional(whole(1, 1440)).default(60),
+  // Confirmations (link or code) from one IPv4 address, or one IPv6 /64, per window of SIGN_IN_IP_WINDOW_MINUTES.
+  SIGN_IN_CONFIRM_IP_LIMIT: optional(whole(1, 100_000)).default(60),
   // How many addresses at the end of X-Forwarded-For were written by proxies we trust. 0 ignores the header and uses
   // the connection's address. Required in production (Railway: 1). See common/client-ip.ts.
   TRUSTED_PROXY_HOPS: optional(whole(0, 10)).default(0),

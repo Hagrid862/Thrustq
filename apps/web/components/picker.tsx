@@ -7,21 +7,7 @@ import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useRef, u
 import { cx } from '../lib/cx';
 import { Icon } from './icon';
 import { Kbd } from './kbd';
-
-/**
- * The level-3 surface every popover, menu and picker shares (components.md, tokens.md "Level 3"):
- * `surface/overlay`, 1 px `border/strong`, `radius/8`, `shadow/overlay` (the token switches to the
- * light shadow in light mode). Width and padding are the component's own.
- */
-export const overlaySurface = 'rounded-8 border border-border-strong bg-surface-overlay shadow-overlay outline-none';
-
-/**
- * Enter and exit of menus, pickers and popovers (tokens.md, Motion): opacity and scale .98 → 1,
- * 140 ms in with the menu easing, 100 ms out with ease-in. Transitions on Base UI's
- * `data-starting-style` / `data-ending-style`, never keyframes, so reduced motion keeps the fade only.
- */
-export const overlayMotion =
-  'origin-(--transform-origin) transition-[opacity,scale] duration-(--motion-menu-in) ease-(--motion-menu-in-easing) data-ending-style:duration-(--motion-menu-out) data-ending-style:ease-(--motion-menu-out-easing) data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0';
+import { overlayMotion, overlaySurface } from './overlay';
 
 /**
  * `picker/item` (components.md): the 32 px row of every list on `surface/overlay`, `radius/4`,

@@ -1,0 +1,739 @@
+# Data model and permission rule
+
+> Issue: [#59 Write the data model and permission rule](https://github.com/Hagrid862/Thrustq/issues/59) · Parent: [#47 Build foundations](https://github.com/Hagrid862/Thrustq/issues/47) · Builds on: [MVP scope](../product/mvp-scope.md) (D1–D26), [glossary](../product/glossary.md), [ADR 0001](decisions/0001-native-apps-approach.md), [ADR 0002](decisions/0002-offline-and-sync-model.md), [ADR 0003](decisions/0003-backend-and-database.md)
+>
+> **Status:** proposed, for review. The basis for the Drizzle schema ([#62](https://github.com/Hagrid862/Thrustq/issues/62), [#63](https://github.com/Hagrid862/Thrustq/issues/63)), the visibility query and permission service ([#64](https://github.com/Hagrid862/Thrustq/issues/64)) and the sync protocol spec ([#150](https://github.com/Hagrid862/Thrustq/issues/150)).
+
+Every table of the MVP, the one permission rule as SQL, the read paths that must use it, the sync scopes and the named mutations. Words follow the [glossary](../product/glossary.md). Where the earlier documents left something open, this document decides it, and lists it under [Decisions made here](#decisions-made-here).
+
+## Contents
+
+- [Conventions](#conventions)
+- [Diagram](#diagram)
+- [Tables](#tables): [people and structure](#people-and-structure), [issues](#issues), [personal data](#personal-data), [sign-in](#sign-in-and-invitations), [sync](#sync)
+- [The permission rule](#the-permission-rule)
+- [Sync scopes](#sync-scopes)
+- [Named mutations](#named-mutations)
+- [Rules that span tables](#rules-that-span-tables)
+- [Decisions D1–D26 in the model](#decisions-d1d26-in-the-model)
+- [Decisions made here](#decisions-made-here)
+
+## Conventions
+
+- **PostgreSQL 18, Drizzle.** Table and column names are the glossary's code names in `snake_case`, singular (`team_member`, not `team_members`). `user` is a reserved word in SQL, so Drizzle quotes it. The name stays.
+- **Primary keys** are `id uuid`, UUID v7 (ADR 0001 rule 4). Rows created by a named mutation get their `id` from the client. The server checks it is a UUID v7 and not used yet. Other rows get a UUID v7 from the server. Exceptions: `workspace_counter`, `rate_limit_counter` and `client_mutation_result`, which are server-only and keyed by what they count or remember.
+- **Every table that syncs has `id` as its primary key**, also join tables like `team_member`. The change log and the client store then name every row by one UUID. The natural key gets a unique constraint.
+- **Timestamps** are `timestamptz`, always written in UTC, sent as ISO 8601 (ADR 0001 rule 8). `created_at` is `not null default now()`. `updated_at` is set by the server on every write to the row.
+- **Enums** are `text` with a `CHECK (col IN (...))` constraint. Values are the glossary's code names, and the shared zod enums in `packages/shared` are the source the check is written from (like `issueStatusSchema`). Text instead of a PostgreSQL enum type, because a check is easy to change in an expand, then contract migration (ADR 0002).
+- **Emails** are stored trimmed and lowercased. Every lookup lowercases first.
+- **Secrets are never stored.** Tokens are stored as a SHA-256 hash, the sign-in code as an HMAC with a server secret (ADR 0003). Both are `bytea`.
+- **Foreign keys** are `ON DELETE RESTRICT` unless the table says otherwise. In the MVP almost nothing is deleted: issues are Canceled, projects archived, people removed from a scope. [Deletion](#deletion) lists what is.
+- **Length limits** are checked twice: by the shared zod schema and by a `CHECK` on the column. Names (workspace, team, project, label, saved view, person): 1–80 characters after trimming. Issue title: 1–255. Description and comment body: up to 100,000.
+
+## Diagram
+
+Relations only. Columns are in the tables below.
+
+```mermaid
+erDiagram
+  user ||--o{ workspace_member : "belongs to"
+  workspace ||--o{ workspace_member : has
+  workspace ||--|| workspace_counter : "change counter"
+  workspace ||--o{ team : has
+  team ||--o{ team_member : has
+  user ||--o{ team_member : "is in"
+  team ||--o{ project : owns
+  team ||--|| project : "default project (Triage)"
+  project ||--o{ project_member : "has (private only)"
+  user ||--o{ project_member : "is in"
+  project ||--o{ issue : has
+  issue ||--o{ issue : "sub-issues"
+  issue ||--o{ issue_alias : "IDs it ever had"
+  project ||--o{ issue_alias : "prefix of"
+  workspace ||--o{ label : has
+  issue ||--o{ issue_label : has
+  label ||--o{ issue_label : "applied as"
+  issue ||--o{ comment : has
+  user ||--o{ comment : writes
+  issue ||--o{ activity_event : has
+  user ||--o{ activity_event : "acts in"
+  activity_event ||--o{ activity_event_ref : "projects of a move"
+  issue ||--o| assignment_marker : "new marker"
+  user ||--o{ assignment_marker : sees
+  user ||--o{ saved_view : saves
+  user ||--o{ session : has
+  workspace ||--o{ invitation : has
+  workspace ||--o{ change : "change log"
+  user ||--o{ client_mutation_result : sent
+```
+
+`sign_in_request` and `rate_limit_counter` stand alone: they key on an email or an IP address, not on a row.
+
+## Tables
+
+`PK` primary key, `FK` foreign key, `U` unique. "Null" means the column allows null; every other column is `not null`.
+
+### People and structure
+
+#### `user`
+
+A person's account (glossary: person). Not tied to a workspace, so one person can be in several (D13).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `email` | `text` | U. Lowercased |
+| `name` | `text` | Null. Display name. The UI falls back to the email when it's null |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+Created at the first successful sign-in of an email that may sign in (allowlisted, first user, or holding a valid invitation). Never deleted in the MVP.
+
+#### `workspace`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `name` | `text` | |
+| `slug` | `text` | U. The `{workspace}` part of URLs (`/{workspace}/issue/WEB-42`, ADR 0001 rule 7). `^[a-z0-9][a-z0-9-]{1,39}$`. Made from the name at creation, fixed afterwards |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+#### `workspace_member`
+
+Who is in a workspace, and their role (D3).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `user_id` | `uuid` | FK `user` |
+| `role` | `text` | `owner`, `member` |
+| `removed_at` | `timestamptz` | Null. Set when the person is removed. They are then a **former member** |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+- U `(workspace_id, user_id)`. Joining again clears `removed_at` on the same row.
+- Index `(user_id) WHERE removed_at IS NULL`, to find a person's workspace at sign-in.
+- **A current member** is a row with `removed_at IS NULL`. Every rule in this document means current members unless it says "former".
+- Former members stay so their comments, Activity and created issues still show a name, with "(former member)" (D9, F13).
+- At least one current owner per workspace (D10). See [rules](#rules-that-span-tables).
+
+#### `team`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `name` | `text` | Not unique |
+| `default_project_id` | `uuid` | U. The team's Triage project (D8, D21, glossary code name). FK `(default_project_id, id)` → `project (id, team_id)`, `DEFERRABLE INITIALLY DEFERRED`, so team and project are inserted in one transaction and the project must belong to this team |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+Index `(workspace_id)`.
+
+#### `team_member`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `team_id` | `uuid` | FK `team`, `ON DELETE CASCADE` |
+| `user_id` | `uuid` | FK `user` |
+| `created_at` | `timestamptz` | |
+
+U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Only current workspace members have rows.
+
+#### `project`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace`. Copied from the team, for prefix uniqueness and the change log |
+| `team_id` | `uuid` | FK `team`. Never changes (D12) |
+| `name` | `text` | Not unique |
+| `prefix` | `text` | `^[A-Z]{2,5}$`. Never changes (D15) |
+| `access` | `text` | `public`, `private` (D2) |
+| `archived_at` | `timestamptz` | Null. Set when archived (Should). An archived project is read-only |
+| `next_issue_number` | `integer` | Default `1`. The issue counter. Read and incremented under `SELECT … FOR UPDATE` |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+- U `(workspace_id, prefix)` (D4). Prefixes are never freed, because projects are never deleted in the MVP.
+- U `(id, team_id)`, the target of the composite foreign keys from `team` and `invitation`.
+- Index `(team_id)`.
+- The team's Triage project is the one `team.default_project_id` points to. It is always `public` and never archived (D21). The mutations enforce this; see [rules](#rules-that-span-tables).
+
+#### `project_member`
+
+Members of a **private** project. A public project has no rows (D20).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `project_id` | `uuid` | FK `project`, `ON DELETE CASCADE` |
+| `user_id` | `uuid` | FK `user` |
+| `created_at` | `timestamptz` | |
+
+U `(project_id, user_id)`. Index `(user_id)`. A project member is always also a member of the project's team. Removing someone from the team deletes their rows for the team's projects in the same transaction.
+
+### Issues
+
+#### `issue`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `project_id` | `uuid` | FK `project` |
+| `number` | `integer` | Assigned by the server from `project.next_issue_number` in the push transaction. Never null on the server. The client shows `WEB-?` until it knows the number |
+| `title` | `text` | |
+| `description` | `text` | Default `''`. Markdown |
+| `description_version` | `integer` | Default `0`. +1 on every description change. `issue.set_description` carries the version it was based on (ADR 0002 conflicts) |
+| `status` | `text` | Default `backlog`. `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `priority` | `text` | Default `none`. `urgent`, `high`, `medium`, `low`, `none` |
+| `assignee_id` | `uuid` | Null. FK `user`. Must be able to see the project (D9) |
+| `creator_id` | `uuid` | FK `user` |
+| `parent_id` | `uuid` | Null. Sub-issues (Should). FK `(parent_id, project_id)` → `issue (id, project_id)`, so a parent is always in the same project |
+| `due_date` | `date` | Null. Should. A date without time zone |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+- U `(project_id, number)`. U `(id, project_id)` for the parent foreign key.
+- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`.
+- The issue ID (`WEB-42`) is not stored. It's `project.prefix || '-' || issue.number`.
+- One level of sub-issues: a parent can't have a parent. The mutation checks it.
+- Issues are never deleted in the MVP. Canceled replaces deleting.
+
+#### `issue_alias`
+
+Every issue ID an issue has had, **including the current one** (D4, ADR 0002 IDs). The UI calls the earlier ones old IDs.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `issue_id` | `uuid` | FK `issue` |
+| `project_id` | `uuid` | FK `project`. The project the ID belongs to, not necessarily the issue's current one |
+| `number` | `integer` | |
+| `created_at` | `timestamptz` | |
+
+- U `(project_id, number)`. Because every ID ever given is here, this one constraint guarantees that **a number is never given to two issues** in a project.
+- Index `(issue_id)`.
+- Written with `issue.create` (the first ID) and `issue.move` (the new ID). Never updated or deleted.
+- Resolving `WEB-42`: find the project by `(workspace_id, prefix)`, then the alias by `(project_id, number)`, then the issue. If the issue's current ID differs, the answer is a redirect. Then the permission rule on the issue's **current** project decides: visible, or "Not found".
+
+#### `label`
+
+Workspace-wide (D14). Anyone can create one (D22).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `name` | `text` | |
+| `color` | `text` | `red`, `blue`, `purple`, `orange`, `green`: the `label/*` tokens ([tokens](../design/tokens.md)) |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+U `(workspace_id, lower(name))`. Creating a label is online-only (ADR 0002), so this constraint catches two people creating the same label.
+
+#### `issue_label`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `issue_id` | `uuid` | FK `issue`, `ON DELETE CASCADE` |
+| `label_id` | `uuid` | FK `label`, `ON DELETE CASCADE` |
+| `created_at` | `timestamptz` | |
+
+U `(issue_id, label_id)`. Index `(label_id)`. Labels change by add and remove operations, never by replacing the set (ADR 0002). Adding a label that is there, or removing one that isn't, is a no-op that succeeds.
+
+#### `comment`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `issue_id` | `uuid` | FK `issue` |
+| `author_id` | `uuid` | FK `user` |
+| `body` | `text` | Markdown, not empty |
+| `edited_at` | `timestamptz` | Null. Set on edit; the UI shows "edited" |
+| `created_at` | `timestamptz` | |
+
+Index `(issue_id, created_at)`. Only the author edits or deletes. **Delete removes the row** (glossary: delete is gone for good). Activity records it. An edit that arrives after a delete finds no row and is rejected ("This comment was deleted.").
+
+#### `activity_event`
+
+The issue's Activity: one row per change, never edited (glossary N4). Recorded from day one, shown later (Should).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `issue_id` | `uuid` | FK `issue` |
+| `actor_id` | `uuid` | FK `user`. Who made the change. For an automatic unassignment (D9), the person whose action caused it |
+| `kind` | `text` | See below |
+| `data` | `jsonb` | Old and new values. **Never** a project ID, prefix or issue number of another project |
+| `comment_id` | `uuid` | Null. For the comment kinds. **No foreign key**, so it survives the comment's deletion |
+| `created_at` | `timestamptz` | |
+
+Index `(issue_id, created_at)`.
+
+| `kind` | `data` |
+| --- | --- |
+| `issue_created` | `{}` |
+| `title_changed` | `{ from, to }` |
+| `description_changed` | `{ version }` (the text itself is not copied) |
+| `status_changed`, `priority_changed` | `{ from, to }` (code names) |
+| `assignee_changed` | `{ from, to, reason }`: user IDs or null; `reason` is `lost_access` for D9, else null |
+| `label_added`, `label_removed` | `{ label_id }` |
+| `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
+| `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
+| `moved` | `{}`; the projects are in `activity_event_ref` |
+| `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |
+
+#### `activity_event_ref`
+
+The projects named by a `moved` entry, stored apart so each viewer gets only the ones they can see ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). Without a ref, the UI shows "Moved from another project".
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `activity_event_id` | `uuid` | FK `activity_event` |
+| `side` | `text` | `from`, `to` |
+| `project_id` | `uuid` | FK `project` |
+| `number` | `integer` | The issue's number in that project |
+
+U `(activity_event_id, side)`. Index `(project_id)`.
+
+### Personal data
+
+#### `assignment_marker`
+
+The "new" marker (D7, D24, ADR 0001 rule 6). At most one row per issue: for its current assignee.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `issue_id` | `uuid` | U. FK `issue` |
+| `user_id` | `uuid` | FK `user`. Always equals `issue.assignee_id` |
+| `assigned_at` | `timestamptz` | |
+| `assignment_seen_at` | `timestamptz` | Null. Null means the marker shows (glossary code name) |
+
+Index `(user_id) WHERE assignment_seen_at IS NULL`, for the sidebar count.
+
+- Assigning someone else replaces the row with `assignment_seen_at` null.
+- Assigning yourself replaces it with `assignment_seen_at = assigned_at`: no marker (F16).
+- Unassigning deletes the row. So does every automatic unassignment (D9).
+
+#### `saved_view`
+
+Personal saved views (Should, F19).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. From the client |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `name` | `text` | |
+| `scope` | `text` | `project`, `team`, `my_issues` |
+| `project_id` | `uuid` | Null. FK `project`. Set only when `scope = project` |
+| `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
+| `filters` | `jsonb` | Validated by a shared zod schema: `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array. `assignee_ids` may contain `null` for "Unassigned" |
+| `layout` | `text` | `list`, `board` |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+- A check ties `scope` to exactly one of `project_id`, `team_id` or neither.
+- Index `(user_id)`.
+- IDs inside `filters` have no foreign keys. A view whose project or label the person can't see any more simply matches nothing (F19).
+
+The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) is post-MVP and gets its own table then.
+
+### Sign-in and invitations
+
+Server-only. None of these tables sync.
+
+#### `sign_in_request`
+
+One row per sign-in email: the magic link and the sign-in code share it (D16, ADR 0003).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `email` | `text` | Lowercased |
+| `token_hash` | `bytea` | U. SHA-256 of the link token |
+| `code_hmac` | `bytea` | HMAC-SHA-256 of the 6-digit sign-in code |
+| `redirect_path` | `text` | Null. Where to go after sign-in, e.g. an invitation. A relative path, checked on write |
+| `attempts` | `smallint` | Default `0`. Wrong codes. At 5 the request is used up |
+| `expires_at` | `timestamptz` | `created_at` + 15 minutes |
+| `consumed_at` | `timestamptz` | Null. Set by the one conditional update that uses the link or the code |
+| `created_at` | `timestamptz` | |
+
+- Index `(email)`.
+- A new request for the same email deletes the earlier ones in the same transaction ("a new email invalidates the previous request").
+- Using it: `UPDATE … SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL AND expires_at > now() AND attempts < 5 RETURNING …`. Zero rows means refused.
+- Rows past `expires_at` are deleted by the cleanup job.
+
+#### `session`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
+| `token_hash` | `bytea` | U. SHA-256 of the cookie token |
+| `expires_at` | `timestamptz` | 30 days, pushed forward while in use |
+| `last_used_at` | `timestamptz` | |
+| `revoked_at` | `timestamptz` | Null |
+| `user_agent` | `text` | Null. For a later "your sessions" list |
+| `created_at` | `timestamptz` | |
+
+Index `(user_id)`. A session is valid when `revoked_at IS NULL AND expires_at > now()`. The token path for native clients (ADR 0003) adds its columns later, expand-only.
+
+#### `rate_limit_counter`
+
+Fixed-window counters in PostgreSQL (ADR 0003). The limits themselves are set in #172.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `key` | `text` | E.g. `sign_in:email:<sha256 of email>`, `sign_in:ip:<ip>` |
+| `window_start` | `timestamptz` | Start of the window |
+| `count` | `integer` | |
+
+PK `(key, window_start)`. Incremented with `INSERT … ON CONFLICT DO UPDATE SET count = count + 1 RETURNING count`. Old windows are deleted by the cleanup job.
+
+#### `invitation`
+
+An offer to join a workspace, team or project (D18). Always gives the Member role.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `team_id` | `uuid` | Null. Set for team and project invitations |
+| `project_id` | `uuid` | Null. Set for project invitations. FK `(project_id, team_id)` → `project (id, team_id)` |
+| `kind` | `text` | `email`, `link` |
+| `email` | `text` | Null. Required when `kind = email`, null when `kind = link` |
+| `token_hash` | `bytea` | Null, U. Null until the worker makes the token of an email invitation (ADR 0003). A link invitation gets it at creation, and the link is shown once |
+| `invited_by_id` | `uuid` | FK `user` |
+| `expires_at` | `timestamptz` | `created_at` + 7 days. "Resend" makes a new token and sets it to now + 7 days |
+| `accepted_at` | `timestamptz` | Null. Single use |
+| `accepted_by_id` | `uuid` | Null. FK `user` |
+| `revoked_at` | `timestamptz` | Null |
+| `created_at` | `timestamptz` | |
+
+- Checks: `kind` matches `email`; `project_id` set means `team_id` set.
+- Scope: workspace when `team_id` is null, team when only `team_id` is set, project when `project_id` is set.
+- State: **Pending** when not accepted, not revoked and not expired; then **Expired**, **Revoked** or accepted.
+- U `(workspace_id, email, team_id, project_id) NULLS NOT DISTINCT WHERE kind = 'email' AND accepted_at IS NULL AND revoked_at IS NULL`: one open email invitation per address and scope. Inviting again resends it; an expired one is revoked first.
+- Index `(workspace_id) WHERE accepted_at IS NULL AND revoked_at IS NULL`, for the pending lists.
+- Accepting is one conditional update (`WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`), then the memberships in the same transaction: workspace, plus team, plus project (F2 step 3). Refused if the person is a current member of another workspace (D19), or, for `kind = email`, signed in with another address.
+
+### Sync
+
+Server-only tables for the protocol of [ADR 0002](decisions/0002-offline-and-sync-model.md). The pull and push details are specified in #150.
+
+#### `workspace_counter`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | `uuid` | PK, FK `workspace` |
+| `last_seq` | `bigint` | Default `0` |
+
+Locked with `SELECT … FOR UPDATE` by every transaction that writes a change, held until commit. That is what makes `seq` visible in order (ADR 0002). Created with the workspace.
+
+#### `change`
+
+The change log. Every write to a synced table inserts rows here in the same transaction.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | `uuid` | FK `workspace` |
+| `seq` | `bigint` | From `workspace_counter` |
+| `entity` | `text` | The table name: `issue`, `comment`, `team_member`, … |
+| `entity_id` | `uuid` | The row's `id` |
+| `op` | `text` | `upsert`, `delete` |
+| `project_id` | `uuid` | Null. Project scope |
+| `ref_project_id` | `uuid` | Null. A second project the row names. Only for `activity_event_ref` |
+| `team_id` | `uuid` | Null. Team scope |
+| `user_id` | `uuid` | Null. User scope |
+| `created_at` | `timestamptz` | |
+
+- PK `(workspace_id, seq)`. Cursors are per workspace.
+- No row data is stored. A pull reads the current row for each `upsert`.
+- The scope columns are filters, and **all that are set must pass** (see [scopes](#sync-scopes)). A row with none set goes to every current workspace member.
+- Kept for the whole MVP. Compaction is stage 2 of ADR 0002.
+
+#### `client_mutation_result`
+
+Idempotency for push (ADR 0002): a retried mutation gets its stored result.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `client_id` | `uuid` | The client installation, made once per local database |
+| `mutation_id` | `uuid` | UUID v7 from the client |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE`. A retry from another user is refused |
+| `name` | `text` | The mutation name, e.g. `issue.set_status` |
+| `outcome` | `text` | `applied`, `rejected` |
+| `result` | `jsonb` | What the push answered: e.g. the assigned `number`, or the rejection code |
+| `created_at` | `timestamptz` | |
+
+PK `(client_id, mutation_id)`. Rejected mutations are stored too, so a retry is rejected the same way. Rows older than 30 days are deleted by the cleanup job.
+
+### Deletion
+
+| What | How |
+| --- | --- |
+| User, workspace, team, project, issue | Not deleted in the MVP. Projects are archived, issues are Canceled |
+| Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
+| Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
+| Comment | Row deleted. `activity_event.comment_id` keeps the ID |
+| Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
+| Issue label | Row deleted by `issue.remove_label` |
+| Assignment marker | Deleted on unassign |
+| Saved view | Row deleted |
+| Sign-in request, rate limit counter, client mutation result | Deleted by the cleanup job when expired |
+| Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
+| Invitation | Revoked (`revoked_at`), never deleted in the MVP |
+
+## The permission rule
+
+**One rule, everywhere** ([MVP scope](../product/mvp-scope.md#decisions)): you see an issue if you can see its project. You see a project if it's public and you're in its team, or it's private and you're one of its project members. Owners see everything in their workspace.
+
+### `visible_project`
+
+One SQL view. It returns one row per project and person who can see it, and nothing else in the codebase decides read access.
+
+```sql
+CREATE VIEW visible_project AS
+-- Owners see every project in their workspace.
+SELECT p.id AS project_id, wm.user_id
+FROM project p
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.removed_at IS NULL
+ AND wm.role = 'owner'
+
+UNION
+
+-- Public: everyone in the team.
+SELECT p.id, tm.user_id
+FROM project p
+JOIN team_member tm ON tm.team_id = p.team_id
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.user_id = tm.user_id
+ AND wm.removed_at IS NULL
+WHERE p.access = 'public'
+
+UNION
+
+-- Private: its project members, who are also in the team.
+SELECT p.id, pm.user_id
+FROM project p
+JOIN project_member pm ON pm.project_id = p.id
+JOIN team_member tm ON tm.team_id = p.team_id AND tm.user_id = pm.user_id
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.user_id = pm.user_id
+ AND wm.removed_at IS NULL
+WHERE p.access = 'private';
+```
+
+As a predicate for "can user `$u` see project `$p`":
+
+```sql
+EXISTS (SELECT 1 FROM visible_project v WHERE v.project_id = $p AND v.user_id = $u)
+```
+
+And for any row under an issue: join `issue` and test `issue.project_id`. Archived projects stay visible; archiving only stops writes.
+
+`visible_team` is its companion for the team scope: a person sees a team if they're a current owner of its workspace or a member of the team.
+
+```sql
+CREATE VIEW visible_team AS
+SELECT t.id AS team_id, wm.user_id
+FROM team t
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role = 'owner'
+UNION
+SELECT t.id, tm.user_id
+FROM team t
+JOIN team_member tm ON tm.team_id = t.id
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL;
+```
+
+### Read paths that must use it
+
+Every path below filters with `visible_project` (and `visible_team` for team rows), inside the request's transaction. A missing or invisible row answers the same as a row that doesn't exist: "Not found", never a 403.
+
+| Read path | What it filters |
+| --- | --- |
+| Sync pull (incremental) | Every change row, by its scope columns ([below](#sync-scopes)), in one repeatable-read transaction with the cursor |
+| Sync bootstrap and purge | Bootstrap sends visible projects and teams in full. Purge lists those the client holds that are no longer visible |
+| Issue by URL (`/{workspace}/issue/WEB-42` and the UUID URL) | The issue's current project |
+| Old-ID redirect (alias resolution) | The issue's **current** project, not the alias's project |
+| Search API, if the server searches | Issues and aliases by the issue's current project |
+| Comments and Activity | The parent issue's project. `activity_event_ref` also by its own `project_id` |
+| My issues and the "new" marker count | The issue's project, besides `assignee_id` / `user_id` = the person |
+| Assignee candidates | People for whom `visible_project` has the project |
+| Copy prompt (D26) | Built from the local copy, which only holds visible rows. Any server-built prompt filters like comments and Activity |
+| Saved views | The issues they match, like any list |
+| Impact counts in owner dialogs (F5, F15) | The same view, computed before and after the change |
+| Export (owner only) | Owners see everything, through the same view |
+| Every write | A mutation first checks the target is visible to the actor; then the role rules below |
+
+The command menu, list, board, search and filters read the local copy. They are safe because the pull never sends what the view excludes (ADR 0002 guarantee).
+
+## Sync scopes
+
+Each synced row is written to the change log with scope columns. A pull for person `$u` in workspace `$w` returns a change only when **every** set column passes:
+
+```sql
+c.workspace_id = $w
+AND (c.project_id     IS NULL OR c.project_id     IN (SELECT project_id FROM visible_project WHERE user_id = $u))
+AND (c.ref_project_id IS NULL OR c.ref_project_id IN (SELECT project_id FROM visible_project WHERE user_id = $u))
+AND (c.team_id        IS NULL OR c.team_id        IN (SELECT team_id    FROM visible_team    WHERE user_id = $u))
+AND (c.user_id        IS NULL OR c.user_id = $u)
+```
+
+The pull also requires `$u` to be a current member of `$w`. Otherwise it answers that the person is signed out of the workspace, and the client deletes its local copy (F15).
+
+| Scope | Columns set | Rows it carries | Who gets them |
+| --- | --- | --- | --- |
+| **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label` | Every current member |
+| **Team** | `team_id` | `team`, `team_member` | Members of the team, and owners |
+| **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
+| **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref` | People who can see both the issue's project and the named project |
+| **User** | `user_id` (and `project_id` for markers) | `saved_view`; `assignment_marker` (with the issue's project) | Only that person. A marker also needs its issue visible |
+
+Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
+
+Rules for the change writer, so the scopes stay right:
+
+- **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order.
+- **A `user` row change** is written once to every workspace where the person is a current or former member.
+- **Gaining access** (joined a team, added to a project, a project made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` rows of visible issues that name the new project, which the client didn't have before.
+- **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)).
+
+## Named mutations
+
+Everything that changes synced data is a named mutation through `POST /sync/push` (ADR 0002), except the steps that happen before a person has a local copy. **Offline** means it can be queued; **online** means the client sends it and waits for the result, and the UI disables it offline (ADR 0002 offline table, F17). Each mutation checks visibility first, then the role, then validates its arguments with the shared zod schema. Names are stable; a changed meaning gets a new name.
+
+### Issues, comments, labels, markers: any member who can see the project
+
+| Mutation | Arguments | Offline | Notes |
+| --- | --- | --- | --- |
+| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
+| `issue.set_title` | `issue_id`, `title` | yes | Last write wins |
+| `issue.set_description` | `issue_id`, `description`, `base_version` | yes | Rejected if `base_version` ≠ `description_version`; the client keeps a draft |
+| `issue.set_status` | `issue_id`, `status` | yes | |
+| `issue.set_priority` | `issue_id`, `priority` | yes | |
+| `issue.set_assignee` | `issue_id`, `assignee_id` or null | yes | Rejected if the assignee can't see the project. Updates `assignment_marker` |
+| `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present |
+| `issue.remove_label` | `issue_id`, `label_id` | yes | No-op if absent |
+| `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
+| `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level |
+| `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `parent_id` and the sub-issues' `parent_id` |
+| `comment.create` | `id`, `issue_id`, `body` | yes | |
+| `comment.edit` | `comment_id`, `body` | yes | Author only. Rejected if deleted |
+| `comment.delete` | `comment_id` | yes | Author only |
+| `label.create` | `id`, `name`, `color` | **online** | Anyone (D22). Unique name per workspace |
+| `assignment.mark_seen` | `issue_id` | yes | Own marker only |
+| `assignment.mark_all_seen` | none | yes | All own markers. Writes one change per marker |
+
+### Saved views: the person who owns them
+
+| Mutation | Arguments | Offline | Notes |
+| --- | --- | --- | --- |
+| `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should |
+| `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should |
+| `saved_view.delete` | `saved_view_id` | yes | Should |
+
+### Workspace, teams, projects, members: owners only, all online
+
+| Mutation | Arguments | Notes |
+| --- | --- | --- |
+| `workspace.rename` | `name` | The slug stays |
+| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10) |
+| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Applies D9 |
+| `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids` | Creates the Triage project ("Triage", public) in the same transaction |
+| `team.rename` | `team_id`, `name` | |
+| `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
+| `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Applies D9 |
+| `project.create` | `id`, `team_id`, `name`, `prefix`, `access`, `member_ids` (private only) | |
+| `project.rename` | `project_id`, `name` | The Triage project too |
+| `project.set_access` | `project_id`, `access`, `member_ids` (who stays, when going private) | Refused for the Triage project. Going public deletes the `project_member` rows. Applies D9 |
+| `project.archive` | `project_id` | Should. Refused for the Triage project |
+| `project_member.add` | `project_id`, `user_id` | Private projects only. The person must be in the team |
+| `project_member.remove` | `project_id`, `user_id` | Applies D9 |
+
+### Plain endpoints, not mutations
+
+These run before a local copy exists, or touch data that doesn't sync. All online. Any of them that writes a synced table still writes its changes through the same change writer, in the same transaction.
+
+| Endpoint | Who | Writes |
+| --- | --- | --- |
+| Request sign-in | Anyone | `sign_in_request`, `rate_limit_counter` |
+| Confirm sign-in (link button or code) | Anyone | `sign_in_request`, `user` (first time), `session` |
+| Sign out | Signed in | `session.revoked_at` |
+| Create workspace (F1) | First user or allowlisted (D17), not in a workspace | `workspace`, `workspace_counter`, `workspace_member` (owner), first `team` with its Triage project, `team_member` |
+| Create invitation, resend, revoke; list pending | Owners | `invitation`. Inviting someone already in the workspace adds them to the team or project directly (F2) |
+| Accept invitation | The invitee | `invitation`, memberships |
+
+## Rules that span tables
+
+These run inside the mutation's transaction. Tests in #62–#64 cover each.
+
+- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then the workspace row when owner counts matter, then `workspace_counter` last. The change writer takes `workspace_counter` just before inserting changes and holds it to commit.
+- **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
+- **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
+- **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
+- **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
+- **Archived projects** accept no issue or comment mutations, and can't be a move target.
+- **One workspace per person (D13, D19).** Not a database constraint, so several workspaces stay possible later. Creating a workspace and accepting an invitation refuse when the person is a current member of another workspace.
+- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views and markers are not issue data and have none.
+
+## Decisions D1–D26 in the model
+
+| # | Where it lives |
+| --- | --- |
+| D1 Hierarchy | `team.workspace_id`, `project.team_id`, `issue.project_id`; `team_member` lets a person be in several teams |
+| D2 Project access | `project.access`, `project_member`, `visible_project` |
+| D3 Roles | `workspace_member.role` (`owner`, `member`); owner-only mutations |
+| D4 Issue IDs | `project.prefix` U per workspace, `issue.number`, `issue_alias` with U `(project_id, number)`, alias resolution through the current project |
+| D5 Auth | `sign_in_request`, `session`, `invitation` |
+| D6 Platform and hosting | No data |
+| D7 Notifications | `assignment_marker` only. No notification tables |
+| D8 Issues without a project | `team.default_project_id` |
+| D9 Losing access | The unassign rule, `activity_event` `assignee_changed` with `reason: lost_access`; comments and Activity keep their foreign keys |
+| D10 Owners | `role = owner`, the at-least-one-owner rule |
+| D11 Offline | Client IDs, `change`, `workspace_counter`, `client_mutation_result`, `description_version`, the offline column above |
+| D12 Projects stay in their team | `project.team_id` has no mutation |
+| D13 Workspaces per user | `workspace_member` is many-to-many; the limit of one is application logic |
+| D14 Labels workspace-wide | `label.workspace_id`, workspace sync scope |
+| D15 Prefix fixed | `project.prefix` has no mutation |
+| D16 Sign-in method | `sign_in_request`: one row, `token_hash` and `code_hmac`, shared `expires_at` and `consumed_at` |
+| D17 Workspace creation | Allowlist in server configuration, no table. "First user" means no workspace exists yet |
+| D18 Invitation rules | `invitation.kind`, `email`, `expires_at`, `accepted_at` (single use), `revoked_at` |
+| D19 Second workspace | The one-workspace check on accept |
+| D20 Public project membership | No `project_member` rows for public projects; `project.set_access` takes who stays |
+| D21 Triage project | `team.default_project_id`, refused by `project.set_access` and `project.archive`, prefix set in `team.create` |
+| D22 Labels by anyone | `label.create` for any member |
+| D23 Moving across teams | `issue.move` needs only the target to be visible |
+| D24 "New" marker | `assignment_marker.assignment_seen_at`, the user scope |
+| D25 Transactional email | No table. The invitation job carries only `invitation.id` |
+| D26 Copy prompt | No table. Built from visible rows only (read paths) |
+
+## Decisions made here
+
+Open points the earlier documents left, decided for the MVP. Each is cheap to change before #62 lands.
+
+1. **Every synced table has a UUID `id`**, also join tables, so the change log and the client store name rows the same way. Natural keys are unique constraints.
+2. **Enums are `text` with a check**, not PostgreSQL enum types, so migrations stay expand, then contract.
+3. **Former workspace members keep their row** with `removed_at`, so comments and Activity keep a name, and their `user` row keeps syncing. Team and project memberships are deleted outright.
+4. **`issue_alias` holds every ID**, the current one too, so `(project_id, number)` is unique across all IDs ever given. "Never reused" becomes a database constraint.
+5. **Activity is `activity_event`** (glossary code name), with the projects of a move in `activity_event_ref`. The change log has a `ref_project_id` so a ref reaches only people who can see both projects.
+6. **A move re-sends the issue's rows** under the new project and deletes the issue under the old one, so the change log scopes stay right.
+7. **The change log has four scope columns** (`project_id`, `ref_project_id`, `team_id`, `user_id`) and a pull checks all that are set. The user scope ([#41](group-collapse-state.md)) and the marker's "user and project" are the same mechanism.
+8. **Teams sync only to their members and owners.** Members don't see the names of teams they're not in.
+9. **Invitations don't sync.** Only owners see them and every invitation action is online, so a plain endpoint is enough.
+10. **Comments are deleted for real**, and Activity keeps the comment's ID without a foreign key.
+11. **The "new" marker is one row per issue** for its current assignee, deleted on unassign.
+12. **`workspace.slug`** is added for URLs, made from the name and fixed.
+13. **Label colors** are the five `label/*` token names. Labels can't be renamed or deleted in the MVP.
+14. **The Triage project can't be archived**, because quick create falls back to it.
+15. **Moving an issue clears its parent and its sub-issues' parent**, because sub-issues stay in one project.
+16. **Workspace creation, sign-in and invitations are plain endpoints**, not named mutations; they happen before a local copy exists.
+17. **Per-browser settings** (layout per project, last-used project, collapsed filter sections) aren't in the database in the MVP.
+18. **Retention:** the change log is kept for the whole MVP; mutation results for 30 days; expired sign-in requests and rate limit windows are deleted by the cleanup job.
+19. **Length limits:** names 1–80, titles 1–255, descriptions and comments up to 100,000 characters.

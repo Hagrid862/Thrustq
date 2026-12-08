@@ -1,0 +1,93 @@
+import {
+  type ArgumentsHost,
+  BadRequestException,
+  Catch,
+  type ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Logger,
+  StandardSchemaValidationPipe,
+  type StandardSchemaValidationPipeOptions,
+} from '@nestjs/common';
+import type { ApiError, ApiErrorCode, ApiErrorIssue } from '@thrustq/shared';
+import type { Response } from 'express';
+
+type Issue = Parameters<NonNullable<StandardSchemaValidationPipeOptions['exceptionFactory']>>[0][number];
+
+/** Thrown by the validation pipe when a body, query or path parameter doesn't match its schema. */
+export class ValidationException extends BadRequestException {
+  constructor(readonly issues: ApiErrorIssue[]) {
+    super('The request is not valid');
+  }
+}
+
+function toIssue(issue: Issue): ApiErrorIssue {
+  const path = (issue.path ?? []).map((segment) => {
+    const key = typeof segment === 'object' ? segment.key : segment;
+    return typeof key === 'number' ? key : String(key);
+  });
+  return { path, message: issue.message };
+}
+
+/** Validates every `@Body`, `@Query` and `@Param` that has a `schema` and reports problems as `ValidationException`. */
+export const validationPipe = new StandardSchemaValidationPipe({
+  exceptionFactory: (issues) => new ValidationException(issues.map(toIssue)),
+});
+
+const codeByStatus: Partial<Record<number, ApiErrorCode>> = {
+  [HttpStatus.BAD_REQUEST]: 'bad_request',
+  [HttpStatus.UNAUTHORIZED]: 'unauthorized',
+  [HttpStatus.FORBIDDEN]: 'forbidden',
+  [HttpStatus.NOT_FOUND]: 'not_found',
+  [HttpStatus.CONFLICT]: 'conflict',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'rate_limited',
+  [HttpStatus.SERVICE_UNAVAILABLE]: 'service_unavailable',
+};
+
+/**
+ * Turns any error into the one error body of the API (`apiErrorSchema` in packages/shared).
+ *
+ * Not found always has the same body, whatever was thrown, so a response never tells a missing thing from one the
+ * caller may not see. For something the caller can't see, throw `NotFoundException`, never `ForbiddenException`.
+ * Unexpected errors are logged and answered with a generic message.
+ */
+@Catch()
+export class ApiExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(ApiExceptionFilter.name);
+
+  catch(exception: unknown, host: ArgumentsHost) {
+    const response = host.switchToHttp().getResponse<Response>();
+    const requestId = response.locals.requestId ?? 'unknown';
+    const { status, body } = this.describe(exception);
+    if (status >= 500) {
+      // A deliberate HttpException says what happened; anything else needs its stack.
+      const error =
+        exception instanceof HttpException
+          ? exception.message
+          : exception instanceof Error
+            ? exception.stack
+            : String(exception);
+      this.logger.error({ requestId, error });
+    }
+    response.status(status).json({ ...body, requestId } satisfies ApiError);
+  }
+
+  private describe(exception: unknown): { status: number; body: Omit<ApiError, 'requestId'> } {
+    if (exception instanceof ValidationException) {
+      return {
+        status: exception.getStatus(),
+        body: { code: 'validation_failed', message: exception.message, issues: exception.issues },
+      };
+    }
+    if (!(exception instanceof HttpException)) {
+      return {
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        body: { code: 'internal_error', message: 'Internal server error' },
+      };
+    }
+    const status = exception.getStatus();
+    if (status === HttpStatus.NOT_FOUND) return { status, body: { code: 'not_found', message: 'Not found' } };
+    const code = codeByStatus[status] ?? (status >= 500 ? 'internal_error' : 'bad_request');
+    return { status, body: { code, message: exception.message } };
+  }
+}

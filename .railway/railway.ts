@@ -1,6 +1,6 @@
 // The Railway project as code (ADR 0003). Preview with `railway config plan`, then `railway config apply`.
 // Nothing here is applied automatically. See docs/guides/setup.md.
-import { defineRailway, github, postgres, project, service } from 'railway/iac';
+import { defineRailway, github, postgres, preserve, project, service } from 'railway/iac';
 
 const source = github('Hagrid862/Thrustq', { branch: 'main' });
 const region = { 'europe-west4': 1 };
@@ -20,6 +20,9 @@ export default defineRailway(() => {
       RAILWAY_DOCKERFILE_PATH: 'apps/api/Dockerfile',
       DATABASE_URL: db.env.DATABASE_URL,
       PORT: '3001',
+      // Set in the dashboard, never here. The API does not start without them (docs/guides/setup.md, Email).
+      RESEND_API_KEY: preserve(),
+      EMAIL_FROM: preserve(),
     },
   });
 

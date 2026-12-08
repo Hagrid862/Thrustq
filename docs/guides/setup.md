@@ -136,9 +136,14 @@ Railway's older `railway.json` files are deprecated and new services can't use t
 
 ## Email (Resend)
 
-No code sends email yet. Before sign-in is built:
+The API's `mail/` module has two transports, chosen by `MAIL_TRANSPORT`:
+
+- `local` (the default outside production): nothing is sent. The email, sign-in link and code included, is written to the API's log.
+- `resend` (the default in production): sends through Resend. It needs `RESEND_API_KEY` and `EMAIL_FROM`.
+
+Production refuses to start with `local`, or without `RESEND_API_KEY` and `EMAIL_FROM`. So set both **before the first deploy** of `api`:
 
 1. Create a Resend account.
-2. Add a domain you own, and add the DNS records Resend shows (SPF, DKIM).
+2. Add a domain you own, and add the DNS records Resend shows (SPF, DKIM). Leave click tracking off (the default): it would send the sign-in link through a redirect.
 3. Create an API key with sending access only.
-4. Set `RESEND_API_KEY` and `EMAIL_FROM` on the `api` service in Railway, and in your local `.env`.
+4. Set `RESEND_API_KEY` and `EMAIL_FROM` on the `api` service in Railway. To send real email from your machine, add both and `MAIL_TRANSPORT=resend` to your local `.env`.

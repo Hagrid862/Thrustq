@@ -14,6 +14,7 @@ One module per domain area, each in its own folder under `src/`:
 | `test/`       | The database test harness, the factories and the leak-test fixture. Not part of the build.                |
 | `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.             |
 | `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                    |
+| `mail/`       | Every email the API sends, and the two transports (Resend and local).                                     |
 | `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.           |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.
@@ -45,6 +46,18 @@ One rule decides read access (data-model.md, "The permission rule"): the views `
 - **No other access SQL.** No other file names the membership tables or the views. `permission/access-sql.spec.ts` fails when one does; code that must (a mutation that adds a team member, say) is added to its list with the reason.
 - **Leak tests.** Every read path gets one: `createLeakFixture` and `expectNoLeak` in `test/leak.ts` run the read as an owner, a team member, a project member, a member outside the team, a removed member and an outsider, and fail when anyone gets something from a project they can't see, or an error other than not found.
 
+## Mail
+
+Import `MailModule` and inject `MailService`. It has one method per email, so far:
+
+```ts
+await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
+```
+
+- `link` is an absolute http(s) URL, `code` a string of 6 digits. It throws `MailDeliveryError` when the email isn't accepted; that error is safe to log.
+- Tests run with the local transport. Read what was sent with `src/test/mail.ts`: `lastSignInEmail(app, to)` returns the message, the link and the code.
+- Configuration: [setup guide](../../docs/guides/setup.md#email-resend).
+
 ## Errors
 
 Every error has one body, `apiErrorSchema` in `packages/shared`:
@@ -64,10 +77,10 @@ Every error has one body, `apiErrorSchema` in `packages/shared`:
 
 ## Configuration
 
-Environment variables are listed in `.env.example` at the repository root and checked by `src/config/config.ts`. Invalid values always stop the server; production also requires `DATABASE_URL`. Error messages name the variable, never its value.
+Environment variables are listed in `.env.example` at the repository root and checked by `src/config/config.ts`. Invalid values always stop the server; production also requires `DATABASE_URL`, `RESEND_API_KEY` and `EMAIL_FROM`. Error messages name the variable, never its value.
 
 ## Logs
 
 Nest's logger, as JSON lines in production. Each request gets an ID (kept from an incoming `x-request-id` header if it looks safe, otherwise generated), returned in the `x-request-id` header and in error bodies. One line per request has the method, the path, the status and the duration.
 
-Never log headers, query strings, bodies, tokens or codes. Never put a secret in a path: paths are logged.
+Never log headers, query strings, bodies, tokens or codes (the one exception: the local mail transport, which production can't run). Never put a secret in a path: paths are logged.

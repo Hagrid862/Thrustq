@@ -6,7 +6,8 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./sync-vectors/*": "./sync-vectors/*"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -18,6 +19,10 @@
     "zod": "^4.6.0"
   },
   "files": [
-    "dist"
-  ]
+    "dist",
+    "sync-vectors"
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
 }

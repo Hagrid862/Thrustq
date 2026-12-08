@@ -1,0 +1,199 @@
+// Rows on the wire (docs/architecture/sync-protocol.md#rows-on-the-wire): every synced table, every column sent.
+// Response schemas: unknown keys are dropped, so a newer server's extra columns don't break an older client.
+import { z } from 'zod';
+import { issueStatusSchema } from '../issue-status.js';
+import {
+  dateSchema,
+  issuePrioritySchema,
+  labelColorSchema,
+  projectAccessSchema,
+  savedViewLayoutSchema,
+  savedViewScopeSchema,
+  timestampSchema,
+  uniqueList,
+  uuidSchema,
+  workspaceRoleSchema,
+} from './types.js';
+
+/** `saved_view.filters`: each key an array, `null` in `assignee_ids` for "Unassigned" (data model). */
+export const savedViewFiltersSchema = z.strictObject({
+  status: uniqueList(issueStatusSchema).optional(),
+  priority: uniqueList(issuePrioritySchema).optional(),
+  label_ids: uniqueList(uuidSchema).optional(),
+  assignee_ids: uniqueList(uuidSchema.nullable()).optional(),
+  project_ids: uniqueList(uuidSchema).optional(),
+});
+export type SavedViewFilters = z.infer<typeof savedViewFiltersSchema>;
+
+export const activityEventKindSchema = z.enum([
+  'issue_created',
+  'title_changed',
+  'description_changed',
+  'status_changed',
+  'priority_changed',
+  'assignee_changed',
+  'label_added',
+  'label_removed',
+  'due_date_changed',
+  'parent_changed',
+  'moved',
+  'comment_created',
+  'comment_edited',
+  'comment_deleted',
+]);
+export type ActivityEventKind = z.infer<typeof activityEventKindSchema>;
+
+/** Text columns of rows are not re-checked for length: the server checked them on write. */
+const id = uuidSchema;
+
+/**
+ * One schema per synced entity, in the order a snapshot sends them. The keys are the `entity` names on the wire.
+ * Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation`, `workspace_counter`, `change`,
+ * `client_mutation_result`.
+ */
+export const syncRowSchemas = {
+  workspace: z.object({
+    id,
+    name: z.string(),
+    slug: z.string(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** Only `id`, `email`, `name`. */
+  user: z.object({ id, email: z.string(), name: z.string().nullable() }),
+  workspace_member: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    role: workspaceRoleSchema,
+    removed_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  label: z.object({
+    id,
+    workspace_id: uuidSchema,
+    name: z.string(),
+    color: labelColorSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  team: z.object({
+    id,
+    workspace_id: uuidSchema,
+    name: z.string(),
+    default_project_id: uuidSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  team_member: z.object({ id, team_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  /** Not `next_issue_number`. */
+  project: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema,
+    name: z.string(),
+    prefix: z.string(),
+    access: projectAccessSchema,
+    archived_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  project_member: z.object({ id, project_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  issue: z.object({
+    id,
+    project_id: uuidSchema,
+    number: z.int().positive(),
+    title: z.string(),
+    description: z.string(),
+    description_version: z.int().nonnegative(),
+    status: issueStatusSchema,
+    priority: issuePrioritySchema,
+    assignee_id: uuidSchema.nullable(),
+    creator_id: uuidSchema,
+    parent_id: uuidSchema.nullable(),
+    due_date: dateSchema.nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  issue_alias: z.object({
+    id,
+    issue_id: uuidSchema,
+    project_id: uuidSchema,
+    number: z.int().positive(),
+    created_at: timestampSchema,
+  }),
+  issue_label: z.object({ id, issue_id: uuidSchema, label_id: uuidSchema, created_at: timestampSchema }),
+  comment: z.object({
+    id,
+    issue_id: uuidSchema,
+    author_id: uuidSchema,
+    body: z.string(),
+    edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  activity_event: z.object({
+    id,
+    issue_id: uuidSchema,
+    actor_id: uuidSchema,
+    kind: activityEventKindSchema,
+    /** Old and new values, per `kind` (data model). Never names another project. */
+    data: z.record(z.string(), z.unknown()),
+    comment_id: uuidSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  activity_event_ref: z.object({
+    id,
+    activity_event_id: uuidSchema,
+    side: z.enum(['from', 'to']),
+    project_id: uuidSchema,
+    number: z.int().positive(),
+  }),
+  assignment_marker: z.object({
+    id,
+    issue_id: uuidSchema,
+    user_id: uuidSchema,
+    assigned_at: timestampSchema,
+    assignment_seen_at: timestampSchema.nullable(),
+  }),
+  saved_view: z.object({
+    id,
+    user_id: uuidSchema,
+    workspace_id: uuidSchema,
+    name: z.string(),
+    scope: savedViewScopeSchema,
+    project_id: uuidSchema.nullable(),
+    team_id: uuidSchema.nullable(),
+    filters: z.object(savedViewFiltersSchema.shape),
+    layout: savedViewLayoutSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+} as const;
+
+export type SyncEntity = keyof typeof syncRowSchemas;
+export type SyncRow<E extends SyncEntity = SyncEntity> = z.infer<(typeof syncRowSchemas)[E]>;
+
+/** The synced entities in snapshot order. */
+export const syncEntities = Object.keys(syncRowSchemas) as SyncEntity[];
+export const syncEntitySchema = z.enum(syncEntities as [SyncEntity, ...SyncEntity[]]);
+
+function upsertSchema<E extends SyncEntity>(entity: E) {
+  return z.object({ entity: z.literal(entity), id: uuidSchema, op: z.literal('upsert'), row: syncRowSchemas[entity] });
+}
+
+const upserts = syncEntities.map(upsertSchema) as unknown as {
+  [E in SyncEntity]: ReturnType<typeof upsertSchema<E>>;
+}[SyncEntity][];
+
+/** `upsert`: insert or replace the whole row. `row.id` equals `id`. */
+export const syncUpsertSchema = z
+  .discriminatedUnion('entity', upserts as [(typeof upserts)[number], ...(typeof upserts)[number][]])
+  .refine((change) => change.row.id === change.id, { message: 'row.id must equal id', path: ['row', 'id'] });
+
+/** `delete`: remove the row if present. A delete of an issue also removes every row under it. */
+export const syncDeleteSchema = z.object({ entity: syncEntitySchema, id: uuidSchema, op: z.literal('delete') });
+
+/** One element of a pull's `changes`. */
+export const syncChangeSchema = z.discriminatedUnion('op', [syncDeleteSchema, syncUpsertSchema]);
+export type SyncChange = z.infer<typeof syncChangeSchema>;

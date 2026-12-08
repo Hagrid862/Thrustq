@@ -3,3 +3,4 @@ export * from './example.js';
 export * from './group-collapse.js';
 export * from './health.js';
 export * from './issue-status.js';
+export * from './sync/index.js';

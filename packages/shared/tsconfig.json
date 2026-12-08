@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "module": "nodenext", "moduleResolution": "nodenext" },
+  "compilerOptions": { "module": "nodenext", "moduleResolution": "nodenext", "types": ["node"] },
   "include": ["src"]
 }

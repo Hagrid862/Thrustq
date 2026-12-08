@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/tokens.ts --check && next build",
+    "build": "node scripts/tokens.ts --check && node scripts/api-types.ts --check && next build",
     "dev": "next dev --port 3000",
     "start": "next start",
     "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "tokens": "node scripts/tokens.ts"
+    "tokens": "node scripts/tokens.ts",
+    "api-types": "node scripts/api-types.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -31,6 +32,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "jsdom": "^31.0.1",
+    "openapi-typescript": "^7.13.0",
     "style-dictionary": "^5.8.0",
     "tailwindcss": "^4.3.5"
   }

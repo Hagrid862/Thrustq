@@ -6,3 +6,4 @@ export * from './issue.js';
 export * from './issue-priority.js';
 export * from './issue-status.js';
 export * from './organization.js';
+export * from './sync/index.js';

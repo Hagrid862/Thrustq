@@ -1,0 +1,120 @@
+/**
+ * The local database (sync-protocol.md, Client obligations): one IndexedDB database per person and workspace, through
+ * Dexie. It holds the confirmed copy (one table per synced entity, rows exactly as the wire sends them), the queue and
+ * the sync state. Plain TypeScript, no React: the sync engine (#166–#168) and the in-memory indexes (#165) build on it.
+ */
+import type { MutationEnvelope, SyncEntity, SyncRow } from '@thrustq/shared';
+import type { Dexie, EntityTable, Table } from 'dexie';
+
+/**
+ * The local schema version. Bump it with every new synced entity or column, and with every change to the tables
+ * below: opening a database of another version drops the confirmed copy and asks for a full download, keeping only
+ * the queue and the `client_id` (ADR 0002, Schema migrations and client versions).
+ *
+ * The `queue` and `meta` tables must keep their primary keys across versions, so an upgrade can keep them in place.
+ */
+export const LOCAL_SCHEMA_VERSION = 1;
+
+/** Every Thrustq database name starts with it, so a full delete finds all of them. */
+export const LOCAL_DATABASE_PREFIX = 'thrustq';
+
+/**
+ * Indexes per synced table. Only what a purge, a cascading issue delete and a reset need: the in-memory indexes of
+ * #165 serve every other read, so each extra IndexedDB index would only slow down writes.
+ */
+export const ENTITY_INDEXES = {
+  workspace: [],
+  user: [],
+  workspace_member: [],
+  label: [],
+  team: [],
+  team_member: ['team_id'],
+  project: [],
+  project_member: ['project_id'],
+  issue: ['project_id'],
+  issue_alias: ['issue_id', 'project_id'],
+  issue_label: ['issue_id'],
+  comment: ['issue_id'],
+  activity_event: ['issue_id'],
+  activity_event_ref: ['activity_event_id', 'project_id'],
+  assignment_marker: ['issue_id'],
+  saved_view: [],
+} as const satisfies { [E in SyncEntity]: readonly (keyof SyncRow<E> & string)[] };
+
+/** The synced tables, in snapshot order. */
+export const ENTITY_TABLES = Object.keys(ENTITY_INDEXES) as SyncEntity[];
+
+/** Where a queue entry stands. `applied` entries are not sent again and leave with the next pull (spec, The queue). */
+export type QueueEntryState = 'pending' | 'applied';
+
+/** One queued mutation. `seq` orders the queue: the order the person made the mutations in. */
+export type QueueEntry = MutationEnvelope & {
+  seq: number;
+  state: QueueEntryState;
+  /** The `applied` result (e.g. the issue `number`), once known. */
+  result: Record<string, unknown> | null;
+  /** `error` results in a row for this mutation. Five drop it (spec, push results). */
+  error_count: number;
+  /**
+   * The result mark when the `applied` result was stored. A pull sent after that removes the entry: see
+   * `getResultMark`.
+   */
+  applied_mark: number | null;
+};
+
+/** The sync state: one row under the key `'sync'`. */
+export type SyncMeta = {
+  key: 'sync';
+  user_id: string;
+  workspace_id: string;
+  /** The client installation, a `uuid7`. Made once when the database is created, kept across resets. */
+  client_id: string;
+  /** The cursor of the last applied pull; `null` before the first and after a reset. */
+  cursor: string | null;
+  held_teams: string[];
+  held_projects: string[];
+  /** `LOCAL_SCHEMA_VERSION` of the code that wrote the confirmed copy. */
+  schema_version: number;
+  /** `SYNC_PROTOCOL_VERSION` of the code that downloaded the confirmed copy. */
+  protocol_version: number;
+  /** Counts stored `applied` results; see `getResultMark`. */
+  result_mark: number;
+};
+
+type EntityTables = { [E in SyncEntity]: Table<SyncRow<E>, string> };
+
+/** The Dexie database of one person and workspace. Open it with `openLocalDatabase`. */
+export type LocalDatabase = Dexie &
+  EntityTables & {
+    queue: EntityTable<QueueEntry, 'seq'>;
+    meta: Table<SyncMeta, 'sync'>;
+  };
+
+/** The Dexie store definitions of `LOCAL_SCHEMA_VERSION`. */
+export function storeDefinitions(): Record<string, string> {
+  const stores: Record<string, string> = { queue: '++seq, &mutation_id', meta: 'key' };
+  for (const entity of ENTITY_TABLES) stores[entity] = ['id', ...ENTITY_INDEXES[entity]].join(', ');
+  return stores;
+}
+
+/**
+ * The database name of a person in a workspace. The person is part of it, so someone else signing in on the same
+ * browser never opens the previous person's copy.
+ */
+export function localDatabaseName(userId: string, workspaceId: string): string {
+  return `${LOCAL_DATABASE_PREFIX}:${userId}:${workspaceId}`;
+}
+
+const namePattern = new RegExp(`^${LOCAL_DATABASE_PREFIX}:([0-9a-f-]{36}):([0-9a-f-]{36})$`);
+
+/** The person and workspace of a database name, or `null` when it isn't one `localDatabaseName` makes. */
+export function parseLocalDatabaseName(name: string): { userId: string; workspaceId: string } | null {
+  const match = namePattern.exec(name);
+  if (!match?.[1] || !match[2]) return null;
+  return { userId: match[1], workspaceId: match[2] };
+}
+
+/** Whether a database belongs to Thrustq, including names this version doesn't make. */
+export function isLocalDatabaseName(name: string): boolean {
+  return name === LOCAL_DATABASE_PREFIX || name.startsWith(`${LOCAL_DATABASE_PREFIX}:`);
+}

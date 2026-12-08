@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-08
+> **Last updated:** 2026-12-08 (27 pull requests merged)
 
 Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
 
@@ -21,23 +21,38 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 012.2 | #159 Avatar, status and priority icons, chips | #232 | Not compared with Figma by eye |
 | 047.1 | #185 Safe Markdown renderer | #234 | |
 | — | Review follow-ups for the foundation PRs | #235 | Findings of the automated reviews |
+| 006 | #63 Schema: issues, aliases, labels, comments, activity | #239 | |
+| 007 | #64 Visibility views and permission service | #242 | Checks don't lock rows; #153 decides the locking |
+| 008.2 | #151 Sync zod schemas, mutation registry, test vectors | #236 | No runner executes the vectors until #152–#157 |
+| 013.1 | #160 Headless library (Base UI), inputs, field, checkbox, toggle | #237 | |
+| 013.2 | #161 Generic picker | #243 | `J`/`K` not supported in pickers (focus is in the filter); docs corrected |
+| 015 | #72 Toast, skeleton, empty and error states | #238 | First-run empty state and optimistic-success announcement not built |
+| 016 | #73 Web API client and route protection | #240 | No page is gated until #169 and #82 |
+| 017.1 | #164 Local database (Dexie) | #245 | Multi-tab lock left to #166–#168 |
+| 022 | #79 Mail module | #241 | Production needs `RESEND_API_KEY` and `EMAIL_FROM` to start |
+| — | Review follow-ups for the sync schemas | #244 | |
 
 ## In progress
 
 | Order | Issue | Branch |
 | --- | --- | --- |
-| 006 | #63 Schema: issues, aliases, labels, comments, activity | `feat/63-schema-issues` |
-| 008.2 | #151 Sync zod schemas, mutation registry, test vectors | `feat/151-sync-schemas-vectors` |
-| 013.1 | #160 Headless library, inputs, field, checkbox, toggle | `feat/160-inputs-headless-lib` |
-| 015 | #72 Toast, skeleton, empty and error states | `feat/72-toast-skeleton-states` |
+| 009.1 | #152 Change log, workspace counter, change writer | `feat/152-change-log-writer` |
+| 014.1 | #162 Overlay layer: popover, tooltip, confirmation dialog | `feat/162-overlay-layer` |
+| 017.2 | #165 In-memory indexes and reactive selectors | `feat/165-memory-indexes-selectors` |
+| 023.1 | #171 Sign-in request endpoint | `feat/171-sign-in-request` |
 
 ## Blocked
 
 None.
 
+## Open points for the review at the end
+
+- UI components have not been compared with Figma by eye; a visual pass with screenshots is planned after #162 and #163.
+- Umbrellas closed so far: #65, #69, #70.
+
 ## Needs Nikodem
 
 | Order | Issue | State |
 | --- | --- | --- |
-| 021 | #78 Resend account, sender domain and API key | Waiting for Nikodem; development continues on the local mail transport |
+| 021 | #78 Resend account, sender domain and API key | Waiting for Nikodem; development continues on the local mail transport. Must be done before #141: the production API does not start without the two variables |
 | 084 | #141 Deploy to Railway | Waiting for Nikodem; only the release issues depend on it |

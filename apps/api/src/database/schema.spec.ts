@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships and issue labels, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels and mutation results, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' order by conname`);
@@ -335,6 +335,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('activity_event_ref_project_id_project_id_fk', 'r'),
         key('assignment_marker_issue_id_issue_id_fk', 'r'),
         key('assignment_marker_user_id_user_id_fk', 'r'),
+        key('change_workspace_id_workspace_id_fk', 'r'),
+        key('client_mutation_result_user_id_user_id_fk', 'c'),
         key('comment_author_id_user_id_fk', 'r'),
         key('comment_issue_id_issue_id_fk', 'r'),
         key('issue_alias_issue_id_issue_id_fk', 'r'),
@@ -354,6 +356,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
+        key('workspace_counter_workspace_id_workspace_id_fk', 'r'),
         key('workspace_member_user_id_user_id_fk', 'r'),
         key('workspace_member_workspace_id_workspace_id_fk', 'r'),
       ]);

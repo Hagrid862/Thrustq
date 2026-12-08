@@ -47,6 +47,7 @@ import {
   workspace,
   workspaceMember,
 } from '../database/schema.js';
+import { createWorkspaceCounter } from '../sync/change-writer.js';
 
 // Small factories: valid rows with unique defaults, and overrides for what a test cares about.
 // One function per table, named `create<Row>`. Add them as tables arrive.
@@ -85,14 +86,19 @@ export async function createUser(db: Client, overrides: Partial<NewUser> = {}): 
   );
 }
 
+/** A workspace and its change counter, created together as workspace creation does. */
 export async function createWorkspace(db: Client, overrides: Partial<NewWorkspace> = {}): Promise<Workspace> {
   const n = nextSequence();
-  return one(
-    await db
-      .insert(workspace)
-      .values({ name: `Workspace ${n}`, slug: `workspace-${n}`, ...overrides })
-      .returning(),
-  );
+  return db.transaction(async (tx) => {
+    const row = one(
+      await tx
+        .insert(workspace)
+        .values({ name: `Workspace ${n}`, slug: `workspace-${n}`, ...overrides })
+        .returning(),
+    );
+    await createWorkspaceCounter(tx, row.id);
+    return row;
+  });
 }
 
 export async function createWorkspaceMember(

@@ -3,6 +3,7 @@ import {
   type ActivityEventRefSide,
   activityEventKindSchema,
   activityEventRefSideSchema,
+  appliedResultSchema,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
   type IssueStatus,
@@ -15,6 +16,11 @@ import {
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
   projectAccessSchema,
+  rejectedResultSchema,
+  type SyncChangeOp,
+  type SyncEntity,
+  syncChangeOpSchema,
+  syncEntities,
   WORKSPACE_SLUG_PATTERN,
   type WorkspaceRole,
   workspaceRoleSchema,
@@ -22,6 +28,7 @@ import {
 import { type SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  bigint,
   check,
   customType,
   date,
@@ -32,6 +39,7 @@ import {
   type PgTableExtraConfigValue,
   pgTable,
   pgView,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -512,6 +520,79 @@ export const assignmentMarker = pgTable(
   ],
 );
 
+// Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
+// `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
+
+/**
+ * The change counter of a workspace, one row created with the workspace. Every transaction that writes a change locks
+ * this row and holds it until commit, so `seq` becomes visible in order and without gaps.
+ */
+export const workspaceCounter = pgTable('workspace_counter', {
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspace.id, { onDelete: 'restrict' }),
+  /** The `seq` of the workspace's last change, 0 before the first. */
+  lastSeq: bigint({ mode: 'number' }).notNull().default(0),
+});
+
+/**
+ * The change log: one row per write to a synced row, in the writer's transaction. No row data: a pull reads the
+ * current row. The scope columns are the pull's filters, and every one that is set must pass (`scopeVisibleTo`).
+ */
+export const change = pgTable(
+  'change',
+  {
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    /** From `workspace_counter`. Per workspace, from 1, no gaps. */
+    seq: bigint({ mode: 'number' }).notNull(),
+    /** The synced table: an `entity` name of the protocol. */
+    entity: text().$type<SyncEntity>().notNull(),
+    entityId: uuid().notNull(),
+    op: text().$type<SyncChangeOp>().notNull(),
+    projectId: uuid(),
+    /** A second project the row names: `activity_event_ref`, and an `issue_alias` from before a move. */
+    refProjectId: uuid(),
+    teamId: uuid(),
+    userId: uuid(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'change_pkey', columns: [t.workspaceId, t.seq] }),
+    check('change_seq_check', sql`${t.seq} > 0`),
+    check('change_entity_check', isOneOf(t.entity, syncEntities)),
+    check('change_op_check', isOneOf(t.op, syncChangeOpSchema.options)),
+  ],
+);
+
+const mutationOutcomes = [appliedResultSchema.shape.status.value, rejectedResultSchema.shape.status.value] as const;
+export type MutationOutcome = (typeof mutationOutcomes)[number];
+
+/** Idempotency for push: a retried mutation gets the stored result. Deleted by the cleanup job after 30 days. */
+export const clientMutationResult = pgTable(
+  'client_mutation_result',
+  {
+    /** The client installation, made once per local database. */
+    clientId: uuid().notNull(),
+    mutationId: uuid().notNull(),
+    /** A retry from another person is refused. */
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** The mutation name, such as `issue.set_status`. */
+    name: text().notNull(),
+    outcome: text().$type<MutationOutcome>().notNull(),
+    /** What the push answered: the result, or the rejection's code, message and details. */
+    result: jsonb().$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'client_mutation_result_pkey', columns: [t.clientId, t.mutationId] }),
+    check('client_mutation_result_outcome_check', isOneOf(t.outcome, mutationOutcomes)),
+  ],
+);
+
 /** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
@@ -577,5 +658,10 @@ export type ActivityEventRef = typeof activityEventRef.$inferSelect;
 export type NewActivityEventRef = typeof activityEventRef.$inferInsert;
 export type AssignmentMarker = typeof assignmentMarker.$inferSelect;
 export type NewAssignmentMarker = typeof assignmentMarker.$inferInsert;
+export type WorkspaceCounter = typeof workspaceCounter.$inferSelect;
+export type Change = typeof change.$inferSelect;
+export type NewChange = typeof change.$inferInsert;
+export type ClientMutationResult = typeof clientMutationResult.$inferSelect;
+export type NewClientMutationResult = typeof clientMutationResult.$inferInsert;
 export type SignInRequestRow = typeof signInRequest.$inferSelect;
 export type NewSignInRequestRow = typeof signInRequest.$inferInsert;

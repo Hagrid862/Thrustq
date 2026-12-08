@@ -11,6 +11,7 @@ One module per domain area, each in its own folder under `src/`:
 | `config/`     | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere.     |
 | `database/`   | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.               |
 | `permission/` | Who may see and change what: `PermissionService` and the visibility SQL. See [Permissions](#permissions). |
+| `sync/`       | The sync protocol's contract and the change writer. See [Change log](#change-log).                        |
 | `test/`       | The database test harness, the factories and the leak-test fixture. Not part of the build.                |
 | `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.             |
 | `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                    |
@@ -32,7 +33,7 @@ A new area (for example `issues/`) gets `issues.module.ts`, a controller and a s
 
 - **Schema:** every table in `database/schema.ts`; the migrations it generates are in `migrations/`. How to change it, and the expand-then-contract rule: [setup guide](../../docs/guides/setup.md#database).
 - **Reads:** inject `Database` and use `database.db`.
-- **Writes:** always inside `database.transaction(async (tx) => …)`. Functions that write take the `Transaction`, so they can't run outside one. The change log row (ADR 0002) and pg-boss jobs (ADR 0003) will be written there too, so a change and its side effects commit together.
+- **Writes:** always inside `database.transaction(async (tx) => …)`. Functions that write take the `Transaction`, so they can't run outside one. The change log rows ([below](#change-log)) and pg-boss jobs (ADR 0003) are written there too, so a change and its side effects commit together.
 - **Migrate:** `src/database/migrate.ts` is a standalone script that Node runs from source (`pnpm migrate`) or from `dist` (Railway's pre-deploy step). It reads `DATABASE_URL` itself and imports only packages.
 
 ## Permissions
@@ -46,6 +47,24 @@ One rule decides read access (data-model.md, "The permission rule"): the views `
 - **Queries:** filter with the predicates in `permission/visibility.ts`: `projectVisibleTo(userId, column)`, `teamVisibleTo`, `issueVisibleTo` (for every row under an issue), and `scopeVisibleTo` for the pull's change filter.
 - **No other access SQL.** No other file names the membership tables or the views. `permission/access-sql.spec.ts` fails when one does; code that must (a mutation that adds a team member, say) is added to its list with the reason.
 - **Leak tests.** Every read path gets one: `createLeakFixture` and `expectNoLeak` in `test/leak.ts` run the read as an owner, a team member, a project member, a member outside the team, a removed member and an outsider, and fail when anyone gets something from a project they can't see, or an error other than not found.
+
+## Change log
+
+Every write to a synced table records its changes with `changes` from `sync/change-writer.ts`, in the same transaction, after its own writes and locks (ADR 0002, data-model.md "Sync"). It is the only code that writes `change` and `workspace_counter`; `sync/change-writer.spec.ts` fails when other code does.
+
+```ts
+await database.transaction(async (tx) => {
+  const [row] = await tx.insert(comment).values({ … }).returning();
+  await changes.upsert(tx, 'comment', row.id);
+});
+```
+
+- `changes.upsert(tx, entity, id | ids)`: after an insert or update. The scope columns come from the current rows and their parents (`sync/change-scope.ts`, the data model's "Sync scopes"), never from the caller. A `user` is written to every workspace the person is or was a member of.
+- `changes.delete(tx, entity, row | rows)`: after a delete, with the rows `delete … returning()` gave.
+- `changes.issueMoved(tx, { issueId, fromProjectId })`: after a move. A delete of the issue under the old project, then upserts of the issue and every row under it under the new one.
+- Workspace creation calls `createWorkspaceCounter(tx, workspaceId)` in its transaction.
+
+The first change of a transaction locks the workspace's counter row until commit, so changes get consecutive `seq` and become visible in order, with no gaps after rollbacks. Lock order: everything else first, the counter last. Writers run at the default READ COMMITTED. Taking an issue number is not a change of the project row and records nothing.
 
 ## Mail
 

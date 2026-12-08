@@ -1,0 +1,156 @@
+/**
+ * Writes to the confirmed copy: rows exactly as the last pull left them. Only pulls and resets change it
+ * (sync-protocol.md, What the client does with a pull).
+ */
+import { type PullResponse, SYNC_PROTOCOL_VERSION, type SyncChange, type SyncEntity } from '@thrustq/shared';
+import { ENTITY_TABLES, LOCAL_SCHEMA_VERSION, type LocalDatabase } from './schema';
+import { readSyncMeta } from './sync-state';
+
+/** A `changes` pull response, as `parsePullResponse` returns it. */
+export type PullChanges = Extract<PullResponse, { type: 'changes' }>;
+
+export type ApplyPullOptions<T> = {
+  /**
+   * `getResultMark` read just before the pull was sent. `applied` queue entries whose result arrived by then are
+   * removed: this pull contains their effect (spec, The queue).
+   */
+  resultMarkAtSend: number;
+  /**
+   * Runs last, inside the same transaction, after the cursor is saved: the place for the dangling rule (#167, #168).
+   * Await only operations on `db` in it, or the transaction commits early.
+   */
+  inTransaction?: (db: LocalDatabase) => Promise<T>;
+};
+
+export type ApplyPullResult<T> = {
+  /** `mutation_id`s of the `applied` entries the pull removed. */
+  removedMutationIds: string[];
+  /** What `inTransaction` returned. */
+  result: T | undefined;
+};
+
+function tables(db: LocalDatabase) {
+  return [...ENTITY_TABLES.map((entity) => db[entity]), db.queue, db.meta];
+}
+
+/** Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers. */
+async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void> {
+  if (issueIds.length === 0) return;
+  const eventIds = await db.activity_event.where('issue_id').anyOf(issueIds).primaryKeys();
+  await db.activity_event_ref.where('activity_event_id').anyOf(eventIds).delete();
+  await db.activity_event.bulkDelete(eventIds);
+  await db.issue_alias.where('issue_id').anyOf(issueIds).delete();
+  await db.issue_label.where('issue_id').anyOf(issueIds).delete();
+  await db.comment.where('issue_id').anyOf(issueIds).delete();
+  await db.assignment_marker.where('issue_id').anyOf(issueIds).delete();
+  await db.issue.bulkDelete(issueIds);
+}
+
+/** Step 1 of a pull: delete lost projects with everything in them and every reference to them, then lost teams. */
+export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']): Promise<void> {
+  const { projects, teams } = purge;
+  if (projects.length > 0) {
+    await deleteIssues(db, await db.issue.where('project_id').anyOf(projects).primaryKeys());
+    await db.project_member.where('project_id').anyOf(projects).delete();
+    await db.project.bulkDelete(projects);
+    // References from issues the person still sees (spike finding 1).
+    await db.activity_event_ref.where('project_id').anyOf(projects).delete();
+    await db.issue_alias.where('project_id').anyOf(projects).delete();
+  }
+  if (teams.length > 0) {
+    await db.team_member.where('team_id').anyOf(teams).delete();
+    await db.team.bulkDelete(teams);
+  }
+}
+
+/**
+ * Step 2 of a pull: applies `changes` in array order. Runs of the same entity and op are written in one bulk call. A
+ * delete of a row that isn't there is a no-op; a delete of an issue takes the rows under it along.
+ */
+export async function applyChanges(db: LocalDatabase, changes: readonly SyncChange[]): Promise<void> {
+  let start = 0;
+  while (start < changes.length) {
+    const first = changes[start] as SyncChange;
+    let end = start + 1;
+    while (end < changes.length) {
+      const next = changes[end] as SyncChange;
+      if (next.entity !== first.entity || next.op !== first.op) break;
+      end++;
+    }
+    const run = changes.slice(start, end);
+    const entity: SyncEntity = first.entity;
+    if (first.op === 'upsert') {
+      const rows = run.flatMap((change) => (change.op === 'upsert' ? [change.row] : []));
+      // The rows match the table: an upsert's `row` is parsed by the schema of its `entity`.
+      await (db[entity] as LocalDatabase['issue']).bulkPut(rows as never[]);
+    } else if (entity === 'issue') {
+      await deleteIssues(
+        db,
+        run.map((change) => change.id),
+      );
+    } else {
+      await db[entity].bulkDelete(run.map((change) => change.id));
+    }
+    start = end;
+  }
+}
+
+function withoutAll(values: readonly string[], removed: readonly string[]): string[] {
+  const drop = new Set(removed);
+  return values.filter((value) => !drop.has(value));
+}
+
+function union(values: readonly string[], added: readonly string[]): string[] {
+  return [...new Set([...values, ...added])];
+}
+
+/**
+ * Applies a `changes` pull response in one local transaction: purge, changes, the new cursor and held sets
+ * (`held = (held − purge) ∪ bootstrap`), removal of `applied` entries the pull covers, then `inTransaction`. If any
+ * step throws, nothing is written, and the next pull sends the same cursor.
+ */
+export async function applyPullChanges<T = undefined>(
+  db: LocalDatabase,
+  response: PullChanges,
+  options: ApplyPullOptions<T>,
+): Promise<ApplyPullResult<T>> {
+  return db.transaction('rw', tables(db), async () => {
+    const meta = await readSyncMeta(db);
+    await purgeScopes(db, response.purge);
+    await applyChanges(db, response.changes);
+    await db.meta.put({
+      ...meta,
+      cursor: response.cursor,
+      held_teams: union(withoutAll(meta.held_teams, response.purge.teams), response.bootstrap.teams),
+      held_projects: union(withoutAll(meta.held_projects, response.purge.projects), response.bootstrap.projects),
+    });
+    const covered = await db.queue
+      .filter(
+        (entry) =>
+          entry.state === 'applied' && entry.applied_mark !== null && entry.applied_mark <= options.resultMarkAtSend,
+      )
+      .toArray();
+    await db.queue.bulkDelete(covered.map((entry) => entry.seq));
+    const result = options.inTransaction ? await options.inTransaction(db) : undefined;
+    return { removedMutationIds: covered.map((entry) => entry.mutation_id), result };
+  });
+}
+
+/**
+ * Deletes the confirmed copy, the cursor and the held sets at once, keeping the queue and the `client_id`. For a
+ * `reset` pull response and a local schema version change: the next pull is a full download (`cursor: null`).
+ */
+export async function resetConfirmedCopy(db: LocalDatabase): Promise<void> {
+  await db.transaction('rw', tables(db), async () => {
+    const meta = await readSyncMeta(db);
+    await Promise.all(ENTITY_TABLES.map((entity) => db[entity].clear()));
+    await db.meta.put({
+      ...meta,
+      cursor: null,
+      held_teams: [],
+      held_projects: [],
+      schema_version: LOCAL_SCHEMA_VERSION,
+      protocol_version: SYNC_PROTOCOL_VERSION,
+    });
+  });
+}

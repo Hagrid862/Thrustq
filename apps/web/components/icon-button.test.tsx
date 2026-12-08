@@ -25,6 +25,25 @@ describe('IconButton', () => {
     expect(button.getAttribute('aria-keyshortcuts')).toBe('C');
   });
 
+  it('shows its label and shortcut in a tooltip on keyboard focus', async () => {
+    const user = userEvent.setup();
+    render(<IconButton icon={IconPlus} label="Create issue" shortcut="C" />);
+    await user.tab();
+    const button = screen.getByRole('button', { name: 'Create issue' });
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('C');
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip.textContent).toBe('Create issueC');
+    expect(button.getAttribute('aria-describedby')).toBe(tooltip.id);
+  });
+
+  it('gives the reason in the tooltip while aria-disabled', async () => {
+    const user = userEvent.setup();
+    render(<IconButton icon={IconPlus} label="Create issue" aria-disabled tooltip="Needs a connection" />);
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Create issue' })).toBe(document.activeElement);
+    expect(screen.getByRole('tooltip').textContent).toBe('Needs a connection');
+  });
+
   it('activates from the keyboard', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();

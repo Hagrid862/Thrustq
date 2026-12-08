@@ -12,9 +12,12 @@ export default function IconButtonSection() {
         <IconButton icon={IconDots} label="More" disabled />
       </Row>
       <Row label="primary">
-        <IconButton icon={IconPlus} label="Create issue" variant="primary" aria-keyshortcuts="C" />
+        <IconButton icon={IconPlus} label="Create issue" variant="primary" shortcut="C" />
         <IconButton icon={IconPlus} label="Create issue" variant="primary" size="small" />
         <IconButton icon={IconPlus} label="Create issue" variant="primary" disabled />
+      </Row>
+      <Row label="offline">
+        <IconButton icon={IconPlus} label="Create issue" variant="primary" aria-disabled tooltip="Needs a connection" />
       </Row>
     </Specimen>
   );

@@ -159,8 +159,17 @@ export type SyncRow<E extends SyncEntity = SyncEntity> = z.infer<(typeof syncRow
 export const syncEntities = Object.keys(syncRowSchemas) as SyncEntity[];
 export const syncEntitySchema = z.enum(syncEntities as [SyncEntity, ...SyncEntity[]]);
 
+/** What a change does to a row: the `op` of a pull's `changes` and of the server's change log. */
+export const syncChangeOpSchema = z.enum(['upsert', 'delete']);
+export type SyncChangeOp = z.infer<typeof syncChangeOpSchema>;
+
 function upsertSchema<E extends SyncEntity>(entity: E) {
-  return z.object({ entity: z.literal(entity), id: uuidSchema, op: z.literal('upsert'), row: syncRowSchemas[entity] });
+  return z.object({
+    entity: z.literal(entity),
+    id: uuidSchema,
+    op: z.literal(syncChangeOpSchema.enum.upsert),
+    row: syncRowSchemas[entity],
+  });
 }
 
 const upserts = syncEntities.map(upsertSchema) as unknown as {
@@ -173,7 +182,11 @@ export const syncUpsertSchema = z
   .refine((change) => change.row.id === change.id, { message: 'row.id must equal id', path: ['row', 'id'] });
 
 /** `delete`: remove the row if present. A delete of an issue also removes every row under it. */
-export const syncDeleteSchema = z.object({ entity: syncEntitySchema, id: uuidSchema, op: z.literal('delete') });
+export const syncDeleteSchema = z.object({
+  entity: syncEntitySchema,
+  id: uuidSchema,
+  op: z.literal(syncChangeOpSchema.enum.delete),
+});
 
 /** One element of a pull's `changes`. */
 export const syncChangeSchema = z.discriminatedUnion('op', [syncDeleteSchema, syncUpsertSchema]);

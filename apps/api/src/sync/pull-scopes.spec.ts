@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { type PullResponse, pullResponseSchema, type SyncEntity } from '@thrustq/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
@@ -98,13 +98,38 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: workspace, team and user s
     const benMarker = await markerOf(forBen.id);
     benMarkerId = benMarker;
 
+    // Workspace scope: both workspaces, every membership (the removed one too) and its person. A former member keeps
+    // their `workspace_member` and `user` rows, so comments and Activity keep a name: current members get them.
+    const memberships = await db
+      .select({ id: workspaceMember.id, userId: workspaceMember.userId, workspaceId: workspaceMember.workspaceId })
+      .from(workspaceMember)
+      .where(inArray(workspaceMember.workspaceId, [workspaceId, otherWorkspaceId]));
+    const ofWorkspace = (id: string): Viewer[] => (id === workspaceId ? members : ['outsider']);
+
     await db.transaction(async (tx) => {
+      await changes.upsert(tx, 'workspace', [workspaceId, otherWorkspaceId]);
+      await changes.upsert(
+        tx,
+        'user',
+        memberships.map((row) => row.userId),
+      );
+      await changes.upsert(
+        tx,
+        'workspace_member',
+        memberships.map((row) => row.id),
+      );
       await changes.upsert(tx, 'label', [ownLabel.id, otherLabel.id]);
       await changes.upsert(tx, 'team', [a.id, b.id, otherTeam.id]);
       await changes.upsert(tx, 'team_member', [alex.id, ana.id, ben.id, removed.id]);
       await changes.upsert(tx, 'assignment_marker', [alexMarker, benMarker]);
     });
 
+    allow('workspace', workspaceId, ...members);
+    allow('workspace', otherWorkspaceId, 'outsider');
+    for (const row of memberships) {
+      allow('workspace_member', row.id, ...ofWorkspace(row.workspaceId));
+      allow('user', row.userId, ...ofWorkspace(row.workspaceId));
+    }
     allow('label', ownLabel.id, ...members);
     allow('label', otherLabel.id, 'outsider');
     allow('team', otherTeam.id, 'outsider');
@@ -305,7 +330,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: workspace, team and user s
     }
   });
 
-  it('a new member of the workspace gets its workspace rows on the first sync, and nothing of the teams', async () => {
+  it('a new member of the workspace gets its workspace rows (workspace, people, memberships, labels) on the first sync, and nothing of the teams', async () => {
     const newcomer = await createWorkspaceMember(database.db, { workspaceId });
     const first = await request(app.getHttpServer())
       .post('/api/sync/pull')
@@ -313,7 +338,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: workspace, team and user s
       .send({ protocol_version: 1, workspace_id: workspaceId, cursor: null, held: { teams: [], projects: [] } });
     expect(first.status).toBe(200);
     for (const row of rows.values()) {
-      if (row.entity === 'label' && row.to.has('nina')) expect(first.text).toContain(row.id);
+      if (syncScopeOf[row.entity] === 'workspace' && row.to.has('nina')) expect(first.text).toContain(row.id);
       else expect(first.text).not.toContain(row.id);
     }
   });

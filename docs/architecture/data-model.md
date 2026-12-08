@@ -428,6 +428,7 @@ Server-only tables for the protocol of [ADR 0002](decisions/0002-offline-and-syn
 | --- | --- | --- |
 | `workspace_id` | `uuid` | PK, FK `workspace` |
 | `last_seq` | `bigint` | Default `0` |
+| `expired_seq` | `bigint` | Default `0`. Changes up to this `seq` may have been deleted; a pull from an older cursor answers `reset` with `cursor_expired` ([sync protocol](sync-protocol.md#decisions-made-here), decision 28) |
 
 Locked with `SELECT … FOR UPDATE` by every transaction that writes a change, held until commit. That is what makes `seq` visible in order (ADR 0002). Created with the workspace.
 

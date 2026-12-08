@@ -23,7 +23,7 @@ import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import type { Db } from '../database/database.js';
-import { issueAlias, project, user, workspace, workspaceCounter } from '../database/schema.js';
+import { issueAlias, project, user, workspace } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createWorkspaceCounter } from './change-writer.js';
 import { syncTableOf } from './sync-rows.js';
@@ -31,13 +31,9 @@ import { syncTableOf } from './sync-rows.js';
 // The shared vectors (packages/shared/sync-vectors/README.md) against the real endpoints. The server runner:
 // - seeds each vector into an empty database,
 // - sends every `push` step as its actor and compares the answer,
-// - sends every `pull` step that #155 covers (a cursor, plain changes) and compares the answer as the README says,
+// - sends every `pull` step as its actor and compares the answer as the README says,
 // - checks every `expect_server` step against the tables,
 // - skips `act` and `expect_client` (client steps).
-//
-// SKIPPED UNTIL #156: a `pull` whose request has `cursor: null` or whose answer has a `purge` or a `bootstrap` (the
-// first sync and access changes). Pull is read-only, so skipping one changes nothing later steps see; its answer's
-// cursor is bound to the workspace's `last_seq` at that step, which is the cursor that pull answers.
 
 const vectorsDirectory = dirname(createRequire(import.meta.url).resolve('@thrustq/shared/sync-vectors/README.md'));
 const vectors: SyncVector[] = readdirSync(vectorsDirectory)
@@ -153,21 +149,6 @@ interface CompareContext {
   readonly bound: Bindings;
 }
 
-/** A pull step of the first sync, or one whose answer purges or bootstraps: #156. */
-function needs156(step: Extract<SyncVectorStep, { do: 'pull' }>): boolean {
-  const body = step.response.body as {
-    purge?: { teams: string[]; projects: string[] };
-    bootstrap?: { workspace: boolean; teams: string[]; projects: string[] };
-  };
-  const { purge, bootstrap } = body;
-  return (
-    step.request.cursor === null ||
-    (purge?.teams.length ?? 0) + (purge?.projects.length ?? 0) > 0 ||
-    (bootstrap?.teams.length ?? 0) + (bootstrap?.projects.length ?? 0) > 0 ||
-    bootstrap?.workspace === true
-  );
-}
-
 /**
  * Whether `actual` matches `expected` (README, "Comparing responses"): a server value matches the ID it is bound to, or
  * any ID not bound to another one (the new bindings go to `tentative`); a timestamp not in the seed matches any.
@@ -247,7 +228,7 @@ describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /ap
 
   afterAll(() => app?.close());
 
-  /** The pull steps that ran, not skipped for #156. */
+  /** The pull steps that ran. */
   const ranPulls: string[] = [];
 
   it('has vectors to run, each consistent', () => {
@@ -270,8 +251,9 @@ describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /ap
     }
   });
 
-  it('ran the pull steps with a cursor and plain changes', () => {
-    expect(ranPulls).toHaveLength(7);
+  it('ran every pull step of every vector', () => {
+    const pulls = vectors.flatMap((vector) => vector.steps.filter((step) => step.do === 'pull'));
+    expect(ranPulls).toHaveLength(pulls.length);
   });
 
   /** Binds a cursor name to the cursor the server answered, or checks it against an earlier binding. */
@@ -291,15 +273,6 @@ describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /ap
     if (!actor) throw new Error(`${at}: unknown actor`);
     const expected = step.response;
     const body = expected.body as Record<string, unknown>;
-    if (expected.status === 200 && body.type === 'changes' && needs156(step)) {
-      // #156: the first sync and access changes. The cursor that pull would answer is the counter now.
-      const [counter] = await database.db
-        .select()
-        .from(workspaceCounter)
-        .where(eq(workspaceCounter.workspaceId, step.request.workspace_id));
-      bindCursor(context.bound, String(body.cursor), String(counter?.lastSeq ?? 0), at);
-      return;
-    }
     ranPulls.push(at);
     const cursor = step.request.cursor === null ? null : context.bound.cursors.get(step.request.cursor);
     if (cursor === undefined) throw new Error(`${at}: cursor "${step.request.cursor}" was never answered`);

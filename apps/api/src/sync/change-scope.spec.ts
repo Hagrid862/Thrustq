@@ -1,5 +1,5 @@
 import { type SyncEntity, syncEntities } from '@thrustq/shared';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Transaction } from '../database/database.js';
 import {
@@ -31,8 +31,15 @@ import {
   takeIssueNumber,
 } from '../test/factories.js';
 import { createLeakFixture } from '../test/leak.js';
-import { type ChangeScope, changeTargetsOfRows } from './change-scope.js';
+import {
+  type ChangeScope,
+  changeTargetsOfRows,
+  currentChangeTargets,
+  currentScopesIn,
+  scopeQuery,
+} from './change-scope.js';
 import { changes } from './change-writer.js';
+import { syncTables } from './sync-rows.js';
 
 const scope = (columns: Partial<ChangeScope> = {}): ChangeScope => ({
   projectId: null,
@@ -242,6 +249,27 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const number = await takeIssueNumber(database.db, other.id);
       await database.db.update(issue).set({ projectId: other.id, number }).where(eq(issue.id, issueId));
       expect(await upserted('comment', commentId, f.workspaceId)).toMatchObject(scope({ projectId: other.id }));
+    });
+
+    // The pull's snapshot and consistency check read scopes with `scopeQuery`; the change writer with the rules in
+    // TypeScript. Both must give every row the same scope (sync-protocol.md, step 8: "the server uses one function").
+    it('gives every row the same scope in SQL as the change writer does', async () => {
+      for (const entity of syncEntities) {
+        if (!syncTables[entity]) continue; // `saved_view`: no table yet (#128).
+        const { rows } = await database.db.execute<{ id: string }>(
+          sql`select distinct id from (${scopeQuery(entity)}) as scope where workspace_id = ${f.workspaceId}`,
+        );
+        expect(rows.length, entity).toBeGreaterThan(0);
+        const ids = rows.map((row) => row.id);
+        const written = (await currentChangeTargets(database.db, entity, ids)).filter(
+          (target) => target.workspaceId === f.workspaceId,
+        );
+        const read = await currentScopesIn(database.db, entity, f.workspaceId, ids);
+        expect(written, entity).toHaveLength(ids.length);
+        for (const { entityId, workspaceId: _w, ...columns } of written) {
+          expect(read.get(entityId), `${entity} ${entityId}`).toEqual(columns);
+        }
+      }
     });
 
     it('refuses a row that does not exist', async () => {

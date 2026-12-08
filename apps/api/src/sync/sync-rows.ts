@@ -1,5 +1,5 @@
 import { type SyncEntity, type SyncRow, syncRowSchemas } from '@thrustq/shared';
-import { getTableColumns, inArray } from 'drizzle-orm';
+import { asc, getTableColumns, inArray, type SQL, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { Client } from '../database/database.js';
 import {
@@ -85,5 +85,23 @@ export async function readWireRows<E extends SyncEntity>(
       const wire = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, toWire(value)]));
       return [wire.id as string, wire as SyncRow<E>];
     }),
+  );
+}
+
+/**
+ * Reads the current rows whose id is in `ids` (a subquery that selects ids) in wire form, ascending by id: the pull's
+ * snapshot of one entity (sync-protocol.md, step 8).
+ */
+export async function readWireRowsIn<E extends SyncEntity>(client: Client, entity: E, ids: SQL): Promise<SyncRow<E>[]> {
+  const columns = wireColumns(entity);
+  const idColumn = columns.id;
+  if (!idColumn) throw new Error(`Sync: ${entity} has no id column`);
+  const rows = await client
+    .select(columns)
+    .from(syncTableOf(entity))
+    .where(sql`${idColumn} in (${ids})`)
+    .orderBy(asc(idColumn));
+  return rows.map(
+    (row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, toWire(value)])) as SyncRow<E>,
   );
 }

@@ -92,7 +92,7 @@ Why Base UI:
 - **Styles with Tailwind data attributes**, no CSS of its own: `data-open`, `data-highlighted`, `data-checked`, `data-disabled`, `data-side`, and `data-starting-style` / `data-ending-style` for enter and exit transitions, so the motion tokens stay plain transitions (and turn into opacity-only under reduced motion through `globals.css`).
 - **Size.** One package with per-component entry points (`@base-ui/react/popover`); only what is imported ships. Positioning is Floating UI, which we would need anyway.
 
-React Aria was the close second (the most thorough accessibility); rejected for its larger API and its own styling model (render props and `data-*` on many nested parts), which is heavier than we need for a dense, keyboard-first UI.
+React Aria (`react-aria-components`) was the close second, with the most thorough accessibility work. Rejected because it brings its own layers (collections, press events, i18n) and a larger bundle than a dense, keyboard-first UI needs, while Base UI covers the same patterns. Radix was rejected for the missing combobox.
 
 **Usage rules**
 - **Native first.** Use the HTML element when it already has the behavior: `button`, `input`, `textarea`, `input type="checkbox"` (also for the toggle, with `role="switch"`), radios (`SegmentedControl`). These stay server-renderable and need no JavaScript. Base UI is for focus management, dismissal, positioning and composite keyboard patterns.

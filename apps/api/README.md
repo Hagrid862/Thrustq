@@ -18,6 +18,7 @@ One module per domain area, each in its own folder under `src/`:
 | `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                    |
 | `mail/`       | Every email the API sends, and the two transports (Resend and local).                                     |
 | `auth/`       | Sign-in: `POST /api/auth/sign-in` and the link token and code helpers. See [Sign-in](#sign-in).           |
+| `rate-limit/` | `RateLimiter`: fixed-window counters in PostgreSQL. See [Rate limits](#rate-limits).                      |
 | `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.           |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.
@@ -132,7 +133,23 @@ await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
 - **Invitations:** the `InvitedAddress` provider in `auth/invited-address.ts`. `NoInvitations` answers false until #96 replaces it.
 - **Stored:** one `sign_in_request` row per address. A new request deletes the earlier ones in the same transaction, under an advisory lock on the address. The row has `hashSignInToken(token)` (SHA-256) and `signInCodeHmac(key, code)` (HMAC-SHA-256 with `SIGN_IN_CODE_SECRET`, injected as `SIGN_IN_CODE_KEY`), from `auth/sign-in-secrets.ts`. Compare them with `sameDigest`.
 - **The link** is `PUBLIC_APP_URL/sign-in/confirm#token=…`: the token is in the fragment, which browsers never send to a server.
-- **Email not accepted:** 503 `service_unavailable`; the person asks again.
+- **Email not accepted:** 503 `service_unavailable`; the person asks again, right away: the address's interval is given back, the other limits keep the hit.
+- **Rate limits:** checked first, for every address alike, so a limited answer says nothing about the address: 429 `rate_limited` with `Retry-After`, and no new request, so the email already sent keeps working. Per client IP (`SIGN_IN_IP_LIMIT`), one request per address per `SIGN_IN_EMAIL_INTERVAL_SECONDS`, and `SIGN_IN_EMAIL_LIMIT` per address per window. A request refused by one limit doesn't count against the ones after it (IP, then interval, then window). Values: [setup guide](../../docs/guides/setup.md#rate-limits).
+
+## Rate limits
+
+`RateLimiter` (`rate-limit/rate-limiter.ts`, from `RateLimitModule`) counts in `rate_limit_counter`, one upsert per hit, so parallel requests on any number of instances are counted exactly.
+
+```ts
+const limit: RateLimit = { name: 'sign_in:code_ip', limit: 20, windowSeconds: 3600 };
+const result = await rateLimiter.hit(limit, subject); // { allowed: true } or { allowed: false, retryAfterSeconds }
+await rateLimiter.enforce(limit, subject); // or throw RateLimitedException: 429 `rate_limited` with Retry-After
+await rateLimiter.reset(limit, subject); // forget the current window's hits
+```
+
+- `name` starts the key (`<name>:<subject>`) and must be unique per limit. Hash anything personal before it becomes a `subject` (sign-in uses the SHA-256 of the address).
+- Fixed windows on the database clock, aligned to their length. Every hit counts, allowed or not. Old windows are never read again; a hit deletes those older than a day (so no window is longer than that), at most once an hour.
+- **Client IP:** `clientIp(socket address, X-Forwarded-For, TRUSTED_PROXY_HOPS)` in `common/client-ip.ts`, then `ipRateLimitSubject` (IPv4 as is, IPv6 by its /64). The header is used only as far as `TRUSTED_PROXY_HOPS` entries from its end; the file explains the production chain.
 
 ## Errors
 
@@ -153,7 +170,7 @@ Every error has one body, `apiErrorSchema` in `packages/shared`:
 
 ## Configuration
 
-Environment variables are listed in `.env.example` at the repository root and checked by `src/config/config.ts`. Invalid values always stop the server; production also requires `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `PUBLIC_APP_URL` and `SIGN_IN_CODE_SECRET`. Error messages name the variable, never its value.
+Environment variables are listed in `.env.example` at the repository root and checked by `src/config/config.ts`. Invalid values always stop the server; production also requires `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `PUBLIC_APP_URL`, `SIGN_IN_CODE_SECRET` and `TRUSTED_PROXY_HOPS`. Error messages name the variable, never its value.
 
 ## Logs
 

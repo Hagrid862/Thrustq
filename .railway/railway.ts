@@ -29,6 +29,9 @@ export default defineRailway(() => {
       SIGN_IN_CODE_SECRET: preserve(),
       // Optional: addresses that may sign in without an invitation (D17).
       SIGN_IN_ALLOWLIST: preserve(),
+      // Railway's edge writes the client's address at the end of X-Forwarded-For and `web` passes the header on
+      // unchanged, so one entry is trusted (apps/api/src/common/client-ip.ts). The rate limits keep their defaults.
+      TRUSTED_PROXY_HOPS: '1',
     },
   });
 

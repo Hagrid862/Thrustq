@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { createHash } from 'node:crypto';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { apiErrorSchema } from '@thrustq/shared';
@@ -38,6 +39,10 @@ describe.runIf(hasTestDatabase)('sign-in in production logs and error bodies', (
       EMAIL_FROM: 'no-reply@mail.example.com',
       PUBLIC_APP_URL: 'https://app.thrustq.test',
       SIGN_IN_CODE_SECRET: secrets.codeSecret,
+      TRUSTED_PROXY_HOPS: '1',
+      // Two emails to one address in a row, then a limited request of its own (below).
+      SIGN_IN_EMAIL_INTERVAL_SECONDS: '0',
+      SIGN_IN_EMAIL_LIMIT: '2',
     });
     const capture = (chunk: string | Uint8Array) => {
       output += chunk.toString();
@@ -91,6 +96,21 @@ describe.runIf(hasTestDatabase)('sign-in in production logs and error bodies', (
     await vi.waitFor(() => expect(output).toContain('sign_in_email_not_sent'));
     const { token, code } = lastSent();
     expectNothingSensitive([output, response.text], [token, code]);
+  });
+
+  it('answers a limited request with 429, and logs and answers nothing sensitive', async () => {
+    output = '';
+    const ip = '203.0.113.77';
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/sign-in')
+      .set('X-Forwarded-For', ip)
+      .send({ email })
+      .expect(429);
+
+    expect(apiErrorSchema.parse(response.body).code).toBe('rate_limited');
+    await vi.waitFor(() => expect(output).toContain('sign_in_rate_limited'));
+    const emailHash = createHash('sha256').update(email).digest('hex');
+    expectNothingSensitive([output, response.text], [ip, emailHash]);
   });
 
   it('never logs the address of an invite-only answer', async () => {

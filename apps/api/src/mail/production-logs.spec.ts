@@ -48,6 +48,7 @@ describe('production logs', () => {
       EMAIL_FROM: 'no-reply@mail.example.com',
       PUBLIC_APP_URL: 'https://app.example.com',
       SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
+      TRUSTED_PROXY_HOPS: '0',
     });
     const capture = (chunk: string | Uint8Array) => {
       output += chunk.toString();

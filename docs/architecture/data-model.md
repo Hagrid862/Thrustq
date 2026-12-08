@@ -381,7 +381,7 @@ Index `(user_id)`. A session is valid when `revoked_at IS NULL AND expires_at > 
 
 #### `rate_limit_counter`
 
-Fixed-window counters in PostgreSQL (ADR 0003). The limits themselves are set in #172.
+Fixed-window counters in PostgreSQL (ADR 0003). The limits and their defaults are in the [setup guide](../guides/setup.md#rate-limits).
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -389,7 +389,7 @@ Fixed-window counters in PostgreSQL (ADR 0003). The limits themselves are set in
 | `window_start` | `timestamptz` | Start of the window |
 | `count` | `integer` | |
 
-PK `(key, window_start)`. Incremented with `INSERT … ON CONFLICT DO UPDATE SET count = count + 1 RETURNING count`. Old windows are deleted by the cleanup job.
+PK `(key, window_start)`. Incremented with `INSERT … ON CONFLICT DO UPDATE SET count = count + 1 RETURNING count`. A window is at most one day; the API deletes older rows itself, at most once an hour.
 
 #### `invitation`
 
@@ -481,7 +481,8 @@ PK `(client_id, mutation_id)`. Rejected mutations are stored too, so a retry is 
 | Issue label | Row deleted by `issue.remove_label` |
 | Assignment marker | Deleted on unassign |
 | Saved view | Row deleted |
-| Sign-in request, rate limit counter, client mutation result | Deleted by the cleanup job when expired |
+| Sign-in request, client mutation result | Deleted by the cleanup job when expired |
+| Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
 | Invitation | Revoked (`revoked_at`), never deleted in the MVP |
 
@@ -736,5 +737,5 @@ Open points the earlier documents left, decided for the MVP. Each is cheap to ch
 15. **Moving an issue clears its parent and its sub-issues' parent**, because sub-issues stay in one project.
 16. **Workspace creation, sign-in and invitations are plain endpoints**, not named mutations; they happen before a local copy exists.
 17. **Per-browser settings** (layout per project, last-used project, collapsed filter sections) aren't in the database in the MVP.
-18. **Retention:** the change log is kept for the whole MVP; mutation results for 30 days; expired sign-in requests and rate limit windows are deleted by the cleanup job.
+18. **Retention:** the change log is kept for the whole MVP; mutation results for 30 days; expired sign-in requests are deleted by the cleanup job, and rate limit windows older than a day by the rate limiter.
 19. **Length limits:** names 1–80, titles 1–255, descriptions and comments up to 100,000 characters.

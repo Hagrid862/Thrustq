@@ -10,6 +10,12 @@ describe('loadConfig', () => {
       MAIL_TRANSPORT: 'local',
       PUBLIC_APP_URL: 'http://localhost:3000',
       SIGN_IN_ALLOWLIST: [],
+      SIGN_IN_EMAIL_LIMIT: 5,
+      SIGN_IN_EMAIL_WINDOW_MINUTES: 60,
+      SIGN_IN_EMAIL_INTERVAL_SECONDS: 60,
+      SIGN_IN_IP_LIMIT: 30,
+      SIGN_IN_IP_WINDOW_MINUTES: 60,
+      TRUSTED_PROXY_HOPS: 0,
     });
   });
 
@@ -28,6 +34,12 @@ describe('loadConfig', () => {
       PUBLIC_APP_URL: 'https://thrustq.example.com/',
       SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
       SIGN_IN_ALLOWLIST: 'Owner@Example.com',
+      SIGN_IN_EMAIL_LIMIT: '3',
+      SIGN_IN_EMAIL_WINDOW_MINUTES: '30',
+      SIGN_IN_EMAIL_INTERVAL_SECONDS: '0',
+      SIGN_IN_IP_LIMIT: '100',
+      SIGN_IN_IP_WINDOW_MINUTES: '15',
+      TRUSTED_PROXY_HOPS: '1',
     });
     expect(config).toEqual({
       NODE_ENV: 'production',
@@ -40,6 +52,12 @@ describe('loadConfig', () => {
       PUBLIC_APP_URL: 'https://thrustq.example.com',
       SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
       SIGN_IN_ALLOWLIST: ['owner@example.com'],
+      SIGN_IN_EMAIL_LIMIT: 3,
+      SIGN_IN_EMAIL_WINDOW_MINUTES: 30,
+      SIGN_IN_EMAIL_INTERVAL_SECONDS: 0,
+      SIGN_IN_IP_LIMIT: 100,
+      SIGN_IN_IP_WINDOW_MINUTES: 15,
+      TRUSTED_PROXY_HOPS: 1,
     });
   });
 
@@ -66,6 +84,7 @@ describe('loadConfig', () => {
       EMAIL_FROM: 'no-reply@mail.example.com',
       PUBLIC_APP_URL: 'https://thrustq.example.com',
       SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
+      TRUSTED_PROXY_HOPS: '1',
     };
 
     it('starts in production with Resend, chosen by default or by name', () => {
@@ -125,6 +144,7 @@ describe('loadConfig', () => {
       EMAIL_FROM: 'no-reply@mail.example.com',
       PUBLIC_APP_URL: 'https://thrustq.example.com',
       SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
+      TRUSTED_PROXY_HOPS: '1',
     };
 
     it.each(['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET'])('refuses to start in production without %s', (name) => {
@@ -175,6 +195,46 @@ describe('loadConfig', () => {
 
     it('refuses an allowlist with something that is not an address', () => {
       expect(() => loadConfig({ SIGN_IN_ALLOWLIST: 'a@example.com,nobody' })).toThrow(/SIGN_IN_ALLOWLIST/);
+    });
+  });
+
+  describe('rate limits', () => {
+    const production = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://user:pass@db:5432/thrustq',
+      RESEND_API_KEY: 'fake-key',
+      EMAIL_FROM: 'no-reply@mail.example.com',
+      PUBLIC_APP_URL: 'https://thrustq.example.com',
+      SIGN_IN_CODE_SECRET: 'fake-sign-in-code-secret-0123456789abcdef',
+      TRUSTED_PROXY_HOPS: '1',
+    };
+
+    it('needs the trusted proxy hops in production, where 0 is a valid answer', () => {
+      for (const value of [undefined, '']) {
+        expect(() => loadConfig({ ...production, TRUSTED_PROXY_HOPS: value })).toThrow(
+          'TRUSTED_PROXY_HOPS: Required in production',
+        );
+      }
+      expect(loadConfig({ ...production, TRUSTED_PROXY_HOPS: '0' }).TRUSTED_PROXY_HOPS).toBe(0);
+    });
+
+    it('turns the interval off with 0', () => {
+      expect(loadConfig({ SIGN_IN_EMAIL_INTERVAL_SECONDS: '0' }).SIGN_IN_EMAIL_INTERVAL_SECONDS).toBe(0);
+    });
+
+    it.each([
+      ['SIGN_IN_EMAIL_LIMIT', '0'],
+      ['SIGN_IN_EMAIL_LIMIT', 'five'],
+      ['SIGN_IN_EMAIL_WINDOW_MINUTES', '0'],
+      ['SIGN_IN_EMAIL_WINDOW_MINUTES', '1441'],
+      ['SIGN_IN_EMAIL_INTERVAL_SECONDS', '-1'],
+      ['SIGN_IN_EMAIL_INTERVAL_SECONDS', '1.5'],
+      ['SIGN_IN_IP_LIMIT', '0'],
+      ['SIGN_IN_IP_WINDOW_MINUTES', '0'],
+      ['TRUSTED_PROXY_HOPS', '-1'],
+      ['TRUSTED_PROXY_HOPS', '11'],
+    ])('refuses %s=%s', (name, value) => {
+      expect(() => loadConfig({ [name]: value })).toThrow(new RegExp(`${name}:`));
     });
   });
 });

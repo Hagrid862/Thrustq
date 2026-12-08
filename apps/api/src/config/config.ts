@@ -17,6 +17,9 @@ const emailList = z
   .transform((value) => value.split(',').filter((entry) => entry.trim() !== ''))
   .pipe(z.array(emailSchema));
 
+// A whole number from the environment, within bounds.
+const whole = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
+
 const envSchema = z.object({
   NODE_ENV: optional(z.enum(['development', 'test', 'production'])).default('development'),
   PORT: optional(z.coerce.number().int().min(1).max(65535)).default(3001),
@@ -38,6 +41,18 @@ const envSchema = z.object({
   SIGN_IN_CODE_SECRET: optional(z.string().regex(/^[!-~]{32,}$/, 'Must be at least 32 characters, without spaces')),
   // D17: addresses that may sign in (and create a workspace) without an account or an invitation.
   SIGN_IN_ALLOWLIST: optional(emailList).default([]),
+  // Rate limits of sign-in requests (docs/guides/setup.md, Sign-in). Each one counts in fixed windows.
+  // Requests for one address per window, whatever the address (an account, invite-only or unknown).
+  SIGN_IN_EMAIL_LIMIT: optional(whole(1, 1000)).default(5),
+  SIGN_IN_EMAIL_WINDOW_MINUTES: optional(whole(1, 1440)).default(60),
+  // At most one request for one address in each window of this many seconds; 0 turns it off.
+  SIGN_IN_EMAIL_INTERVAL_SECONDS: optional(whole(0, 3600)).default(60),
+  // Requests from one IPv4 address, or one IPv6 /64, per window.
+  SIGN_IN_IP_LIMIT: optional(whole(1, 100_000)).default(30),
+  SIGN_IN_IP_WINDOW_MINUTES: optional(whole(1, 1440)).default(60),
+  // How many addresses at the end of X-Forwarded-For were written by proxies we trust. 0 ignores the header and uses
+  // the connection's address. Required in production (Railway: 1). See common/client-ip.ts.
+  TRUSTED_PROXY_HOPS: optional(whole(0, 10)).default(0),
 });
 
 /** The validated environment. Read it through the `CONFIG` provider, never from `process.env`. */
@@ -72,7 +87,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     }
   }
   if (production) {
-    for (const name of ['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET']) {
+    // Required so the deploy says how the client's address arrives: a wrong value either trusts a header anyone can
+    // write, or counts every person as the proxy's one address.
+    for (const name of ['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET', 'TRUSTED_PROXY_HOPS']) {
       if (!env[name]) problems.push(`- ${name}: Required in production`);
     }
     // The sign-in link carries a token, so it never goes out over plain http.

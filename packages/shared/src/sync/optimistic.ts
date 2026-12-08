@@ -1,0 +1,210 @@
+// The optimistic mutators (sync-protocol.md, Optimistic changes): what a client shows for a queued mutation before
+// the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
+// The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
+import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
+import type { SyncEntity, SyncRow } from './rows.js';
+
+/**
+ * What an optimistic mutator reads and writes: the confirmed copy with the writes of the queue entries before it.
+ * The web store implements it over an overlay (`apps/web/lib/store/view.ts`); tests use a plain map.
+ */
+export interface SyncView {
+  get<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined;
+  /** Every row of an entity, e.g. the labels of an issue or the person's markers. */
+  rows<E extends SyncEntity>(entity: E): Iterable<SyncRow<E>>;
+  /** Writes a whole new row object. A mutator never changes a row it read. */
+  put<E extends SyncEntity>(entity: E, row: SyncRow<E>): void;
+  /** Removes one row. Unlike a pull's delete of an issue, it takes nothing else along. */
+  delete(entity: SyncEntity, id: string): void;
+}
+
+/**
+ * Everything a mutator may read besides the view and the arguments, all taken from the queue entry, so replaying an
+ * entry gives the same rows every time (spec, The queue): no clock, no randomness.
+ */
+export type MutatorContext<N extends OfflineMutationName = OfflineMutationName> = {
+  /** The person who made the mutation: `creator_id`, `author_id`, `user_id` of rows it creates. */
+  userId: string;
+  /** The workspace of the local copy. */
+  workspaceId: string;
+  /** The entry's `mutation_id`. Local IDs of rows the server will create with its own IDs derive from it. */
+  mutationId: string;
+  /** When the person acted: the time in the `mutation_id` (a `uuid7`). `created_at` and `updated_at` of new values. */
+  at: string;
+  /** The `applied` result once the server answered (the issue `number`), else `null`. */
+  result: MutationResult<N> | null;
+};
+
+/**
+ * The client's optimistic mutators: one per offline name, so a missing one is a type error. Online mutations are not
+ * applied optimistically. A mutator reads the view, writes through it, and returns nothing. A target that isn't in
+ * the view (deleted meanwhile, or its create was dropped) is skipped: the dangling rule removes the entry.
+ */
+export type OptimisticMutators<View extends SyncView = SyncView> = {
+  [N in OfflineMutationName]: (view: View, args: ParsedMutationArgs<N>, context: MutatorContext<N>) => void;
+};
+
+/**
+ * The `number` of an optimistic issue the server hasn't numbered yet. No server row has it: numbers start at 1. The
+ * UI shows `WEB-?` for it, and indexes by key leave it out. It stays local; it's never sent.
+ */
+export const UNASSIGNED_ISSUE_NUMBER = 0;
+
+/** Whether an issue has its server number, i.e. its key (`WEB-7`) can be shown and resolved. */
+export function hasIssueNumber(issue: Pick<SyncRow<'issue'>, 'number'>): boolean {
+  return Number.isInteger(issue.number) && issue.number > UNASSIGNED_ISSUE_NUMBER;
+}
+
+/** The Unix milliseconds of a `uuid7` (its first 48 bits) as a protocol `timestamp`. */
+export function uuid7Timestamp(id: string): string {
+  const hex = id.replaceAll('-', '').slice(0, 12);
+  const ms = Number.parseInt(hex, 16);
+  if (hex.length !== 12 || !Number.isFinite(ms)) throw new Error(`Not a uuid7: ${id}`);
+  return new Date(ms).toISOString();
+}
+
+/** The local ID of an `issue_label` row a mutation adds. The pull brings the server's row, which replaces it. */
+export function optimisticIssueLabelId(mutationId: string, labelId: string): string {
+  return `${mutationId}:${labelId}`;
+}
+
+type IssueRow = SyncRow<'issue'>;
+type IssueField = 'title' | 'status' | 'priority' | 'assignee_id' | 'due_date' | 'parent_id';
+
+/** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
+function setIssueField<F extends IssueField>(
+  view: SyncView,
+  issueId: string,
+  field: F,
+  value: IssueRow[F],
+  at: string,
+): void {
+  const issue = view.get('issue', issueId);
+  if (!issue || issue[field] === value) return;
+  view.put('issue', { ...issue, [field]: value, updated_at: at });
+}
+
+function labelRows(view: SyncView, issueId: string, labelId: string): SyncRow<'issue_label'>[] {
+  const found: SyncRow<'issue_label'>[] = [];
+  for (const row of view.rows('issue_label')) {
+    if (row.issue_id === issueId && row.label_id === labelId) found.push(row);
+  }
+  return found;
+}
+
+function addLabel(view: SyncView, issueId: string, labelId: string, mutationId: string, at: string): void {
+  if (labelRows(view, issueId, labelId).length > 0) return;
+  view.put('issue_label', {
+    id: optimisticIssueLabelId(mutationId, labelId),
+    issue_id: issueId,
+    label_id: labelId,
+    created_at: at,
+  });
+}
+
+/** Marks the person's unseen markers as seen. */
+function markSeen(view: SyncView, userId: string, at: string, issueId?: string): void {
+  const unseen: SyncRow<'assignment_marker'>[] = [];
+  for (const marker of view.rows('assignment_marker')) {
+    if (marker.user_id !== userId || marker.assignment_seen_at !== null) continue;
+    if (issueId === undefined || marker.issue_id === issueId) unseen.push(marker);
+  }
+  for (const marker of unseen) view.put('assignment_marker', { ...marker, assignment_seen_at: at });
+}
+
+/**
+ * The mutators. They write only what the person sees change and the client can know: no Activity entries, aliases
+ * or markers the server writes (those come with the next pull), no issue number until the result has it.
+ */
+export const optimisticMutators: OptimisticMutators = {
+  'issue.create': (view, args, { userId, mutationId, at, result }) => {
+    if (view.get('issue', args.id)) return;
+    view.put('issue', {
+      id: args.id,
+      project_id: args.project_id,
+      number: result?.number ?? UNASSIGNED_ISSUE_NUMBER,
+      title: args.title,
+      description: args.description ?? '',
+      description_version: 0,
+      status: args.status ?? 'backlog',
+      priority: args.priority ?? 'none',
+      assignee_id: args.assignee_id ?? null,
+      creator_id: userId,
+      parent_id: args.parent_id ?? null,
+      due_date: args.due_date ?? null,
+      created_at: at,
+      updated_at: at,
+    });
+    for (const labelId of args.label_ids ?? []) addLabel(view, args.id, labelId, mutationId, at);
+  },
+  'issue.set_title': (view, args, { at }) => setIssueField(view, args.issue_id, 'title', args.title, at),
+  'issue.set_description': (view, args, { at, result }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (!issue || issue.description === args.description) return;
+    view.put('issue', {
+      ...issue,
+      description: args.description,
+      description_version: result?.description_version ?? args.base_version + 1,
+      updated_at: at,
+    });
+  },
+  'issue.set_status': (view, args, { at }) => setIssueField(view, args.issue_id, 'status', args.status, at),
+  'issue.set_priority': (view, args, { at }) => setIssueField(view, args.issue_id, 'priority', args.priority, at),
+  'issue.set_assignee': (view, args, { at }) => setIssueField(view, args.issue_id, 'assignee_id', args.assignee_id, at),
+  'issue.add_label': (view, args, { mutationId, at }) => {
+    if (!view.get('issue', args.issue_id)) return;
+    addLabel(view, args.issue_id, args.label_id, mutationId, at);
+  },
+  'issue.remove_label': (view, args) => {
+    for (const row of labelRows(view, args.issue_id, args.label_id)) view.delete('issue_label', row.id);
+  },
+  'issue.set_due_date': (view, args, { at }) => setIssueField(view, args.issue_id, 'due_date', args.due_date, at),
+  'issue.set_parent': (view, args, { at }) => setIssueField(view, args.issue_id, 'parent_id', args.parent_id, at),
+  'comment.create': (view, args, { userId, at }) => {
+    if (!view.get('issue', args.issue_id) || view.get('comment', args.id)) return;
+    view.put('comment', {
+      id: args.id,
+      issue_id: args.issue_id,
+      author_id: userId,
+      body: args.body,
+      edited_at: null,
+      created_at: at,
+    });
+  },
+  'comment.edit': (view, args, { at }) => {
+    const comment = view.get('comment', args.comment_id);
+    if (!comment || comment.body === args.body) return;
+    view.put('comment', { ...comment, body: args.body, edited_at: at });
+  },
+  'comment.delete': (view, args) => view.delete('comment', args.comment_id),
+  'assignment.mark_seen': (view, args, { userId, at }) => markSeen(view, userId, at, args.issue_id),
+  'assignment.mark_all_seen': (view, _args, { userId, at }) => markSeen(view, userId, at),
+  'saved_view.create': (view, args, { userId, workspaceId, at }) => {
+    if (view.get('saved_view', args.id)) return;
+    view.put('saved_view', {
+      id: args.id,
+      user_id: userId,
+      workspace_id: workspaceId,
+      name: args.name,
+      scope: args.scope,
+      project_id: args.scope === 'project' ? args.project_id : null,
+      team_id: args.scope === 'team' ? args.team_id : null,
+      filters: args.filters,
+      layout: args.layout,
+      created_at: at,
+      updated_at: at,
+    });
+  },
+  'saved_view.update': (view, args, { at }) => {
+    const saved = view.get('saved_view', args.saved_view_id);
+    if (!saved) return;
+    view.put('saved_view', {
+      ...saved,
+      name: args.name ?? saved.name,
+      filters: args.filters ?? saved.filters,
+      layout: args.layout ?? saved.layout,
+      updated_at: at,
+    });
+  },
+  'saved_view.delete': (view, args) => view.delete('saved_view', args.saved_view_id),
+};

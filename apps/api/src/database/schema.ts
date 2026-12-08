@@ -628,6 +628,38 @@ export const signInRequest = pgTable(
   ],
 );
 
+/** The longest `session.user_agent` kept; a longer header is cut. */
+export const SESSION_USER_AGENT_MAX_LENGTH = 512;
+
+/**
+ * A signed-in browser (ADR 0003, Sessions): a random opaque token in a cookie, of which only the SHA-256 is stored.
+ * Valid while `revoked_at` is null and `expires_at` is in the future; `expires_at` is pushed forward while in use.
+ * Server-only: it doesn't sync.
+ */
+export const session = pgTable(
+  'session',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** SHA-256 of the cookie token. */
+    tokenHash: bytea().notNull(),
+    /** 30 days after the last extension. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp({ withTimezone: true }),
+    /** For a later "your sessions" list. Cut to `SESSION_USER_AGENT_MAX_LENGTH`. */
+    userAgent: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('session_token_hash_unique').on(t.tokenHash),
+    index('session_user_id_idx').on(t.userId),
+    check('session_user_agent_check', isAtMost(t.userAgent, SESSION_USER_AGENT_MAX_LENGTH)),
+  ],
+);
+
 /**
  * Fixed-window counters of the rate limits (ADR 0003), written only by `RateLimiter`. A row counts the requests of one
  * key in one window. Rows of past windows are never read again; `RateLimiter` deletes them after a day.
@@ -682,3 +714,4 @@ export type NewClientMutationResult = typeof clientMutationResult.$inferInsert;
 export type SignInRequestRow = typeof signInRequest.$inferSelect;
 export type NewSignInRequestRow = typeof signInRequest.$inferInsert;
 export type RateLimitCounter = typeof rateLimitCounter.$inferSelect;
+export type SessionRow = typeof session.$inferSelect;

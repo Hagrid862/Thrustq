@@ -113,6 +113,38 @@ describe.runIf(hasTestDatabase)('sign-in in production logs and error bodies', (
     expectNothingSensitive([output, response.text], [ip, emailHash]);
   });
 
+  it('never logs the token, the code, the address or the session when an email is confirmed', async () => {
+    fetchMock.mockResolvedValue(new Response('{"id":"abc"}', { status: 200 }));
+    // Its own address: the one above is over its limit by now.
+    const address = 'confirming@example.test';
+    await createUser(database.db, { email: address });
+    const confirm = (body: object) =>
+      request(app.getHttpServer()).post('/api/auth/sign-in/confirm').set('X-Forwarded-For', '198.51.100.9').send(body);
+    const responses: string[] = [];
+    const values: string[] = [];
+    output = '';
+
+    // A wrong code, then the right one, then the used link.
+    await request(app.getHttpServer())
+      .post('/api/auth/sign-in')
+      .set('X-Forwarded-For', '198.51.100.9')
+      .send({ email: address })
+      .expect(200);
+    const { token, code } = lastSent();
+    const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+    for (const body of [{ email: address, code: wrong }, { email: address, code }, { token }]) {
+      const response = await confirm(body).expect(200);
+      responses.push(response.text);
+      const cookie = ([] as string[]).concat(response.headers['set-cookie'] ?? []).join('\n');
+      const session = /__Host-thrustq_session=([\w-]+)/.exec(cookie)?.[1];
+      if (session) values.push(session);
+    }
+
+    expect(values).toHaveLength(1);
+    await vi.waitFor(() => expect(output.match(/sign_in_confirm\b/g)).toHaveLength(3));
+    expectNothingSensitive([output, ...responses], [token, code, wrong, address, '198.51.100.9', ...values]);
+  });
+
   it('never logs the address of an invite-only answer', async () => {
     output = '';
     await request(app.getHttpServer()).post('/api/auth/sign-in').send({ email: 'stranger@example.test' }).expect(200);

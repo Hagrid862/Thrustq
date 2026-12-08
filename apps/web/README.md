@@ -24,6 +24,18 @@ Outside the workspace: `/` (start; leads to the person's My issues once there is
 
 **Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in. `[workspace]/layout.tsx` draws Shell C around every page.
 
+## Sign-in
+
+`/sign-in` is `[SIGNIN]` (F1). The page reads `returnTo` once, through `safeReturnTo`, and hands it to [`sign-in-screen.tsx`](components/sign-in-screen.tsx), which holds the steps on this one page: the email form, "Check your email" (#174 adds the code entry there) and the invite-only state. The address stays in memory, never in the URL. Someone already signed in (`GET /api/auth/me` answers) goes straight on to `returnTo`.
+
+| Piece                                                                                                              | What it does                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`auth-layout.tsx`](components/auth-layout.tsx)                                                                    | The split layout: form column left, `auth-brand-panel` right from 1024 px; below that `auth-brand-hero` above the form and 44 px controls                               |
+| [`auth-brand-panel.tsx`](components/auth-brand-panel.tsx), [`auth-brand-hero.tsx`](components/auth-brand-hero.tsx) | `auth/brand-panel` (preview passed in: `auth-product-preview.tsx` for `product`) and its phone version                                                                  |
+| [`lib/auth/sign-in-request.ts`](lib/auth/sign-in-request.ts)                                                       | `POST /api/auth/sign-in` through `api`, every answer mapped to a state (sent, invite-only, invalid, rate-limited with the wait, not sent, offline, failed) and its copy |
+
+The address is checked with the API's own `emailSchema` when the form is sent, not while typing.
+
 ## Not found and errors
 
 | Case                                                                   | What shows                                             | File                                                                                                          |

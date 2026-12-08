@@ -65,3 +65,11 @@
     /* biome-ignore-end lint/complexity/noImportantStyles: end of the reduced motion rules. */
   }
 }
+
+/* The 48 px grid of `border/default` lines behind `auth/brand-panel` and `auth/brand-hero` (decorative). */
+@utility auth-grid {
+  background-image:
+    linear-gradient(to right, var(--border-default) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-default) 1px, transparent 1px);
+  background-size: 48px 48px;
+}

@@ -12,6 +12,7 @@ type Init = {
   status: number;
   requestId?: string;
   issues?: ApiErrorIssue[];
+  retryAfterSeconds?: number;
   cause?: unknown;
 };
 
@@ -23,14 +24,23 @@ export class ApiRequestError extends Error {
   readonly requestId: string | undefined;
   /** Empty unless `code` is `validation_failed`. */
   readonly issues: ApiErrorIssue[];
+  /** From the `Retry-After` header (in seconds) of a 429 or 503, when the API sent one. */
+  readonly retryAfterSeconds: number | undefined;
 
-  constructor(message: string, { code, status, requestId, issues = [], cause }: Init) {
+  constructor(message: string, { code, status, requestId, issues = [], retryAfterSeconds, cause }: Init) {
     super(message, { cause });
     this.code = code;
     this.status = status;
     this.requestId = requestId;
     this.issues = issues;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/** `Retry-After` as whole seconds. The API sends seconds; an HTTP date or anything else is ignored. */
+function retryAfter(response: Response): number | undefined {
+  const value = response.headers.get('retry-after')?.trim();
+  return value && /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
 /** The error for a response that is not what the endpoint promised: a failure status, or a success that isn't JSON. */
@@ -39,7 +49,7 @@ export function errorFromResponse(response: Response, body: unknown): ApiRequest
   const { status } = response;
   if (!response.ok && parsed.success) {
     const { message, ...rest } = parsed.data;
-    return new ApiRequestError(message, { ...rest, status });
+    return new ApiRequestError(message, { ...rest, status, retryAfterSeconds: retryAfter(response) });
   }
   return new ApiRequestError(`The server answered ${status} with an unexpected body`, {
     // The status alone says the session is gone, whoever wrote the body.

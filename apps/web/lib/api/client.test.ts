@@ -78,6 +78,23 @@ describe('api client', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
+  it('carries the wait of a rate-limited answer', async () => {
+    const limited = { code: 'rate_limited', message: 'Too many requests', requestId: 'req-3' };
+    const { api } = client(
+      json(limited, 429, { 'retry-after': '90' }),
+      json(limited, 429),
+      json(limited, 429, { 'retry-after': 'soon' }),
+    );
+    const body = { email: 'a@example.test' };
+    expect(await failure(api('post', '/api/auth/sign-in', { body }))).toMatchObject({
+      code: 'rate_limited',
+      status: 429,
+      retryAfterSeconds: 90,
+    });
+    expect((await failure(api('post', '/api/auth/sign-in', { body }))).retryAfterSeconds).toBeUndefined();
+    expect((await failure(api('post', '/api/auth/sign-in', { body }))).retryAfterSeconds).toBeUndefined();
+  });
+
   it('reports a body that is not the API’s, with the request ID of the header', async () => {
     const { api } = client(new Response('<h1>Bad gateway</h1>', { status: 502, headers: { 'x-request-id': 'req-2' } }));
     expect(await failure(api('get', '/api/health'))).toMatchObject({

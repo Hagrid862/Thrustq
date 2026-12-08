@@ -32,6 +32,9 @@ const swatches: Record<AvatarColor, string> = {
   '16': 'bg-avatar-16',
 };
 
+/** A quoted CSS `url()`, so quotes and parentheses in the address can't end it early. */
+const cssUrl = (src: string) => `url(${JSON.stringify(src)})`;
+
 type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color' | 'role' | 'aria-label'> & {
   /** The person's name: the accessible name and the source of the initials. */
   name: string;
@@ -62,10 +65,9 @@ export function Avatar({ name, userId, src, size = 18, color, className, ...rest
       {...rest}
     >
       <span aria-hidden>{initials(name)}</span>
-      {/* An empty `alt` draws nothing when the picture is broken, so no client state is needed. */}
+      {/* A background, not an `<img>`: a picture that fails draws nothing, where `<img>` draws a broken icon. */}
       {src && (
-        // biome-ignore lint/performance/noImgElement: a tiny picture from any host; `next/image` buys nothing here.
-        <img src={src} alt="" className="absolute inset-0 size-full object-cover" />
+        <span aria-hidden className="absolute inset-0 bg-center bg-cover" style={{ backgroundImage: cssUrl(src) }} />
       )}
     </span>
   );

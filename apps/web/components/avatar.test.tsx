@@ -43,12 +43,12 @@ describe('Avatar', () => {
     expect(screen.getByRole('img', { name: 'Override' }).classList.contains('bg-avatar-16')).toBe(true);
   });
 
-  it('puts a decorative picture over the initials', () => {
-    render(<Avatar name="Ana Kowalska" userId="user-1" src="/ana.png" />);
+  it('puts a decorative picture over the initials, which stay as the fallback', () => {
+    render(<Avatar name="Ana Kowalska" userId="user-1" src="/ana (1).png" />);
     const avatar = screen.getByRole('img', { name: 'Ana Kowalska' });
-    const picture = avatar.querySelector('img');
-    expect(picture?.getAttribute('src')).toBe('/ana.png');
-    expect(picture?.getAttribute('alt')).toBe('');
+    const picture = avatar.querySelector<HTMLElement>('[style]');
+    expect(picture?.style.backgroundImage).toBe('url("/ana (1).png")');
+    expect(picture?.getAttribute('aria-hidden')).toBe('true');
     expect(avatar.textContent).toBe('AK');
   });
 });

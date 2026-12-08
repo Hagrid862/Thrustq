@@ -6,14 +6,15 @@ NestJS 12 (ADR 0003). Every route is under `/api`: the web app forwards `/api/*`
 
 One module per domain area, each in its own folder under `src/`:
 
-| Folder      | What                                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------- |
-| `config/`   | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere. |
-| `database/` | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.           |
-| `test/`     | The database test harness and the factories. Not part of the build.                                   |
-| `common/`   | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.         |
-| `health/`   | `GET /api/health`, used by Railway and the smoke test.                                                |
-| `example/`  | A template route with a shared schema and the not-found rule. Delete it once real routes exist.       |
+| Folder        | What                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------- |
+| `config/`     | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere.     |
+| `database/`   | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.               |
+| `permission/` | Who may see and change what: `PermissionService` and the visibility SQL. See [Permissions](#permissions). |
+| `test/`       | The database test harness, the factories and the leak-test fixture. Not part of the build.                |
+| `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.             |
+| `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                    |
+| `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.           |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.
 
@@ -31,6 +32,18 @@ A new area (for example `issues/`) gets `issues.module.ts`, a controller and a s
 - **Reads:** inject `Database` and use `database.db`.
 - **Writes:** always inside `database.transaction(async (tx) => …)`. Functions that write take the `Transaction`, so they can't run outside one. The change log row (ADR 0002) and pg-boss jobs (ADR 0003) will be written there too, so a change and its side effects commit together.
 - **Migrate:** `src/database/migrate.ts` is a standalone script that Node runs from source (`pnpm migrate`) or from `dist` (Railway's pre-deploy step). It reads `DATABASE_URL` itself and imports only packages.
+
+## Permissions
+
+One rule decides read access (data-model.md, "The permission rule"): the views `visible_project` and `visible_team`, defined in `database/schema.ts` and created by a migration. Only `src/permission` uses them.
+
+- **Checks:** inject `PermissionService` (import `PermissionModule`). Every method takes the client first: the mutation's `Transaction`, so the check runs in the same transaction as the change, or `Db` for a plain read. The actor is `{ userId, workspaceId }`.
+  - `assertMember`, `assertOwner`: a current member, a current owner. Not a member is not found; a member who isn't an owner is forbidden.
+  - `assertCanSeeProject`, `assertCanSeeTeam`, `assertCanSeeIssue` return the row, or throw not found: invisible, missing, malformed id and another workspace all look the same. `find…` returns null instead, `canSee…` a boolean. An issue is decided by its current project.
+  - `visibleProjectIds`, `visibleTeamIds`: for bootstrap and purge.
+- **Queries:** filter with the predicates in `permission/visibility.ts`: `projectVisibleTo(userId, column)`, `teamVisibleTo`, `issueVisibleTo` (for every row under an issue), and `scopeVisibleTo` for the pull's change filter.
+- **No other access SQL.** No other file names the membership tables or the views. `permission/access-sql.spec.ts` fails when one does; code that must (a mutation that adds a team member, say) is added to its list with the reason.
+- **Leak tests.** Every read path gets one: `createLeakFixture` and `expectNoLeak` in `test/leak.ts` run the read as an owner, a team member, a project member, a member outside the team, a removed member and an outsider, and fail when anyone gets something from a project they can't see, or an error other than not found.
 
 ## Errors
 

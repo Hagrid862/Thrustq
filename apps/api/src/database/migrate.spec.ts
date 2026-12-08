@@ -41,6 +41,7 @@ describe.runIf(config)('applyMigrations', () => {
       'label',
       'project',
       'project_member',
+      'rate_limit_counter',
       'sign_in_request',
       'team',
       'team_member',

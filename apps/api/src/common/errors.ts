@@ -12,6 +12,16 @@ import {
 import type { ApiError, ApiErrorCode, ApiErrorIssue } from '@thrustq/shared';
 import type { Response } from 'express';
 
+/**
+ * 429 `rate_limited`: too many requests, try again in `retryAfterSeconds`. The error filter sends that as the
+ * `Retry-After` header. The message names no limit and no subject, so it says nothing about the caller's input.
+ */
+export class RateLimitedException extends HttpException {
+  constructor(readonly retryAfterSeconds: number) {
+    super('Too many requests. Wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
+  }
+}
+
 type Issue = Parameters<NonNullable<StandardSchemaValidationPipeOptions['exceptionFactory']>>[0][number];
 
 /** Thrown by the validation pipe when a body, query or path parameter doesn't match its schema. */
@@ -68,6 +78,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
             ? exception.stack
             : String(exception);
       this.logger.error({ requestId, error });
+    }
+    if (exception instanceof RateLimitedException) {
+      response.setHeader('Retry-After', String(exception.retryAfterSeconds));
     }
     response.status(status).json({ ...body, requestId } satisfies ApiError);
   }

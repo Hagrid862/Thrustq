@@ -628,6 +628,22 @@ export const signInRequest = pgTable(
   ],
 );
 
+/**
+ * Fixed-window counters of the rate limits (ADR 0003), written only by `RateLimiter`. A row counts the requests of one
+ * key in one window. Rows of past windows are never read again; the cleanup job (#183) deletes them.
+ */
+export const rateLimitCounter = pgTable(
+  'rate_limit_counter',
+  {
+    /** The limit's name and what it counts, e.g. `sign_in:email:<sha256 of the email>` or `sign_in:ip:<address>`. */
+    key: text().notNull(),
+    /** Start of the window: the database clock rounded down to the window length. */
+    windowStart: timestamp({ withTimezone: true }).notNull(),
+    count: integer().notNull(),
+  },
+  (t) => [primaryKey({ name: 'rate_limit_counter_pkey', columns: [t.key, t.windowStart] })],
+);
+
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
 export type Workspace = typeof workspace.$inferSelect;
@@ -665,3 +681,4 @@ export type ClientMutationResult = typeof clientMutationResult.$inferSelect;
 export type NewClientMutationResult = typeof clientMutationResult.$inferInsert;
 export type SignInRequestRow = typeof signInRequest.$inferSelect;
 export type NewSignInRequestRow = typeof signInRequest.$inferInsert;
+export type RateLimitCounter = typeof rateLimitCounter.$inferSelect;

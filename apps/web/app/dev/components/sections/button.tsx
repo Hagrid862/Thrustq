@@ -27,7 +27,7 @@ export default function ButtonSection() {
           <Button variant={variant} icon={icons[variant]}>
             {label}
           </Button>
-          <Button variant={variant} shortcut="C">
+          <Button variant={variant} shortcut="create-issue">
             {label}
           </Button>
           <Button variant={variant} size="small" icon={icons[variant]}>

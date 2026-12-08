@@ -18,7 +18,7 @@ describe('Tooltip', () => {
     render(
       <>
         <button type="button">Before</button>
-        <Tooltip label="Create issue" shortcut="C">
+        <Tooltip label="Create issue" shortcut="create-issue">
           <button type="button" aria-label="Create issue" aria-keyshortcuts="C">
             +
           </button>

@@ -24,7 +24,7 @@ function Controlled() {
       <Popover
         open={open}
         onOpenChange={setOpen}
-        trigger={<IconButton icon={IconFilter} label="Filter" shortcut="F" />}
+        trigger={<IconButton icon={IconFilter} label="Filter" shortcut="search" />}
         label="Filters"
       >
         <Button onClick={() => setOpen(false)}>Show 3 issues</Button>
@@ -110,6 +110,6 @@ describe('Popover', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('closed')).toBeTruthy();
     expect(document.activeElement).toBe(trigger);
-    expect(trigger.getAttribute('aria-keyshortcuts')).toBe('F');
+    expect(trigger.getAttribute('aria-keyshortcuts')).toBe('/');
   });
 });

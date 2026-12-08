@@ -1,6 +1,7 @@
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef } from 'react';
 import { cx } from '../lib/cx';
+import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
 import { type ButtonSize, buttonBase, buttonTones, inertProps } from './button';
 import { Icon } from './icon';
 import { Tooltip } from './tooltip';
@@ -12,11 +13,8 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'> & 
   icon: TablerIcon;
   /** The accessible name and the tooltip, the action ("More", "Create issue"). Required: the button has no visible text. */
   label: string;
-  /**
-   * The shortcut, shown as a keycap in the tooltip ("Create issue `C`") and exposed as
-   * `aria-keyshortcuts`; pass `aria-keyshortcuts` yourself when the hint isn't a key name ("⌘K" → "Meta+K").
-   */
-  shortcut?: string;
+  /** The action's shortcut in the registry: a keycap in the tooltip ("Create issue `C`") and `aria-keyshortcuts`. */
+  shortcut?: ShortcutId;
   /** Replaces the label in the tooltip, e.g. why it's `aria-disabled` ("Needs a connection"). */
   tooltip?: string;
   variant?: IconButtonVariant;
@@ -41,7 +39,7 @@ export function IconButton({
   disabled,
   onClick,
   'aria-disabled': ariaDisabled,
-  'aria-keyshortcuts': ariaKeyShortcuts,
+  'aria-keyshortcuts': keyShortcuts,
   ...rest
 }: Props) {
   const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
@@ -52,7 +50,7 @@ export function IconButton({
       <button
         {...props}
         aria-label={label}
-        aria-keyshortcuts={ariaKeyShortcuts ?? shortcut}
+        aria-keyshortcuts={keyShortcuts ?? (shortcut && ariaKeyShortcuts(shortcut))}
         className={cx(
           buttonBase,
           size === 'default' ? 'size-button' : 'size-button-sm',

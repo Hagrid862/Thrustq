@@ -3,8 +3,9 @@
 import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
 import { type ReactElement, useId, useState } from 'react';
 import { cx } from '../lib/cx';
-import { Kbd } from './kbd';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { levelThree } from './overlay';
+import { ShortcutKeys } from './shortcut-keys';
 
 /** `--motion-tooltip-delay` (tokens.md, Motion): how long the pointer rests before the tooltip shows. */
 export const TOOLTIP_DELAY = 400;
@@ -15,10 +16,10 @@ type Props = {
   /** The same words as the button and the command menu ("Create issue"), or the reason it's disabled ("Needs a connection"). */
   label: string;
   /**
-   * The shortcut, shown as a keycap after the label ("Create issue `C`"). A hint only: put the
-   * key on the control as `aria-keyshortcuts` too (`IconButton` does).
+   * The action's shortcut in the registry, shown as a keycap after the label ("Create issue `C`"). A hint
+   * only: put `aria-keyshortcuts` on the control too (`IconButton` does).
    */
-  shortcut?: string;
+  shortcut?: ShortcutId;
   side?: 'top' | 'bottom' | 'left' | 'right';
 };
 
@@ -54,7 +55,7 @@ export function Tooltip({ children, label, shortcut, side = 'bottom' }: Props) {
             )}
           >
             {label}
-            {shortcut && <Kbd aria-hidden>{shortcut}</Kbd>}
+            {shortcut && <ShortcutKeys shortcut={shortcut} aria-hidden />}
           </BaseTooltip.Popup>
         </BaseTooltip.Positioner>
       </BaseTooltip.Portal>

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { EscapeBack } from '../../../../../components/escape-back';
 import { ShellPlaceholder } from '../../../../../components/shell-placeholder';
 import { isIssueRef } from '../../../../../lib/routes';
 
@@ -13,7 +14,12 @@ export async function generateMetadata({ params }: PageProps<'/[workspace]/issue
  * one there; an issue the person can't see is Not found, the same as one that doesn't exist.
  */
 export default async function IssuePage({ params }: PageProps<'/[workspace]/issue/[issue]'>) {
-  const { issue } = await params;
+  const { workspace, issue } = await params;
   if (!isIssueRef(issue)) notFound();
-  return <ShellPlaceholder title={issue} />;
+  return (
+    <>
+      <EscapeBack workspace={workspace} />
+      <ShellPlaceholder title={issue} />
+    </>
+  );
 }

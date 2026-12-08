@@ -40,7 +40,7 @@ describe('SidebarToggle', () => {
     expect(docked?.className).toContain('max-lg:hidden');
     expect(overlay?.className).toContain('max-md:hidden lg:hidden');
     expect(menu.className).toContain('md:hidden');
-    expect(docked?.getAttribute('aria-keyshortcuts')).toBe('Meta+\\ Control+\\');
+    expect(docked?.getAttribute('aria-keyshortcuts')).toBe('Control+\\');
     expect(overlay?.getAttribute('aria-haspopup')).toBe('dialog');
     expect(menu.getAttribute('aria-haspopup')).toBe('dialog');
   });

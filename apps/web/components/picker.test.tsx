@@ -14,7 +14,7 @@ const statuses: PickerItem[] = [
 ];
 
 const people: PickerSection[] = [
-  { id: 'me', items: [{ value: 'me', label: 'Assign to me', shortcut: 'I' }] },
+  { id: 'me', items: [{ value: 'me', label: 'Assign to me', shortcut: 'issue.assign-to-me' }] },
   { id: 'none', items: [{ value: 'none', label: 'Unassigned' }] },
   {
     id: 'people',

@@ -66,10 +66,10 @@ describe('SidebarDock', () => {
     expect(dockToggle().getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('toggles with ⌘\\ and Ctrl \\', async () => {
+  it('toggles with Ctrl \\', async () => {
     render(<Shell />);
     const user = userEvent.setup();
-    await user.keyboard('{Meta>}\\{/Meta}');
+    await user.keyboard('{Control>}\\{/Control}');
     expect(isHidden()).toBe(true);
     await user.keyboard('{Control>}\\{/Control}');
     expect(isHidden()).toBe(false);

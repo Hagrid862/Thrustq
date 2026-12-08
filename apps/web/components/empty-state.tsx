@@ -24,7 +24,7 @@ export function EmptyState(props: Props) {
     <div className={cx('mx-auto flex w-360 max-w-full flex-col items-center gap-16 p-48 text-center', props.className)}>
       <p className="text-reading text-text-secondary">{sentences[props.kind]}</p>
       {props.kind === 'project' && (
-        <Button shortcut="C" onClick={props.onCreateIssue}>
+        <Button shortcut="create-issue" onClick={props.onCreateIssue}>
           Create issue
         </Button>
       )}

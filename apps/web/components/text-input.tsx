@@ -3,9 +3,11 @@
 import { IconSearch, type Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef } from 'react';
 import { cx } from '../lib/cx';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
+import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { useFieldControl } from './field';
 import { Icon } from './icon';
-import { Kbd } from './kbd';
+import { ShortcutKeys } from './shortcut-keys';
 
 /** Figma `input` `Type=search` is `type="search"`; the other text-like native types draw like `Type=text`. */
 export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel';
@@ -23,11 +25,11 @@ type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
   /** Figma `Leading icon`, 16 px in `text/tertiary`. Search always shows `icon/search`. */
   icon?: TablerIcon;
   /**
-   * Figma `Shortcut`: the key that focuses the input from anywhere ("/" for search), shown as a
+   * Figma `Shortcut`: the registry shortcut that focuses the input from anywhere (`search`, "/"), shown as a
    * keycap while the input is empty and unfocused. It needs a placeholder to tell "empty".
    * Exposed as `aria-keyshortcuts`; the key handler belongs to the screen.
    */
-  shortcut?: string;
+  shortcut?: ShortcutId;
 };
 
 /**
@@ -37,6 +39,7 @@ type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
  */
 export function TextInput({ type = 'text', icon, shortcut, className, placeholder, ...rest }: Props) {
   const input = useFieldControl(rest);
+  const { aria } = useShortcutHint(shortcut);
   const search = type === 'search';
   const leading = search ? IconSearch : icon;
 
@@ -57,7 +60,7 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
       <input
         type={type}
         placeholder={search ? (placeholder ?? 'Search issues…') : placeholder}
-        aria-keyshortcuts={shortcut}
+        aria-keyshortcuts={aria}
         className={cx(
           'peer h-full min-w-0 flex-1 bg-transparent placeholder:text-text-tertiary focus-visible:outline-none disabled:placeholder:text-text-disabled',
           '[&::-webkit-search-cancel-button]:appearance-none',
@@ -65,9 +68,11 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
         {...input}
       />
       {shortcut && (
-        <Kbd aria-hidden className="hidden peer-placeholder-shown:peer-enabled:peer-not-focus:inline-flex">
-          {shortcut}
-        </Kbd>
+        <ShortcutKeys
+          shortcut={shortcut}
+          aria-hidden
+          className="hidden peer-placeholder-shown:peer-enabled:peer-not-focus:inline-flex"
+        />
       )}
     </span>
   );

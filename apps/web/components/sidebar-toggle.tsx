@@ -1,12 +1,9 @@
 'use client';
 
 import { IconLayoutSidebar, IconMenu2 } from '@tabler/icons-react';
+import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { IconButton } from './icon-button';
 import { sidebarPanelId, useSidebar } from './sidebar-provider';
-
-/** "Toggle sidebar" in the README shortcut table: `⌘\` (`Ctrl \` on Windows and Linux). */
-const shortcut = '⌘\\';
-const keyShortcuts = 'Meta+\\ Control+\\';
 
 /**
  * The sidebar button at the start of the header card (layout.md): `icon/sidebar` from 768 px, `icon/menu` in the
@@ -18,6 +15,7 @@ const keyShortcuts = 'Meta+\\ Control+\\';
  */
 export function SidebarToggle() {
   const sidebar = useSidebar();
+  const { aria } = useShortcutHint('toggle-sidebar');
   if (!sidebar) return null;
   const { collapsed, setCollapsed, drawerOpen, setDrawerOpen } = sidebar;
 
@@ -26,8 +24,8 @@ export function SidebarToggle() {
       <IconButton
         icon={IconLayoutSidebar}
         label="Toggle sidebar"
-        shortcut={shortcut}
-        aria-keyshortcuts={keyShortcuts}
+        shortcut="toggle-sidebar"
+        aria-keyshortcuts={aria}
         aria-expanded={!collapsed}
         aria-controls={sidebarPanelId}
         onClick={() => setCollapsed(!collapsed)}
@@ -36,8 +34,8 @@ export function SidebarToggle() {
       <IconButton
         icon={IconLayoutSidebar}
         label="Toggle sidebar"
-        shortcut={shortcut}
-        aria-keyshortcuts={keyShortcuts}
+        shortcut="toggle-sidebar"
+        aria-keyshortcuts={aria}
         aria-expanded={drawerOpen}
         aria-haspopup="dialog"
         onClick={() => setDrawerOpen(!drawerOpen)}

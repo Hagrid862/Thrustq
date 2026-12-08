@@ -27,7 +27,7 @@ describe('IconButton', () => {
 
   it('shows its label and shortcut in a tooltip on keyboard focus', async () => {
     const user = userEvent.setup();
-    render(<IconButton icon={IconPlus} label="Create issue" shortcut="C" />);
+    render(<IconButton icon={IconPlus} label="Create issue" shortcut="create-issue" />);
     await user.tab();
     const button = screen.getByRole('button', { name: 'Create issue' });
     expect(button.getAttribute('aria-keyshortcuts')).toBe('C');

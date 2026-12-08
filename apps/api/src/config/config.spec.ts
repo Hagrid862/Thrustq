@@ -133,6 +133,15 @@ describe('loadConfig', () => {
       }
     });
 
+    it('needs an https app URL in production, and accepts http elsewhere', () => {
+      for (const url of ['http://thrustq.example.com', 'HTTP://127.0.0.1:3100']) {
+        expect(() => loadConfig({ ...production, PUBLIC_APP_URL: url })).toThrow(
+          'PUBLIC_APP_URL: Must use https in production',
+        );
+        expect(loadConfig({ PUBLIC_APP_URL: url }).PUBLIC_APP_URL).toBe(new URL(url).origin);
+      }
+    });
+
     it('refuses the example secret in production, and accepts it in development', () => {
       expect(() => loadConfig({ ...production, SIGN_IN_CODE_SECRET: EXAMPLE_SIGN_IN_CODE_SECRET })).toThrow(
         'SIGN_IN_CODE_SECRET: The example value is not allowed in production',

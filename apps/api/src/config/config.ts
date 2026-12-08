@@ -27,7 +27,7 @@ const envSchema = z.object({
   // It goes into an HTTP header: `fetch` rejects a line break there with an error that quotes the whole value.
   RESEND_API_KEY: optional(z.string().regex(/^[!-~]+$/, 'Must not contain spaces or line breaks')),
   EMAIL_FROM: optional(z.string().refine(isSender, 'Must be an address or "Name <address>"')),
-  // Where people open the web app. Links in emails point here. Required in production.
+  // Where people open the web app. Links in emails point here. Required in production, where it must be https.
   PUBLIC_APP_URL: optional(
     z.url({ protocol: /^https?$/ }).refine((value) => {
       const url = URL.parse(value);
@@ -74,6 +74,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (production) {
     for (const name of ['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET']) {
       if (!env[name]) problems.push(`- ${name}: Required in production`);
+    }
+    // The sign-in link carries a token, so it never goes out over plain http.
+    if (URL.parse(env.PUBLIC_APP_URL ?? '')?.protocol === 'http:') {
+      problems.push('- PUBLIC_APP_URL: Must use https in production');
     }
     if (env.SIGN_IN_CODE_SECRET === EXAMPLE_SIGN_IN_CODE_SECRET) {
       problems.push('- SIGN_IN_CODE_SECRET: The example value is not allowed in production');

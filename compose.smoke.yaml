@@ -26,7 +26,7 @@ services:
       RESEND_API_KEY: fake-key-for-the-smoke-test
       EMAIL_FROM: "Thrustq smoke test <no-reply@smoke.invalid>"
       # Also required in production, also fake on purpose.
-      PUBLIC_APP_URL: http://127.0.0.1:3100
+      PUBLIC_APP_URL: https://app.smoke.invalid
       SIGN_IN_CODE_SECRET: fake-sign-in-code-secret-for-the-smoke-test
     depends_on:
       migrate: { condition: service_completed_successfully }

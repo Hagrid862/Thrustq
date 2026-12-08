@@ -4,3 +4,5 @@ packages:
 allowBuilds:
   # Install telemetry pulled in by swagger-ui-dist.
   "@scarf/scarf": false
+  # Its install script only checks the platform binary, which comes as an optional dependency.
+  esbuild: false

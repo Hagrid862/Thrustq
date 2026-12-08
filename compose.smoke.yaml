@@ -9,13 +9,21 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 2s
       retries: 30
+  # The same command as Railway's pre-deploy step of `api`.
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    command: ["node", "dist/database/migrate.js"]
+    environment:
+      DATABASE_URL: postgres://postgres:smoke@db:5432/postgres
+    depends_on:
+      db: { condition: service_healthy }
   api:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     environment:
       DATABASE_URL: postgres://postgres:smoke@db:5432/postgres
       PORT: "3001"
     depends_on:
-      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/health"]
       interval: 2s

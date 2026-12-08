@@ -9,7 +9,8 @@ One module per domain area, each in its own folder under `src/`:
 | Folder      | What                                                                                                  |
 | ----------- | ----------------------------------------------------------------------------------------------------- |
 | `config/`   | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere. |
-| `database/` | The PostgreSQL connection. Drizzle and migrations go here.                                            |
+| `database/` | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.           |
+| `test/`     | The database test harness and the factories. Not part of the build.                                   |
 | `common/`   | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.         |
 | `health/`   | `GET /api/health`, used by Railway and the smoke test.                                                |
 | `example/`  | A template route with a shared schema and the not-found rule. Delete it once real routes exist.       |
@@ -23,6 +24,13 @@ A new area (for example `issues/`) gets `issues.module.ts`, a controller and a s
 - **Validation:** every `@Body`, `@Query` and `@Param` takes a zod schema from `packages/shared`: `@Body({ schema: createExampleSchema })`. A test fails when one is missing.
 - **Responses:** describe the success response with its schema: `@ApiOkResponse({ standardSchema: exampleSchema })`. A test fails when one is missing.
 - **OpenAPI:** `openapi.json` is generated from the code and committed. Update it with `pnpm --filter @thrustq/api test -u`. `pnpm build` fails when a schema can't be converted to OpenAPI (for example a `.transform()` or `z.date()`), so the contract is never silently incomplete.
+
+## Database
+
+- **Schema:** every table in `database/schema.ts`; the migrations it generates are in `migrations/`. How to change it, and the expand-then-contract rule: [setup guide](../../docs/guides/setup.md#database).
+- **Reads:** inject `Database` and use `database.db`.
+- **Writes:** always inside `database.transaction(async (tx) => …)`. Functions that write take the `Transaction`, so they can't run outside one. The change log row (ADR 0002) and pg-boss jobs (ADR 0003) will be written there too, so a change and its side effects commit together.
+- **Migrate:** `src/database/migrate.ts` is a standalone script that Node runs from source (`pnpm migrate`) or from `dist` (Railway's pre-deploy step). It reads `DATABASE_URL` itself and imports only packages.
 
 ## Errors
 

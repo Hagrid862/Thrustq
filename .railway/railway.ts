@@ -12,6 +12,9 @@ export default defineRailway(() => {
   const api = service('api', {
     source,
     healthcheck: '/api/health',
+    // Runs in the new image before it takes traffic. Migrations follow expand, then contract (ADR 0002), so the
+    // old version keeps working on the migrated database until the new one replaces it.
+    preDeploy: 'node dist/database/migrate.js',
     replicas: region,
     env: {
       RAILWAY_DOCKERFILE_PATH: 'apps/api/Dockerfile',

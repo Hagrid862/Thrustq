@@ -1,11 +1,34 @@
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { CONFIG, type Config } from '../config/config.js';
+import * as schema from './schema.js';
 
-/** The connection pool. Drizzle goes on top of it with the first table (ADR 0003). */
+/** The Drizzle client with the whole schema. */
+export type Db = NodePgDatabase<typeof schema>;
+
+/** The client inside a transaction. Functions that write take this, so they can't run outside one. */
+export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** Wraps a pool in Drizzle. Used by the `Database` provider and by the test harness. */
+export function createDb(pool: pg.Pool): Db {
+  return drizzle({ client: pool, schema, casing: 'snake_case' });
+}
+
+/**
+ * Runs `work` in one transaction: it commits when `work` resolves and rolls back when it throws.
+ * Every write goes through here. This is where the change log row (ADR 0002) and pg-boss jobs (ADR 0003) will be
+ * written, in the same transaction, so a change and its side effects commit together or not at all.
+ */
+export function transaction<T>(db: Db, work: (tx: Transaction) => Promise<T>): Promise<T> {
+  return db.transaction(work);
+}
+
+/** The connection pool and the Drizzle client on top of it. */
 @Injectable()
 export class Database implements OnModuleDestroy {
   private readonly pool: pg.Pool | null;
+  private readonly client: Db | null;
 
   constructor(@Inject(CONFIG) config: Config) {
     // Configuration makes DATABASE_URL required in production.
@@ -13,6 +36,18 @@ export class Database implements OnModuleDestroy {
     this.pool = url ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000 }) : null;
     // An idle connection that drops must not crash the process.
     this.pool?.on('error', () => {});
+    this.client = this.pool ? createDb(this.pool) : null;
+  }
+
+  /** The Drizzle client, for reads. Throws when no database is configured (development without DATABASE_URL). */
+  get db(): Db {
+    if (!this.client) throw new Error('No database configured: set DATABASE_URL');
+    return this.client;
+  }
+
+  /** See `transaction()`. */
+  transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return transaction(this.db, work);
   }
 
   async check(): Promise<'ok' | 'not-configured'> {

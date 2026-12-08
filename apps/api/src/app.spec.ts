@@ -9,6 +9,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureApp, openApiDocument } from './app.js';
 import { AppModule } from './app.module.js';
+import { CONFIG, loadConfig } from './config/config.js';
+import { hasTestDatabase, setupTestDatabase } from './test/database.js';
 
 const visibleId = '0193c3a0-0000-7000-8000-000000000001';
 const hiddenId = '0193c3a0-0000-7000-8000-000000000002';
@@ -16,9 +18,15 @@ const missingId = '0193c3a0-0000-7000-8000-0000000000ff';
 
 describe('api', () => {
   let app: INestApplication;
+  // The app gets this file's own database, never the one DATABASE_URL names.
+  const database = hasTestDatabase ? setupTestDatabase() : undefined;
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', DATABASE_URL: database?.url });
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(CONFIG)
+      .useValue(config)
+      .compile();
     app = configureApp(module.createNestApplication({ logger: false }));
     await app.init();
   });
@@ -28,8 +36,8 @@ describe('api', () => {
   it('answers the health check', async () => {
     const response = await request(app.getHttpServer()).get('/api/health').expect(200);
     const health = healthSchema.parse(response.body);
-    // CI provides a database, so there the real connection is tested.
-    expect(health.database).toBe(process.env.DATABASE_URL ? 'ok' : 'not-configured');
+    // CI always provides a database, so there the real connection is tested.
+    expect(health.database).toBe(hasTestDatabase ? 'ok' : 'not-configured');
   });
 
   it('gives every response a request ID, and keeps a safe one from the caller', async () => {

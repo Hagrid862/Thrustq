@@ -32,8 +32,16 @@ const RUNS = 3;
 /** In ms, on an idle Apple Silicon laptop; CI runners are slower, and the calibration stretches the budget for them. */
 const FIRST_SYNC_BUDGET = 1_000;
 const CATCH_UP_BUDGET = 100;
-/** Bytes of the first sync's JSON answer: about 1.4 KB per issue with its alias, Activity entry and comments. */
+/**
+ * Bytes of the first sync's JSON answer, the documented budget (spec decision 31): 8 MB for the benchmark's 16,020
+ * rows, about 1.4 KB per issue with its alias, Activity entry and comments (measured: 6.9 MB). Asserted per row of the
+ * answer, so a fixture that grows a little doesn't fail it, with a tenth of headroom for wider rows (longer names, a
+ * new column); a real jump in size still fails.
+ */
 const FIRST_SYNC_BYTES = 8 * 1024 * 1024;
+const BENCHMARK_ROWS = 16_020;
+const BYTES_PER_ROW = FIRST_SYNC_BYTES / BENCHMARK_ROWS;
+const BYTES_HEADROOM = 1.1;
 /** Statements of one pull, whatever the size of the workspace: the transaction, the checks, one read per entity. */
 const MAX_STATEMENTS = 25;
 /** Bind parameters of the largest statement of a pull, whatever the size of the workspace or of the held lists. */
@@ -98,13 +106,19 @@ describe.runIf(hasTestDatabase)('pull budget: 5,000 issues', () => {
 
   async function timedPull(body: Record<string, unknown>): Promise<Timed> {
     const recorder = recordQueries();
-    const start = performance.now();
-    const response = await request(app.getHttpServer())
-      .post('/api/sync/pull')
-      .set(TEST_USER_HEADER, ben)
-      .send({ protocol_version: 1, workspace_id: workspaceId, ...body });
-    const ms = performance.now() - start;
-    recorder.stop();
+    let response: request.Response;
+    let ms: number;
+    try {
+      const start = performance.now();
+      response = await request(app.getHttpServer())
+        .post('/api/sync/pull')
+        .set(TEST_USER_HEADER, ben)
+        .send({ protocol_version: 1, workspace_id: workspaceId, ...body });
+      ms = performance.now() - start;
+    } finally {
+      // A failed request must not leave the spy on: every later query of the file would be recorded through it.
+      recorder.stop();
+    }
     expect(response.status, JSON.stringify(response.body).slice(0, 500)).toBe(200);
     const answer = pullResponseSchema.parse(response.body);
     if (answer.type !== 'changes') throw new Error(`expected changes, got ${answer.type}`);
@@ -149,7 +163,7 @@ describe.runIf(hasTestDatabase)('pull budget: 5,000 issues', () => {
     );
     expect(best.queries.length).toBeLessThanOrEqual(MAX_STATEMENTS);
     expect(largest(best.queries)).toBeLessThanOrEqual(MAX_PARAMETERS);
-    expect(best.bytes).toBeLessThanOrEqual(FIRST_SYNC_BYTES);
+    expect(best.bytes).toBeLessThanOrEqual(answer.changes.length * BYTES_PER_ROW * BYTES_HEADROOM);
     expect(best.ms).toBeLessThanOrEqual(FIRST_SYNC_BUDGET * factor);
   }, 60_000);
 

@@ -23,11 +23,11 @@ type Props = {
   /** `danger`: `role="alertdialog"`, the filled red confirm button, and focus starts on Cancel. */
   tone?: ConfirmDialogTone;
   /**
-   * Runs the action. While a returned promise is pending both buttons are inert, the confirm button is
+   * Runs the action. While a returned promise (any thenable) is pending both buttons are inert, the confirm button is
    * `aria-busy`, and `Esc` does nothing; the dialog closes when it resolves and stays open when it
    * rejects (the caller reports the error, e.g. with a toast).
    */
-  onConfirm: () => void | Promise<void>;
+  onConfirm: () => void | PromiseLike<void>;
   /** Called when the dialog closes without confirming (Cancel or `Esc`). */
   onCancel?: () => void;
   /**
@@ -46,6 +46,10 @@ type Props = {
    */
   returnFocus?: RefObject<HTMLElement | null>;
 };
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as PromiseLike<unknown> | null | undefined)?.then === 'function';
+}
 
 /**
  * `dialog` (components.md "Feedback", accessibility.md "Dialog"): a confirmation on `overlay/scrim`.
@@ -86,8 +90,9 @@ export function ConfirmDialog({
 
   const confirm = async () => {
     if (pending || unavailable) return;
-    const result = onConfirm();
-    if (!(result instanceof Promise)) {
+    const result: unknown = onConfirm();
+    // Any thenable counts, not only a native `Promise` (a query client's or another realm's promise).
+    if (!isThenable(result)) {
       setOpen(false);
       return;
     }

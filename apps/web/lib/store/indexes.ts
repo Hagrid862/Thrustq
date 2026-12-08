@@ -1,0 +1,232 @@
+/**
+ * The in-memory indexes over the visible rows (confirmed copy plus optimistic layers). Each is updated per changed
+ * row, never rebuilt, and says which topics a change touched so only the selectors reading them recompute.
+ */
+import { type IssuePriority, issuePrioritySchema, type SyncEntity, type SyncRow } from '@thrustq/shared';
+import type { AnyRow, ReadonlyTables } from './tables';
+
+const priorityRank = new Map<IssuePriority, number>(
+  issuePrioritySchema.options.map((priority, rank) => [priority, rank]),
+);
+
+/** Issues in a list group or a board column: by priority (No priority last), then newest. */
+export function compareIssues(a: SyncRow<'issue'>, b: SyncRow<'issue'>): number {
+  return (
+    (priorityRank.get(a.priority) ?? 0) - (priorityRank.get(b.priority) ?? 0) ||
+    compareText(b.created_at, a.created_at) ||
+    compareText(b.id, a.id)
+  );
+}
+
+/** Oldest first: comments and Activity under an issue. */
+function compareCreated(a: { created_at: string; id: string }, b: { created_at: string; id: string }): number {
+  return compareText(a.created_at, b.created_at) || compareText(a.id, b.id);
+}
+
+const NO_IDS: readonly string[] = Object.freeze([]);
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+type GroupDefinition<E extends SyncEntity> = {
+  kind: 'group';
+  entity: E;
+  /** The group of a row; `null` leaves it out. */
+  key: (row: SyncRow<E>) => string | null;
+  /** Order of `groupIds`. */
+  compare?: (a: SyncRow<E>, b: SyncRow<E>) => number;
+  /** Fields `compare` reads: a change to one of them changes the group's order. */
+  watch?: readonly (keyof SyncRow<E> & string)[];
+};
+
+type UniqueDefinition<E extends SyncEntity> = {
+  kind: 'unique';
+  entity: E;
+  key: (row: SyncRow<E>) => string | null;
+};
+
+const group = <E extends SyncEntity>(definition: Omit<GroupDefinition<E>, 'kind'>): GroupDefinition<E> => ({
+  kind: 'group',
+  ...definition,
+});
+const unique = <E extends SyncEntity>(entity: E, key: (row: SyncRow<E>) => string | null): UniqueDefinition<E> => ({
+  kind: 'unique',
+  entity,
+  key,
+});
+
+/** `project_id:number`: how an issue key (`WEB-42`) is found once the prefix names a project. */
+export const numberKey = (projectId: string, number: number) => `${projectId}:${number}`;
+
+/** A number the server assigned. An optimistic `issue.create` may not have one yet (`WEB-?`). */
+const assigned = (number: number) => Number.isInteger(number) && number > 0;
+
+const issueOrder = { compare: compareIssues, watch: ['priority', 'created_at'] } as const;
+
+/**
+ * Every index. Group keys of issues include the status, so a list group or a board column is one group, kept in
+ * display order, and a status change touches two groups only.
+ */
+export const INDEX_DEFINITIONS = {
+  /** `project_id:status`. */
+  issuesByProjectStatus: group({ entity: 'issue', key: (row) => `${row.project_id}:${row.status}`, ...issueOrder }),
+  /** `assignee_id:status`; unassigned issues are left out. */
+  issuesByAssigneeStatus: group({
+    entity: 'issue',
+    key: (row) => (row.assignee_id ? `${row.assignee_id}:${row.status}` : null),
+    ...issueOrder,
+  }),
+  /** Sub-issues of an issue. */
+  issuesByParent: group({ entity: 'issue', key: (row) => row.parent_id, ...issueOrder }),
+  /** The current key: `project_id:number`. */
+  issueByNumber: unique('issue', (row) => (assigned(row.number) ? numberKey(row.project_id, row.number) : null)),
+  /** Every key an issue had (and usually has): `project_id:number` of its alias rows. */
+  aliasByNumber: unique('issue_alias', (row) => numberKey(row.project_id, row.number)),
+  aliasesByIssue: group({ entity: 'issue_alias', key: (row) => row.issue_id }),
+  /** Upper-case prefix. */
+  projectByPrefix: unique('project', (row) => row.prefix.toUpperCase()),
+  projectsByTeam: group({
+    entity: 'project',
+    key: (row) => row.team_id,
+    compare: (a, b) => a.name.localeCompare(b.name) || compareText(a.id, b.id),
+    watch: ['name'],
+  }),
+  teamMembersByTeam: group({ entity: 'team_member', key: (row) => row.team_id }),
+  teamMembersByUser: group({ entity: 'team_member', key: (row) => row.user_id }),
+  projectMembersByProject: group({ entity: 'project_member', key: (row) => row.project_id }),
+  workspaceMemberByUser: unique('workspace_member', (row) => row.user_id),
+  labelsByIssue: group({ entity: 'issue_label', key: (row) => row.issue_id }),
+  commentsByIssue: group({
+    entity: 'comment',
+    key: (row) => row.issue_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  activityByIssue: group({
+    entity: 'activity_event',
+    key: (row) => row.issue_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  refsByActivity: group({ entity: 'activity_event_ref', key: (row) => row.activity_event_id }),
+  markersByIssue: group({ entity: 'assignment_marker', key: (row) => row.issue_id }),
+  /** Markers not seen yet, by person: the count next to My issues. */
+  unseenMarkersByUser: group({
+    entity: 'assignment_marker',
+    key: (row) => (row.assignment_seen_at === null ? row.user_id : null),
+  }),
+} as const;
+
+export type IndexName = keyof typeof INDEX_DEFINITIONS;
+export type GroupIndexName = {
+  [N in IndexName]: (typeof INDEX_DEFINITIONS)[N] extends { kind: 'group' } ? N : never;
+}[IndexName];
+export type UniqueIndexName = Exclude<IndexName, GroupIndexName>;
+
+/** The topic of one row. */
+export const rowTopic = (entity: SyncEntity, id: string) => `r:${entity}:${id}`;
+/** The topic of every row of an entity: any change to any of them. */
+export const entityTopic = (entity: SyncEntity) => `e:${entity}`;
+export const indexTopic = (index: IndexName, key: string) => `i:${index}:${key}`;
+
+type Runtime = {
+  name: IndexName;
+  kind: 'group' | 'unique';
+  key: (row: AnyRow) => string | null;
+  compare?: (a: AnyRow, b: AnyRow) => number;
+  watch: readonly string[];
+};
+
+/** Keeps every index for the visible tables. */
+export class Indexes {
+  private readonly byEntity = new Map<SyncEntity, Runtime[]>();
+  private readonly groups = new Map<GroupIndexName, Map<string, Set<string>>>();
+  private readonly uniques = new Map<UniqueIndexName, Map<string, string>>();
+  /** Sorted IDs per group topic, valid while the topic's version is the one stored. */
+  private readonly sorted = new Map<string, { version: number; ids: readonly string[] }>();
+
+  constructor(private readonly visible: ReadonlyTables) {
+    for (const [name, definition] of Object.entries(INDEX_DEFINITIONS) as [
+      IndexName,
+      Runtime & GroupDefinition<SyncEntity>,
+    ][]) {
+      const runtime: Runtime = {
+        name,
+        kind: definition.kind,
+        key: definition.key as Runtime['key'],
+        compare: definition.compare as Runtime['compare'],
+        watch: definition.watch ?? [],
+      };
+      const list = this.byEntity.get(definition.entity) ?? [];
+      list.push(runtime);
+      this.byEntity.set(definition.entity, list);
+      if (definition.kind === 'group') this.groups.set(name as GroupIndexName, new Map());
+      else this.uniques.set(name as UniqueIndexName, new Map());
+    }
+  }
+
+  /** Moves one row from `before` to `after` (either may be absent) and adds the topics that changed to `touched`. */
+  update(entity: SyncEntity, id: string, before: AnyRow | undefined, after: AnyRow | undefined, touched: Set<string>) {
+    for (const index of this.byEntity.get(entity) ?? []) {
+      const oldKey = before ? index.key(before) : null;
+      const newKey = after ? index.key(after) : null;
+      if (index.kind === 'unique') {
+        if (oldKey === newKey) continue;
+        const map = this.uniques.get(index.name as UniqueIndexName) as Map<string, string>;
+        if (oldKey !== null && map.get(oldKey) === id) {
+          map.delete(oldKey);
+          touched.add(indexTopic(index.name, oldKey));
+        }
+        if (newKey !== null) {
+          map.set(newKey, id);
+          touched.add(indexTopic(index.name, newKey));
+        }
+        continue;
+      }
+      const groups = this.groups.get(index.name as GroupIndexName) as Map<string, Set<string>>;
+      if (oldKey !== newKey) {
+        if (oldKey !== null) {
+          const members = groups.get(oldKey);
+          members?.delete(id);
+          if (members?.size === 0) groups.delete(oldKey);
+          touched.add(indexTopic(index.name, oldKey));
+        }
+        if (newKey !== null) {
+          const members = groups.get(newKey) ?? new Set();
+          members.add(id);
+          groups.set(newKey, members);
+          touched.add(indexTopic(index.name, newKey));
+        }
+      } else if (newKey !== null && before && after && index.watch.some((field) => before[field] !== after[field])) {
+        touched.add(indexTopic(index.name, newKey));
+      }
+    }
+  }
+
+  /** The row ID a unique index holds under `key`. */
+  unique(index: UniqueIndexName, key: string): string | undefined {
+    return this.uniques.get(index)?.get(key);
+  }
+
+  /** The IDs in a group, sorted by the index's order. The same array until the group changes. */
+  groupIds(index: GroupIndexName, key: string, version: number): readonly string[] {
+    const topic = indexTopic(index, key);
+    const cached = this.sorted.get(topic);
+    if (cached && cached.version === version) return cached.ids;
+    const members = this.groups.get(index)?.get(key);
+    if (!members) {
+      this.sorted.delete(topic);
+      return NO_IDS;
+    }
+    let ids: readonly string[] = [...members];
+    const definition = INDEX_DEFINITIONS[index] as GroupDefinition<SyncEntity>;
+    if (definition.compare && ids.length > 1) {
+      const compare = definition.compare as (a: AnyRow, b: AnyRow) => number;
+      const table = this.visible[definition.entity] as ReadonlyMap<string, AnyRow>;
+      ids = [...ids].sort((a, b) => compare(table.get(a) as AnyRow, table.get(b) as AnyRow));
+    }
+    this.sorted.set(topic, { version, ids });
+    return ids;
+  }
+}

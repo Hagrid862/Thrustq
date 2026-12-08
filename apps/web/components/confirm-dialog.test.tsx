@@ -8,7 +8,7 @@ import { ConfirmDialog } from './confirm-dialog';
 
 const impact = 'Ana will lose access to 3 private projects. 12 issues will be unassigned.';
 
-function renderDestructive(onConfirm: () => void | Promise<void> = vi.fn(), extra: { unavailable?: string } = {}) {
+function renderDestructive(onConfirm: () => void | PromiseLike<void> = vi.fn(), extra: { unavailable?: string } = {}) {
   const user = userEvent.setup();
   const onCancel = vi.fn();
   render(
@@ -145,6 +145,21 @@ describe('ConfirmDialog', () => {
       expect(screen.getByRole('alertdialog')).toBeTruthy();
       expect(onConfirm).toHaveBeenCalledOnce();
       expect(onCancel).not.toHaveBeenCalled();
+      await act(async () => resolve());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    });
+
+    it('waits for any thenable, not only a native promise', async () => {
+      let resolve = () => {};
+      const thenable: PromiseLike<void> = {
+        // biome-ignore lint/suspicious/noThenProperty: a promise-like from another library is what this tests.
+        then: (onFulfilled, onRejected) => new Promise<void>((done) => (resolve = done)).then(onFulfilled, onRejected),
+      };
+      const { user, trigger } = renderDestructive(() => thenable);
+      await user.click(trigger);
+      await user.click(confirmButton());
+      expect(confirmButton().getAttribute('aria-busy')).toBe('true');
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
       await act(async () => resolve());
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     });

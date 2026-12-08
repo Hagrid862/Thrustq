@@ -1,0 +1,316 @@
+'use client';
+
+import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu';
+import { Menu as BaseMenu } from '@base-ui/react/menu';
+import type { BaseUIEvent } from '@base-ui/react/types';
+import { IconChevronRight, type Icon as TablerIcon } from '@tabler/icons-react';
+import { type KeyboardEvent, type ReactElement, type Ref, useRef } from 'react';
+import { cx } from '../lib/cx';
+import { Icon } from './icon';
+import { Kbd } from './kbd';
+import { overlayItemClass, overlayMotion, overlaySurface } from './overlay';
+import { Tooltip } from './tooltip';
+
+/** `default`, or `danger` for a destructive item ("Remove Ana", "Sign out"): `danger/text` on label and icon. */
+export type MenuItemTone = 'default' | 'danger';
+
+/** One row of a menu: a `picker/item`. */
+export type MenuItem = {
+  /** Unique within its menu (the React key). */
+  id: string;
+  /** Verb first, and the item's accessible name ("Set status", "Copy link", "Remove Ana"). Matched by type-ahead. */
+  label: string;
+  /** The 16 × 16 leading icon, decorative. */
+  icon?: TablerIcon;
+  /**
+   * The action's own shortcut as a keycap ("S" on "Set status"), and `aria-keyshortcuts`. A hint only:
+   * the shortcut registry (#77) handles the key; the menu just shows it.
+   */
+  shortcut?: string;
+  /**
+   * `danger` puts the label and icon in `danger/text`. The label still carries the verb (the red is
+   * never the only signal), the item comes last behind a divider, and a removal opens a `ConfirmDialog`.
+   */
+  tone?: MenuItemTone;
+  /** Shown as `text/disabled`; the arrows, type-ahead and the pointer skip it. */
+  disabled?: boolean;
+  /** Why it's disabled ("Already assigned to you"): its accessible description and a tooltip on hover. */
+  disabledReason?: string;
+  /** Runs when the item is picked (click, `Enter`, `Space`). The menu closes first. Ignored with `submenu`. */
+  onSelect?: () => void;
+  /** Makes it a submenu trigger with a trailing chevron: `→` or `Enter` opens it, `←` closes it. */
+  submenu?: MenuItems;
+};
+
+/** A run of items. Sections are split by a `border/default` divider; `label` adds a group heading. */
+export type MenuSection = {
+  id: string;
+  /** A small heading over the section (`type/small-medium`, `text/tertiary`) that names its `role="group"`. */
+  label?: string;
+  items: readonly MenuItem[];
+};
+
+/** Items, or sections of items with dividers between them. */
+export type MenuItems = readonly MenuItem[] | readonly MenuSection[];
+
+function toSections(items: MenuItems): readonly MenuSection[] {
+  const first = items[0];
+  if (first === undefined) return [];
+  return 'items' in first ? (items as readonly MenuSection[]) : [{ id: 'items', items: items as readonly MenuItem[] }];
+}
+
+/** `↑` / `↓` or `J` / `K` (accessibility.md): `J` and `K` are replayed as arrows for Base UI's list navigation. */
+function jkToArrows(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const key =
+    event.key === 'j' || event.key === 'J' ? 'ArrowDown' : event.key === 'k' || event.key === 'K' ? 'ArrowUp' : null;
+  if (!key) return;
+  // Not a type-ahead letter: J and K always move.
+  event.preventDefault();
+  event.preventBaseUIHandler();
+  event.target.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+}
+
+/** The inside of a row: leading icon, label, keycap, submenu chevron. */
+function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: boolean }) {
+  const danger = item.tone === 'danger';
+  return (
+    <>
+      {item.icon && (
+        <Icon
+          as={item.icon}
+          className={cx(
+            'shrink-0',
+            danger ? 'text-danger-text' : 'text-text-secondary',
+            'group-data-disabled/item:text-text-disabled',
+          )}
+        />
+      )}
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {item.shortcut && <Kbd aria-hidden>{item.shortcut}</Kbd>}
+      {submenu && (
+        <Icon
+          as={IconChevronRight}
+          className="shrink-0 text-text-secondary group-data-disabled/item:text-text-disabled"
+        />
+      )}
+    </>
+  );
+}
+
+function itemClass(item: MenuItem) {
+  return cx(overlayItemClass, item.tone === 'danger' && 'not-data-disabled:text-danger-text');
+}
+
+/**
+ * A disabled row outside Base UI's item list, so the arrows, type-ahead and hover skip it
+ * (accessibility.md; Base UI would highlight disabled items). Announced with `aria-disabled`.
+ */
+function DisabledItem({ item, submenu }: { item: MenuItem; submenu: boolean }) {
+  const row = (
+    // A disabled menu item is never focused: the roving focus skips it.
+    // biome-ignore lint/a11y/useFocusableInteractive: see above.
+    <div
+      role="menuitem"
+      aria-disabled="true"
+      aria-haspopup={submenu ? 'menu' : undefined}
+      aria-keyshortcuts={item.shortcut}
+      aria-description={item.disabledReason}
+      data-disabled=""
+      className={itemClass(item)}
+    >
+      <ItemContent item={item} submenu={submenu} />
+    </div>
+  );
+  return item.disabledReason ? (
+    <Tooltip label={item.disabledReason} side="right">
+      {row}
+    </Tooltip>
+  ) : (
+    row
+  );
+}
+
+function Row({ item }: { item: MenuItem }) {
+  const submenu = item.submenu !== undefined;
+  if (item.disabled) return <DisabledItem item={item} submenu={submenu} />;
+  if (item.submenu) {
+    return (
+      <BaseMenu.SubmenuRoot>
+        <BaseMenu.SubmenuTrigger
+          label={item.label}
+          aria-keyshortcuts={item.shortcut}
+          openOnHover
+          className={cx(itemClass(item), 'data-popup-open:bg-surface-overlay-hover')}
+        >
+          <ItemContent item={item} submenu />
+        </BaseMenu.SubmenuTrigger>
+        <BaseMenu.Portal>
+          <BaseMenu.Positioner
+            side="right"
+            align="start"
+            alignOffset={-5}
+            sideOffset={4}
+            collisionPadding={8}
+            className="z-50"
+          >
+            <Popup label={item.label} items={item.submenu} />
+          </BaseMenu.Positioner>
+        </BaseMenu.Portal>
+      </BaseMenu.SubmenuRoot>
+    );
+  }
+  return (
+    <BaseMenu.Item
+      label={item.label}
+      aria-keyshortcuts={item.shortcut}
+      onClick={() => item.onSelect?.()}
+      className={itemClass(item)}
+    >
+      <ItemContent item={item} />
+    </BaseMenu.Item>
+  );
+}
+
+/** `menu` (components.md): level 3, 240 wide, `space/4` padding, `picker/item` rows, `border/default` dividers. */
+function Popup({ label, items, ref }: { label?: string; items: MenuItems; ref?: Ref<HTMLDivElement> }) {
+  return (
+    <BaseMenu.Popup
+      ref={ref}
+      aria-label={label}
+      onKeyDown={jkToArrows}
+      className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4')}
+    >
+      {toSections(items).map((section, index) => (
+        <MenuGroup key={section.id} section={section} divider={index > 0} />
+      ))}
+    </BaseMenu.Popup>
+  );
+}
+
+function MenuGroup({ section, divider }: { section: MenuSection; divider: boolean }) {
+  const rows = section.items.map((item) => <Row key={item.id} item={item} />);
+  return (
+    <>
+      {divider && <BaseMenu.Separator className="-mx-4 my-4 h-px shrink-0 bg-border-default" />}
+      {section.label ? (
+        <BaseMenu.Group className="flex flex-col">
+          <BaseMenu.GroupLabel className="flex h-28 items-center px-8 text-small-medium text-text-tertiary">
+            {section.label}
+          </BaseMenu.GroupLabel>
+          {rows}
+        </BaseMenu.Group>
+      ) : (
+        rows
+      )}
+    </>
+  );
+}
+
+type SharedProps = {
+  /** The rows. Data rather than children, so every menu has the same rows, dividers and keycaps. */
+  items: MenuItems;
+  /** The menu's accessible name, when the trigger's text isn't one ("Issue actions"). */
+  label?: string;
+  /** Controlled open state. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  disabled?: boolean;
+};
+
+type DropdownMenuProps = SharedProps & {
+  /**
+   * The button that opens the menu, e.g. an `IconButton` "More". It gets `aria-haspopup="menu"`,
+   * `aria-expanded` and focus back when the menu closes. Its own `ref` is kept, so a `ConfirmDialog`
+   * opened from an item can return focus to it.
+   */
+  trigger: ReactElement;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  align?: 'start' | 'center' | 'end';
+};
+
+/**
+ * `menu` as a dropdown (components.md, accessibility.md "Menus and command menu"): the workspace menu,
+ * the issue view's "⋯". `role="menu"` with `role="menuitem"` rows and roving focus: `↑` / `↓` or
+ * `J` / `K` move (disabled items are skipped), letters jump by type-ahead, `Enter` runs, `→` / `←`
+ * open and close a submenu, `Esc` closes and returns focus to the trigger. The active row is the hover
+ * fill plus a 1 px `accent/focus` outline. Built on Base UI `Menu`; screens use this component.
+ */
+export function DropdownMenu({
+  trigger,
+  items,
+  label,
+  open,
+  onOpenChange,
+  disabled,
+  side = 'bottom',
+  align = 'start',
+}: DropdownMenuProps) {
+  return (
+    <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
+      <BaseMenu.Trigger render={trigger} />
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner side={side} align={align} sideOffset={4} collisionPadding={8} className="z-50">
+          <Popup label={label} items={items} />
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  );
+}
+
+/** `Shift+F10` and the `ContextMenu` key open the menu from the keyboard (components.md, `issue`). */
+function isContextMenuKey(event: KeyboardEvent) {
+  return event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
+}
+
+type ContextMenuProps = SharedProps & {
+  /**
+   * The area that opens the menu on right-click, long press, `Shift+F10` or the `ContextMenu` key: an
+   * issue row, a sidebar item. One element; it keeps its own role and focus, and gets focus back on close.
+   */
+  children: ReactElement;
+};
+
+/**
+ * `menu` as a context menu (components.md `issue`): the same rows and keys as `DropdownMenu`, opened
+ * at the pointer by a right-click, or under the focused element by `Shift+F10` or the `ContextMenu`
+ * key (browsers don't all fire `contextmenu` for those). Built on Base UI `ContextMenu`.
+ */
+export function ContextMenu({ children, items, label, open, onOpenChange, disabled }: ContextMenuProps) {
+  const popupRef = useRef<HTMLDivElement>(null);
+  const fromKeyboard = useRef(false);
+
+  const openFromKeyboard = (event: KeyboardEvent<HTMLElement>) => {
+    if (disabled || !isContextMenuKey(event)) return;
+    event.preventDefault();
+    fromKeyboard.current = true;
+    const target = event.target as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    // Base UI opens at the event's point: the focused element's bottom-left corner.
+    target.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left, clientY: rect.bottom }),
+    );
+  };
+
+  return (
+    <BaseContextMenu.Root
+      open={open}
+      onOpenChange={(next) => onOpenChange?.(next)}
+      onOpenChangeComplete={(next) => {
+        // Opened from the keyboard, the first row is active at once, as in a dropdown opened with `Enter`.
+        if (next && fromKeyboard.current) {
+          popupRef.current?.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        }
+        fromKeyboard.current = false;
+      }}
+      disabled={disabled}
+    >
+      <BaseContextMenu.Trigger render={children} onKeyDown={openFromKeyboard} />
+      <BaseContextMenu.Portal>
+        <BaseContextMenu.Positioner collisionPadding={8} className="z-50">
+          <Popup ref={popupRef} label={label} items={items} />
+        </BaseContextMenu.Positioner>
+      </BaseContextMenu.Portal>
+    </BaseContextMenu.Root>
+  );
+}

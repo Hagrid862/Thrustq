@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import pg from 'pg';
+import type pg from 'pg';
 import { afterAll, beforeAll, inject } from 'vitest';
 import { createDb, type Db } from '../database/database.js';
-import { databaseUrl, withAdminConnection } from './postgres.js';
+import { createPool, databaseUrl, withAdminConnection } from './postgres.js';
 
 /** False when DATABASE_URL is not set locally. Use with `describe.runIf(hasTestDatabase)`. CI always has one. */
 export const hasTestDatabase = inject('testDatabase') !== null;
@@ -11,6 +11,11 @@ export interface TestDatabase {
   /** Connection string of this file's database, for code that opens its own connection (the Nest app). */
   readonly url: string;
   readonly db: Db;
+  /**
+   * Another pool on this database, for tests that need more connections than `db` has. The harness closes it:
+   * don't create a `pg.Pool` or `pg.Client` on `url` yourself.
+   */
+  openPool(max: number): pg.Pool;
 }
 
 /**
@@ -20,7 +25,13 @@ export interface TestDatabase {
  */
 export function setupTestDatabase(): TestDatabase {
   const config = inject('testDatabase');
-  let state: { url: string; pool: pg.Pool; db: Db; name: string } | undefined;
+  let state: { url: string; db: Db; name: string } | undefined;
+  const pools: ReturnType<typeof createPool>[] = [];
+  const openPool = (url: string, max: number) => {
+    const opened = createPool(url, max);
+    pools.push(opened);
+    return opened.pool;
+  };
 
   beforeAll(async () => {
     if (!config) throw new Error('No test database: guard the suite with `describe.runIf(hasTestDatabase)`');
@@ -29,13 +40,13 @@ export function setupTestDatabase(): TestDatabase {
       client.query(`create database "${name}" template "${config.template}"`),
     );
     const url = databaseUrl(config.adminUrl, name);
-    const pool = new pg.Pool({ connectionString: url, max: 4 });
-    state = { url, pool, db: createDb(pool), name };
+    state = { url, db: createDb(openPool(url, 4)), name };
   });
 
   afterAll(async () => {
     if (!config || !state) return;
-    await state.pool.end();
+    // Every connection is closed before the drop, which would otherwise terminate it.
+    await Promise.all(pools.map((opened) => opened.close()));
     const { name } = state;
     await withAdminConnection(config.adminUrl, (client) =>
       client.query(`drop database if exists "${name}" with (force)`),
@@ -52,6 +63,9 @@ export function setupTestDatabase(): TestDatabase {
     },
     get db() {
       return current().db;
+    },
+    openPool(max) {
+      return openPool(current().url, max);
     },
   };
 }

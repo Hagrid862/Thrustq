@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-08 (27 pull requests merged)
+> **Last updated:** 2026-12-08, paused at Nikodem's request (30 pull requests merged)
 
 Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
 
@@ -31,15 +31,21 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 017.1 | #164 Local database (Dexie) | #245 | Multi-tab lock left to #166–#168 |
 | 022 | #79 Mail module | #241 | Production needs `RESEND_API_KEY` and `EMAIL_FROM` to start |
 | — | Review follow-ups for the sync schemas | #244 | |
+| 009.1 | #152 Change log, workspace counter, change writer | #248 | |
+| 014.1 | #162 Overlay layer: popover, tooltip, confirmation dialog | #246 | Checked in headless Chromium |
+| 023.1 | #171 Sign-in request endpoint | #247 | Rate limits (#172) must land before any deploy |
 
 ## In progress
 
-| Order | Issue | Branch |
-| --- | --- | --- |
-| 009.1 | #152 Change log, workspace counter, change writer | `feat/152-change-log-writer` |
-| 014.1 | #162 Overlay layer: popover, tooltip, confirmation dialog | `feat/162-overlay-layer` |
-| 017.2 | #165 In-memory indexes and reactive selectors | `feat/165-memory-indexes-selectors` |
-| 023.1 | #171 Sign-in request endpoint | `feat/171-sign-in-request` |
+Paused. Workers were stopped; open pull requests are not merged. On restart: read each PR's checks and automated review, then continue.
+
+| Order | Issue | Pull request | State when paused |
+| --- | --- | --- | --- |
+| 014.2 | #163 Dropdown and context menu | #250 | Finished, CI green; automated review not read yet |
+| 017.2 | #165 In-memory indexes and reactive selectors | #249 | Finished, CI green; automated review not read yet |
+| 009.2 | #153 Push endpoint and mutation handler framework | #251 | Worker stopped mid-task; unfinished |
+| — | Flaky API test teardown (`change-writer.spec.ts`) | #252 | Worker stopped mid-task; unfinished |
+| 023.2 | #172 Sign-in rate limits | none | Worker stopped before opening a pull request; restart from scratch or from its worktree |
 
 ## Blocked
 

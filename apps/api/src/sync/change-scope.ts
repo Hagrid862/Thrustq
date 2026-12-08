@@ -1,7 +1,7 @@
 import type { SyncEntity } from '@thrustq/shared';
 import { eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
-import type { Client } from '../database/database.js';
+import { type Client, isAnyUuid } from '../database/database.js';
 import {
   activityEvent,
   activityEventRef,
@@ -38,6 +38,73 @@ export interface ChangeScope {
 export interface ChangeTarget extends ChangeScope {
   readonly workspaceId: string;
   readonly entityId: string;
+}
+
+/**
+ * The scopes of the data model ("Sync scopes"): who receives a row. `workspace`: every current member. `team`: the
+ * team's members and the owners. `project`: who can see the project, and with a reference, the named project too.
+ * `user`: that person only, and for a row under an issue, only while they can see its project.
+ */
+export type SyncScope = 'workspace' | 'team' | 'project' | 'user';
+
+type ColumnRule = 'always' | 'maybe' | 'never';
+
+/** The scope columns each scope sets: `always`, `maybe` (a reference, or the project of a row under an issue) or never. */
+export const scopeColumnRules: { readonly [S in SyncScope]: { readonly [C in keyof ChangeScope]: ColumnRule } } = {
+  workspace: { projectId: 'never', refProjectId: 'never', teamId: 'never', userId: 'never' },
+  team: { projectId: 'never', refProjectId: 'never', teamId: 'always', userId: 'never' },
+  project: { projectId: 'always', refProjectId: 'maybe', teamId: 'never', userId: 'never' },
+  user: { projectId: 'maybe', refProjectId: 'never', teamId: 'never', userId: 'always' },
+};
+
+/**
+ * **The registration point of the sync scopes.** Each synced entity's scope; a new one fails to compile until it is
+ * here. A feature that adds a synced table (#90 organization data, #121 markers, #128 saved views) adds its entity to
+ * the shared list and its row schema, its table to `syncTables`, then registers it here with a change-writer rule
+ * (`scopes`) and a scope query (`scopeQueries`) below. The pull needs nothing else: its filter, snapshot, purge and
+ * consistency check work on the scope columns. Every change target is checked against its scope's columns
+ * (`scopeColumnRules`), so a rule that sets a column its scope doesn't have fails the write, and `change-scope.spec.ts`
+ * fails with it.
+ */
+export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
+  workspace: 'workspace',
+  user: 'workspace',
+  workspace_member: 'workspace',
+  label: 'workspace',
+  team: 'team',
+  team_member: 'team',
+  project: 'project',
+  project_member: 'project',
+  issue: 'project',
+  issue_alias: 'project',
+  issue_label: 'project',
+  comment: 'project',
+  activity_event: 'project',
+  activity_event_ref: 'project',
+  assignment_marker: 'user',
+  saved_view: 'user',
+};
+
+/** The columns of `scope` that `entity`'s scope doesn't allow: set where it is `never`, or unset where `always`. */
+export function scopeViolations(entity: SyncEntity, scope: ChangeScope): (keyof ChangeScope)[] {
+  const rules = scopeColumnRules[syncScopeOf[entity]];
+  return (Object.keys(rules) as (keyof ChangeScope)[]).filter((column) => {
+    const set = scope[column] !== null;
+    return (rules[column] === 'never' && set) || (rules[column] === 'always' && !set);
+  });
+}
+
+/** Throws when a target doesn't have the columns of its entity's scope: a scope rule that disagrees with its registration. */
+function checked<T extends ChangeTarget>(entity: SyncEntity, targets: T[]): T[] {
+  for (const target of targets) {
+    const wrong = scopeViolations(entity, target);
+    if (wrong.length > 0) {
+      throw new Error(
+        `Change writer: ${entity} ${target.entityId} is in the ${syncScopeOf[entity]} scope, but its rule gives it ${wrong.join(', ')} wrong`,
+      );
+    }
+  }
+  return targets;
 }
 
 /**
@@ -366,10 +433,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
     // model's.
     async load(client, ids) {
       const result = await client.execute<{ id: string; workspace_id: string; user_id: string }>(
-        sql`select id, workspace_id, user_id from saved_view where id in (${sql.join(
-          byIds(ids).map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )})`,
+        sql`select id, workspace_id, user_id from saved_view where ${isAnyUuid(sql`id`, ids)}`,
       );
       return result.rows.map((row) => ({ id: row.id, workspaceId: row.workspace_id, userId: row.user_id }));
     },
@@ -389,9 +453,12 @@ export async function currentChangeTargets<E extends SyncEntity>(
   if (ids.length === 0) return [];
   const scope: EntityScope<E> = scopes[entity];
   const loaded = new Map((await scope.load(client, ids)).map((row) => [row.id, row]));
-  return scope.targets(
-    client,
-    unique(ids).map((id) => found(loaded, id, entity)),
+  return checked(
+    entity,
+    await scope.targets(
+      client,
+      unique(ids).map((id) => found(loaded, id, entity)),
+    ),
   );
 }
 
@@ -406,7 +473,7 @@ export function changeTargetsOfRows<E extends SyncEntity>(
 ): Promise<ChangeTarget[]> {
   if (rows.length === 0) return Promise.resolve([]);
   const scope: EntityScope<E> = scopes[entity];
-  return scope.targets(client, rows);
+  return scope.targets(client, rows).then((targets) => checked(entity, targets));
 }
 
 // The same rules as SQL, for the pull: its snapshot selects every row whose scope passes, and its consistency check
@@ -495,10 +562,7 @@ export async function currentScopesIn(
     team_id: string | null;
     user_id: string | null;
   }>(sql`select id, project_id, ref_project_id, team_id, user_id from (${scopeQuery(entity)}) as scope
-    where workspace_id = ${workspaceId} and id in (${sql.join(
-      unique(ids).map((id) => sql`${id}::uuid`),
-      sql`, `,
-    )})`);
+    where workspace_id = ${workspaceId} and ${isAnyUuid(sql`id`, ids)}`);
   return new Map(
     rows.map((row) => [
       row.id,

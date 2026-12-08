@@ -36,7 +36,10 @@ import {
   changeTargetsOfRows,
   currentChangeTargets,
   currentScopesIn,
+  scopeColumnRules,
   scopeQuery,
+  scopeViolations,
+  syncScopeOf,
 } from './change-scope.js';
 import { changes } from './change-writer.js';
 import { syncTables } from './sync-rows.js';
@@ -270,6 +273,47 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           expect(read.get(entityId), `${entity} ${entityId}`).toEqual(columns);
         }
       }
+    });
+
+    // The registration point (`syncScopeOf`): every entity is in one scope, and every row of it, written by the
+    // change writer or read by the pull's scope query, has exactly the columns that scope sets.
+    it('gives every row the columns of the scope its entity is registered in', async () => {
+      for (const entity of syncEntities) {
+        if (!syncTables[entity]) continue; // `saved_view`: no table yet (#128); its rule is checked in `saved_view`.
+        const { rows } = await database.db.execute<{ id: string }>(
+          sql`select distinct id from (${scopeQuery(entity)}) as scope where workspace_id = ${f.workspaceId}`,
+        );
+        const read = await currentScopesIn(
+          database.db,
+          entity,
+          f.workspaceId,
+          rows.map((row) => row.id),
+        );
+        for (const [id, columns] of read) expect(scopeViolations(entity, columns), `${entity} ${id}`).toEqual([]);
+      }
+    });
+
+    it('registers the data model scopes', () => {
+      const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
+      expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label']);
+      expect(byScope('team')).toEqual(['team', 'team_member']);
+      expect(byScope('user')).toEqual(['assignment_marker', 'saved_view']);
+      expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
+    });
+
+    it('refuses a change whose columns are not those of its scope', async () => {
+      expect(scopeViolations('label', scope({ teamId: f.team.id }))).toEqual(['teamId']);
+      expect(scopeViolations('team_member', scope())).toEqual(['teamId']);
+      expect(scopeViolations('assignment_marker', scope({ projectId: f.project.id }))).toEqual(['userId']);
+      expect(
+        scopeViolations('activity_event_ref', scope({ projectId: f.project.id, refProjectId: f.project.id })),
+      ).toEqual([]);
+      // A rule that disagrees with the registration fails the write: a saved view without its person.
+      await expect(
+        changeTargetsOfRows(database.db, 'saved_view', [
+          { id: '01939000-0000-7000-8000-000000000002', workspaceId: f.workspaceId, userId: null as unknown as string },
+        ]),
+      ).rejects.toThrow(/saved_view .* is in the user scope, but its rule gives it userId wrong/);
     });
 
     it('refuses a row that does not exist', async () => {

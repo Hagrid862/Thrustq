@@ -71,6 +71,58 @@ describe('checkSyncVector', () => {
     expect(checkSyncVector(broken)).toContainEqual(expect.stringMatching(/args of .* are valid/));
   });
 
+  const pushResults = (step: SyncVector['steps'][number] | undefined) => {
+    if (step?.do !== 'push' || step.response.status !== 200 || step.response.body.type !== 'results') {
+      throw new Error('Not a push with results');
+    }
+    const [first] = step.response.body.results;
+    const [mutation] = step.request.mutations;
+    if (!first || !mutation) throw new Error('An empty push');
+    return { step, body: step.response.body, mutation };
+  };
+  const retryOf = (broken: SyncVector) => pushResults(broken.steps.find((step) => step.do === 'push' && step.retry));
+  const rejected = (mutation_id: string, message = '') =>
+    ({ mutation_id, status: 'rejected', code: 'not_found', message }) as const;
+
+  it('finds a retry with another request than the push before it', () => {
+    const broken = clone();
+    const { step, body, mutation } = retryOf(broken);
+    // A mutation that was queued, so only the retry rule can object.
+    const another = { ...mutation, mutation_id: '0193a000-0000-7000-8000-000000000299' };
+    broken.steps.unshift({ do: 'act', actor: step.actor, mutation: another });
+    step.request.mutations = [mutation, another];
+    body.results.push({ mutation_id: another.mutation_id, status: 'applied', result: {} });
+    expect(checkSyncVector(broken)).toEqual([
+      expect.stringMatching(/retry's request differs/),
+      expect.stringMatching(/retry's response differs/),
+    ]);
+  });
+
+  it('finds a retry that expects other results', () => {
+    const broken = clone();
+    const { body, mutation } = retryOf(broken);
+    body.results = [rejected(mutation.mutation_id)];
+    expect(checkSyncVector(broken)).toEqual([expect.stringMatching(/retry's response differs/)]);
+  });
+
+  it('finds a retry with no earlier push', () => {
+    const broken = clone();
+    broken.steps = broken.steps.filter((step) => step.do !== 'push' || step.retry === true);
+    expect(checkSyncVector(broken)).toContainEqual(expect.stringMatching(/no earlier push by ana to retry/));
+  });
+
+  it('compares a retry whatever the order of its keys, and not its messages', () => {
+    const changed = clone();
+    const original = pushResults(changed.steps.find((step) => step.do === 'push'));
+    const retry = retryOf(changed);
+    original.body.results = [rejected(original.mutation.mutation_id, 'Not found')];
+    retry.body.results = [rejected(retry.mutation.mutation_id, 'Still not found')];
+    retry.step.request.mutations = [
+      { ...retry.mutation, args: Object.fromEntries(Object.entries(retry.mutation.args).reverse()) },
+    ];
+    expect(checkSyncVector(changed)).toEqual([]);
+  });
+
   it('refuses a vector with an unknown step', () => {
     const raw = read('1-first-sync.json') as { steps: unknown[] };
     expect(syncVectorSchema.safeParse({ ...raw, steps: [{ do: 'sleep', ms: 5 }] }).success).toBe(false);

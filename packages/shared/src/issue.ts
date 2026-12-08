@@ -3,10 +3,10 @@ import { z } from 'zod';
 // Issue, label, comment and Activity values (docs/architecture/data-model.md).
 // The database checks are written from these. Status and priority have their own files.
 
-/** The longest issue title, counted after trimming. A title has at least one character. */
+/** The longest issue title, in code points after trimming. A title has at least one. */
 export const ISSUE_TITLE_MAX_LENGTH = 255;
 
-/** The longest description or comment body. Markdown is stored as written, so nothing is trimmed away first. */
+/** The longest description or comment body, in code points. Markdown is stored as written, so nothing is trimmed away first. */
 export const MARKDOWN_MAX_LENGTH = 100_000;
 
 /** The five `label/*` design tokens (docs/design/tokens.md). */

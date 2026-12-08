@@ -438,7 +438,7 @@ describe('pull', () => {
 
       environment.hidden = false;
       environment.wake();
-      await until(() => pulls.requests.length === 1);
+      // The 30 ms timer may pull again between two polls: wait for "at least", never for an exact count.
       await until(() => pulls.requests.length >= 3);
 
       environment.hidden = true;
@@ -473,13 +473,41 @@ describe('pull', () => {
     it('stops the loop on close', async () => {
       const environment = manualEnvironment();
       const { engine } = await openTab(server, pulls, { environment, pullInterval: 10 });
-      pulls.answer(firstSync);
+      pulls.answer(firstSync, ...Array.from({ length: 50 }, (_, i) => pull(String(i + 2), [])));
       engine.start();
-      await until(() => pulls.requests.length === 1);
+      await until(() => pulls.requests.length >= 1);
       engine.close();
+      const atClose = pulls.requests.length;
       environment.wake();
       await sleep(50);
+      expect(pulls.requests).toHaveLength(atClose);
+    });
+
+    it('does not pull once more after a pull in flight when the tab was hidden meanwhile', async () => {
+      const environment = manualEnvironment();
+      const { engine } = await openTab(server, pulls, { environment });
+      let release: () => void = () => {};
+      pulls.answer(
+        async () => {
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return firstSync;
+        },
+        pull('2', []),
+      );
+      const first = engine.pull();
+      await until(() => pulls.requests.length === 1);
+      engine.pull(); // A timer tick or a wake-up while the first pull is in flight: one more pull after it.
+      environment.hidden = true;
+      release();
+      expect(await first).toMatchObject({ status: 'pulled', cursor: '1' });
+      await sleep(50);
       expect(pulls.requests).toHaveLength(1);
+
+      // Shown again: the next pull runs as usual.
+      environment.hidden = false;
+      expect(await engine.pull()).toMatchObject({ status: 'pulled', cursor: '2' });
     });
   });
 });

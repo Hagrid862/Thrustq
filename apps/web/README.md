@@ -18,11 +18,11 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]/settings`                  | Workspace settings (name)                    | #224         |
 | `/[workspace]/settings/members`          | Members                                      | #95          |
 
-Outside the workspace: `/` (start; leads to the person's My issues once there is a session), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
+Outside the workspace: `/` ([start](#first-run): the person's My issues, or the first run), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
 
 **Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
 
-**Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in. `[workspace]/layout.tsx` draws Shell C around every page.
+**Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in, and someone in no workspace to `/`. `[workspace]/layout.tsx` draws Shell C around every page.
 
 ## Sign-in
 
@@ -43,6 +43,22 @@ After either one signs in, the browser loads the API's `redirectPath` (the `retu
 | [`lib/auth/sign-in-confirm.ts`](lib/auth/sign-in-confirm.ts)                                                       | `POST /api/auth/sign-in/confirm` with the code and address or the link token, every answer mapped to a state (signed in with the checked path, wrong code, expired, invite-only, invalid, rate-limited, offline, failed) and its copy |
 
 The address is checked with the API's own `emailSchema` when the form is sent, not while typing; the code with `signInCodeSchema`, so a typo never uses up one of the five tries.
+
+## First run
+
+`/` ([`start-screen.tsx`](components/start-screen.tsx)) is where sign-in leads without a `returnTo` (F1). `GET /api/auth/me` decides, and nothing is drawn before it answers:
+
+| Answer                       | What happens                                                                                                                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In a workspace               | Replaced by My issues. Nobody with a workspace sees the screens below                                                                                                            |
+| No workspace, may create one | `[WS-CREATE]`: the workspace name, one field ([`workspace-create-form.tsx`](components/workspace-create-form.tsx), in [`first-run-layout.tsx`](components/first-run-layout.tsx)) |
+| No workspace, may not        | The invite-only state of sign-in                                                                                                                                                 |
+| 401                          | The API client sends the person to sign-in                                                                                                                                       |
+| No answer, or a server error | A message with "Try again"                                                                                                                                                       |
+
+The form sends only the name ([`lib/workspace/create-workspace.ts`](lib/workspace/create-workspace.ts)): the API derives the address and the Triage prefix, and the field's hint shows both, because neither can be changed. A name without Latin letters gives `workspace` and `TRI`. "Use a different email" signs out first.
+
+Creating opens the Triage project's list with `?first-run` (`firstRunPath`), which shows the first-run empty state: Create issue and Create project. The buttons get their dialogs in #105 and #181; #108 lets the data, not the address, decide when a list is empty.
 
 ## Not found and errors
 

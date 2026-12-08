@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '../lib/api/error';
+import { redirectToSignIn } from '../lib/auth/redirect';
+import { SKELETON_DELAY_MS } from './delayed';
+import { StartScreen } from './start-screen';
+
+vi.mock('../lib/auth/redirect', () => ({ redirectToSignIn: vi.fn() }));
+
+const user = { id: '0193f100-0000-7000-8000-000000000001', email: 'ana@example.com', name: null };
+const workspace = { id: '0193f100-0000-7000-8000-000000000002', name: 'Acme', slug: 'acme', role: 'owner' as const };
+const newcomer = { user, workspace: null, canCreateWorkspace: true };
+const refused = { user, workspace: null, canCreateWorkspace: false };
+const member = { user, workspace, canCreateWorkspace: false };
+
+const created = {
+  workspace,
+  team: { id: '0193f100-0000-7000-8000-000000000003', name: 'Acme' },
+  triageProject: { id: '0193f100-0000-7000-8000-000000000004', name: 'Triage', prefix: 'ACM' },
+};
+
+/** The API behind the real `api` client: `me`, workspace creation and sign-out. */
+function stubApi(me: object, create: () => Response = () => Response.json(created, { status: 201 })) {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+    if (url === '/api/auth/me') return Response.json(me);
+    if (url === '/api/workspaces') return create();
+    return Response.json({ status: 'signed_out' });
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
+
+const requests = (fetch: ReturnType<typeof stubApi>) => fetch.mock.calls.map(([url]) => url);
+const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+
+describe('StartScreen', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.mocked(redirectToSignIn).mockClear();
+  });
+
+  it('takes a new allowlisted user from the name to the app in one pass', async () => {
+    const fetch = stubApi(newcomer);
+    const navigate = vi.fn();
+    render(<StartScreen navigate={navigate} />);
+    await heading('Name your workspace');
+    expect(screen.getByRole('contentinfo').textContent).toBe('Signed in as ana@example.com.');
+    await userEvent.setup().keyboard('Acme{Enter}');
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/project/ACM?first-run'));
+    expect(requests(fetch)).toEqual(['/api/auth/me', '/api/workspaces']);
+  });
+
+  it('never shows the screen to someone with a workspace: it opens My issues', async () => {
+    stubApi(member);
+    const navigate = vi.fn();
+    render(<StartScreen navigate={navigate} />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/my-issues'));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Name your workspace' })).toBeNull();
+  });
+
+  it('navigates once under StrictMode', async () => {
+    stubApi(member);
+    const navigate = vi.fn();
+    render(
+      <StrictMode>
+        <StartScreen navigate={navigate} />
+      </StrictMode>,
+    );
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it('shows invite-only to someone who may not create a workspace, with a way out', async () => {
+    const fetch = stubApi(refused);
+    const navigate = vi.fn();
+    render(<StartScreen navigate={navigate} />);
+    await heading('Thrustq is invite-only for now');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Use a different email' }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/sign-in'));
+    expect(requests(fetch)).toEqual(['/api/auth/me', '/api/auth/sign-out']);
+  });
+
+  it('switches to invite-only when the creation is refused', async () => {
+    stubApi(newcomer, () => Response.json({ code: 'forbidden', message: 'm', requestId: 'r' }, { status: 403 }));
+    render(<StartScreen navigate={vi.fn()} />);
+    await heading('Name your workspace');
+    await userEvent.setup().keyboard('Acme{Enter}');
+    await heading('Thrustq is invite-only for now');
+  });
+
+  it('takes someone who already has a workspace back through the start page', async () => {
+    stubApi(newcomer, () => Response.json({ code: 'conflict', message: 'm', requestId: 'r' }, { status: 409 }));
+    const navigate = vi.fn();
+    render(<StartScreen navigate={navigate} />);
+    await heading('Name your workspace');
+    const person = userEvent.setup();
+    await person.keyboard('Acme{Enter}');
+    await person.click(await screen.findByRole('button', { name: 'Go to My issues' }));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/');
+  });
+
+  it('lets someone on the wrong address sign out before creating anything', async () => {
+    const navigate = vi.fn();
+    const signOut = vi.fn(async () => true);
+    render(<StartScreen load={async () => newcomer} navigate={navigate} signOut={signOut} />);
+    await heading('Name your workspace');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Use a different email' }));
+    expect(signOut).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/sign-in'));
+  });
+
+  it.each([
+    ['create', newcomer, 'Name your workspace'],
+    ['invite-only', refused, 'Thrustq is invite-only for now'],
+  ])('says so when signing out fails (%s)', async (_, me, title) => {
+    const navigate = vi.fn();
+    render(<StartScreen load={async () => me} navigate={navigate} signOut={async () => false} />);
+    await heading(title);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Use a different email' }));
+    await vi.waitFor(() =>
+      expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain(
+        "Couldn't sign out. Check your connection and try again.",
+      ),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing but a late "Loading…" while it asks', () => {
+    vi.useFakeTimers();
+    render(<StartScreen load={() => new Promise(() => {})} />);
+    expect(screen.queryByText('Loading…')).toBeNull();
+    act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+    expect(screen.getByRole('status').textContent).toBe('Loading…');
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('offers another try when the API cannot be reached', async () => {
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiRequestError('m', { code: 'network_error', status: 0 }))
+      .mockResolvedValueOnce(newcomer);
+    render(<StartScreen load={load} />);
+    await heading("Can't reach Thrustq");
+    expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    await heading('Name your workspace');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not blame the connection for a server error', async () => {
+    render(
+      <StartScreen load={() => Promise.reject(new ApiRequestError('m', { code: 'internal_error', status: 500 }))} />,
+    );
+    await heading('Something went wrong');
+  });
+
+  it('leaves a signed-out visitor to the client, which sends them to sign-in', async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 401 }));
+    vi.stubGlobal('fetch', fetch);
+    const navigate = vi.fn();
+    render(<StartScreen navigate={navigate} />);
+    await vi.waitFor(() => expect(redirectToSignIn).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

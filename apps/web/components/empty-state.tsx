@@ -4,12 +4,15 @@ import { Button } from './button';
 /** Each Figma `empty/state` `Kind`, with the handler of its one action where it has one. */
 type Props = { className?: string } & (
   | { kind: 'project'; onCreateIssue: () => void }
+  /** The Triage project right after the workspace was created. The handlers come with the dialogs (#105, #181). */
+  | { kind: 'first-run'; onCreateIssue?: () => void; onCreateProject?: () => void }
   | { kind: 'no-results'; onClearFilters: () => void }
   | { kind: 'my-issues' | 'no-team' }
 );
 
 const sentences: Record<Props['kind'], string> = {
   project: 'No issues yet.',
+  'first-run': 'No issues yet.',
   'my-issues': 'Nothing assigned to you.',
   'no-results': 'No issues match these filters.',
   'no-team': "You're not in a team yet. Ask an owner to add you.",
@@ -17,7 +20,8 @@ const sentences: Record<Props['kind'], string> = {
 
 /**
  * `empty/state` (components.md, #39): one sentence and at most one secondary action, centered. No icon,
- * no illustration. A board column has its own "No issues" line instead.
+ * no illustration. A board column has its own "No issues" line instead. The first run (F1 step 7) is the one
+ * exception to "one action": it hints at Create issue and Create project (prototypes.md, #29, point 3).
  */
 export function EmptyState(props: Props) {
   return (
@@ -27,6 +31,14 @@ export function EmptyState(props: Props) {
         <Button shortcut="create-issue" onClick={props.onCreateIssue}>
           Create issue
         </Button>
+      )}
+      {props.kind === 'first-run' && (
+        <div className="flex flex-wrap justify-center gap-8">
+          <Button shortcut="create-issue" onClick={props.onCreateIssue}>
+            Create issue
+          </Button>
+          <Button onClick={props.onCreateProject}>Create project</Button>
+        </div>
       )}
       {props.kind === 'no-results' && <Button onClick={props.onClearFilters}>Clear filters</Button>}
     </div>

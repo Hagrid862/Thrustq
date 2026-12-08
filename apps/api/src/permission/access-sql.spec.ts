@@ -12,6 +12,8 @@ const allowed: Record<string, string> = {
   'database/schema.spec.ts': 'tests the constraints of the membership tables',
   'test/factories.ts': 'creates members for tests',
   'test/leak.ts': 'the leak-test fixture',
+  'sync/change-scope.ts': 'derives the sync scope of membership rows, and the workspaces a `user` change goes to',
+  'sync/change-scope.spec.ts': 'deletes a team member to test the scope of the delete',
 };
 
 const ACCESS =

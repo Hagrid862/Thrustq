@@ -20,8 +20,8 @@ export function createDb(pool: pg.Pool): Db {
 
 /**
  * Runs `work` in one transaction: it commits when `work` resolves and rolls back when it throws.
- * Every write goes through here. This is where the change log row (ADR 0002) and pg-boss jobs (ADR 0003) will be
- * written, in the same transaction, so a change and its side effects commit together or not at all.
+ * Every write goes through here. Its change log rows (`changes` in `sync/change-writer.ts`, ADR 0002) and pg-boss jobs
+ * (ADR 0003) are written in the same transaction, so a change and its side effects commit together or not at all.
  */
 export function transaction<T>(db: Db, work: (tx: Transaction) => Promise<T>): Promise<T> {
   return db.transaction(work);

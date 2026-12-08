@@ -5,20 +5,22 @@ import { Test } from '@nestjs/testing';
 import { apiErrorSchema } from '@thrustq/shared';
 import { eq, like, sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { rateLimitCounter, signInRequest } from '../database/schema.js';
+import { MailDeliveryError, MailTransport } from '../mail/mail-transport.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser, nextSequence } from '../test/factories.js';
 import { lastSignInEmail, sentEmails } from '../test/mail.js';
 
-// Small limits, so the tests reach them: 4 requests per IP, 3 per address, one per address per minute.
+// Small limits, so the tests reach them: 4 requests per IP, 3 per address, one per address per interval. The
+// interval is an hour, not the default minute, so a window rarely ends between two requests of one test.
 const limits = {
   SIGN_IN_IP_LIMIT: '4',
   SIGN_IN_EMAIL_LIMIT: '3',
-  SIGN_IN_EMAIL_INTERVAL_SECONDS: '60',
+  SIGN_IN_EMAIL_INTERVAL_SECONDS: '3600',
 };
 
 describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
@@ -67,18 +69,17 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
   const rowsFor = (email: string) => database.db.select().from(signInRequest).where(eq(signInRequest.email, email));
   const sentTo = (email: string) => sentEmails(app).filter((message) => message.to === email).length;
   const emailKey = (email: string) => createHash('sha256').update(email).digest('hex');
-  /** As if the address's one-a-minute window had passed (the hourly window stays). */
+  // A passed window's counter is never read again, so deleting it is the same as time passing. (Moving it into the
+  // past instead would collide with a counter moved there before.)
+  /** As if the address's interval window had passed (the hourly window stays). */
   const passInterval = (email: string) =>
-    database.db
-      .update(rateLimitCounter)
-      .set({ windowStart: sql`${rateLimitCounter.windowStart} - interval '1 day'` })
-      .where(eq(rateLimitCounter.key, `sign_in:email_interval:${emailKey(email)}`));
+    database.db.delete(rateLimitCounter).where(eq(rateLimitCounter.key, `sign_in:email_interval:${emailKey(email)}`));
   /** As if every window of the address had passed. */
   const passAllWindows = (email: string) =>
-    database.db
-      .update(rateLimitCounter)
-      .set({ windowStart: sql`${rateLimitCounter.windowStart} - interval '1 day'` })
-      .where(like(rateLimitCounter.key, `sign_in:%:${emailKey(email)}`));
+    database.db.delete(rateLimitCounter).where(like(rateLimitCounter.key, `sign_in:%:${emailKey(email)}`));
+  /** The mail provider of `app`, to make it refuse. */
+  const mailSend = () => vi.spyOn(app.get(MailTransport, { strict: false }), 'send');
+  const refused = new MailDeliveryError('Refused by the test');
 
   const expectLimited = (response: request.Response) => {
     expect(response.status).toBe(429);
@@ -139,7 +140,7 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
   });
 
   describe('per address', () => {
-    it('allows one request a minute', async () => {
+    it('allows one request per interval', async () => {
       const email = await member();
       await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
       expectLimited(await ask(app, email, nextIp()));
@@ -226,6 +227,27 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       const email = await member();
       expectLimited(await ask(app, email, ip));
       await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
+    });
+
+    it('allows an immediate retry when the email was not accepted', async () => {
+      const email = await member();
+      const send = mailSend().mockRejectedValueOnce(refused);
+      await ask(app, email, nextIp()).expect(503);
+      await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
+      expectLimited(await ask(app, email, nextIp()));
+      send.mockRestore();
+    });
+
+    it('still counts a failed send against the address window and the IP', async () => {
+      const email = await member();
+      const ip = nextIp();
+      const send = mailSend().mockRejectedValue(refused);
+      for (let i = 0; i < 3; i++) await ask(app, email, ip).expect(503);
+      expectLimited(await ask(app, email, nextIp()));
+      send.mockRestore();
+      // The three failures and one more fill the IP's limit of 4.
+      await ask(app, `someone-${nextSequence()}@example.test`, ip).expect(200);
+      expectLimited(await ask(app, `someone-${nextSequence()}@example.test`, ip));
     });
 
     it('keeps a hash in the counter key, never the address', async () => {

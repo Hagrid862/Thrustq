@@ -133,7 +133,7 @@ await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
 - **Invitations:** the `InvitedAddress` provider in `auth/invited-address.ts`. `NoInvitations` answers false until #96 replaces it.
 - **Stored:** one `sign_in_request` row per address. A new request deletes the earlier ones in the same transaction, under an advisory lock on the address. The row has `hashSignInToken(token)` (SHA-256) and `signInCodeHmac(key, code)` (HMAC-SHA-256 with `SIGN_IN_CODE_SECRET`, injected as `SIGN_IN_CODE_KEY`), from `auth/sign-in-secrets.ts`. Compare them with `sameDigest`.
 - **The link** is `PUBLIC_APP_URL/sign-in/confirm#token=…`: the token is in the fragment, which browsers never send to a server.
-- **Email not accepted:** 503 `service_unavailable`; the person asks again.
+- **Email not accepted:** 503 `service_unavailable`; the person asks again, right away: the address's interval is given back, the other limits keep the hit.
 - **Rate limits:** checked first, for every address alike, so a limited answer says nothing about the address: 429 `rate_limited` with `Retry-After`, and no new request, so the email already sent keeps working. Per client IP (`SIGN_IN_IP_LIMIT`), one request per address per `SIGN_IN_EMAIL_INTERVAL_SECONDS`, and `SIGN_IN_EMAIL_LIMIT` per address per window. A request refused by one limit doesn't count against the ones after it (IP, then interval, then window). Values: [setup guide](../../docs/guides/setup.md#rate-limits).
 
 ## Rate limits
@@ -144,6 +144,7 @@ await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
 const limit: RateLimit = { name: 'sign_in:code_ip', limit: 20, windowSeconds: 3600 };
 const result = await rateLimiter.hit(limit, subject); // { allowed: true } or { allowed: false, retryAfterSeconds }
 await rateLimiter.enforce(limit, subject); // or throw RateLimitedException: 429 `rate_limited` with Retry-After
+await rateLimiter.reset(limit, subject); // forget the current window's hits
 ```
 
 - `name` starts the key (`<name>:<subject>`) and must be unique per limit. Hash anything personal before it becomes a `subject` (sign-in uses the SHA-256 of the address).

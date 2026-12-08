@@ -19,6 +19,9 @@ export const SIGN_IN_CODE_KEY = Symbol('SignInCodeKey');
 /** The web page the magic link opens (F1): it shows the "Sign in" button and sends the token from the fragment. */
 export const SIGN_IN_CONFIRM_PATH = '/sign-in/confirm';
 
+/** An address in a counter's key: a hash, never the address itself (data model, `rate_limit_counter`). */
+const emailSubject = (email: string) => createHash('sha256').update(email, 'utf8').digest('hex');
+
 /**
  * Asks for a sign-in email (F1 step 2, D16, D17).
  *
@@ -30,6 +33,9 @@ export const SIGN_IN_CONFIRM_PATH = '/sign-in/confirm';
  * about the address either. They also protect a person's own request: once an address is limited, no request for it
  * is created, so the link and code already in their inbox keep working. Without them anyone could flood an inbox,
  * and void each email with the next one before it can be used.
+ *
+ * When the email is not accepted, the address's interval is given back, so the retry the answer asks for isn't
+ * limited. The hourly address and IP limits keep the hit, so failures don't get around them.
  */
 @Injectable()
 export class SignInService {
@@ -38,6 +44,7 @@ export class SignInService {
   private readonly appUrl: string;
   /** In the order they are checked. A request over one limit doesn't count against the ones after it. */
   private readonly ipLimit: RateLimit;
+  private readonly intervalLimit: RateLimit | undefined;
   private readonly emailLimits: readonly RateLimit[];
 
   constructor(
@@ -56,10 +63,12 @@ export class SignInService {
       windowSeconds: config.SIGN_IN_IP_WINDOW_MINUTES * 60,
     };
     const interval = config.SIGN_IN_EMAIL_INTERVAL_SECONDS;
+    // One email at a time: the next request for the address waits for the next window, so it can't void the last one
+    // right away (except across a window boundary).
+    this.intervalLimit =
+      interval > 0 ? { name: 'sign_in:email_interval', limit: 1, windowSeconds: interval } : undefined;
     this.emailLimits = [
-      // One email at a time: the next request for the address waits for the next window, so it can't void the last
-      // one right away (except across a window boundary).
-      ...(interval > 0 ? [{ name: 'sign_in:email_interval', limit: 1, windowSeconds: interval }] : []),
+      ...(this.intervalLimit ? [this.intervalLimit] : []),
       {
         name: 'sign_in:email',
         limit: config.SIGN_IN_EMAIL_LIMIT,
@@ -108,6 +117,7 @@ export class SignInService {
       if (!(error instanceof MailDeliveryError)) throw error;
       // Its message is safe to log; the person asks for a new email (ADR 0003).
       this.logger.warn({ event: 'sign_in_email_not_sent', error: error.message });
+      if (this.intervalLimit) await this.rateLimiter.reset(this.intervalLimit, emailSubject(email));
       throw new ServiceUnavailableException('The sign-in email could not be sent. Try again.');
     }
     return { status: 'email_sent' };
@@ -115,8 +125,7 @@ export class SignInService {
 
   /** Throws `RateLimitedException` at the first limit the request is over. */
   private async enforceLimits(email: string, ip: string | undefined): Promise<void> {
-    // The counter's key holds a hash, never the address (data model, `rate_limit_counter`).
-    const emailHash = createHash('sha256').update(email, 'utf8').digest('hex');
+    const emailHash = emailSubject(email);
     const checks: [RateLimit, string][] = [
       // Without an address (a socket already closed), all such requests share one counter.
       [this.ipLimit, ip === undefined ? 'unknown' : ipRateLimitSubject(ip)],

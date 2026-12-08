@@ -67,7 +67,7 @@ Not set up yet, on purpose: pg-boss (with the first queued job).
 
 ### Rate limits
 
-Sign-in requests are limited per address and per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address.
+Sign-in requests are limited per address and per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

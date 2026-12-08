@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { lt, sql } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import { RateLimitedException } from '../common/errors.js';
 import { type Client, Database } from '../database/database.js';
 import { rateLimitCounter } from '../database/schema.js';
@@ -68,6 +68,14 @@ export class RateLimiter {
   async enforce(limit: RateLimit, subject: string, client?: Client): Promise<void> {
     const result = await this.hit(limit, subject, client);
     if (!result.allowed) throw new RateLimitedException(result.retryAfterSeconds);
+  }
+
+  /** Forgets the hits of `subject` in the current window, so it has its whole limit again. */
+  async reset(limit: RateLimit, subject: string): Promise<void> {
+    const windowStart = sql`date_bin(make_interval(secs => ${limit.windowSeconds}), now(), ${ORIGIN})`;
+    await this.database.db
+      .delete(rateLimitCounter)
+      .where(and(eq(rateLimitCounter.key, `${limit.name}:${subject}`), eq(rateLimitCounter.windowStart, windowStart)));
   }
 
   /** Deletes the rows of windows that have ended for certain. A failure doesn't fail the request. */

@@ -43,6 +43,13 @@
       "when": 1796712479077,
       "tag": "0005_add-visibility-views",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796713415001,
+      "tag": "0006_add-sync-tables",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,425 @@
+import { type SyncEntity, syncEntities } from '@thrustq/shared';
+import { and, asc, eq, gt } from 'drizzle-orm';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Transaction } from '../database/database.js';
+import {
+  activityEvent,
+  activityEventRef,
+  assignmentMarker,
+  change,
+  comment,
+  issue,
+  issueAlias,
+  teamMember,
+} from '../database/schema.js';
+import { scopeVisibleTo } from '../permission/visibility.js';
+import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import {
+  createActivityEvent,
+  createActivityEventRef,
+  createComment,
+  createIssue,
+  createIssueAlias,
+  createIssueLabel,
+  createLabel,
+  createProject,
+  createProjectMember,
+  createTeam,
+  createTeamMember,
+  createWorkspace,
+  createWorkspaceMember,
+  takeIssueNumber,
+} from '../test/factories.js';
+import { createLeakFixture } from '../test/leak.js';
+import { type ChangeScope, changeTargetsOfRows } from './change-scope.js';
+import { changes } from './change-writer.js';
+
+const scope = (columns: Partial<ChangeScope> = {}): ChangeScope => ({
+  projectId: null,
+  refProjectId: null,
+  teamId: null,
+  userId: null,
+  ...columns,
+});
+
+describe.runIf(hasTestDatabase)('change writer: scopes', () => {
+  const database = setupTestDatabase();
+  const transaction = <T>(work: (tx: Transaction) => Promise<T>) => database.db.transaction(work);
+
+  /** The changes written after `seq` in the workspace, in order. */
+  const changesAfter = (workspaceId: string, seq: number) =>
+    database.db
+      .select({
+        seq: change.seq,
+        entity: change.entity,
+        entityId: change.entityId,
+        op: change.op,
+        projectId: change.projectId,
+        refProjectId: change.refProjectId,
+        teamId: change.teamId,
+        userId: change.userId,
+      })
+      .from(change)
+      .where(and(eq(change.workspaceId, workspaceId), gt(change.seq, seq)))
+      .orderBy(asc(change.seq));
+
+  const lastSeq = async (workspaceId: string) => {
+    const rows = await changesAfter(workspaceId, 0);
+    return rows.at(-1)?.seq ?? 0;
+  };
+
+  /** Records an upsert of the row and returns the change it wrote in `workspaceId`. */
+  async function upserted(entity: SyncEntity, id: string, workspaceId: string) {
+    const before = await lastSeq(workspaceId);
+    await transaction((tx) => changes.upsert(tx, entity, id));
+    const written = await changesAfter(workspaceId, before);
+    expect(written).toHaveLength(1);
+    const [{ seq: _seq, ...rest }] = written as [(typeof written)[number]];
+    return rest;
+  }
+
+  // The "Sync scopes" table of the data model, and "Rows on the wire" of the sync protocol, one entity at a time.
+  describe('per entity', () => {
+    let f: Awaited<ReturnType<typeof fixture>>;
+
+    async function fixture() {
+      const db = database.db;
+      const workspace = await createWorkspace(db);
+      const workspaceId = workspace.id;
+      const owner = await createWorkspaceMember(db, { workspaceId, role: 'owner' });
+      const team = await createTeam(db, { workspaceId });
+      const member = await createTeamMember(db, { teamId: team.id });
+      const project = await createProject(db, { teamId: team.id, access: 'private' });
+      const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
+      const theIssue = await createIssue(db, {
+        projectId: project.id,
+        creatorId: owner.userId,
+        assigneeId: member.userId,
+      });
+      const [currentAlias] = await db.select().from(issueAlias).where(eq(issueAlias.issueId, theIssue.id));
+      // An ID from another project of the workspace: an old ID from before a move.
+      const oldAlias = await createIssueAlias(db, { issueId: theIssue.id });
+      const label = await createLabel(db, { workspaceId });
+      const issueLabel = await createIssueLabel(db, { issueId: theIssue.id, labelId: label.id });
+      const theComment = await createComment(db, { issueId: theIssue.id, authorId: owner.userId });
+      const event = await createActivityEvent(db, { issueId: theIssue.id, actorId: owner.userId });
+      const moved = await createActivityEvent(db, { issueId: theIssue.id, actorId: owner.userId, kind: 'moved' });
+      const fromRef = await createActivityEventRef(db, { activityEventId: moved.id, side: 'from' });
+      const toRef = await createActivityEventRef(db, { activityEventId: moved.id, side: 'to' });
+      const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
+      if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
+      return {
+        workspaceId,
+        owner,
+        team,
+        member,
+        project,
+        projectMember,
+        issue: theIssue,
+        currentAlias,
+        oldAlias,
+        label,
+        issueLabel,
+        comment: theComment,
+        event,
+        fromRef,
+        toRef,
+        marker,
+      };
+    }
+
+    beforeAll(async () => {
+      f = await fixture();
+    });
+
+    const cases: Record<SyncEntity, () => Promise<void>> = {
+      workspace: async () => {
+        expect(await upserted('workspace', f.workspaceId, f.workspaceId)).toEqual({
+          entity: 'workspace',
+          entityId: f.workspaceId,
+          op: 'upsert',
+          ...scope(),
+        });
+      },
+      user: async () => {
+        // Written once to every workspace the person is or was a member of, with no scope.
+        const elsewhere = await createWorkspace(database.db);
+        await createWorkspaceMember(database.db, {
+          workspaceId: elsewhere.id,
+          userId: f.owner.userId,
+          removedAt: new Date(),
+        });
+        const notTheirs = await createWorkspace(database.db);
+        const before = await Promise.all([f.workspaceId, elsewhere.id, notTheirs.id].map(lastSeq));
+        await transaction((tx) => changes.upsert(tx, 'user', f.owner.userId));
+        const expected = { entity: 'user', entityId: f.owner.userId, op: 'upsert', ...scope() };
+        expect(await changesAfter(f.workspaceId, before[0] ?? 0)).toMatchObject([expected]);
+        expect(await changesAfter(elsewhere.id, before[1] ?? 0)).toMatchObject([expected]);
+        expect(await changesAfter(notTheirs.id, before[2] ?? 0)).toEqual([]);
+      },
+      workspace_member: async () => {
+        expect(await upserted('workspace_member', f.owner.id, f.workspaceId)).toMatchObject(scope());
+      },
+      label: async () => {
+        expect(await upserted('label', f.label.id, f.workspaceId)).toMatchObject(scope());
+      },
+      team: async () => {
+        expect(await upserted('team', f.team.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
+      team_member: async () => {
+        expect(await upserted('team_member', f.member.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
+      project: async () => {
+        expect(await upserted('project', f.project.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      project_member: async () => {
+        expect(await upserted('project_member', f.projectMember.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      issue: async () => {
+        expect(await upserted('issue', f.issue.id, f.workspaceId)).toMatchObject(scope({ projectId: f.project.id }));
+      },
+      issue_alias: async () => {
+        // The current ID: the issue's project only. An old ID from another project also names that project.
+        expect(await upserted('issue_alias', f.currentAlias.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+        expect(f.oldAlias.projectId).not.toBe(f.project.id);
+        expect(await upserted('issue_alias', f.oldAlias.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, refProjectId: f.oldAlias.projectId }),
+        );
+      },
+      issue_label: async () => {
+        expect(await upserted('issue_label', f.issueLabel.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      comment: async () => {
+        expect(await upserted('comment', f.comment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      activity_event: async () => {
+        expect(await upserted('activity_event', f.event.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      activity_event_ref: async () => {
+        // Always both: the issue's project and the project the reference names.
+        expect(await upserted('activity_event_ref', f.fromRef.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, refProjectId: f.fromRef.projectId }),
+        );
+        expect(await upserted('activity_event_ref', f.toRef.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, refProjectId: f.project.id }),
+        );
+      },
+      assignment_marker: async () => {
+        expect(await upserted('assignment_marker', f.marker.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, userId: f.member.userId }),
+        );
+      },
+      saved_view: async () => {
+        // No `saved_view` table yet, so only the rule from the row's columns.
+        const row = { id: '01939000-0000-7000-8000-000000000001', workspaceId: f.workspaceId, userId: f.owner.userId };
+        expect(await changeTargetsOfRows(database.db, 'saved_view', [row])).toEqual([
+          { entityId: row.id, workspaceId: f.workspaceId, ...scope({ userId: f.owner.userId }) },
+        ]);
+      },
+    };
+
+    for (const entity of syncEntities) {
+      it(`${entity}`, () => cases[entity]());
+    }
+
+    it('takes the scope of rows under an issue from its current project', async () => {
+      const other = await createProject(database.db, { workspaceId: f.workspaceId });
+      const { id: issueId } = await createIssue(database.db, { projectId: f.project.id, creatorId: f.owner.userId });
+      const { id: commentId } = await createComment(database.db, { issueId, authorId: f.owner.userId });
+      // Moved without the change writer: only the scope's source changes.
+      const number = await takeIssueNumber(database.db, other.id);
+      await database.db.update(issue).set({ projectId: other.id, number }).where(eq(issue.id, issueId));
+      expect(await upserted('comment', commentId, f.workspaceId)).toMatchObject(scope({ projectId: other.id }));
+    });
+
+    it('refuses a row that does not exist', async () => {
+      await expect(
+        transaction((tx) => changes.upsert(tx, 'comment', '01939000-0000-7000-8000-00000000dead')),
+      ).rejects.toThrow(/comment .* does not exist/);
+    });
+  });
+
+  describe('deletes', () => {
+    it('take the scope of the deleted row', async () => {
+      const db = database.db;
+      const { id: teamId, workspaceId } = await createTeam(db);
+      const project = await createProject(db, { teamId });
+      const { id: commentId } = await createComment(db, {
+        issueId: (await createIssue(db, { projectId: project.id })).id,
+      });
+      const member = await createTeamMember(db, { teamId });
+      const before = await lastSeq(workspaceId);
+
+      await transaction(async (tx) => {
+        const deletedComments = await tx.delete(comment).where(eq(comment.id, commentId)).returning();
+        await changes.delete(tx, 'comment', deletedComments);
+        const [deletedMember] = await tx.delete(teamMember).where(eq(teamMember.id, member.id)).returning();
+        if (deletedMember) await changes.delete(tx, 'team_member', deletedMember);
+      });
+
+      expect(await changesAfter(workspaceId, before)).toEqual([
+        { seq: before + 1, entity: 'comment', entityId: commentId, op: 'delete', ...scope({ projectId: project.id }) },
+        { seq: before + 2, entity: 'team_member', entityId: member.id, op: 'delete', ...scope({ teamId }) },
+      ]);
+    });
+  });
+
+  describe('a move', () => {
+    it('deletes the issue under the old project, then upserts it and every row under it under the new one', async () => {
+      const db = database.db;
+      const workspace = await createWorkspace(db);
+      const workspaceId = workspace.id;
+      const owner = await createWorkspaceMember(db, { workspaceId, role: 'owner' });
+      const from = await createProject(db, { teamId: (await createTeam(db, { workspaceId })).id });
+      const to = await createProject(db, { teamId: (await createTeam(db, { workspaceId })).id });
+      const seesFrom = (await createTeamMember(db, { teamId: from.teamId })).userId;
+      const seesTo = (await createTeamMember(db, { teamId: to.teamId })).userId;
+
+      const moving = await createIssue(db, { projectId: from.id, creatorId: owner.userId, assigneeId: owner.userId });
+      const [oldAlias] = await db.select().from(issueAlias).where(eq(issueAlias.issueId, moving.id));
+      const label = await createIssueLabel(db, { issueId: moving.id });
+      const note = await createComment(db, { issueId: moving.id, authorId: owner.userId });
+      const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, moving.id));
+      const before = await lastSeq(workspaceId);
+
+      // What `issue.move` writes, then its changes.
+      const { newAlias, refs } = await transaction(async (tx) => {
+        const number = await takeIssueNumber(tx, to.id);
+        await tx.update(issue).set({ projectId: to.id, number }).where(eq(issue.id, moving.id));
+        const [newAlias] = await tx
+          .insert(issueAlias)
+          .values({ issueId: moving.id, projectId: to.id, number })
+          .returning();
+        const [moved] = await tx
+          .insert(activityEvent)
+          .values({ issueId: moving.id, actorId: owner.userId, kind: 'moved', data: {} })
+          .returning();
+        if (!moved) throw new Error('no event');
+        const refs = await tx
+          .insert(activityEventRef)
+          .values([
+            { activityEventId: moved.id, side: 'from', projectId: from.id, number: moving.number },
+            { activityEventId: moved.id, side: 'to', projectId: to.id, number },
+          ])
+          .returning();
+        await changes.issueMoved(tx, { issueId: moving.id, fromProjectId: from.id });
+        return { newAlias, refs };
+      });
+
+      const written = await changesAfter(workspaceId, before);
+      const under = scope({ projectId: to.id });
+      const entry = (entity: string, entityId: string | undefined, op: string, columns: ChangeScope) => ({
+        entity,
+        entityId,
+        op,
+        ...columns,
+      });
+      expect(written.map(({ seq: _seq, ...rest }) => rest)).toEqual([
+        entry('issue', moving.id, 'delete', scope({ projectId: from.id })),
+        entry('issue', moving.id, 'upsert', under),
+        ...[oldAlias, newAlias]
+          .sort((a, b) => (a?.id ?? '').localeCompare(b?.id ?? ''))
+          .map((alias) =>
+            entry(
+              'issue_alias',
+              alias?.id,
+              'upsert',
+              alias?.projectId === from.id ? scope({ projectId: to.id, refProjectId: from.id }) : under,
+            ),
+          ),
+        entry('issue_label', label.id, 'upsert', under),
+        entry('comment', note.id, 'upsert', under),
+        // `issue_created`, `comment_created` and `moved`.
+        ...(await db.select().from(activityEvent).where(eq(activityEvent.issueId, moving.id)))
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .map((event) => entry('activity_event', event.id, 'upsert', under)),
+        ...refs
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .map((ref) =>
+            entry('activity_event_ref', ref.id, 'upsert', scope({ projectId: to.id, refProjectId: ref.projectId })),
+          ),
+        entry('assignment_marker', marker?.id, 'upsert', scope({ projectId: to.id, userId: owner.userId })),
+      ]);
+      expect(written.map((row) => row.seq)).toEqual(written.map((_, i) => before + 1 + i));
+
+      // Through the pull's filter: who sees only the old project gets only the delete; who sees only the new one
+      // gets everything but the rows that name the old project (and the assignee's marker); the assignee, an owner
+      // who sees both, gets everything.
+      const received = async (userId: string) =>
+        (
+          await database.db
+            .select({ entity: change.entity, op: change.op, entityId: change.entityId })
+            .from(change)
+            .where(and(eq(change.workspaceId, workspaceId), gt(change.seq, before), scopeVisibleTo(userId, change)))
+            .orderBy(asc(change.seq))
+        ).map((row) => `${row.op} ${row.entity}`);
+      expect(await received(seesFrom)).toEqual(['delete issue']);
+      const namesOld = [oldAlias?.id, refs.find((ref) => ref.side === 'from')?.id];
+      expect(await received(seesTo)).toEqual(
+        written
+          .filter((row) => row.op === 'upsert' && !namesOld.includes(row.entityId) && row.userId === null)
+          .map((row) => `upsert ${row.entity}`),
+      );
+      expect(await received(owner.userId)).toHaveLength(written.length);
+    });
+
+    it('refuses an issue that is still in the project', async () => {
+      const { id: issueId, projectId } = await createIssue(database.db);
+      await expect(transaction((tx) => changes.issueMoved(tx, { issueId, fromProjectId: projectId }))).rejects.toThrow(
+        /still in that project/,
+      );
+    });
+  });
+
+  describe('through the pull filter', () => {
+    it('reaches exactly the people who can see every project a change names', async () => {
+      const fixture = await createLeakFixture(database.db);
+      const workspaceId = fixture.workspace.id;
+      // An old ID of the public issue from the private project: named by both.
+      const alias = await createIssueAlias(database.db, {
+        issueId: fixture.public.issue.id,
+        projectId: fixture.private.project.id,
+      });
+      const before = await lastSeq(workspaceId);
+      await transaction(async (tx) => {
+        await changes.upsert(tx, 'issue', [fixture.public.issue.id, fixture.private.issue.id]);
+        await changes.upsert(tx, 'comment', [fixture.public.comment.id, fixture.private.comment.id]);
+        await changes.upsert(tx, 'issue_alias', alias.id);
+        await changes.upsert(tx, 'team', fixture.team.id);
+      });
+
+      for (const viewer of Object.values(fixture.viewers)) {
+        const rows = await database.db
+          .select({ entityId: change.entityId })
+          .from(change)
+          .where(
+            and(
+              eq(change.workspaceId, workspaceId),
+              gt(change.seq, before),
+              scopeVisibleTo(viewer.actor.userId, change),
+            ),
+          );
+        const expected = [
+          ...(viewer.sees.public ? [fixture.public.issue.id, fixture.public.comment.id] : []),
+          ...(viewer.sees.private ? [fixture.private.issue.id, fixture.private.comment.id] : []),
+          ...(viewer.sees.public && viewer.sees.private ? [alias.id] : []),
+          // Everyone who sees a project of the team sees the team.
+          ...(viewer.sees.public ? [fixture.team.id] : []),
+        ];
+        expect(rows.map((row) => row.entityId).sort(), viewer.name).toEqual(expected.sort());
+      }
+    });
+  });
+});

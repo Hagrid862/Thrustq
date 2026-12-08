@@ -2,8 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asc, eq, sql } from 'drizzle-orm';
-import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../database/database.js';
 import { change, workspaceCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -62,14 +61,11 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 describe.runIf(hasTestDatabase)('change writer: seq', () => {
   const database = setupTestDatabase();
   // Its own pool, so concurrent transactions get their own connections and a reader is never queued behind them.
-  let pool: pg.Pool;
   let db: Db;
 
   beforeAll(() => {
-    pool = new pg.Pool({ connectionString: database.url, max: 12 });
-    db = createDb(pool);
+    db = createDb(database.openPool(12));
   });
-  afterAll(() => pool.end());
 
   /** What a pull sees: the counter and the changes of the workspace, from one repeatable-read snapshot. */
   const read = (workspaceId: string) =>

@@ -7,20 +7,7 @@ import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useRef, u
 import { cx } from '../lib/cx';
 import { Icon } from './icon';
 import { Kbd } from './kbd';
-import { overlayMotion, overlaySurface } from './overlay';
-
-/**
- * `picker/item` (components.md): the 32 px row of every list on `surface/overlay`, `radius/4`,
- * `space/8` padding and gap, `type/body`. Hover `surface/overlay-hover`, pressed
- * `surface/overlay-pressed`; the active (keyboard-highlighted) row adds a 1 px `accent/focus` inner
- * outline to the hover fill, so it never depends on the tint alone. Disabled is `text/disabled`.
- */
-export const pickerItemClass = cx(
-  'group/item flex h-menu-item cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary outline-none',
-  'not-data-disabled:hover:bg-surface-overlay-hover not-data-disabled:active:bg-surface-overlay-pressed',
-  'data-highlighted:bg-surface-overlay-hover data-highlighted:outline-1 data-highlighted:outline-accent-focus data-highlighted:-outline-offset-1 data-highlighted:outline-solid',
-  'data-disabled:text-text-disabled',
-);
+import { overlayItemClass, overlayMotion, overlaySurface } from './overlay';
 
 /** One option of a picker. */
 export type PickerItem = {
@@ -158,7 +145,7 @@ function DisabledOption({
       aria-keyshortcuts={shortcut}
       aria-describedby={describedBy}
       data-disabled=""
-      className={pickerItemClass}
+      className={overlayItemClass}
     >
       {children}
     </div>
@@ -176,7 +163,7 @@ function Option({ item, checked }: { item: PickerItem; checked: boolean }) {
     );
   }
   return (
-    <Combobox.Item value={item.value} aria-keyshortcuts={item.shortcut} className={pickerItemClass}>
+    <Combobox.Item value={item.value} aria-keyshortcuts={item.shortcut} className={overlayItemClass}>
       {content}
     </Combobox.Item>
   );
@@ -270,7 +257,7 @@ export function Picker(props: PickerProps) {
             <CreateContent text={create.label(trimmed)} />
           </DisabledOption>
         ) : (
-          <Combobox.Item value={CREATE} className={pickerItemClass}>
+          <Combobox.Item value={CREATE} className={overlayItemClass}>
             <CreateContent text={create.label(trimmed)} />
           </Combobox.Item>
         ))}

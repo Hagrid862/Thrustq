@@ -1,0 +1,117 @@
+import { and, eq } from 'drizzle-orm';
+import { isAnyUuid, type Transaction } from '../../database/database.js';
+import { type NewProject, project, projectMember, team, teamMember } from '../../database/schema.js';
+import { changes } from '../change-writer.js';
+import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
+import { lockVisibleTeam } from './checks.js';
+
+// `project.create` and `project.rename` (data-model.md, "Named mutations": owners only, online). No mutation changes a
+// project's prefix (D15) or team (D12), or deletes a project; `project.spec.ts` fails when the contract gains one.
+
+type InsertedProject = NewProject & { readonly id: string };
+
+/**
+ * Inserts a project, or rejects with `id_conflict` (the id is in use) or `prefix_taken` (D4). Both are found by the
+ * insert itself, not by an error: it waits for a creation that holds the id or the prefix and commits first.
+ *
+ * The `prefix_taken` message names who has the prefix (F4: "WEB is already used by Web Platform"): the project, or for
+ * a team's Triage project the team. Only owners get this far, and they see every project.
+ */
+export async function insertProject(tx: Transaction, values: InsertedProject): Promise<void> {
+  // No conflict target: the primary key and the prefix constraint both count.
+  const created = await tx.insert(project).values(values).onConflictDoNothing().returning({ id: project.id });
+  if (created.length > 0) return;
+  const [sameId] = await tx.select({ id: project.id }).from(project).where(eq(project.id, values.id));
+  if (sameId) throw new MutationRejection('id_conflict', 'This id is already in use');
+  const [holder] = await tx
+    .select({ id: project.id, name: project.name, teamName: team.name, triageId: team.defaultProjectId })
+    .from(project)
+    .innerJoin(team, eq(team.id, project.teamId))
+    .where(and(eq(project.workspaceId, values.workspaceId), eq(project.prefix, values.prefix)));
+  if (!holder) throw new Error(`Project ${values.id} was not written`);
+  const name = holder.id === holder.triageId ? holder.teamName : holder.name;
+  throw new MutationRejection('prefix_taken', `${values.prefix} is already used by ${name}`);
+}
+
+/**
+ * `membership_invalid` unless every one of `userIds` is a current member of the workspace and in the team (D2: a
+ * private project's members are a subset of the team). Their workspace memberships are locked until the commit. Their
+ * team memberships can't change meanwhile, because the caller holds the team row (`project.create`) or the project's
+ * row (`project_member.add`), and `team_member.remove` takes both before it deletes.
+ */
+export async function assertTeamMembers(
+  { tx, actor, permissions }: MutationContext,
+  teamId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  if (userIds.length === 0) return;
+  const current = await permissions.lockCurrentMembers(tx, actor.workspaceId, userIds);
+  const inTeam = await tx
+    .select({ userId: teamMember.userId })
+    .from(teamMember)
+    .where(and(eq(teamMember.teamId, teamId), isAnyUuid(teamMember.userId, current)));
+  if (inTeam.length !== userIds.length) {
+    throw new MutationRejection('membership_invalid', 'Only members of the team can be added to the project');
+  }
+}
+
+/**
+ * `project.create`. Checks: the team visible (step 3), the actor an owner (step 4), then `id_conflict`,
+ * `membership_invalid` for someone in `member_ids` who isn't in the team, `prefix_taken`. A private project starts
+ * with the members given, possibly none: then only the owners see it. Owners need no membership (D20), and the creator
+ * doesn't become one unless listed.
+ *
+ * Lock order: the team row (so `team_member.remove` can't take a listed person out of the team meanwhile, nor miss the
+ * new project), the members' workspace memberships, then the change writer's counter.
+ */
+export const projectCreate: MutationHandler<'project.create'> = async (args, context) => {
+  const { tx, actor } = context;
+  const { id, team_id, name, prefix, access } = args;
+  await lockVisibleTeam(context, team_id);
+  const [taken] = await tx.select({ id: project.id }).from(project).where(eq(project.id, id));
+  if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
+  const memberIds = args.access === 'private' ? [...new Set(args.member_ids)].sort() : [];
+  await assertTeamMembers(context, team_id, memberIds);
+
+  await insertProject(tx, { id, workspaceId: actor.workspaceId, teamId: team_id, name, prefix, access });
+  const members =
+    memberIds.length === 0
+      ? []
+      : await tx
+          .insert(projectMember)
+          .values(memberIds.map((userId) => ({ projectId: id, userId })))
+          .returning({ id: projectMember.id });
+
+  await changes.upsert(tx, 'project', id);
+  if (members.length > 0) {
+    await changes.upsert(
+      tx,
+      'project_member',
+      members.map((row) => row.id),
+    );
+  }
+  return {};
+};
+
+/**
+ * `project.rename`. Checks: the project visible (step 3), the actor an owner (step 4). The Triage project too (D21);
+ * the prefix stays (D15). The same name is a no-op.
+ */
+export const projectRename: MutationHandler<'project.rename'> = async (
+  { project_id, name },
+  { tx, actor, permissions },
+) => {
+  // Locks only a row of this workspace; whether the person may see it is checked below.
+  await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.id, project_id), eq(project.workspaceId, actor.workspaceId)))
+    .for('no key update');
+  const current = await permissions.assertCanSeeProject(tx, actor, project_id);
+  await permissions.assertOwner(tx, actor);
+  if (current.name === name) return {};
+
+  await tx.update(project).set({ name }).where(eq(project.id, project_id));
+  await changes.upsert(tx, 'project', project_id);
+  return {};
+};

@@ -359,7 +359,7 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 | `consumed_at` | `timestamptz` | Null. Set by the one conditional update that uses the link or the code |
 | `created_at` | `timestamptz` | |
 
-- Index `(email)`.
+- Indexes `(email)` and `(expires_at)` (the cleanup job's lookup).
 - A new request for the same email deletes the earlier ones in the same transaction ("a new email invalidates the previous request").
 - Using it: `UPDATE … SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL AND expires_at > now() AND attempts < 5 RETURNING …`. Zero rows means refused.
 - Rows past `expires_at` are deleted by the cleanup job.
@@ -377,7 +377,7 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 | `user_agent` | `text` | Null. For a later "your sessions" list |
 | `created_at` | `timestamptz` | |
 
-Index `(user_id)`. A session is valid when `revoked_at IS NULL AND expires_at > now()`. The token path for native clients (ADR 0003) adds its columns later, expand-only.
+Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now()`. The token path for native clients (ADR 0003) adds its columns later, expand-only.
 
 #### `rate_limit_counter`
 
@@ -468,7 +468,7 @@ Idempotency for push (ADR 0002): a retried mutation gets its stored result.
 | `result` | `jsonb` | What the push answered: e.g. the assigned `number`, or the rejection code |
 | `created_at` | `timestamptz` | |
 
-PK `(client_id, mutation_id)`. Rejected mutations are stored too, so a retry is rejected the same way. Rows older than 30 days are deleted by the cleanup job.
+PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). Rejected mutations are stored too, so a retry is rejected the same way. Rows older than 30 days are deleted by the cleanup job.
 
 ### Deletion
 
@@ -485,6 +485,8 @@ PK `(client_id, mutation_id)`. Rejected mutations are stored too, so a retry is 
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
+
+The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
 | Invitation | Revoked (`revoked_at`), never deleted in the MVP |
 
 ## The permission rule

@@ -41,3 +41,11 @@ Blocks: nothing. `railway config apply` sets `TRUSTED_PROXY_HOPS=1` on `api`; yo
    `curl -X POST https://<web domain>/api/auth/sign-in -H 'Content-Type: application/json' -H 'X-Forwarded-For: 192.0.2.1' -d '{"email":"<your address>"}'`
 2. On the Railway database, run `select key from rate_limit_counter where key like 'sign_in:ip:%' order by window_start desc;`.
 3. The key must end with your own public IP (for IPv6: its first four groups and `::/64`). If it shows `192.0.2.1`, a client can choose its address; if it shows some other address, visitors are counted together. In both cases tell an agent, referencing #172.
+
+## #183 Background jobs on the `api` service
+
+Blocks: nothing. The job runner (pg-boss) runs inside the `api` process: no new service and no new variable. `railway config apply` sets `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=30` on `api`, so a deploy lets running jobs finish before the old instance is killed. The pre-deploy step creates pg-boss's `pgboss` schema in the database. Once, after the first deploy (#141):
+
+1. In the `api` service's deploy logs, find `Job runner started: maintenance.cleanup`. If the API fails to start with a pg-boss error instead, tell an agent, referencing #183.
+2. Optional, a day later: on the Railway database, `select name, state, count(*) from pgboss.job group by 1, 2;` should show `maintenance.cleanup` jobs `completed` (one an hour).
+

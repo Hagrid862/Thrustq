@@ -78,6 +78,13 @@
       "when": 1796763558328,
       "tag": "0010_add-expired-seq",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796768049874,
+      "tag": "0011_add-cleanup-indexes",
+      "breakpoints": true
     }
   ]
 }

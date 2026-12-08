@@ -77,8 +77,6 @@ Every API route needs a session unless it is public (the health check, sign-in, 
 
 Requests that may change data (anything but GET, HEAD and OPTIONS) must come from `PUBLIC_APP_URL`: an `Origin` header that differs from it in scheme, host or port, or is `null`, is refused with 403. So open the app at exactly that origin locally too (`http://localhost:3000`, not `http://127.0.0.1:3000`). A request without `Origin` (not a browser) passes unless its `Referer` or `Sec-Fetch-Site` names another origin.
 
-Not set up yet, on purpose: pg-boss (with the first queued job).
-
 ### Rate limits
 
 Sign-in requests are limited per address and per client IP, and confirmations per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
@@ -123,6 +121,8 @@ Never rename or drop a column, or add a `NOT NULL` column without a default, in 
 
 ### Where migrations run
 
+Each of these also creates or upgrades pg-boss's schema ([Background jobs](#background-jobs)).
+
 - **Locally:** `pnpm --filter @thrustq/api migrate`, by hand.
 - **CI:** applies them to an empty PostgreSQL 18, checks they match the schema, then the tests apply them again to their own databases.
 - **Railway:** `node dist/database/migrate.js` is the pre-deploy step of `api`, so a failed migration stops the deploy. The smoke test (`compose.smoke.yaml`) runs the same command.
@@ -144,12 +144,70 @@ describe.runIf(hasTestDatabase)('issues', () => {
 
 Factories in `apps/api/src/test/factories.ts` create valid rows with unique defaults. Tests in one file share its database, so don't count on an empty table. Without `DATABASE_URL`, the database tests are skipped locally and fail in CI.
 
+## Background jobs
+
+[pg-boss](https://github.com/timgit/pg-boss) 12 (ADR 0003): a queue and cron schedules in the same PostgreSQL, no Redis. The worker runs **inside the API process** (`apps/api/src/jobs/`); there is no separate service.
+
+### pg-boss's schema
+
+pg-boss keeps its tables in its own schema, `pgboss`, and creates and upgrades it itself:
+
+- `pnpm --filter @thrustq/api migrate` (and so Railway's pre-deploy step and the smoke test) applies our migrations, then starts pg-boss once without workers, which creates `pgboss` on an empty database or upgrades it to the installed pg-boss version.
+- The API does the same when it starts, so a database that skipped `migrate` still works. pg-boss takes an advisory lock for this, so several instances at once are safe.
+- Drizzle never sees `pgboss`: `drizzle.config.ts` reads only `schema.ts`, so `db:generate` and CI's "migrations match the schema" check are unaffected. Never put pg-boss tables in `schema.ts` or a migration.
+- Upgrading pg-boss is a dependency bump (it is pinned exactly); its schema migration then runs in the next pre-deploy step.
+
+### Settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `JOBS_RUNNER` | `on` (`off` under `NODE_ENV=test`) | `on` runs the workers and schedules in this API process. With `off` nothing runs and enqueueing throws. |
+| `JOBS_STOP_TIMEOUT_SECONDS` | `25` | On SIGTERM the API stops fetching jobs and lets running ones finish for this long; the rest are failed, so another instance retries them. Keep it below the host's grace period (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, set to 30 in `.railway/railway.ts`). |
+| `CLEANUP_CRON` | `0 * * * *` | When the cleanup runs: five cron fields. |
+| `CLEANUP_TIME_ZONE` | `UTC` | The IANA time zone `CLEANUP_CRON` is read in. |
+
+### Adding a job
+
+```ts
+// Declared once: queue name, payload, retries, timeout.
+export const sendInvitationEmail = defineJob({
+  name: 'invitation.send-email',
+  payload: z.strictObject({ invitationId: z.uuid() }),
+  retry: { limit: 5, delaySeconds: 30, backoff: true },
+  timeoutSeconds: 60,
+  concurrency: 'standard',
+});
+
+// In the owning module's provider: register the handler in onModuleInit.
+this.jobs.register(sendInvitationEmail, async ({ invitationId }) => { /* … */ });
+
+// Enqueue in the transaction of the write that needs it: the job exists only if it commits.
+await this.database.transaction(async (tx) => {
+  const invitation = await createInvitation(tx, input);
+  await this.jobs.enqueue(tx, sendInvitationEmail, { invitationId: invitation.id });
+});
+```
+
+- The payload is validated when enqueued and again when run. It is stored as plain JSON, so it carries ids, never tokens or other secrets.
+- **Jobs run at least once, so handlers must be idempotent.** A job can run again after its work was done: the process died before the job was marked complete, it ran past its timeout, or a stop failed it. Check the state the job is about to change (the invitation already has its email, say) before acting.
+- A handler that throws is retried by the job's `retry` policy; after the last retry the job is kept as failed (pg-boss deletes finished jobs after 7 days). A payload that doesn't validate fails at once, without retries.
+- With several API instances, each job runs on one of them, and each scheduled occurrence is sent once (pg-boss claims it in the database). `concurrency: 'singleton'` also keeps two runs of one job from overlapping.
+- A job may be scheduled when its payload is empty: `jobs.register(job, handler, { cron, timeZone })`.
+
+### The cleanup
+
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry (a revoked session stays until then) and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+
+### In tests
+
+`NODE_ENV=test` defaults to `JOBS_RUNNER=off`, so the many test apps don't each run pg-boss and its connections. A test that enqueues or runs jobs sets `JOBS_RUNNER: 'on'` in its `loadConfig` call (see `src/jobs/jobs.spec.ts`), or drives a `JobRunner` directly on `database.openPool(2)` (`src/jobs/job-runner.spec.ts`). The test template database already has the `pgboss` schema. Closing the app stops the runner and waits until its connections have closed, so the harness can drop the database.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `dev` and `main`.
 
 - **check:** commit messages, lint, types, tests against a real PostgreSQL, build.
-- **images:** builds both Docker images, starts them with PostgreSQL and calls the API through the web app.
+- **images:** builds both Docker images, starts them with PostgreSQL, calls the API through the web app and checks that the API's job runner started.
 
 ## Secrets
 

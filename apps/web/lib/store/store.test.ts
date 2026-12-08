@@ -108,6 +108,25 @@ describe('Store', () => {
     expect(store.unique('aliasByNumber', `${SEC}:7`)).toBe(id('e1'));
   });
 
+  it('gives a unique key back to the row that still claims it when the later claimant leaves', () => {
+    const store = loaded([rows.issue(ISSUE, SEC, 5), rows.issue(OTHER, WEB, 5)]);
+    const key = `${SEC}:5`;
+    const claim = () => store.batch((tx) => tx.addLayers([setField('m1', OTHER, 'project_id', SEC)]));
+    claim();
+    expect(store.unique('issueByNumber', key)).toBe(OTHER);
+    const listener = listen(store, [indexTopic('issueByNumber', key)]);
+    store.batch((tx) => tx.removeLayers(['m1']));
+    expect(store.unique('issueByNumber', key)).toBe(ISSUE);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // The shadowed row leaving doesn't take the key from the holder, and nothing is left behind.
+    claim();
+    store.batch((tx) => tx.deleteConfirmed('issue', ISSUE));
+    expect(store.unique('issueByNumber', key)).toBe(OTHER);
+    store.batch((tx) => tx.removeLayers(['m1']));
+    expect(store.unique('issueByNumber', key)).toBeUndefined();
+  });
+
   describe('optimistic layers', () => {
     it('shows a layer on top of the confirmed copy without changing it', () => {
       const store = loaded();
@@ -209,6 +228,21 @@ describe('Store', () => {
       expect(store.row('issue', id('d9'))?.title).toBe('Done');
     });
 
+    it('adds a mutation once, however often it is added', () => {
+      const store = loaded();
+      const bump: OptimisticLayer = {
+        id: 'm1',
+        apply: (view) => {
+          const issue = view.get('issue', ISSUE);
+          if (issue) view.put('issue', { ...issue, number: issue.number + 1 });
+        },
+      };
+      store.batch((tx) => tx.addLayers([bump, bump]));
+      store.batch((tx) => tx.addLayers([bump]));
+      expect(store.layerIds).toEqual(['m1']);
+      expect(store.row('issue', ISSUE)?.number).toBe(2);
+    });
+
     it('replaces the whole queue', () => {
       const store = loaded();
       store.batch((tx) => tx.addLayers([setField('m1', ISSUE, 'title', 'Old')]));
@@ -237,6 +271,24 @@ describe('Store', () => {
     ).toThrow('Boom');
     expect(store.row('issue', ISSUE)).toBeUndefined();
     expect(store.groupIds('issuesByProjectStatus', `${WEB}:todo`)).toEqual([OTHER]);
+  });
+
+  it('puts the failed layers on the error of a throwing batch', () => {
+    const store = loaded();
+    const failing: OptimisticLayer = {
+      id: 'm1',
+      apply: () => {
+        throw new Error('No such issue');
+      },
+    };
+    const boom = new Error('Boom');
+    expect(() =>
+      store.batch((tx) => {
+        tx.addLayers([failing]);
+        throw boom;
+      }),
+    ).toThrow(boom);
+    expect(boom).toMatchObject({ failedLayers: ['m1'] });
   });
 
   it('refuses nested batches', () => {

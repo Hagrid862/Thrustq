@@ -1,4 +1,16 @@
 import {
+  type ActivityEventKind,
+  type ActivityEventRefSide,
+  activityEventKindSchema,
+  activityEventRefSideSchema,
+  ISSUE_TITLE_MAX_LENGTH,
+  type IssuePriority,
+  type IssueStatus,
+  issuePrioritySchema,
+  issueStatusSchema,
+  type LabelColor,
+  labelColorSchema,
+  MARKDOWN_MAX_LENGTH,
   NAME_MAX_LENGTH,
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
@@ -11,14 +23,17 @@ import { type SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   check,
+  date,
   foreignKey,
   index,
   integer,
+  jsonb,
   type PgTableExtraConfigValue,
   pgTable,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -50,9 +65,17 @@ const isOneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
 
 const matches = (column: AnyPgColumn, pattern: RegExp): SQL => sql`${column} ~ ${literal(pattern.source)}`;
 
-/** 1–80 characters after trimming. Passes when the column is null. */
-const isName = (column: AnyPgColumn): SQL =>
-  sql`char_length(btrim(${column}, E' \\t\\n\\r')) between 1 and ${sql.raw(String(NAME_MAX_LENGTH))}`;
+const trimmed = (column: AnyPgColumn): SQL => sql`btrim(${column}, E' \\t\\n\\r')`;
+
+const number = (value: number) => sql.raw(String(value));
+
+/** 1 to `max` characters after trimming. Passes when the column is null. */
+const hasTrimmedLength = (column: AnyPgColumn, max: number): SQL =>
+  sql`char_length(${trimmed(column)}) between 1 and ${number(max)}`;
+
+const isName = (column: AnyPgColumn): SQL => hasTrimmedLength(column, NAME_MAX_LENGTH);
+
+const isAtMost = (column: AnyPgColumn, max: number): SQL => sql`char_length(${column}) <= ${number(max)}`;
 
 /** A person's account. Not tied to a workspace (D13). */
 export const user = pgTable(
@@ -217,6 +240,210 @@ export const projectMember = pgTable(
   ],
 );
 
+/**
+ * The issue ID (`WEB-42`) is the project's prefix and `number`, and is not stored. The writer takes `number` from
+ * `project.nextIssueNumber` and inserts the matching `issueAlias` in the same transaction. Issues are never deleted.
+ */
+export const issue = pgTable(
+  'issue',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    number: integer().notNull(),
+    title: text().notNull(),
+    /** Markdown. */
+    description: text().notNull().default(''),
+    /** +1 on every description change (ADR 0002 conflicts). */
+    descriptionVersion: integer().notNull().default(0),
+    status: text().$type<IssueStatus>().notNull().default('backlog'),
+    priority: text().$type<IssuePriority>().notNull().default('none'),
+    /** Must be able to see the project (D9): a service rule. */
+    assigneeId: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    creatorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** In the same project: `issue_parent_fk`. One level only: a service rule. */
+    parentId: uuid(),
+    /** `YYYY-MM-DD`, without a time zone. */
+    dueDate: date({ mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('issue_project_id_number_unique').on(t.projectId, t.number),
+    // The target of the parent foreign key.
+    unique('issue_id_project_id_unique').on(t.id, t.projectId),
+    foreignKey({
+      name: 'issue_parent_fk',
+      columns: [t.parentId, t.projectId],
+      foreignColumns: [t.id, t.projectId],
+    }).onDelete('restrict'),
+    index('issue_project_id_status_idx').on(t.projectId, t.status),
+    index('issue_assignee_id_idx').on(t.assigneeId).where(sql`${t.assigneeId} is not null`),
+    index('issue_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
+    check('issue_title_check', hasTrimmedLength(t.title, ISSUE_TITLE_MAX_LENGTH)),
+    check('issue_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
+    check('issue_status_check', isOneOf(t.status, issueStatusSchema.options)),
+    check('issue_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
+  ],
+);
+
+/**
+ * Every issue ID an issue has had, the current one too. Rows are never updated or deleted, so the unique
+ * constraint is what keeps a number from being given to two issues of a project (D4).
+ */
+export const issueAlias = pgTable(
+  'issue_alias',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    /** The project the ID belongs to, not necessarily the issue's current one. */
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    number: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Also the lookup that resolves an issue ID.
+    unique('issue_alias_project_id_number_unique').on(t.projectId, t.number),
+    index('issue_alias_issue_id_idx').on(t.issueId),
+  ],
+);
+
+/** Workspace-wide (D14). */
+export const label = pgTable(
+  'label',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    color: text().$type<LabelColor>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // An index, because a unique constraint can't hold an expression. It also finds a workspace's labels.
+    uniqueIndex('label_workspace_id_lower_name_unique').on(t.workspaceId, sql`lower(${t.name})`),
+    check('label_name_check', isName(t.name)),
+    check('label_color_check', isOneOf(t.color, labelColorSchema.options)),
+  ],
+);
+
+export const issueLabel = pgTable(
+  'issue_label',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    labelId: uuid()
+      .notNull()
+      .references(() => label.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_label_issue_id_label_id_unique').on(t.issueId, t.labelId),
+    index('issue_label_label_id_idx').on(t.labelId),
+  ],
+);
+
+/** Only the author edits or deletes. Deleting removes the row. */
+export const comment = pgTable(
+  'comment',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** Markdown, not empty. */
+    body: text().notNull(),
+    editedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('comment_issue_id_created_at_idx').on(t.issueId, t.createdAt),
+    check('comment_body_check', sql`${trimmed(t.body)} <> '' and ${isAtMost(t.body, MARKDOWN_MAX_LENGTH)}`),
+  ],
+);
+
+/** The issue's Activity: one row per change, never edited. */
+export const activityEvent = pgTable(
+  'activity_event',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    actorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    kind: text().$type<ActivityEventKind>().notNull(),
+    /** Old and new values. Never a project ID, prefix or issue number of another project. */
+    data: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** For the comment kinds. No foreign key, so it survives the comment's deletion. */
+    commentId: uuid(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('activity_event_issue_id_created_at_idx').on(t.issueId, t.createdAt),
+    check('activity_event_kind_check', isOneOf(t.kind, activityEventKindSchema.options)),
+  ],
+);
+
+/** The projects named by a `moved` entry, apart from it so each viewer gets only the ones they can see. */
+export const activityEventRef = pgTable(
+  'activity_event_ref',
+  {
+    id: id(),
+    activityEventId: uuid()
+      .notNull()
+      .references(() => activityEvent.id, { onDelete: 'restrict' }),
+    side: text().$type<ActivityEventRefSide>().notNull(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    /** The issue's number in that project. */
+    number: integer().notNull(),
+  },
+  (t) => [
+    unique('activity_event_ref_activity_event_id_side_unique').on(t.activityEventId, t.side),
+    index('activity_event_ref_project_id_idx').on(t.projectId),
+    check('activity_event_ref_side_check', isOneOf(t.side, activityEventRefSideSchema.options)),
+  ],
+);
+
+/** The "new" marker (D7, D24): at most one row per issue, for its current assignee. Deleted on unassign. */
+export const assignmentMarker = pgTable(
+  'assignment_marker',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    /** Always the issue's assignee: a service rule. */
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    assignedAt: timestamp({ withTimezone: true }).notNull(),
+    /** Null means the marker shows. */
+    assignmentSeenAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    unique('assignment_marker_issue_id_unique').on(t.issueId),
+    index('assignment_marker_user_id_unseen_idx').on(t.userId).where(sql`${t.assignmentSeenAt} is null`),
+  ],
+);
+
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
 export type Workspace = typeof workspace.$inferSelect;
@@ -231,3 +458,19 @@ export type Project = typeof project.$inferSelect;
 export type NewProject = typeof project.$inferInsert;
 export type ProjectMember = typeof projectMember.$inferSelect;
 export type NewProjectMember = typeof projectMember.$inferInsert;
+export type Issue = typeof issue.$inferSelect;
+export type NewIssue = typeof issue.$inferInsert;
+export type IssueAlias = typeof issueAlias.$inferSelect;
+export type NewIssueAlias = typeof issueAlias.$inferInsert;
+export type Label = typeof label.$inferSelect;
+export type NewLabel = typeof label.$inferInsert;
+export type IssueLabel = typeof issueLabel.$inferSelect;
+export type NewIssueLabel = typeof issueLabel.$inferInsert;
+export type Comment = typeof comment.$inferSelect;
+export type NewComment = typeof comment.$inferInsert;
+export type ActivityEvent = typeof activityEvent.$inferSelect;
+export type NewActivityEvent = typeof activityEvent.$inferInsert;
+export type ActivityEventRef = typeof activityEventRef.$inferSelect;
+export type NewActivityEventRef = typeof activityEventRef.$inferInsert;
+export type AssignmentMarker = typeof assignmentMarker.$inferSelect;
+export type NewAssignmentMarker = typeof assignmentMarker.$inferInsert;

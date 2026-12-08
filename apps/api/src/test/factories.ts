@@ -1,6 +1,30 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Db, Transaction } from '../database/database.js';
 import {
+  type ActivityEvent,
+  type ActivityEventRef,
+  type AssignmentMarker,
+  activityEvent,
+  activityEventRef,
+  assignmentMarker,
+  type Comment,
+  comment,
+  type Issue,
+  type IssueAlias,
+  type IssueLabel,
+  issue,
+  issueAlias,
+  issueLabel,
+  type Label,
+  label,
+  type NewActivityEvent,
+  type NewActivityEventRef,
+  type NewAssignmentMarker,
+  type NewComment,
+  type NewIssue,
+  type NewIssueAlias,
+  type NewIssueLabel,
+  type NewLabel,
   type NewProject,
   type NewProjectMember,
   type NewTeam,
@@ -28,6 +52,7 @@ import {
 // One function per table, named `create<Row>`. Add them as tables arrive.
 // A parent that isn't passed is created. A person that isn't passed is created with the memberships the data model
 // requires of them; a `userId` that is passed is used as it is.
+// Rows the data model writes together are created together: an issue gets its alias, marker and Activity.
 
 type Client = Db | Transaction;
 
@@ -158,6 +183,200 @@ export async function createProjectMember(
     await db
       .insert(projectMember)
       .values({ ...overrides, projectId, userId })
+      .returning(),
+  );
+}
+
+async function findProject(db: Client, id: string): Promise<Project> {
+  return one(await db.select().from(project).where(eq(project.id, id)));
+}
+
+async function findIssue(db: Client, id: string): Promise<Issue> {
+  return one(await db.select().from(issue).where(eq(issue.id, id)));
+}
+
+/** A new person who can see the project: in its team, and one of its members when it is private. */
+async function createViewer(db: Client, projectId: string): Promise<string> {
+  const { teamId, access } = await findProject(db, projectId);
+  const member =
+    access === 'private' ? await createProjectMember(db, { projectId }) : await createTeamMember(db, { teamId });
+  return member.userId;
+}
+
+/** Takes a number from the project's issue counter, or moves the counter past `wanted`. */
+export async function takeIssueNumber(db: Client, projectId: string, wanted?: number): Promise<number> {
+  const { next } = one(
+    await db
+      .update(project)
+      .set({
+        nextIssueNumber:
+          wanted === undefined
+            ? sql`${project.nextIssueNumber} + 1`
+            : sql`greatest(${project.nextIssueNumber}, ${wanted + 1}::integer)`,
+      })
+      .where(eq(project.id, projectId))
+      .returning({ next: project.nextIssueNumber }),
+  );
+  return wanted ?? next - 1;
+}
+
+/**
+ * An issue as `issue.create` leaves it: its number from the project's counter, the alias for that ID, an
+ * `issue_created` entry and, with an `assigneeId`, the assignment marker. A sub-issue is in its parent's project.
+ */
+export async function createIssue(db: Client, overrides: Partial<NewIssue> = {}): Promise<Issue> {
+  return db.transaction(async (tx) => {
+    const projectId =
+      overrides.projectId ??
+      (overrides.parentId ? (await findIssue(tx, overrides.parentId)).projectId : (await createProject(tx)).id);
+    const creatorId = overrides.creatorId ?? (await createViewer(tx, projectId));
+    const number = await takeIssueNumber(tx, projectId, overrides.number);
+    const row = one(
+      await tx
+        .insert(issue)
+        .values({ title: `Issue ${nextSequence()}`, ...overrides, projectId, creatorId, number })
+        .returning(),
+    );
+    await tx.insert(issueAlias).values({ issueId: row.id, projectId, number });
+    await tx.insert(activityEvent).values({ issueId: row.id, actorId: creatorId, kind: 'issue_created', data: {} });
+    if (row.assigneeId) await createAssignmentMarker(tx, { issueId: row.id, userId: row.assigneeId });
+    return row;
+  });
+}
+
+/**
+ * A further ID of an issue, such as one from before a move (`createIssue` already writes the current one).
+ * Without `projectId`, it is in another project of the issue's workspace.
+ */
+export async function createIssueAlias(db: Client, overrides: Partial<NewIssueAlias> = {}): Promise<IssueAlias> {
+  const issueId = overrides.issueId ?? (await createIssue(db)).id;
+  let { projectId } = overrides;
+  if (!projectId) {
+    const { workspaceId } = await findProject(db, (await findIssue(db, issueId)).projectId);
+    projectId = (await createProject(db, { workspaceId })).id;
+  }
+  const number = await takeIssueNumber(db, projectId, overrides.number);
+  return one(
+    await db
+      .insert(issueAlias)
+      .values({ ...overrides, issueId, projectId, number })
+      .returning(),
+  );
+}
+
+export async function createLabel(db: Client, overrides: Partial<NewLabel> = {}): Promise<Label> {
+  const workspaceId = overrides.workspaceId ?? (await createWorkspace(db)).id;
+  return one(
+    await db
+      .insert(label)
+      .values({ name: `Label ${nextSequence()}`, color: 'blue', ...overrides, workspaceId })
+      .returning(),
+  );
+}
+
+/** A label on an issue, both in the same workspace. */
+export async function createIssueLabel(db: Client, overrides: Partial<NewIssueLabel> = {}): Promise<IssueLabel> {
+  let { issueId, labelId } = overrides;
+  if (!issueId) {
+    const workspaceId = labelId
+      ? one(await db.select().from(label).where(eq(label.id, labelId))).workspaceId
+      : undefined;
+    issueId = (await createIssue(db, { projectId: (await createProject(db, { workspaceId })).id })).id;
+  }
+  if (!labelId) {
+    const { workspaceId } = await findProject(db, (await findIssue(db, issueId)).projectId);
+    labelId = (await createLabel(db, { workspaceId })).id;
+  }
+  return one(
+    await db
+      .insert(issueLabel)
+      .values({ ...overrides, issueId, labelId })
+      .returning(),
+  );
+}
+
+/** A comment and its `comment_created` entry. */
+export async function createComment(db: Client, overrides: Partial<NewComment> = {}): Promise<Comment> {
+  return db.transaction(async (tx) => {
+    const issueId = overrides.issueId ?? (await createIssue(tx)).id;
+    const authorId = overrides.authorId ?? (await createViewer(tx, (await findIssue(tx, issueId)).projectId));
+    const row = one(
+      await tx
+        .insert(comment)
+        .values({ body: `Comment ${nextSequence()}`, ...overrides, issueId, authorId })
+        .returning(),
+    );
+    await tx
+      .insert(activityEvent)
+      .values({ issueId, actorId: authorId, kind: 'comment_created', data: {}, commentId: row.id });
+    return row;
+  });
+}
+
+/** A status change, unless `kind` says otherwise (then `data` is empty unless passed). */
+export async function createActivityEvent(
+  db: Client,
+  overrides: Partial<NewActivityEvent> = {},
+): Promise<ActivityEvent> {
+  const issueId = overrides.issueId ?? (await createIssue(db)).id;
+  const actorId = overrides.actorId ?? (await createViewer(db, (await findIssue(db, issueId)).projectId));
+  const data: Record<string, unknown> = overrides.kind ? {} : { from: 'backlog', to: 'todo' };
+  return one(
+    await db
+      .insert(activityEvent)
+      .values({ kind: 'status_changed', data, ...overrides, issueId, actorId })
+      .returning(),
+  );
+}
+
+/**
+ * One side of a move; without `activityEventId`, of a new `moved` entry. Unless both `projectId` and `number` are
+ * passed, `to` names the issue's current ID and `from` a new earlier one (with its alias).
+ */
+export async function createActivityEventRef(
+  db: Client,
+  overrides: Partial<NewActivityEventRef> = {},
+): Promise<ActivityEventRef> {
+  const activityEventId = overrides.activityEventId ?? (await createActivityEvent(db, { kind: 'moved' })).id;
+  const side = overrides.side ?? 'from';
+  let { projectId, number } = overrides;
+  if (projectId === undefined || number === undefined) {
+    const { issueId } = one(await db.select().from(activityEvent).where(eq(activityEvent.id, activityEventId)));
+    const named =
+      side === 'to' ? await findIssue(db, issueId) : await createIssueAlias(db, { issueId, projectId, number });
+    ({ projectId, number } = named);
+  }
+  return one(
+    await db
+      .insert(activityEventRef)
+      .values({ ...overrides, activityEventId, side, projectId, number })
+      .returning(),
+  );
+}
+
+/**
+ * The "new" marker of an issue's assignee. Assigns the issue to `userId` if it isn't already; without `userId`,
+ * to its assignee or a new person who can see it. Seen already when people assign themselves (the creator here).
+ */
+export async function createAssignmentMarker(
+  db: Client,
+  overrides: Partial<NewAssignmentMarker> = {},
+): Promise<AssignmentMarker> {
+  const issueId = overrides.issueId ?? (await createIssue(db)).id;
+  const target = await findIssue(db, issueId);
+  const userId = overrides.userId ?? target.assigneeId ?? (await createViewer(db, target.projectId));
+  if (target.assigneeId !== userId) await db.update(issue).set({ assigneeId: userId }).where(eq(issue.id, issueId));
+  const assignedAt = overrides.assignedAt ?? new Date();
+  return one(
+    await db
+      .insert(assignmentMarker)
+      .values({
+        assignmentSeenAt: userId === target.creatorId ? assignedAt : null,
+        ...overrides,
+        issueId,
+        userId,
+        assignedAt,
+      })
       .returning(),
   );
 }

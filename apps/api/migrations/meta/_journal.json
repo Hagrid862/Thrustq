@@ -29,6 +29,13 @@
       "when": 1796711508424,
       "tag": "0003_one-character-workspace-slug",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796712018391,
+      "tag": "0004_add-issue-tables",
+      "breakpoints": true
     }
   ]
 }

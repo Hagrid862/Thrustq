@@ -106,4 +106,20 @@ describe('Button', () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(button.getAttribute('aria-disabled')).toBe('true');
   });
+
+  it('keeps an aria-disabled click from a clickable ancestor', async () => {
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: a clickable row, like an issue row
+      // biome-ignore lint/a11y/useKeyWithClickEvents: the test needs only the click
+      <div onClick={onRowClick}>
+        <Button aria-disabled onClick={vi.fn()}>
+          Archive
+        </Button>
+      </div>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
 });

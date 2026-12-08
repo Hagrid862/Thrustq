@@ -56,7 +56,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
     it('keeps slugs unique and URL-safe', async () => {
       await createWorkspace(database.db, { slug: 'acme' });
       await expectViolation(createWorkspace(database.db, { slug: 'acme' }), UNIQUE, 'workspace_slug_unique');
-      for (const slug of ['a', '7', 'a'.repeat(40)]) expect((await createWorkspace(database.db, { slug })).slug).toBe(slug);
+      for (const slug of ['a', '7', 'a'.repeat(40)])
+        expect((await createWorkspace(database.db, { slug })).slug).toBe(slug);
       for (const slug of ['', '-', '-acme', 'Acme', 'a_b', 'a'.repeat(41)]) {
         await expectViolation(createWorkspace(database.db, { slug }), CHECK, 'workspace_slug_check');
       }

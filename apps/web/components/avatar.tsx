@@ -1,0 +1,72 @@
+import type { ComponentPropsWithRef } from 'react';
+import { type AvatarColor, avatarColor, initials } from '../lib/avatar';
+import { cx } from '../lib/cx';
+
+/** 18 in rows, 20 in the sidebar, 16 in picker items, 14 in the issue view's "Created by". */
+export type AvatarSize = 14 | 16 | 18 | 20;
+
+// 18 and 20 px use `type/micro`; the smaller ones `type/avatar-sm`.
+const sizes: Record<AvatarSize, string> = {
+  14: 'size-14 text-avatar-sm',
+  16: 'size-16 text-avatar-sm',
+  18: 'size-18 text-micro',
+  20: 'size-20 text-micro',
+};
+
+const swatches: Record<AvatarColor, string> = {
+  '01': 'bg-avatar-01',
+  '02': 'bg-avatar-02',
+  '03': 'bg-avatar-03',
+  '04': 'bg-avatar-04',
+  '05': 'bg-avatar-05',
+  '06': 'bg-avatar-06',
+  '07': 'bg-avatar-07',
+  '08': 'bg-avatar-08',
+  '09': 'bg-avatar-09',
+  '10': 'bg-avatar-10',
+  '11': 'bg-avatar-11',
+  '12': 'bg-avatar-12',
+  '13': 'bg-avatar-13',
+  '14': 'bg-avatar-14',
+  '15': 'bg-avatar-15',
+  '16': 'bg-avatar-16',
+};
+
+type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color' | 'role' | 'aria-label'> & {
+  /** The person's name: the accessible name and the source of the initials. */
+  name: string;
+  /** Picks the swatch, so the color is the same for this person everywhere. */
+  userId: string;
+  /** A picture. The initials stay underneath and show while it loads or when it fails. */
+  src?: string;
+  size?: AvatarSize;
+  /** Overrides the swatch picked from `userId`. For specimens. */
+  color?: AvatarColor;
+};
+
+/**
+ * `avatar` (components.md): a circle with `avatar/text` initials on an `avatar/*` swatch, or a picture.
+ * Named after the person (accessibility.md); the color alone never tells two people apart.
+ */
+export function Avatar({ name, userId, src, size = 18, color, className, ...rest }: Props) {
+  return (
+    <span
+      role="img"
+      aria-label={name}
+      className={cx(
+        'relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full text-avatar-text',
+        sizes[size],
+        swatches[color ?? avatarColor(userId)],
+        className,
+      )}
+      {...rest}
+    >
+      <span aria-hidden>{initials(name)}</span>
+      {/* An empty `alt` draws nothing when the picture is broken, so no client state is needed. */}
+      {src && (
+        // biome-ignore lint/performance/noImgElement: a tiny picture from any host; `next/image` buys nothing here.
+        <img src={src} alt="" className="absolute inset-0 size-full object-cover" />
+      )}
+    </span>
+  );
+}

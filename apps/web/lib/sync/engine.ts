@@ -227,13 +227,13 @@ export class SyncEngine {
 
   /**
    * Reads the confirmed copy and the queue into the store in one batch: the person's pending changes are visible
-   * from the first frame, also after a reload or a tab closed mid-push. Then pushes what is pending.
+   * from the first frame, also after a reload or a tab closed mid-push. Sends nothing: what is pending goes with the
+   * first round of `start()`, once the app knows who is signed in.
    */
   async load(): Promise<void> {
     const readAt = ++this.epoch;
     const state = await loadStore(this.store, this.db, (queue) => this.layersOf(queue, readAt));
     this.storeState = stateKey(state);
-    this.schedulePush();
   }
 
   /**
@@ -352,7 +352,8 @@ export class SyncEngine {
         this.pullInFlight = null;
         if (this.pullAgain) {
           this.pullAgain = false;
-          if (!this.closed && !this.upgradeRequired) void this.pull();
+          // The tab may have been hidden meanwhile: no pull runs while it is (decision 33).
+          if (!this.closed && !this.upgradeRequired && this.environment.isVisible()) void this.pull();
         }
       });
     this.pullInFlight = run;

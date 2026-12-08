@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyPullChanges, openLocalDatabase } from '../local-db';
+import { ApiRequestError } from '../api/error';
+import { applyPullChanges, enqueueMutation, listLocalDatabases, openLocalDatabase, uuid7 } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { useIssue, useStoreStatus } from '../store/hooks';
 import type { Store } from '../store/store';
-import { manualEnvironment } from './environment';
+import { type ManualEnvironment, manualEnvironment } from './environment';
 import { SyncProvider, useSyncEngine } from './provider';
-import { type SyncIdentity, startWorkspaceSync, writeIdentityHint } from './start';
+import { openWorkspaceSync, type SyncIdentity, writeIdentityHint } from './start';
 
 const ISSUE = id('d1');
 const ana = { userId: ANA, workspaceId: WORKSPACE };
+const ben = { userId: BEN, workspaceId: WORKSPACE };
 
 function Probe() {
   const status = useStoreStatus();
@@ -23,27 +25,42 @@ function Probe() {
   );
 }
 
-const started: SyncIdentity[] = [];
+const opened: SyncIdentity[] = [];
 const stopped: SyncIdentity[] = [];
+/** Every push and pull request sent, with the database it was sent for. */
+const sent: { kind: 'push' | 'pull'; userId: string }[] = [];
+let loop: ManualEnvironment;
 
-/** The real start, with endpoints that are never reached and a loop that doesn't wake by itself. */
-async function start(identity: SyncIdentity, store: Store) {
-  started.push(identity);
-  const running = await startWorkspaceSync(identity, store, {
-    send: () => new Promise(() => {}),
-    sendPull: () => new Promise(() => {}),
-    environment: manualEnvironment(),
+/** A request that never answers, but lets go of the sync lock when the engine closes. */
+function untilAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+}
+
+/** The real open, with endpoints that count requests and never answer, and a loop that doesn't wake by itself. */
+async function open(identity: SyncIdentity, store: Store) {
+  opened.push(identity);
+  const copy = await openWorkspaceSync(identity, store, {
+    send: (_request, signal) => {
+      sent.push({ kind: 'push', userId: identity.userId });
+      return untilAborted(signal);
+    },
+    sendPull: (_request, signal) => {
+      sent.push({ kind: 'pull', userId: identity.userId });
+      return untilAborted(signal);
+    },
+    pushDelay: 0,
+    environment: loop,
   });
   return {
-    engine: running.engine,
+    ...copy,
     stop: () => {
       stopped.push(identity);
-      running.stop();
+      copy.stop();
     },
   };
 }
 
-/** A local copy of Ana's, as an earlier visit left it. */
+/** A local copy of Ana's, as an earlier visit left it, with one change she made offline still queued. */
 async function seedLocalCopy(userId = ANA) {
   const { db } = await openLocalDatabase(userId, WORKSPACE);
   await applyPullChanges(
@@ -51,84 +68,172 @@ async function seedLocalCopy(userId = ANA) {
     pull('1', [upsert('project', rows.project(WEB, 'WEB')), upsert('issue', rows.issue(ISSUE, WEB, 1))]),
     { resultMarkAtSend: 0 },
   );
+  await enqueueMutation(db, {
+    mutation_id: uuid7(),
+    name: 'issue.set_status',
+    args: { issue_id: ISSUE, status: 'done' },
+  });
   db.close();
 }
 
 const never = () => new Promise<null>(() => {});
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** An `identify` the test answers or fails by hand, counting the calls. */
+function pendingIdentify() {
+  const control = {
+    calls: 0,
+    answer: (_identity: SyncIdentity | null) => {},
+    fail: (_error: unknown) => {},
+    identify: () =>
+      new Promise<SyncIdentity | null>((resolve, reject) => {
+        control.calls++;
+        control.answer = resolve;
+        control.fail = reject;
+      }),
+  };
+  return control;
+}
+
+const offline = () => new ApiRequestError('Network error', { code: 'network_error', status: 0 });
+const signedOut = () => new ApiRequestError('Sign in', { code: 'unauthorized', status: 401 });
 
 describe('SyncProvider', () => {
   beforeEach(() => {
     useFreshIndexedDb();
     localStorage.clear();
-    started.length = 0;
+    opened.length = 0;
     stopped.length = 0;
+    sent.length = 0;
+    loop = manualEnvironment();
   });
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
   });
 
-  it("opens the last person's local copy without waiting for the network", async () => {
-    await seedLocalCopy();
-    writeIdentityHint('acme', ana);
-    render(
-      <SyncProvider workspace="acme" identify={never} start={start}>
+  function renderProvider(identify: (slug: string) => Promise<SyncIdentity | null>) {
+    return render(
+      <SyncProvider workspace="acme" identify={identify} open={open} environment={loop}>
         <Probe />
       </SyncProvider>,
     );
+  }
+
+  it("shows the last person's local copy without waiting for the network, read-only and sending nothing", async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    renderProvider(never);
     expect(screen.getByText(/loading/)).toBeDefined();
+    await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
+    expect(opened).toEqual([ana]);
+    await sleep(100);
+    expect(sent).toEqual([]);
+  });
+
+  it('sends no push and no pull before /api/auth/me confirms the person, then syncs', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
+    loop.wake(); // A wake-up while /api/auth/me is still open doesn't start anything either.
+    await sleep(100);
+    expect(sent).toEqual([]);
+
+    me.answer(ana);
     await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined());
-    expect(started).toEqual([ana]);
+    // The queued change goes first, then the pull, both for Ana.
+    await waitFor(() => expect(sent).toEqual([{ kind: 'push', userId: ANA }]));
+    expect(opened).toEqual([ana]);
+    expect(me.calls).toBe(1);
   });
 
   it('waits for /api/auth/me when there is no local copy, then remembers who it was', async () => {
-    let answer: (identity: SyncIdentity) => void = () => {};
-    const identify = () => new Promise<SyncIdentity>((resolve) => (answer = resolve));
+    const me = pendingIdentify();
     writeIdentityHint('acme', ana); // A hint without a local database is not enough.
-    render(
-      <SyncProvider workspace="acme" identify={identify} start={start}>
-        <Probe />
-      </SyncProvider>,
-    );
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(started).toEqual([]);
+    renderProvider(me.identify);
+    await sleep(20);
+    expect(opened).toEqual([]);
 
-    answer({ userId: BEN, workspaceId: WORKSPACE });
+    me.answer(ben);
     await waitFor(() => expect(screen.getByText('ready no issue syncing')).toBeDefined());
-    expect(started).toEqual([{ userId: BEN, workspaceId: WORKSPACE }]);
-    expect(JSON.parse(localStorage.getItem('thrustq:workspace:acme') ?? 'null')).toEqual({
-      userId: BEN,
-      workspaceId: WORKSPACE,
-    });
+    expect(opened).toEqual([ben]);
+    await waitFor(() => expect(sent).toEqual([{ kind: 'pull', userId: BEN }]));
+    expect(JSON.parse(localStorage.getItem('thrustq:workspace:acme') ?? 'null')).toEqual(ben);
   });
 
-  it('restarts with the person /api/auth/me names when the hint was someone else', async () => {
+  it("never syncs the remembered person's copy when someone else is signed in, and deletes it", async () => {
     await seedLocalCopy();
     writeIdentityHint('acme', ana);
-    let answer: (identity: SyncIdentity) => void = () => {};
-    const identify = () => new Promise<SyncIdentity>((resolve) => (answer = resolve));
-    render(
-      <SyncProvider workspace="acme" identify={identify} start={start}>
-        <Probe />
-      </SyncProvider>,
-    );
-    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined());
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
 
-    answer({ userId: BEN, workspaceId: WORKSPACE });
+    me.answer(ben);
     await waitFor(() => expect(screen.getByText('ready no issue syncing')).toBeDefined());
-    expect(started).toEqual([ana, { userId: BEN, workspaceId: WORKSPACE }]);
+    expect(opened).toEqual([ana, ben]);
     expect(stopped).toEqual([ana]);
+    // Ana's queue was never pushed; Ben's pull went to Ben's database only.
+    await waitFor(() => expect(sent).toEqual([{ kind: 'pull', userId: BEN }]));
+    // The other person's local database is gone, queue included (sync-protocol.md, `401`).
+    expect((await listLocalDatabases()).map((database) => database.userId)).toEqual([BEN]);
+  });
+
+  it('keeps the local copy on screen offline, sends nothing, and asks again on the next wake-up', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
+    me.fail(offline());
+    await sleep(100);
+    expect(screen.getByText('ready Issue 1 no engine')).toBeDefined();
+    expect(sent).toEqual([]);
+
+    loop.wake();
+    expect(me.calls).toBe(2);
+    me.answer(ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined());
+    await waitFor(() => expect(sent).toEqual([{ kind: 'push', userId: ANA }]));
+    expect(opened).toEqual([ana]);
+  });
+
+  it('hides the local copy on a 401, sends nothing and keeps it on disk', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
+
+    me.fail(signedOut());
+    await waitFor(() => expect(screen.getByText('loading no issue no engine')).toBeDefined());
+    expect(stopped).toEqual([ana]);
+    loop.wake();
+    await sleep(100);
+    expect(me.calls).toBe(1);
+    expect(sent).toEqual([]);
+    expect((await listLocalDatabases()).map((database) => database.userId)).toEqual([ANA]);
+  });
+
+  it('hides the local copy when the person is signed in to another workspace', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
+
+    me.answer(null);
+    await waitFor(() => expect(screen.getByText('loading no issue no engine')).toBeDefined());
+    await sleep(50);
+    expect(sent).toEqual([]);
+    expect((await listLocalDatabases()).map((database) => database.userId)).toEqual([ANA]);
   });
 
   it('stops sync when it unmounts', async () => {
     writeIdentityHint('acme', ana);
     await seedLocalCopy();
-    const { unmount } = render(
-      <SyncProvider workspace="acme" identify={never} start={start}>
-        <Probe />
-      </SyncProvider>,
-    );
-    await waitFor(() => expect(started).toHaveLength(1));
+    const { unmount } = renderProvider(async () => ana);
     await waitFor(() => expect(screen.getByText(/syncing/)).toBeDefined());
     unmount();
     await waitFor(() => expect(stopped).toEqual([ana]));
@@ -137,11 +242,7 @@ describe('SyncProvider', () => {
   it('does nothing without IndexedDB', async () => {
     vi.stubGlobal('indexedDB', undefined);
     const identify = vi.fn(never);
-    render(
-      <SyncProvider workspace="acme" identify={identify} start={start}>
-        <Probe />
-      </SyncProvider>,
-    );
+    renderProvider(identify);
     expect(screen.getByText('loading no issue no engine')).toBeDefined();
     expect(identify).not.toHaveBeenCalled();
   });

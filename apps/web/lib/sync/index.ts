@@ -12,8 +12,10 @@ export {
 export { browserEnvironment, type SyncEnvironment } from './environment';
 export { browserLock, processLock, type SyncLock, syncLockName } from './lock';
 export {
+  forgetOtherPeople,
   hasLocalDatabase,
-  type RunningSync,
+  type OpenedSync,
+  openWorkspaceSync,
   readIdentityHint,
   type StartOptions,
   type SyncIdentity,

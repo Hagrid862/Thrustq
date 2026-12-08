@@ -1,10 +1,17 @@
 'use client';
 
 /**
- * Starts sync for the workspace at this address and gives its store to the pages (#167). Renders its children at
- * once: the store is `loading` until the local copy is read, and the local copy opens without waiting for the network
- * when this browser has one for the person signed in last time. `GET /api/auth/me` then confirms who is signed in
- * (its 401 is the API client's business); a different person or workspace restarts sync with theirs.
+ * Opens the workspace's local copy at this address and gives its store to the pages; syncs it once the person is
+ * confirmed (#167). Renders its children at once: the store is `loading` until a local copy is read.
+ *
+ * When this browser has a local copy of the person signed in here last time (the identity hint), it is read at once,
+ * so the first paint doesn't wait for the network, but read-only: no engine for `mutate`, nothing pushed or pulled.
+ * Sync starts only when `GET /api/auth/me` names the same person and workspace. When it names someone else, the
+ * remembered copy goes off screen without a single request, every other person's local database is deleted
+ * (sync-protocol.md, `401` in Request errors) and the confirmed person's own copy opens and syncs. A `401` (the API client
+ * sends the person to sign-in) or a person signed in to another workspace hides the copy and keeps it on disk.
+ * Offline, the remembered copy stays on screen, read-only, and `/api/auth/me` is asked again on the next wake-up
+ * (focus, the tab showing, the connection back).
  */
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { api } from '../api/client';
@@ -13,18 +20,20 @@ import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
 import { Store } from '../store/store';
 import type { SyncEngine } from './engine';
+import { browserEnvironment, type SyncEnvironment } from './environment';
 import {
+  forgetOtherPeople,
   hasLocalDatabase,
-  type RunningSync,
+  type OpenedSync,
+  openWorkspaceSync,
   readIdentityHint,
   type SyncIdentity,
-  startWorkspaceSync,
   writeIdentityHint,
 } from './start';
 
 const SyncEngineContext = createContext<SyncEngine | null>(null);
 
-/** The running sync engine, for `mutate`; `null` until the local copy is loaded. */
+/** The running sync engine, for `mutate`; `null` until `/api/auth/me` confirmed the person and their copy is loaded. */
 export function useSyncEngine(): SyncEngine | null {
   return useContext(SyncEngineContext);
 }
@@ -42,14 +51,24 @@ type Props = {
   children: ReactNode;
   /** For tests. */
   identify?: (slug: string) => Promise<SyncIdentity | null>;
-  /** For tests. */
-  start?: (identity: SyncIdentity, store: Store) => Promise<RunningSync>;
+  /** For tests: opens a local copy without sending anything. */
+  open?: (identity: SyncIdentity, store: Store) => Promise<OpenedSync>;
+  /** For tests: when to ask `/api/auth/me` again after it failed. Defaults to this tab's wake-ups. */
+  environment?: SyncEnvironment;
 };
 
 type Session = { store: Store; engine: SyncEngine | null };
 
-export function SyncProvider({ workspace, children, identify = whoIsSignedIn, start = startWorkspaceSync }: Props) {
-  // The store of the first identity; a later one (another person signed in) gets a fresh store.
+const keyOf = (identity: SyncIdentity) => `${identity.userId}:${identity.workspaceId}`;
+
+export function SyncProvider({
+  workspace,
+  children,
+  identify = whoIsSignedIn,
+  open = openWorkspaceSync,
+  environment,
+}: Props) {
+  // The store of the first local copy; any later one (another person, or the copy hidden) gets a fresh store.
   const [initialStore] = useState(() => new Store());
   const [session, setSession] = useState<Session>({ store: initialStore, engine: null });
 
@@ -57,57 +76,104 @@ export function SyncProvider({ workspace, children, identify = whoIsSignedIn, st
     // No IndexedDB (server rendering, a test, a browser that blocks it): nothing to sync into.
     if (typeof indexedDB === 'undefined') return;
     let disposed = false;
-    let confirmed = false;
-    let current: { key: string; running: Promise<RunningSync | null> } | null = null;
+    /** `/api/auth/me` has answered: the hint no longer opens anything. */
+    let settled = false;
+    let asking = false;
+    /** The local copy read into `store`: the remembered person's (read-only) or the confirmed person's (syncing). */
+    let current: { key: string; store: Store; opened: Promise<OpenedSync | null> } | null = null;
 
-    const begin = (identity: SyncIdentity) => {
-      const key = `${identity.userId}:${identity.workspaceId}`;
-      if (current?.key === key) return;
-      const previous = current;
-      const store = previous ? new Store() : initialStore;
-      const running = (async () => {
-        (await previous?.running)?.stop();
-        if (disposed) return null;
-        const started = await start(identity, store);
-        if (disposed) {
-          started.stop();
+    const openCopy = (identity: SyncIdentity, store: Store) => {
+      const opened = open(identity, store)
+        .then((copy) => {
+          if (!disposed) return copy;
+          copy.stop();
           return null;
-        }
-        setSession({ store, engine: started.engine });
-        return started;
-      })().catch((error: unknown) => {
-        safeReportError(error);
-        return null;
-      });
-      current = { key, running };
+        })
+        .catch((error: unknown) => {
+          safeReportError(error);
+          return null;
+        });
+      current = { key: keyOf(identity), store, opened };
+      return opened;
     };
 
-    // The local copy of the person signed in last time, if this browser has it: no network needed.
+    /** Takes the copy on screen away and closes it, without a request. Its database stays on disk. */
+    const hide = async () => {
+      const previous = current;
+      current = null;
+      if (previous) setSession({ store: new Store(), engine: null });
+      (await previous?.opened)?.stop();
+    };
+
+    const confirm = async (identity: SyncIdentity, hint: SyncIdentity | null) => {
+      writeIdentityHint(workspace, identity);
+      const key = keyOf(identity);
+      const remembered = current;
+      if (remembered?.key === key) {
+        const copy = await remembered.opened;
+        if (disposed) return;
+        if (copy) {
+          copy.start();
+          setSession({ store: remembered.store, engine: copy.engine });
+          return;
+        }
+      }
+      const fresh = remembered !== null;
+      await hide();
+      // Someone else signed in where the hint's person was: their copy goes before anything of the new person shows.
+      if (hint && hint.userId !== identity.userId) await forgetOtherPeople(identity).catch(safeReportError);
+      if (disposed) return;
+      const store = fresh ? new Store() : initialStore;
+      const copy = await openCopy(identity, store);
+      if (!copy || disposed) return;
+      copy.start();
+      setSession({ store, engine: copy.engine });
+    };
+
     const hint = readIdentityHint(workspace);
+    // The local copy of the person signed in last time, if this browser has it: read-only, no network needed.
     if (hint) {
       hasLocalDatabase(hint)
         .then((exists) => {
-          if (exists && !confirmed && !disposed) begin(hint);
+          if (exists && !settled && !disposed) void openCopy(hint, initialStore);
         })
         .catch(safeReportError);
     }
-    identify(workspace)
-      .then((identity) => {
-        if (!identity || disposed) return;
-        confirmed = true;
-        writeIdentityHint(workspace, identity);
-        begin(identity);
-      })
-      .catch((error: unknown) => {
-        // Signed out is handled by the API client; offline keeps the local copy open.
-        if (!(error instanceof ApiRequestError)) safeReportError(error);
-      });
+
+    const ask = () => {
+      if (settled || asking || disposed) return;
+      asking = true;
+      identify(workspace)
+        .then((identity) => {
+          if (disposed) return;
+          settled = true;
+          // Signed in, but not to this workspace: show nothing of it.
+          if (!identity) return hide();
+          return confirm(identity, hint);
+        })
+        .catch((error: unknown) => {
+          if (disposed) return;
+          if (error instanceof ApiRequestError && error.status === 401) {
+            // Signed out: the API client sends the person to sign-in. The copy and its queue stay on disk, unseen.
+            settled = true;
+            return hide();
+          }
+          // Offline, or the API is unwell: the remembered copy stays, read-only; ask again on the next wake-up.
+          if (!(error instanceof ApiRequestError)) safeReportError(error);
+        })
+        .finally(() => {
+          asking = false;
+        });
+    };
+    const stopWaking = (environment ?? browserEnvironment()).onWake(ask);
+    ask();
 
     return () => {
       disposed = true;
-      void current?.running.then((running) => running?.stop());
+      stopWaking();
+      void current?.opened.then((copy) => copy?.stop());
     };
-  }, [workspace, identify, start, initialStore]);
+  }, [workspace, identify, open, environment, initialStore]);
 
   return (
     <StoreProvider store={session.store}>

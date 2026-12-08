@@ -1,9 +1,10 @@
 /**
- * Starting sync for a signed-in person in a workspace (#167): open the local database, read it into the store (the
- * first paint shows the local copy, without waiting for the network), then start the loop, whose first round pushes
- * what is pending and pulls. Framework-free; `SyncProvider` calls it at app start.
+ * Starting sync for a signed-in person in a workspace (#167). `openWorkspaceSync` opens the local database and reads
+ * it into the store (the first paint shows the local copy, without waiting for the network) and sends nothing.
+ * `start()` then starts the loop, whose first round pushes what is pending and pulls: only once `GET /api/auth/me` has
+ * confirmed that this person is the one signed in. Framework-free; `SyncProvider` calls it at app start.
  */
-import { listLocalDatabases, localDatabaseName, openLocalDatabase } from '../local-db';
+import { deleteAllLocalDatabases, listLocalDatabases, localDatabaseName, openLocalDatabase } from '../local-db';
 import type { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
 import { sendPull, sendPush } from './transport';
@@ -11,8 +12,11 @@ import { clearUpgradeReload, reloadForUpgrade } from './upgrade';
 
 export type SyncIdentity = { userId: string; workspaceId: string };
 
-export type RunningSync = {
+/** A local copy read into a store. Nothing goes to the network until `start()`. */
+export type OpenedSync = {
   engine: SyncEngine;
+  /** Starts pushing and pulling. Call it only for the person `/api/auth/me` confirmed. */
+  start(): void;
   /** Stops the loop and closes the local database. */
   stop(): void;
 };
@@ -20,11 +24,12 @@ export type RunningSync = {
 /** Extra engine options: other senders in tests, and the outcome callbacks of #168. */
 export type StartOptions = Partial<Omit<SyncEngineOptions, 'db' | 'store' | 'userId' | 'workspaceId'>>;
 
-export async function startWorkspaceSync(
+/** Opens the person's local database and reads it into `store`. Sends no request. */
+export async function openWorkspaceSync(
   identity: SyncIdentity,
   store: Store,
   options: StartOptions = {},
-): Promise<RunningSync> {
+): Promise<OpenedSync> {
   const { db } = await openLocalDatabase(identity.userId, identity.workspaceId);
   const { onPull, onUpgradeRequired } = options;
   const engine = new SyncEngine({
@@ -48,14 +53,34 @@ export async function startWorkspaceSync(
     db.close();
     throw error;
   }
-  engine.start();
   return {
     engine,
+    start: () => engine.start(),
     stop() {
       engine.close();
       db.close();
     },
   };
+}
+
+/** `openWorkspaceSync`, then `start()`: for a person already confirmed. */
+export async function startWorkspaceSync(
+  identity: SyncIdentity,
+  store: Store,
+  options: StartOptions = {},
+): Promise<OpenedSync> {
+  const opened = await openWorkspaceSync(identity, store, options);
+  opened.start();
+  return opened;
+}
+
+/**
+ * Someone else signed in where `previous` was signed in last time: delete every local database but the new person's,
+ * queue included, before showing anything of theirs (sync-protocol.md, `401` in Request errors; decision 17). Close the
+ * previous person's database first.
+ */
+export async function forgetOtherPeople(identity: SyncIdentity): Promise<void> {
+  await deleteAllLocalDatabases((database) => database.userId === identity.userId);
 }
 
 /** Whether this browser holds a local database of this person and workspace: a copy to open without the network. */

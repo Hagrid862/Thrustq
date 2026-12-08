@@ -10,7 +10,7 @@ The ordered list of GitHub issues that takes Thrustq from the merged setup to th
 
 - **Order** is the sequence number in each issue title (`[012]`). Work top to bottom. An issue can start when everything in "Depends on" is merged, or as a stacked pull request on its blocker's branch.
 - **Size:** S is about an hour or two, M a few hours, L most of a day for one agent. Split an L if it grows.
-- **Who:** agent, Nikodem, or both. Agents open pull requests into `dev` and never merge. Documentation-only issues are committed to `dev`.
+- **Who:** agent, Nikodem, or both. Agents open one pull request per issue into `dev`; the orchestrator merges it when CI is green and deletes the branch. Nobody but Nikodem touches `main`. Progress is tracked in [progress-mvp.md](progress-mvp.md).
 - **Split:** Must, or Should (first to drop, label `should`). Later items are placeholders with the label `post-mvp`.
 - "Blocked by" is also recorded as a GitHub issue dependency, and every issue is a sub-issue of its milestone's parent.
 - **Umbrellas and sub-issues:** an issue that was too large for one agent and one pull request is kept as an umbrella and split into GitHub sub-issues numbered `018.1`, `018.2`. Work on the sub-issues in order; the umbrella is done when all of them are done, and nobody opens a pull request against it. An issue blocked by an umbrella waits for all its sub-issues. A letter (`038a`) marks an issue added later without renumbering.

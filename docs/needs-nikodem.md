@@ -1,0 +1,25 @@
+# Needs Nikodem
+
+Steps that need an account, billing, DNS, a secret or a merge to `main`. Agents cannot do these. Nothing here blocks development; each item says what it blocks.
+
+Secrets never go in the repository. Put them in your local `.env` (see `.env.example`) and in the Railway service variables.
+
+## #78 Resend account, sender domain and API key (021)
+
+Blocks: real sign-in and invitation emails in production. Local development uses the local mail transport that prints emails.
+
+1. Create an account at <https://resend.com>.
+2. Domains → Add domain. Use a domain you own (a subdomain such as `mail.<your-domain>` is fine).
+3. Add the DNS records Resend shows (SPF, DKIM) at your DNS provider. Wait until Resend shows the domain as verified.
+4. API keys → Create API key with **Sending access** only, limited to that domain.
+5. Put `RESEND_API_KEY=<key>` and `EMAIL_FROM="Thrustq <no-reply@<your-domain>>"` in your local `.env`, and later on the `api` service in Railway.
+6. Send one test email with the key and check that it arrives. Then close #78.
+
+## #141 Deploy to Railway (084)
+
+Blocks: #142 production configuration, #143 monitoring, #144 backups, and the release. Creating the project starts billing (about $5 a month on the Hobby plan).
+
+1. Review `dev` and merge `dev` into `main` (agents never touch `main`).
+2. Follow "Deploy to Railway" in [the setup guide](guides/setup.md): `railway login`, create the project in EU West, `railway config apply`.
+3. Generate a public domain on the `web` service only. `api` must have no public domain.
+4. Check that `https://<domain>/api/health` answers with status ok and database ok. Then close #141.

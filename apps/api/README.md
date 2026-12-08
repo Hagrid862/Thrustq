@@ -15,6 +15,7 @@ One module per domain area, each in its own folder under `src/`:
 | `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.             |
 | `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                    |
 | `mail/`       | Every email the API sends, and the two transports (Resend and local).                                     |
+| `auth/`       | Sign-in: `POST /api/auth/sign-in` and the link token and code helpers. See [Sign-in](#sign-in).           |
 | `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.           |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.
@@ -58,6 +59,16 @@ await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
 - Tests run with the local transport. Read what was sent with `src/test/mail.ts`: `lastSignInEmail(app, to)` returns the message, the link and the code.
 - Configuration: [setup guide](../../docs/guides/setup.md#email-resend).
 
+## Sign-in
+
+`POST /api/auth/sign-in` with `{ email, redirectPath? }` answers `200 { status: 'email_sent' | 'invite_only' }` (F1).
+
+- **Who gets an email:** an existing user, the first user ever (no user yet), an address on `SIGN_IN_ALLOWLIST`, or an invited one. All four checks run for every address and the answer never says which one matched.
+- **Invitations:** the `InvitedAddress` provider in `auth/invited-address.ts`. `NoInvitations` answers false until #96 replaces it.
+- **Stored:** one `sign_in_request` row per address. A new request deletes the earlier ones in the same transaction, under an advisory lock on the address. The row has `hashSignInToken(token)` (SHA-256) and `signInCodeHmac(key, code)` (HMAC-SHA-256 with `SIGN_IN_CODE_SECRET`, injected as `SIGN_IN_CODE_KEY`), from `auth/sign-in-secrets.ts`. Compare them with `sameDigest`.
+- **The link** is `PUBLIC_APP_URL/sign-in/confirm#token=…`: the token is in the fragment, which browsers never send to a server.
+- **Email not accepted:** 503 `service_unavailable`; the person asks again.
+
 ## Errors
 
 Every error has one body, `apiErrorSchema` in `packages/shared`:
@@ -77,7 +88,7 @@ Every error has one body, `apiErrorSchema` in `packages/shared`:
 
 ## Configuration
 
-Environment variables are listed in `.env.example` at the repository root and checked by `src/config/config.ts`. Invalid values always stop the server; production also requires `DATABASE_URL`, `RESEND_API_KEY` and `EMAIL_FROM`. Error messages name the variable, never its value.
+Environment variables are listed in `.env.example` at the repository root and checked by `src/config/config.ts`. Invalid values always stop the server; production also requires `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `PUBLIC_APP_URL` and `SIGN_IN_CODE_SECRET`. Error messages name the variable, never its value.
 
 ## Logs
 

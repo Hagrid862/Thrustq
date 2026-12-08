@@ -1,5 +1,5 @@
 import { type PushRequest, SYNC_LIMITS, type SyncRow, UNASSIGNED_ISSUE_NUMBER } from '@thrustq/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyPullChanges,
   type LocalDatabase,
@@ -79,6 +79,7 @@ describe('the sync engine', () => {
       tab.db.close();
     }
     tabs = [];
+    vi.unstubAllGlobals();
   });
 
   describe('mutate', () => {
@@ -222,6 +223,21 @@ describe('the sync engine', () => {
       expect((await queued(db)).map((entry) => entry.state)).toEqual(['pending', 'pending']);
     });
 
+    it('treats an answer with no results as a failed push and does not send the batch again', async () => {
+      let requests = 0;
+      const { db, engine } = await openTab(server, {
+        send: async () => {
+          requests++;
+          return { type: 'results', results: [] };
+        },
+      });
+      await engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+      const before = await readQueue(db);
+      expect(await engine.push()).toMatchObject({ status: 'failed', batches: 0 });
+      expect(requests).toBe(1);
+      expect(await readQueue(db)).toEqual(before);
+    });
+
     it('stops at upgrade_required and keeps the queue', async () => {
       let asked: number | null = null;
       const { db, engine } = await openTab(server, {
@@ -329,6 +345,23 @@ describe('the sync engine', () => {
       expect(await rejected.settled).toEqual({ status: 'rejected', code: 'not_found', message: 'Not found' });
       expect(store.row('issue', ISSUE)).toMatchObject({ status: 'todo', priority: 'high' });
       expect(await queued(db)).toEqual([{ name: 'issue.set_priority', state: 'applied', error_count: 0 }]);
+    });
+
+    it('reports an onResults that throws, without calling the stored results a failed push', async () => {
+      const report = vi.fn();
+      vi.stubGlobal('reportError', report);
+      const bug = new Error('A bug in the callback');
+      const { db, engine } = await openTab(server, {
+        onResults: () => {
+          throw bug;
+        },
+      });
+      const { settled } = await engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+
+      expect(await engine.push()).toEqual({ status: 'pushed', batches: 1, callbackError: bug });
+      expect(report).toHaveBeenCalledExactlyOnceWith(bug);
+      expect(await settled).toEqual({ status: 'applied', result: {} });
+      expect(await queued(db)).toEqual([{ name: 'issue.set_status', state: 'applied', error_count: 0 }]);
     });
 
     it('keeps a mutation with an error result at the head, and drops it after five in a row', async () => {

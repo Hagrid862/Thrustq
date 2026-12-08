@@ -71,7 +71,7 @@ export type MutationHandle = {
   settled: Promise<MutationOutcome>;
 };
 
-export type PushOutcome =
+type PushStatus =
   /** Nothing was pending. */
   | { status: 'idle' }
   /** Every pending entry got a final result. */
@@ -83,6 +83,14 @@ export type PushOutcome =
   | { status: 'upgrade_required'; batches: number }
   /** `close()` was called. */
   | { status: 'closed'; batches: number };
+
+export type PushOutcome = PushStatus & {
+  /** What `onResults` threw first. The results were stored all the same, so `status` is not affected. */
+  callbackError?: unknown;
+};
+
+/** What one `push()` has done so far, kept where its error handler can read it. */
+type PushProgress = { batches: number; callbackError?: unknown };
 
 const DEFAULT_PUSH_DELAY = 25;
 
@@ -180,10 +188,14 @@ export class SyncEngine {
       this.pushAgain = true;
       return this.inFlight;
     }
-    const progress = { batches: 0 };
+    const progress: PushProgress = { batches: 0 };
     const run = this.withSyncLock(() => this.pushPending(progress))
       // A local failure (the database closed, storage full) is a failed push too: nothing was stored, push again.
       .catch((error: unknown): PushOutcome => ({ status: 'failed', batches: progress.batches, error }))
+      .then((outcome): PushOutcome => {
+        const { callbackError } = progress;
+        return callbackError === undefined ? outcome : { ...outcome, callbackError };
+      })
       .finally(() => {
         this.inFlight = null;
         if (this.pushAgain) {
@@ -254,7 +266,7 @@ export class SyncEngine {
     this.timer = null;
   }
 
-  private async pushPending(progress: { batches: number }): Promise<PushOutcome> {
+  private async pushPending(progress: PushProgress): Promise<PushOutcome> {
     for (;;) {
       const { batches } = progress;
       if (this.closed) return { status: 'closed', batches };
@@ -279,6 +291,8 @@ export class SyncEngine {
         }
         results = response.results;
         // `results[i]` belongs to `mutations[i]` (spec, Batch semantics). Anything else is not this request's answer.
+        // No result at all records nothing: the loop would send the same batch again at once, without end.
+        if (results.length === 0) throw new Error('The push answered no results');
         if (results.length > entries.length || results.some((r, i) => r.mutation_id !== entries[i]?.mutation_id)) {
           throw new Error('The push results do not match the mutations sent');
         }
@@ -290,7 +304,13 @@ export class SyncEngine {
       const recorded = await recordPushResults(this.db, results);
       progress.batches++;
       this.applyRecorded(recorded);
-      this.options.onResults?.(recorded);
+      try {
+        this.options.onResults?.(recorded);
+      } catch (error) {
+        progress.callbackError ??= error;
+        // Also to the global handler: nobody reads the outcome of a scheduled push.
+        reportError(error);
+      }
       if (recorded.errored.length > 0) return { status: 'retry', batches: progress.batches };
     }
   }

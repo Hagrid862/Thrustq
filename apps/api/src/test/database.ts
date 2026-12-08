@@ -46,11 +46,13 @@ export function setupTestDatabase(): TestDatabase {
   afterAll(async () => {
     if (!config || !state) return;
     // Every connection is closed before the drop, which would otherwise terminate it.
-    await Promise.all(pools.map((opened) => opened.close()));
+    const closing = await Promise.allSettled(pools.map((opened) => opened.close()));
     const { name } = state;
     await withAdminConnection(config.adminUrl, (client) =>
       client.query(`drop database if exists "${name}" with (force)`),
     );
+    // Rethrown after the drop, so a failed connection doesn't leave the database behind.
+    for (const result of closing) if (result.status === 'rejected') throw result.reason;
   });
 
   const current = () => {

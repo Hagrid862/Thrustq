@@ -153,6 +153,26 @@ describe('DropdownMenu', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['with a reason', 'Already assigned to you'],
+    ['without a reason', undefined],
+  ])('keeps the keyboard position when a disabled item %s is clicked', async (_, disabledReason) => {
+    const { user, trigger } = renderDropdown([
+      { id: 'a', label: 'Alpha' },
+      { id: 'b', label: 'Beta' },
+      { id: 'c', label: 'Gamma', disabled: true, disabledReason },
+      { id: 'd', label: 'Delta' },
+    ]);
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(active()).toBe('Alpha'));
+    await user.keyboard('{ArrowDown}');
+    await user.click(screen.getByRole('menuitem', { name: 'Gamma' }));
+    expect(active()).toBe('Beta');
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toBe('Delta');
+  });
+
   it('jumps by type-ahead', async () => {
     const { user, trigger } = renderDropdown();
     await openWithKeyboard(user, trigger);

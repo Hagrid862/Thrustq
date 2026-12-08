@@ -12,7 +12,9 @@ import {
 } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
+import { lockVisibleTeam } from './checks.js';
 import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
+import { insertProject } from './project.js';
 
 // The team mutations (data-model.md, "Named mutations": owners only, online). `team.create` follows workspace
 // creation for the team and its Triage project; `team_member.remove` applies D9 to every project of the team.
@@ -44,23 +46,21 @@ export const teamCreate: MutationHandler<'team.create'> = async (
   const memberIds = [...new Set(member_ids)].sort();
   await lockCurrentMembers(context, memberIds);
 
-  await tx.insert(team).values({ id, workspaceId: actor.workspaceId, name, defaultProjectId: default_project.id });
-  // A prefix taken by a creation that commits first is found here, not by an error: the insert waits for it.
-  const created = await tx
-    .insert(project)
-    .values({
-      id: default_project.id,
-      workspaceId: actor.workspaceId,
-      teamId: id,
-      name: TRIAGE_PROJECT_NAME,
-      prefix: default_project.prefix,
-      access: 'public',
-    })
-    .onConflictDoNothing({ target: [project.workspaceId, project.prefix] })
-    .returning({ id: project.id });
-  if (created.length === 0) {
-    throw new MutationRejection('prefix_taken', `${default_project.prefix} is already used in this workspace`);
-  }
+  // As in `insertProject`: an id taken by a creation that commits first is found by the insert, not by an error.
+  const createdTeam = await tx
+    .insert(team)
+    .values({ id, workspaceId: actor.workspaceId, name, defaultProjectId: default_project.id })
+    .onConflictDoNothing()
+    .returning({ id: team.id });
+  if (createdTeam.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');
+  await insertProject(tx, {
+    id: default_project.id,
+    workspaceId: actor.workspaceId,
+    teamId: id,
+    name: TRIAGE_PROJECT_NAME,
+    prefix: default_project.prefix,
+    access: 'public',
+  });
   const members =
     memberIds.length === 0
       ? []
@@ -81,18 +81,6 @@ export const teamCreate: MutationHandler<'team.create'> = async (
   await changes.upsert(tx, 'project', default_project.id);
   return {};
 };
-
-/** Locks the team row (`no key update`: rows that point at it don't wait) and checks visibility, then the role. */
-async function lockVisibleTeam({ tx, actor, permissions }: MutationContext, teamId: string) {
-  await tx
-    .select({ id: team.id })
-    .from(team)
-    .where(and(eq(team.id, teamId), eq(team.workspaceId, actor.workspaceId)))
-    .for('no key update');
-  const current = await permissions.assertCanSeeTeam(tx, actor, teamId);
-  await permissions.assertOwner(tx, actor);
-  return current;
-}
 
 /** `team.rename`. The Triage project's prefix stays (D21). The same name is a no-op. */
 export const teamRename: MutationHandler<'team.rename'> = async ({ team_id, name }, context) => {
@@ -179,13 +167,15 @@ export const issuesOfProjects = (projectIds: readonly string[]) => isAnyUuid(iss
  * projects whose assignee can no longer see it is unassigned. An owner keeps seeing everything, so nothing of theirs
  * is unassigned.
  *
- * Lock order: the team's projects in id order (before the checks, as `project_member.remove` does), the team row, the
- * issues to unassign, then the change writer's counter.
+ * Lock order: the team's projects in id order (before the checks, as `project_member.remove` does), the team row, then
+ * the projects once more: `project.create` holds the team row, so one that committed while this waited is in the second
+ * list, and none can appear after it. Then the issues to unassign and the change writer's counter.
  */
 export const teamMemberRemove: MutationHandler<'team_member.remove'> = async ({ team_id, user_id }, context) => {
   const { tx, actor } = context;
-  const projectIds = await lockTeamProjects(tx, actor.workspaceId, team_id);
+  await lockTeamProjects(tx, actor.workspaceId, team_id);
   await lockVisibleTeam(context, team_id);
+  const projectIds = await lockTeamProjects(tx, actor.workspaceId, team_id);
 
   const removed = await removeFromTeam(tx, projectIds, team_id, user_id);
   if (removed.teamMembers.length === 0) return {};

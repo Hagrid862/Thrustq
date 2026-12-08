@@ -28,7 +28,15 @@ describe.runIf(config)('applyMigrations', () => {
         `select table_name as name from information_schema.tables where table_schema = 'public'`,
       ),
     );
-    expect(tables.rows.map((row) => row.name)).toContain('probes');
+    expect(tables.rows.map((row) => row.name).sort()).toEqual([
+      'project',
+      'project_member',
+      'team',
+      'team_member',
+      'user',
+      'workspace',
+      'workspace_member',
+    ]);
   });
 });
 

@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import RouteError from '../../error';
+import UnknownPage from './[...rest]/page';
+import IssuePage from './issue/[issue]/page';
+import WorkspaceLayout from './layout';
+import WorkspaceNotFound from './not-found';
+import WorkspacePage from './page';
+import ProjectPage from './project/[prefix]/page';
+import TeamPage from './team/[teamId]/page';
+
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  usePathname: () => '/acme/unknown',
+  useParams: () => ({ workspace: 'acme' }),
+}));
+
+const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
+
+async function renderLayout(workspace: string, children: React.ReactNode) {
+  const layout = await WorkspaceLayout({ children, ...params({ workspace }) } as LayoutProps<'/[workspace]'>);
+  return render(layout);
+}
+
+describe('workspace routes', () => {
+  afterEach(cleanup);
+
+  it('renders Not found inside the shell', async () => {
+    await renderLayout('acme', <WorkspaceNotFound />);
+    expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeDefined();
+    expect(screen.getByRole('banner')).toBeDefined();
+    expect(screen.getByRole('main').textContent).toContain('Not found');
+    expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/acme/my-issues');
+  });
+
+  it('sends an unclaimed address to that Not found', () => {
+    expect(() => UnknownPage()).toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+  });
+
+  it('is Not found outside the shell when the segment cannot be a workspace', async () => {
+    await expect(renderLayout('Not a slug', null)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+    await expect(renderLayout('sign-in', null)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+  });
+
+  it('opens My issues from the workspace root', async () => {
+    await expect(WorkspacePage(params({ workspace: 'acme' }) as PageProps<'/[workspace]'>)).rejects.toThrow(
+      'NEXT_REDIRECT',
+    );
+  });
+
+  it('is Not found for an issue, project or team address that cannot be valid', async () => {
+    await expect(
+      TeamPage(params({ workspace: 'acme', teamId: 'team' }) as PageProps<'/[workspace]/team/[teamId]'>),
+    ).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+    await expect(
+      IssuePage(params({ workspace: 'acme', issue: 'nope' }) as PageProps<'/[workspace]/issue/[issue]'>),
+    ).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+    await expect(
+      ProjectPage(params({ workspace: 'acme', prefix: 'web' }) as PageProps<'/[workspace]/project/[prefix]'>),
+    ).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+    render(await IssuePage(params({ workspace: 'acme', issue: 'WEB-42' }) as PageProps<'/[workspace]/issue/[issue]'>));
+    expect(screen.getByRole('heading', { level: 1, name: 'WEB-42' })).toBeDefined();
+  });
+});
+
+describe('error boundary', () => {
+  afterEach(cleanup);
+
+  it('has none inside the signed-in routes, so an error replaces the whole window', () => {
+    const files = readdirSync(path.join(import.meta.dirname, '..'), { recursive: true }).map(String);
+    expect(files.filter((file) => path.basename(file).startsWith('error.'))).toEqual([]);
+    expect(existsSync(path.join(import.meta.dirname, '../../error.tsx'))).toBe(true);
+  });
+
+  it('shows Something went wrong with Reload from the root boundary', () => {
+    render(<RouteError />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Something went wrong' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined();
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+});

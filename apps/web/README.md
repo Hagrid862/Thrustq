@@ -1,0 +1,41 @@
+# @thrustq/web
+
+The Next.js web app: UI only, it talks to the API through `/api/*` on its own origin ([ADR 0003](../../docs/architecture/decisions/0003-backend-and-database.md)). Setup and commands: [docs/guides/setup.md](../../docs/guides/setup.md).
+
+## Routes
+
+Every page of the signed-in app sits under the workspace slug, so addresses are stable and the same on every client (`/{workspace}/issue/WEB-42`, [ADR 0001](../../docs/architecture/decisions/0001-native-apps-approach.md), rule 7). The builders are in [`lib/routes.ts`](lib/routes.ts): build links with them, never by hand. `lib/routes.test.ts` checks that every pattern below has its page and is listed here.
+
+| Pattern                                  | Page                                         | Built by     |
+| ---------------------------------------- | -------------------------------------------- | ------------ |
+| `/[workspace]`                           | Redirects to My issues, the start page       | #169         |
+| `/[workspace]/my-issues`                 | My issues                                    | #110         |
+| `/[workspace]/team/[teamId]`             | The team list: issues of the team's projects | #110         |
+| `/[workspace]/team/[teamId]/settings`    | Team settings                                | #180         |
+| `/[workspace]/project/[prefix]`          | A project's issues, list or board            | #108 onwards |
+| `/[workspace]/project/[prefix]/settings` | Project settings                             | #182         |
+| `/[workspace]/issue/[issue]`             | The issue view, by ID (`WEB-42`) or UUID     | #187         |
+| `/[workspace]/settings`                  | Workspace settings (name)                    | #224         |
+| `/[workspace]/settings/members`          | Members                                      | #95          |
+
+Outside the workspace: `/` (start; leads to the person's My issues once there is a session), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
+
+**Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`reservedSlugs`), so workspace creation must refuse them.
+
+**Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` is where `SessionGate` goes once `GET /api/auth/me` exists (#82), with no page moving. `[workspace]/layout.tsx` draws Shell C around every page.
+
+## Not found and errors
+
+| Case                                                                   | What shows                                             | File                                                                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Unknown address under a workspace, or `notFound()` in one of its pages | Not found **inside** the shell                         | `app/(app)/[workspace]/[...rest]/page.tsx` sends unclaimed addresses to `app/(app)/[workspace]/not-found.tsx` |
+| Anything else unknown (e.g. a segment that isn't a slug)               | Not found in the bare window                           | `app/not-found.tsx`                                                                                           |
+| An error thrown while rendering, the shell included                    | "Something went wrong", replacing the **whole window** | `app/error.tsx`; `app/global-error.tsx` for the root layout itself                                            |
+
+There is deliberately no `error.tsx` under `app/(app)/`: one there would keep the shell around the error, and the approved prototype replaces the whole window ([prototypes](../../docs/design/prototypes.md#empty-loading-and-error-states-25), States, open point 1).
+
+## Shell C
+
+The frame is [`components/app-shell.tsx`](components/app-shell.tsx) with [`sidebar.tsx`](components/sidebar.tsx), and each page renders [`shell-header.tsx`](components/shell-header.tsx) and [`shell-content.tsx`](components/shell-content.tsx) itself (pages without their screen yet use `shell-placeholder.tsx`). Measurements: [layout.md](../../docs/design/layout.md#shell-c-anatomy).
+
+Landmarks, in focus order: the skip link ("Skip to content", to the content card), the sidebar (`nav` "Sidebar"), the header card (`header`, the page's `h1`), the content card (`main`).

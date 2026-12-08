@@ -1,0 +1,69 @@
+import type { Icon as TablerIcon } from '@tabler/icons-react';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { cx } from '../lib/cx';
+import { Icon } from './icon';
+
+type Common = {
+  /** The 16 px leading icon. A team row has none: its chevron comes after the name. */
+  icon?: TablerIcon;
+  label: string;
+  /** Something after the label: a count, or a `Kbd` (the `/` of Search issues). */
+  trailing?: ReactNode;
+  /** One indent step (16 px): projects under their team. */
+  indent?: boolean;
+  className?: string;
+};
+
+type Props = Common &
+  (
+    | {
+        href: string;
+        /** The page being shown. Marked with `aria-current="page"`. */
+        selected?: boolean;
+        onClick?: never;
+      }
+    | { href?: never; selected?: never; onClick?: () => void }
+  );
+
+/** Shared by the item and the sidebar's own rows (the workspace menu): 28 high, radius 6, inset focus ring. */
+export const sidebarRow =
+  'flex h-sidebar-item min-w-0 items-center gap-8 rounded-6 px-8 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+
+/**
+ * `sidebar/item` (components.md): 28 px (`size/sidebar-item`), a 16 px icon and the label. `Selected`:
+ * `surface/selected`, `text/primary` label, `accent/text` icon. A link to a page, or a button for an action
+ * (Search issues, Invite people).
+ *
+ * Icons are props, so this renders inside a client component (the `Sidebar`): Tabler icons can't cross the
+ * server to client boundary.
+ */
+export function SidebarItem({ icon, label, trailing, indent, className, ...target }: Props) {
+  const selected = 'href' in target && target.selected;
+  const classes = cx(
+    sidebarRow,
+    selected ? 'bg-surface-selected text-text-primary' : 'text-text-secondary hover:bg-surface-hover',
+    indent && 'pl-24',
+    className,
+  );
+  const content = (
+    <>
+      {icon && <Icon as={icon} className={selected ? 'text-accent-text' : undefined} />}
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      {trailing}
+    </>
+  );
+
+  if (target.href !== undefined) {
+    return (
+      <Link href={target.href} aria-current={selected ? 'page' : undefined} className={classes}>
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" onClick={target.onClick} className={cx(classes, 'w-full')}>
+      {content}
+    </button>
+  );
+}

@@ -60,17 +60,21 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 031 | #88 Projects API: create, rename | #272 | Flow docs: `WEB2` prefix suggestion and preselected creator do not fit the rules |
 | 032.1 | #175 Private project members: add, remove | #273 | Remove dialog's unassign count (F15) has no issue yet |
 | 047.2 | #186 Multi-line Markdown editor | #274 | `readOnly` not respected yet (follow-up); shortcuts, max height and preview default to review |
+| 018.3 | #168 Sync engine: rejections, backoff, 401, sync status | #275 | A sync error shows as the offline line |
+| 039.1 | #183 Background jobs: pg-boss, worker, cleanup | #276 | After the first deploy check the log for `Job runner started` |
 
 ## In progress
 
-Stopped for the night on 2026-12-08 (usage limit, then the nightly stop). Workers were cut off by the usage limit and resumed by themselves after it reset; these two had not reported when this was written. If they did not finish, continue each from its worktree, do not start over.
+Nothing. Stopped for the night on 2026-12-08; no open pull requests, no unfinished worker.
 
-| Order | Issue | Branch (local worktree only) | State |
-| --- | --- | --- | --- |
-| 018.3 | #168 Sync engine: rejections, backoff, 401, sync status | `feat/168-sync-rejections-status` | About 22 changed files, uncommitted |
-| 039.1 | #183 Background jobs: pg-boss, worker, cleanup | `feat/183-background-jobs` | About 11 changed files, uncommitted |
+Next, in order: #176 (make private / public with the impact dry run), #177 and #178 (organization data in sync and the local copy), #84 (sign out and local data removal), #91 (sidebar data), #94 (workspace members API), #184 (invitations), #100 (issue creation).
 
-Next, in order: #176 (make private / public), #177 and #178 (organization data in sync and the local copy), #91 (sidebar data), #84 (sign out, after #168), #94, #184.
+Follow-ups collected from reviews, for one small pull request:
+
+- Markdown editor: `readOnly` is not respected by shortcuts, list continuation and link paste; link paste does not escape `)` or `]`.
+- Sync notices: a comment change whose comment was purged says "this comment was deleted" where the person lost access.
+- Config: `CLEANUP_CRON` is validated only as five fields; a wrong expression crashes at start with a pg-boss stack trace.
+- First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
 
 ## Blocked
 

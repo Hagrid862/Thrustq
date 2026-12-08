@@ -25,6 +25,9 @@ services:
       # Production refuses to start without mail settings. Fake on purpose: nothing in the smoke test sends email.
       RESEND_API_KEY: fake-key-for-the-smoke-test
       EMAIL_FROM: "Thrustq smoke test <no-reply@smoke.invalid>"
+      # Also required in production, also fake on purpose.
+      PUBLIC_APP_URL: https://app.smoke.invalid
+      SIGN_IN_CODE_SECRET: fake-sign-in-code-secret-for-the-smoke-test
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

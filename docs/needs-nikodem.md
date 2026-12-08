@@ -23,3 +23,12 @@ Blocks: #142 production configuration, #143 monitoring, #144 backups, and the re
 2. Follow "Deploy to Railway" in [the setup guide](guides/setup.md): `railway login`, create the project in EU West, `railway config apply`.
 3. Generate a public domain on the `web` service only. `api` must have no public domain.
 4. Check that `https://<domain>/api/health` answers with status ok and database ok. Then close #141.
+
+## #171 Sign-in settings on the `api` service
+
+Blocks: the first deploy (#141): the production API does not start without `PUBLIC_APP_URL` and `SIGN_IN_CODE_SECRET`. Nothing blocks local development.
+
+1. Generate the `web` domain first (#141 step 3).
+2. On the `api` service in Railway, set `PUBLIC_APP_URL` to that origin, e.g. `https://thrustq-production.up.railway.app` (no trailing path).
+3. Set `SIGN_IN_CODE_SECRET` to the output of `openssl rand -base64 48`. Keep it out of the repository. Changing it later only voids sign-in emails already sent.
+4. Optional: `SIGN_IN_ALLOWLIST` with your own address, so you can create the workspace even if someone else signed in first (D17).

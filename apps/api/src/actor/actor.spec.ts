@@ -59,6 +59,8 @@ describe.runIf(hasTestDatabase)('the API in production', () => {
       DATABASE_URL: database.url,
       RESEND_API_KEY: 're_test_not_used',
       EMAIL_FROM: 'Thrustq <noreply@example.test>',
+      PUBLIC_APP_URL: 'https://thrustq.example.test',
+      SIGN_IN_CODE_SECRET: 'a-production-like-secret-for-this-test-only-0123456789',
     });
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CONFIG)

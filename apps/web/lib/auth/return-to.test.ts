@@ -1,3 +1,4 @@
+import { redirectPathSchema } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { safeReturnTo, signInPath } from './return-to';
 
@@ -34,6 +35,17 @@ describe('safeReturnTo', () => {
       expect(safeReturnTo(value)).toBe('/');
     },
   );
+
+  it('keeps every redirect path the API accepts', () => {
+    const characters = Array.from({ length: 128 }, (_, code) => String.fromCharCode(code));
+    const pieces = [...characters, '..', '//', '%2e', '%2E%2e', '%2f', '%5c', 'api', 'sign-in'];
+    const values = pieces.flatMap((piece) =>
+      ['/', '/a', '/a/', '/?q=', '/#'].flatMap((start) => [`${start}${piece}`, `${start}${piece}/b`]),
+    );
+    const accepted = values.filter((value) => redirectPathSchema.safeParse(value).success);
+    expect(accepted.length).toBeGreaterThan(500);
+    expect(accepted.filter((value) => safeReturnTo(value) !== value)).toEqual([]);
+  });
 
   it('never resolves to another origin', () => {
     for (const value of ['/%2F%2Fevil.example', '/%5Cevil.example', '/@evil.example', '/ /evil.example']) {

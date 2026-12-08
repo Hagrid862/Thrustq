@@ -10,24 +10,8 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { CHECK, expectViolation, FOREIGN_KEY, NOT_NULL, RESTRICT, UNIQUE } from '../test/violations.js';
 import { project, projectMember, team, teamMember, user, workspace, workspaceMember } from './schema.js';
-
-const UNIQUE = '23505';
-const FOREIGN_KEY = '23503';
-const RESTRICT = '23001';
-const CHECK = '23514';
-const NOT_NULL = '23502';
-
-/** Expects PostgreSQL to refuse the statement. Drizzle wraps the driver's error in `cause`. */
-async function expectViolation(work: PromiseLike<unknown>, code: string, constraint?: string) {
-  const error = await Promise.resolve(work).then(
-    () => {
-      throw new Error(`expected ${constraint ?? code} to refuse the statement`);
-    },
-    (reason: { cause?: unknown }) => reason.cause ?? reason,
-  );
-  expect(error).toMatchObject(constraint ? { code, constraint } : { code });
-}
 
 describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   const database = setupTestDatabase();
@@ -339,12 +323,29 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the two membership cascades, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships and issue labels, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' order by conname`);
       const key = (name: string, onDelete: 'r' | 'c', deferred = false) => ({ name, onDelete, deferred });
       expect(rows).toEqual([
+        key('activity_event_actor_id_user_id_fk', 'r'),
+        key('activity_event_issue_id_issue_id_fk', 'r'),
+        key('activity_event_ref_activity_event_id_activity_event_id_fk', 'r'),
+        key('activity_event_ref_project_id_project_id_fk', 'r'),
+        key('assignment_marker_issue_id_issue_id_fk', 'r'),
+        key('assignment_marker_user_id_user_id_fk', 'r'),
+        key('comment_author_id_user_id_fk', 'r'),
+        key('comment_issue_id_issue_id_fk', 'r'),
+        key('issue_alias_issue_id_issue_id_fk', 'r'),
+        key('issue_alias_project_id_project_id_fk', 'r'),
+        key('issue_assignee_id_user_id_fk', 'r'),
+        key('issue_creator_id_user_id_fk', 'r'),
+        key('issue_label_issue_id_issue_id_fk', 'c'),
+        key('issue_label_label_id_label_id_fk', 'c'),
+        key('issue_parent_fk', 'r'),
+        key('issue_project_id_project_id_fk', 'r'),
+        key('label_workspace_id_workspace_id_fk', 'r'),
         key('project_member_project_id_project_id_fk', 'c'),
         key('project_member_user_id_user_id_fk', 'r'),
         key('project_team_fk', 'r'),
@@ -363,6 +364,15 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         select indexdef as definition from pg_indexes
         where schemaname = 'public' and indexname like '%\_idx' order by indexname`);
       expect(rows.map((row) => row.definition.replace(/^.* ON public\./, ''))).toEqual([
+        'activity_event USING btree (issue_id, created_at)',
+        'activity_event_ref USING btree (project_id)',
+        'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
+        'comment USING btree (issue_id, created_at)',
+        'issue_alias USING btree (issue_id)',
+        'issue USING btree (assignee_id) WHERE (assignee_id IS NOT NULL)',
+        'issue_label USING btree (label_id)',
+        'issue USING btree (parent_id) WHERE (parent_id IS NOT NULL)',
+        'issue USING btree (project_id, status)',
         'project_member USING btree (user_id)',
         'project USING btree (team_id)',
         'team_member USING btree (user_id)',

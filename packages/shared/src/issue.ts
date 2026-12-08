@@ -1,0 +1,40 @@
+import { z } from 'zod';
+
+// Issue, label, comment and Activity values (docs/architecture/data-model.md).
+// The database checks are written from these. Status and priority have their own files.
+
+/** The longest issue title, counted after trimming. A title has at least one character. */
+export const ISSUE_TITLE_MAX_LENGTH = 255;
+
+/** The longest description or comment body. Markdown is stored as written, so nothing is trimmed away first. */
+export const MARKDOWN_MAX_LENGTH = 100_000;
+
+/** The five `label/*` design tokens (docs/design/tokens.md). */
+export const labelColorSchema = z.enum(['red', 'blue', 'purple', 'orange', 'green']);
+
+export type LabelColor = z.infer<typeof labelColorSchema>;
+
+/** What an Activity entry records. The shape of its `data` follows from it (data model, `activity_event`). */
+export const activityEventKindSchema = z.enum([
+  'issue_created',
+  'title_changed',
+  'description_changed',
+  'status_changed',
+  'priority_changed',
+  'assignee_changed',
+  'label_added',
+  'label_removed',
+  'due_date_changed',
+  'parent_changed',
+  'moved',
+  'comment_created',
+  'comment_edited',
+  'comment_deleted',
+]);
+
+export type ActivityEventKind = z.infer<typeof activityEventKindSchema>;
+
+/** Which end of a move an `activity_event_ref` names. */
+export const activityEventRefSideSchema = z.enum(['from', 'to']);
+
+export type ActivityEventRefSide = z.infer<typeof activityEventRefSideSchema>;

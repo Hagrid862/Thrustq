@@ -29,6 +29,14 @@ describe.runIf(config)('applyMigrations', () => {
       ),
     );
     expect(tables.rows.map((row) => row.name).sort()).toEqual([
+      'activity_event',
+      'activity_event_ref',
+      'assignment_marker',
+      'comment',
+      'issue',
+      'issue_alias',
+      'issue_label',
+      'label',
       'project',
       'project_member',
       'team',

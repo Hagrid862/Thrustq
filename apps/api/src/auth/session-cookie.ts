@@ -31,7 +31,7 @@ export class SessionCookie {
     });
   }
 
-  /** Removes the cookie (sign-out, #82). */
+  /** Removes the cookie (sign-out). */
   clear(response: Response): void {
     response.clearCookie(this.name, { httpOnly: true, secure: this.secure, sameSite: 'lax', path: '/' });
   }

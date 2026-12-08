@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workspaceRoleSchema } from './organization.js';
 
 // Sign-in (F1, D16, D17; ADR 0003 "Sign-in").
 
@@ -108,3 +109,22 @@ export type SignInConfirmResult = z.infer<typeof signInConfirmResultSchema>;
 
 /** How long a session lasts without use; each use pushes the end forward again (ADR 0003). */
 export const SESSION_LIFETIME_DAYS = 30;
+
+/**
+ * `GET /api/auth/me`: who is signed in. `workspace` is the person's current workspace and their role in it (one per
+ * person in the MVP, D13), or null before they create one or accept an invitation (F1, F3).
+ */
+export const currentUserSchema = z.object({
+  user: z.object({ id: z.uuid(), email: z.string(), name: z.string().nullable() }),
+  workspace: z.object({ id: z.uuid(), name: z.string(), slug: z.string(), role: workspaceRoleSchema }).nullable(),
+});
+
+export type CurrentUser = z.infer<typeof currentUserSchema>;
+
+/**
+ * The answer to `POST /api/auth/sign-out` (F21): always `signed_out`, also when there was no valid session. The
+ * session the cookie named, if any, is revoked and the cookie is cleared.
+ */
+export const signOutResultSchema = z.object({ status: z.literal('signed_out') });
+
+export type SignOutResult = z.infer<typeof signOutResultSchema>;

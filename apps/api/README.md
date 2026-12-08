@@ -74,14 +74,13 @@ The first change of a transaction locks the workspace's counter row until commit
 
 ## Actor
 
-A route that needs a signed-in person takes `@UseGuards(ActorGuard)` (import `ActorModule`) and reads them with `@SignedIn() user: RequestUser` (`{ userId }`). No one signed in is `401 unauthorized`. The workspace is never part of the actor: it comes from the request (a sync request's `workspace_id`) and is checked against the membership there.
+Every route needs a session unless it is marked `@Public()` (from `actor/actor.guard.ts`): `ActorGuard` is a global guard (`APP_GUARD` in `AppModule`). A route reads the person with `@SignedIn() user: RequestUser` (`{ userId }`). No valid session is `401 unauthorized`, the same answer for no cookie, an unknown, an expired or a revoked session. The workspace is never part of the actor: it comes from the request (a sync request's `workspace_id`) and is checked against the membership there. Public today: `GET /api/health`, `POST /api/auth/sign-in`, `POST /api/auth/sign-in/confirm` and `POST /api/auth/sign-out`; `actor/actor.spec.ts` sends every other route of the contract without a session and expects 401, and lists the public ones, so a new public route has to be added there on purpose.
 
-The guard asks `ActorResolver`. Sessions don't exist yet, so `ActorModule` provides:
+The guard asks `ActorResolver`, which is `SessionActorResolver`: it reads the session cookie and calls `SessionService.authenticate`. When that use extended the session, it sends the cookie again with the new expiry and `Cache-Control: no-store`.
 
-- `NoSessionActorResolver` in development and production: nobody is signed in, every such route answers `401`.
-- `TestHeaderActorResolver` only with two switches: `NODE_ENV=test` and `ALLOW_TEST_ACTOR=1`. The person is the user ID in the `x-test-user-id` header. Only `vitest.config.ts` sets `ALLOW_TEST_ACTOR`, and the config refuses it unless `NODE_ENV` is `test`, so a deployed environment with `NODE_ENV=test` by mistake still answers 401. The resolver refuses to be constructed without both switches, and answers nobody if they change after; `actor/actor.spec.ts` checks that a production app, and a `NODE_ENV=test` app without the switch, ignore the header.
+Before it, the global `OriginGuard` (`actor/origin.guard.ts`) refuses with `403 forbidden` any request that may change data (not GET, HEAD or OPTIONS) whose `Origin` is not exactly `PUBLIC_APP_URL` (scheme, host and port; `null` and look-alikes included), on public routes too. A request without `Origin` passes only if its `Referer` and `Sec-Fetch-Site`, when present, say the same origin: browsers send `Origin` on such requests, so a request without one is not a cross-site browser request, and the `SameSite=Lax` cookie doesn't travel cross-site anyway.
 
-The session guard (#82) replaces the provider in `actor.module.ts` with a resolver that reads the session. Nothing else changes.
+**Tests:** `src/test/setup.ts` (vitest `setupFiles`) makes every `Test.createTestingModule(…).compile()` use `TestHeaderActorResolver` (`src/test/actor.ts`): the `x-test-user-id` header (`TEST_USER_HEADER`) names the person, and without it the real session resolver answers. It exists only in `src/test`, which the build leaves out; the app itself knows only the cookie. A spec that overrides `ActorResolver` keeps its own, which is how `actor/actor.spec.ts` tests the app exactly as it runs.
 
 ## Push
 

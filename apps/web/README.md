@@ -22,7 +22,7 @@ Outside the workspace: `/` ([start](#first-run): the person's My issues, or the 
 
 **Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
 
-**Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in, and someone in no workspace to `/`. `[workspace]/layout.tsx` draws Shell C around every page.
+**Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in, and someone in no workspace to `/`. `[workspace]/layout.tsx` starts sync ([below](#sync)) and draws Shell C around every page.
 
 ## Sign-in
 
@@ -59,6 +59,22 @@ The address is checked with the API's own `emailSchema` when the form is sent, n
 The form sends only the name ([`lib/workspace/create-workspace.ts`](lib/workspace/create-workspace.ts)): the API derives the address and the Triage prefix, and the field's hint shows both, because neither can be changed. A name without Latin letters gives `workspace` and `TRI`. "Use a different email" signs out first.
 
 Creating opens the Triage project's list with `?first-run` (`firstRunPath`), which shows the first-run empty state: Create issue and Create project. The buttons get their dialogs in #105 and #181; #108 lets the data, not the address, decide when a list is empty.
+
+## Sync
+
+The local-first data layer ([sync protocol](../../docs/architecture/sync-protocol.md), [ADR 0002](../../docs/architecture/decisions/0002-offline-and-sync-model.md)). Three layers, none of them React:
+
+- [`lib/local-db`](lib/local-db): the IndexedDB database per person and workspace (Dexie): the confirmed copy, the queue, the cursor and held sets. `applyPullChanges` writes a pull in one transaction.
+- [`lib/store`](lib/store): the in-memory store the UI reads through selector hooks: the confirmed copy with the queue replayed on top.
+- [`lib/sync`](lib/sync): the engine. `mutate` applies a mutation optimistically and queues it; `push` sends the queue; `pull` applies changes, purge and bootstrap with the new cursor, then rebases the queue on top. Every push and pull runs under one Web Lock per database, so tabs never interleave.
+
+**Start.** `SyncProvider` (in `[workspace]/layout.tsx`) gives the pages the store at once, `loading` until the local copy is read. It reads the local copy of the person who was signed in to this workspace last time (a hint in `localStorage`) without waiting for the network, read-only (`openWorkspaceSync`: nothing is pushed or pulled). Sync starts only when `GET /api/auth/me` names the same person and workspace; then `useSyncEngine()` returns the engine for `mutate`. Someone else: the remembered copy is never synced, every other person's local database is deleted and the confirmed person's copy opens in a fresh store. A `401`, or a person signed in to another workspace: the copy is hidden and kept on disk. Offline: the copy stays on screen, read-only, and `/api/auth/me` is asked again on the next wake-up (decision 34 of the protocol).
+
+**When it syncs.** `engine.start()` runs a round (push what is pending, then pull) at start, when the tab shows again, gets focus or comes back online; a pull after every push that sent something; and a pull every 30 seconds while the tab is visible. A hidden tab never pulls. Each pull rebuilds the layers from the queue as stored, so changes another tab queued show up here; when another tab pulled since this store was filled, the whole confirmed copy is read again instead of applying only the delta.
+
+**Answers.** `reset` (any reason, `cursor_expired` too) deletes the confirmed copy at once, keeps the queue and pulls again from scratch; a second `reset` in a row gives up until the next round. An answer to a pull sent from a state that is no longer stored (two tabs without Web Locks, a late answer) is dropped unwritten. A failed pull changes nothing. `upgrade_required` stops syncing and reloads the page once (`reloadForUpgrade`, a marker in `sessionStorage`), never in a loop.
+
+**Seams for #168.** `onResults` (each stored push response), `onPush` and `onPull` (how each push and pull ended) are where rejection notices, sync status, retry with backoff and 401 handling hook in; the `inTransaction` step of `applyPullChanges` is where the dangling rule runs. Tests: [`lib/sync/vectors.test.ts`](lib/sync/vectors.test.ts) runs the shared vectors against the engine.
 
 ## Not found and errors
 

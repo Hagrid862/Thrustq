@@ -1,12 +1,48 @@
 /**
- * A fake push endpoint for engine tests, with the server's batch semantics (sync-protocol.md, Batch semantics): one
- * mutation at a time in array order, a stored result per `(client_id, mutation_id)` answered again on a replay, and
- * an `error` that stops the batch and stores nothing. Imported only by tests.
+ * Fake sync endpoints for engine tests. The push endpoint has the server's batch semantics (sync-protocol.md, Batch
+ * semantics): one mutation at a time in array order, a stored result per `(client_id, mutation_id)` answered again on
+ * a replay, and an `error` that stops the batch and stores nothing. The pull endpoint answers what a test queued.
+ * Imported only by tests.
  */
-import { type MutationResultEntry, type PushRequest, pushRequestSchema } from '@thrustq/shared';
-import type { PushSender } from './engine';
+import {
+  type MutationResultEntry,
+  type PullRequest,
+  type PushRequest,
+  pullRequestSchema,
+  pushRequestSchema,
+} from '@thrustq/shared';
+import type { PullSender, PushSender } from './engine';
 
 type Stored = Exclude<MutationResultEntry, { status: 'error' }>;
+
+/** An answer of the fake pull endpoint: a body, a function of the request, or an error to throw. */
+export type PullAnswer = unknown | ((request: PullRequest) => unknown | Promise<unknown>);
+
+export type FakePulls = {
+  send: PullSender;
+  /** Every request received, checked against the shared request schema. */
+  requests: PullRequest[];
+  /** Queues the answer of the next request. A request without a queued answer throws, like a dropped connection. */
+  answer(...answers: PullAnswer[]): void;
+};
+
+/** A scripted pull endpoint: answers in the order they were queued. */
+export function fakePulls(): FakePulls {
+  const answers: PullAnswer[] = [];
+  const pulls: FakePulls = {
+    requests: [],
+    answer: (...more) => answers.push(...more),
+    send: async (body) => {
+      const request = pullRequestSchema.parse(body);
+      pulls.requests.push(request);
+      if (answers.length === 0) throw new Error('The connection dropped');
+      const answer = answers.shift();
+      if (answer instanceof Error) throw answer;
+      return typeof answer === 'function' ? await answer(request) : answer;
+    },
+  };
+  return pulls;
+}
 
 export type FakeServer = {
   send: PushSender;

@@ -54,7 +54,7 @@ Steps:
 
 ### Retries
 
-`"retry": true` marks a push sent again because its response was lost. It repeats the `request` of that actor's push before it, and expects the same `response`: the server stored the results and runs nothing again. `checkSyncVector` refuses a retry that differs, apart from `message` and `requestId`.
+`"retry": true` marks a push sent again because its response was lost. It repeats the `request` of that actor's push before it, and expects the same `response`: the server stored the results and runs nothing again. `checkSyncVector` refuses a retry that differs, apart from `message` and `requestId`. It also refuses a retry of a push whose response has an `error` result: an `error` is not stored, so sending that mutation again runs it for the first time and may answer differently. Write that as a plain push with the answer it gets then.
 
 ### Seeding
 

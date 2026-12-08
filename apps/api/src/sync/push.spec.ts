@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
@@ -15,7 +16,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
-import { configureApp, openApiDocument } from '../app.js';
+import { configureApp, DEFAULT_JSON_LIMIT, openApiDocument } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { activityEvent, change, clientMutationResult, issue, project, workspaceMember } from '../database/schema.js';
@@ -23,6 +24,7 @@ import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createIssue, createWorkspaceMember } from '../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../test/leak.js';
 import { mutationHandlers } from './handlers/index.js';
+import type { MutationContext } from './mutation.js';
 
 // UUID v7 made from a counter, so every test gets fresh client and mutation IDs.
 let counter = 0;
@@ -183,6 +185,20 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       const [result] = await push(userId, big(3_000_000));
       expect(result).toMatchObject({ status: 'rejected', code: 'unknown_mutation' });
       await expectError(await send(userId, big(SYNC_LIMITS.requestBytes)), 400, 'bad_request');
+    });
+
+    it('keeps the 4 MB limit to the sync routes: every other route takes the default 100 kB', async () => {
+      const post = (path: string, size: number) =>
+        request(app.getHttpServer())
+          .post(path)
+          .send({ pad: 'a'.repeat(size) });
+      // A route before sign-in: the body is refused before anything reads it.
+      await expectError(await post('/api/auth/sign-in', DEFAULT_JSON_LIMIT), 400, 'bad_request');
+      await expectError(await post('/api/no-such-route', DEFAULT_JSON_LIMIT), 400, 'bad_request');
+      // Under the default limit the body is parsed and the route answers as usual.
+      await expectError(await post('/api/no-such-route', 1_000), 404, 'not_found');
+      // The same size is fine on a sync route (it gets as far as the sign-in check).
+      await expectError(await post(PATH, DEFAULT_JSON_LIMIT), 401, 'unauthorized');
     });
 
     it('answers 404 to someone who is not a current member of the workspace, as for a missing one', async () => {
@@ -381,6 +397,42 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       expect(await titleOf(target.id)).toBe('Valid');
     });
 
+    it('answers the rejection examples of the spec that need no rows exactly as the spec shows them', async () => {
+      // sync-protocol.md, "Rejection codes": the examples name rows of the spec's cast, which don't exist here. A
+      // missing row answers the same as an invisible one, so `not_found` holds; `unknown_mutation` and
+      // `validation_failed` touch no data. The other codes need their rows (and most their handlers): the vectors and
+      // the handler tests cover the ones implemented.
+      const spec = readFileSync(new URL('../../../../docs/architecture/sync-protocol.md', import.meta.url), 'utf8');
+      const examples = [...spec.matchAll(/```json\n([\s\S]*?)```/g)]
+        .map((match) => JSON.parse(match[1] ?? '') as Record<string, unknown>)
+        .filter((example) => 'mutation' in example && 'result' in example) as {
+        mutation: MutationEnvelope;
+        result: MutationResultEntry;
+      }[];
+      const runnable = examples.filter(
+        ({ result }) =>
+          result.status === 'rejected' && ['unknown_mutation', 'validation_failed', 'not_found'].includes(result.code),
+      );
+      expect(runnable.map(({ result }) => result.status === 'rejected' && result.code)).toEqual([
+        'unknown_mutation',
+        'validation_failed',
+        'not_found',
+      ]);
+      const withoutMessages = (result: MutationResultEntry | undefined) =>
+        JSON.parse(
+          JSON.stringify(result, (key, value) =>
+            key === 'message' ? undefined : key === 'issues' ? value.map((i: { path: unknown }) => i.path) : value,
+          ),
+        );
+      for (const { mutation, result } of runnable) {
+        const [answer] = await push(viewers().owner.actor.userId, body([mutation]));
+        expect(withoutMessages(answer), mutation.name).toEqual(withoutMessages(result));
+        if (result.status === 'rejected' && result.code !== 'validation_failed') {
+          expect(answer).toMatchObject({ message: result.message });
+        }
+      }
+    });
+
     it('answers a no-op applied and writes no Activity and no change', async () => {
       const target = await createIssue(database.db, { projectId: fixture.public.project.id, title: 'Same' });
       const payload = body([setTitle(target.id, 'Same')]);
@@ -462,6 +514,147 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       expect(again[0]).toEqual(results[0]);
       expect(await titleOf(target.id)).toBe('Broken');
       expect(await titleOf(other.id)).toBe('Later');
+    });
+  });
+
+  describe('batch semantics', () => {
+    it('rejects a create and the edit that depends on it, and still applies an unrelated mutation', async () => {
+      const unrelated = await createIssue(database.db, { projectId: fixture.public.project.id, title: 'Unrelated' });
+      const createdId = uuid7();
+      const payload = body([
+        // Rejected: into a project the person can't see. (Without an `issue.create` handler yet it is rejected as
+        // `unknown_mutation`; with one, `not_found`. Either way it is rejected and its issue never exists.)
+        {
+          mutation_id: uuid7(),
+          name: 'issue.create',
+          args: { id: createdId, project_id: fixture.private.project.id, title: 'Never created' },
+        },
+        // Depends on it: the issue doesn't exist, so it fails on its own with not_found (sync-protocol.md, "The
+        // server does not track dependencies").
+        setTitle(createdId, 'Edited'),
+        { mutation_id: uuid7(), name: 'issue.set_status', args: { issue_id: createdId, status: 'done' } },
+        // Unrelated: applied as usual.
+        setTitle(unrelated.id, 'Unrelated, edited'),
+      ]);
+      const userId = viewers().teamMember.actor.userId;
+
+      const results = await push(userId, payload);
+      expect(results.map((result) => result.mutation_id)).toEqual(payload.mutations.map((m) => m.mutation_id));
+      expect(results[0]).toMatchObject({ status: 'rejected' });
+      expect(['unknown_mutation', 'not_found']).toContain(results[0]?.status === 'rejected' && results[0].code);
+      expect(results.slice(1, 3)).toEqual([
+        expect.objectContaining({ status: 'rejected', code: 'not_found', message: 'Not found' }),
+        expect.objectContaining({ status: 'rejected', code: 'not_found', message: 'Not found' }),
+      ]);
+      expect(results[3]).toMatchObject({ status: 'applied', result: {} });
+      expect(await titleOf(unrelated.id)).toBe('Unrelated, edited');
+      expect(await database.db.select().from(issue).where(eq(issue.id, createdId))).toEqual([]);
+      expect(await database.db.select().from(change).where(eq(change.entityId, createdId))).toEqual([]);
+      // Every result is stored, so a replay answers the same.
+      expect(await stored(payload.client_id)).toHaveLength(4);
+      expect(await push(userId, payload)).toEqual(results);
+    });
+
+    it('rejects the mutations after a rejected move that they depend on, and applies the rest', async () => {
+      const moving = await createIssue(database.db, { projectId: fixture.public.project.id, title: 'Stays' });
+      const other = await createIssue(database.db, { projectId: fixture.public.project.id, title: 'Other' });
+      const userId = viewers().teamMember.actor.userId;
+      const results = await push(
+        userId,
+        body([
+          // The person can't see the target: not_found, and the issue stays in the public project.
+          {
+            mutation_id: uuid7(),
+            name: 'issue.move',
+            args: { issue_id: moving.id, project_id: fixture.private.project.id },
+          },
+          setTitle(other.id, 'Other, edited'),
+          setTitle(moving.id, 'Still visible, so applied'),
+        ]),
+      );
+      expect(results.map((result) => (result.status === 'rejected' ? result.code : result.status))).toEqual([
+        'not_found',
+        'applied',
+        'applied',
+      ]);
+      expect((await database.db.select().from(issue).where(eq(issue.id, moving.id)))[0]?.projectId).toBe(
+        fixture.public.project.id,
+      );
+    });
+
+    it('requires current membership for every mutation, also one that names no row', async () => {
+      // `workspace_member.remove`, `label.create` and `assignment.mark_all_seen` have no handlers yet: stand-ins
+      // registered for this test show that the framework checks membership before any handler runs. The first
+      // removes the person themself, as their own `workspace_member.remove` would.
+      const member = await createWorkspaceMember(database.db, { workspaceId: fixture.workspace.id, role: 'owner' });
+      const registry = mutationHandlers as Record<string, unknown>;
+      const workspaceWide = vi.fn(async () => ({}));
+      registry['workspace_member.remove'] = async (args: { user_id: string }, context: MutationContext) => {
+        await context.tx
+          .update(workspaceMember)
+          .set({ removedAt: new Date() })
+          .where(
+            and(eq(workspaceMember.workspaceId, context.actor.workspaceId), eq(workspaceMember.userId, args.user_id)),
+          );
+        return {};
+      };
+      registry['label.create'] = workspaceWide;
+      registry['assignment.mark_all_seen'] = workspaceWide;
+      try {
+        const results = await push(
+          member.userId,
+          body([
+            { mutation_id: uuid7(), name: 'label.create', args: { id: uuid7(), name: 'before', color: 'red' } },
+            { mutation_id: uuid7(), name: 'workspace_member.remove', args: { user_id: member.userId } },
+            { mutation_id: uuid7(), name: 'label.create', args: { id: uuid7(), name: 'after', color: 'red' } },
+            { mutation_id: uuid7(), name: 'assignment.mark_all_seen', args: {} },
+          ]),
+        );
+        expect(results.map((result) => (result.status === 'rejected' ? result.code : result.status))).toEqual([
+          'applied',
+          'applied',
+          'not_found',
+          'not_found',
+        ]);
+        // Only the mutation before the removal reached its handler.
+        expect(workspaceWide).toHaveBeenCalledTimes(1);
+      } finally {
+        delete registry['workspace_member.remove'];
+        delete registry['label.create'];
+        delete registry['assignment.mark_all_seen'];
+      }
+    });
+
+    it('runs a mutation sent again after an error for the first time: its answer is the one stored', async () => {
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+      const target = await createIssue(database.db, { projectId: fixture.public.project.id, title: 'Before' });
+      const original = mutationHandlers['issue.set_title'];
+      let failures = 1;
+      vi.spyOn(mutationHandlers, 'issue.set_title').mockImplementation(async (args, context) => {
+        if (failures-- > 0) throw new Error('The connection was lost');
+        return original(args, context);
+      });
+      const payload = body([setTitle(target.id, 'After')]);
+      const userId = viewers().owner.actor.userId;
+
+      expect(await push(userId, payload)).toEqual([expect.objectContaining({ status: 'error' })]);
+      expect(await stored(payload.client_id)).toEqual([]);
+      // Meanwhile the project is archived. The retry is not a replay: nothing was stored, so it runs now, against
+      // the data as it is now (sync-protocol.md, "Batch semantics").
+      await database.db
+        .update(project)
+        .set({ archivedAt: new Date() })
+        .where(eq(project.id, fixture.public.project.id));
+      try {
+        const retried = await push(userId, payload);
+        expect(retried).toEqual([expect.objectContaining({ status: 'rejected', code: 'archived' })]);
+        // From here on it is final: replays answer the stored result, even after the project is unarchived.
+        await database.db.update(project).set({ archivedAt: null }).where(eq(project.id, fixture.public.project.id));
+        expect(await push(userId, payload)).toEqual(retried);
+        expect(await titleOf(target.id)).toBe('Before');
+      } finally {
+        await database.db.update(project).set({ archivedAt: null }).where(eq(project.id, fixture.public.project.id));
+      }
     });
   });
 });

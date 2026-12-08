@@ -105,6 +105,16 @@ describe('checkSyncVector', () => {
     expect(checkSyncVector(broken)).toEqual([expect.stringMatching(/retry's response differs/)]);
   });
 
+  it('finds a retry of a push with an error result, which is not a replay', () => {
+    const broken = clone();
+    const original = pushResults(broken.steps.find((step) => step.do === 'push'));
+    const retry = retryOf(broken);
+    const error = { status: 'error', code: 'internal_error', message: '' } as const;
+    original.body.results = [{ mutation_id: original.mutation.mutation_id, ...error }];
+    retry.body.results = [{ mutation_id: retry.mutation.mutation_id, ...error }];
+    expect(checkSyncVector(broken)).toEqual([expect.stringMatching(/has an error result, which is not stored/)]);
+  });
+
   it('finds a retry with no earlier push', () => {
     const broken = clone();
     broken.steps = broken.steps.filter((step) => step.do !== 'push' || step.retry === true);

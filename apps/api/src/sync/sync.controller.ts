@@ -6,7 +6,10 @@ import type { RequestUser } from '../actor/actor-resolver.js';
 import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PushService } from './push.service.js';
 
-/** The sync protocol's endpoints (sync-protocol.md). The checks of "Every request" run in this order: */
+/**
+ * The sync protocol's endpoints (sync-protocol.md). Before anything here, the body parser answers `400` to a body that
+ * isn't JSON or is over 4 MB (`configureApp`), even without a session. Then the checks of "Every request", in order:
+ */
 @Controller('sync')
 // 1. a signed-in person, else 401;
 @UseGuards(ActorGuard)

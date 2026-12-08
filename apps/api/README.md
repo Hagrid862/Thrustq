@@ -78,20 +78,26 @@ A route that needs a signed-in person takes `@UseGuards(ActorGuard)` (import `Ac
 The guard asks `ActorResolver`. Sessions don't exist yet, so `ActorModule` provides:
 
 - `NoSessionActorResolver` in development and production: nobody is signed in, every such route answers `401`.
-- `TestHeaderActorResolver` with `NODE_ENV=test` only: the person is the user ID in the `x-test-user-id` header. It refuses to be constructed in any other environment, and answers nobody if the environment changes after; `actor/actor.spec.ts` checks that a production app ignores the header.
+- `TestHeaderActorResolver` only with two switches: `NODE_ENV=test` and `ALLOW_TEST_ACTOR=1`. The person is the user ID in the `x-test-user-id` header. Only `vitest.config.ts` sets `ALLOW_TEST_ACTOR`, and the config refuses it unless `NODE_ENV` is `test`, so a deployed environment with `NODE_ENV=test` by mistake still answers 401. The resolver refuses to be constructed without both switches, and answers nobody if they change after; `actor/actor.spec.ts` checks that a production app, and a `NODE_ENV=test` app without the switch, ignore the header.
 
 The session guard (#82) replaces the provider in `actor.module.ts` with a resolver that reads the session. Nothing else changes.
 
 ## Push
 
-`POST /api/sync/push` (`sync/sync.controller.ts`, spec: [sync-protocol.md](../../docs/architecture/sync-protocol.md#push)). The request checks run in the spec's order: `ActorGuard` (401), `ProtocolVersionInterceptor` (400, `upgrade_required`, 503, before the body is validated), the validation pipe with `pushRequestSchema` (400), then `PushService` checks membership (404) and that the `client_id` has no results of another person (409). Bodies up to 4 MB are accepted (`configureApp`); a larger one is `400 bad_request`.
+`POST /api/sync/push` (`sync/sync.controller.ts`, spec: [sync-protocol.md](../../docs/architecture/sync-protocol.md#push)). The request checks run in the spec's order: `ActorGuard` (401), `ProtocolVersionInterceptor` (400, `upgrade_required`, 503, before the body is validated), the validation pipe with `pushRequestSchema` (400), then `PushService` checks membership (404) and that the `client_id` has no results of another person (409). Bodies up to 4 MB are accepted on `/api/sync/…` only; every other route takes Express's default 100 kB (`configureApp`). A larger body is `400 bad_request`. The body parser runs before the guard, so a body that isn't JSON or is too large answers `400` before `401` (sync-protocol.md, "Every request").
 
 `PushService` runs the mutations one by one, each in its own transaction:
 
 1. An advisory lock on `(client_id, mutation_id)`, then the lookup in `client_mutation_result`. A stored result is answered as it is and nothing runs. Two pushes of the same mutation racing (a retry while the first is still running) wait for each other here, so the second finds the first's result.
 2. The order of checks: the name (`unknown_mutation`), the arguments against the registry's schema (`validation_failed`), the person's current membership, read in the transaction (`not_found`); then the handler, in a savepoint.
 3. The result, `applied` or `rejected`, is stored in the same transaction. A rejection rolls back the savepoint, so the handler's writes are undone but the rejection is stored.
-4. Any other error rolls the whole transaction back, stores nothing, answers `error` and stops the batch.
+4. Any other error rolls the whole transaction back, stores nothing, answers `error` and stops the batch. Since nothing is stored, the same mutation sent again runs for the first time, against the data as it is then: its answer may differ from what the failed attempt would have given, and that answer is the one stored and replayed. `checkSyncVector` refuses a vector `retry` of a push with an `error` result for that reason.
+
+Batch semantics (sync-protocol.md, "Batch semantics"):
+
+- **A rejection doesn't stop the batch.** The server tracks no dependencies: a mutation that needs a row an earlier rejected mutation would have created (an edit of a refused `issue.create`) finds no row and is `not_found` on its own. The client drops dependants with its dangling rule.
+- **Membership is checked for every mutation**, in its own transaction, before the handler runs, also for a mutation that names no row (`label.create`). A batch that removes the person (their own `workspace_member.remove`) answers `not_found` for everything after it, and no handler runs for it.
+- **The push vectors** (`packages/shared/sync-vectors`) run against this endpoint in `sync/push-vectors.spec.ts`: each vector is seeded into an empty database, its `push` steps are sent and compared, its `expect_server` steps checked. `pull` steps are skipped until the pull endpoint exists (#155), which turns them on there.
 
 ### Writing a mutation handler
 
@@ -104,7 +110,7 @@ Each issue that implements a mutation does this:
 5. In `sync/handlers/index.ts`, remove the name from `notImplementedMutations` and add the handler to `mutationHandlers`. The type of `mutationHandlers` then requires it, and `handlers.spec.ts` checks the two lists cover the registry. Until then a name answers `unknown_mutation`, as for a server that doesn't know it.
 6. Test it through the endpoint (`sync/push.spec.ts` shows how): the applied case with its Activity and changes, every rejection code it has, no access with the leak fixture's people.
 
-`issue.set_title` (`sync/handlers/issue.ts`) is the reference.
+`issue.set_title` (`sync/handlers/issue.ts`) is the reference. Implemented so far: `issue.set_title`, `issue.set_status`, `issue.move` and `project_member.remove` (the last three for the push vectors). A mutation that can reduce access applies D9 with `unassignLostAccess` (`sync/handlers/lost-access.ts`) before its changes, then writes them with `writeLostAccessChanges` (or as part of a move's changes).
 
 ### Concurrency
 

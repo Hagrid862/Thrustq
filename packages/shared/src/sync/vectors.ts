@@ -174,10 +174,19 @@ export function checkSyncVector(vector: SyncVector): string[] {
 
 type PushStep = Extract<SyncVectorStep, { do: 'push' }>;
 
-/** A retry is the idempotency case: the server has seen exactly this request and answers it as before. */
+/**
+ * A retry is the idempotency case: the server has seen exactly this request and answers it as before. That holds only
+ * for stored results: an `error` result is not stored, so the mutation runs again on the retry, against the data as it
+ * is then, and may answer differently (sync-protocol.md, "Batch semantics"). A vector shows that as a plain push.
+ */
 function checkRetry(at: string, retry: PushStep, original: PushStep | undefined): string[] {
   if (!original) return [`${at}: no earlier push by ${retry.actor} to retry`];
   const problems: string[] = [];
+  const { response } = original;
+  const results = response.status === 200 && response.body.type === 'results' ? response.body.results : [];
+  if (results.some((result) => result.status === 'error')) {
+    problems.push(`${at}: the push it retries has an error result, which is not stored: send it as a plain push`);
+  }
   if (!sameJson(retry.request, original.request)) {
     problems.push(`${at}: the retry's request differs from the push it retries`);
   }

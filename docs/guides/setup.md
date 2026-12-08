@@ -47,9 +47,9 @@ The API starts without a database and reports `"database": "not-configured"`. In
 - **Lint and format:** Biome, one tool and one config. The NestJS starter's oxlint and Prettier, or ESLint and Prettier, would be two.
 - **Tests:** Vitest, next to the code (`*.test.ts`, API `*.spec.ts`). React components use Testing Library. There is no Storybook yet: Figma is the component catalogue, and Storybook comes when there are enough coded components to browse.
 - **API contract:** `apps/api/openapi.json` is generated from the code and committed. The API tests fail when it is stale. Update it with `pnpm --filter @thrustq/api test -u`.
-- **Design tokens** (decided here, built with the first styled screen): a JSON copy of the Figma variables in the repository, turned into CSS variables and a Tailwind 4 theme by [Style Dictionary](https://styledictionary.com/). The naming rules in the [design overview](../design/README.md) are final.
+- **Design tokens:** `apps/web/tokens/*.json` is the copy of the Figma variables (values from [tokens](../design/tokens.md)). Style Dictionary turns it into `apps/web/styles/generated/`, which is committed: CSS variables and a [Tailwind 4](https://tailwindcss.com/) theme. After editing the JSON run `pnpm --filter @thrustq/web tokens`; the web build and tests fail when the files are stale. The naming rules are in the [design overview](../design/README.md). In development, <http://localhost:3000/dev/design> lists the tokens and, later, the coded components.
 
-Not set up yet, on purpose: Drizzle migrations (with the first table), pg-boss (with the first queued job), Tailwind and Style Dictionary (with the first styled screen).
+Not set up yet, on purpose: Drizzle migrations (with the first table), pg-boss (with the first queued job).
 
 ## CI
 

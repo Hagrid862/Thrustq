@@ -18,6 +18,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   usePathname: () => '/acme/unknown',
   useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
 }));
 
 const jar = vi.hoisted(() => new Map<string, string>());

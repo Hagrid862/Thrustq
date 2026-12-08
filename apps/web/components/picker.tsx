@@ -5,9 +5,11 @@ import { Popover } from '@base-ui/react/popover';
 import { IconCheck, IconPlus, IconSearch } from '@tabler/icons-react';
 import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
+import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { Icon } from './icon';
-import { Kbd } from './kbd';
 import { overlayItemClass, overlayMotion, overlaySurface } from './overlay';
+import { ShortcutKeys } from './shortcut-keys';
 
 /** One option of a picker. */
 export type PickerItem = {
@@ -20,8 +22,8 @@ export type PickerItem = {
    * an icon. Decorative here (hidden from assistive tech): the label already names the option.
    */
   leading?: ReactNode;
-  /** The action's own keyboard shortcut, shown as a keycap ("I" on "Assign to me"). A hint only. */
-  shortcut?: string;
+  /** The action's shortcut in the registry, shown as a keycap ("I" on "Assign to me"). A hint only. */
+  shortcut?: ShortcutId;
   /** Extra words the filter matches, e.g. a person's email. Not shown. */
   keywords?: readonly string[];
   /** Shown as `text/disabled`, skipped by the arrows, can't be picked. */
@@ -97,9 +99,7 @@ function ItemContent({ item, checked }: { item: PickerItem; checked: boolean }) 
       )}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.shortcut && (
-        <Kbd aria-hidden className="group-active/item:text-text-secondary">
-          {item.shortcut}
-        </Kbd>
+        <ShortcutKeys shortcut={item.shortcut} aria-hidden className="group-active/item:text-text-secondary" />
       )}
       {/* Checked is the check icon in `accent/text`, never a tint alone. */}
       {checked && (
@@ -126,12 +126,12 @@ function CreateContent({ text }: { text: string }) {
  */
 function DisabledOption({
   selected = false,
-  shortcut,
+  keyShortcuts,
   describedBy,
   children,
 }: {
   selected?: boolean;
-  shortcut?: string;
+  keyShortcuts?: string;
   describedBy?: string;
   children: ReactNode;
 }) {
@@ -142,7 +142,7 @@ function DisabledOption({
       role="option"
       aria-selected={selected}
       aria-disabled="true"
-      aria-keyshortcuts={shortcut}
+      aria-keyshortcuts={keyShortcuts}
       aria-describedby={describedBy}
       data-disabled=""
       className={overlayItemClass}
@@ -154,16 +154,17 @@ function DisabledOption({
 
 /** One option: a Base UI item, or a `DisabledOption` the arrows skip. */
 function Option({ item, checked }: { item: PickerItem; checked: boolean }) {
+  const { aria } = useShortcutHint(item.shortcut);
   const content = <ItemContent item={item} checked={checked} />;
   if (item.disabled) {
     return (
-      <DisabledOption selected={checked} shortcut={item.shortcut}>
+      <DisabledOption selected={checked} keyShortcuts={aria}>
         {content}
       </DisabledOption>
     );
   }
   return (
-    <Combobox.Item value={item.value} aria-keyshortcuts={item.shortcut} className={overlayItemClass}>
+    <Combobox.Item value={item.value} aria-keyshortcuts={aria} className={overlayItemClass}>
       {content}
     </Combobox.Item>
   );

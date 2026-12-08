@@ -78,7 +78,7 @@ describe('SidebarDrawer', () => {
   it('opens with ⌘\\ below 1024 px, and closes when the window grows past it', async () => {
     setViewportWidth(900);
     render(<Shell />);
-    await userEvent.setup().keyboard('{Meta>}\\{/Meta}');
+    await userEvent.setup().keyboard('{Control>}\\{/Control}');
     expect(drawer()).not.toBeNull();
     act(() => setViewportWidth(1200));
     await waitFor(() => expect(drawer()).toBeNull());

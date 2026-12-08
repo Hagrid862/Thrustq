@@ -1,7 +1,9 @@
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react';
 import { cx } from '../lib/cx';
+import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
 import { Icon } from './icon';
+import { ShortcutHint } from './shortcut-hint';
 
 /** Figma `button` `Type`, without the icon-only types (those are `IconButton`). */
 export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'danger' | 'danger-text';
@@ -90,10 +92,10 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children'> & {
   /** Leading icon, 16 px. */
   icon?: TablerIcon;
   /**
-   * The shortcut hint shown after the label ("C"). Hidden from screen readers and exposed as
-   * `aria-keyshortcuts` instead; pass `aria-keyshortcuts` yourself when the hint isn't a key name ("⌘K" → "Meta+K").
+   * The action's shortcut in the registry, shown after the label ("C"). Hidden from screen readers and
+   * exposed as `aria-keyshortcuts` instead.
    */
-  shortcut?: string;
+  shortcut?: ShortcutId;
 };
 
 /** The labeled `button` (components.md, #33). At most one primary button per view. */
@@ -108,7 +110,7 @@ export function Button({
   disabled,
   onClick,
   'aria-disabled': ariaDisabled,
-  'aria-keyshortcuts': ariaKeyShortcuts,
+  'aria-keyshortcuts': keyShortcuts,
   ...rest
 }: Props) {
   const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
@@ -117,7 +119,7 @@ export function Button({
   return (
     <button
       {...props}
-      aria-keyshortcuts={ariaKeyShortcuts ?? shortcut}
+      aria-keyshortcuts={keyShortcuts ?? (shortcut && ariaKeyShortcuts(shortcut))}
       className={cx(
         'group',
         buttonBase,
@@ -131,9 +133,10 @@ export function Button({
       {icon && <Icon as={icon} className={inert ? undefined : iconTones[variant]} />}
       {children}
       {shortcut && (
-        <span aria-hidden className={cx('text-small', inert ? 'text-text-disabled' : shortcutTones[variant])}>
-          {shortcut}
-        </span>
+        <ShortcutHint
+          shortcut={shortcut}
+          className={cx('text-small', inert ? 'text-text-disabled' : shortcutTones[variant])}
+        />
       )}
     </button>
   );

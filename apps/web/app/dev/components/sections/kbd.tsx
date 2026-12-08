@@ -1,19 +1,28 @@
 import { Kbd } from '../../../../components/kbd';
+import { ShortcutKeys } from '../../../../components/shortcut-keys';
+import { type ShortcutId, shortcutScopes, shortcuts } from '../../../../lib/shortcuts/definitions';
 import { Row, Specimen } from '../specimen';
+
+const ids = Object.keys(shortcuts) as ShortcutId[];
 
 export default function KbdSection() {
   return (
     <Specimen title="Keycap">
-      <Row label="keys">
-        {['C', 'S', 'Esc', '⌘K', '↑↓', 'Enter'].map((key) => (
-          <Kbd key={key}>{key}</Kbd>
-        ))}
+      <Row label="plain">
+        <Kbd>↑↓</Kbd>
       </Row>
-      <Row label="in a tooltip">
-        <span className="inline-flex items-center gap-6 rounded-6 border border-border-strong bg-surface-overlay px-8 py-4 text-small text-text-primary">
-          Create issue <Kbd>C</Kbd>
-        </span>
-      </Row>
+      {/* Every shortcut of the registry, as this platform writes it. */}
+      {shortcutScopes.map((scope) => (
+        <Row key={scope} label={scope}>
+          {ids
+            .filter((id) => shortcuts[id].scope === scope)
+            .map((id) => (
+              <span key={id} className="inline-flex items-center gap-6 text-small text-text-secondary">
+                {shortcuts[id].label} <ShortcutKeys shortcut={id} />
+              </span>
+            ))}
+        </Row>
+      ))}
     </Specimen>
   );
 }

@@ -29,18 +29,18 @@ const issueItems: MenuSection[] = [
   {
     id: 'set',
     items: [
-      { id: 'status', label: 'Set status', icon: IconCircleDashed, shortcut: 'S' },
-      { id: 'priority', label: 'Set priority', icon: IconAntennaBars5, shortcut: 'P' },
-      { id: 'assign', label: 'Assign to…', icon: IconUser, shortcut: 'A' },
+      { id: 'status', label: 'Set status', icon: IconCircleDashed, shortcut: 'issue.set-status' },
+      { id: 'priority', label: 'Set priority', icon: IconAntennaBars5, shortcut: 'issue.set-priority' },
+      { id: 'assign', label: 'Assign to…', icon: IconUser, shortcut: 'issue.assign' },
       {
         id: 'me',
         label: 'Assign to me',
         icon: IconUser,
-        shortcut: 'I',
+        shortcut: 'issue.assign-to-me',
         disabled: true,
         disabledReason: 'Already assigned to you',
       },
-      { id: 'labels', label: 'Add labels', icon: IconTag, shortcut: 'L' },
+      { id: 'labels', label: 'Add labels', icon: IconTag, shortcut: 'issue.add-labels' },
     ],
   },
   {

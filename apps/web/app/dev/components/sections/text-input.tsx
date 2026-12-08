@@ -15,7 +15,7 @@ export default function TextInputSection() {
         <TextInput type="email" aria-label="Email" placeholder="you@example.com" icon={IconAt} className={width} />
       </Row>
       <Row label="search">
-        <TextInput type="search" aria-label="Search issues" shortcut="/" className={width} />
+        <TextInput type="search" aria-label="Search issues" shortcut="search" className={width} />
         <TextInput type="search" aria-label="Search issues, filled" defaultValue="login" className={width} />
       </Row>
       <Row label="error">
@@ -23,7 +23,7 @@ export default function TextInputSection() {
       </Row>
       <Row label="disabled">
         <TextInput aria-label="Issue title, disabled" placeholder="Issue title" disabled className={width} />
-        <TextInput type="search" aria-label="Search issues, disabled" shortcut="/" disabled className={width} />
+        <TextInput type="search" aria-label="Search issues, disabled" shortcut="search" disabled className={width} />
       </Row>
     </Specimen>
   );

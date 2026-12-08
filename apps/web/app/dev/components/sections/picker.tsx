@@ -28,7 +28,10 @@ const priorities: PickerItem[] = priorityOrder.map((priority) => ({
 }));
 
 const people: PickerSection[] = [
-  { id: 'me', items: [{ value: 'me', label: 'Assign to me', shortcut: 'I', leading: <Icon as={IconUser} /> }] },
+  {
+    id: 'me',
+    items: [{ value: 'me', label: 'Assign to me', shortcut: 'issue.assign-to-me', leading: <Icon as={IconUser} /> }],
+  },
   { id: 'none', items: [{ value: 'none', label: 'Unassigned', leading: <Icon as={IconUser} /> }] },
   {
     id: 'people',

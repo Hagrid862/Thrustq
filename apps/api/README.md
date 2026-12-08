@@ -11,7 +11,8 @@ One module per domain area, each in its own folder under `src/`:
 | `config/`     | The environment, validated with zod at start-up. Inject `CONFIG`; never read `process.env` elsewhere.     |
 | `database/`   | The PostgreSQL pool, Drizzle, the schema, the transaction helper and the `migrate` command.               |
 | `permission/` | Who may see and change what: `PermissionService` and the visibility SQL. See [Permissions](#permissions). |
-| `sync/`       | The sync protocol's contract and the change writer. See [Change log](#change-log).                        |
+| `actor/`      | Who sent a request: `ActorGuard`, `@SignedIn()` and the resolver behind them. See [Actor](#actor).        |
+| `sync/`       | The sync protocol: `POST /api/sync/push`, the mutation handlers and the change writer. See [Push](#push). |
 | `test/`       | The database test harness, the factories and the leak-test fixture. Not part of the build.                |
 | `common/`     | Cross-cutting pieces: the validation pipe, the error filter, request IDs and request logging.             |
 | `health/`     | `GET /api/health`, used by Railway and the smoke test.                                                    |
@@ -69,6 +70,47 @@ await database.transaction(async (tx) => {
 - Workspace creation calls `createWorkspaceCounter(tx, workspaceId)` in its transaction.
 
 The first change of a transaction locks the workspace's counter row until commit, so changes get consecutive `seq` and become visible in order, with no gaps after rollbacks. Lock order: everything else first, the counter last. Writers run at the default READ COMMITTED. Taking an issue number is not a change of the project row and records nothing.
+
+## Actor
+
+A route that needs a signed-in person takes `@UseGuards(ActorGuard)` (import `ActorModule`) and reads them with `@SignedIn() user: RequestUser` (`{ userId }`). No one signed in is `401 unauthorized`. The workspace is never part of the actor: it comes from the request (a sync request's `workspace_id`) and is checked against the membership there.
+
+The guard asks `ActorResolver`. Sessions don't exist yet, so `ActorModule` provides:
+
+- `NoSessionActorResolver` in development and production: nobody is signed in, every such route answers `401`.
+- `TestHeaderActorResolver` with `NODE_ENV=test` only: the person is the user ID in the `x-test-user-id` header. It refuses to be constructed in any other environment, and answers nobody if the environment changes after; `actor/actor.spec.ts` checks that a production app ignores the header.
+
+The session guard (#82) replaces the provider in `actor.module.ts` with a resolver that reads the session. Nothing else changes.
+
+## Push
+
+`POST /api/sync/push` (`sync/sync.controller.ts`, spec: [sync-protocol.md](../../docs/architecture/sync-protocol.md#push)). The request checks run in the spec's order: `ActorGuard` (401), `ProtocolVersionInterceptor` (400, `upgrade_required`, 503, before the body is validated), the validation pipe with `pushRequestSchema` (400), then `PushService` checks membership (404) and that the `client_id` has no results of another person (409). Bodies up to 4 MB are accepted (`configureApp`); a larger one is `400 bad_request`.
+
+`PushService` runs the mutations one by one, each in its own transaction:
+
+1. An advisory lock on `(client_id, mutation_id)`, then the lookup in `client_mutation_result`. A stored result is answered as it is and nothing runs. Two pushes of the same mutation racing (a retry while the first is still running) wait for each other here, so the second finds the first's result.
+2. The order of checks: the name (`unknown_mutation`), the arguments against the registry's schema (`validation_failed`), the person's current membership, read in the transaction (`not_found`); then the handler, in a savepoint.
+3. The result, `applied` or `rejected`, is stored in the same transaction. A rejection rolls back the savepoint, so the handler's writes are undone but the rejection is stored.
+4. Any other error rolls the whole transaction back, stores nothing, answers `error` and stops the batch.
+
+### Writing a mutation handler
+
+Each issue that implements a mutation does this:
+
+1. Write the handler in `sync/handlers/<area>.ts`, typed `MutationHandler<'name'>`. It gets the parsed arguments and `{ tx, actor, permissions }`. `actor` is `{ userId, workspaceId }`, and their membership is already checked.
+2. Check in the spec's [order](../../docs/architecture/sync-protocol.md#order-of-checks) with `PermissionService` and `tx`: visibility (`assertCanSee…`, which throws not found), then the role (`assertOwner`, which throws forbidden), then the mutation's own rules. Reject with `throw new MutationRejection(code, message, details?)`; `NotFoundException` and `ForbiddenException` become `not_found` and `forbidden`. Anything else is a bug and answers `error`.
+3. Lock the rows it reads to decide (`.for('update')`) before checking them, in the data model's lock order. A [no-op](../../docs/architecture/sync-protocol.md#no-ops) returns its result and writes nothing.
+4. Write the rows, the Activity of an issue or comment mutation, then `changes.upsert/delete/issueMoved` last. Return the result of the registry's `result` schema; a result that doesn't match is a bug.
+5. In `sync/handlers/index.ts`, remove the name from `notImplementedMutations` and add the handler to `mutationHandlers`. The type of `mutationHandlers` then requires it, and `handlers.spec.ts` checks the two lists cover the registry. Until then a name answers `unknown_mutation`, as for a server that doesn't know it.
+6. Test it through the endpoint (`sync/push.spec.ts` shows how): the applied case with its Activity and changes, every rejection code it has, no access with the leak fixture's people.
+
+`issue.set_title` (`sync/handlers/issue.ts`) is the reference.
+
+### Concurrency
+
+- **Membership is read, not locked.** A mutation checks the person's membership in its transaction, but doesn't lock the `workspace_member` row. A removal that commits while a mutation runs doesn't wait for it, so that last mutation may commit just after the removal. That is the same as the mutation running just before it: the person was a member when it was checked, and the change log scopes what it wrote to what each reader can see now. Locking the row (`FOR SHARE`) would make an owner's mutation and a removal by another owner wait for each other: `workspace_member.remove` locks the workspace row, then the member row, while the mutation would hold its own member row first, so two owners removing each other could deadlock. The spec's guarantee is that writes are re-checked when they run and the next pull purges, and that holds.
+- **A rule about another person must lock what it relies on.** A handler that checks someone else's access (an assignee, a new team or project member) locks those rows, so the check can't go stale before it commits (the D9 unassign rule depends on it).
+- **A `client_id` used by two people at once.** The 409 check runs before the batch. If another person's result for the same `client_id` appears during the batch, the push answers 409 at that mutation; the ones before it stay applied and stored, so a client that starts again gets their stored results.
 
 ## Mail
 

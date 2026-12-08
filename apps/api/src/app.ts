@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import { ConsoleLogger, type INestApplication, type LogLevel } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
-import { apiErrorSchema } from '@thrustq/shared';
+import { apiErrorSchema, SYNC_LIMITS } from '@thrustq/shared';
 import { z } from 'zod';
 import { requestContext } from './common/request-context.js';
 import type { Config } from './config/config.js';
@@ -11,6 +13,10 @@ export function configureApp(app: INestApplication) {
   // Every route is under /api: the web app forwards /api/* here, so there is no CORS.
   app.setGlobalPrefix('api');
   app.use(requestContext);
+  // Registered before Nest's own JSON parser, which it then replaces. The sync protocol's limit (4 MB) is the largest
+  // body any route takes; a larger one is answered `400 bad_request`.
+  // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
+  (app as NestExpressApplication).useBodyParser('json', { limit: SYNC_LIMITS.requestBytes });
   app.enableShutdownHooks();
   return app;
 }
@@ -63,10 +69,20 @@ export function openApiDocument(app: INestApplication): OpenAPIObject {
       ...syncSchemaComponents(),
     },
   };
+  const named = Object.entries(document.components.schemas ?? {});
+  /** A body schema that is exactly a named component (the sync messages) becomes a `$ref` to it. */
+  const refNamed = (content: unknown) => {
+    for (const media of Object.values((content ?? {}) as Record<string, { schema?: unknown }>)) {
+      const match = named.find(([, schema]) => isDeepStrictEqual(schema, media.schema));
+      if (match) media.schema = { $ref: `#/components/schemas/${match[0]}` };
+    }
+  };
   for (const path of Object.values(document.paths)) {
     for (const operation of Object.values(path)) {
       if (operation && typeof operation === 'object' && 'responses' in operation) {
+        if ('requestBody' in operation) refNamed((operation.requestBody as { content?: unknown }).content);
         const responses = operation.responses as Record<string, { content?: unknown }>;
+        for (const response of Object.values(responses)) refNamed(response.content);
         // The error filter answers every error with ApiError, so a declared error status gets that body too.
         for (const [status, response] of Object.entries(responses)) {
           if (isErrorStatus(status)) response.content ??= errorContent;

@@ -29,6 +29,9 @@ function toIssue(issue: Issue): ApiErrorIssue {
   return { path, message: issue.message };
 }
 
+/** The API error body's `issues` for a list of schema issues (zod's included). */
+export const toApiIssues = (issues: readonly Issue[]): ApiErrorIssue[] => issues.map(toIssue);
+
 /** Validates every `@Body`, `@Query` and `@Param` that has a `schema` and reports problems as `ValidationException`. */
 export const validationPipe = new StandardSchemaValidationPipe({
   exceptionFactory: (issues) => new ValidationException(issues.map(toIssue)),
@@ -86,6 +89,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
       };
     }
     const status = exception.getStatus();
+    // The body parser's limit (sync-protocol.md, "Request errors": over 4 MB is `400 bad_request`).
+    if (status === HttpStatus.PAYLOAD_TOO_LARGE) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        body: { code: 'bad_request', message: 'The request body is too large' },
+      };
+    }
     if (status === HttpStatus.NOT_FOUND) return { status, body: { code: 'not_found', message: 'Not found' } };
     const code = codeByStatus[status] ?? (status >= 500 ? 'internal_error' : 'bad_request');
     return { status, body: { code, message: exception.message } };

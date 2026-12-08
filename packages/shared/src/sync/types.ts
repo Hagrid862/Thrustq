@@ -39,8 +39,11 @@ export const dateSchema = z.iso.date();
 /** Opaque. A client stores it and sends it back unchanged. */
 export const cursorSchema = z.string();
 
-/** Workspace, team, project, label, saved view and person names. Stored trimmed. */
-export const nameSchema = lengthBetween(z.string().trim(), 1, 80);
+/**
+ * Workspace, team, project, label, saved view and person names. Stored trimmed. Like `nameSchema` of
+ * `organization.ts`, but counting code points as the protocol does.
+ */
+export const syncNameSchema = lengthBetween(z.string().trim(), 1, 80);
 
 /** Issue titles. Stored trimmed. */
 export const titleSchema = lengthBetween(z.string().trim(), 1, 255);
@@ -52,21 +55,6 @@ export const textSchema = lengthBetween(z.string(), 0, 100_000);
 export const bodySchema = lengthBetween(z.string(), 1, 100_000).refine((value) => value.trim().length > 0, {
   message: 'Too small',
 });
-
-export const issuePrioritySchema = z.enum(['urgent', 'high', 'medium', 'low', 'none']);
-export type IssuePriority = z.infer<typeof issuePrioritySchema>;
-
-/** The five `label/*` design tokens. */
-export const labelColorSchema = z.enum(['red', 'blue', 'purple', 'orange', 'green']);
-export type LabelColor = z.infer<typeof labelColorSchema>;
-
-export const projectPrefixSchema = z.string().regex(/^[A-Z]{2,5}$/, 'Two to five capital letters');
-
-export const projectAccessSchema = z.enum(['public', 'private']);
-export type ProjectAccess = z.infer<typeof projectAccessSchema>;
-
-export const workspaceRoleSchema = z.enum(['owner', 'member']);
-export type WorkspaceRole = z.infer<typeof workspaceRoleSchema>;
 
 export const savedViewScopeSchema = z.enum(['project', 'team', 'my_issues']);
 export const savedViewLayoutSchema = z.enum(['list', 'board']);

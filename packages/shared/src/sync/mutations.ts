@@ -1,23 +1,22 @@
 // Every named mutation of protocol version 1: arguments, result and the online-only flag
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
+import { labelColorSchema } from '../issue.js';
+import { issuePrioritySchema } from '../issue-priority.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
 import { savedViewFiltersSchema } from './rows.js';
 import {
   bodySchema,
   dateSchema,
-  issuePrioritySchema,
-  labelColorSchema,
-  nameSchema,
-  projectPrefixSchema,
   savedViewLayoutSchema,
+  syncNameSchema,
   textSchema,
   titleSchema,
   uniqueList,
   uuid7Schema,
   uuidSchema,
-  workspaceRoleSchema,
 } from './types.js';
 
 const empty = z.object({});
@@ -140,7 +139,7 @@ export const commentDelete = defineMutation({
 
 export const labelCreate = defineMutation({
   name: 'label.create',
-  args: z.strictObject({ id: uuid7Schema, name: nameSchema, color: labelColorSchema }),
+  args: z.strictObject({ id: uuid7Schema, name: syncNameSchema, color: labelColorSchema }),
   result: empty,
   online: true,
 });
@@ -163,7 +162,7 @@ export const assignmentMarkAllSeen = defineMutation({
 
 const savedViewBase = {
   id: uuid7Schema,
-  name: nameSchema,
+  name: syncNameSchema,
   filters: savedViewFiltersSchema,
   layout: savedViewLayoutSchema,
 };
@@ -185,7 +184,7 @@ export const savedViewUpdate = defineMutation({
   args: z
     .strictObject({
       saved_view_id: uuidSchema,
-      name: nameSchema.optional(),
+      name: syncNameSchema.optional(),
       filters: savedViewFiltersSchema.optional(),
       layout: savedViewLayoutSchema.optional(),
     })
@@ -208,7 +207,7 @@ export const savedViewDelete = defineMutation({
 /** The workspace is the push's `workspace_id`. */
 export const workspaceRename = defineMutation({
   name: 'workspace.rename',
-  args: z.strictObject({ name: nameSchema }),
+  args: z.strictObject({ name: syncNameSchema }),
   result: empty,
   online: true,
 });
@@ -232,7 +231,7 @@ export const teamCreate = defineMutation({
   name: 'team.create',
   args: z.strictObject({
     id: uuid7Schema,
-    name: nameSchema,
+    name: syncNameSchema,
     default_project: z.strictObject({ id: uuid7Schema, prefix: projectPrefixSchema }),
     member_ids: memberIds,
   }),
@@ -242,7 +241,7 @@ export const teamCreate = defineMutation({
 
 export const teamRename = defineMutation({
   name: 'team.rename',
-  args: z.strictObject({ team_id: uuidSchema, name: nameSchema }),
+  args: z.strictObject({ team_id: uuidSchema, name: syncNameSchema }),
   result: empty,
   online: true,
 });
@@ -261,7 +260,7 @@ export const teamMemberRemove = defineMutation({
   online: true,
 });
 
-const projectBase = { id: uuid7Schema, team_id: uuidSchema, name: nameSchema, prefix: projectPrefixSchema };
+const projectBase = { id: uuid7Schema, team_id: uuidSchema, name: syncNameSchema, prefix: projectPrefixSchema };
 
 /** `member_ids` only when `access` is `private`. */
 export const projectCreate = defineMutation({
@@ -276,7 +275,7 @@ export const projectCreate = defineMutation({
 
 export const projectRename = defineMutation({
   name: 'project.rename',
-  args: z.strictObject({ project_id: uuidSchema, name: nameSchema }),
+  args: z.strictObject({ project_id: uuidSchema, name: syncNameSchema }),
   result: empty,
   online: true,
 });

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   bodySchema,
   codePointLength,
-  nameSchema,
+  syncNameSchema,
   textSchema,
   timestampSchema,
   titleSchema,
@@ -36,14 +36,14 @@ describe('sync value types', () => {
 
   it('count code points, not UTF-16 units', () => {
     expect(codePointLength('😀')).toBe(1);
-    expect(ok(nameSchema, '😀'.repeat(80))).toBe(true);
-    expect(ok(nameSchema, '😀'.repeat(81))).toBe(false);
+    expect(ok(syncNameSchema, '😀'.repeat(80))).toBe(true);
+    expect(ok(syncNameSchema, '😀'.repeat(81))).toBe(false);
     expect(ok(titleSchema, 'é'.repeat(255))).toBe(true);
   });
 
   it('trim names and titles before checking them', () => {
-    expect(nameSchema.parse('  Web  ')).toBe('Web');
-    expect(ok(nameSchema, '   ')).toBe(false);
+    expect(syncNameSchema.parse('  Web  ')).toBe('Web');
+    expect(ok(syncNameSchema, '   ')).toBe(false);
     expect(ok(titleSchema, ` ${'a'.repeat(255)} `)).toBe(true);
   });
 
@@ -56,7 +56,7 @@ describe('sync value types', () => {
   });
 
   it('write the code point limits into the JSON Schema', () => {
-    expect(z.toJSONSchema(nameSchema)).toMatchObject({ type: 'string', minLength: 1, maxLength: 80 });
+    expect(z.toJSONSchema(syncNameSchema)).toMatchObject({ type: 'string', minLength: 1, maxLength: 80 });
   });
 
   it('refuse duplicates and long lists in array arguments', () => {

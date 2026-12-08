@@ -1,18 +1,17 @@
 // Rows on the wire (docs/architecture/sync-protocol.md#rows-on-the-wire): every synced table, every column sent.
 // Response schemas: unknown keys are dropped, so a newer server's extra columns don't break an older client.
 import { z } from 'zod';
+import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
+import { issuePrioritySchema } from '../issue-priority.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
 import {
   dateSchema,
-  issuePrioritySchema,
-  labelColorSchema,
-  projectAccessSchema,
   savedViewLayoutSchema,
   savedViewScopeSchema,
   timestampSchema,
   uniqueList,
   uuidSchema,
-  workspaceRoleSchema,
 } from './types.js';
 
 /** `saved_view.filters`: each key an array, `null` in `assignee_ids` for "Unassigned" (data model). */
@@ -24,24 +23,6 @@ export const savedViewFiltersSchema = z.strictObject({
   project_ids: uniqueList(uuidSchema).optional(),
 });
 export type SavedViewFilters = z.infer<typeof savedViewFiltersSchema>;
-
-export const activityEventKindSchema = z.enum([
-  'issue_created',
-  'title_changed',
-  'description_changed',
-  'status_changed',
-  'priority_changed',
-  'assignee_changed',
-  'label_added',
-  'label_removed',
-  'due_date_changed',
-  'parent_changed',
-  'moved',
-  'comment_created',
-  'comment_edited',
-  'comment_deleted',
-]);
-export type ActivityEventKind = z.infer<typeof activityEventKindSchema>;
 
 /** Text columns of rows are not re-checked for length: the server checked them on write. */
 const id = uuidSchema;
@@ -145,7 +126,7 @@ export const syncRowSchemas = {
   activity_event_ref: z.object({
     id,
     activity_event_id: uuidSchema,
-    side: z.enum(['from', 'to']),
+    side: activityEventRefSideSchema,
     project_id: uuidSchema,
     number: z.int().positive(),
   }),

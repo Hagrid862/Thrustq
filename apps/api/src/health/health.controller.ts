@@ -1,7 +1,7 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOkResponse, ApiServiceUnavailableResponse } from '@nestjs/swagger';
 import { type Health, healthSchema } from '@thrustq/shared';
-import { Database } from './database.js';
+import { Database } from '../database/database.js';
 
 @Controller('health')
 export class HealthController {

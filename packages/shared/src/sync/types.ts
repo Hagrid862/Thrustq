@@ -1,31 +1,11 @@
-/// <reference lib="es2024.string" />
 // The value types of the sync protocol (docs/architecture/sync-protocol.md#conventions).
 // Request schemas are strict (unknown keys are refused); response schemas ignore unknown keys.
 import { z } from 'zod';
+import { ISSUE_TITLE_MAX_LENGTH, MARKDOWN_MAX_LENGTH } from '../issue.js';
+import { nameSchema } from '../organization.js';
+import { codePointLength, lengthBetween } from '../text.js';
 
-/** Lengths count Unicode code points, so every language counts the same way. */
-export function codePointLength(value: string): number {
-  let length = 0;
-  for (const _ of value) length++;
-  return length;
-}
-
-/** PostgreSQL's `text` can't hold U+0000, and a lone surrogate has no UTF-8 form. */
-function isStorableText(value: string): boolean {
-  return value.isWellFormed() && !value.includes('\u0000');
-}
-
-/**
- * A storable string of `min` to `max` code points. zod's own `.min()`/`.max()` count UTF-16 units, which would
- * refuse 80 emoji in a name. The limits are also written into the JSON Schema, where lengths count code points too.
- */
-function lengthBetween<T extends z.ZodString>(schema: T, min: number, max: number) {
-  return schema
-    .refine(isStorableText, 'Must be Unicode text without U+0000')
-    .refine((value) => codePointLength(value) >= min, { message: 'Too small', abort: true })
-    .refine((value) => codePointLength(value) <= max, { message: 'Too big' })
-    .meta({ minLength: min, maxLength: max });
-}
+export { codePointLength };
 
 /** Canonical lowercase form, 36 characters. Uppercase is refused. */
 export const uuidSchema = z
@@ -46,20 +26,17 @@ export const dateSchema = z.iso.date();
 /** Opaque. A client stores it and sends it back unchanged. */
 export const cursorSchema = z.string();
 
-/**
- * Workspace, team, project, label, saved view and person names. Stored trimmed. Like `nameSchema` of
- * `organization.ts`, but counting code points as the protocol does.
- */
-export const syncNameSchema = lengthBetween(z.string().trim(), 1, 80);
+/** Workspace, team, project, label, saved view and person names. Stored trimmed. */
+export const syncNameSchema = nameSchema;
 
 /** Issue titles. Stored trimmed. */
-export const titleSchema = lengthBetween(z.string().trim(), 1, 255);
+export const titleSchema = lengthBetween(z.string().trim(), 1, ISSUE_TITLE_MAX_LENGTH);
 
 /** Descriptions. Markdown, not trimmed, may be empty. */
-export const textSchema = lengthBetween(z.string(), 0, 100_000);
+export const textSchema = lengthBetween(z.string(), 0, MARKDOWN_MAX_LENGTH);
 
 /** Comment bodies. Markdown, not trimmed, not empty after trimming. */
-export const bodySchema = lengthBetween(z.string(), 1, 100_000).refine((value) => value.trim().length > 0, {
+export const bodySchema = lengthBetween(z.string(), 1, MARKDOWN_MAX_LENGTH).refine((value) => value.trim().length > 0, {
   message: 'Too small',
 });
 

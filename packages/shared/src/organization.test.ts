@@ -7,6 +7,15 @@ describe('nameSchema', () => {
     expect(nameSchema.safeParse(' \t\n ').success).toBe(false);
     expect(nameSchema.safeParse('a'.repeat(81)).success).toBe(false);
   });
+
+  it('counts code points, as the database does', () => {
+    expect(nameSchema.safeParse('😀'.repeat(80)).success).toBe(true);
+    expect(nameSchema.safeParse('😀'.repeat(81)).success).toBe(false);
+  });
+
+  it('refuses U+0000 and lone surrogates', () => {
+    for (const name of ['a\u0000b', 'a\ud800', '\udc00a']) expect(nameSchema.safeParse(name).success).toBe(false);
+  });
 });
 
 describe('projectPrefixSchema', () => {

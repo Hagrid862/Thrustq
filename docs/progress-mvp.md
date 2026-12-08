@@ -59,16 +59,16 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 030 | #87 Teams API | #271 | |
 | 031 | #88 Projects API: create, rename | #272 | Flow docs: `WEB2` prefix suggestion and preselected creator do not fit the rules |
 | 032.1 | #175 Private project members: add, remove | #273 | Remove dialog's unassign count (F15) has no issue yet |
+| 047.2 | #186 Multi-line Markdown editor | #274 | `readOnly` not respected yet (follow-up); shortcuts, max height and preview default to review |
 
 ## In progress
 
-Stopped for the night on 2026-12-08 (usage limit, then the nightly stop). Three workers were cut off by the usage limit with uncommitted work in their local worktrees (nothing pushed, no pull request). Continue each from its worktree, do not start over.
+Stopped for the night on 2026-12-08 (usage limit, then the nightly stop). Workers were cut off by the usage limit and resumed by themselves after it reset; these two had not reported when this was written. If they did not finish, continue each from its worktree, do not start over.
 
 | Order | Issue | Branch (local worktree only) | State |
 | --- | --- | --- | --- |
 | 018.3 | #168 Sync engine: rejections, backoff, 401, sync status | `feat/168-sync-rejections-status` | About 22 changed files, uncommitted |
 | 039.1 | #183 Background jobs: pg-boss, worker, cleanup | `feat/183-background-jobs` | About 11 changed files, uncommitted |
-| 047.2 | #186 Multi-line Markdown editor | `feat/186-markdown-editor` | About 9 changed files, uncommitted |
 
 Next, in order: #176 (make private / public), #177 and #178 (organization data in sync and the local copy), #91 (sidebar data), #84 (sign out, after #168), #94, #184.
 

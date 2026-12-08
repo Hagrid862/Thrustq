@@ -117,6 +117,12 @@ export const SESSION_LIFETIME_DAYS = 30;
 export const currentUserSchema = z.object({
   user: z.object({ id: z.uuid(), email: z.string(), name: z.string().nullable() }),
   workspace: z.object({ id: z.uuid(), name: z.string(), slug: z.string(), role: workspaceRoleSchema }).nullable(),
+  /**
+   * Whether `POST /api/workspaces` would let the person create one now: no current workspace, and either the first
+   * user (no workspace exists yet) or on the allowlist (D17). With a null `workspace`, false is the invite-only state
+   * of F1.
+   */
+  canCreateWorkspace: z.boolean(),
 });
 
 export type CurrentUser = z.infer<typeof currentUserSchema>;

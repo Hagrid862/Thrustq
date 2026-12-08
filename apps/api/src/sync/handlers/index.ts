@@ -2,6 +2,7 @@ import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
 import { issueMove, issueSetStatus, issueSetTitle } from './issue.js';
 import { projectMemberRemove } from './project-member.js';
+import { workspaceRename } from './workspace.js';
 
 /**
  * Mutations of the registry that have no handler yet. Push answers them `unknown_mutation`, exactly as a server that
@@ -26,7 +27,6 @@ export const notImplementedMutations = [
   'saved_view.create',
   'saved_view.update',
   'saved_view.delete',
-  'workspace.rename',
   'workspace_member.set_role',
   'workspace_member.remove',
   'team.create',
@@ -48,4 +48,5 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_status': issueSetStatus,
   'issue.move': issueMove,
   'project_member.remove': projectMemberRemove,
+  'workspace.rename': workspaceRename,
 };

@@ -51,7 +51,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 ## Pickers
 
 - Pattern: the filter input is `role="combobox"` with `aria-expanded` and `aria-controls`; the list is `role="listbox"`, items `role="option"` with `aria-selected` for the checked value. The labels picker adds `aria-multiselectable="true"`.
-- Focus stays in the filter input. The active item (moved with `↑` / `↓` or `J` / `K`, or the first match while typing) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline, not by tint alone.
+- Focus stays in the filter input. The active item (moved with `↑` / `↓`, or the first match while typing; `J` / `K` type letters here, because focus is in the filter) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline, not by tint alone.
 - `Enter` picks. Status, priority and assignee close on pick; labels stay open and toggle the check. `Esc` closes and returns focus to the trigger. `Tab` doesn't leave the popover.
 - Checked is the check icon, not color. Disabled options use `aria-disabled="true"` and are skipped by the arrows ("Create label" while offline, with the line "Needs a connection").
 - "No results" is plain text in a polite live region.
@@ -83,7 +83,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 
 ## Issue view
 
-- **Structure:** the title is the page `h1`; Properties is a description list whose values are buttons that open the pickers (`aria-haspopup="listbox"`); description and comments are regions with headings; Activity is a list with the heading "Activity". New comments and changes by others are announced politely.
+- **Structure:** the title is the page `h1`; Properties is a description list whose values are buttons that open the pickers (`aria-haspopup="dialog"`: the popover holds the filter combobox and its listbox); description and comments are regions with headings; Activity is a list with the heading "Activity". New comments and changes by others are announced politely.
 - **Editing:** the title, description and comments are editable in place with the same ring as other fields; Esc leaves the field without losing the text. The description has no Save button: it saves when focus leaves the field or on `⌘Enter`, silently (no announcement on success; a conflict keeps the text as a draft and is announced with the conflict notice from ADR 0002). Editing a comment keeps Save comment and Cancel.
 - **Header actions:** "Copy prompt" is a labelled button; "⋯" is an icon-only button named "More" with a tooltip, opening the issue menu. Each copy confirms with a polite toast.
 - **Properties:** Created by is plain text in the description list (not a button, not focusable). Due date is a button like the other values.

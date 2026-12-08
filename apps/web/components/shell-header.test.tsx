@@ -14,9 +14,10 @@ describe('ShellHeader', () => {
     expect(screen.getByRole('button', { name: 'Filter' })).toBeDefined();
   });
 
-  it('has no heading without a title', () => {
-    render(<ShellHeader />);
-    expect(screen.getByRole('banner')).toBeDefined();
+  it('is an empty card, not an empty banner, without title or actions', () => {
+    const { container } = render(<ShellHeader />);
+    expect(screen.queryByRole('banner')).toBeNull();
     expect(screen.queryByRole('heading')).toBeNull();
+    expect((container.firstChild as HTMLElement).className).toContain('h-header');
   });
 });

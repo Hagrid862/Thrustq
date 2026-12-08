@@ -20,7 +20,7 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 
 Outside the workspace: `/` (start; leads to the person's My issues once there is a session), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
 
-**Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`reservedSlugs`), so workspace creation must refuse them.
+**Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
 
 **Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` is where `SessionGate` goes once `GET /api/auth/me` exists (#82), with no page moving. `[workspace]/layout.tsx` draws Shell C around every page.
 

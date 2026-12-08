@@ -11,7 +11,7 @@ describe('ShellNotFound', () => {
 
   it('shows Not found in the content card, as the only h1', () => {
     render(<ShellNotFound />);
-    expect(screen.getByRole('banner')).toBeDefined();
+    expect(screen.queryByRole('banner')).toBeNull();
     expect(screen.getByRole('main').textContent).toContain('Not found');
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Not found']);
   });

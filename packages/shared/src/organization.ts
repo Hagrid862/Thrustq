@@ -13,7 +13,16 @@ export const nameSchema = lengthBetween(z.string().trim(), 1, NAME_MAX_LENGTH);
 /** The `{workspace}` part of URLs. Fixed after creation. */
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-export const workspaceSlugSchema = z.string().regex(WORKSPACE_SLUG_PATTERN);
+/**
+ * First path segments the web app uses for itself (`apps/web/lib/routes.ts`). A workspace with one of these
+ * slugs could not be reached, so a new workspace can't take them.
+ */
+export const RESERVED_WORKSPACE_SLUGS: readonly string[] = ['api', 'dev', 'sign-in', '_next'];
+
+export const workspaceSlugSchema = z
+  .string()
+  .regex(WORKSPACE_SLUG_PATTERN)
+  .refine((slug) => !RESERVED_WORKSPACE_SLUGS.includes(slug), 'This address is reserved');
 
 /** The start of every issue ID in a project. Unique in the workspace and fixed after creation (D4, D15). */
 export const PROJECT_PREFIX_PATTERN = /^[A-Z]{2,5}$/;

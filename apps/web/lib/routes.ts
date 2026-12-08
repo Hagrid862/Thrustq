@@ -6,21 +6,18 @@
  * `/{workspace}/issue/WEB-42` opens the same issue on the web and, later, in the apps.
  */
 
-/** `workspace.slug` (data model): lower case, digits and hyphens, 1 to 40 characters, fixed at creation. */
-const slugPattern = /^[a-z0-9][a-z0-9-]{0,39}$/;
+import { PROJECT_PREFIX_PATTERN, RESERVED_WORKSPACE_SLUGS, WORKSPACE_SLUG_PATTERN } from '@thrustq/shared';
 
 /**
- * First path segments the web app uses for itself. A workspace with one of these slugs could not be reached,
- * so creating a workspace must refuse them (the slug rule of #85 has to include this list).
+ * `workspace.slug` (data model) and the slugs the app uses for itself, both from `@thrustq/shared`, so creating
+ * a workspace (`workspaceSlugSchema`) and reading the address can't drift apart.
  */
-export const reservedSlugs: readonly string[] = ['api', 'dev', 'sign-in', '_next'];
-
 export function isWorkspaceSlug(value: string): boolean {
-  return slugPattern.test(value) && !reservedSlugs.includes(value);
+  return WORKSPACE_SLUG_PATTERN.test(value) && !RESERVED_WORKSPACE_SLUGS.includes(value);
 }
 
 /** `WEB-42`: a project prefix (2 to 5 capitals, D15) and the issue number. */
-const issueKeyPattern = /^[A-Z]{2,5}-[1-9][0-9]*$/;
+const issueKeyPattern = new RegExp(`^${PROJECT_PREFIX_PATTERN.source.slice(1, -1)}-[1-9][0-9]*$`);
 /** The issue's UUID, the address that never changes (data model, "Issue by URL"). */
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -36,7 +33,7 @@ export function isTeamId(value: string): boolean {
 
 /** A project prefix as it appears in addresses: the same capitals as in the issue ID. */
 export function isProjectPrefix(value: string): boolean {
-  return /^[A-Z]{2,5}$/.test(value);
+  return PROJECT_PREFIX_PATTERN.test(value);
 }
 
 const segment = encodeURIComponent;

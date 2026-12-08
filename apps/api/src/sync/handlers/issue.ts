@@ -64,6 +64,11 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
  *
  * Lock order (data-model.md, "Rules that span tables"): the target project's counter row first, then the issue and
  * its sub-issues, then the change writer's counter.
+ *
+ * The target is locked `no key update`, not `update`: the move inserts a `from` ref to the project it leaves, whose
+ * foreign key takes `key share` on that row. With `update`, two moves in opposite directions (A to B and B to A) would
+ * each hold the other's target and wait for it: a deadlock. `no key update` still serialises the move with every other
+ * change that locks the project the same way (removing a member of it, another move into it).
  */
 export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, project_id }, context) => {
   const { tx, actor, permissions } = context;
@@ -72,7 +77,7 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
     .select({ id: project.id })
     .from(project)
     .where(and(eq(project.id, project_id), eq(project.workspaceId, actor.workspaceId)))
-    .for('update');
+    .for('no key update');
   await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issue_id)).for('update');
   const current = await permissions.assertCanSeeIssue(tx, actor, issue_id);
   const target = await permissions.assertCanSeeProject(tx, actor, project_id);

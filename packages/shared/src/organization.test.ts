@@ -20,8 +20,8 @@ describe('projectPrefixSchema', () => {
 
 describe('workspaceSlugSchema', () => {
   it('takes 2 to 40 lowercase letters, digits and hyphens, not starting with a hyphen', () => {
-    for (const slug of ['ab', 'acme-2', 'a'.repeat(40)]) expect(workspaceSlugSchema.safeParse(slug).success).toBe(true);
-    for (const slug of ['a', '-acme', 'Acme', 'a b', 'a'.repeat(41)]) {
+    for (const slug of ['a', '7', 'ab', 'acme-2', 'a'.repeat(40)]) expect(workspaceSlugSchema.safeParse(slug).success).toBe(true);
+    for (const slug of ['', '-', '-acme', 'Acme', 'a b', 'a'.repeat(41)]) {
       expect(workspaceSlugSchema.safeParse(slug).success).toBe(false);
     }
   });

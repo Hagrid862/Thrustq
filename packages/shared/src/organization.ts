@@ -10,7 +10,7 @@ export const NAME_MAX_LENGTH = 80;
 export const nameSchema = z.string().trim().min(1).max(NAME_MAX_LENGTH);
 
 /** The `{workspace}` part of URLs. Fixed after creation. */
-export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,39}$/;
+export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 export const workspaceSlugSchema = z.string().regex(WORKSPACE_SLUG_PATTERN);
 

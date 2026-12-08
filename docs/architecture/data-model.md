@@ -94,7 +94,7 @@ Created at the first successful sign-in of an email that may sign in (allowliste
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `name` | `text` | |
-| `slug` | `text` | U. The `{workspace}` part of URLs (`/{workspace}/issue/WEB-42`, ADR 0001 rule 7). `^[a-z0-9][a-z0-9-]{1,39}$`. Made from the name at creation, fixed afterwards |
+| `slug` | `text` | U. The `{workspace}` part of URLs (`/{workspace}/issue/WEB-42`, ADR 0001 rule 7). `^[a-z0-9][a-z0-9-]{0,39}$`, so a one-character name still gives a slug. Made from the name at creation, fixed afterwards |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 #### `workspace_member`

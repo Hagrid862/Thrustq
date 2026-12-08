@@ -419,7 +419,7 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 
 ### Sync
 
-Server-only tables for the protocol of [ADR 0002](decisions/0002-offline-and-sync-model.md). The pull and push details are specified in #150.
+Server-only tables for the protocol of [ADR 0002](decisions/0002-offline-and-sync-model.md). The pull and push details are in the [sync protocol](sync-protocol.md).
 
 #### `workspace_counter`
 
@@ -442,7 +442,7 @@ The change log. Every write to a synced table inserts rows here in the same tran
 | `entity_id` | `uuid` | The row's `id` |
 | `op` | `text` | `upsert`, `delete` |
 | `project_id` | `uuid` | Null. Project scope |
-| `ref_project_id` | `uuid` | Null. A second project the row names. Only for `activity_event_ref` |
+| `ref_project_id` | `uuid` | Null. A second project the row names. For `activity_event_ref`, and for `issue_alias` when the alias's project isn't the issue's current one ([sync protocol](sync-protocol.md#decisions-made-here)) |
 | `team_id` | `uuid` | Null. Team scope |
 | `user_id` | `uuid` | Null. User scope |
 | `created_at` | `timestamptz` | |
@@ -593,7 +593,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label` | Every current member |
 | **Team** | `team_id` | `team`, `team_member` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
-| **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref` | People who can see both the issue's project and the named project |
+| **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move) | People who can see both the issue's project and the named project |
 | **User** | `user_id` (and `project_id` for markers) | `saved_view`; `assignment_marker` (with the issue's project) | Only that person. A marker also needs its issue visible |
 
 Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
@@ -602,8 +602,8 @@ Rules for the change writer, so the scopes stay right:
 
 - **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order.
 - **A `user` row change** is written once to every workspace where the person is a current or former member.
-- **Gaining access** (joined a team, added to a project, a project made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` rows of visible issues that name the new project, which the client didn't have before.
-- **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)).
+- **Gaining access** (joined a team, added to a project, a project made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` and `issue_alias` rows of visible issues that name the new project, which the client didn't have before.
+- **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` and `issue_alias` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)).
 
 ## Named mutations
 

@@ -11,14 +11,17 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | Order | Issue | Pull request | Notes |
 | --- | --- | --- | --- |
 | 001 | #58 Merge the setup pull requests | #43, #44, #45 | #42 (sync spike) closed without merging; result is in ADR 0002, branch `spike/31-sync-engine` kept as reference |
+| 002 | #59 Data model and permission rule | #225 | `docs/architecture/data-model.md` |
+| 003 | #60 API skeleton | #226 | |
+| 011 | #68 Design tokens in code | #227 | Values from `tokens.md`, not compared with the Figma file |
 
 ## In progress
 
 | Order | Issue | Branch |
 | --- | --- | --- |
-| 002 | #59 Data model and permission rule | `feat/59-data-model` |
-| 003 | #60 API skeleton | `feat/60-api-skeleton` |
-| 011 | #68 Design tokens in code | `feat/68-design-tokens` |
+| 004 | #61 Drizzle, migrations and the database test harness | `feat/61-drizzle-migrations` |
+| 008.1 | #150 Sync protocol spec document | `feat/150-sync-protocol-spec` |
+| 012.1 | #158 Button, icon button, keycap, segmented control | `feat/158-buttons-keycap-segmented` |
 
 ## Blocked
 

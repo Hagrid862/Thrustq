@@ -3,8 +3,8 @@
  * (sync-protocol.md, What the client does with a pull).
  */
 import { type PullResponse, SYNC_PROTOCOL_VERSION, type SyncChange, type SyncEntity } from '@thrustq/shared';
-import { ENTITY_TABLES, LOCAL_SCHEMA_VERSION, type LocalDatabase } from './schema';
-import { readSyncMeta } from './sync-state';
+import { ENTITY_TABLES, LOCAL_SCHEMA_VERSION, type LocalDatabase, type SyncMeta } from './schema';
+import { readSyncMeta, type SyncState } from './sync-state';
 
 /** A `changes` pull response, as `parsePullResponse` returns it. */
 export type PullChanges = Extract<PullResponse, { type: 'changes' }>;
@@ -16,6 +16,11 @@ export type ApplyPullOptions<T> = {
    */
   resultMarkAtSend: number;
   /**
+   * The cursor and held sets the pull was sent with. When the database no longer holds them, another pull was applied
+   * meanwhile (two tabs without a shared lock, a late answer): the response is stale and nothing is written.
+   */
+  sentWith?: Pick<SyncState, 'cursor' | 'held'>;
+  /**
    * Runs last, inside the same transaction, after the cursor is saved: the place for the dangling rule (#167, #168).
    * Await only operations on `db` in it, or the transaction commits early.
    */
@@ -23,6 +28,8 @@ export type ApplyPullOptions<T> = {
 };
 
 export type ApplyPullResult<T> = {
+  /** `true` when `sentWith` didn't match: nothing was written, `inTransaction` didn't run. */
+  stale: boolean;
   /** `mutation_id`s of the `applied` entries the pull removed. */
   removedMutationIds: string[];
   /** What `inTransaction` returned. */
@@ -100,6 +107,20 @@ function withoutAll(values: readonly string[], removed: readonly string[]): stri
   return values.filter((value) => !drop.has(value));
 }
 
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  const set = new Set(a);
+  return set.size === new Set(b).size && b.every((value) => set.has(value));
+}
+
+/** Whether the stored sync state is the one a pull was sent with. */
+function isSentState(meta: SyncMeta, sent: Pick<SyncState, 'cursor' | 'held'>): boolean {
+  return (
+    meta.cursor === sent.cursor &&
+    sameSet(meta.held_teams, sent.held.teams) &&
+    sameSet(meta.held_projects, sent.held.projects)
+  );
+}
+
 function union(values: readonly string[], added: readonly string[]): string[] {
   return [...new Set([...values, ...added])];
 }
@@ -107,7 +128,8 @@ function union(values: readonly string[], added: readonly string[]): string[] {
 /**
  * Applies a `changes` pull response in one local transaction: purge, changes, the new cursor and held sets
  * (`held = (held − purge) ∪ bootstrap`), removal of `applied` entries the pull covers, then `inTransaction`. If any
- * step throws, nothing is written, and the next pull sends the same cursor.
+ * step throws, nothing is written, and the next pull sends the same cursor. With `sentWith`, a response to a pull
+ * sent from another state than the stored one is stale and writes nothing (an out-of-order answer).
  */
 export async function applyPullChanges<T = undefined>(
   db: LocalDatabase,
@@ -116,6 +138,9 @@ export async function applyPullChanges<T = undefined>(
 ): Promise<ApplyPullResult<T>> {
   return db.transaction('rw', tables(db), async () => {
     const meta = await readSyncMeta(db);
+    if (options.sentWith && !isSentState(meta, options.sentWith)) {
+      return { stale: true, removedMutationIds: [], result: undefined };
+    }
     await purgeScopes(db, response.purge);
     await applyChanges(db, response.changes);
     await db.meta.put({
@@ -132,7 +157,7 @@ export async function applyPullChanges<T = undefined>(
       .toArray();
     await db.queue.bulkDelete(covered.map((entry) => entry.seq));
     const result = options.inTransaction ? await options.inTransaction(db) : undefined;
-    return { removedMutationIds: covered.map((entry) => entry.mutation_id), result };
+    return { stale: false, removedMutationIds: covered.map((entry) => entry.mutation_id), result };
   });
 }
 

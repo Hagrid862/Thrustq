@@ -177,6 +177,36 @@ describe('applyPullChanges', () => {
     expect(await db.team.get(TEAM)).toBeDefined();
     expect(await getSyncState(db)).toMatchObject({ cursor: '1050', held: { teams: [TEAM] } });
   });
+
+  it('writes nothing for a response to a pull sent from another state: an out-of-order answer', async () => {
+    const sentFirst = await getSyncState(db);
+    await applyPullChanges(db, firstSync, { resultMarkAtSend: 0, sentWith: sentFirst });
+    const sentSecond = await getSyncState(db);
+    // Two pulls sent from the same state; the later answer arrives first.
+    const newer = await applyPullChanges(db, pull('1060', [remove('issue', ISSUE_WEB)]), {
+      resultMarkAtSend: 0,
+      sentWith: sentSecond,
+    });
+    const older = await applyPullChanges(db, pull('1058', [remove('issue', ISSUE_SEC)]), {
+      resultMarkAtSend: 0,
+      sentWith: sentSecond,
+      inTransaction: async () => {
+        throw new Error('must not run');
+      },
+    });
+
+    expect(newer.stale).toBe(false);
+    expect(older).toEqual({ stale: true, removedMutationIds: [], result: undefined });
+    expect(await db.issue.get(ISSUE_SEC)).toBeDefined();
+    expect((await getSyncState(db)).cursor).toBe('1060');
+    // The held sets compare as sets: the same scopes in another order are the same state.
+    const reordered = {
+      cursor: '1060',
+      held: { teams: sentSecond.held.teams, projects: [...sentSecond.held.projects].reverse() },
+    };
+    const next = await applyPullChanges(db, pull('1061', []), { resultMarkAtSend: 0, sentWith: reordered });
+    expect(next.stale).toBe(false);
+  });
 });
 
 describe('resetConfirmedCopy', () => {

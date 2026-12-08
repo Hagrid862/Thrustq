@@ -31,6 +31,9 @@ async function openTab(server: FakeServer, options: Partial<SyncEngineOptions> =
     userId: ANA,
     workspaceId: WORKSPACE,
     send: (request, signal) => server.send(request, signal),
+    sendPull: async () => {
+      throw new Error('No pull in these tests');
+    },
     lock: processLock,
     pushDelay: null,
     ...options,

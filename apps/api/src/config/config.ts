@@ -45,7 +45,7 @@ const envSchema = z.object({
   // Requests for one address per window, whatever the address (an account, invite-only or unknown).
   SIGN_IN_EMAIL_LIMIT: optional(whole(1, 1000)).default(5),
   SIGN_IN_EMAIL_WINDOW_MINUTES: optional(whole(1, 1440)).default(60),
-  // At most one request for one address per this many seconds; 0 turns it off.
+  // At most one request for one address in each window of this many seconds; 0 turns it off.
   SIGN_IN_EMAIL_INTERVAL_SECONDS: optional(whole(0, 3600)).default(60),
   // Requests from one IPv4 address, or one IPv6 /64, per window.
   SIGN_IN_IP_LIMIT: optional(whole(1, 100_000)).default(30),

@@ -57,7 +57,8 @@ export class SignInService {
     };
     const interval = config.SIGN_IN_EMAIL_INTERVAL_SECONDS;
     this.emailLimits = [
-      // One email at a time: the next request for the address waits, and so can't void the last one at once.
+      // One email at a time: the next request for the address waits for the next window, so it can't void the last
+      // one right away (except across a window boundary).
       ...(interval > 0 ? [{ name: 'sign_in:email_interval', limit: 1, windowSeconds: interval }] : []),
       {
         name: 'sign_in:email',

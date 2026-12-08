@@ -5,8 +5,9 @@ import { isIPv4, isIPv6 } from 'node:net';
 // In production the chain is: browser → Railway's edge → `web` (Next.js) → `api` over the private network.
 // - The edge writes the address it received the request from at the end of `X-Forwarded-For` (and in `X-Real-IP`).
 //   A client can send its own `X-Forwarded-For`; whatever it sends stays to the left of what the edge writes.
-// - `web` forwards `/api/*` with every header unchanged and adds no entry of its own (Next's rewrite proxy runs
-//   without `xfwd`; it only sets `X-Forwarded-For` to its peer when the header is missing).
+//   Railway doesn't document this: it is checked once on the deployed app (docs/needs-nikodem.md, #172).
+// - `web` forwards `/api/*` with `X-Forwarded-For` unchanged: Next's rewrite proxy runs without `xfwd`, so it
+//   appends nothing, and sets nothing when the header is missing.
 // - The API's peer is `web`, which only the private network reaches.
 // So in production exactly one entry, the last one, was written by a proxy we trust: `TRUSTED_PROXY_HOPS=1`.
 // Everything to its left is the client's word and is never used. Locally, and when nothing is configured, the hop

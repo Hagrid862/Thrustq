@@ -63,22 +63,24 @@ The API starts without a database and reports `"database": "not-configured"`. In
 
 Everyone else gets the invite-only answer and no email.
 
+Not set up yet, on purpose: pg-boss (with the first queued job).
+
 ### Rate limits
 
 Sign-in requests are limited per address and per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SIGN_IN_EMAIL_INTERVAL_SECONDS` | `60` | At most one request per address in this many seconds. `0` turns it off. |
+| `SIGN_IN_EMAIL_INTERVAL_SECONDS` | `60` | At most one request per address in each window of this many seconds. `0` turns it off. |
 | `SIGN_IN_EMAIL_LIMIT` | `5` | Requests per address per window. |
 | `SIGN_IN_EMAIL_WINDOW_MINUTES` | `60` | That window. |
 | `SIGN_IN_IP_LIMIT` | `30` | Requests per client IP per window: an IPv4 address, or an IPv6 /64. |
 | `SIGN_IN_IP_WINDOW_MINUTES` | `60` | That window. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
-The client IP: the API's peer is `web`, which passes `X-Forwarded-For` on unchanged, and Railway's edge writes the client's address at its end. So production on Railway uses `TRUSTED_PROXY_HOPS=1` (set in `.railway/railway.ts`). Locally, leave it at `0`: the header is ignored and every request counts as the connection's address. Never set it higher than the number of proxies in front of the API, or a client can choose its own address. A limit that counts everyone as one address means the value is too low.
+Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
 
-Not set up yet, on purpose: pg-boss (with the first queued job).
+The client IP: the API's peer is `web`, which passes `X-Forwarded-For` on unchanged, and Railway's edge writes the client's address at its end. So production on Railway uses `TRUSTED_PROXY_HOPS=1` (set in `.railway/railway.ts`). Locally, leave it at `0`: the header is ignored and every request counts as the connection's address. Never set it higher than the number of proxies in front of the API, or a client can choose its own address. A limit that counts everyone as one address means the value is too low.
 
 ## Database
 

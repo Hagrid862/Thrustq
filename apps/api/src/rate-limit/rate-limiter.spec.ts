@@ -69,6 +69,31 @@ describe.runIf(hasTestDatabase)('RateLimiter', () => {
     expect(rows).toEqual([{ aligned: true }]);
   });
 
+  it('deletes the rows of windows that ended, once an hour at most', async () => {
+    const l = limit();
+    const insert = (subject: string, age: string) =>
+      database.db.execute(
+        sql`insert into ${rateLimitCounter} (key, window_start, count)
+            values (${`${l.name}:${subject}`}, now() - ${age}::interval, 1)`,
+      );
+    const subjects = async () => (await countersOf(l.name)).rows.map((row) => row.key.slice(l.name.length + 1));
+    await insert('old', '25 hours');
+    // Could still be the current window of a one-day limit.
+    await insert('recent', '23 hours');
+
+    const instance = limiter();
+    await instance.hit(l, 'a');
+    expect(await subjects()).toEqual(['a', 'recent']);
+
+    await insert('old', '25 hours');
+    await instance.hit(l, 'a');
+    expect(await subjects()).toEqual(['a', 'old', 'recent']);
+  });
+
+  it('refuses a window longer than the sweep keeps', async () => {
+    await expect(limiter().hit(limit({ windowSeconds: 86_401 }), 'a')).rejects.toThrow(/over a day/);
+  });
+
   it('throws a 429 from enforce once over the limit', async () => {
     const l = limit({ limit: 1 });
     await limiter().enforce(l, 'a');

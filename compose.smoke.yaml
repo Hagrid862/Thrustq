@@ -28,7 +28,7 @@ services:
       # Also required in production, also fake on purpose.
       PUBLIC_APP_URL: https://app.smoke.invalid
       SIGN_IN_CODE_SECRET: fake-sign-in-code-secret-for-the-smoke-test
-      # Required in production: `web` sets X-Forwarded-For when nothing in front of it did.
+      # Required in production. Nothing here writes X-Forwarded-For, so requests count as the address of `web`.
       TRUSTED_PROXY_HOPS: "1"
     depends_on:
       migrate: { condition: service_completed_successfully }

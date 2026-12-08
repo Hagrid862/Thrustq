@@ -630,7 +630,7 @@ export const signInRequest = pgTable(
 
 /**
  * Fixed-window counters of the rate limits (ADR 0003), written only by `RateLimiter`. A row counts the requests of one
- * key in one window. Rows of past windows are never read again; the cleanup job (#183) deletes them.
+ * key in one window. Rows of past windows are never read again; `RateLimiter` deletes them after a day.
  */
 export const rateLimitCounter = pgTable(
   'rate_limit_counter',

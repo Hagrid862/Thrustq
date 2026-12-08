@@ -37,5 +37,7 @@ Blocks: the first deploy (#141): the production API does not start without `PUBL
 
 Blocks: nothing. `railway config apply` sets `TRUSTED_PROXY_HOPS=1` on `api`; you set nothing. Railway documents `X-Real-IP` but not how its edge writes `X-Forwarded-For`, which the per-IP sign-in limit reads, so check it once after the first deploy (#141):
 
-1. From your computer, ask for a sign-in email 31 times within an hour (any addresses). The 31st answers "Too many requests".
-2. Right after, from your phone on mobile data (another IP), ask once. It must work. If it is refused too, every visitor counts as one IP: tell an agent, referencing #172.
+1. From your computer, run (your own address, the `web` domain):
+   `curl -X POST https://<web domain>/api/auth/sign-in -H 'Content-Type: application/json' -H 'X-Forwarded-For: 192.0.2.1' -d '{"email":"<your address>"}'`
+2. On the Railway database, run `select key from rate_limit_counter where key like 'sign_in:ip:%' order by window_start desc;`.
+3. The key must end with your own public IP (for IPv6: its first four groups and `::/64`). If it shows `192.0.2.1`, a client can choose its address; if it shows some other address, visitors are counted together. In both cases tell an agent, referencing #172.

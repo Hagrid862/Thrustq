@@ -134,7 +134,7 @@ await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
 - **Stored:** one `sign_in_request` row per address. A new request deletes the earlier ones in the same transaction, under an advisory lock on the address. The row has `hashSignInToken(token)` (SHA-256) and `signInCodeHmac(key, code)` (HMAC-SHA-256 with `SIGN_IN_CODE_SECRET`, injected as `SIGN_IN_CODE_KEY`), from `auth/sign-in-secrets.ts`. Compare them with `sameDigest`.
 - **The link** is `PUBLIC_APP_URL/sign-in/confirm#token=…`: the token is in the fragment, which browsers never send to a server.
 - **Email not accepted:** 503 `service_unavailable`; the person asks again.
-- **Rate limits:** checked first, for every address alike, so a limited answer says nothing about the address: 429 `rate_limited` with `Retry-After`, and no new request, so the email already sent keeps working. Per client IP (`SIGN_IN_IP_LIMIT`), one request per address per `SIGN_IN_EMAIL_INTERVAL_SECONDS`, and `SIGN_IN_EMAIL_LIMIT` per address per window. A request refused by one limit doesn't count against the ones after it (IP, then interval, then window). Values: [setup guide](../../docs/guides/setup.md#sign-in).
+- **Rate limits:** checked first, for every address alike, so a limited answer says nothing about the address: 429 `rate_limited` with `Retry-After`, and no new request, so the email already sent keeps working. Per client IP (`SIGN_IN_IP_LIMIT`), one request per address per `SIGN_IN_EMAIL_INTERVAL_SECONDS`, and `SIGN_IN_EMAIL_LIMIT` per address per window. A request refused by one limit doesn't count against the ones after it (IP, then interval, then window). Values: [setup guide](../../docs/guides/setup.md#rate-limits).
 
 ## Rate limits
 
@@ -147,7 +147,7 @@ await rateLimiter.enforce(limit, subject); // or throw RateLimitedException: 429
 ```
 
 - `name` starts the key (`<name>:<subject>`) and must be unique per limit. Hash anything personal before it becomes a `subject` (sign-in uses the SHA-256 of the address).
-- Fixed windows on the database clock, aligned to their length. Every hit counts, allowed or not. Old windows are never read again; the cleanup job (#183) deletes them.
+- Fixed windows on the database clock, aligned to their length. Every hit counts, allowed or not. Old windows are never read again; a hit deletes those older than a day (so no window is longer than that), at most once an hour.
 - **Client IP:** `clientIp(socket address, X-Forwarded-For, TRUSTED_PROXY_HOPS)` in `common/client-ip.ts`, then `ipRateLimitSubject` (IPv4 as is, IPv6 by its /64). The header is used only as far as `TRUSTED_PROXY_HOPS` entries from its end; the file explains the production chain.
 
 ## Errors

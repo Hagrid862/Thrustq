@@ -147,6 +147,15 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
       await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
     });
 
+    it('counts every spelling of one address as that address', async () => {
+      const email = await member();
+      await ask(app, email, nextIp()).expect(200, { status: 'email_sent' });
+      for (const spelling of [email.toUpperCase(), `  ${email}  `, `\t${email.replace('m', 'M')}\n`]) {
+        expectLimited(await ask(app, spelling, nextIp()));
+      }
+      expect(sentTo(email)).toBe(1);
+    });
+
     it('holds the limit per window, then allows again in the next one', async () => {
       const email = await member();
       for (let i = 0; i < 3; i++) {

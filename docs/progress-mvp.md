@@ -34,18 +34,21 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 009.1 | #152 Change log, workspace counter, change writer | #248 | |
 | 014.1 | #162 Overlay layer: popover, tooltip, confirmation dialog | #246 | Checked in headless Chromium |
 | 023.1 | #171 Sign-in request endpoint | #247 | Rate limits (#172) must land before any deploy |
+| — | Flaky API test teardown | #252 | Pools are closed before the test database is dropped |
+| 017.2 | #165 In-memory indexes and reactive selectors | #249 | |
+| 014.2 | #163 Dropdown and context menu | #250 | Keyboard users cannot read `disabledReason`; needs a design decision |
+| 009.2 | #153 Push endpoint and mutation handler framework | #251 | Review notes (global 4 MB body limit, 400 before 401, test actor switch, membership per mutation) go into #154 |
+| — | Review follow-ups for the store, menu and test pool | #253 | |
 
 ## In progress
 
-Paused. Workers were stopped; open pull requests are not merged. On restart: read each PR's checks and automated review, then continue.
+Paused on 2026-12-08 at Nikodem's request. Workers were stopped; nothing is waiting to be merged. On restart: continue each item from its branch or worktree, do not start over.
 
 | Order | Issue | Pull request | State when paused |
 | --- | --- | --- | --- |
-| 014.2 | #163 Dropdown and context menu | #250 | Finished, CI green; automated review not read yet |
-| 017.2 | #165 In-memory indexes and reactive selectors | #249 | Finished, CI green; automated review not read yet |
-| 009.2 | #153 Push endpoint and mutation handler framework | #251 | Worker stopped mid-task; unfinished |
-| — | Flaky API test teardown (`change-writer.spec.ts`) | #252 | Worker stopped mid-task; unfinished |
-| 023.2 | #172 Sign-in rate limits | none | Worker stopped before opening a pull request; restart from scratch or from its worktree |
+| 023.2 | #172 Sign-in rate limits | none | Branch `feat/172-sign-in-rate-limits` is pushed (four commits); a merge of dev exists only in the local worktree `work/172`. Left: check against the issue, migration number, security review, open the pull request |
+| 019.1 | #169 Shell C layout, routes, Not found, error boundary | none | Worker stopped mid-task; uncommitted work in the local worktree of `feat/169-shell-layout` (not pushed) |
+| 009.3 | #154 Push batch semantics and the push vectors | none | Worker stopped at the start; nothing written yet. The brief includes the review notes from #251 |
 
 ## Blocked
 

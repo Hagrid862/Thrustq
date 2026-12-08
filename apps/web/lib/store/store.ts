@@ -29,7 +29,7 @@ export interface StoreTransaction {
   replaceConfirmed(rows: TableRows): void;
   /** The same writes `applyPullChanges` makes to the local database: purge, then changes, with cascades. */
   applyPull(response: PullChanges): void;
-  /** Queued mutations, applied on top of the current view in order. */
+  /** Queued mutations, applied on top of the current view in order. One already queued (same `id`) is skipped. */
   addLayers(layers: readonly OptimisticLayer[]): void;
   /** Mutations that left the queue (covered by a pull, rejected, dangling). The rest are replayed. */
   removeLayers(ids: Iterable<string>): void;
@@ -74,7 +74,7 @@ export class Store {
   private clock = 0;
   /**
    * Versions of the topics someone has read. Only those are counted: a topic no one read has no reader to tell, and
-   * the first load touches every row.
+   * the first load touches every row. Never pruned: bounded by the data read in a session.
    */
   private readonly versions = new Map<string, number>();
   private readonly subscribers = new Map<string, Set<StoreSubscriber>>();
@@ -155,7 +155,8 @@ export class Store {
 
   /**
    * Runs `write` and publishes everything it did as one change. Synchronous; batches don't nest. If `write` throws,
-   * what it wrote so far is still published (the store stays consistent), then the error is rethrown.
+   * what it wrote so far is still published (the store stays consistent), then the error is rethrown, carrying the
+   * batch's `failedLayers`.
    */
   batch(write: (tx: StoreTransaction) => void): BatchResult {
     if (this.batching) throw new Error('Store batches do not nest');
@@ -167,14 +168,16 @@ export class Store {
       appended: [],
       status: null,
     };
-    let failedLayers: string[] = [];
     try {
       write(this.transaction(state));
-    } finally {
+    } catch (error) {
       this.batching = false;
-      failedLayers = this.commit(state);
+      const failedLayers = this.commit(state);
+      if (error instanceof Error) Object.assign(error, { failedLayers });
+      throw error;
     }
-    return { failedLayers };
+    this.batching = false;
+    return { failedLayers: this.commit(state) };
   }
 
   private transaction(state: BatchState): StoreTransaction {
@@ -205,8 +208,13 @@ export class Store {
       },
       applyPull: (response) => applyPullToStore(tx, response),
       addLayers: (layers) => {
-        this.layers.push(...layers);
-        state.appended.push(...layers);
+        const queued = new Set(this.layers.map((layer) => layer.id));
+        for (const layer of layers) {
+          if (queued.has(layer.id)) continue;
+          queued.add(layer.id);
+          this.layers.push(layer);
+          state.appended.push(layer);
+        }
       },
       removeLayers: (ids) => {
         const removed = new Set(ids);

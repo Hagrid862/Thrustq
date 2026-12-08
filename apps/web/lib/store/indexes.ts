@@ -142,8 +142,12 @@ type Runtime = {
 export class Indexes {
   private readonly byEntity = new Map<SyncEntity, Runtime[]>();
   private readonly groups = new Map<GroupIndexName, Map<string, Set<string>>>();
-  private readonly uniques = new Map<UniqueIndexName, Map<string, string>>();
-  /** Sorted IDs per group topic, valid while the topic's version is the one stored. */
+  /**
+   * The rows claiming each key, the latest last: it holds the key. An optimistic write can claim a key a row already
+   * has, which gets it back when the later one leaves.
+   */
+  private readonly uniques = new Map<UniqueIndexName, Map<string, string[]>>();
+  /** Sorted IDs per group topic, valid while the topic's version is the one stored. Kept for emptied groups. */
   private readonly sorted = new Map<string, { version: number; ids: readonly string[] }>();
 
   constructor(private readonly visible: ReadonlyTables) {
@@ -173,13 +177,15 @@ export class Indexes {
       const newKey = after ? index.key(after) : null;
       if (index.kind === 'unique') {
         if (oldKey === newKey) continue;
-        const map = this.uniques.get(index.name as UniqueIndexName) as Map<string, string>;
-        if (oldKey !== null && map.get(oldKey) === id) {
-          map.delete(oldKey);
+        const map = this.uniques.get(index.name as UniqueIndexName) as Map<string, string[]>;
+        if (oldKey !== null) {
+          const claims = (map.get(oldKey) ?? []).filter((claim) => claim !== id);
+          if (claims.length > 0) map.set(oldKey, claims);
+          else map.delete(oldKey);
           touched.add(indexTopic(index.name, oldKey));
         }
         if (newKey !== null) {
-          map.set(newKey, id);
+          map.set(newKey, [...(map.get(newKey) ?? []), id]);
           touched.add(indexTopic(index.name, newKey));
         }
         continue;
@@ -206,7 +212,7 @@ export class Indexes {
 
   /** The row ID a unique index holds under `key`. */
   unique(index: UniqueIndexName, key: string): string | undefined {
-    return this.uniques.get(index)?.get(key);
+    return this.uniques.get(index)?.get(key)?.at(-1);
   }
 
   /** The IDs in a group, sorted by the index's order. The same array until the group changes. */

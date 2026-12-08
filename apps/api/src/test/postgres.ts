@@ -9,12 +9,16 @@ export function databaseUrl(url: string, name: string): string {
 
 /**
  * A pool for tests, and a `close` that resolves only when its connections are closed. `pool.end()` alone resolves
- * before that, so a following `drop database … with (force)` would kill them and fail the run.
+ * before that, so a following `drop database … with (force)` would kill them and fail the run. `close` rejects with
+ * the first error an idle connection had, unless the server was told to terminate it.
  */
 export function createPool(url: string, max: number) {
   const pool = new pg.Pool({ connectionString: url, max });
-  // As in the production pool: a connection that drops while idle must not crash the process.
-  pool.on('error', () => {});
+  // A connection that drops while idle must not crash the process, but only a termination (57P01) is expected.
+  let failure: Error | undefined;
+  pool.on('error', (error: Error & { code?: string }) => {
+    if (error.code !== '57P01') failure ??= error;
+  });
   const closed: Promise<unknown>[] = [];
   pool.on('connect', (client) => closed.push(new Promise((resolve) => client.once('end', resolve))));
   return {
@@ -22,6 +26,7 @@ export function createPool(url: string, max: number) {
     async close() {
       if (!pool.ending) await pool.end();
       await Promise.all(closed);
+      if (failure) throw failure;
     },
   };
 }

@@ -14,6 +14,8 @@ const allowed: Record<string, string> = {
   'test/leak.ts': 'the leak-test fixture',
   'sync/change-scope.ts': 'derives the sync scope of membership rows, and the workspaces a `user` change goes to',
   'sync/change-scope.spec.ts': 'deletes a team member to test the scope of the delete',
+  'sync/handlers/index.ts': 'names the membership mutations (`team_member.add`, …), not their tables',
+  'sync/push.spec.ts': 'removes a member during a push to test the per-mutation re-check',
 };
 
 const ACCESS =

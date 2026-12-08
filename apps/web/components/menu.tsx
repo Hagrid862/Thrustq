@@ -117,6 +117,8 @@ function DisabledItem({ item, submenu }: { item: MenuItem; submenu: boolean }) {
       aria-keyshortcuts={item.shortcut}
       aria-description={item.disabledReason}
       data-disabled=""
+      // A click would move focus to the popup and lose the keyboard position.
+      onMouseDown={(event) => event.preventDefault()}
       className={itemClass(item)}
     >
       <ItemContent item={item} submenu={submenu} />

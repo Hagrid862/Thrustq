@@ -1,13 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ActorModule } from '../actor/actor.module.js';
 import { PermissionModule } from '../permission/permission.module.js';
+import { PullService } from './pull.service.js';
 import { PushService } from './push.service.js';
 import { SyncController } from './sync.controller.js';
 
-/** `POST /api/sync/push` and its mutation handlers. Pull comes with #155. */
+/** `POST /api/sync/pull`, and `POST /api/sync/push` with its mutation handlers. */
 @Module({
   imports: [ActorModule, PermissionModule],
   controllers: [SyncController],
-  providers: [PushService],
+  providers: [PullService, PushService],
 })
 export class SyncModule {}

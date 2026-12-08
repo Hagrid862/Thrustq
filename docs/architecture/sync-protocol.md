@@ -158,9 +158,10 @@ All of it in **one repeatable-read, read-only transaction** (spike result), so v
 4. **Purge:** `purge.projects = held.projects − VP`, `purge.teams = held.teams − VT`. A held ID that doesn't exist, or belongs to another workspace, is purged too: the client can't tell, and doesn't need to.
 5. **Bootstrap:** `bootstrap.projects = VP − held.projects`, `bootstrap.teams = VT − held.teams`. With `cursor: null`, `bootstrap.workspace` is `true` and the lists are all of `VP` and `VT`.
 6. **Incremental changes** (only when `cursor` is not `null`): every `change` row with `cursor < seq ≤ last_seq` that passes the [pull filter](data-model.md#sync-scopes), and whose `project_id`, `ref_project_id` and `team_id` are not in the bootstrap lists (those scopes come as a snapshot instead).
-7. **Collapse:** keep only the last of those changes (highest `seq`) per `(entity, entity_id)`.
+7. **Collapse:** for each `(entity, entity_id)` with at least one of those changes, keep only its last change in `cursor < seq ≤ last_seq` (highest `seq`), counting the changes that don't pass the filter too.
    - Last is `delete`: send a [`delete`](#rows-on-the-wire).
    - Last is `upsert`: read the current row and send it. If the row is missing, or its scope now differs from the scope of that change, the log and the tables disagree: answer [`reset`](#reset) with `inconsistent`, never a guess (ADR 0002 guarantee, point 6).
+   - Last doesn't pass the filter: send a `delete`. The row has left what the person can see; its ID is one they were allowed to receive.
 8. **Snapshot** of the bootstrap: every current row whose scope passes the pull filter and touches the bootstrap. Exactly: a row is in the snapshot when its scope columns pass the filter **and** at least one of them (`project_id`, `ref_project_id`, `team_id`) is in a bootstrap list, or, when `bootstrap.workspace` is `true`, every row whose scope passes. A row's scope is what the change writer would write for an upsert of it now; the server uses one function for both.
 9. **Merge:** an `(entity, id)` in the snapshot is dropped from the incremental list. Each `(entity, id)` appears at most once in a response.
 
@@ -776,6 +777,7 @@ Open points the earlier documents left, decided for protocol version 1. Each is 
 21. **A `uuid7` also has the RFC 9562 variant**, and an ID of the wrong shape is `validation_failed`, not `id_conflict` (found while writing the schemas, #151).
 22. **Deleting an issue on the client deletes the rows under it.** A move out of sight sends only the issue's `delete`; without this rule its aliases and Activity would stay behind (#151).
 23. **Taking an issue number doesn't change the `project` row**, so issue creates and moves don't re-send the project (#151).
+24. **The collapse looks at every change of a row in the window, not only the visible ones** (step 7). A move writes a `delete` only for the issue; the rows under it get an `upsert` under the new project. For a person who sees only the old project, a comment's last *visible* change is an upsert whose scope is no longer the row's, which would answer a false `inconsistent`, and sending the row would leak it. The last change overall is the invisible one, so the comment is sent as a `delete`, which is a no-op after the issue's own `delete` (#155).
 
 ## Left open
 

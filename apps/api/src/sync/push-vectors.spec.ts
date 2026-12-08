@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import {
   apiErrorSchema,
   checkSyncVector,
+  pullResponseSchema,
   type SyncEntity,
   type SyncVector,
   type SyncVectorStep,
@@ -22,32 +23,21 @@ import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import type { Db } from '../database/database.js';
-import {
-  activityEvent,
-  activityEventRef,
-  assignmentMarker,
-  comment,
-  issue,
-  issueAlias,
-  issueLabel,
-  label,
-  project,
-  projectMember,
-  team,
-  teamMember,
-  user,
-  workspace,
-  workspaceMember,
-} from '../database/schema.js';
+import { issueAlias, project, user, workspace, workspaceCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createWorkspaceCounter } from './change-writer.js';
+import { syncTableOf } from './sync-rows.js';
 
-// The shared push vectors (packages/shared/sync-vectors/README.md) against the real endpoint. The server runner:
+// The shared vectors (packages/shared/sync-vectors/README.md) against the real endpoints. The server runner:
 // - seeds each vector into an empty database,
 // - sends every `push` step as its actor and compares the answer,
+// - sends every `pull` step that #155 covers (a cursor, plain changes) and compares the answer as the README says,
 // - checks every `expect_server` step against the tables,
-// - skips `act` and `expect_client` (client steps) and, until the pull endpoint exists (#155), `pull` steps. Pull is
-//   read-only, so skipping it changes nothing the push and server steps see. #155 runs them here.
+// - skips `act` and `expect_client` (client steps).
+//
+// SKIPPED UNTIL #156: a `pull` whose request has `cursor: null` or whose answer has a `purge` or a `bootstrap` (the
+// first sync and access changes). Pull is read-only, so skipping one changes nothing later steps see; its answer's
+// cursor is bound to the workspace's `last_seq` at that step, which is the cursor that pull answers.
 
 const vectorsDirectory = dirname(createRequire(import.meta.url).resolve('@thrustq/shared/sync-vectors/README.md'));
 const vectors: SyncVector[] = readdirSync(vectorsDirectory)
@@ -55,30 +45,7 @@ const vectors: SyncVector[] = readdirSync(vectorsDirectory)
   .sort()
   .map((file) => syncVectorSchema.parse(JSON.parse(readFileSync(join(vectorsDirectory, file), 'utf8'))));
 
-/** The table of each synced entity. `saved_view` has no table yet (the saved views issue); no vector seeds it. */
-const tables: Partial<Record<SyncEntity, PgTable>> = {
-  workspace,
-  user,
-  workspace_member: workspaceMember,
-  label,
-  team,
-  team_member: teamMember,
-  project,
-  project_member: projectMember,
-  issue,
-  issue_alias: issueAlias,
-  issue_label: issueLabel,
-  comment,
-  activity_event: activityEvent,
-  activity_event_ref: activityEventRef,
-  assignment_marker: assignmentMarker,
-};
-
-const tableOf = (entity: SyncEntity): PgTable => {
-  const table = tables[entity];
-  if (!table) throw new Error(`The runner has no table for ${entity}`);
-  return table;
-};
+const tableOf = syncTableOf;
 
 const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 const toSnake = (key: string) => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
@@ -172,7 +139,99 @@ function seedTimestamps(vector: SyncVector): Set<string> {
   return found;
 }
 
-describe.runIf(hasTestDatabase)('the push vectors against POST /api/sync/push', () => {
+/** What a vector's run has bound so far (README, "Comparing responses"). */
+interface Bindings {
+  /** Cursor names to the cursors the server answered. */
+  readonly cursors: Map<string, string>;
+  /** Server values to the IDs the server made. */
+  readonly values: Map<string, string>;
+}
+
+interface CompareContext {
+  readonly timestamps: Set<string>;
+  readonly serverValues: Set<string>;
+  readonly bound: Bindings;
+}
+
+/** A pull step of the first sync, or one whose answer purges or bootstraps: #156. */
+function needs156(step: Extract<SyncVectorStep, { do: 'pull' }>): boolean {
+  const body = step.response.body as {
+    purge?: { teams: string[]; projects: string[] };
+    bootstrap?: { workspace: boolean; teams: string[]; projects: string[] };
+  };
+  const { purge, bootstrap } = body;
+  return (
+    step.request.cursor === null ||
+    (purge?.teams.length ?? 0) + (purge?.projects.length ?? 0) > 0 ||
+    (bootstrap?.teams.length ?? 0) + (bootstrap?.projects.length ?? 0) > 0 ||
+    bootstrap?.workspace === true
+  );
+}
+
+/**
+ * Whether `actual` matches `expected` (README, "Comparing responses"): a server value matches the ID it is bound to, or
+ * any ID not bound to another one (the new bindings go to `tentative`); a timestamp not in the seed matches any.
+ */
+function matches(expected: unknown, actual: unknown, context: CompareContext, tentative: Map<string, string>): boolean {
+  if (typeof expected === 'string' && context.serverValues.has(expected)) {
+    if (typeof actual !== 'string') return false;
+    const bound = context.bound.values.get(expected) ?? tentative.get(expected);
+    if (bound !== undefined) return bound === actual;
+    const taken = [...context.bound.values.values(), ...tentative.values()].includes(actual);
+    if (taken) return false;
+    tentative.set(expected, actual);
+    return true;
+  }
+  if (typeof expected === 'string' && TIMESTAMP.test(expected) && !context.timestamps.has(expected)) {
+    return typeof actual === 'string' && TIMESTAMP.test(actual);
+  }
+  if (Array.isArray(expected)) {
+    return (
+      Array.isArray(actual) &&
+      actual.length === expected.length &&
+      expected.every((item, index) => matches(item, actual[index], context, tentative))
+    );
+  }
+  if (expected !== null && typeof expected === 'object') {
+    if (actual === null || typeof actual !== 'object' || Array.isArray(actual)) return false;
+    const keys = Object.keys(expected);
+    return (
+      keys.length === Object.keys(actual).length &&
+      keys.every((key) =>
+        matches(
+          (expected as Record<string, unknown>)[key],
+          (actual as Record<string, unknown>)[key],
+          context,
+          tentative,
+        ),
+      )
+    );
+  }
+  return expected === actual;
+}
+
+/** `changes` compare as sets: each expected change matches a different actual one, and there are no others. */
+function matchChanges(expected: readonly unknown[], actual: readonly unknown[], context: CompareContext, at: string) {
+  const left = [...actual];
+  // Changes whose ID is known first, so a server value binds only among the rest.
+  const known = (change: unknown) => (!context.serverValues.has((change as { id: string }).id) ? 0 : 1);
+  for (const change of [...expected].sort((a, b) => known(a) - known(b))) {
+    const index = left.findIndex((candidate) => {
+      const tentative = new Map<string, string>();
+      if (!matches(change, candidate, context, tentative)) return false;
+      for (const [name, id] of tentative) context.bound.values.set(name, id);
+      return true;
+    });
+    expect(
+      index,
+      `${at}: no change in the answer matches ${JSON.stringify(change)}\nanswer: ${JSON.stringify(actual)}`,
+    ).not.toBe(-1);
+    left.splice(index, 1);
+  }
+  expect(left, `${at}: changes the vector does not expect`).toEqual([]);
+}
+
+describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /api/sync/pull', () => {
   const database = setupTestDatabase();
   let app: INestApplication;
 
@@ -188,6 +247,9 @@ describe.runIf(hasTestDatabase)('the push vectors against POST /api/sync/push', 
 
   afterAll(() => app?.close());
 
+  /** The pull steps that ran, not skipped for #156. */
+  const ranPulls: string[] = [];
+
   it('has vectors to run, each consistent', () => {
     expect(vectors.length).toBeGreaterThan(0);
     for (const vector of vectors) expect(checkSyncVector(vector), vector.name).toEqual([]);
@@ -198,13 +260,78 @@ describe.runIf(hasTestDatabase)('the push vectors against POST /api/sync/push', 
     await seed(database.db, vector);
     const timestamps = seedTimestamps(vector);
     const serverValues = new Set(vector.server_values ?? []);
+    const bound: Bindings = { cursors: new Map(), values: new Map() };
 
     for (const [index, step] of vector.steps.entries()) {
       const at = `${vector.name}, step ${index} (${step.do})${step.note ? `: ${step.note}` : ''}`;
       if (step.do === 'push') await runPush(vector, step, at);
+      if (step.do === 'pull') await runPull(vector, step, at, { timestamps, serverValues, bound });
       if (step.do === 'expect_server') await runExpectServer(step, at, timestamps, serverValues);
     }
   });
+
+  it('ran the pull steps with a cursor and plain changes', () => {
+    expect(ranPulls).toHaveLength(7);
+  });
+
+  /** Binds a cursor name to the cursor the server answered, or checks it against an earlier binding. */
+  function bindCursor(bound: Bindings, name: string, actual: string, at: string) {
+    const earlier = bound.cursors.get(name);
+    if (earlier === undefined) bound.cursors.set(name, actual);
+    else expect(actual, `${at}: cursor "${name}"`).toBe(earlier);
+  }
+
+  async function runPull(
+    vector: SyncVector,
+    step: Extract<SyncVectorStep, { do: 'pull' }>,
+    at: string,
+    context: CompareContext,
+  ) {
+    const actor = vector.actors[step.actor];
+    if (!actor) throw new Error(`${at}: unknown actor`);
+    const expected = step.response;
+    const body = expected.body as Record<string, unknown>;
+    if (expected.status === 200 && body.type === 'changes' && needs156(step)) {
+      // #156: the first sync and access changes. The cursor that pull would answer is the counter now.
+      const [counter] = await database.db
+        .select()
+        .from(workspaceCounter)
+        .where(eq(workspaceCounter.workspaceId, step.request.workspace_id));
+      bindCursor(context.bound, String(body.cursor), String(counter?.lastSeq ?? 0), at);
+      return;
+    }
+    ranPulls.push(at);
+    const cursor = step.request.cursor === null ? null : context.bound.cursors.get(step.request.cursor);
+    if (cursor === undefined) throw new Error(`${at}: cursor "${step.request.cursor}" was never answered`);
+    const response = await request(app.getHttpServer())
+      .post('/api/sync/pull')
+      .set(TEST_USER_HEADER, actor.user_id)
+      .send({ ...step.request, cursor });
+    expect(response.status, at).toBe(expected.status);
+    if (expected.status !== 200) {
+      apiErrorSchema.parse(response.body);
+      expect(comparable(response.body), at).toEqual(comparable(expected.body));
+      return;
+    }
+    const actual = pullResponseSchema.parse(response.body);
+    expect(actual.type, at).toBe(body.type);
+    if (actual.type !== 'changes' || body.type !== 'changes') {
+      expect(actual, at).toEqual(body);
+      return;
+    }
+    const wanted = pullResponseSchema.parse(body);
+    if (wanted.type !== 'changes') throw new Error('unreachable');
+    bindCursor(context.bound, wanted.cursor, actual.cursor, at);
+    for (const key of ['purge', 'bootstrap'] as const) {
+      const sets = (value: typeof actual.purge) => ({
+        teams: [...value.teams].sort(),
+        projects: [...value.projects].sort(),
+      });
+      expect(sets(actual[key]), `${at}: ${key}`).toEqual(sets(wanted[key]));
+    }
+    expect(actual.bootstrap.workspace, `${at}: bootstrap.workspace`).toBe(wanted.bootstrap.workspace);
+    matchChanges(wanted.changes, actual.changes, context, at);
+  }
 
   async function runPush(vector: SyncVector, step: Extract<SyncVectorStep, { do: 'push' }>, at: string) {
     const actor = vector.actors[step.actor];

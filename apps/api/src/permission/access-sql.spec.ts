@@ -18,7 +18,8 @@ const allowed: Record<string, string> = {
   'sync/push.spec.ts': 'removes a member during a push to test the per-mutation re-check',
   'sync/handlers/project-member.ts': '`project_member.remove` deletes the membership row',
   'sync/handlers/mutations.spec.ts': 'checks the membership rows `project_member.remove` deletes',
-  'sync/push-vectors.spec.ts': "seeds the vectors' rows, memberships included, and checks them by entity name",
+  'sync/sync-rows.ts': 'maps every synced entity to its table, the membership tables included, to send their rows',
+  'sync/pull.spec.ts': "pulls as the leak fixture's team member (`fixture.viewers.teamMember`)",
 };
 
 const ACCESS =

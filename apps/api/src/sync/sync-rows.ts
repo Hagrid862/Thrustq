@@ -1,0 +1,89 @@
+import { type SyncEntity, type SyncRow, syncRowSchemas } from '@thrustq/shared';
+import { getTableColumns, inArray } from 'drizzle-orm';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
+import type { Client } from '../database/database.js';
+import {
+  activityEvent,
+  activityEventRef,
+  assignmentMarker,
+  comment,
+  issue,
+  issueAlias,
+  issueLabel,
+  label,
+  project,
+  projectMember,
+  team,
+  teamMember,
+  user,
+  workspace,
+  workspaceMember,
+} from '../database/schema.js';
+
+// The synced tables and their rows on the wire (sync-protocol.md, "Rows on the wire"). The columns sent are exactly
+// the keys of the shared row schema of each entity, so a column that isn't on the wire (`project.next_issue_number`,
+// a user's sign-in data) is never read, let alone sent.
+
+/** The table of each synced entity. `saved_view` has no table yet (the saved views issue, #128). */
+export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
+  workspace,
+  user,
+  workspace_member: workspaceMember,
+  label,
+  team,
+  team_member: teamMember,
+  project,
+  project_member: projectMember,
+  issue,
+  issue_alias: issueAlias,
+  issue_label: issueLabel,
+  comment,
+  activity_event: activityEvent,
+  activity_event_ref: activityEventRef,
+  assignment_marker: assignmentMarker,
+};
+
+export function syncTableOf(entity: SyncEntity): PgTable {
+  const table = syncTables[entity];
+  if (!table) throw new Error(`Sync: ${entity} has no table yet`);
+  return table;
+}
+
+const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+
+/** The table's columns for the wire keys of an entity, keyed by wire key. */
+function wireColumns(entity: SyncEntity): Record<string, PgColumn> {
+  const columns = getTableColumns(syncTableOf(entity));
+  return Object.fromEntries(
+    Object.keys(syncRowSchemas[entity].shape).map((key) => {
+      const column = columns[toCamel(key)];
+      if (!column) throw new Error(`Sync: ${entity} has no column for ${key}`);
+      return [key, column];
+    }),
+  );
+}
+
+/** A value as the wire has it: a timestamp as RFC 3339 in UTC with milliseconds; the rest as the driver gave it. */
+const toWire = (value: unknown) => (value instanceof Date ? value.toISOString() : value);
+
+/** Reads the current rows of `ids` in wire form, keyed by id. An id without a row is not in the map. */
+export async function readWireRows<E extends SyncEntity>(
+  client: Client,
+  entity: E,
+  ids: readonly string[],
+): Promise<Map<string, SyncRow<E>>> {
+  if (ids.length === 0) return new Map();
+  const columns = wireColumns(entity);
+  const idColumn = columns.id;
+  if (!idColumn) throw new Error(`Sync: ${entity} has no id column`);
+  const rows = await client
+    .select(columns)
+    .from(syncTableOf(entity))
+    .where(inArray(idColumn, [...new Set(ids)]));
+  return new Map(
+    rows.map((row) => {
+      const wire = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, toWire(value)]));
+      return [wire.id as string, wire as SyncRow<E>];
+    }),
+  );
+}

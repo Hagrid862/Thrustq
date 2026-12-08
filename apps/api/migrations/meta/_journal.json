@@ -36,6 +36,13 @@
       "when": 1796712018391,
       "tag": "0004_add-issue-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796712479077,
+      "tag": "0005_add-visibility-views",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,48 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+// The rule (README, "Permissions"): nothing outside `src/permission` decides who may see what. So no other file
+// names the membership tables or the visibility views, in Drizzle or in SQL. Code that has to (the schema, the
+// factories, a mutation that adds or removes a member) is listed here, with the reason, and reviewed when added.
+const allowed: Record<string, string> = {
+  'database/schema.ts': 'defines the tables and the views',
+  'database/migrate.spec.ts': 'lists the tables and views a migration creates',
+  'database/schema.spec.ts': 'tests the constraints of the membership tables',
+  'test/factories.ts': 'creates members for tests',
+  'test/leak.ts': 'the leak-test fixture',
+};
+
+const ACCESS =
+  /\b(workspaceMember|teamMember|projectMember|visibleProject|visibleTeam)\b|\b(workspace_member|team_member|project_member|visible_project|visible_team)\b/;
+
+const src = fileURLToPath(new URL('..', import.meta.url));
+
+function files(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return files(path);
+    return entry.name.endsWith('.ts') ? [path] : [];
+  });
+}
+
+describe('access SQL', () => {
+  it('is written only in src/permission', () => {
+    const offenders = files(src)
+      .map((path) => relative(src, path).split('\\').join('/'))
+      .filter((path) => !path.startsWith('permission/') && !(path in allowed))
+      .flatMap((path) =>
+        readFileSync(join(src, path), 'utf8')
+          .split('\n')
+          .flatMap((line, index) => (ACCESS.test(line) ? [`${path}:${index + 1}: ${line.trim()}`] : [])),
+      );
+    expect(offenders, 'Use PermissionService or src/permission/visibility.ts instead').toEqual([]);
+  });
+
+  it('allows only files that still exist and still need it', () => {
+    for (const path of Object.keys(allowed)) {
+      expect(ACCESS.test(readFileSync(join(src, path), 'utf8')), path).toBe(true);
+    }
+  });
+});

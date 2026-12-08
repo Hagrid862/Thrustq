@@ -42,6 +42,8 @@ describe.runIf(config)('applyMigrations', () => {
       'team',
       'team_member',
       'user',
+      'visible_project',
+      'visible_team',
       'workspace',
       'workspace_member',
     ]);

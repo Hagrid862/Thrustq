@@ -57,7 +57,7 @@ Types used below:
 | `access` | string | `public`, `private` |
 | `role` | string | `owner`, `member` |
 
-A length counts Unicode code points, not bytes or UTF-16 units, so every language counts the same way.
+A length counts Unicode code points, not bytes or UTF-16 units, so every language counts the same way. A `name`, `title`, `text` or `body` is well-formed Unicode without U+0000: a lone surrogate or U+0000, which the database can't store, is `validation_failed`.
 
 **Example IDs.** The examples share one cast: workspace Acme `…0001`, Nora (owner) `…00a0`, Ana `…00a1`, Ben `…00a2`, team Web `…00b1`, projects WEB (public, the team's Triage project) `…00c1`, SEC (private, Ana is a member) `…00c2` and OPS (private, then made public) `…00c3`, issues `…00d*`, comments `…00e*`, labels `…00f*`, Ana's client `…c1a1`. The full IDs start with `01939000-0000-7000-8000-`.
 

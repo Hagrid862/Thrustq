@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import type { Db, Transaction } from '../database/database.js';
+import type { Client } from '../database/database.js';
 import {
   type ActivityEvent,
   type ActivityEventRef,
@@ -53,8 +53,6 @@ import {
 // A parent that isn't passed is created. A person that isn't passed is created with the memberships the data model
 // requires of them; a `userId` that is passed is used as it is.
 // Rows the data model writes together are created together: an issue gets its alias, marker and Activity.
-
-type Client = Db | Transaction;
 
 let sequence = 0;
 /** A number unique within the test file, for labels, names and prefixes. */

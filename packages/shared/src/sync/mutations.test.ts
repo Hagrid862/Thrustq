@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { issueCreate, issueSetStatus, type MutationHandlers, mutationRegistry } from './mutations.js';
+import { createMutationRegistry, defineMutation } from './registry.js';
+
+const id = (suffix: string) => `01939000-0000-7000-8000-${suffix.padStart(12, '0')}`;
+const valid = (name: string, args: unknown) => mutationRegistry.get(name)?.args.safeParse(args).success;
+
+describe('the mutation registry', () => {
+  it('fails when a name is registered twice', () => {
+    const again = defineMutation({
+      name: 'issue.set_status',
+      args: z.strictObject({}),
+      result: z.object({}),
+      online: true,
+    });
+    expect(() => createMutationRegistry([issueCreate, issueSetStatus, again])).toThrow(
+      'The mutation "issue.set_status" is registered twice',
+    );
+  });
+
+  it('has the named mutations of the data model, with the online ones marked', () => {
+    const online = mutationRegistry.definitions.filter((definition) => definition.online).map((d) => d.name);
+    expect(mutationRegistry.names).toHaveLength(33);
+    expect(online).toEqual([
+      'issue.move',
+      'label.create',
+      'workspace.rename',
+      'workspace_member.set_role',
+      'workspace_member.remove',
+      'team.create',
+      'team.rename',
+      'team_member.add',
+      'team_member.remove',
+      'project.create',
+      'project.rename',
+      'project.set_access',
+      'project.archive',
+      'project_member.add',
+      'project_member.remove',
+    ]);
+  });
+
+  it('answers undefined for an unknown name', () => {
+    expect(mutationRegistry.get('issue.set_status_v9')).toBeUndefined();
+    expect(mutationRegistry.has('issue.set_status')).toBe(true);
+    expect(mutationRegistry.get('issue.set_status').online).toBe(false);
+  });
+
+  it('gives every mutation a schema that converts to OpenAPI', () => {
+    for (const definition of mutationRegistry.definitions) {
+      expect(() => z.toJSONSchema(definition.args, { target: 'openapi-3.0' })).not.toThrow();
+      expect(() => z.toJSONSchema(definition.result, { target: 'openapi-3.0' })).not.toThrow();
+    }
+  });
+
+  it('types a handler per name', () => {
+    type Handler = MutationHandlers<{ userId: string }>['issue.create'];
+    const handler: Handler = async (args) => ({ number: args.title.length });
+    expect(handler).toBeTypeOf('function');
+  });
+});
+
+describe('mutation arguments', () => {
+  it('refuse keys that are not listed', () => {
+    expect(valid('issue.set_status', { issue_id: id('d1'), status: 'done' })).toBe(true);
+    expect(valid('issue.set_status', { issue_id: id('d1'), status: 'done', priority: 'low' })).toBe(false);
+    expect(valid('assignment.mark_all_seen', {})).toBe(true);
+    expect(valid('assignment.mark_all_seen', { issue_id: id('d1') })).toBe(false);
+  });
+
+  it('need UUID v7 for IDs a mutation creates', () => {
+    expect(valid('comment.create', { id: id('e2'), issue_id: id('d4'), body: 'Only in Safari.' })).toBe(true);
+    const v4 = '01939000-0000-4000-8000-0000000000e2';
+    expect(valid('comment.create', { id: v4, issue_id: id('d4'), body: 'Only in Safari.' })).toBe(false);
+  });
+
+  it('allow null only where the spec says so', () => {
+    expect(valid('issue.set_assignee', { issue_id: id('d1'), assignee_id: null })).toBe(true);
+    expect(valid('issue.set_parent', { issue_id: id('d1'), parent_id: null })).toBe(true);
+    expect(valid('issue.set_status', { issue_id: id('d1'), status: null })).toBe(false);
+    expect(valid('issue.create', { id: id('d4'), project_id: id('c1'), title: 'A', description: null })).toBe(false);
+  });
+
+  it('tie saved view scopes to project_id and team_id', () => {
+    const base = { id: id('f9'), name: 'Mine', filters: { status: ['todo'] }, layout: 'board' };
+    expect(valid('saved_view.create', { ...base, scope: 'project', project_id: id('c1') })).toBe(true);
+    expect(valid('saved_view.create', { ...base, scope: 'project' })).toBe(false);
+    expect(valid('saved_view.create', { ...base, scope: 'team', team_id: id('b1') })).toBe(true);
+    expect(valid('saved_view.create', { ...base, scope: 'team', project_id: id('c1') })).toBe(false);
+    expect(valid('saved_view.create', { ...base, scope: 'my_issues' })).toBe(true);
+    expect(valid('saved_view.create', { ...base, scope: 'my_issues', team_id: id('b1') })).toBe(false);
+  });
+
+  it('check saved view filters', () => {
+    const base = { id: id('f9'), name: 'Mine', scope: 'my_issues', layout: 'list' };
+    expect(valid('saved_view.create', { ...base, filters: { assignee_ids: [null, id('a1')] } })).toBe(true);
+    expect(valid('saved_view.create', { ...base, filters: { status: ['blocked'] } })).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: { sort: 'title' } })).toBe(false);
+  });
+
+  it('need at least one change in saved_view.update', () => {
+    expect(valid('saved_view.update', { saved_view_id: id('f9'), layout: 'list' })).toBe(true);
+    expect(valid('saved_view.update', { saved_view_id: id('f9') })).toBe(false);
+  });
+
+  it('take member_ids only for private projects', () => {
+    const project = { id: id('c4'), team_id: id('b1'), name: 'Website', prefix: 'SITE' };
+    expect(valid('project.create', { ...project, access: 'public' })).toBe(true);
+    expect(valid('project.create', { ...project, access: 'public', member_ids: [] })).toBe(false);
+    expect(valid('project.create', { ...project, access: 'private', member_ids: [id('a1')] })).toBe(true);
+    expect(valid('project.create', { ...project, access: 'private' })).toBe(true);
+    expect(valid('project.set_access', { project_id: id('c3'), access: 'public' })).toBe(true);
+    expect(valid('project.set_access', { project_id: id('c3'), access: 'private' })).toBe(false);
+    expect(valid('project.set_access', { project_id: id('c3'), access: 'private', member_ids: [] })).toBe(true);
+  });
+
+  it('limit ID arrays to 100, and member_ids to 500', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => id(`a${i.toString(16).padStart(3, '0')}`));
+    const issue = { id: id('d4'), project_id: id('c1'), title: 'Labels' };
+    expect(valid('issue.create', { ...issue, label_ids: ids(100) })).toBe(true);
+    expect(valid('issue.create', { ...issue, label_ids: ids(101) })).toBe(false);
+    const team = { id: id('b9'), name: 'Ops', default_project: { id: id('c9'), prefix: 'OPS' } };
+    expect(valid('team.create', { ...team, member_ids: ids(500) })).toBe(true);
+    expect(valid('team.create', { ...team, member_ids: ids(501) })).toBe(false);
+  });
+
+  it('check prefixes', () => {
+    const team = { id: id('b9'), name: 'Ops', member_ids: [] };
+    expect(valid('team.create', { ...team, default_project: { id: id('c9'), prefix: 'OPS' } })).toBe(true);
+    expect(valid('team.create', { ...team, default_project: { id: id('c9'), prefix: 'ops' } })).toBe(false);
+    expect(valid('team.create', { ...team, default_project: { id: id('c9'), prefix: 'OPERATIONS' } })).toBe(false);
+  });
+});

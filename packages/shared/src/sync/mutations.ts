@@ -1,0 +1,380 @@
+// Every named mutation of protocol version 1: arguments, result and the online-only flag
+// (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
+import { z } from 'zod';
+import { issueStatusSchema } from '../issue-status.js';
+import { createMutationRegistry, defineMutation } from './registry.js';
+import { savedViewFiltersSchema } from './rows.js';
+import {
+  bodySchema,
+  dateSchema,
+  issuePrioritySchema,
+  labelColorSchema,
+  nameSchema,
+  projectPrefixSchema,
+  savedViewLayoutSchema,
+  textSchema,
+  titleSchema,
+  uniqueList,
+  uuid7Schema,
+  uuidSchema,
+  workspaceRoleSchema,
+} from './types.js';
+
+const empty = z.object({});
+const issueNumber = z.object({ number: z.int().positive() });
+const memberIds = uniqueList(uuidSchema, 500);
+
+const issueField = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObject({ issue_id: uuidSchema, ...shape });
+
+// Issues, comments, labels, markers: any member who can see the project.
+
+export const issueCreate = defineMutation({
+  name: 'issue.create',
+  args: z.strictObject({
+    id: uuid7Schema,
+    project_id: uuidSchema,
+    title: titleSchema,
+    description: textSchema.optional(),
+    status: issueStatusSchema.optional(),
+    priority: issuePrioritySchema.optional(),
+    assignee_id: uuidSchema.nullable().optional(),
+    label_ids: uniqueList(uuidSchema).optional(),
+    due_date: dateSchema.nullable().optional(),
+    parent_id: uuidSchema.nullable().optional(),
+  }),
+  result: issueNumber,
+  online: false,
+});
+
+export const issueSetTitle = defineMutation({
+  name: 'issue.set_title',
+  args: issueField({ title: titleSchema }),
+  result: empty,
+  online: false,
+});
+
+export const issueSetDescription = defineMutation({
+  name: 'issue.set_description',
+  args: issueField({ description: textSchema, base_version: z.int().nonnegative() }),
+  result: z.object({ description_version: z.int().nonnegative() }),
+  online: false,
+});
+
+export const issueSetStatus = defineMutation({
+  name: 'issue.set_status',
+  args: issueField({ status: issueStatusSchema }),
+  result: empty,
+  online: false,
+});
+
+export const issueSetPriority = defineMutation({
+  name: 'issue.set_priority',
+  args: issueField({ priority: issuePrioritySchema }),
+  result: empty,
+  online: false,
+});
+
+export const issueSetAssignee = defineMutation({
+  name: 'issue.set_assignee',
+  args: issueField({ assignee_id: uuidSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+export const issueAddLabel = defineMutation({
+  name: 'issue.add_label',
+  args: issueField({ label_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+export const issueRemoveLabel = defineMutation({
+  name: 'issue.remove_label',
+  args: issueField({ label_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+export const issueSetDueDate = defineMutation({
+  name: 'issue.set_due_date',
+  args: issueField({ due_date: dateSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+export const issueSetParent = defineMutation({
+  name: 'issue.set_parent',
+  args: issueField({ parent_id: uuidSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** The result is the number in the new project. */
+export const issueMove = defineMutation({
+  name: 'issue.move',
+  args: issueField({ project_id: uuidSchema }),
+  result: issueNumber,
+  online: true,
+});
+
+export const commentCreate = defineMutation({
+  name: 'comment.create',
+  args: z.strictObject({ id: uuid7Schema, issue_id: uuidSchema, body: bodySchema }),
+  result: empty,
+  online: false,
+});
+
+export const commentEdit = defineMutation({
+  name: 'comment.edit',
+  args: z.strictObject({ comment_id: uuidSchema, body: bodySchema }),
+  result: empty,
+  online: false,
+});
+
+export const commentDelete = defineMutation({
+  name: 'comment.delete',
+  args: z.strictObject({ comment_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+export const labelCreate = defineMutation({
+  name: 'label.create',
+  args: z.strictObject({ id: uuid7Schema, name: nameSchema, color: labelColorSchema }),
+  result: empty,
+  online: true,
+});
+
+export const assignmentMarkSeen = defineMutation({
+  name: 'assignment.mark_seen',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+export const assignmentMarkAllSeen = defineMutation({
+  name: 'assignment.mark_all_seen',
+  args: z.strictObject({}),
+  result: empty,
+  online: false,
+});
+
+// Saved views: the person who owns them.
+
+const savedViewBase = {
+  id: uuid7Schema,
+  name: nameSchema,
+  filters: savedViewFiltersSchema,
+  layout: savedViewLayoutSchema,
+};
+
+/** `project_id` exactly when `scope` is `project`, `team_id` exactly when it is `team`. */
+export const savedViewCreate = defineMutation({
+  name: 'saved_view.create',
+  args: z.discriminatedUnion('scope', [
+    z.strictObject({ ...savedViewBase, scope: z.literal('project'), project_id: uuidSchema }),
+    z.strictObject({ ...savedViewBase, scope: z.literal('team'), team_id: uuidSchema }),
+    z.strictObject({ ...savedViewBase, scope: z.literal('my_issues') }),
+  ]),
+  result: empty,
+  online: false,
+});
+
+export const savedViewUpdate = defineMutation({
+  name: 'saved_view.update',
+  args: z
+    .strictObject({
+      saved_view_id: uuidSchema,
+      name: nameSchema.optional(),
+      filters: savedViewFiltersSchema.optional(),
+      layout: savedViewLayoutSchema.optional(),
+    })
+    .refine((args) => args.name !== undefined || args.filters !== undefined || args.layout !== undefined, {
+      message: 'Needs at least one of name, filters, layout',
+    }),
+  result: empty,
+  online: false,
+});
+
+export const savedViewDelete = defineMutation({
+  name: 'saved_view.delete',
+  args: z.strictObject({ saved_view_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+// Workspace, teams, projects, members: owners only, all online.
+
+/** The workspace is the push's `workspace_id`. */
+export const workspaceRename = defineMutation({
+  name: 'workspace.rename',
+  args: z.strictObject({ name: nameSchema }),
+  result: empty,
+  online: true,
+});
+
+export const workspaceMemberSetRole = defineMutation({
+  name: 'workspace_member.set_role',
+  args: z.strictObject({ user_id: uuidSchema, role: workspaceRoleSchema }),
+  result: empty,
+  online: true,
+});
+
+export const workspaceMemberRemove = defineMutation({
+  name: 'workspace_member.remove',
+  args: z.strictObject({ user_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** Creates the team's Triage project ("Triage", public) in the same transaction. */
+export const teamCreate = defineMutation({
+  name: 'team.create',
+  args: z.strictObject({
+    id: uuid7Schema,
+    name: nameSchema,
+    default_project: z.strictObject({ id: uuid7Schema, prefix: projectPrefixSchema }),
+    member_ids: memberIds,
+  }),
+  result: empty,
+  online: true,
+});
+
+export const teamRename = defineMutation({
+  name: 'team.rename',
+  args: z.strictObject({ team_id: uuidSchema, name: nameSchema }),
+  result: empty,
+  online: true,
+});
+
+export const teamMemberAdd = defineMutation({
+  name: 'team_member.add',
+  args: z.strictObject({ team_id: uuidSchema, user_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+export const teamMemberRemove = defineMutation({
+  name: 'team_member.remove',
+  args: z.strictObject({ team_id: uuidSchema, user_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+const projectBase = { id: uuid7Schema, team_id: uuidSchema, name: nameSchema, prefix: projectPrefixSchema };
+
+/** `member_ids` only when `access` is `private`. */
+export const projectCreate = defineMutation({
+  name: 'project.create',
+  args: z.discriminatedUnion('access', [
+    z.strictObject({ ...projectBase, access: z.literal('public') }),
+    z.strictObject({ ...projectBase, access: z.literal('private'), member_ids: memberIds.optional() }),
+  ]),
+  result: empty,
+  online: true,
+});
+
+export const projectRename = defineMutation({
+  name: 'project.rename',
+  args: z.strictObject({ project_id: uuidSchema, name: nameSchema }),
+  result: empty,
+  online: true,
+});
+
+/** `member_ids` (who stays) required when going `private`, absent when `public`. */
+export const projectSetAccess = defineMutation({
+  name: 'project.set_access',
+  args: z.discriminatedUnion('access', [
+    z.strictObject({ project_id: uuidSchema, access: z.literal('public') }),
+    z.strictObject({ project_id: uuidSchema, access: z.literal('private'), member_ids: memberIds }),
+  ]),
+  result: empty,
+  online: true,
+});
+
+export const projectArchive = defineMutation({
+  name: 'project.archive',
+  args: z.strictObject({ project_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+export const projectMemberAdd = defineMutation({
+  name: 'project_member.add',
+  args: z.strictObject({ project_id: uuidSchema, user_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+export const projectMemberRemove = defineMutation({
+  name: 'project_member.remove',
+  args: z.strictObject({ project_id: uuidSchema, user_id: uuidSchema }),
+  result: empty,
+  online: true,
+});
+
+/** Every mutation of protocol version 1. Server handlers and client mutators are keyed by these names. */
+export const mutationRegistry = createMutationRegistry([
+  issueCreate,
+  issueSetTitle,
+  issueSetDescription,
+  issueSetStatus,
+  issueSetPriority,
+  issueSetAssignee,
+  issueAddLabel,
+  issueRemoveLabel,
+  issueSetDueDate,
+  issueSetParent,
+  issueMove,
+  commentCreate,
+  commentEdit,
+  commentDelete,
+  labelCreate,
+  assignmentMarkSeen,
+  assignmentMarkAllSeen,
+  savedViewCreate,
+  savedViewUpdate,
+  savedViewDelete,
+  workspaceRename,
+  workspaceMemberSetRole,
+  workspaceMemberRemove,
+  teamCreate,
+  teamRename,
+  teamMemberAdd,
+  teamMemberRemove,
+  projectCreate,
+  projectRename,
+  projectSetAccess,
+  projectArchive,
+  projectMemberAdd,
+  projectMemberRemove,
+]);
+
+type Definition = (typeof mutationRegistry.definitions)[number];
+type DefinitionOf<N extends MutationName> = Extract<Definition, { name: N }>;
+
+export type MutationName = Definition['name'];
+/** The arguments of a mutation, as sent. */
+export type MutationArgs<N extends MutationName> = z.input<DefinitionOf<N>['args']>;
+/** The arguments after validation (names trimmed). What a server handler gets. */
+export type ParsedMutationArgs<N extends MutationName> = z.output<DefinitionOf<N>['args']>;
+export type MutationResult<N extends MutationName> = z.output<DefinitionOf<N>['result']>;
+
+/** Mutations a client may queue offline and apply optimistically. */
+export type OfflineMutationName = Extract<Definition, { online: false }>['name'];
+
+/**
+ * The server's push handlers (#152–#154): one per name, so a missing handler is a type error. `Context` is what the
+ * server passes in (the transaction, the person, the workspace).
+ */
+export type MutationHandlers<Context> = {
+  [N in MutationName]: (args: ParsedMutationArgs<N>, context: Context) => Promise<MutationResult<N>>;
+};
+
+/**
+ * The client's optimistic mutators (#164–#168): one per offline name, replayed on top of the confirmed copy. A pure
+ * function of the view and the arguments (spec, The queue). Online mutations are not applied optimistically.
+ */
+export type OptimisticMutators<View> = {
+  [N in OfflineMutationName]: (view: View, args: ParsedMutationArgs<N>) => View;
+};

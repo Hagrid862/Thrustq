@@ -22,6 +22,9 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:smoke@db:5432/postgres
       PORT: "3001"
+      # Production refuses to start without mail settings. Fake on purpose: nothing in the smoke test sends email.
+      RESEND_API_KEY: fake-key-for-the-smoke-test
+      EMAIL_FROM: "Thrustq smoke test <no-reply@smoke.invalid>"
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

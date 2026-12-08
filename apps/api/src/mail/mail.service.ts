@@ -1,0 +1,33 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { CONFIG, type Config } from '../config/config.js';
+import { MailTransport } from './mail-transport.js';
+import { type SignInEmailContent, signInEmail } from './sign-in-email.js';
+
+export interface SignInEmail extends SignInEmailContent {
+  /** One address, already validated by the caller. */
+  to: string;
+}
+
+// Only the local transport can run without EMAIL_FROM (see the configuration), and it sends nothing.
+const LOCAL_SENDER = 'Thrustq <no-reply@localhost>';
+
+/** Every email the API sends. One method per email, so callers never build subjects or bodies. */
+@Injectable()
+export class MailService {
+  private readonly from: string;
+
+  constructor(
+    private readonly transport: MailTransport,
+    @Inject(CONFIG) config: Config,
+  ) {
+    this.from = config.EMAIL_FROM ?? LOCAL_SENDER;
+  }
+
+  /**
+   * Sends the link and the code right away: they are never queued or stored (ADR 0003). Throws `MailDeliveryError`
+   * when the email isn't accepted.
+   */
+  async sendSignInEmail({ to, ...content }: SignInEmail): Promise<void> {
+    await this.transport.send({ from: this.from, to, ...signInEmail(content) });
+  }
+}

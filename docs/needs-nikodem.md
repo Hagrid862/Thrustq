@@ -6,13 +6,13 @@ Secrets never go in the repository. Put them in your local `.env` (see `.env.exa
 
 ## #78 Resend account, sender domain and API key (021)
 
-Blocks: real sign-in and invitation emails in production. Local development uses the local mail transport that prints emails.
+Blocks: real sign-in and invitation emails in production, and the first deploy (#141): the production API does not start without `RESEND_API_KEY` and `EMAIL_FROM`. Local development uses the local mail transport that prints emails.
 
 1. Create an account at <https://resend.com>.
 2. Domains → Add domain. Use a domain you own (a subdomain such as `mail.<your-domain>` is fine).
 3. Add the DNS records Resend shows (SPF, DKIM) at your DNS provider. Wait until Resend shows the domain as verified.
 4. API keys → Create API key with **Sending access** only, limited to that domain.
-5. Put `RESEND_API_KEY=<key>` and `EMAIL_FROM="Thrustq <no-reply@<your-domain>>"` in your local `.env`, and later on the `api` service in Railway.
+5. Put `RESEND_API_KEY=<key>` and `EMAIL_FROM="Thrustq <no-reply@<your-domain>>"` in your local `.env`, and later on the `api` service in Railway (there without the quotes).
 6. Send one test email with the key and check that it arrives. Then close #78.
 
 ## #141 Deploy to Railway (084)

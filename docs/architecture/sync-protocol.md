@@ -376,6 +376,7 @@ Consequences, all of which implementers MUST keep:
 
 - **Idempotent.** Sending the same mutation again returns the stored result and changes nothing. A rejected mutation is rejected the same way on retry.
 - **A rejection doesn't stop the batch.** The next mutation runs normally (ADR 0002: a rejected mutation doesn't block the queue).
+- **Membership is checked per mutation.** The request's membership check passes once, but the person can stop being a member during the batch (their own `workspace_member.remove` or set by another owner meanwhile). Each mutation re-checks it in its own transaction ([step 3](#order-of-checks)), so every mutation after that is rejected `not_found` and stored as usual. The client rolls them back; its next pull gets `404 not_found` and deletes the local copy ([F15](#request-errors)).
 - **The server does not track dependencies.** A mutation that needs a row an earlier rejected mutation would have created fails on its own, with `not_found`, because the row doesn't exist. The client handles dependants ([dangling mutations](#dangling-mutations)).
 - **An unexpected failure stops the batch.** If a mutation fails for a reason that isn't a rejection (a bug, a lost database connection, a deadlock), its transaction rolls back, nothing is stored for it, and the server answers with the results so far plus one `error` result for it. Later mutations are not run and not listed. A client sends them again in the next push.
 - **Every push answers in the order sent**, one result per mutation run, so `results[i]` belongs to `mutations[i]`.
@@ -489,10 +490,12 @@ Every mutation checks in this order; the first failure decides the code. Test ve
 
 1. **Name** known to this server, else `unknown_mutation`.
 2. **Arguments** match the schema of the name, else `validation_failed`. Pure shape checks, no database.
-3. **Visibility** of every row the arguments name (issue, comment, project, team, label, saved view, parent, move target) through `visible_project` / `visible_team`, and that it is in `workspace_id`; else `not_found`. A row that doesn't exist answers the same.
+3. **Visibility:** the person is a current member of `workspace_id`, read in this mutation's transaction, also for a mutation that names no row (`label.create`); then every row the arguments name (issue, comment, project, team, label, saved view, parent, move target) is visible through `visible_project` / `visible_team` and in `workspace_id`; else `not_found`. A row that doesn't exist answers the same.
 4. **Role:** owner-only mutations need an owner; comment edits and deletes need the author; else `forbidden`.
 5. **Archived:** issue and comment mutations in an archived project, and a move into or out of one, are `archived`.
 6. **Mutation rules:** conflicts, people, uniqueness and shape rules, each with its own code below.
+
+**Deleted comments** are the one exception to step 3. A deleted comment has no row, so for `comment.edit` and `comment.delete` a missing comment is looked up as a `comment_deleted` Activity event with that `comment_id` on an issue the person can see. If there is one, `comment.edit` is rejected `comment_deleted`, and `comment.delete` is the [no-op](#no-ops) when the event's actor (the author) is the person, else `forbidden`. If there is none, it is `not_found` as usual.
 
 This refines the data model's "visibility, role, then arguments": the shape check runs first because it touches no data and reveals nothing.
 
@@ -608,6 +611,8 @@ Examples, one per code, as the mutation sent and its result. Ana sends them afte
 The transient per-mutation result is not a rejection: `{ "status": "error", "code": "internal_error" }`, shown [above](#push-responses).
 
 **No code reveals a row the person can't see.** Everything invisible is `not_found`, the same as missing, as in the API's [not-found rule](../../apps/api/README.md#errors). `forbidden` is only for rows the person can see. `assignee_no_access` and `membership_invalid` name people, who are all visible in the workspace scope, and projects the actor can see.
+
+Two codes say that something exists, and are accepted exceptions. `prefix_taken`: prefixes are unique per workspace (D4), private projects included, so the prefix must be refused; only owners get past the role check to it, and they see every project anyway. `id_conflict`: an ID is unique across the database, so a taken one must be refused; it reveals only that a random UUID v7 is in use, which a client meets only by reusing or guessing one, and nothing about the row.
 
 ## Request errors
 

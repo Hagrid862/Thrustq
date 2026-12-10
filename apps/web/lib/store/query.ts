@@ -241,6 +241,18 @@ export function selectTeams(query: Query): SyncRow<'team'>[] {
   return [...query.rows('team')].sort(byName);
 }
 
+/**
+ * Who holds a project prefix in the workspace (D4), for the taken-prefix error: the project's name, or the team's for
+ * its Triage project, whose name ("Triage") says nothing. Archived projects hold theirs too. `undefined` when free.
+ */
+export function selectPrefixHolder(query: Query, prefix: string): string | undefined {
+  const projectId = query.lookup('projectByPrefix', prefix.toUpperCase());
+  const project = projectId ? query.row('project', projectId) : undefined;
+  if (!project) return undefined;
+  const team = query.row('team', project.team_id);
+  return team && team.default_project_id === project.id ? team.name : project.name;
+}
+
 /** The workspace row, once the first sync brought it. */
 export function selectWorkspace(query: Query, workspaceId: string): SyncRow<'workspace'> | undefined {
   return query.row('workspace', workspaceId);

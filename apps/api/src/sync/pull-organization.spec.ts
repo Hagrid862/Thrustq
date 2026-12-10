@@ -108,7 +108,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
     const ben = await createTeamMember(db, { teamId: b.id });
     people.ben = ben.userId;
     const privateB = await createProject(db, { teamId: b.id, access: 'private' });
-    const benOnPrivate = await createProjectMember(db, { projectId: privateB.id, userId: ben.userId });
+    await createProjectMember(db, { projectId: privateB.id, userId: ben.userId });
     teamB = { id: b.id, triage: b.defaultProjectId, privateProject: privateB.id };
 
     const dual = await createWorkspaceMember(db, { workspaceId });
@@ -176,7 +176,6 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
         inT ? 'projectMember' : 'ben',
       );
     }
-    expect(benOnPrivate.id).toBeTruthy();
   });
 
   afterAll(() => app?.close());
@@ -266,6 +265,8 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
 
   // --- The tests --------------------------------------------------------------------------------------------------
 
+  // The tests run in order and share state: the first one fills the sessions, the later ones continue from there
+  // (the new projects, the removals), so a failure of an early test fails the ones after it.
   const sessions = {} as Record<Person, Session>;
 
   it('first sync: every organization row reaches exactly the people of its scope', async () => {
@@ -453,7 +454,6 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
   });
 
   it('a person removed from a private project has only that project purged', async () => {
-    const privateOfT = fixture.private.project.id;
     const ana = await createTeamMember(database.db, { teamId: teamB.id });
     await applied(run(people.owner, 'project_member.add', { project_id: teamB.privateProject, user_id: ana.userId }));
     const session = sessionOf('ben');
@@ -470,6 +470,5 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
     expect(session.teams).toEqual([teamB.id]);
     expect(pulled.body).not.toContain('Closed to Ben');
     expect(session.projects).toContain(teamB.triage);
-    expect(privateOfT).toBeTruthy();
   });
 });

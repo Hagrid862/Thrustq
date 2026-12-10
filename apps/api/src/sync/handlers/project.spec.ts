@@ -90,12 +90,14 @@ describe('the project contract', () => {
     ]);
   });
 
-  it('has no project route, and no route that takes a prefix besides creating a workspace', () => {
+  it('has one project route, the dry run of an access change, and no route that takes a prefix besides creating a workspace', () => {
     const document = JSON.parse(readFileSync(new URL('../../../openapi.json', import.meta.url), 'utf8')) as {
       paths: Record<string, Record<string, { requestBody?: unknown }>>;
       components: { schemas: Record<string, unknown> };
     };
-    expect(Object.keys(document.paths).filter((path) => /project|prefix|triage/i.test(path))).toEqual([]);
+    expect(Object.keys(document.paths).filter((path) => /project|prefix|triage/i.test(path))).toEqual([
+      '/api/projects/{projectId}/access-impact',
+    ]);
     const resolve = (node: unknown): unknown => {
       const ref = (node as { $ref?: string } | undefined)?.$ref;
       return ref ? document.components.schemas[ref.slice(ref.lastIndexOf('/') + 1)] : node;

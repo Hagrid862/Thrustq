@@ -7,7 +7,8 @@ import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
-import { SyncIdentityProvider } from '../lib/sync/provider';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { AppShell } from './app-shell';
 import { ShellContent } from './shell-content';
@@ -25,18 +26,38 @@ vi.mock('./use-sign-out', () => ({ useSignOut: () => ({ start: signOut, dialog: 
 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 
-function Providers({ store, userId, children }: { store: Store; userId: string; children: ReactNode }) {
+const online: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
+
+/** A running engine that answers `team.create` with `outcome`, in the status given. */
+function fakeEngine(status: SyncStatus = online, outcome: object = { status: 'applied', result: {} }) {
+  const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(outcome) }));
+  return { mutate, getStatus: () => status, subscribeStatus: () => () => {} };
+}
+
+function Providers({
+  store,
+  userId,
+  engine,
+  children,
+}: {
+  store: Store;
+  userId: string;
+  engine?: ReturnType<typeof fakeEngine>;
+  children: ReactNode;
+}) {
   return (
     <StoreProvider store={store}>
-      <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>{children}</SyncIdentityProvider>
+      <SyncEngineProvider value={(engine ?? null) as never}>
+        <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>{children}</SyncIdentityProvider>
+      </SyncEngineProvider>
     </StoreProvider>
   );
 }
 
-function renderSidebar(userId: string, store = sidebarStore()) {
+function renderSidebar(userId: string, store = sidebarStore(), engine?: ReturnType<typeof fakeEngine>) {
   const user = userEvent.setup();
   render(
-    <Providers store={store} userId={userId}>
+    <Providers store={store} userId={userId} engine={engine}>
       <Sidebar workspace="acme" />
     </Providers>,
   );
@@ -229,6 +250,7 @@ describe('Sidebar', () => {
         'Create issue',
         'Search issues…',
         'My issues',
+        'Create team',
         'Apps',
         'Mobile',
         'Web',
@@ -257,6 +279,97 @@ describe('Sidebar', () => {
   });
 });
 
+describe('Sidebar, create team', () => {
+  beforeEach(() => {
+    navigation.pathname = '/acme/my-issues';
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const plus = (nav: HTMLElement) => within(nav).queryByRole('button', { name: 'Create team' });
+
+  it('shows the "+" next to Teams to owners only', () => {
+    const owner = renderSidebar(ANA, sidebarStore(), fakeEngine());
+    expect(plus(owner.nav)).not.toBeNull();
+    cleanup();
+    for (const person of [BEN, CAL]) {
+      const { nav } = renderSidebar(person, sidebarStore(), fakeEngine());
+      expect(plus(nav)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('shows nothing before the person is known', () => {
+    render(
+      <StoreProvider store={sidebarStore()}>
+        <Sidebar workspace="acme" />
+      </StoreProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Create team' })).toBeNull();
+  });
+
+  it('opens the dialog with the keyboard, creates the team and opens its Triage list', async () => {
+    const engine = fakeEngine();
+    const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
+    const button = plus(nav) as HTMLElement;
+    button.focus();
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Create team' });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.keyboard('Design');
+    expect(within(dialog).getByRole('textbox', { name: 'Prefix' })).toHaveProperty('value', 'DES');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/DES'));
+    expect(engine.mutate).toHaveBeenCalledWith('team.create', expect.objectContaining({ name: 'Design' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create team' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it('returns focus to the "+" when the dialog is cancelled with Esc', async () => {
+    const { user, nav } = renderSidebar(ANA, sidebarStore(), fakeEngine());
+    const button = plus(nav) as HTMLElement;
+    await user.click(button);
+    await screen.findByRole('dialog', { name: 'Create team' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create team' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it('shows the taken-prefix error for a team named like an existing one', async () => {
+    const engine = fakeEngine();
+    const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
+    await user.click(plus(nav) as HTMLElement);
+    await user.keyboard('Web Platform');
+    await user.click(screen.getByRole('button', { name: 'Create team' }));
+    expect(await screen.findByText(/WEB is already used by Web\./)).toBeDefined();
+    expect(engine.mutate).not.toHaveBeenCalled();
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it('is disabled offline with the reason in its tooltip, and opens nothing', async () => {
+    const engine = fakeEngine({ ...online, state: 'offline' });
+    const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
+    const button = plus(nav) as HTMLElement;
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.focus();
+    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Needs a connection');
+    await user.keyboard('{Enter}');
+    await user.click(button);
+    expect(screen.queryByRole('dialog', { name: 'Create team' })).toBeNull();
+  });
+
+  it('is disabled until the session is confirmed, when there is no engine yet', async () => {
+    const { user, nav } = renderSidebar(ANA);
+    const button = plus(nav) as HTMLElement;
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await user.click(button);
+    expect(screen.queryByRole('dialog', { name: 'Create team' })).toBeNull();
+  });
+});
+
 describe('Sidebar in the phone drawer', () => {
   afterEach(cleanup);
 
@@ -278,5 +391,25 @@ describe('Sidebar in the phone drawer', () => {
     expect(within(drawer).queryByRole('link', { name: /Ops/ })).toBeNull();
     expect(within(drawer).getByRole('button', { name: 'Acme' })).toBeDefined();
     await waitFor(() => expect(drawer.contains(document.activeElement)).toBe(true));
+  });
+
+  it('closes the drawer once a team is created from it, and opens the team', async () => {
+    setViewportWidth(600);
+    const user = userEvent.setup();
+    render(
+      <Providers store={sidebarStore()} userId={ANA} engine={fakeEngine()}>
+        <AppShell sidebar={<Sidebar workspace="acme" />}>
+          <ShellHeader title="My issues" />
+          <ShellContent>List</ShellContent>
+        </AppShell>
+      </Providers>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' });
+    await user.click(within(drawer).getByRole('button', { name: 'Create team' }));
+    await screen.findByRole('dialog', { name: 'Create team' });
+    await user.keyboard('Design{Enter}');
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/DES'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sidebar' })).toBeNull());
   });
 });

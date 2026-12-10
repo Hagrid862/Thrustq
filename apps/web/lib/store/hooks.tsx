@@ -5,20 +5,21 @@
  * component only when the topics its selector read changed and the result differs.
  */
 import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
-import { createContext, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import {
   type IssueByKey,
   type IssueGroup,
   type IssueScope,
   LIST_STATUS_ORDER,
   type Person,
-  type Query,
+  Query,
   Selection,
   selectHasNewAssignment,
   selectIssueByKey,
   selectIssueGroups,
   selectIssueLabels,
   selectNewAssignmentCount,
+  selectPrefixHolder,
   selectProjectsOf,
   selectProjectViewers,
   selectSidebarProjects,
@@ -129,6 +130,15 @@ export function useProjectViewers(projectId: string): SyncRow<'user'>[] {
 /** The person's role in the workspace; `null` until their membership is in the local copy. */
 export function useWorkspaceRole(userId: string | null | undefined): SyncRow<'workspace_member'>['role'] | null {
   return useQuery(`role:${userId}`, (query) => (userId ? selectWorkspaceRole(query, userId) : null));
+}
+
+/**
+ * Who holds a project prefix: a function read at call time (when a form is sent), not a subscription, because the
+ * answer is only needed then. Every project of the workspace is in an owner's copy.
+ */
+export function usePrefixHolder(): (prefix: string) => string | undefined {
+  const store = useStore();
+  return useCallback((prefix: string) => selectPrefixHolder(new Query(store), prefix), [store]);
 }
 
 /** The teams the sidebar lists for a person. */

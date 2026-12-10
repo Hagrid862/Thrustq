@@ -96,6 +96,16 @@ export const INDEX_DEFINITIONS = {
   teamMembersByUser: group({ entity: 'team_member', key: (row) => row.user_id }),
   projectMembersByProject: group({ entity: 'project_member', key: (row) => row.project_id }),
   workspaceMemberByUser: unique('workspace_member', (row) => row.user_id),
+  /** Current members (not removed) by workspace. Former members stay in the table for their names. */
+  currentMembersByWorkspace: group({
+    entity: 'workspace_member',
+    key: (row) => (row.removed_at === null ? row.workspace_id : null),
+  }),
+  /** Current owners by workspace: they see every team and project. */
+  currentOwnersByWorkspace: group({
+    entity: 'workspace_member',
+    key: (row) => (row.removed_at === null && row.role === 'owner' ? row.workspace_id : null),
+  }),
   labelsByIssue: group({ entity: 'issue_label', key: (row) => row.issue_id }),
   commentsByIssue: group({
     entity: 'comment',

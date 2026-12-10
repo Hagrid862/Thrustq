@@ -11,6 +11,7 @@ import {
   type IssueGroup,
   type IssueScope,
   LIST_STATUS_ORDER,
+  type Person,
   type Query,
   Selection,
   selectHasNewAssignment,
@@ -19,7 +20,13 @@ import {
   selectIssueLabels,
   selectNewAssignmentCount,
   selectProjectsOf,
+  selectProjectViewers,
+  selectTeamMembers,
+  selectTeams,
   selectTeamsOf,
+  selectUser,
+  selectWorkspace,
+  selectWorkspaceMembers,
 } from './query';
 import type { Store, StoreStatus } from './store';
 
@@ -84,6 +91,36 @@ export function useTeamsOf(userId: string): SyncRow<'team'>[] {
 export function useProjectsOf(teamId: string, options: { archived?: boolean } = {}): SyncRow<'project'>[] {
   const archived = options.archived ?? false;
   return useQuery(`projects:${teamId}:${archived}`, (query) => selectProjectsOf(query, teamId, { archived }));
+}
+
+/** Every team in the local copy by name: the person's own, and all of them for an owner. */
+export function useTeams(): SyncRow<'team'>[] {
+  return useQuery('teams', selectTeams);
+}
+
+export function useWorkspace(workspaceId: string): SyncRow<'workspace'> | undefined {
+  return useQuery(`workspace:${workspaceId}`, (query) => selectWorkspace(query, workspaceId));
+}
+
+/** A directory entry, also of a former member. */
+export function useUser(userId: string | null | undefined): SyncRow<'user'> | undefined {
+  return useQuery(`user:${userId}`, (query) => (userId ? selectUser(query, userId) : undefined));
+}
+
+export function useWorkspaceMembers(workspaceId: string, options: { former?: boolean } = {}): Person[] {
+  const former = options.former ?? false;
+  return useQuery(`members:${workspaceId}:${former}`, (query) =>
+    selectWorkspaceMembers(query, workspaceId, { former }),
+  );
+}
+
+export function useTeamMembers(teamId: string): SyncRow<'user'>[] {
+  return useQuery(`team-members:${teamId}`, (query) => selectTeamMembers(query, teamId));
+}
+
+/** The people who can see a project: the assignee picker. */
+export function useProjectViewers(projectId: string): SyncRow<'user'>[] {
+  return useQuery(`viewers:${projectId}`, (query) => selectProjectViewers(query, projectId));
 }
 
 export function useNewAssignmentCount(userId: string): number {

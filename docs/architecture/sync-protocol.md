@@ -513,6 +513,7 @@ These are `applied` with `{}` (or their usual result) and write no `change` and 
 - `comment.delete` of a comment that is already deleted, when the person was its author (two devices deleting the same comment).
 - `assignment.mark_seen` when the person has no unseen marker on the issue; `assignment.mark_all_seen` with none.
 - `team_member.add` / `project_member.add` of a current member; `team_member.remove` / `project_member.remove` of a non-member.
+- `workspace_member.set_role` to the role the person already has; `workspace_member.remove` of a former member.
 
 ## Rejection codes
 

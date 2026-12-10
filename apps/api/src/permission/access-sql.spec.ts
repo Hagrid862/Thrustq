@@ -32,6 +32,8 @@ const allowed: Record<string, string> = {
   'sync/handlers/mutations.spec.ts': 'checks the membership rows `project_member.remove` deletes',
   'sync/sync-rows.ts': 'maps every synced entity to its table, the membership tables included, to send their rows',
   'sync/pull.spec.ts': "pulls as the leak fixture's team member (`fixture.viewers.teamMember`)",
+  'sync/pull-organization.spec.ts':
+    'adds team and project members, and names who gets which membership row, to test pull',
   'sync/pull-scopes.spec.ts': 'adds and removes members to test the scopes over HTTP',
   'workspace/workspace.service.ts': "creating a workspace writes the owner's workspace and team memberships",
   'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',

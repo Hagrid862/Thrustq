@@ -247,6 +247,21 @@ describe('CreateTeamDialog', () => {
     });
   });
 
+  it('does not open the team when the person closed the dialog meanwhile and the answer comes later', async () => {
+    let finish: (outcome: MutationOutcome) => void = () => {};
+    const outcome = new Promise<MutationOutcome>((resolve) => {
+      finish = resolve;
+    });
+    const { user, setStatus, onCreated } = setup(outcome);
+    await user.type(nameInput(), 'Design');
+    await user.click(create());
+    setStatus({ ...online, state: 'offline' });
+    await user.click(await screen.findByRole('button', { name: 'Close' }));
+    setStatus(online);
+    await act(async () => finish({ status: 'applied', result: {} }));
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
   describe('offline', () => {
     it('disables Create with the reason beside it, and sends nothing', async () => {
       const { user, mutate } = setup(undefined, { ...online, state: 'offline' });

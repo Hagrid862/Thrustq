@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
+import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { usePrefixHolder } from '../lib/store';
 import { useSyncEngine, useSyncStatus } from '../lib/sync/provider';
@@ -123,7 +123,22 @@ function CreateTeamForm({
   const unavailable = !canCreate && !pending;
   const empty = name.trim() === '';
   const inert = empty || pending || unavailable;
-  locked.current = pending && !lostConnection;
+  // Set to be ready for the next `Esc`, not during render (a render can be replayed).
+  useEffect(() => {
+    locked.current = pending && !lostConnection;
+    return () => {
+      locked.current = false;
+    };
+  }, [locked, pending, lostConnection]);
+  // The person closed the dialog (Close while offline, or it unmounted) before the answer came: the mutation still
+  // runs when the connection is back, but nothing opens by itself then.
+  const dismissed = useRef(false);
+  useEffect(() => {
+    dismissed.current = false;
+    return () => {
+      dismissed.current = true;
+    };
+  }, []);
 
   const changeName = (value: string) => {
     setName(value);
@@ -163,6 +178,7 @@ function CreateTeamForm({
     setPending(false);
     switch (outcome.kind) {
       case 'created':
+        if (dismissed.current) return;
         onClose();
         onCreated(outcome.prefix);
         return;
@@ -262,7 +278,9 @@ function CreateTeamForm({
           variant="secondary"
           aria-disabled={pending && !lostConnection ? true : undefined}
           onClick={() => {
-            if (!pending || lostConnection) onClose();
+            if (pending && !lostConnection) return;
+            dismissed.current = true;
+            onClose();
           }}
         >
           {lostConnection ? 'Close' : 'Cancel'}

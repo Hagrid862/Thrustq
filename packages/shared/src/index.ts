@@ -3,6 +3,7 @@ export * from './auth.js';
 export * from './example.js';
 export * from './group-collapse.js';
 export * from './health.js';
+export * from './invitation.js';
 export * from './issue.js';
 export * from './issue-priority.js';
 export * from './issue-status.js';

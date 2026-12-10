@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invitationTokenSchema } from './invitation.js';
 import { workspaceRoleSchema } from './organization.js';
 
 // Sign-in (F1, D16, D17; ADR 0003 "Sign-in").
@@ -46,6 +47,11 @@ export const signInRequestSchema = z.object({
   email: emailSchema,
   /** Where to go once signed in. Kept with the request and used by the confirmation. */
   redirectPath: redirectPathSchema.optional(),
+  /**
+   * The token of an invitation link the person opened. A valid, pending one lets any address ask for the email, and
+   * the confirmation then lets a new person in (D18). An unknown or used one changes nothing: the answer is the same.
+   */
+  invitationToken: invitationTokenSchema.optional(),
 });
 
 export type SignInRequest = z.infer<typeof signInRequestSchema>;

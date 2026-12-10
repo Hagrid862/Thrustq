@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import type { Client } from '../database/database.js';
 import {
@@ -9,9 +10,11 @@ import {
   assignmentMarker,
   type Comment,
   comment,
+  type Invitation,
   type Issue,
   type IssueAlias,
   type IssueLabel,
+  invitation,
   issue,
   issueAlias,
   issueLabel,
@@ -21,6 +24,7 @@ import {
   type NewActivityEventRef,
   type NewAssignmentMarker,
   type NewComment,
+  type NewInvitation,
   type NewIssue,
   type NewIssueAlias,
   type NewIssueLabel,
@@ -187,6 +191,30 @@ export async function createProjectMember(
     await db
       .insert(projectMember)
       .values({ ...overrides, projectId, userId })
+      .returning(),
+  );
+}
+
+/**
+ * A pending invitation, by email unless `kind` is `link` (which then gets a random token hash). Without a
+ * `workspaceId` it is in a new workspace, invited by one of its owners; with one, by a new owner of it.
+ */
+export async function createInvitation(db: Client, overrides: Partial<NewInvitation> = {}): Promise<Invitation> {
+  const workspaceId = overrides.workspaceId ?? (await createWorkspace(db)).id;
+  const invitedById = overrides.invitedById ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  const kind = overrides.kind ?? 'email';
+  return one(
+    await db
+      .insert(invitation)
+      .values({
+        kind,
+        email: kind === 'email' ? `invited-${nextSequence()}@example.test` : null,
+        tokenHash: kind === 'link' ? randomBytes(32) : null,
+        expiresAt: sql`now() + interval '7 days'`,
+        ...overrides,
+        workspaceId,
+        invitedById,
+      })
       .returning(),
   );
 }

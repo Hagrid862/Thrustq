@@ -32,4 +32,5 @@ export {
   type SyncMeta,
 } from './schema';
 export { getSyncState, type SyncState } from './sync-state';
+export { countUnsentChanges } from './unsent';
 export { uuid7 } from './uuid7';

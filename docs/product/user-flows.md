@@ -482,7 +482,10 @@ The same menus also offer **Copy issue ID** (`WEB-42`) and **Copy link** (the is
 3. `[SIGNIN]`.
 
 **Alternatives and errors**
-- Offline with unsent changes: a dialog says they will be lost and asks to confirm _(proposed layout, the destructive dialog)_.
+- Offline with unsent changes: a dialog says they will be lost and asks to confirm _(proposed layout, the destructive dialog)_. The dialog appears only when something is unsent: it also appears online when the queue could not be sent (the server is down), and it counts changes in every local copy on this browser. With nothing unsent there is no dialog.
+- Offline with nothing unsent: signs out at once. The session can't be ended without a connection, so the browser deletes its copy and opens `[SIGNIN]`, and ends the session at the next check once online.
+- Other tabs of this browser go to `[SIGNIN]` at once.
+- Removed from the workspace: the next sync answers `404` and the whole local copy is deleted the same way, then the start page opens.
 
 **Screens:** `[SHELL]` workspace menu, confirm dialog, `[SIGNIN]`.
 

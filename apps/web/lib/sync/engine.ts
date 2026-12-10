@@ -102,6 +102,11 @@ export type SyncEngineOptions = {
    * client already sends the person to sign-in, and the queue is pushed by the next engine once they are back.
    */
   onUnauthorized?: (error: unknown) => void;
+  /**
+   * A push or pull was answered `404 not_found`: the person is no longer a member of the workspace (or it is gone).
+   * Sync stopped; called once. The caller deletes the local database, queue included (ADR 0002, point 3).
+   */
+  onRemoved?: (error: unknown) => void;
   /** Random numbers in `[0, 1)` for the backoff jitter. */
   random?: () => number;
   /**
@@ -178,6 +183,14 @@ type Waiter = { resolve: (outcome: MutationOutcome) => void; enqueuedAt: number 
 /** Whether an error is the API's `401`: the session is gone. */
 export function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiRequestError && error.status === 401;
+}
+
+/**
+ * Whether an error says the person lost the workspace: a `404` that is the API's own `not_found` body. A `404` from a
+ * proxy or a deploy in between (any other body) says nothing and must never delete a copy (spec, Request errors).
+ */
+export function isRemoved(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 404 && error.code === 'not_found';
 }
 
 /** A `400` is a bug in this client (spec, Request errors): stop syncing until the app reloads. */
@@ -560,7 +573,7 @@ export class SyncEngine {
   }
 
   /**
-   * A failed push or pull: a `401` stops sync and hands over to sign-in; a `400` stops it (a client bug); anything
+   * A failed push or pull: a `401` stops sync and hands over to sign-in; a `404` (removed from the workspace) stops it and hands over to the caller, which deletes the copy; a `400` stops it (a client bug); anything
    * else retries with backoff, unless the browser is offline (the `online` wake-up runs the next round) or the
    * connection changed while the request was out (the round after the change decides).
    */
@@ -569,6 +582,11 @@ export class SyncEngine {
     if (error !== null && isUnauthorized(error)) {
       this.stop('unauthorized');
       this.notify(this.options.onUnauthorized, error);
+      return;
+    }
+    if (error !== null && isRemoved(error)) {
+      this.stop('removed');
+      this.notify(this.options.onRemoved, error);
       return;
     }
     if (error !== null && isClientError(error)) {

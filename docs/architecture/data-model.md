@@ -675,6 +675,7 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Create invitation, resend, revoke; list pending | Owners | `invitation`. Inviting someone already in the workspace adds them to the team or project directly (F2) |
 | Accept invitation | The invitee | `invitation`, memberships |
 | Impact of a team removal (F15 confirm, dry run of `team_member.remove`) | Owners | Nothing: the removal runs in a transaction that is rolled back, and the same D9 rule counts what it would unassign |
+| Impact of an access change (F5 confirm, dry run of `project.set_access`) | Owners | Nothing: the change runs in a transaction that is rolled back, and the same D9 rule counts who would lose access and what it would unassign. `POST` with the mutation's arguments, because the "who stays" list can hold 500 ids |
 
 ## Rules that span tables
 

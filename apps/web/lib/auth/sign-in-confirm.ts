@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { safeReturnTo } from './return-to';
 import { formatWait } from './sign-in-request';
+import { clearSignOutPending } from './sign-out-state';
 
 /**
  * Every answer `POST /api/auth/sign-in/confirm` can give, as the screens show it. The API never says more than "that
@@ -51,6 +52,8 @@ async function confirm(
     const result = await send('post', '/api/auth/sign-in/confirm', { body });
     switch (result.status) {
       case 'signed_in':
+        // A new session replaced the cookie: an earlier sign-out's retry must not revoke this one.
+        clearSignOutPending();
         // The API checked the path too; this is the same check as `returnTo`, so nothing else decides where to go.
         return { kind: 'signed-in', to: safeReturnTo(result.redirectPath) };
       case 'wrong_code':

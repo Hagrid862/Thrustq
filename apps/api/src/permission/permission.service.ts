@@ -8,6 +8,7 @@ import {
   project,
   type Team,
   team,
+  visibleProject,
   type WorkspaceMember,
   workspace,
   workspaceMember,
@@ -193,6 +194,20 @@ export class PermissionService {
       .where(and(eq(project.workspaceId, actor.workspaceId), projectVisibleTo(actor.userId, project.id)))
       .orderBy(project.id);
     return rows.map((row) => row.id);
+  }
+
+  /**
+   * The people who can see the project now, in id order: the owners, and its team or its members. For an access
+   * change: the ones in the list before and not after are the ones who lose access.
+   */
+  async projectViewerIds(client: Client, projectId: string): Promise<string[]> {
+    if (!isUuid(projectId)) return [];
+    const rows = await client
+      .select({ userId: visibleProject.userId })
+      .from(visibleProject)
+      .where(eq(visibleProject.projectId, projectId))
+      .orderBy(visibleProject.userId);
+    return rows.map((row) => row.userId);
   }
 
   /** Every team of the workspace the actor can see. For bootstrap and purge. */

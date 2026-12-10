@@ -4,14 +4,15 @@ Shared test cases for the [sync protocol](../../../docs/architecture/sync-protoc
 
 Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.ts`](../src/sync/vectors.ts), and `checkSyncVector` checks that its steps fit together. A unit test runs both on every file here. TypeScript code reads them as `@thrustq/shared/sync-vectors/<name>.json`.
 
-| File                          | Case                                                                               |
-| ----------------------------- | ---------------------------------------------------------------------------------- |
-| `1-first-sync.json`           | First sync: Ben gets the public project, never the private one (spike case 1)      |
-| `2-offline-change.json`       | A queued change is applied once; sending it again changes nothing (spike case 2)   |
-| `3-removed-from-private.json` | Removal purges rows, references and queued mutations (spike case 3)                |
-| `4-moved-into-private.json`   | An issue moved into a private project disappears with its Activity (spike case 4)  |
-| `5-concurrent-status.json`    | Concurrent status changes: the later one wins, both are in Activity (spike case 5) |
-| `6-offline-create.json`       | Offline issue creation: `WEB-?` until the push numbers it, applied once (#100)     |
+| File                          | Case                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `1-first-sync.json`           | First sync: Ben gets the public project, never the private one (spike case 1)          |
+| `2-offline-change.json`       | A queued change is applied once; sending it again changes nothing (spike case 2)       |
+| `3-removed-from-private.json` | Removal purges rows, references and queued mutations (spike case 3)                    |
+| `4-moved-into-private.json`   | An issue moved into a private project disappears with its Activity (spike case 4)      |
+| `5-concurrent-status.json`    | Concurrent status changes: the later one wins, both are in Activity (spike case 5)     |
+| `6-offline-create.json`       | Offline issue creation: `WEB-?` until the push numbers it, applied once (#100)         |
+| `7-concurrent-fields.json`    | Different fields both win; a stale description is rejected, nothing overwritten (#101) |
 
 ## Format
 

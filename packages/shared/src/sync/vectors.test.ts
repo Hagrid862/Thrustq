@@ -17,6 +17,7 @@ describe('the sync test vectors', () => {
       '4-moved-into-private.json',
       '5-concurrent-status.json',
       '6-offline-create.json',
+      '7-concurrent-fields.json',
     ]);
   });
 

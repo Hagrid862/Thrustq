@@ -196,6 +196,138 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
 };
 
 /**
+ * `issue.set_description` (ADR 0002, Conflicts): the one field that is not last write wins. It carries the
+ * `description_version` the text was written against and is rejected `description_conflict` (with the current version,
+ * and nothing written) when the issue has moved on, so a person's text is never silently replaced by another's.
+ * Otherwise the version goes up by one and the result carries it. The check runs under the issue's row lock, so two
+ * writes against the same version are serialised and the second one is the stale one.
+ *
+ * The conflict is checked before the no-op: a stale write is always rejected, even when its text happens to equal the
+ * current one, so a client's `base_version` is never silently accepted. Only a write on the current version with the
+ * text the issue already has is a no-op (no version bump, no Activity), and it answers the current version.
+ * `description_changed` holds the new version, not the text.
+ */
+export const issueSetDescription: MutationHandler<'issue.set_description'> = async (
+  { issue_id, description, base_version },
+  context,
+) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (base_version !== current.descriptionVersion) {
+    throw new MutationRejection('description_conflict', 'The description changed since it was loaded', {
+      current_version: current.descriptionVersion,
+    });
+  }
+  if (current.description === description) return { description_version: current.descriptionVersion };
+
+  const version = current.descriptionVersion + 1;
+  await context.tx.update(issue).set({ description, descriptionVersion: version }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'description_changed', { version });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return { description_version: version };
+};
+
+/** `issue.set_priority`, last write wins (ADR 0002): both changes are in Activity. */
+export const issueSetPriority: MutationHandler<'issue.set_priority'> = async ({ issue_id, priority }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (current.priority === priority) return {};
+
+  await context.tx.update(issue).set({ priority }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'priority_changed', { from: current.priority, to: priority });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
+ * `issue.set_due_date` (a Should, kept apart from the other fields so it can be dropped): last write wins, `null`
+ * clears it. Nothing else depends on it.
+ */
+export const issueSetDueDate: MutationHandler<'issue.set_due_date'> = async ({ issue_id, due_date }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (current.dueDate === due_date) return {};
+
+  await context.tx.update(issue).set({ dueDate: due_date }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'due_date_changed', { from: current.dueDate, to: due_date });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
+ * Locks the project the issue is in, `no key update`, and returns its id (null when there is no such issue in this
+ * workspace; the visibility check that follows rejects it). The lock every change that reduces access to a project
+ * takes first, so an assignment waits for it and then sees the access as it is after it, or the reduction waits for
+ * the assignment and then unassigns the new assignee too (D9). Without it, an assignment that passed its check just
+ * before the person lost access would commit after the unassigning had looked, and the person would be assigned an
+ * issue they can't see. Read without a lock: the issue may move before it is locked, which the caller checks.
+ */
+async function lockProjectOfIssue({ tx, actor }: MutationContext, issueId: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ projectId: project.id })
+    .from(issue)
+    .innerJoin(project, eq(project.id, issue.projectId))
+    .where(and(eq(issue.id, issueId), eq(project.workspaceId, actor.workspaceId)));
+  if (!row) return null;
+  await tx.select({ id: project.id }).from(project).where(eq(project.id, row.projectId)).for('no key update');
+  return row.projectId;
+}
+
+/**
+ * `issue.set_assignee`, last write wins. Anyone who can see the issue may assign it to a current member of the
+ * workspace who can see its project, else `assignee_no_access` (D9), or unassign it with `null`.
+ *
+ * The "new" marker (D7, D24, data-model.md "assignment_marker") is one row per issue, for its current assignee: the
+ * old row is deleted and, for a new assignee, a new one is written with the "new" state (`assignment_seen_at` null),
+ * or already seen when the person assigns themselves (F16), as in `issue.create`. Unassigning only deletes it. It is a
+ * new row, not an update of the old one, so the old assignee's pull gets a delete and the new assignee's an upsert
+ * (the marker is in the user's scope). Activity: `assignee_changed` with `reason: null` (`lost_access` is D9's).
+ *
+ * Lock order (data-model.md, "Rules that span tables"): the issue's project (when assigning someone: see
+ * `lockProjectOfIssue`), the issue, the assignee's membership, then the change writer's counter.
+ */
+export const issueSetAssignee: MutationHandler<'issue.set_assignee'> = async ({ issue_id, assignee_id }, context) => {
+  const { tx, actor } = context;
+  const lockedProjectId = assignee_id === null ? null : await lockProjectOfIssue(context, issue_id);
+  const current = await lockVisibleIssue(context, issue_id);
+  if (assignee_id !== null && lockedProjectId !== current.projectId) {
+    // Moved while this waited for its lock: the project it is in now is the one the assignee has to see. Rare, and
+    // the one place that takes a project lock after an issue lock.
+    await tx.select({ id: project.id }).from(project).where(eq(project.id, current.projectId)).for('no key update');
+  }
+  if (current.assigneeId === assignee_id) return {};
+  if (assignee_id !== null) await assertAssigneeCanSee(context, assignee_id, current.projectId);
+
+  await tx.update(issue).set({ assigneeId: assignee_id }).where(eq(issue.id, issue_id));
+  const replaced = await tx.delete(assignmentMarker).where(eq(assignmentMarker.issueId, issue_id)).returning();
+  let markerId: string | null = null;
+  if (assignee_id !== null) {
+    const assignedAt = new Date();
+    const [marker] = await tx
+      .insert(assignmentMarker)
+      .values({
+        issueId: issue_id,
+        userId: assignee_id,
+        assignedAt,
+        assignmentSeenAt: assignee_id === actor.userId ? assignedAt : null,
+      })
+      .returning({ id: assignmentMarker.id });
+    markerId = marker?.id ?? null;
+  }
+  const eventId = await writeActivity(context, issue_id, 'assignee_changed', {
+    from: current.assigneeId,
+    to: assignee_id,
+    reason: null,
+  });
+
+  await changes.upsert(tx, 'issue', issue_id);
+  if (replaced.length > 0) await changes.delete(tx, 'assignment_marker', replaced);
+  if (markerId) await changes.upsert(tx, 'assignment_marker', markerId);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
  * `issue.move` (data-model.md, "Named mutations"; online). Needs the issue and the target visible, neither project
  * archived. The issue gets the target's next number and a new alias (the old ones stay), a `moved` entry with its two
  * refs, loses its parent, and its sub-issues lose theirs (a parent is always in the same project). Then D9: an

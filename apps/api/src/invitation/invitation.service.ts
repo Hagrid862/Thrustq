@@ -13,18 +13,10 @@ import {
   type InvitationScope,
   type ListInvitationsQuery,
 } from '@thrustq/shared';
-import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Transaction } from '../database/database.js';
-import {
-  type Invitation as InvitationRow,
-  invitation,
-  type Project,
-  projectMember,
-  teamMember,
-  user,
-  workspaceMember,
-} from '../database/schema.js';
+import { type Invitation as InvitationRow, invitation, type Project, user } from '../database/schema.js';
 import { Jobs } from '../jobs/jobs.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
@@ -46,8 +38,6 @@ interface ResolvedScope {
   readonly projectId: string | null;
   readonly project: Project | null;
 }
-
-type Placement = 'in_scope' | 'in_workspace' | 'outside';
 
 /** The row as the API shows it: no token hash, dates as ISO strings. */
 function toInvitation(row: InvitationRow): Invitation {
@@ -240,10 +230,10 @@ export class InvitationService {
     const [person] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
     let inOtherWorkspace = false;
     if (person) {
-      const placement = await this.placement(tx, actor.workspaceId, scope, person.id);
+      const placement = await this.permissions.placementIn(tx, actor.workspaceId, person.id, scope);
       if (placement === 'in_scope') return none('already_in_scope');
       if (placement === 'in_workspace') return none('in_workspace');
-      inOtherWorkspace = await this.isInOtherWorkspace(tx, actor.workspaceId, person.id);
+      inOtherWorkspace = await this.permissions.isInOtherWorkspace(tx, actor.workspaceId, person.id);
     }
 
     // Parallel invitations of one address to one scope queue here, so exactly one row is left for it.
@@ -295,55 +285,5 @@ export class InvitationService {
     if (!created) throw new Error('The invitation was not created');
     await this.jobs.enqueue(tx, sendInvitationEmailJob, { invitationId: created.id });
     return { email, status: 'invited', invitation: toInvitation(created), inOtherWorkspace };
-  }
-
-  /** Where a person stands relative to the scope: already there, in the workspace only, or not in it. */
-  private async placement(
-    tx: Transaction,
-    workspaceId: string,
-    scope: ResolvedScope,
-    userId: string,
-  ): Promise<Placement> {
-    const [member] = await tx
-      .select({ role: workspaceMember.role })
-      .from(workspaceMember)
-      .where(
-        and(
-          eq(workspaceMember.workspaceId, workspaceId),
-          eq(workspaceMember.userId, userId),
-          isNull(workspaceMember.removedAt),
-        ),
-      );
-    if (!member) return 'outside';
-    // Owners are in every team and project.
-    if (member.role === 'owner' || !scope.teamId) return 'in_scope';
-
-    const [inTeam] = await tx
-      .select({ id: teamMember.id })
-      .from(teamMember)
-      .where(and(eq(teamMember.teamId, scope.teamId), eq(teamMember.userId, userId)));
-    if (!inTeam) return 'in_workspace';
-    if (!scope.project || scope.project.access === 'public') return 'in_scope';
-
-    const [inProject] = await tx
-      .select({ id: projectMember.id })
-      .from(projectMember)
-      .where(and(eq(projectMember.projectId, scope.project.id), eq(projectMember.userId, userId)));
-    return inProject ? 'in_scope' : 'in_workspace';
-  }
-
-  private async isInOtherWorkspace(tx: Transaction, workspaceId: string, userId: string): Promise<boolean> {
-    const [other] = await tx
-      .select({ id: workspaceMember.id })
-      .from(workspaceMember)
-      .where(
-        and(
-          eq(workspaceMember.userId, userId),
-          ne(workspaceMember.workspaceId, workspaceId),
-          isNull(workspaceMember.removedAt),
-        ),
-      )
-      .limit(1);
-    return other !== undefined;
   }
 }

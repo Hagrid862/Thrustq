@@ -1,13 +1,15 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import { type Client, isAnyUuid, type Transaction } from '../database/database.js';
 import {
   type Issue,
   issue,
   type Project,
   project,
+  projectMember,
   type Team,
   team,
+  teamMember,
   visibleProject,
   type WorkspaceMember,
   workspace,
@@ -72,6 +74,53 @@ export class PermissionService {
       .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id))
       .limit(1);
     return row ?? null;
+  }
+
+  /**
+   * Where a person stands relative to a place they might be invited to (F2): `in_scope` when they already have access
+   * there (any member for the workspace; the team's members, or in a project also its members when it is private;
+   * owners everywhere), `in_workspace` when they are in the workspace without that access, `outside` when they are
+   * not a current member of it.
+   */
+  async placementIn(
+    client: Client,
+    workspaceId: string,
+    userId: string,
+    place: { teamId: string | null; project: Pick<Project, 'id' | 'access'> | null },
+  ): Promise<'in_scope' | 'in_workspace' | 'outside'> {
+    const membership = await this.findMembership(client, { userId, workspaceId });
+    if (!membership) return 'outside';
+    if (membership.role === 'owner' || !place.teamId) return 'in_scope';
+
+    const [inTeam] = await client
+      .select({ id: teamMember.id })
+      .from(teamMember)
+      .where(and(eq(teamMember.teamId, place.teamId), eq(teamMember.userId, userId)));
+    if (!inTeam) return 'in_workspace';
+    if (!place.project || place.project.access === 'public') return 'in_scope';
+
+    const [inProject] = await client
+      .select({ id: projectMember.id })
+      .from(projectMember)
+      .where(and(eq(projectMember.projectId, place.project.id), eq(projectMember.userId, userId)));
+    return inProject ? 'in_scope' : 'in_workspace';
+  }
+
+  /** Whether the person is a current member of a workspace other than `workspaceId` (D13, D19). */
+  async isInOtherWorkspace(client: Client, workspaceId: string, userId: string): Promise<boolean> {
+    if (!isUuid(userId) || !isUuid(workspaceId)) return false;
+    const [other] = await client
+      .select({ id: workspaceMember.id })
+      .from(workspaceMember)
+      .where(
+        and(
+          eq(workspaceMember.userId, userId),
+          ne(workspaceMember.workspaceId, workspaceId),
+          isNull(workspaceMember.removedAt),
+        ),
+      )
+      .limit(1);
+    return other !== undefined;
   }
 
   /** The actor is a current member of the workspace; else not found, as if the workspace didn't exist. */

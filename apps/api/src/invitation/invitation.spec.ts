@@ -29,6 +29,7 @@ import {
   createProjectMember,
   createTeam,
   createTeamMember,
+  createUser,
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
@@ -112,8 +113,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       const { workspaceId, owner, member } = await setup();
       const pending = await createInvitation(database.db, { workspaceId, invitedById: owner });
       const stranger = (await createWorkspaceMember(database.db)).userId;
-      const lonely = (await createWorkspaceMember(database.db)).userId;
-      await database.db.execute(sql`delete from workspace_member where user_id = ${lonely}`);
+      const lonely = (await createUser(database.db)).id;
 
       for (const [userId, status] of [
         [member, 403],

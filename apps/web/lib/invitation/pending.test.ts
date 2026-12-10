@@ -40,8 +40,24 @@ describe('the kept token', () => {
   });
 
   it('reads nothing that is not a token', () => {
-    window.localStorage.setItem(pendingInvitationKey, 'not a token');
-    expect(readInvitationToken()).toBeUndefined();
+    for (const value of [
+      'not a token',
+      'null',
+      '{}',
+      JSON.stringify({ token, savedAt: 'x' }),
+      JSON.stringify({ token: 'short', savedAt: Date.now() }),
+    ]) {
+      window.localStorage.setItem(pendingInvitationKey, value);
+      expect(readInvitationToken()).toBeUndefined();
+    }
+  });
+
+  it('stops reading a token after an invitation could have lived', () => {
+    const day = 24 * 60 * 60 * 1000;
+    rememberInvitationToken(token, 1_000_000);
+    expect(readInvitationToken(1_000_000 + 6 * day)).toBe(token);
+    expect(readInvitationToken(1_000_000 + 8 * day)).toBeUndefined();
+    expect(readInvitationToken(1_000_000 - day)).toBeUndefined();
   });
 
   it('never throws when storage does', () => {

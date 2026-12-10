@@ -6,7 +6,7 @@ import type { InvitationDetails } from '@thrustq/shared';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcceptOutcome, LookupOutcome, Visitor } from '../lib/invitation/accept';
-import { pendingInvitationKey, readInvitationToken } from '../lib/invitation/pending';
+import { readInvitationToken, rememberInvitationToken } from '../lib/invitation/pending';
 import { InvitationAccept } from './invitation-accept';
 
 const token = `${'a'.repeat(40)}-_b`;
@@ -91,10 +91,17 @@ describe('InvitationAccept', () => {
     });
 
     it('uses the kept token when the page is opened without a fragment (back from sign-in)', async () => {
-      window.localStorage.setItem(pendingInvitationKey, token);
+      rememberInvitationToken(token);
       const { lookup } = open({ hash: '' });
       await heading('Join Acme');
       expect(lookup).toHaveBeenCalledExactlyOnceWith(token);
+    });
+
+    it('does not open an older kept invitation for a link that was cut off', async () => {
+      rememberInvitationToken(token);
+      const { lookup } = open({ hash: '#token=truncated' });
+      await heading("This link doesn't work");
+      expect(lookup).not.toHaveBeenCalled();
     });
 
     it('says the link does not work when there is no token, without asking the API', async () => {

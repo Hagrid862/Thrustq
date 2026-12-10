@@ -1,4 +1,4 @@
-import { INVITATION_ACCEPT_PATH, invitationTokenSchema } from '@thrustq/shared';
+import { INVITATION_ACCEPT_PATH, INVITATION_EXPIRES_IN_DAYS, invitationTokenSchema } from '@thrustq/shared';
 
 /**
  * The invitation link's token, kept in this browser while the person signs in (F3 step 2). It can't travel in the
@@ -6,7 +6,8 @@ import { INVITATION_ACCEPT_PATH, invitationTokenSchema } from '@thrustq/shared';
  * the fragment on purpose (ADR 0003). So `/invite` reads the fragment, takes it out of the address and keeps the token
  * here, and the sign-in request and `/invite` after it read it back. `localStorage`, not `sessionStorage`: the magic
  * link opens in a new tab, which has no session storage of the first one. An invitation lives 7 days at most, and
- * every end state forgets the token.
+ * every end state forgets the token, and one that is never used stops being read after that long (`savedAt`), so a
+ * token left by someone who never signed in can't be sent for a different person on a shared browser.
  */
 export const pendingInvitationKey = 'thrustq:invitation-token';
 
@@ -28,20 +29,25 @@ function storage(): Storage | undefined {
   }
 }
 
+const maxAgeMs = INVITATION_EXPIRES_IN_DAYS * 24 * 60 * 60 * 1000;
+
 /** Keeps the token for the sign-in round trip. Never throws. */
-export function rememberInvitationToken(token: string): void {
+export function rememberInvitationToken(token: string, now = Date.now()): void {
   try {
-    storage()?.setItem(pendingInvitationKey, token);
+    storage()?.setItem(pendingInvitationKey, JSON.stringify({ token, savedAt: now }));
   } catch {
     // Full or blocked: the person can open the link from the email again.
   }
 }
 
-/** The kept token, or `undefined` when there is none or it isn't a token. Never throws. */
-export function readInvitationToken(): string | undefined {
+/** The kept token, or `undefined` when there is none, it isn't a token or it is older than an invitation lives. */
+export function readInvitationToken(now = Date.now()): string | undefined {
   try {
-    const value = storage()?.getItem(pendingInvitationKey) ?? '';
-    return invitationTokenSchema.safeParse(value).success ? value : undefined;
+    const kept: unknown = JSON.parse(storage()?.getItem(pendingInvitationKey) ?? 'null');
+    if (typeof kept !== 'object' || kept === null || !('token' in kept) || !('savedAt' in kept)) return undefined;
+    const { token, savedAt } = kept;
+    if (typeof savedAt !== 'number' || now - savedAt > maxAgeMs || now < savedAt) return undefined;
+    return invitationTokenSchema.safeParse(token).success ? (token as string) : undefined;
   } catch {
     return undefined;
   }

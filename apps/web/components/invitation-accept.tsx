@@ -154,7 +154,11 @@ export function InvitationAccept({
   // The fragment is read once, on the first render of the page; `show` only uses `navigate` and state setters.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a prop changing must not look the invitation up again
   useEffect(() => {
-    link.current ??= { token: invitationTokenFromHash(window.location.hash) ?? readInvitationToken() };
+    // A fragment decides alone: one that holds no valid token is a link cut off or edited, not a return from sign-in,
+    // and must not open an older invitation kept in this browser. Without a fragment the kept token is the way back.
+    link.current ??= {
+      token: window.location.hash ? invitationTokenFromHash(window.location.hash) : readInvitationToken(),
+    };
     const found = link.current.token;
     if (window.location.hash) {
       const { pathname, search } = window.location;

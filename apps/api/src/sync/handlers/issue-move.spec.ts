@@ -385,9 +385,6 @@ describe.runIf(hasTestDatabase)('issue.move', () => {
     it('writes parent_changed for the moved issue that had a parent, as for its sub-issues', async () => {
       const parent = await createIssue(database.db, { projectId: publicProject().id });
       const child = await createIssue(database.db, { parentId: parent.id });
-      const grandChild = await createIssue(database.db, { parentId: child.id });
-      // `createIssue` takes any parent: a second level is the model's invalid state, so keep to two levels.
-      await database.db.update(issue).set({ parentId: parent.id }).where(eq(issue.id, grandChild.id));
 
       expect(await move(owner(), child.id, privateProject().id)).toMatchObject({ status: 'applied' });
 

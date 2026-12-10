@@ -1,0 +1,286 @@
+'use client';
+
+import { Dialog } from '@base-ui/react/dialog';
+import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import { usePrefixHolder } from '../lib/store';
+import { useSyncEngine, useSyncStatus } from '../lib/sync/provider';
+import {
+  type CreateTeamOutcome,
+  createTeam,
+  nameMessage,
+  prefixMessage,
+  proposePrefix,
+  suggestPrefix,
+} from '../lib/team/create-team';
+import { Button } from './button';
+import { Field } from './field';
+import { levelThree, modalMotion, scrimClass } from './overlay';
+import { TextInput } from './text-input';
+
+/** Why Create is unavailable while there is no connection (user-flows.md F17, accessibility.md "Disabled actions"). */
+export const NEEDS_CONNECTION = 'Needs a connection';
+
+/**
+ * Whether a team can be created now: `team.create` is an online mutation (sync-protocol.md), so it needs a running
+ * engine and a connection. The indicator's `error` state counts as offline: to the person it is the same situation.
+ */
+export function useCanCreateTeam(): boolean {
+  const engine = useSyncEngine();
+  const { state, stopped } = useSyncStatus();
+  return engine !== null && stopped === null && state !== 'offline' && state !== 'error';
+}
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Created: open `prefix`'s project, the new team's Triage list. The dialog has asked to close already. */
+  onCreated: (prefix: string) => void;
+  /** Where focus goes on close: the "+" that opened the dialog, which is not the element focused when a menu opened it. */
+  returnFocus?: RefObject<HTMLElement | null>;
+};
+
+type Errors = { name?: string; prefix?: string; suggestion?: string; form?: string };
+
+/** The line under the form for outcomes that keep the dialog open and are not about a field. */
+function formMessage(outcome: CreateTeamOutcome): string | undefined {
+  if (outcome.kind === 'refused') return "You can't create a team here. Only owners can.";
+  if (outcome.kind === 'failed') return "Couldn't create the team. Try again.";
+  return undefined;
+}
+
+/**
+ * `[TEAM-CREATE]` (F4): a form `dialog` (components.md: 400 wide, `radius/12`, `space/24`, on the scrim) with the team
+ * name and the prefix of its Triage project, Cancel then "Create team". The prefix is proposed from the name until the
+ * person types their own; it is fixed after creation (D21) and the hint says so. Create stays disabled while the name
+ * is empty, and while there is no connection (`aria-disabled`, with "Needs a connection" beside it, so the reason is
+ * reachable by keyboard).
+ *
+ * Errors come when the form is sent, in the field they belong to, with focus moved there: a name that is too long, a
+ * prefix that isn't 2–5 letters, a taken prefix ("WEB is already used by Web Platform." with a button for a free
+ * one). Anything else is announced under the form. While the mutation runs both buttons are inert and `Esc` waits;
+ * if the connection drops meanwhile the person may close the dialog, and the queued mutation still runs when it is
+ * back. Built on Base UI `Dialog`, like `ConfirmDialog`.
+ */
+export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }: Props) {
+  // Set by the form while a running mutation holds the dialog open: `Esc` waits for it, as in `ConfirmDialog`.
+  const locked = useRef(false);
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && locked.current) {
+          details.cancel();
+          return;
+        }
+        onOpenChange(next);
+      }}
+      disablePointerDismissal
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className={scrimClass} />
+        <Dialog.Popup
+          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
+          aria-modal="true"
+          finalFocus={returnFocus}
+          className={cx(
+            levelThree,
+            modalMotion,
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+          )}
+        >
+          <CreateTeamForm locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} />
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function CreateTeamForm({
+  locked,
+  onClose,
+  onCreated,
+}: {
+  locked: RefObject<boolean>;
+  onClose: () => void;
+  onCreated: (prefix: string) => void;
+}) {
+  const engine = useSyncEngine();
+  const holder = usePrefixHolder();
+  const canCreate = useCanCreateTeam();
+  const noteId = useId();
+  const [name, setName] = useState('');
+  const [prefix, setPrefix] = useState('');
+  const [prefixEdited, setPrefixEdited] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [pending, setPending] = useState(false);
+  // The state updates after the render; the ref stops a second submit in the same tick.
+  const sending = useRef(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const prefixInput = useRef<HTMLInputElement>(null);
+
+  const lostConnection = pending && !canCreate;
+  const unavailable = !canCreate && !pending;
+  const empty = name.trim() === '';
+  const inert = empty || pending || unavailable;
+  locked.current = pending && !lostConnection;
+
+  const changeName = (value: string) => {
+    setName(value);
+    if (!prefixEdited) setPrefix(proposePrefix(value));
+    setErrors({});
+  };
+
+  const changePrefix = (value: string) => {
+    const next = value.toUpperCase();
+    setPrefix(next);
+    // Emptying the field hands the prefix back to the name: the next change of the name proposes one again.
+    setPrefixEdited(next !== '');
+    setErrors({});
+  };
+
+  const applySuggestion = (suggestion: string) => {
+    setPrefix(suggestion);
+    setPrefixEdited(true);
+    setErrors({});
+    prefixInput.current?.focus();
+  };
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inert || sending.current || !engine) return;
+    const problems: Errors = { name: nameMessage(name), prefix: prefixMessage(prefix) };
+    if (problems.name || problems.prefix) {
+      setErrors(problems);
+      (problems.name ? nameInput : prefixInput).current?.focus();
+      return;
+    }
+    sending.current = true;
+    setPending(true);
+    setErrors({});
+    const outcome = await createTeam({ name, prefix }, { engine, holder });
+    sending.current = false;
+    setPending(false);
+    switch (outcome.kind) {
+      case 'created':
+        onClose();
+        onCreated(outcome.prefix);
+        return;
+      case 'elsewhere':
+        // Another tab sent it; its effect, if any, arrives with the pull. Nothing to open yet.
+        onClose();
+        return;
+      case 'invalid-name':
+        setErrors({ name: nameMessage(name) });
+        nameInput.current?.focus();
+        return;
+      case 'invalid-prefix':
+        setErrors({ prefix: prefixMessage(prefix) });
+        prefixInput.current?.focus();
+        return;
+      case 'prefix-taken': {
+        const suggestion = suggestPrefix(name, holder);
+        setErrors({ prefix: outcome.message, suggestion });
+        prefixInput.current?.focus();
+        return;
+      }
+      default:
+        setErrors({ form: formMessage(outcome) });
+    }
+  }
+
+  const note = lostConnection
+    ? "Connection lost. The team is created when you're back online."
+    : unavailable && NEEDS_CONNECTION;
+
+  return (
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
+      <Dialog.Title className="text-section text-text-primary">Create team</Dialog.Title>
+      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+        A team groups projects and people. It starts with a Triage project.
+      </Dialog.Description>
+      <div className="mt-16 flex flex-col gap-16">
+        <Field label="Team name" error={errors.name}>
+          <TextInput
+            ref={nameInput}
+            name="name"
+            autoComplete="off"
+            placeholder="Web"
+            value={name}
+            onChange={(event) => changeName(event.target.value)}
+            readOnly={pending}
+            autoFocus
+          />
+        </Field>
+        <Field
+          label="Prefix"
+          error={
+            errors.prefix && (
+              <>
+                {errors.prefix}
+                {errors.suggestion && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      onClick={() => applySuggestion(errors.suggestion as string)}
+                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                    >
+                      Use {errors.suggestion}
+                    </button>
+                  </>
+                )}
+              </>
+            )
+          }
+          hint={
+            prefix
+              ? `Starts every issue ID in the Triage project, like ${prefix}-1. Can't be changed later.`
+              : "Starts every issue ID in the Triage project. Can't be changed later."
+          }
+        >
+          <TextInput
+            ref={prefixInput}
+            name="prefix"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="WEB"
+            value={prefix}
+            onChange={(event) => changePrefix(event.target.value)}
+            readOnly={pending}
+          />
+        </Field>
+      </div>
+      <div className="mt-24 flex items-center justify-end gap-8">
+        {note && (
+          <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
+            {note}
+          </p>
+        )}
+        <Button
+          variant="secondary"
+          aria-disabled={pending && !lostConnection ? true : undefined}
+          onClick={() => {
+            if (!pending || lostConnection) onClose();
+          }}
+        >
+          {lostConnection ? 'Close' : 'Cancel'}
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          aria-disabled={inert ? true : undefined}
+          aria-busy={pending || undefined}
+          aria-describedby={unavailable ? noteId : undefined}
+        >
+          {pending ? 'Creating…' : 'Create team'}
+        </Button>
+      </div>
+      {/* Always in the page, so a screen reader announces the message as it appears. */}
+      <p role="alert" className="mt-8 text-small text-danger-text empty:hidden">
+        {errors.form}
+      </p>
+    </form>
+  );
+}

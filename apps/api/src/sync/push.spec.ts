@@ -360,8 +360,8 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
           { mutation_id: uuid7(), name: 'issue.set_status_v9', args: { issue_id: publicIssue().id, status: 'done' } },
           {
             mutation_id: uuid7(),
-            name: 'label.create',
-            args: { id: uuid7(), name: 'bug', color: 'orange' },
+            name: 'saved_view.delete',
+            args: { saved_view_id: uuid7() },
           },
         ]),
       );
@@ -374,7 +374,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
         expect.objectContaining({
           status: 'rejected',
           code: 'unknown_mutation',
-          message: 'Unknown mutation label.create',
+          message: 'Unknown mutation saved_view.delete',
         }),
       ]);
     });
@@ -585,10 +585,12 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
     });
 
     it('requires current membership for every mutation, also one that names no row', async () => {
-      // `workspace_member.remove`, `label.create` and `assignment.mark_all_seen` have no handlers yet: stand-ins
+      // `workspace_member.remove`, `saved_view.create` and `assignment.mark_all_seen` have no handlers yet: stand-ins
       // registered for this test show that the framework checks membership before any handler runs. The first
       // removes the person themself, as their own `workspace_member.remove` would.
       const member = await createWorkspaceMember(database.db, { workspaceId: fixture.workspace.id, role: 'owner' });
+      // A view of "My issues" names no row.
+      const savedView = (name: string) => ({ id: uuid7(), name, scope: 'my_issues', filters: {}, layout: 'list' });
       const registry = mutationHandlers as Record<string, unknown>;
       const workspaceWide = vi.fn(async () => ({}));
       registry['workspace_member.remove'] = async (args: { user_id: string }, context: MutationContext) => {
@@ -600,15 +602,15 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
           );
         return {};
       };
-      registry['label.create'] = workspaceWide;
+      registry['saved_view.create'] = workspaceWide;
       registry['assignment.mark_all_seen'] = workspaceWide;
       try {
         const results = await push(
           member.userId,
           body([
-            { mutation_id: uuid7(), name: 'label.create', args: { id: uuid7(), name: 'before', color: 'red' } },
+            { mutation_id: uuid7(), name: 'saved_view.create', args: savedView('before') },
             { mutation_id: uuid7(), name: 'workspace_member.remove', args: { user_id: member.userId } },
-            { mutation_id: uuid7(), name: 'label.create', args: { id: uuid7(), name: 'after', color: 'red' } },
+            { mutation_id: uuid7(), name: 'saved_view.create', args: savedView('after') },
             { mutation_id: uuid7(), name: 'assignment.mark_all_seen', args: {} },
           ]),
         );
@@ -622,7 +624,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
         expect(workspaceWide).toHaveBeenCalledTimes(1);
       } finally {
         delete registry['workspace_member.remove'];
-        delete registry['label.create'];
+        delete registry['saved_view.create'];
         delete registry['assignment.mark_all_seen'];
       }
     });

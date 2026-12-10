@@ -11,9 +11,8 @@ import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { signInRequest } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createUser } from '../test/factories.js';
+import { createInvitation, createUser } from '../test/factories.js';
 import { lastSignInEmail, sentEmails } from '../test/mail.js';
-import { InvitedAddress, NoInvitations } from './invited-address.js';
 
 const secret = 'test-only-sign-in-code-secret-0123456789';
 const appUrl = 'https://app.thrustq.test';
@@ -39,9 +38,6 @@ describe.runIf(hasTestDatabase)('POST /api/auth/sign-in', () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CONFIG)
       .useValue(config)
-      // Stands in for the invitations of #96.
-      .overrideProvider(InvitedAddress)
-      .useValue({ isInvited: async (_: unknown, email: string) => email === invited } satisfies InvitedAddress)
       .compile();
     app = configureApp(module.createNestApplication({ logger: false }));
     await app.init();
@@ -63,6 +59,7 @@ describe.runIf(hasTestDatabase)('POST /api/auth/sign-in', () => {
   describe('once there are users', () => {
     beforeAll(async () => {
       await createUser(database.db, { email: 'member@example.test' });
+      await createInvitation(database.db, { email: invited });
     });
 
     it('sends an existing user an email, matching the address trimmed and lowercased', async () => {
@@ -157,11 +154,5 @@ describe.runIf(hasTestDatabase)('POST /api/auth/sign-in', () => {
       const response = await ask(body).expect(400);
       expect(apiErrorSchema.parse(response.body).code).toBe('validation_failed');
     });
-  });
-});
-
-describe('NoInvitations', () => {
-  it('invites nobody until #96', async () => {
-    expect(await new NoInvitations().isInvited()).toBe(false);
   });
 });

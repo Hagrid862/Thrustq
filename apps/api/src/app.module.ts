@@ -9,6 +9,7 @@ import { ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExampleModule } from './example/example.module.js';
 import { HealthModule } from './health/health.module.js';
+import { InvitationModule } from './invitation/invitation.module.js';
 import { CleanupModule } from './jobs/cleanup.js';
 import { JobsModule } from './jobs/jobs.js';
 import { MailModule } from './mail/mail.module.js';
@@ -28,6 +29,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     AuthModule,
     ActorModule,
     SyncModule,
+    InvitationModule,
     ProjectModule,
     TeamModule,
     WorkspaceModule,

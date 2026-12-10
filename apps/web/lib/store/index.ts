@@ -13,6 +13,8 @@ export {
   useQuery,
   useRow,
   useSelection,
+  useSidebarProjects,
+  useSidebarTeams,
   useStore,
   useStoreStatus,
   useTeamMembers,
@@ -21,6 +23,7 @@ export {
   useUser,
   useWorkspace,
   useWorkspaceMembers,
+  useWorkspaceRole,
 } from './hooks';
 export {
   compareIssues,
@@ -48,12 +51,15 @@ export {
   selectNewAssignmentCount,
   selectProjectsOf,
   selectProjectViewers,
+  selectSidebarProjects,
+  selectSidebarTeams,
   selectTeamMembers,
   selectTeams,
   selectTeamsOf,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
+  selectWorkspaceRole,
   WORKFLOW_STATUS_ORDER,
 } from './query';
 export { type BatchResult, Store, type StoreStatus, type StoreSubscriber, type StoreTransaction } from './store';

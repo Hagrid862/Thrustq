@@ -191,8 +191,8 @@ export function SyncProvider({
         return;
       }
       clearIdentityHint(workspace);
-      // A full page load, which also takes the other tabs' view of the workspace off this one's memory: the start page
-      // decides where the person goes (their other workspace, or none).
+      // A full page load drops what the workspace had in memory; the start page decides where the person goes (their
+      // other workspace, or none).
       if (!disposed) navigate('/');
     };
 

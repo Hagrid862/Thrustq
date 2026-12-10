@@ -421,6 +421,7 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 - Creating, resending and revoking are plain endpoints for owners (`/api/invitations`). An email invitation is created without a token, and the job `invitation.send-email` is queued in the same transaction; the worker makes the token, stores its hash and sends. A resend clears `token_hash` and queues the job again. Only a pending email invitation without a token is sent, so a run of the job that repeats, or runs after a revoke, sends nothing.
 - Sign-in eligibility: an address with a pending email invitation may ask for a sign-in email, and so may a request that carries the token of a pending link invitation (`sign_in_request.invitation_id`).
 - Accepting is one conditional update (`WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`), then the memberships in the same transaction: workspace, plus team, plus project (F2 step 3). Refused if the person is a current member of another workspace (D19), or, for `kind = email`, signed in with another address.
+- Looking up by token (`POST /api/invitations/lookup`, public) and accepting (`POST /api/invitations/accept`, signed in) are plain endpoints too. Answers: `pending`, `accepted`, `wrong_account`, `blocked`, `expired`, `revoked`, `used`. The conditional update runs first, then the workspace creation lock and the D19 check; a refusal rolls the update back, so a blocked person doesn't use the invitation up. A project invitation adds a `project_member` row only for a private project (D20).
 
 ### Sync
 

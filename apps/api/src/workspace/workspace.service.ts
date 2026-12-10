@@ -17,7 +17,7 @@ import { changes, createWorkspaceCounter } from '../sync/change-writer.js';
 /**
  * Every workspace is created under this lock, so "no workspace exists yet" (the first user, D17) and "not in a
  * workspace yet" (D13) hold for one creation at a time: two creations racing give one workspace. Accepting an
- * invitation (#96) checks D13 too and should take it as well.
+ * invitation checks D13 too and takes it as well (`InvitationAcceptService`).
  */
 export const WORKSPACE_CREATION_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('workspace:create', 0))`;
 

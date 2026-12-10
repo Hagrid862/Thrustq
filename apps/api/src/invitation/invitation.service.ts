@@ -133,8 +133,8 @@ export class InvitationService {
 
   /**
    * `POST /api/invitations/link`: a link for one person. The link is in the answer and nowhere else. Accepting it
-   * (#97) uses it up with one conditional update; until then sign-in only checks that it is pending, so it can't
-   * stop a second person from creating an account with it.
+   * (`InvitationAcceptService`) uses it up with one conditional update; before that, sign-in only checks that it is
+   * pending, so a second person can still create an account with it, but only the first one gets the membership.
    */
   async createLink(userId: string, input: CreateLinkInvitation): Promise<CreateLinkInvitationResult> {
     const actor = await this.ownerActor(userId);

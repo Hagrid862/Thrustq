@@ -39,6 +39,8 @@ const allowed: Record<string, string> = {
   'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',
   'sync/handlers/issue-create.spec.ts':
     "removes a project member to test the re-check of a queued create, and names the leak fixture's people",
+  'sync/handlers/issue-fields.spec.ts':
+    "names the leak fixture's people, and adds project members to test assigning someone who loses access",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
 };
 

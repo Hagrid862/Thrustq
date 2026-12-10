@@ -323,11 +323,11 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, mutation results and sessions, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, mutation results, sessions and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
-      const key = (name: string, onDelete: 'r' | 'c', deferred = false) => ({ name, onDelete, deferred });
+      const key = (name: string, onDelete: 'r' | 'c' | 'n', deferred = false) => ({ name, onDelete, deferred });
       expect(rows).toEqual([
         key('activity_event_actor_id_user_id_fk', 'r'),
         key('activity_event_issue_id_issue_id_fk', 'r'),
@@ -339,6 +339,11 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('client_mutation_result_user_id_user_id_fk', 'c'),
         key('comment_author_id_user_id_fk', 'r'),
         key('comment_issue_id_issue_id_fk', 'r'),
+        key('invitation_accepted_by_id_user_id_fk', 'r'),
+        key('invitation_invited_by_id_user_id_fk', 'r'),
+        key('invitation_project_fk', 'r'),
+        key('invitation_team_fk', 'r'),
+        key('invitation_workspace_id_workspace_id_fk', 'r'),
         key('issue_alias_issue_id_issue_id_fk', 'r'),
         key('issue_alias_project_id_project_id_fk', 'r'),
         key('issue_assignee_id_user_id_fk', 'r'),
@@ -353,6 +358,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('project_team_fk', 'r'),
         key('project_workspace_id_workspace_id_fk', 'r'),
         key('session_user_id_user_id_fk', 'c'),
+        key('sign_in_request_invitation_id_invitation_id_fk', 'n'),
         key('team_default_project_fk', 'r', true),
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
@@ -373,6 +379,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
         'client_mutation_result USING btree (created_at)',
         'comment USING btree (issue_id, created_at)',
+        'invitation USING btree (expires_at)',
+        'invitation USING btree (workspace_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))',
         'issue_alias USING btree (issue_id)',
         'issue USING btree (assignee_id) WHERE (assignee_id IS NOT NULL)',
         'issue_label USING btree (label_id)',

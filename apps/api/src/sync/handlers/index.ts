@@ -10,6 +10,8 @@ import {
   issueSetStatus,
   issueSetTitle,
 } from './issue.js';
+import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
+import { labelCreate } from './label.js';
 import { projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
@@ -22,13 +24,10 @@ import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-membe
  * `mutationHandlers` then requires the handler, and `handlers.spec.ts` checks that the two lists cover the registry.
  */
 export const notImplementedMutations = [
-  'issue.add_label',
-  'issue.remove_label',
   'issue.set_parent',
   'comment.create',
   'comment.edit',
   'comment.delete',
-  'label.create',
   'assignment.mark_seen',
   'assignment.mark_all_seen',
   'saved_view.create',
@@ -49,6 +48,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_assignee': issueSetAssignee,
   'issue.set_due_date': issueSetDueDate,
   'issue.move': issueMove,
+  'issue.add_label': issueAddLabel,
+  'issue.remove_label': issueRemoveLabel,
+  'label.create': labelCreate,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,

@@ -37,6 +37,29 @@ export const rows = {
     created_at: at,
     updated_at: at,
   }),
+  user: (
+    userId: string,
+    name: string | null,
+    email = `${(name ?? 'x').toLowerCase()}@example.com`,
+  ): SyncRow<'user'> => ({
+    id: userId,
+    email,
+    name,
+  }),
+  workspaceMember: (
+    memberId: string,
+    userId: string,
+    role: SyncRow<'workspace_member'>['role'] = 'member',
+    removedAt: string | null = null,
+  ): SyncRow<'workspace_member'> => ({
+    id: memberId,
+    workspace_id: WORKSPACE,
+    user_id: userId,
+    role,
+    removed_at: removedAt,
+    created_at: at,
+    updated_at: at,
+  }),
   team: (teamId = TEAM): SyncRow<'team'> => ({
     id: teamId,
     workspace_id: WORKSPACE,

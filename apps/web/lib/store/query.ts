@@ -222,6 +222,9 @@ export function selectIssueByKey(query: Query, key: string): IssueByKey | null {
   return issue ? { issue, moved: true } : null;
 }
 
+const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
+  a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1);
+
 /** The teams a person is in, by name: the sidebar. */
 export function selectTeamsOf(query: Query, userId: string): SyncRow<'team'>[] {
   const teams: SyncRow<'team'>[] = [];
@@ -230,7 +233,107 @@ export function selectTeamsOf(query: Query, userId: string): SyncRow<'team'>[] {
     const team = member && query.row('team', member.team_id);
     if (team) teams.push(team);
   }
-  return teams.sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  return teams.sort(byName);
+}
+
+/** Every team in the local copy by name: the person's own, and every other one when they own the workspace. */
+export function selectTeams(query: Query): SyncRow<'team'>[] {
+  return [...query.rows('team')].sort(byName);
+}
+
+/** The workspace row, once the first sync brought it. */
+export function selectWorkspace(query: Query, workspaceId: string): SyncRow<'workspace'> | undefined {
+  return query.row('workspace', workspaceId);
+}
+
+/** A directory entry: a person's name and email. Former members stay in it, so their comments keep a name. */
+export function selectUser(query: Query, userId: string): SyncRow<'user'> | undefined {
+  return query.row('user', userId);
+}
+
+/** A person of the workspace: the directory entry, the membership and whether they left. */
+export type Person = { user: SyncRow<'user'>; membership: SyncRow<'workspace_member'>; former: boolean };
+
+/** What to show for someone without a name. */
+export function personLabel(user: Pick<SyncRow<'user'>, 'name' | 'email'>): string {
+  return user.name?.trim() || user.email;
+}
+
+function comparePeople(a: SyncRow<'user'>, b: SyncRow<'user'>): number {
+  return personLabel(a).localeCompare(personLabel(b)) || (a.id < b.id ? -1 : 1);
+}
+
+function personOf(query: Query, userId: string): Person | null {
+  const user = query.row('user', userId);
+  const membershipId = query.lookup('workspaceMemberByUser', userId);
+  const membership = membershipId ? query.row('workspace_member', membershipId) : undefined;
+  return user && membership ? { user, membership, former: membership.removed_at !== null } : null;
+}
+
+/** The workspace's current members by name: the members page. Former members only with `former`, after the others. */
+export function selectWorkspaceMembers(
+  query: Query,
+  workspaceId: string,
+  options: { former?: boolean } = {},
+): Person[] {
+  const people: Person[] = [];
+  for (const id of query.ids('currentMembersByWorkspace', workspaceId)) {
+    const membership = query.row('workspace_member', id);
+    const person = membership && personOf(query, membership.user_id);
+    if (person) people.push(person);
+  }
+  people.sort((a, b) => comparePeople(a.user, b.user));
+  if (!options.former) return people;
+  const former = query
+    .rows('workspace_member')
+    .filter((membership) => membership.workspace_id === workspaceId && membership.removed_at !== null)
+    .flatMap((membership) => personOf(query, membership.user_id) ?? [])
+    .sort((a, b) => comparePeople(a.user, b.user));
+  return [...people, ...former];
+}
+
+/** A team's members who are current in the workspace, by name. */
+export function selectTeamMembers(query: Query, teamId: string): SyncRow<'user'>[] {
+  const users: SyncRow<'user'>[] = [];
+  for (const id of query.ids('teamMembersByTeam', teamId)) {
+    const member = query.row('team_member', id);
+    const person = member && personOf(query, member.user_id);
+    if (person && !person.former) users.push(person.user);
+  }
+  return users.sort(comparePeople);
+}
+
+/**
+ * The people who can see a project, by name: the assignee picker. The permission rule on the local copy
+ * (data-model.md, visible_project): current owners; a public project's team; a private project's members who are also
+ * in the team. Only current members of the workspace count. Empty for a project the person can't see.
+ */
+export function selectProjectViewers(query: Query, projectId: string): SyncRow<'user'>[] {
+  const project = query.row('project', projectId);
+  if (!project) return [];
+  const viewers = new Map<string, SyncRow<'user'>>();
+  const add = (userId: string) => {
+    const person = viewers.has(userId) ? null : personOf(query, userId);
+    if (person && !person.former) viewers.set(userId, person.user);
+  };
+  for (const id of query.ids('currentOwnersByWorkspace', project.workspace_id)) {
+    const owner = query.row('workspace_member', id);
+    if (owner) add(owner.user_id);
+  }
+  const inTeam = new Set<string>();
+  for (const id of query.ids('teamMembersByTeam', project.team_id)) {
+    const member = query.row('team_member', id);
+    if (member) inTeam.add(member.user_id);
+  }
+  if (project.access === 'public') {
+    for (const userId of inTeam) add(userId);
+  } else {
+    for (const id of query.ids('projectMembersByProject', projectId)) {
+      const member = query.row('project_member', id);
+      if (member && inTeam.has(member.user_id)) add(member.user_id);
+    }
+  }
+  return [...viewers.values()].sort(comparePeople);
 }
 
 /** A team's projects by name; archived ones only when asked. The local copy holds only projects the person sees. */

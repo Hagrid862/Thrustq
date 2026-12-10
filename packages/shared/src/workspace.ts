@@ -68,3 +68,27 @@ export const createdWorkspaceSchema = z.object({
 });
 
 export type CreatedWorkspace = z.infer<typeof createdWorkspaceSchema>;
+
+// Workspace members (F15). Changing a role and removing a person are sync mutations (`workspace_member.set_role`,
+// `workspace_member.remove`); the list is the synced `workspace_member` and `user` rows. The remove dialog asks a plain
+// endpoint first what the removal would do.
+
+/** `GET /api/workspaces/{workspaceId}/members/{userId}/removal-impact`. */
+export const workspaceMemberParamsSchema = z.object({ workspaceId: z.uuid(), userId: z.uuid() });
+
+export type WorkspaceMemberParams = z.infer<typeof workspaceMemberParamsSchema>;
+
+/**
+ * What `workspace_member.remove` would do now, for its confirm dialog (F15: "Ana will lose access to 3 private
+ * projects. 12 issues assigned to Ana will be unassigned."). All zero for someone who is already a former member.
+ */
+export const workspaceMemberRemovalImpactSchema = z.object({
+  /** The projects the person sees now, public and private: all of them are lost. */
+  lostProjects: z.number().int().nonnegative(),
+  /** Of those, the private ones. */
+  lostPrivateProjects: z.number().int().nonnegative(),
+  /** The issues that would be unassigned, each with an Activity entry (D9). */
+  unassignedIssues: z.number().int().nonnegative(),
+});
+
+export type WorkspaceMemberRemovalImpact = z.infer<typeof workspaceMemberRemovalImpactSchema>;

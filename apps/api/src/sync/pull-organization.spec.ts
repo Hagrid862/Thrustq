@@ -122,7 +122,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
       .from(user)
       .where(inArray(user.id, Object.values(people)))) {
       const person = (Object.keys(people) as Person[]).find((key) => people[key] === row.id) as Person;
-      names[person] = { email: row.email, name: row.name };
+      names[person] = { email: row.email ?? '', name: row.name ?? `no name ${row.id}` };
     }
 
     // The rows of both workspaces, with who gets each.
@@ -223,8 +223,13 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
     return { answer, body: JSON.stringify(shown) };
   }
 
+  /** The upserts of an answer, with their rows. */
   const upserts = (answer: Extract<PullResponse, { type: 'changes' }>, entity?: SyncEntity) =>
-    answer.changes.filter((c) => c.op === 'upsert' && (entity === undefined || c.entity === entity));
+    answer.changes.flatMap((c) =>
+      c.op === 'upsert' && (entity === undefined || c.entity === entity)
+        ? [{ entity: c.entity, id: c.id, row: c.row as Record<string, unknown> }]
+        : [],
+    );
 
   /** Every row of the fixture the person may receive is in the answer; every other row has its id nowhere in it. */
   function expectFixtureRows(person: Person, workspaceId: string, pulled: Awaited<ReturnType<typeof pull>>) {
@@ -296,9 +301,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
   it('the members of a private project reach the people who see the project, and nobody else', async () => {
     const privateOfT = fixture.private.project.id;
     const membersOf = async (person: Person) =>
-      upserts((await pull(sessionOf(person))).answer, 'project_member').filter(
-        (c) => (c.row as { project_id: string }).project_id === privateOfT,
-      );
+      upserts((await pull(sessionOf(person))).answer, 'project_member').filter((c) => c.row.project_id === privateOfT);
     expect((await membersOf('projectMember')).length).toBeGreaterThan(0);
     expect((await membersOf('owner')).length).toBeGreaterThan(0);
     for (const person of ['teamMember', 'ben', 'nonMember', 'dual'] as Person[]) {
@@ -316,7 +319,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
       ).toBe(true);
     }
     for (const entry of directory) {
-      expect(Object.keys(entry.row as object).sort(), `directory entry ${entry.id}`).toEqual(['email', 'id', 'name']);
+      expect(Object.keys(entry.row).sort(), `directory entry ${entry.id}`).toEqual(['email', 'id', 'name']);
     }
     // Nobody of workspace X is in W's directory, `dual` (who is in both) aside, and no email or name of theirs either.
     for (const person of ['outsider', 'xOnly'] as Person[]) {
@@ -403,10 +406,8 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
     );
     const listed = await pull(sessions.teamMember);
     expect(upserts(listed.answer, 'project').map((c) => c.id)).toContain(id);
-    const memberships = upserts(listed.answer, 'project_member').filter(
-      (c) => (c.row as { project_id: string }).project_id === id,
-    );
-    expect(memberships.map((c) => (c.row as { user_id: string }).user_id)).toEqual([people.teamMember]);
+    const memberships = upserts(listed.answer, 'project_member').filter((c) => c.row.project_id === id);
+    expect(memberships.map((c) => c.row.user_id)).toEqual([people.teamMember]);
     expect(upserts((await pull(sessions.owner)).answer, 'project_member').map((c) => c.id)).toContain(
       memberships[0]?.id,
     );

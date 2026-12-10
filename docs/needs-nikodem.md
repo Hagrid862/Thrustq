@@ -49,3 +49,10 @@ Blocks: nothing. The job runner (pg-boss) runs inside the `api` process: no new 
 1. In the `api` service's deploy logs, find `Job runner started: maintenance.cleanup`. If the API fails to start with a pg-boss error instead, tell an agent, referencing #183.
 2. Optional, a day later: on the Railway database, `select name, state, count(*) from pgboss.job group by 1, 2;` should show `maintenance.cleanup` jobs `completed` (one an hour).
 
+
+## #91 Compare the sidebar with Figma
+
+Blocks: nothing. The Figwright plugin was not connected while the sidebar was built, so the page "Prototype: Navigation" was not read; the sidebar follows `docs/design` and the tokens.
+
+1. Open the Thrustq file in Figma with the Figwright plugin running, so an agent can read the page, or compare `/{workspace}/my-issues` against it by eye.
+2. Check the project rows (lock placement for private projects, no team chevron) and the workspace menu (Members, Settings, Sign out). Open an issue for anything that differs.

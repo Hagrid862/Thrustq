@@ -18,7 +18,7 @@ export interface SignInConfirmOutcome {
   readonly session?: NewSession;
 }
 
-type Consumed = { email: string; redirectPath: string | null };
+type Consumed = { email: string; redirectPath: string | null; invitationId: string | null };
 type Refused = Exclude<SignInConfirmResult['status'], 'signed_in' | 'invite_only'>;
 
 /** Every new user is created under this lock, so "no user yet" (the first user, D17) is true for one of them only. */
@@ -81,7 +81,7 @@ export class SignInConfirmService {
         'token' in input ? await this.consumeByToken(tx, input.token) : await this.consumeByCode(tx, input);
       if (typeof consumed === 'string') return { result: { status: consumed } };
 
-      const userId = await this.userFor(tx, consumed.email);
+      const userId = await this.userFor(tx, consumed.email, consumed.invitationId);
       // The request stays used: the email can't be tried again.
       if (!userId) return { result: { status: 'invite_only' } };
 
@@ -100,7 +100,11 @@ export class SignInConfirmService {
       .update(signInRequest)
       .set({ consumedAt: sql`now()` })
       .where(and(eq(signInRequest.tokenHash, hashSignInToken(token)), ...this.usable()))
-      .returning({ email: signInRequest.email, redirectPath: signInRequest.redirectPath });
+      .returning({
+        email: signInRequest.email,
+        redirectPath: signInRequest.redirectPath,
+        invitationId: signInRequest.invitationId,
+      });
     return row ?? 'expired';
   }
 
@@ -130,7 +134,11 @@ export class SignInConfirmService {
       .update(signInRequest)
       .set({ consumedAt: sql`now()` })
       .where(and(eq(signInRequest.id, row.id), ...this.usable()))
-      .returning({ email: signInRequest.email, redirectPath: signInRequest.redirectPath });
+      .returning({
+        email: signInRequest.email,
+        redirectPath: signInRequest.redirectPath,
+        invitationId: signInRequest.invitationId,
+      });
     return consumed ?? 'expired';
   }
 
@@ -144,7 +152,7 @@ export class SignInConfirmService {
   }
 
   /** The user of `email`, created at the first sign-in when the address may sign in; null when it may not. */
-  private async userFor(tx: Transaction, email: string): Promise<string | null> {
+  private async userFor(tx: Transaction, email: string, linkInvitationId: string | null): Promise<string | null> {
     const existing = await this.findUser(tx, email);
     if (existing) return existing;
 
@@ -152,7 +160,12 @@ export class SignInConfirmService {
     // Read after the lock: a user created by a sign-in that held it before is visible now.
     const { rows } = await tx.execute<{ first: boolean }>(sql`select not exists(select 1 from ${user}) as first`);
     const first = rows[0]?.first === true;
-    const may = first || this.allowlist.has(email) || (await this.invitedAddress.isInvited(tx, email));
+    // The link invitation the request came with must still be pending: a revoked or used link lets nobody in.
+    const may =
+      first ||
+      this.allowlist.has(email) ||
+      (await this.invitedAddress.isInvited(tx, email)) ||
+      (linkInvitationId !== null && (await this.invitedAddress.isLinkInvitationPending(tx, linkInvitationId)));
     if (!may) return null;
 
     const [created] = await tx

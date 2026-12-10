@@ -4,7 +4,7 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Db } from '../database/database.js';
-import { clientMutationResult, session, signInRequest } from '../database/schema.js';
+import { clientMutationResult, invitation, session, signInRequest } from '../database/schema.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
@@ -29,12 +29,17 @@ export const cleanupJob = defineJob({
  * What the cleanup removes, by data-model.md (Deletion and Retention): nothing else.
  * - sign-in requests past `expires_at` (used or not),
  * - sessions past `expires_at` (a revoked session stays until then),
+ * - invitations past `expires_at` that were not accepted (a revoked one goes with its expiry; an accepted one stays,
+ *   as the record of who joined through whom),
  * - client mutation results older than 30 days.
- * Rate limit counters are deleted by the rate limiter, the change log is kept for the whole MVP, invitations are never
- * deleted in the MVP.
+ * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
 export const CLEANUP_TARGETS = {
   signInRequests: { table: signInRequest, expired: sql`${signInRequest.expiresAt} <= now()` },
+  invitations: {
+    table: invitation,
+    expired: sql`${invitation.expiresAt} <= now() and ${invitation.acceptedAt} is null`,
+  },
   sessions: { table: session, expired: sql`${session.expiresAt} <= now()` },
   mutationResults: {
     table: clientMutationResult,

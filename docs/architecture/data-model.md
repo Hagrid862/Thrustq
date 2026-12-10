@@ -354,6 +354,7 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 | `token_hash` | `bytea` | U. SHA-256 of the link token |
 | `code_hmac` | `bytea` | HMAC-SHA-256 of the 6-digit sign-in code |
 | `redirect_path` | `text` | Null. Where to go after sign-in, e.g. an invitation. A relative path, checked on write |
+| `invitation_id` | `uuid` | Null. FK `invitation`, `ON DELETE SET NULL`. The pending link invitation whose token came with the request (D18). The confirmation lets an address that is not otherwise invited in only while it is still pending |
 | `attempts` | `smallint` | Default `0`. Wrong codes. At 5 the request is used up |
 | `expires_at` | `timestamptz` | `created_at` + 15 minutes |
 | `consumed_at` | `timestamptz` | Null. Set by the one conditional update that uses the link or the code |
@@ -416,6 +417,9 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 - State: **Pending** when not accepted, not revoked and not expired; then **Expired**, **Revoked** or accepted.
 - U `(workspace_id, email, team_id, project_id) NULLS NOT DISTINCT WHERE kind = 'email' AND accepted_at IS NULL AND revoked_at IS NULL`: one open email invitation per address and scope. Inviting again resends it; an expired one is revoked first.
 - Index `(workspace_id) WHERE accepted_at IS NULL AND revoked_at IS NULL`, for the pending lists.
+- Index `(expires_at)` (the cleanup job's lookup). Checks: a link has a `token_hash`; the unique index treats a null team or project as a value, so the workspace scope is covered too (`NULLS NOT DISTINCT`, written with `coalesce`).
+- Creating, resending and revoking are plain endpoints for owners (`/api/invitations`). An email invitation is created without a token, and the job `invitation.send-email` is queued in the same transaction; the worker makes the token, stores its hash and sends. A resend clears `token_hash` and queues the job again. Only a pending email invitation without a token is sent, so a run of the job that repeats, or runs after a revoke, sends nothing.
+- Sign-in eligibility: an address with a pending email invitation may ask for a sign-in email, and so may a request that carries the token of a pending link invitation (`sign_in_request.invitation_id`).
 - Accepting is one conditional update (`WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`), then the memberships in the same transaction: workspace, plus team, plus project (F2 step 3). Refused if the person is a current member of another workspace (D19), or, for `kind = email`, signed in with another address.
 
 ### Sync
@@ -487,7 +491,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
-| Invitation | Revoked (`revoked_at`), never deleted in the MVP |
+| Invitation | Revoked (`revoked_at`). Deleted by the cleanup job once past `expires_at`, unless accepted: an accepted one stays as the record of who joined |
 
 ## The permission rule
 
@@ -742,5 +746,5 @@ Open points the earlier documents left, decided for the MVP. Each is cheap to ch
 15. **Moving an issue clears its parent and its sub-issues' parent**, because sub-issues stay in one project.
 16. **Workspace creation, sign-in and invitations are plain endpoints**, not named mutations; they happen before a local copy exists.
 17. **Per-browser settings** (layout per project, last-used project, collapsed filter sections) aren't in the database in the MVP.
-18. **Retention:** the change log is kept for the whole MVP; mutation results for 30 days; expired sign-in requests are deleted by the cleanup job, and rate limit windows older than a day by the rate limiter.
+18. **Retention:** the change log is kept for the whole MVP; mutation results for 30 days; expired sign-in requests and unaccepted invitations are deleted by the cleanup job, and rate limit windows older than a day by the rate limiter.
 19. **Length limits:** names 1–80, titles 1–255, descriptions and comments up to 100,000 characters.

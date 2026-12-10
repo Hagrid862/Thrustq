@@ -1,3 +1,4 @@
+import { escapeHtml, font, monospace } from './email-html.js';
 import type { MailMessage } from './mail-transport.js';
 
 export interface SignInEmailContent {
@@ -8,9 +9,6 @@ export interface SignInEmailContent {
   /** How long both of them work. */
   expiresInMinutes: number;
 }
-
-const htmlEntities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => htmlEntities[character] as string);
 
 // Errors name the field, never its value: the link and the code are secrets.
 function check({ link, code, expiresInMinutes }: SignInEmailContent) {
@@ -27,8 +25,6 @@ function check({ link, code, expiresInMinutes }: SignInEmailContent) {
 
 const subject = 'Sign in to Thrustq';
 const ignore = "If you didn't ask for this email, you can ignore it.";
-const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const monospace = 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
 
 /**
  * The one email of sign-in (D16): the magic link and the code, in plain text and HTML.

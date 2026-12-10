@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { CONFIG, type Config } from '../config/config.js';
+import { InvitationModule } from '../invitation/invitation.module.js';
 import { MailModule } from '../mail/mail.module.js';
 import { PermissionModule } from '../permission/permission.module.js';
 import { RateLimitModule } from '../rate-limit/rate-limit.module.js';
 import { WorkspaceModule } from '../workspace/workspace.module.js';
 import { AuthController } from './auth.controller.js';
 import { CurrentUserService } from './current-user.service.js';
-import { InvitedAddress, NoInvitations } from './invited-address.js';
 import { SessionService } from './session.service.js';
 import { SessionCookie } from './session-cookie.js';
 import { SIGN_IN_CODE_KEY, SignInService } from './sign-in.service.js';
@@ -23,7 +23,7 @@ const codeKey = (config: Config): Buffer =>
  * session guard (`ActorModule`) uses the exported `SessionService` and `SessionCookie`.
  */
 @Module({
-  imports: [MailModule, PermissionModule, RateLimitModule, WorkspaceModule],
+  imports: [InvitationModule, MailModule, PermissionModule, RateLimitModule, WorkspaceModule],
   controllers: [AuthController],
   providers: [
     SignInService,
@@ -32,8 +32,6 @@ const codeKey = (config: Config): Buffer =>
     SessionCookie,
     CurrentUserService,
     { provide: SIGN_IN_CODE_KEY, inject: [CONFIG], useFactory: codeKey },
-    // #96 replaces this with the real rule.
-    { provide: InvitedAddress, useClass: NoInvitations },
   ],
   exports: [SessionService, SessionCookie],
 })

@@ -1,19 +1,16 @@
-import { Injectable } from '@nestjs/common';
 import type { Client } from '../database/database.js';
 
 /**
- * The "invited address" rule of sign-in: an address with a pending, valid email invitation may sign in (D17, D18).
- * Also the injection token. The invitations issue (#96) provides the real implementation in `AuthModule`.
+ * The "invited" rules of sign-in (D17, D18). Also the injection token: `InvitationModule` provides the real
+ * implementation, from the `invitation` table.
  */
 export abstract class InvitedAddress {
-  /** True when `email` (trimmed, lowercased) holds a pending invitation that can still be accepted. */
+  /** True when `email` (trimmed, lowercased) holds a pending email invitation that can still be accepted. */
   abstract isInvited(client: Client, email: string): Promise<boolean>;
-}
 
-/** Until invitations exist, nobody is invited. */
-@Injectable()
-export class NoInvitations extends InvitedAddress {
-  async isInvited(): Promise<boolean> {
-    return false;
-  }
+  /** The id of the pending link invitation `token` belongs to, or null for a token that is unknown, used, revoked or expired. */
+  abstract findLinkInvitation(client: Client, token: string): Promise<string | null>;
+
+  /** True when that link invitation can still be accepted. A sign-in's confirmation asks again, as time passes. */
+  abstract isLinkInvitationPending(client: Client, invitationId: string): Promise<boolean>;
 }

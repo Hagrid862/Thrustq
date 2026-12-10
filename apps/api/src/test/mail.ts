@@ -19,3 +19,11 @@ export function lastSignInEmail(app: INestApplicationContext, to: string) {
   if (!message || !link || !code) throw new Error('No sign-in email was sent to that address');
   return { message, link, code };
 }
+
+/** The latest invitation email to `to`, with the link a person would open from it. */
+export function lastInvitationEmail(app: INestApplicationContext, to: string) {
+  const message = sentEmails(app).findLast((sent) => sent.to === to && sent.subject.includes('invited you'));
+  const link = message?.text.match(/^https?:\/\/\S+$/m)?.[0];
+  if (!message || !link) throw new Error('No invitation email was sent to that address');
+  return { message, link, token: new URL(link).hash.replace('#token=', '') };
+}

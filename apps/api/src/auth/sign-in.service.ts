@@ -26,8 +26,9 @@ const emailSubject = (email: string) => createHash('sha256').update(email, 'utf8
  * Asks for a sign-in email (F1 step 2, D16, D17).
  *
  * An address may get one when it belongs to a user, when there is no user yet (the first user), when it is on the
- * allowlist, or when it holds an invitation. Every check runs for every address, so the four reasons take the same
- * path and the same time; the answer names none of them.
+ * allowlist, when it holds an email invitation, or when the request carries the token of a pending link invitation.
+ * The address checks run for every address, so those reasons take the same path and the same time; the answer names
+ * none of them.
  *
  * Rate limits (#172) come first, the same for every address, so a limited answer (429 `rate_limited`) says nothing
  * about the address either. They also protect a person's own request: once an address is limited, no request for it
@@ -78,12 +79,19 @@ export class SignInService {
   }
 
   /**
-   * `email` and `redirectPath` are already validated and normalised by `signInRequestSchema`. `ip` is the client's
-   * address from `clientIp`.
+   * `email`, `redirectPath` and `invitationToken` are already validated and normalised by `signInRequestSchema`. `ip`
+   * is the client's address from `clientIp`.
    */
-  async request({ email, redirectPath }: SignInRequest, ip: string | undefined): Promise<SignInRequestResult> {
+  async request(
+    { email, redirectPath, invitationToken }: SignInRequest,
+    ip: string | undefined,
+  ): Promise<SignInRequestResult> {
     await this.enforceLimits(email, ip);
-    if (!(await this.mayRequest(email))) return { status: 'invite_only' };
+    // A valid link invitation lets the address in, and the request remembers it for the confirmation (D18).
+    const linkInvitationId = invitationToken
+      ? await this.invitedAddress.findLinkInvitation(this.database.db, invitationToken)
+      : null;
+    if (!(await this.mayRequest(email, linkInvitationId))) return { status: 'invite_only' };
 
     const token = createSignInToken();
     const code = createSignInCode();
@@ -97,6 +105,7 @@ export class SignInService {
         tokenHash: hashSignInToken(token),
         codeHmac: signInCodeHmac(this.codeKey, code),
         redirectPath: redirectPath ?? null,
+        invitationId: linkInvitationId,
         // The database clock, which the confirmation compares with too.
         expiresAt: sql`now() + make_interval(mins => ${SIGN_IN_EXPIRES_IN_MINUTES})`,
       });
@@ -141,7 +150,7 @@ export class SignInService {
     }
   }
 
-  private async mayRequest(email: string): Promise<boolean> {
+  private async mayRequest(email: string, linkInvitationId: string | null): Promise<boolean> {
     const db = this.database.db;
     // One query for both database rules, so a known address and the first user cost the same.
     const { rows } = await db.execute<{ known: boolean; first: boolean }>(
@@ -151,6 +160,6 @@ export class SignInService {
     const invited = await this.invitedAddress.isInvited(db, email);
     const allowlisted = this.allowlist.has(email);
     const [rules] = rows;
-    return Boolean(rules?.known || rules?.first || allowlisted || invited);
+    return Boolean(rules?.known || rules?.first || allowlisted || invited || linkInvitationId !== null);
   }
 }

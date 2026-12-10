@@ -35,6 +35,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'change',
       'client_mutation_result',
       'comment',
+      'invitation',
       'issue',
       'issue_alias',
       'issue_label',

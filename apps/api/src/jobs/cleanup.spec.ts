@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clientMutationResult, session, signInRequest } from '../database/schema.js';
+import { clientMutationResult, invitation, session, signInRequest } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createUser } from '../test/factories.js';
+import { createInvitation, createUser, createWorkspace } from '../test/factories.js';
 import { CLEANUP_TARGETS, cleanUp, deleteInBatches } from './cleanup.js';
 
 // Times relative to the database clock, which is what the cleanup compares with.
@@ -19,6 +19,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     await database.db.delete(signInRequest);
     await database.db.delete(session);
     await database.db.delete(clientMutationResult);
+    await database.db.delete(invitation);
     userId = (await createUser(database.db)).id;
   });
 
@@ -49,7 +50,16 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       createdAt: createdAt as never,
     });
 
+  /** `label` is kept in the email, so a test can tell the rows apart. */
+  const addInvitation = async (label: string, overrides: Parameters<typeof createInvitation>[1]) => {
+    const { id: workspaceId } = await createWorkspace(database.db);
+    return createInvitation(database.db, { workspaceId, email: `${label}@example.test`, ...overrides });
+  };
+
   const remaining = async () => ({
+    invitations: (await database.db.select({ email: invitation.email }).from(invitation))
+      .map((row) => row.email)
+      .sort(),
     signInRequests: (await database.db.select({ email: signInRequest.email }).from(signInRequest))
       .map((row) => row.email)
       .sort(),
@@ -69,14 +79,21 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     await addSession('live', ahead('29 days'));
     // data-model.md: a revoked session is deleted after its expiry, not when it is revoked.
     await addSession('live-revoked', ahead('29 days'), true);
+    await addInvitation('expired', { expiresAt: ago('1 minute') as never });
+    await addInvitation('expired-revoked', { expiresAt: ago('1 day') as never, revokedAt: sql`now()` as never });
+    await addInvitation('expired-accepted', { expiresAt: ago('1 day') as never, acceptedAt: sql`now()` as never });
+    await addInvitation('live', { expiresAt: ahead('3 days') as never });
+    await addInvitation('live-revoked', { expiresAt: ahead('3 days') as never, revokedAt: sql`now()` as never });
     await addMutationResult('old', ago('31 days'));
     await addMutationResult('recent', ago('29 days'));
   }
 
-  it('removes only expired rows: past sign-in requests and sessions, mutation results over 30 days old', async () => {
+  it('removes only expired rows: past sign-in requests, sessions and unaccepted invitations, mutation results over 30 days old', async () => {
     await seed();
-    expect(await cleanUp(database.db)).toEqual({ signInRequests: 2, sessions: 2, mutationResults: 1 });
+    expect(await cleanUp(database.db)).toEqual({ signInRequests: 2, invitations: 2, sessions: 2, mutationResults: 1 });
     expect(await remaining()).toEqual({
+      // An accepted invitation stays, as the record of who joined, even past its expiry.
+      invitations: ['expired-accepted@example.test', 'live-revoked@example.test', 'live@example.test'],
       signInRequests: ['live-used@example.test', 'live@example.test'],
       sessions: ['live', 'live-revoked'],
       mutationResults: ['recent'],
@@ -89,12 +106,13 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     // Together they removed each expired row once.
     expect({
       signInRequests: first.signInRequests + second.signInRequests,
+      invitations: first.invitations + second.invitations,
       sessions: first.sessions + second.sessions,
       mutationResults: first.mutationResults + second.mutationResults,
-    }).toEqual({ signInRequests: 2, sessions: 2, mutationResults: 1 });
+    }).toEqual({ signInRequests: 2, invitations: 2, sessions: 2, mutationResults: 1 });
     const after = await remaining();
 
-    expect(await cleanUp(database.db)).toEqual({ signInRequests: 0, sessions: 0, mutationResults: 0 });
+    expect(await cleanUp(database.db)).toEqual({ signInRequests: 0, invitations: 0, sessions: 0, mutationResults: 0 });
     expect(await remaining()).toEqual(after);
   });
 

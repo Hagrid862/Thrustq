@@ -1,9 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CONFIG, type Config } from '../config/config.js';
+import { type InvitationEmailContent, invitationEmail } from './invitation-email.js';
 import { MailTransport } from './mail-transport.js';
 import { type SignInEmailContent, signInEmail } from './sign-in-email.js';
 
 export interface SignInEmail extends SignInEmailContent {
+  /** One address, already validated by the caller. */
+  to: string;
+}
+
+export interface InvitationEmail extends InvitationEmailContent {
   /** One address, already validated by the caller. */
   to: string;
 }
@@ -29,5 +35,13 @@ export class MailService {
    */
   async sendSignInEmail({ to, ...content }: SignInEmail): Promise<void> {
     await this.transport.send({ from: this.from, to, ...signInEmail(content) });
+  }
+
+  /**
+   * Sends an invitation (D18). Unlike the sign-in email it is sent by the queue's worker, which retries when this
+   * throws `MailDeliveryError`.
+   */
+  async sendInvitationEmail({ to, ...content }: InvitationEmail): Promise<void> {
+    await this.transport.send({ from: this.from, to, ...invitationEmail(content) });
   }
 }

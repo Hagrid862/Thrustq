@@ -56,7 +56,7 @@ function roleItems({ person, role, soleOwner, unavailable, onSetRole }: Props, n
  * arrows move, `Enter` picks, `Esc` closes.
  */
 export function MemberRow(props: Props) {
-  const { person, role, isYou, canManage, soleOwner, unavailable, busy, onRemove } = props;
+  const { person, role, isYou, canManage, soleOwner, busy, onRemove } = props;
   const moreRef = useRef<HTMLButtonElement>(null);
   const name = personLabel(person.user);
   const named = Boolean(person.user.name?.trim());

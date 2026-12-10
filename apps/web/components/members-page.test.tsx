@@ -2,7 +2,6 @@
 
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { MutationOutcome } from '@thrustq/shared';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
@@ -10,7 +9,7 @@ import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, CAL, sidebarRows, sidebarStore } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
-import type { SyncEngine } from '../lib/sync';
+import type { MutationOutcome, SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';

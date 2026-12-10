@@ -45,6 +45,8 @@ const allowed: Record<string, string> = {
   'sync/handlers/label.spec.ts': "names the leak fixture's people (`teamMember`, …) for who sees what",
   'sync/handlers/issue-fields.spec.ts':
     "names the leak fixture's people, and adds project members to test assigning someone who loses access",
+  'sync/handlers/issue-move.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one project or both",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
 };
 

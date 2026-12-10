@@ -10,18 +10,23 @@
  * remembered copy goes off screen without a single request, every other person's local database is deleted
  * (sync-protocol.md, `401` in Request errors) and the confirmed person's own copy opens and syncs. A `401` (the API client
  * sends the person to sign-in) or a person signed in to another workspace hides the copy and keeps it on disk.
+ * A `404` from a push or pull (removed from the workspace) deletes the whole local database, queue included, and opens
+ * the start page. While a sign-out runs (F21, `lib/auth/sign-out.ts`) nothing opens and nothing syncs.
  * Offline, the remembered copy stays on screen, read-only, and `/api/auth/me` is asked again on the next wake-up
  * (focus, the tab showing, the connection back).
  */
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { isSignOutPending } from '../auth/sign-out-state';
+import { deleteLocalDatabase } from '../local-db';
 import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
 import { Store } from '../store/store';
 import type { SyncEngine } from './engine';
 import { browserEnvironment, type SyncEnvironment } from './environment';
 import {
+  clearIdentityHint,
   forgetOtherPeople,
   hasLocalDatabase,
   type OpenedSync,
@@ -108,7 +113,11 @@ type Props = {
   open?: (identity: SyncIdentity, store: Store, options?: StartOptions) => Promise<OpenedSync>;
   /** For tests: when to ask `/api/auth/me` again after it failed. Defaults to this tab's wake-ups. */
   environment?: SyncEnvironment;
+  /** For tests: a full page load, to the start page after the person was removed from the workspace. */
+  navigate?: (path: string) => void;
 };
+
+const replace = (path: string) => window.location.replace(path);
 
 type Session = { store: Store; engine: SyncEngine | null };
 
@@ -120,6 +129,7 @@ export function SyncProvider({
   identify = whoIsSignedIn,
   open = openWorkspaceSync,
   environment,
+  navigate = replace,
 }: Props) {
   // The store of the first local copy; any later one (another person, or the copy hidden) gets a fresh store.
   const [initialStore] = useState(() => new Store());
@@ -143,7 +153,12 @@ export function SyncProvider({
         if (disposed || current?.store !== store) return;
         void hide();
       };
-      const opened = open(identity, store, { onUnauthorized })
+      // A `404` from a push or pull: the person is no longer a member. The whole local database goes, queue included.
+      const onRemoved = () => {
+        if (disposed || current?.store !== store) return;
+        void remove(identity);
+      };
+      const opened = open(identity, store, { onUnauthorized, onRemoved })
         .then((copy) => {
           if (!disposed) return copy;
           copy.stop();
@@ -165,7 +180,24 @@ export function SyncProvider({
       (await previous?.opened)?.stop();
     };
 
+    /** Removed from the workspace (ADR 0002, point 3): closes the copy, deletes its database and leaves for the start page. */
+    const remove = async (identity: SyncIdentity) => {
+      settled = true;
+      await hide();
+      try {
+        await deleteLocalDatabase(identity.userId, identity.workspaceId);
+      } catch (error) {
+        safeReportError(error);
+        return;
+      }
+      clearIdentityHint(workspace);
+      // A full page load, which also takes the other tabs' view of the workspace off this one's memory: the start page
+      // decides where the person goes (their other workspace, or none).
+      if (!disposed) navigate('/');
+    };
+
     const confirm = async (identity: SyncIdentity, hint: SyncIdentity | null) => {
+      if (isSignOutPending()) return;
       writeIdentityHint(workspace, identity);
       const key = keyOf(identity);
       const remembered = current;
@@ -190,6 +222,9 @@ export function SyncProvider({
       setSession({ store, engine: copy.engine });
     };
 
+    // A sign-out is deleting everything: nothing opens, nothing syncs, nothing is remembered again.
+    if (isSignOutPending()) return;
+
     const hint = readIdentityHint(workspace);
     // The local copy of the person signed in last time, if this browser has it: read-only, no network needed.
     if (hint) {
@@ -201,7 +236,7 @@ export function SyncProvider({
     }
 
     const ask = () => {
-      if (settled || asking || disposed) return;
+      if (settled || asking || disposed || isSignOutPending()) return;
       asking = true;
       identify(workspace)
         .then((identity) => {
@@ -233,7 +268,7 @@ export function SyncProvider({
       stopWaking();
       void current?.opened.then((copy) => copy?.stop());
     };
-  }, [workspace, identify, open, environment, initialStore]);
+  }, [workspace, identify, open, environment, navigate, initialStore]);
 
   return (
     <StoreProvider store={session.store}>

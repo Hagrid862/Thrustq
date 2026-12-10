@@ -126,7 +126,9 @@ function pendingIdentify() {
   return control;
 }
 
+const navigate = vi.fn();
 const offline = () => new ApiRequestError('Network error', { code: 'network_error', status: 0 });
+const removed = () => new ApiRequestError('Not found', { code: 'not_found', status: 404 });
 const signedOut = () => new ApiRequestError('Sign in', { code: 'unauthorized', status: 401 });
 
 describe('SyncProvider', () => {
@@ -139,6 +141,7 @@ describe('SyncProvider', () => {
     loop = manualEnvironment();
     pushFailure = null;
     lock = freshLock();
+    navigate.mockClear();
   });
   afterEach(() => {
     cleanup();
@@ -147,7 +150,7 @@ describe('SyncProvider', () => {
 
   function renderProvider(identify: (slug: string) => Promise<SyncIdentity | null>) {
     return render(
-      <SyncProvider workspace="acme" identify={identify} open={open} environment={loop}>
+      <SyncProvider workspace="acme" identify={identify} open={open} environment={loop} navigate={navigate}>
         <Probe />
       </SyncProvider>,
     );
@@ -283,6 +286,52 @@ describe('SyncProvider', () => {
     await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
     await waitFor(() => expect(sent.filter((request) => request.kind === 'push')).toHaveLength(2), slow);
   }, 20_000);
+
+  it('deletes the whole local database, queue included, when a push answers 404 (removed from the workspace)', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    pushFailure = removed();
+    renderProvider(async () => ana);
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/'), slow);
+    expect(stopped).toEqual([ana]);
+    expect(await listLocalDatabases()).toEqual([]);
+    expect(localStorage.getItem('thrustq:workspace:acme')).toBeNull();
+    expect(screen.getByText('loading no issue no engine')).toBeDefined();
+  }, 20_000);
+
+  it("keeps other people's and other workspaces' copies when one is removed", async () => {
+    await seedLocalCopy();
+    await seedLocalCopy(BEN);
+    writeIdentityHint('acme', ana);
+    pushFailure = removed();
+    renderProvider(async () => ana);
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/'), slow);
+    expect((await listLocalDatabases()).map((database) => database.userId)).toEqual([BEN]);
+  }, 20_000);
+
+  it('opens nothing and syncs nothing while a sign-out is running', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    localStorage.setItem('thrustq:sign-out-pending', '1');
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    loop.wake();
+    await sleep(100);
+    expect(me.calls).toBe(0);
+    expect(opened).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it('does not open a copy for an answer of /api/auth/me that arrives after a sign-out began', async () => {
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    await waitFor(() => expect(me.calls).toBe(1));
+    localStorage.setItem('thrustq:sign-out-pending', '1');
+    me.answer(ana);
+    await sleep(100);
+    expect(opened).toEqual([]);
+    expect(localStorage.getItem('thrustq:workspace:acme')).toBeNull();
+  });
 
   it('hides the local copy when the person is signed in to another workspace', async () => {
     await seedLocalCopy();

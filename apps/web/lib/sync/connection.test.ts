@@ -61,6 +61,7 @@ async function until(check: () => boolean, turns = 2000): Promise<void> {
 }
 
 const networkError = () => new ApiRequestError('The connection dropped', { code: 'network_error', status: 0 });
+const removed = () => new ApiRequestError('Not found', { code: 'not_found', status: 404 });
 const unauthorized = () => new ApiRequestError('Sign in to continue', { code: 'unauthorized', status: 401 });
 
 /** A pull endpoint that answers while `up`, and fails like a dropped connection otherwise. */
@@ -274,6 +275,43 @@ describe('connection state, retries and sign-in', () => {
     await until(() => server.requests.length === 1);
     expect(server.requests).toEqual([[handle.mutationId]]);
     await until(() => back.engine.getStatus().state === 'idle');
+  });
+
+  it('stops at a 404 not_found, the person was removed from the workspace, and says so once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const environment = manualEnvironment();
+    const pulls = pullEndpoint();
+    pulls.up = false;
+    pulls.error = removed;
+    const onRemoved = vi.fn();
+    const onUnauthorized = vi.fn();
+    const tab = await openTab({ environment, send: server.send, sendPull: pulls.send, onRemoved, onUnauthorized });
+    tab.engine.start();
+    await until(() => tab.engine.getStatus().stopped === 'removed');
+
+    // Stopped for good: no retries and no rounds on wake-ups. Deleting the database is the caller's.
+    await vi.advanceTimersByTimeAsync(300_000);
+    environment.wake();
+    await flush();
+    expect(onRemoved).toHaveBeenCalledTimes(1);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(tab.engine.canMutate).toBe(false);
+    expect(pulls.requests).toBeLessThanOrEqual(1);
+  });
+
+  it('does not treat a 404 from a proxy, or a network error, as removal', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const environment = manualEnvironment();
+    const pulls = pullEndpoint();
+    pulls.up = false;
+    pulls.error = () =>
+      new ApiRequestError('The server answered 404 with an unexpected body', { code: 'invalid_response', status: 404 });
+    const onRemoved = vi.fn();
+    const tab = await openTab({ environment, send: server.send, sendPull: pulls.send, onRemoved });
+    tab.engine.start();
+    await until(() => tab.engine.getStatus().state === 'error');
+    expect(tab.engine.getStatus().stopped).toBeNull();
+    expect(onRemoved).not.toHaveBeenCalled();
   });
 
   it('stops at a 400, a client bug, and reports it', async () => {

@@ -4,7 +4,7 @@
  *
  * - `offline`: the browser says there is no connection. Changes keep queueing; `pending` counts them.
  * - `error`: online, but the last push or pull failed (the API is down, a 5xx, a bad answer), or sync stopped (a
- *   `401`, a client bug). Retried with backoff unless stopped.
+ *   `401`, removal from the workspace, a client bug). Retried with backoff unless stopped.
  * - `syncing`: online, and changes are waiting to be pushed, or the copy is catching up (the first pull, or the
  *   first after the connection came back).
  * - `idle`: everything is synced. The indicator shows nothing.
@@ -13,7 +13,7 @@
 export type SyncStatusState = 'idle' | 'syncing' | 'offline' | 'error';
 
 /** Why sync stopped for good, until the app reloads or the person signs in again. */
-export type SyncStopReason = 'unauthorized' | 'client_error' | 'upgrade_required' | 'closed';
+export type SyncStopReason = 'unauthorized' | 'removed' | 'client_error' | 'upgrade_required' | 'closed';
 
 export type SyncStatus = {
   state: SyncStatusState;

@@ -103,15 +103,22 @@ export function MembersPage() {
     toast(`${name} was removed.`);
   };
 
-  // The connection dropped after Confirm: the answer may take as long as the outage and the dialog ignores Esc while
-  // it waits, so it is closed instead of trapping the person. The removal is queued and goes out when it is back.
+  // The connection dropped, or sync stopped, after Confirm: the answer may take as long as the outage (or never come,
+  // `settled` doesn't resolve once the engine stops) and the dialog ignores Esc while it waits, so it is closed instead
+  // of trapping the person. Offline, the removal is queued and goes out when the connection is back.
+  const stopped = sync.stopped !== null;
   useEffect(() => {
-    if (!offline || !removal || removalInFlight.current !== removal.userId) return;
+    if (!(offline || stopped) || !removal || removalInFlight.current !== removal.userId) return;
     const person = people.find((p) => p.user.id === removal.userId);
+    const name = person ? personLabel(person.user) : 'The person';
     removal.returnFocus.current?.focus();
     setRemoval(null);
-    toast(`${person ? personLabel(person.user) : 'The person'} will be removed when the connection is back.`);
-  }, [offline, removal, people]);
+    toast(
+      stopped
+        ? `Sync stopped. The removal of ${name} was not sent.`
+        : `${name} will be removed when the connection is back.`,
+    );
+  }, [offline, stopped, removal, people]);
 
   const removing = removal && people.find((person) => person.user.id === removal.userId);
 

@@ -321,16 +321,15 @@ describe('MembersPage', () => {
       expect(document.activeElement).toBe(within(row('Ben')).getByRole('button', { name: 'More for Ben' }));
     });
 
-    it('stays open, without that notice, when sync stops for another reason', async () => {
+    it('closes with another notice when sync stops after Confirm, which never answers', async () => {
       const fake = fakeEngine(new Promise(() => {}) as never);
       const { user } = renderPage({ fake });
       const dialog = await openDialog(user);
       await within(dialog).findByText(/will lose access/);
       await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
-      act(() => fake.setStatus({ ...IDLE, stopped: 'unauthorized' } as SyncStatus));
-      await act(async () => {});
-      expect(screen.getByRole('alertdialog')).toBeTruthy();
-      expect(toast).not.toHaveBeenCalled();
+      act(() => fake.setStatus({ ...IDLE, stopped: 'client_error' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(toast).toHaveBeenCalledWith('Sync stopped. The removal of Ben was not sent.');
     });
 
     it('asks the impact again when the connection comes back', async () => {

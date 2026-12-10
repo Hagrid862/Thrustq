@@ -156,8 +156,9 @@ export function InvitationAccept({
   useEffect(() => {
     // A fragment decides alone: one that holds no valid token is a link cut off or edited, not a return from sign-in,
     // and must not open an older invitation kept in this browser. Without a fragment the kept token is the way back.
+    const fromLink = window.location.hash !== '';
     link.current ??= {
-      token: window.location.hash ? invitationTokenFromHash(window.location.hash) : readInvitationToken(),
+      token: fromLink ? invitationTokenFromHash(window.location.hash) : readInvitationToken(),
     };
     const found = link.current.token;
     if (window.location.hash) {
@@ -168,7 +169,8 @@ export function InvitationAccept({
       setState({ kind: 'unknown-link' });
       return;
     }
-    rememberInvitationToken(found);
+    // Only a token from the link starts the kept one's clock; one read back from storage keeps its own.
+    if (fromLink) rememberInvitationToken(found);
     setToken(found);
     let active = true;
     Promise.all([lookup(found), whoami()]).then(([outcome, visitor]) => {

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { confirmWithCode } from '../lib/auth/sign-in-confirm';
 import { requestSignIn, signInErrorMessage } from '../lib/auth/sign-in-request';
 import { cx } from '../lib/cx';
+import { invitationTokenFor } from '../lib/invitation/pending';
 import { AuthHeading } from './auth-heading';
 import { Button } from './button';
 import { SignInCodeForm } from './sign-in-code-form';
@@ -83,7 +84,11 @@ export function SignInSent({
     busy.current = true;
     setResending(true);
     setResendMessage(undefined);
-    const outcome = await request(email, returnTo);
+    // The invitation's token goes again: without it an address allowed in only by a link says invite-only.
+    const invitationToken = invitationTokenFor(returnTo);
+    const outcome = invitationToken
+      ? await request(email, returnTo, undefined, invitationToken)
+      : await request(email, returnTo);
     busy.current = false;
     setResending(false);
     switch (outcome.kind) {

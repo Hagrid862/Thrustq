@@ -90,11 +90,14 @@ describe('InvitationAccept', () => {
       expect(lookup).toHaveBeenCalledWith(token);
     });
 
-    it('uses the kept token when the page is opened without a fragment (back from sign-in)', async () => {
-      rememberInvitationToken(token);
+    it('uses the kept token when the page is opened without a fragment (back from sign-in), without renewing it', async () => {
+      const day = 24 * 60 * 60 * 1000;
+      rememberInvitationToken(token, Date.now() - 6 * day);
       const { lookup } = open({ hash: '' });
       await heading('Join Acme');
       expect(lookup).toHaveBeenCalledExactlyOnceWith(token);
+      // Its clock kept running: two days later it is no longer read.
+      expect(readInvitationToken(Date.now() + 2 * day)).toBeUndefined();
     });
 
     it('does not open an older kept invitation for a link that was cut off', async () => {
@@ -107,7 +110,7 @@ describe('InvitationAccept', () => {
     it('says the link does not work when there is no token, without asking the API', async () => {
       const { lookup } = open({ hash: '' });
       const title = await heading("This link doesn't work");
-      expect(document.activeElement).toBe(title);
+      await waitFor(() => expect(document.activeElement).toBe(title));
       expect(lookup).not.toHaveBeenCalled();
       expect(screen.getByRole('link', { name: 'Go to sign in' }).getAttribute('href')).toBe('/sign-in');
     });
@@ -130,7 +133,7 @@ describe('InvitationAccept', () => {
     it('shows who invited, the workspace, the role and the project in the details card', async () => {
       open();
       const title = await heading('Join Acme');
-      expect(document.activeElement).toBe(title);
+      await waitFor(() => expect(document.activeElement).toBe(title));
       expect(screen.getByText(/Ana Kowalska invited you to the Web app project in Acme/)).toBeTruthy();
       const card = screen.getByText('Invited by').closest('dl') as HTMLElement;
       const rows = Array.from(card.querySelectorAll('div')).map((row) => row.textContent);
@@ -193,7 +196,7 @@ describe('InvitationAccept', () => {
     it('can be operated with the keyboard alone: focus starts on the title, Tab reaches Accept, Enter and Space accept', async () => {
       const { accept, user, navigate } = open();
       const title = await heading('Join Acme');
-      expect(document.activeElement).toBe(title);
+      await waitFor(() => expect(document.activeElement).toBe(title));
       await user.tab();
       const button = screen.getByRole('button', { name: 'Accept invitation' });
       expect(document.activeElement).toBe(button);
@@ -268,7 +271,7 @@ describe('InvitationAccept', () => {
     it('says the invitation is for another address and who is signed in', async () => {
       open(wrong);
       const title = await heading('This invitation is for another account');
-      expect(document.activeElement).toBe(title);
+      await waitFor(() => expect(document.activeElement).toBe(title));
       expect(screen.getByText(/b\*\*\*@example\.com/)).toBeTruthy();
       expect(screen.getByText('ben@example.com')).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Accept invitation' })).toBeNull();
@@ -307,7 +310,7 @@ describe('InvitationAccept', () => {
     it('says so and offers only "Go to My issues" in the person\'s own workspace', async () => {
       open(blocked);
       const title = await heading("You're already in a workspace");
-      expect(document.activeElement).toBe(title);
+      await waitFor(() => expect(document.activeElement).toBe(title));
       expect(screen.getByText(/one workspace per person/)).toBeTruthy();
       expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/other/my-issues');
       expect(screen.queryByRole('button')).toBeNull();
@@ -329,7 +332,7 @@ describe('InvitationAccept', () => {
     ] as const)('%s: says to ask the owner for a new invitation', async (kind, reason) => {
       open({ lookup: { kind }, visitor: newcomer });
       const title = await heading("This invitation can't be used");
-      expect(document.activeElement).toBe(title);
+      await waitFor(() => expect(document.activeElement).toBe(title));
       expect(screen.getByText(reason)).toBeTruthy();
       expect(screen.getByText(/Ask the owner for a new invitation/)).toBeTruthy();
       expect(screen.getByRole('link', { name: 'Go to Thrustq' }).getAttribute('href')).toBe('/');

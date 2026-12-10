@@ -61,3 +61,11 @@ export function forgetInvitationToken(): void {
     // Nothing to do: it is replaced by the next link, and expires with the invitation.
   }
 }
+
+/**
+ * The token to send with a sign-in request that returns to `returnTo` (F3): the kept one when sign-in leads back to the
+ * invitation page, none for any other page. The email form and "Resend link" both ask here, so they can't drift apart.
+ */
+export function invitationTokenFor(returnTo: string): string | undefined {
+  return returnTo === invitePath ? readInvitationToken() : undefined;
+}

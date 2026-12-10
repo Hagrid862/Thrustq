@@ -5,6 +5,7 @@ import { projectCreate, projectRename } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
 import { workspaceRename } from './workspace.js';
+import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
 
 /**
  * Mutations of the registry that have no handler yet. Push answers them `unknown_mutation`, exactly as a server that
@@ -29,8 +30,6 @@ export const notImplementedMutations = [
   'saved_view.create',
   'saved_view.update',
   'saved_view.delete',
-  'workspace_member.set_role',
-  'workspace_member.remove',
   'project.set_access',
   'project.archive',
 ] as const satisfies readonly MutationName[];
@@ -47,6 +46,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'project_member.add': projectMemberAdd,
   'project_member.remove': projectMemberRemove,
   'workspace.rename': workspaceRename,
+  'workspace_member.set_role': workspaceMemberSetRole,
+  'workspace_member.remove': workspaceMemberRemove,
   'team.create': teamCreate,
   'team.rename': teamRename,
   'team_member.add': teamMemberAdd,

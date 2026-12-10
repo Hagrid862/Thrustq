@@ -24,6 +24,9 @@ const allowed: Record<string, string> = {
   'sync/handlers/team.ts':
     '`team.create` and `team_member.add` write team memberships, `team_member.remove` deletes them',
   'sync/handlers/team.spec.ts': 'checks the membership rows the team mutations write and delete',
+  'sync/handlers/workspace-member.ts':
+    "`workspace_member.remove` sets `removed_at` and deletes the person's team and project memberships",
+  'sync/handlers/workspace-member.spec.ts': 'checks the memberships the workspace member mutations change',
   'sync/handlers/mutations.spec.ts': 'checks the membership rows `project_member.remove` deletes',
   'sync/sync-rows.ts': 'maps every synced entity to its table, the membership tables included, to send their rows',
   'sync/pull.spec.ts': "pulls as the leak fixture's team member (`fixture.viewers.teamMember`)",

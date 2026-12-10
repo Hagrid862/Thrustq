@@ -11,6 +11,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `3-removed-from-private.json` | Removal purges rows, references and queued mutations (spike case 3)                |
 | `4-moved-into-private.json`   | An issue moved into a private project disappears with its Activity (spike case 4)  |
 | `5-concurrent-status.json`    | Concurrent status changes: the later one wins, both are in Activity (spike case 5) |
+| `6-offline-create.json`       | Offline issue creation: `WEB-?` until the push numbers it, applied once (#100)     |
 
 ## Format
 

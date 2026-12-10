@@ -1,6 +1,8 @@
 import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
 import { issueCreate, issueMove, issueSetStatus, issueSetTitle } from './issue.js';
+import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
+import { labelCreate } from './label.js';
 import { projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
@@ -16,14 +18,11 @@ export const notImplementedMutations = [
   'issue.set_description',
   'issue.set_priority',
   'issue.set_assignee',
-  'issue.add_label',
-  'issue.remove_label',
   'issue.set_due_date',
   'issue.set_parent',
   'comment.create',
   'comment.edit',
   'comment.delete',
-  'label.create',
   'assignment.mark_seen',
   'assignment.mark_all_seen',
   'saved_view.create',
@@ -40,6 +39,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_title': issueSetTitle,
   'issue.set_status': issueSetStatus,
   'issue.move': issueMove,
+  'issue.add_label': issueAddLabel,
+  'issue.remove_label': issueRemoveLabel,
+  'label.create': labelCreate,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,

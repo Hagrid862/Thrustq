@@ -110,9 +110,9 @@ function insertText(element: HTMLTextAreaElement, edit: Edit) {
  *
  * Keys: `⌘B` bold, `⌘I` italic, `⌘E` code, `⌘]` / `⌘[` indent (the shortcut table, `editor` scope).
  * `Enter` continues a list, a task list or a quote, and ends it on an empty item. Pasting a URL over
- * selected text makes a link. None of these edit a `readOnly` field. `Tab` moves focus (never trapped). `⌘Enter` goes to `onSubmit`, `Esc` to
- * `onEscape`. Nothing is handled while an input method composes. Formatting is inserted with the browser's
- * own `insertText`, so `⌘Z` undoes it.
+ * selected text makes a link. None of these edit a `readOnly` field. `Tab` moves focus (never trapped).
+ * `⌘Enter` goes to `onSubmit`, `Esc` to `onEscape`. Nothing is handled while an input method composes.
+ * Formatting is inserted with the browser's own `insertText`, so `⌘Z` undoes it.
  *
  * Label it with `Field` or `aria-label` ("Add a comment", accessibility.md). Not aware of sync or autosave:
  * `onBlur`, `onIdle` and `onSubmit` are the seams; a new `value` from outside keeps the caret with its text.

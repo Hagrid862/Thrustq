@@ -125,12 +125,13 @@ describe('linkOnPaste', () => {
     );
   });
 
-  it('escapes the brackets of the text and the `)` and `]` of the URL, so the link stays one link', () => {
+  it('escapes the brackets of the text and the parentheses and `]` of the URL, so the link stays one link', () => {
     // The whole text is selected; the pasted URL is the second item.
     const cases: [string, string, string][] = [
       ['a] b]', 'https://example.com', '[a\\] b\\]](https://example.com)|'],
       ['a [b] c', 'https://example.com', '[a \\[b\\] c](https://example.com)|'],
-      ['docs', 'https://en.wikipedia.org/wiki/Foo_(bar)', '[docs](https://en.wikipedia.org/wiki/Foo_(bar\\))|'],
+      ['docs', 'https://en.wikipedia.org/wiki/Foo_(bar)', '[docs](https://en.wikipedia.org/wiki/Foo_\\(bar\\))|'],
+      ['docs', 'https://example.com/a(b', '[docs](https://example.com/a\\(b)|'],
       ['docs', 'http://[::1]:3000/a]b', '[docs](http://[::1\\]:3000/a\\]b)|'],
       // Already escaped stays as it is; a backslash at the end would escape the closing `]`.
       ['a\\] b', 'https://example.com', '[a\\] b](https://example.com)|'],

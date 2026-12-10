@@ -177,8 +177,11 @@ function escapeMarkdown(text: string, special: RegExp) {
 /** Link text: a `[` or `]` inside it would open or end the link early. */
 const escapeLinkText = (text: string) => escapeMarkdown(text, /(\\*)([[\]])/g);
 
-/** Link destination: `)` would close it early, and `]` is escaped with it. */
-const escapeLinkUrl = (url: string) => escapeMarkdown(url, /(\\*)([)\]])/g);
+/**
+ * Link destination: an unescaped `(` opens a nested pair that an escaped `)` does not close, so parentheses are
+ * escaped in pairs, not just the closing one; `]` goes with them.
+ */
+const escapeLinkUrl = (url: string) => escapeMarkdown(url, /(\\*)([()\]])/g);
 
 const urlPattern = /^(https?:\/\/|mailto:)\S+$/i;
 

@@ -3,8 +3,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyEdit, linkOnPaste } from '../lib/markdown-editing';
 import { registerShortcut } from '../lib/shortcuts/registry';
 import { Field } from './field';
+import { Markdown } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 
 const markdownRenders = vi.hoisted(() => ({ count: 0 }));
@@ -287,6 +289,27 @@ describe('MarkdownEditor', () => {
       await user.clear(field());
       await user.paste('<img src=x onerror=alert(1)>');
       expect(field().value).toBe('<img src=x onerror=alert(1)>');
+    });
+
+    it('pasted links render as one link, whatever brackets and parentheses the text and URL hold', () => {
+      const cases: [string, string, string][] = [
+        ['docs', 'https://en.wikipedia.org/wiki/Foo_(bar)', 'https://en.wikipedia.org/wiki/Foo_(bar)'],
+        ['docs', 'https://example.com/a(b', 'https://example.com/a(b'],
+        ['docs', 'https://example.com/a)b', 'https://example.com/a)b'],
+        ['a [b] c', 'https://example.com/x', 'https://example.com/x'],
+        ['a] b', 'http://[::1]:3000/a]b', 'http://[::1]:3000/a]b'],
+      ];
+      for (const [selected, url, href] of cases) {
+        const edit = linkOnPaste(selected, { start: 0, end: selected.length }, url);
+        expect(edit, selected).not.toBeNull();
+        const source = applyEdit(selected, edit as NonNullable<typeof edit>);
+        const { unmount } = render(<Markdown>{source}</Markdown>);
+        const links = screen.getAllByRole('link');
+        expect(links, source).toHaveLength(1);
+        expect(links[0]?.textContent, source).toBe(selected);
+        expect(decodeURI(links[0]?.getAttribute('href') ?? ''), source).toBe(href);
+        unmount();
+      }
     });
 
     it('changes nothing in a readOnly field: no shortcuts, list continuation or link paste', async () => {

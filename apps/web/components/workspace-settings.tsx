@@ -71,7 +71,10 @@ function RenameForm({ name, rename }: { name: string; rename: typeof renameWorks
   const sending = useRef(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const known = saved && saved.replaces === name ? saved.name : name;
+  // The pull brought a name (ours or another client's): the bridge has done its job, and must not apply again if the
+  // name later returns to the one it replaced.
+  if (saved && name !== saved.replaces) setSaved(null);
+  const known = saved ? saved.name : name;
   const value = draft ?? known;
   const changed = value.trim() !== known;
   const connected = canEdit && !offline;

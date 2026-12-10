@@ -182,6 +182,22 @@ describe('WorkspaceSettings', () => {
       expect(nameField().readOnly).toBe(false);
     });
 
+    it('stops showing the saved name once the pull has brought a name, so a later rename back is followed', async () => {
+      const { user, store } = setup();
+      await user.type(nameField(), ' Labs');
+      await user.click(save());
+      await waitFor(() => expect(toast).toHaveBeenCalled());
+      const rename = (name: string) =>
+        act(() => store.batch((tx) => tx.putConfirmed('workspace', { ...rows.workspace(), name })));
+      rename('Acme Labs');
+      expect(nameField().value).toBe('Acme Labs');
+      rename('Acme');
+      expect(nameField().value).toBe('Acme');
+      expect(save().getAttribute('aria-disabled')).toBe('true');
+      await user.type(nameField(), '!');
+      expect(save().getAttribute('aria-disabled')).toBe('false');
+    });
+
     it('follows the name in the local copy until the person types, so another client’s rename shows', async () => {
       const { store } = setup();
       expect(nameField().value).toBe('Acme');

@@ -50,10 +50,18 @@ describe('rollback notices', () => {
       reason: { kind: 'dangling', anchor: { entity: 'comment', id: 'c' } },
       issue: web7,
     };
+    const purgedComment: Rollback = {
+      ...deletedComment,
+      mutationId: 'm3',
+      reason: { kind: 'dangling', anchor: { entity: 'comment', id: 'c' }, purged: true },
+      issue: web7,
+    };
     expect(rollbackNotices([purged, deletedComment])).toEqual([
       'Couldn’t save WEB-42: you no longer have access.',
       'Couldn’t save WEB-7: this comment was deleted.',
     ]);
+    // A comment that went with its issue was not deleted: the person lost access.
+    expect(rollbackNotices([purgedComment])).toEqual(['Couldn’t save WEB-7: you no longer have access.']);
   });
 
   it('leaves dialog codes to the dialog, and gives changes without an issue one notice', () => {

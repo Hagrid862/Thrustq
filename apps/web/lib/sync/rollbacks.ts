@@ -17,8 +17,11 @@ export type RollbackReason =
   | { kind: 'rejected'; code: RejectionCode; details?: Rejected['details'] }
   /** Five `error` results in a row: never applied, given up. */
   | { kind: 'failed' }
-  /** The dangling rule: a row it needs is gone (purged, deleted, or its create was rolled back). */
-  | { kind: 'dangling'; anchor: Anchor };
+  /**
+   * The dangling rule: a row it needs is gone (purged, deleted, or its create was rolled back). `purged`: the lost
+   * row is a comment that went with its whole issue, so the person lost access (it was not deleted).
+   */
+  | { kind: 'dangling'; anchor: Anchor; purged?: boolean };
 
 export type Rollback = {
   mutationId: string;
@@ -45,7 +48,9 @@ const REPORTED_CODES = new Set<RejectionCode>(['unknown_mutation', 'validation_f
 function because(reason: RollbackReason): string {
   if (reason.kind === 'failed') return '.';
   if (reason.kind === 'dangling') {
-    return reason.anchor.entity === 'comment' ? ': this comment was deleted.' : ': you no longer have access.';
+    return reason.anchor.entity === 'comment' && !reason.purged
+      ? ': this comment was deleted.'
+      : ': you no longer have access.';
   }
   switch (reason.code) {
     case 'not_found':

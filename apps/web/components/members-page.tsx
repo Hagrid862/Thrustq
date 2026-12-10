@@ -38,6 +38,7 @@ export function MembersPage() {
 
   const owner = viewerRole === 'owner';
   const online = engine !== null && sync.stopped === null && sync.state !== 'offline';
+  const offline = sync.state === 'offline';
   const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
   const soleOwner = soleOwnerId(people);
 
@@ -105,12 +106,12 @@ export function MembersPage() {
   // The connection dropped after Confirm: the answer may take as long as the outage and the dialog ignores Esc while
   // it waits, so it is closed instead of trapping the person. The removal is queued and goes out when it is back.
   useEffect(() => {
-    if (online || !removal || removalInFlight.current !== removal.userId) return;
+    if (!offline || !removal || removalInFlight.current !== removal.userId) return;
     const person = people.find((p) => p.user.id === removal.userId);
     removal.returnFocus.current?.focus();
     setRemoval(null);
     toast(`${person ? personLabel(person.user) : 'The person'} will be removed when the connection is back.`);
-  }, [online, removal, people]);
+  }, [offline, removal, people]);
 
   const removing = removal && people.find((person) => person.user.id === removal.userId);
 

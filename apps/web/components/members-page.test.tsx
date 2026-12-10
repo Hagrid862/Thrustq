@@ -321,6 +321,18 @@ describe('MembersPage', () => {
       expect(document.activeElement).toBe(within(row('Ben')).getByRole('button', { name: 'More for Ben' }));
     });
 
+    it('stays open, without that notice, when sync stops for another reason', async () => {
+      const fake = fakeEngine(new Promise(() => {}) as never);
+      const { user } = renderPage({ fake });
+      const dialog = await openDialog(user);
+      await within(dialog).findByText(/will lose access/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      act(() => fake.setStatus({ ...IDLE, stopped: 'unauthorized' } as SyncStatus));
+      await act(async () => {});
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
+      expect(toast).not.toHaveBeenCalled();
+    });
+
     it('asks the impact again when the connection comes back', async () => {
       const fake = fakeEngine(undefined, { ...IDLE, state: 'offline' });
       const { user } = renderPage({ fake });

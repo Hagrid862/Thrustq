@@ -649,8 +649,8 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
 | `workspace.rename` | `name` | The slug stays |
-| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership |
-| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Applies D9 |
+| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership. A person never in the workspace is `not_found`, a former member `membership_invalid` |
+| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Applies D9. Removing a former member is a no-op |
 | `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids` | Creates the Triage project ("Triage", public) in the same transaction |
 | `team.rename` | `team_id`, `name` | |
 | `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |

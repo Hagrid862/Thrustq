@@ -3,8 +3,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyEdit, linkOnPaste } from '../lib/markdown-editing';
 import { registerShortcut } from '../lib/shortcuts/registry';
 import { Field } from './field';
+import { Markdown } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 
 const markdownRenders = vi.hoisted(() => ({ count: 0 }));
@@ -287,6 +289,53 @@ describe('MarkdownEditor', () => {
       await user.clear(field());
       await user.paste('<img src=x onerror=alert(1)>');
       expect(field().value).toBe('<img src=x onerror=alert(1)>');
+    });
+
+    it('pasted links render as one link, whatever brackets and parentheses the text and URL hold', () => {
+      const cases: [string, string, string][] = [
+        ['docs', 'https://en.wikipedia.org/wiki/Foo_(bar)', 'https://en.wikipedia.org/wiki/Foo_(bar)'],
+        ['docs', 'https://example.com/a(b', 'https://example.com/a(b'],
+        ['docs', 'https://example.com/a)b', 'https://example.com/a)b'],
+        ['a [b] c', 'https://example.com/x', 'https://example.com/x'],
+        ['a] b', 'http://[::1]:3000/a]b', 'http://[::1]:3000/a]b'],
+      ];
+      for (const [selected, url, href] of cases) {
+        const edit = linkOnPaste(selected, { start: 0, end: selected.length }, url);
+        expect(edit, selected).not.toBeNull();
+        const source = applyEdit(selected, edit as NonNullable<typeof edit>);
+        const { unmount } = render(<Markdown>{source}</Markdown>);
+        const links = screen.getAllByRole('link');
+        expect(links, source).toHaveLength(1);
+        expect(links[0]?.textContent, source).toBe(selected);
+        expect(decodeURI(links[0]?.getAttribute('href') ?? ''), source).toBe(href);
+        unmount();
+      }
+    });
+
+    it('changes nothing in a readOnly field: no shortcuts, list continuation or link paste', async () => {
+      const user = userEvent.setup();
+      const onValue = vi.fn();
+      render(<Host initial={'- one\n- two'} readOnly onValue={onValue} />);
+      select(0, 5);
+      for (const keys of ['{Control>}b{/Control}', '{Control>}i{/Control}', '{Control>}e{/Control}']) {
+        await user.keyboard(keys);
+      }
+      await user.keyboard('{Control>}]{/Control}');
+      select(11);
+      await user.keyboard('{Enter}');
+      select(2, 5);
+      await user.paste('https://example.com/docs');
+      expect(field().value).toBe('- one\n- two');
+      expect(onValue).not.toHaveBeenCalled();
+    });
+
+    it('still lets a readOnly field submit and escape, which do not edit', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      render(<Host initial="text" readOnly onSubmit={onSubmit} />);
+      select(0);
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
     });
 
     it('does nothing while an input method composes', () => {

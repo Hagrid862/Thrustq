@@ -18,6 +18,7 @@ import { Store } from '../store/store';
 import { type PullOutcome, SyncEngine, type SyncEngineOptions } from './engine';
 import { manualEnvironment } from './environment';
 import { processLock, type SyncLock } from './lock';
+import { showRollbackNotices } from './rollbacks';
 import { type FakePulls, type FakeServer, fakePulls, fakeServer } from './testing';
 
 const ISSUE = id('d1');
@@ -160,6 +161,38 @@ describe('pull', () => {
     expect(store.row('activity_event', id('d8'))).toBeDefined();
     expect(store.row('issue', OPS_ISSUE)?.project_id).toBe(OPS);
     expect((await getSyncState(db)).held).toEqual({ teams: [TEAM], projects: [WEB, OPS] });
+  });
+
+  it('tells a comment lost with its purged issue (access) from one deleted on its own', async () => {
+    const toasts: string[] = [];
+    const onRollback: SyncEngineOptions['onRollback'] = (batch) =>
+      showRollbackNotices(batch, (text) => {
+        toasts.push(text);
+        return text;
+      });
+    const { engine } = await openTab(server, pulls, { onRollback });
+    await engine.mutate('comment.edit', { comment_id: id('e1'), body: 'Edited' });
+    // The comment's issue is purged, and its comment goes with it.
+    pulls.answer(firstSync, pull('2', [], { purge: { projects: [SEC] } }));
+    await engine.pull();
+    await engine.pull();
+    expect(toasts).toEqual(['Couldn’t save SEC-1: you no longer have access.']);
+  });
+
+  it('says a comment was deleted when only the comment is gone and its issue stays', async () => {
+    const toasts: string[] = [];
+    const { engine } = await openTab(server, pulls, {
+      onRollback: (batch) =>
+        showRollbackNotices(batch, (text) => {
+          toasts.push(text);
+          return text;
+        }),
+    });
+    await engine.mutate('comment.edit', { comment_id: id('e1'), body: 'Edited' });
+    pulls.answer(firstSync, pull('2', [remove('comment', id('e1'))]));
+    await engine.pull();
+    await engine.pull();
+    expect(toasts).toEqual(['Couldn’t save SEC-1: this comment was deleted.']);
   });
 
   it('takes the rows under an issue along with its delete', async () => {

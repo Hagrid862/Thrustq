@@ -763,11 +763,35 @@ export class SyncEngine {
       (entry, anchor) => missing.set(entry.mutation_id, { kind: 'dangling', anchor }),
     );
     if (dangling.length === 0) return [];
+    await this.markPurgedComments(db, missing);
     await removeMutations(
       db,
       dangling.map((entry) => entry.mutation_id),
     );
     return dangling.map((entry) => ({ entry, reason: missing.get(entry.mutation_id) as Dropped['reason'] }));
+  }
+
+  /**
+   * A comment anchor is gone either because the comment was deleted or because the purge took its whole issue along
+   * (the person lost access). The comment's issue, as the store still has it, tells them apart: when that issue is
+   * gone from the confirmed copy too, the notice says access was lost. A comment the store never held stays
+   * "deleted".
+   */
+  private async markPurgedComments(db: LocalDatabase, missing: Map<string, Dropped['reason']>): Promise<void> {
+    const issueOf = new Map<string, string>();
+    for (const reason of missing.values()) {
+      if (reason.anchor.entity !== 'comment') continue;
+      const issueId = this.store.row('comment', reason.anchor.id)?.issue_id;
+      if (issueId) issueOf.set(reason.anchor.id, issueId);
+    }
+    if (issueOf.size === 0) return;
+    const issueIds = [...new Set(issueOf.values())];
+    const found = await db.issue.bulkGet(issueIds);
+    const gone = new Set(issueIds.filter((_, index) => found[index] === undefined));
+    for (const reason of missing.values()) {
+      const issueId = reason.anchor.entity === 'comment' ? issueOf.get(reason.anchor.id) : undefined;
+      if (issueId && gone.has(issueId)) reason.purged = true;
+    }
   }
 
   /** `dropDangling` in a transaction of its own: after a push answer rolled something back. */

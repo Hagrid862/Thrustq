@@ -163,6 +163,26 @@ export function indentLines(text: string, { start, end }: Selection, direction: 
   return { start: from, end: to, insert, selection: { start: newStart, end: Math.max(newStart, map(end)) } };
 }
 
+/**
+ * Backslash-escapes the characters of `special` that are not escaped yet (an odd number of backslashes before one
+ * means it is). A backslash that ends the text would escape the `]` or `)` that follows it, so it is doubled.
+ */
+function escapeMarkdown(text: string, special: RegExp) {
+  const escaped = text.replace(special, (_, slashes: string, char: string) =>
+    slashes.length % 2 === 1 ? `${slashes}${char}` : `${slashes}\\${char}`,
+  );
+  return /(?<!\\)(?:\\\\)*\\$/.test(escaped) ? `${escaped}\\` : escaped;
+}
+
+/** Link text: a `[` or `]` inside it would open or end the link early. */
+const escapeLinkText = (text: string) => escapeMarkdown(text, /(\\*)([[\]])/g);
+
+/**
+ * Link destination: an unescaped `(` opens a nested pair that an escaped `)` does not close, so parentheses are
+ * escaped in pairs, not just the closing one; `]` goes with them.
+ */
+const escapeLinkUrl = (url: string) => escapeMarkdown(url, /(\\*)([()\]])/g);
+
 const urlPattern = /^(https?:\/\/|mailto:)\S+$/i;
 
 /**
@@ -175,7 +195,7 @@ export function linkOnPaste(text: string, { start, end }: Selection, pasted: str
   if (start === end || !urlPattern.test(url) || selected.includes('\n') || urlPattern.test(selected.trim())) {
     return null;
   }
-  const insert = `[${selected}](${url})`;
+  const insert = `[${escapeLinkText(selected)}](${escapeLinkUrl(url)})`;
   const caret = start + insert.length;
   return { start, end, insert, selection: { start: caret, end: caret } };
 }

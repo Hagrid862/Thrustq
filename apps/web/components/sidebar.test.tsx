@@ -1,35 +1,282 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { id } from '../lib/local-db/testing';
+import { StoreProvider } from '../lib/store/hooks';
+import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore } from '../lib/store/sidebar-fixture';
+import type { Store } from '../lib/store/store';
+import { SyncIdentityProvider } from '../lib/sync/provider';
+import { setViewportWidth } from '../lib/testing/viewport';
+import { AppShell } from './app-shell';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
 import { Sidebar } from './sidebar';
 
-const navigation = vi.hoisted(() => ({ pathname: '/acme/my-issues' }));
-vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
+const navigation = vi.hoisted(() => ({ pathname: '/acme/my-issues', push: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => navigation.pathname,
+  useRouter: () => ({ push: navigation.push }),
+}));
+
+const signOut = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('./use-sign-out', () => ({ useSignOut: () => ({ start: signOut, dialog: null }) }));
+
+const WORKSPACE = sidebarRows.workspace[0]?.id as string;
+
+function Providers({ store, userId, children }: { store: Store; userId: string; children: ReactNode }) {
+  return (
+    <StoreProvider store={store}>
+      <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>{children}</SyncIdentityProvider>
+    </StoreProvider>
+  );
+}
+
+function renderSidebar(userId: string, store = sidebarStore()) {
+  const user = userEvent.setup();
+  render(
+    <Providers store={store} userId={userId}>
+      <Sidebar workspace="acme" />
+    </Providers>,
+  );
+  return { user, nav: screen.getByRole('navigation', { name: 'Sidebar' }) };
+}
+
+const labels = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole('link')
+    .map((link) => link.textContent);
 
 describe('Sidebar', () => {
-  afterEach(cleanup);
+  beforeEach(() => {
+    navigation.pathname = '/acme/my-issues';
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
 
-  it('is the navigation landmark with the frame of the sidebar', () => {
-    render(<Sidebar workspace="acme" />);
-    const nav = screen.getByRole('navigation', { name: 'Sidebar' });
-    expect(within(nav).getByRole('button', { name: 'acme' })).toBeDefined();
+  it('is the navigation landmark with the frame of the sidebar, named by the workspace', () => {
+    const { nav } = renderSidebar(BEN);
+    expect(within(nav).getByRole('button', { name: 'Acme' })).toBeDefined();
     expect(within(nav).getByRole('button', { name: 'Create issue' }).getAttribute('aria-keyshortcuts')).toBe('C');
     expect(within(nav).getByRole('button', { name: /^Search issues…/ })).toBeDefined();
     expect(within(nav).getByRole('heading', { level: 2, name: 'Teams' })).toBeDefined();
-    expect(within(nav).getByRole('button', { name: 'Invite people' })).toBeDefined();
   });
 
   it('links My issues in the workspace and marks it on its page', () => {
-    render(<Sidebar workspace="acme" />);
+    renderSidebar(BEN);
     const link = screen.getByRole('link', { name: 'My issues' });
     expect(link.getAttribute('href')).toBe('/acme/my-issues');
     expect(link.getAttribute('aria-current')).toBe('page');
   });
 
-  it('keeps a project selected on its settings page', () => {
-    navigation.pathname = '/acme/project/PRJ/settings';
-    render(<Sidebar workspace="acme" />);
-    expect(screen.getByRole('link', { name: 'Project' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('link', { name: 'My issues' }).getAttribute('aria-current')).toBeNull();
+  describe('teams and projects', () => {
+    it('lists the team with the projects the person can see, Triage first', () => {
+      renderSidebar(BEN);
+      const web = screen.getByRole('list', { name: 'Web' });
+      expect(labels(web)).toEqual(['Web', 'Triage', 'Security, private', 'Website']);
+      const hrefs = within(web)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'));
+      expect(hrefs[0]).toBe(`/acme/team/${id('b1')}`);
+      expect(hrefs.slice(1)).toEqual(['/acme/project/WEB', '/acme/project/SEC', '/acme/project/SITE']);
+    });
+
+    it('never shows a private project the person is not in, nor an archived one', () => {
+      renderSidebar(BEN);
+      expect(screen.queryByRole('link', { name: /Ops/ })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Old/ })).toBeNull();
+    });
+
+    it('does not show a team the person is not in', () => {
+      renderSidebar(BEN);
+      expect(screen.queryByRole('list', { name: 'Apps' })).toBeNull();
+    });
+
+    it('shows an owner every team and private project, still without archived ones', () => {
+      renderSidebar(ANA);
+      expect(labels(screen.getByRole('list', { name: 'Web' }))).toEqual([
+        'Web',
+        'Triage',
+        'Ops, private',
+        'Security, private',
+        'Website',
+      ]);
+      expect(labels(screen.getByRole('list', { name: 'Apps' }))).toEqual(['Apps', 'Mobile']);
+      expect(screen.queryByRole('link', { name: /Old/ })).toBeNull();
+    });
+
+    it('keeps a team whose projects are all hidden, with a quiet line', () => {
+      // Ben is in Apps too, whose only project is a private one he isn't in.
+      const store = sidebarStore();
+      store.batch((tx) => {
+        tx.putConfirmed('team_member', {
+          id: id('b9'),
+          team_id: OTHER_TEAM,
+          user_id: BEN,
+          created_at: '2026-12-08T09:00:00.000Z',
+        });
+        const mobile = sidebarRows.project.find((project) => project.team_id === OTHER_TEAM);
+        if (mobile) tx.putConfirmed('project', { ...mobile, access: 'private' });
+      });
+      renderSidebar(BEN, store);
+      const apps = screen.getByRole('list', { name: 'Apps' });
+      expect(within(apps).getByRole('link', { name: 'Apps' })).toBeDefined();
+      expect(within(apps).getByText('No projects you can see')).toBeDefined();
+      expect(within(apps).queryByRole('link', { name: /Mobile/ })).toBeNull();
+    });
+
+    it('selects the open project, also on its settings page', () => {
+      navigation.pathname = '/acme/project/SEC/settings';
+      renderSidebar(BEN);
+      expect(screen.getByRole('link', { name: 'Security, private' }).getAttribute('aria-current')).toBe('page');
+      expect(screen.getByRole('link', { name: 'My issues' }).getAttribute('aria-current')).toBeNull();
+    });
+
+    it('lists no teams for someone who is no longer a member, and while no copy is open', () => {
+      renderSidebar(CAL);
+      expect(screen.queryByRole('list', { name: 'Web' })).toBeNull();
+      cleanup();
+      render(
+        <StoreProvider store={sidebarStore()}>
+          <Sidebar workspace="acme" />
+        </StoreProvider>,
+      );
+      expect(screen.queryByRole('list', { name: 'Web' })).toBeNull();
+      // The address stands in for the workspace name until its row is known.
+      expect(screen.getByRole('button', { name: 'acme' })).toBeDefined();
+    });
+
+    it('updates when the local copy changes', async () => {
+      const store = sidebarStore();
+      renderSidebar(BEN, store);
+      expect(screen.getByRole('link', { name: 'Security, private' })).toBeDefined();
+      store.batch((tx) => tx.deleteConfirmed('project_member', id('c11')));
+      await waitFor(() => expect(screen.queryByRole('link', { name: /Security/ })).toBeNull());
+    });
+  });
+
+  describe('Invite people', () => {
+    it('is at the bottom for an owner only', () => {
+      renderSidebar(ANA);
+      expect(screen.getByRole('button', { name: 'Invite people' })).toBeDefined();
+      cleanup();
+      renderSidebar(BEN);
+      expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull();
+    });
+  });
+
+  describe('workspace menu', () => {
+    const open = async (userId: string) => {
+      const { user, nav } = renderSidebar(userId);
+      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+      return { user, menu: await screen.findByRole('menu', { name: 'Workspace menu' }) };
+    };
+
+    it('offers Members, Settings for an owner, and Sign out last', async () => {
+      const { menu } = await open(ANA);
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .map((item) => item.textContent),
+      ).toEqual(['Members', 'Settings', 'Sign out']);
+    });
+
+    it('offers a member no Settings', async () => {
+      const { menu } = await open(BEN);
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .map((item) => item.textContent),
+      ).toEqual(['Members', 'Sign out']);
+    });
+
+    it('opens the members page', async () => {
+      const { user, menu } = await open(BEN);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Members' }));
+      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/members');
+    });
+
+    it('opens the settings page for an owner', async () => {
+      const { user, menu } = await open(ANA);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Settings' }));
+      expect(navigation.push).toHaveBeenCalledWith('/acme/settings');
+    });
+
+    it('signs out from the menu, and the sidebar has no separate Sign out entry', async () => {
+      expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+      const { user, menu } = await open(BEN);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Sign out' }));
+      expect(signOut).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('keyboard', () => {
+    it('reaches every row with Tab, in visual order', async () => {
+      const { user, nav } = renderSidebar(ANA);
+      const order: string[] = [];
+      await user.tab();
+      while (nav.contains(document.activeElement) && order.length < 30) {
+        const el = document.activeElement as HTMLElement;
+        order.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
+        await user.tab();
+      }
+      // The workspace button reads "A" (the avatar's initial, hidden from assistive technology) and its name.
+      expect(order.map((text) => text.replace(/\s*(⌘|\/|C)$/, '').trim())).toEqual([
+        'AAcme',
+        'Create issue',
+        'Search issues…',
+        'My issues',
+        'Apps',
+        'Mobile',
+        'Web',
+        'Triage',
+        'Ops, private',
+        'Security, private',
+        'Website',
+        'Invite people',
+      ]);
+    });
+
+    it('opens the workspace menu with Enter, moves with the arrows and returns focus on Escape', async () => {
+      const { user, nav } = renderSidebar(ANA);
+      const trigger = within(nav).getByRole('button', { name: 'Acme' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const menu = await screen.findByRole('menu', { name: 'Workspace menu' });
+      await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+      expect(document.activeElement?.textContent).toBe('Members');
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement?.textContent).toBe('Settings');
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
+});
+
+describe('Sidebar in the phone drawer', () => {
+  afterEach(cleanup);
+
+  it('shows the same teams and projects, and still hides what the person can not see', async () => {
+    setViewportWidth(600);
+    const user = userEvent.setup();
+    render(
+      <Providers store={sidebarStore()} userId={BEN}>
+        <AppShell sidebar={<Sidebar workspace="acme" />}>
+          <ShellHeader title="My issues" />
+          <ShellContent>List</ShellContent>
+        </AppShell>
+      </Providers>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' });
+    const web = within(drawer).getByRole('list', { name: 'Web' });
+    expect(labels(web)).toEqual(['Web', 'Triage', 'Security, private', 'Website']);
+    expect(within(drawer).queryByRole('link', { name: /Ops/ })).toBeNull();
+    expect(within(drawer).getByRole('button', { name: 'Acme' })).toBeDefined();
+    await waitFor(() => expect(drawer.contains(document.activeElement)).toBe(true));
   });
 });

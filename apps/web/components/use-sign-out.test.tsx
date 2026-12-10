@@ -3,21 +3,36 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SyncEngineProvider } from '../lib/sync/provider';
-import { SignOutItem } from './sign-out-item';
+import { useSignOut } from './use-sign-out';
 
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 const { toast } = await import('../lib/toast');
 
+type Options = Parameters<typeof useSignOut>[0];
+
+/** The menu item that calls `start`, with the dialog beside it. */
+function SignOutButton(options: Options) {
+  const { start, dialog } = useSignOut(options);
+  return (
+    <>
+      <button type="button" onClick={() => void start()}>
+        Sign out
+      </button>
+      {dialog}
+    </>
+  );
+}
+
 function setup({ unsent = 0, perform = vi.fn(async () => {}) } = {}) {
   const prepare = vi.fn(async () => unsent);
   const user = userEvent.setup();
-  render(<SignOutItem prepare={prepare} perform={perform} />);
+  render(<SignOutButton prepare={prepare} perform={perform} />);
   return { user, prepare, perform };
 }
 
 const dialog = () => screen.queryByRole('alertdialog');
 
-describe('SignOutItem', () => {
+describe('useSignOut', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
@@ -72,7 +87,7 @@ describe('SignOutItem', () => {
     // The engine is a fake with the two methods sign-out uses.
     render(
       <SyncEngineProvider value={engine as never}>
-        <SignOutItem prepare={prepare} perform={perform} />
+        <SignOutButton prepare={prepare} perform={perform} />
       </SyncEngineProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
@@ -89,7 +104,7 @@ describe('SignOutItem', () => {
       throw new Error('IndexedDB unavailable');
     });
     const user = userEvent.setup();
-    render(<SignOutItem prepare={prepare} perform={perform} />);
+    render(<SignOutButton prepare={prepare} perform={perform} />);
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('Couldn’t sign out')));
     expect(perform).not.toHaveBeenCalled();

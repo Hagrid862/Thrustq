@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { ShellPlaceholder } from '../../../../components/shell-placeholder';
+import { WorkspaceSettings } from '../../../../components/workspace-settings';
 
 export const metadata: Metadata = { title: 'Settings · Thrustq' };
 
-/** Workspace settings: the workspace name (#224). */
+/** Workspace settings: the workspace name, owners only (#224). The page decides from the local copy who may see it. */
 export default function WorkspaceSettingsPage() {
-  return <ShellPlaceholder title="Settings" />;
+  return <WorkspaceSettings />;
 }

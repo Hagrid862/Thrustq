@@ -10,6 +10,8 @@ import {
   selectIssueByKey,
   selectIssueGroups,
   selectIssueLabels,
+  selectLabelByName,
+  selectLabels,
   selectNewAssignmentCount,
   selectProjectsOf,
   selectTeamsOf,
@@ -157,6 +159,22 @@ describe('selectors', () => {
       ],
     });
     expect(run(store, (query) => selectIssueLabels(query, id('d1'))).map((row) => row.name)).toEqual(['Api', 'Bug']);
+  });
+
+  it('gives the workspace’s labels by name, and finds one by name ignoring case', () => {
+    const label = (suffix: string, name: string): SyncRow<'label'> => ({
+      id: id(suffix),
+      workspace_id: id('1'),
+      name,
+      color: 'green',
+      created_at: '2026-12-08T09:00:00.000Z',
+      updated_at: '2026-12-08T09:00:00.000Z',
+    });
+    const store = storeWith({ label: [label('f1', 'Bug'), label('f2', 'Api'), label('f3', 'Needs design')] });
+    expect(run(store, selectLabels).map((row) => row.name)).toEqual(['Api', 'Bug', 'Needs design']);
+    expect(run(store, (query) => selectLabelByName(query, '  needs DESIGN '))?.id).toBe(id('f3'));
+    expect(run(store, (query) => selectLabelByName(query, 'Design'))).toBeUndefined();
+    expect(run(storeWith(), selectLabels)).toEqual([]);
   });
 });
 

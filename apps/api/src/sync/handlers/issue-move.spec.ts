@@ -7,6 +7,8 @@ import {
   type PullResponse,
   pullResponseSchema,
   pushResponseSchema,
+  type SyncEntity,
+  type SyncRow,
 } from '@thrustq/shared';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
@@ -145,8 +147,10 @@ describe.runIf(hasTestDatabase)('issue.move', () => {
   const pullSince = (userId: string, state: Held) => pullAs(userId, state.cursor, state.held);
 
   const keyOf = (entry: { entity: string; op: string; id: string }) => `${entry.op} ${entry.entity} ${entry.id}`;
-  const rowsOf = (answer: Changes, entity: string) =>
-    answer.changes.flatMap((entry) => (entry.entity === entity && entry.op === 'upsert' ? [entry.row] : []));
+  const rowsOf = <E extends SyncEntity>(answer: Changes, entity: E) =>
+    answer.changes.flatMap((entry) =>
+      entry.entity === entity && entry.op === 'upsert' ? [entry.row as SyncRow<E>] : [],
+    );
   /** Strings that would show the project to someone who can't see it. */
   const namesOf = (target: { id: string; name: string; prefix: string }) => [target.id, target.name, target.prefix];
   const expectNone = (answer: Changes | PullResponse, strings: readonly string[]) => {

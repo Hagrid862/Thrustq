@@ -9,13 +9,14 @@ const files = readdirSync(directory)
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, directory), 'utf8'));
 
 describe('the sync test vectors', () => {
-  it('include the five spike cases', () => {
+  it('include the five spike cases and the ones added since', () => {
     expect(files).toEqual([
       '1-first-sync.json',
       '2-offline-change.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',
       '5-concurrent-status.json',
+      '6-offline-create.json',
     ]);
   });
 

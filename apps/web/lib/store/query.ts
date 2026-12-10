@@ -233,7 +233,7 @@ export function selectTeamsOf(query: Query, userId: string): SyncRow<'team'>[] {
     const team = member && query.row('team', member.team_id);
     if (team) teams.push(team);
   }
-  return teams.sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  return teams.sort(byName);
 }
 
 /** Every team in the local copy by name: the person's own, and every other one when they own the workspace. */

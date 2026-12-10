@@ -6,6 +6,7 @@ import {
   IconInbox,
   IconLock,
   IconLogout,
+  IconPlus,
   IconSearch,
   IconSettings,
   IconSquareRounded,
@@ -15,12 +16,13 @@ import {
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { usePathname, useRouter } from 'next/navigation';
-import { useId } from 'react';
+import { useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
 import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
+import { CreateTeamDialog, NEEDS_CONNECTION, useCanCreateTeam } from './create-team-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
@@ -84,6 +86,44 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
         }
       />
       {dialog}
+    </>
+  );
+}
+
+/**
+ * The "+" next to Teams, for owners (F4): opens the create team dialog. Creating a team needs a connection, so
+ * offline the button stays focusable and says so in its tooltip (`aria-disabled`, accessibility.md). After the team
+ * is made, the person lands on its Triage project, and the phone drawer closes.
+ */
+function CreateTeamButton({ workspace }: { workspace: string }) {
+  const router = useRouter();
+  const sidebar = useSidebar();
+  const canCreate = useCanCreateTeam();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <IconButton
+        ref={button}
+        icon={IconPlus}
+        label="Create team"
+        tooltip={canCreate ? undefined : NEEDS_CONNECTION}
+        size="small"
+        aria-disabled={canCreate ? undefined : true}
+        aria-haspopup="dialog"
+        className="max-md:size-44"
+        onClick={() => setOpen(true)}
+      />
+      <CreateTeamDialog
+        open={open}
+        onOpenChange={setOpen}
+        returnFocus={button}
+        onCreated={(prefix) => {
+          sidebar?.setDrawerOpen(false);
+          router.push(routes.project(workspace, prefix));
+        }}
+      />
     </>
   );
 }
@@ -187,12 +227,12 @@ export function Sidebar({ workspace, className }: Props) {
       </div>
 
       <section aria-labelledby={teamsHeading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-        <h2
-          id={teamsHeading}
-          className="flex h-sidebar-item shrink-0 items-center px-8 text-small-medium text-text-tertiary"
-        >
-          Teams
-        </h2>
+        <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">
+          <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
+            Teams
+          </h2>
+          {owner && <CreateTeamButton workspace={workspace} />}
+        </div>
         {userId && teams.map((team) => <TeamSection key={team.id} workspace={workspace} team={team} userId={userId} />)}
       </section>
 

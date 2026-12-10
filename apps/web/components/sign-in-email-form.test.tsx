@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SignInRequestOutcome } from '../lib/auth/sign-in-request';
 import { requestSignIn } from '../lib/auth/sign-in-request';
+import { forgetInvitationToken, rememberInvitationToken } from '../lib/invitation/pending';
 import { SignInEmailForm } from './sign-in-email-form';
 
 function deferred() {
@@ -22,6 +23,34 @@ function setup(request = vi.fn(requestSignIn), props: Partial<Parameters<typeof 
 
 describe('SignInEmailForm', () => {
   afterEach(cleanup);
+
+  describe('coming from an invitation (F3)', () => {
+    const token = `${'a'.repeat(40)}-_b`;
+    afterEach(forgetInvitationToken);
+
+    it('sends the kept invitation token with the request, when sign-in returns to the invitation page', async () => {
+      rememberInvitationToken(token);
+      const request = vi.fn(async () => ({ kind: 'sent', email: 'ben@example.com' }) as const);
+      const { input, user } = setup(request, { returnTo: '/invite' });
+      await user.type(input, 'ben@example.com{Enter}');
+      expect(request).toHaveBeenCalledExactlyOnceWith('ben@example.com', '/invite', undefined, token);
+    });
+
+    it('sends no token for any other page, even with one kept', async () => {
+      rememberInvitationToken(token);
+      const request = vi.fn(async () => ({ kind: 'sent', email: 'ben@example.com' }) as const);
+      const { input, user } = setup(request);
+      await user.type(input, 'ben@example.com{Enter}');
+      expect(request).toHaveBeenCalledExactlyOnceWith('ben@example.com', '/acme/my-issues');
+    });
+
+    it('sends none when none is kept', async () => {
+      const request = vi.fn(async () => ({ kind: 'sent', email: 'ben@example.com' }) as const);
+      const { input, user } = setup(request, { returnTo: '/invite' });
+      await user.type(input, 'ben@example.com{Enter}');
+      expect(request).toHaveBeenCalledExactlyOnceWith('ben@example.com', '/invite');
+    });
+  });
 
   it('labels the field and gives a browser what it needs to fill it', () => {
     const { input } = setup();

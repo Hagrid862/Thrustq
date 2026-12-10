@@ -35,7 +35,7 @@ describe('SignOutItem', () => {
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     const warning = await screen.findByRole('alertdialog', { name: 'Sign out and lose unsent changes?' });
     expect(warning.textContent).toContain('3 changes have not reached the server yet');
-    expect(warning.textContent).toContain('deletes them together with the local copy');
+    expect(warning.textContent).toContain('deletes them together with the local copies on this browser');
     expect(perform).not.toHaveBeenCalled();
   });
 
@@ -79,6 +79,20 @@ describe('SignOutItem', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('Couldn’t sign out')));
     expect(prepare).toHaveBeenCalledWith(engine);
     expect(perform).toHaveBeenCalledWith(engine);
+    vi.unstubAllGlobals();
+  });
+
+  it('tells the person when the unsent changes cannot be counted, and deletes nothing', async () => {
+    vi.stubGlobal('reportError', vi.fn());
+    const perform = vi.fn(async () => {});
+    const prepare = vi.fn(async () => {
+      throw new Error('IndexedDB unavailable');
+    });
+    const user = userEvent.setup();
+    render(<SignOutItem prepare={prepare} perform={perform} />);
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('Couldn’t sign out')));
+    expect(perform).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });

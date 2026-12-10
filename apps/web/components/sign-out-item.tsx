@@ -31,13 +31,17 @@ export function SignOutItem({ prepare = prepareSignOut, perform = signOut }: Pro
   const [unsent, setUnsent] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const fail = (error: unknown) => {
+    safeReportError(error);
+    toast('Couldn’t sign out. Reload the page and try again.');
+  };
+
   /** Signs out. Rejects, with the person told, when the local copy can't be deleted: the dialog then stays open. */
   const run = async () => {
     try {
       await perform(engine);
     } catch (error) {
-      safeReportError(error);
-      toast('Couldn’t sign out. Reload the page and try again.');
+      fail(error);
       throw error;
     }
   };
@@ -45,12 +49,20 @@ export function SignOutItem({ prepare = prepareSignOut, perform = signOut }: Pro
   const start = async () => {
     if (busy) return;
     setBusy(true);
+    let count: number;
     try {
-      const count = await prepare(engine);
+      count = await prepare(engine);
+    } catch (error) {
+      // Nothing was counted, so nothing is deleted: the person is told and can try again.
+      fail(error);
+      setBusy(false);
+      return;
+    }
+    try {
       if (count > 0) setUnsent(count);
       else await run();
     } catch {
-      // `run` told the person; a failed count says nothing is known to be lost, but nothing was deleted either.
+      // `run` told the person.
     } finally {
       setBusy(false);
     }
@@ -71,8 +83,8 @@ export function SignOutItem({ prepare = prepareSignOut, perform = signOut }: Pro
       >
         {unsent !== null && (
           <>
-            {unsentText(unsent)} not reached the server yet. Signing out deletes them together with the local copy of
-            your workspace, and they can’t be recovered.
+            {unsentText(unsent)} not reached the server yet. Signing out deletes them together with the local copies on
+            this browser, and they can’t be recovered.
           </>
         )}
       </ConfirmDialog>

@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-10, resumed (38 pull requests merged)
+> **Last updated:** 2026-12-10, stopped at Nikodem's request (48 pull requests merged)
 
 Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
 
@@ -69,13 +69,23 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 033.1 | #177 Organization rows in pull | #281 | Tests only; pull already delivered the rows. No writer yet for a profile name change |
 | — | Ignore `.serena/` in git | #282 | |
 | 033.2 | #178 Organization data in the local copy and selectors | #284 | No client `project.create` mutator yet |
-| 039.2 | #184 Invitations: table, create, list, revoke, queued email | #283 | Link invitations are not single use until #97 (one conditional update). Rate limit 100 per workspace and hour is a guess (`INVITATION_LIMIT`) |
+| 039.2 | #184 Invitations: table, create, list, revoke, queued email | #283 | Rate limit 100 per workspace and hour is a guess (`INVITATION_LIMIT`) |
+| 043 | #100 Issue creation: mutation, numbering, Activity | #286 | Server only; the UUID to canonical URL redirect is #106 |
+| 034 | #91 Sidebar: teams, projects, workspace menu | #285 | Built from `docs/design`, not compared with Figma (plugin not connected); Settings in the menu is owners only |
+| 040 | #97 Accept invitation API | #287 | Link invitation is used up by one conditional update. A repeat accept by the same person returns `used` |
+| 044 | #101 Issue field mutations | #289 | Server handlers only (shared parts existed). Rare possible deadlock noted by review when an issue moves while an assignment waits |
+| 035.1 | #179 Create team dialog | #290 | Uses the online `team.create` mutation. Not compared with Figma |
+| 045 | #102 Labels: create, add, remove | #294 | First attempt #288 closed (merge commit failed commitlint). No new sync vector |
+| 038a | #224 Workspace settings: rename | #292 | Page `/{workspace}/settings`, owners only. Address and prefix read-only |
+| 056 | #113 Move an issue to another project | #295 | `issue.move` existed from #256; fix for the missing `parent_changed` entry and 23 race and criteria tests |
+| 038 | #95 Workspace members page | #291 | Removing yourself is disabled (no leave-workspace screen). Pending invitations belong to #98. Not compared with Figma |
+| 042 | #99 Accept invitation screens | #296 | First attempt #293 closed (commitlint). Not opened in a browser, no browser end-to-end test yet. A magic link opened on another device lands on `/invite` without the token |
 
 ## In progress
 
-Resumed on 2026-12-10 (orchestrator Sonnet 5.5; Sonnet workers write the code). Running: #91 (sidebar), #100 (issue creation), #97 (accept invitation API).
+Nothing. Stopped on 2026-12-10 at Nikodem's request after the running workers finished; no open pull requests, no unfinished worker. Model roles for the next session: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable.
 
-Next, in order: #95 (workspace members page), #181 and #179 (create project / team dialogs), #98 (invite people dialog), #99 (accept invitation screens), #101 and #102 (issue field mutations, labels).
+Next, in order: #180 (team settings page), #181 (create project dialog), #182 (project settings page), #98 (invite people dialog and pending invitations), #103 (issue pickers), #119 (comment mutations), #108 and #189 (list), #105 (create issue dialog), #106 (issue view).
 
 Follow-ups collected from reviews:
 
@@ -89,7 +99,7 @@ None.
 
 ## Open points for the review at the end
 
-- UI components have not been compared with Figma by eye; a visual pass with screenshots is planned after #162 and #163.
+- UI components have not been compared with Figma by eye; a visual pass with screenshots is planned after #162 and #163. The Figwright plugin was not connected while the sidebar (#91), the team dialog (#179), the members page (#95), the workspace settings (#224) and the accept screens (#99, frames `25:69451` and `25:69232`) were built; they follow `docs/design`.
 - Umbrellas closed so far: #65, #69, #70.
 
 ## Needs Nikodem

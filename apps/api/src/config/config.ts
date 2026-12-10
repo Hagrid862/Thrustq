@@ -1,4 +1,5 @@
 import { emailSchema } from '@thrustq/shared';
+import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
 
 // Empty values (`DATABASE_URL=` in .env) count as not set.
@@ -23,6 +24,20 @@ function isTimeZone(value: string): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Whether pg-boss can schedule `value`: it reads cron with the same parser and options (`strict: false`), and a
+ * value it refuses (`61 * * * *`, `0 0 32 * *`) would otherwise crash the start with a stack trace from inside
+ * pg-boss. Returns the parser's reason when it is not valid.
+ */
+function cronProblem(value: string): string | null {
+  try {
+    CronExpressionParser.parse(value, { tz: 'UTC', strict: false });
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Not a cron expression';
   }
 }
 
@@ -76,7 +91,11 @@ const envSchema = z.object({
     z
       .string()
       .trim()
-      .regex(/^\S+( \S+){4}$/, 'Must be five cron fields, like "0 * * * *"'),
+      .regex(/^\S+( \S+){4}$/, 'Must be five cron fields, like "0 * * * *"')
+      .superRefine((value, context) => {
+        const problem = cronProblem(value);
+        if (problem) context.addIssue({ code: 'custom', message: `Must be a valid cron expression: ${problem}` });
+      }),
   ).default('0 * * * *'),
   CLEANUP_TIME_ZONE: optional(z.string().refine(isTimeZone, 'Must be an IANA time zone, like UTC')).default('UTC'),
 });

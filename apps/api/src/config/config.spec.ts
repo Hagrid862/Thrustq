@@ -90,6 +90,23 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ JOBS_STOP_TIMEOUT_SECONDS: '0' })).toThrow('JOBS_STOP_TIMEOUT_SECONDS');
   });
 
+  it('refuses a cleanup schedule that has five fields but is not a cron expression, with a message that says why', () => {
+    for (const cron of [
+      '61 * * * *',
+      '* 25 * * *',
+      '0 0 32 * *',
+      '0 0 * 13 *',
+      '* * * * 8',
+      'every hour please',
+      'a b c d e',
+    ]) {
+      expect(() => loadConfig({ CLEANUP_CRON: cron }), cron).toThrow(/CLEANUP_CRON: Must be a valid cron expression/);
+    }
+    for (const cron of ['*/15 * * * *', '0 3 * * 1-5', '30 3 1,15 * *', '0 0 * JAN MON', '0 */2 * * *']) {
+      expect(loadConfig({ CLEANUP_CRON: cron }).CLEANUP_CRON, cron).toBe(cron);
+    }
+  });
+
   it('requires a database in production', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow('DATABASE_URL: Required in production');
   });

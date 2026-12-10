@@ -66,7 +66,7 @@ Everyone else gets the invite-only answer and no email.
 `POST /api/auth/sign-in/confirm` uses the email: `{ "token" }` from the link (the web page at `/sign-in/confirm` reads it from the fragment and sends it when the person presses "Sign in"; opening the link alone signs nobody in), or `{ "email", "code" }`. It answers 200 with `signed_in` (and the session cookie), `wrong_code`, `expired` or `invite_only`:
 
 - The link and the code are one request: using either one uses both, by one conditional update, so parallel attempts give one session. The fifth wrong code uses the request up.
-- The user row is created at the first successful sign-in. New users are created one at a time, and an address that is not a user, not allowlisted and not invited signs in only while there is no user at all. So of several people who asked for an email before anyone signed in, exactly one becomes the first user; the others get `invite_only`. That is why your own address belongs in `SIGN_IN_ALLOWLIST` in production.
+- The user row is created at the first successful sign-in. New users are created one at a time, and an address that is not a user, not allowlisted and not invited (by email, or by the link invitation its request came with) signs in only while there is no user at all. So of several people who asked for an email before anyone signed in, exactly one becomes the first user; the others get `invite_only`. That is why your own address belongs in `SIGN_IN_ALLOWLIST` in production.
 - `expired` also answers an address that has no sign-in at all, so the answer doesn't tell whether one was asked for.
 
 ### Sessions
@@ -196,7 +196,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry (a revoked session stays until then) and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry (a revoked session stays until then), invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### In tests
 

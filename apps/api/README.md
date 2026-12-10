@@ -20,6 +20,7 @@ One module per domain area, each in its own folder under `src/`:
 | `auth/`       | Sign-in: `POST /api/auth/sign-in` and the link token and code helpers. See [Sign-in](#sign-in).                                                                                                  |
 | `rate-limit/` | `RateLimiter`: fixed-window counters in PostgreSQL. See [Rate limits](#rate-limits).                                                                                                             |
 | `jobs/`       | Background jobs (pg-boss in this process): `defineJob`, `Jobs.register` and `Jobs.enqueue(tx, …)`, and the scheduled cleanup. See [the setup guide](../../docs/guides/setup.md#background-jobs). |
+| `invitation/` | Invitations: `/api/invitations` for owners, the queued email and the sign-in rule. See [Invitations](#invitations).                                                                              |
 | `workspace/`  | `POST /api/workspaces`: creating a workspace with its first team. See [Workspaces](#workspaces).                                                                                                 |
 | `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.                                                                                                  |
 
@@ -169,11 +170,24 @@ await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
 `POST /api/auth/sign-in` with `{ email, redirectPath? }` answers `200 { status: 'email_sent' | 'invite_only' }` (F1).
 
 - **Who gets an email:** an existing user, the first user ever (no user yet), an address on `SIGN_IN_ALLOWLIST`, or an invited one. All four checks run for every address and the answer never says which one matched.
-- **Invitations:** the `InvitedAddress` provider in `auth/invited-address.ts`. `NoInvitations` answers false until #96 replaces it.
+- **Invitations:** the `InvitedAddress` provider (`auth/invited-address.ts`), implemented by `InvitationEligibility` from the `invitation` table: a pending email invitation for the address, or `invitationToken` in the request, the token of a pending link invitation. The request remembers that link (`sign_in_request.invitation_id`), and the confirmation asks again, so a link revoked, used or expired in between lets nobody in. A malformed token is a `400`; an unknown, revoked, used or expired one changes nothing (`invite_only` for an address that isn't otherwise allowed).
 - **Stored:** one `sign_in_request` row per address. A new request deletes the earlier ones in the same transaction, under an advisory lock on the address. The row has `hashSignInToken(token)` (SHA-256) and `signInCodeHmac(key, code)` (HMAC-SHA-256 with `SIGN_IN_CODE_SECRET`, injected as `SIGN_IN_CODE_KEY`), from `auth/sign-in-secrets.ts`. Compare them with `sameDigest`.
 - **The link** is `PUBLIC_APP_URL/sign-in/confirm#token=…`: the token is in the fragment, which browsers never send to a server.
 - **Email not accepted:** 503 `service_unavailable`; the person asks again, right away: the address's interval is given back, the other limits keep the hit.
 - **Rate limits:** checked first, for every address alike, so a limited answer says nothing about the address: 429 `rate_limited` with `Retry-After`, and no new request, so the email already sent keeps working. Per client IP (`SIGN_IN_IP_LIMIT`), one request per address per `SIGN_IN_EMAIL_INTERVAL_SECONDS`, and `SIGN_IN_EMAIL_LIMIT` per address per window. A request refused by one limit doesn't count against the ones after it (IP, then interval, then window). Values: [setup guide](../../docs/guides/setup.md#rate-limits).
+
+## Invitations
+
+Plain endpoints for owners (F2, D18), in `invitation/`. A member gets `403`, someone in no workspace `404`, and nobody sees another workspace's invitations. Online only: invitations don't sync.
+
+- `POST /api/invitations` with `{ emails, teamId?, projectId? }` (up to 50 addresses) answers `201 { results }`, one entry per distinct address, in order: `invited`, `resent`, `invalid_email`, `already_in_scope`, or `in_workspace` (a member of the workspace but not of the team or project: no invitation, they are added with `team_member.add` or `project_member.add`). `inOtherWorkspace` is the F2 hint for an address that belongs to a member of another workspace (D19); the invitation is still sent. A `projectId` gives its team; a `teamId` that disagrees is `400`.
+- `POST /api/invitations/link` with the same scope makes a single-use link and answers `201 { invitation, link }`. The link, `PUBLIC_APP_URL/invite#token=…`, is shown once: only the SHA-256 of the token is stored (`invitation-token.ts`).
+- `GET /api/invitations?teamId=&projectId=` lists the pending invitations (not accepted, revoked or expired), newest first, up to 500. Never a token or its hash.
+- `DELETE /api/invitations/{id}` revokes one, at once and idempotently. An accepted one is `409`.
+- **Expiry:** 7 days from the database clock, also after a resend. An expired invitation can't be used; inviting its address again revokes it and makes a new one. The cleanup deletes expired invitations that were never accepted.
+- **The email is queued in the transaction that creates the invitation** (`jobs.enqueue(tx, sendInvitationEmailJob, { invitationId })`), so the job exists only if the invitation committed. The worker (`InvitationEmailWorker`) acts only on a pending email invitation without a token: it makes the token, stores its hash, then sends. A second run, a revoked or an expired invitation sends nothing; when the provider refuses, the hash is cleared again and the job retries (5 times, backing off). Inviting an address again clears the hash and queues the job again, so the earlier link stops working.
+- **Limit:** 100 invitations, resends and links per workspace and hour (`INVITATION_LIMIT`), counted per address; over it, `429 rate_limited` with `Retry-After`. Checked after the role, so a member can't use it up.
+- Tests: `invitation.spec.ts` (endpoints, the queue, the worker), `invitation-sign-in.spec.ts` (eligibility), `src/test/mail.ts`'s `lastInvitationEmail`, and `createInvitation` in the factories.
 
 ## Workspaces
 

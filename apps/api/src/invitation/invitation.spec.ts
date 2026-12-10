@@ -408,6 +408,31 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       await emailTo(email);
     });
 
+    it('does not deadlock when two requests invite the same addresses in opposite orders', async () => {
+      const { owner, workspaceId } = await setup();
+      const emails = Array.from({ length: 5 }, () => address());
+      for (let round = 0; round < 3; round++) {
+        const answers = await Promise.all([
+          as(owner).invite({ emails }),
+          as(owner).invite({ emails: [...emails].reverse() }),
+          as(owner).invite({ emails }),
+          as(owner).invite({ emails: [...emails].reverse() }),
+        ]);
+        expect(answers.map((answer) => answer.status)).toEqual([201, 201, 201, 201]);
+        // The results come in the order sent, whatever order the locks were taken in.
+        expect(answers[1]?.body.results.map((r: { email: string }) => r.email)).toEqual([...emails].reverse());
+      }
+      const stored = await database.db.select().from(invitation).where(eq(invitation.workspaceId, workspaceId));
+      expect(stored).toHaveLength(5);
+      // The resends queued many jobs: drop them, so the worker's backlog doesn't slow the tests after this one.
+      await database.db.execute(
+        sql`delete from pgboss.job where name = ${sendInvitationEmailJob.name} and data->>'invitationId' in (${sql.join(
+          stored.map((r) => sql`${r.id}`),
+          sql`, `,
+        )})`,
+      );
+    });
+
     it('leaves exactly one open invitation when the same address is invited at once', async () => {
       const { owner, workspaceId } = await setup();
       const email = address();

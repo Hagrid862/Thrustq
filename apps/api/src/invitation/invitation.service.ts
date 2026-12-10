@@ -101,23 +101,41 @@ export class InvitationService {
   ): Promise<CreateEmailInvitationsResult> {
     await this.permissions.assertOwner(tx, actor);
     const resolved = await this.resolveScope(tx, actor, scope);
+    const parsed = emails.map((raw) => ({ raw, result: emailSchema.safeParse(raw) }));
+
+    // Parallel invitations of one address to one scope queue on its lock, so exactly one row is left for it. All the
+    // locks are taken first, in one order, so two requests with the same addresses in another order can't wait for
+    // each other (a deadlock); the addresses are then handled in the order sent.
+    const keys = new Set(
+      parsed.flatMap(({ result }) =>
+        result.success
+          ? [`invitation:${actor.workspaceId}:${result.data}:${resolved.teamId}:${resolved.projectId}`]
+          : [],
+      ),
+    );
+    for (const key of [...keys].sort()) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+    }
+
     const results: CreateEmailInvitationsResult['results'] = [];
     const seen = new Set<string>();
-    for (const raw of emails) {
-      const parsed = emailSchema.safeParse(raw);
-      if (!parsed.success) {
+    for (const { raw, result } of parsed) {
+      if (!result.success) {
         results.push({ email: raw, status: 'invalid_email', invitation: null, inOtherWorkspace: false });
         continue;
       }
-      const email = parsed.data;
-      if (seen.has(email)) continue;
-      seen.add(email);
-      results.push(await this.inviteOne(tx, actor, resolved, email));
+      if (seen.has(result.data)) continue;
+      seen.add(result.data);
+      results.push(await this.inviteOne(tx, actor, resolved, result.data));
     }
     return { results };
   }
 
-  /** `POST /api/invitations/link`: a link that works once. The link is in the answer and nowhere else. */
+  /**
+   * `POST /api/invitations/link`: a link for one person. The link is in the answer and nowhere else. Accepting it
+   * (#97) uses it up with one conditional update; until then sign-in only checks that it is pending, so it can't
+   * stop a second person from creating an account with it.
+   */
   async createLink(userId: string, input: CreateLinkInvitation): Promise<CreateLinkInvitationResult> {
     const actor = await this.ownerActor(userId);
     await this.rateLimiter.enforce(INVITATION_LIMIT, actor.workspaceId);
@@ -236,10 +254,6 @@ export class InvitationService {
       inOtherWorkspace = await this.permissions.isInOtherWorkspace(tx, actor.workspaceId, person.id);
     }
 
-    // Parallel invitations of one address to one scope queue here, so exactly one row is left for it.
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`invitation:${actor.workspaceId}:${email}:${scope.teamId}:${scope.projectId}`}, 0))`,
-    );
     const sameScope = and(
       eq(invitation.workspaceId, actor.workspaceId),
       eq(invitation.kind, 'email'),

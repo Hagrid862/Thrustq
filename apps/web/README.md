@@ -18,11 +18,20 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]/settings`                  | Workspace settings (name)                    | #224         |
 | `/[workspace]/settings/members`          | Members                                      | #95          |
 
-Outside the workspace: `/` ([start](#first-run): the person's My issues, or the first run), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
+Outside the workspace: `/` ([start](#first-run): the person's My issues, or the first run), `/invite` ([accepting an invitation](#invitations), public), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
 
 **Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
 
 **Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in, and someone in no workspace to `/`. `[workspace]/layout.tsx` starts sync ([below](#sync)) and draws Shell C around every page.
+
+## Invitations
+
+`/invite` is `[INVITE-ACCEPT]` (F3), the page an invitation link opens (`PUBLIC_APP_URL/invite#token=…`, [`components/invitation-accept.tsx`](components/invitation-accept.tsx)). It is public and outside the `(app)` group: its own API client doesn't redirect on a 401, so a signed-out visitor sees the invitation first. Like the magic-link page it reads the token from the fragment, takes it out of the address and the history entry, and signs nobody in or accepts nothing on load.
+
+- It looks the invitation up (`POST /api/invitations/lookup`, the token in the body) and asks `GET /api/auth/me` who is looking. States: **valid** (details card, Accept), **wrong account** ("Sign out and use the invited address", D18), **blocked** (D19: only "Go to My issues"), **expired, revoked, used** ("Ask the owner for a new invitation"), and "This link doesn't work" for a missing or unknown token.
+- **Signed out:** "Sign in to accept" opens `/sign-in?returnTo=/invite`. The token can't travel in that query string, so [`lib/invitation/pending.ts`](lib/invitation/pending.ts) keeps it in `localStorage` (a new tab, as the magic link opens, has no session storage of the first) and the email form sends it as `invitationToken` with the sign-in request, which lets an invited address sign in (D18). Every end state forgets it.
+- **Used is not always an error:** a repeat accept by the same person answers `used`. If who is signed in is a member of a workspace, the page opens their My issues instead.
+- **After Accept:** the invited project (`/{workspace}/project/{prefix}`), the team page for a team invitation, or My issues for the workspace only, by a full page load: the app starts for a person with no local copy yet.
 
 ## Sign-in
 

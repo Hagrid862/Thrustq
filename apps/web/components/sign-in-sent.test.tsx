@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SignInConfirmOutcome } from '../lib/auth/sign-in-confirm';
 import type { SignInRequestOutcome } from '../lib/auth/sign-in-request';
+import { forgetInvitationToken, rememberInvitationToken } from '../lib/invitation/pending';
 import { RESEND_DELAY_SECONDS, SignInSent } from './sign-in-sent';
 
 function setup({
   request = async (): Promise<SignInRequestOutcome> => ({ kind: 'sent', email: 'ana@example.com' }),
   confirm = async (): Promise<SignInConfirmOutcome> => ({ kind: 'wrong-code' }),
+  returnTo = '/acme/my-issues',
 } = {}) {
   const props = {
     onChangeEmail: vi.fn(),
@@ -17,7 +19,7 @@ function setup({
     request: vi.fn(request),
     confirm: vi.fn(confirm),
   };
-  render(<SignInSent email="ana@example.com" returnTo="/acme/my-issues" {...props} />);
+  render(<SignInSent email="ana@example.com" returnTo={returnTo} {...props} />);
   return { ...props, user: userEvent.setup({ advanceTimers: vi.advanceTimersByTime }) };
 }
 
@@ -64,6 +66,19 @@ describe('SignInSent', () => {
     await wait(RESEND_DELAY_SECONDS - 10);
     expect(resendButton().textContent).toBe('Resend link');
     expect(resendButton().getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('sends the invitation token again with "Resend link" when sign-in returns to the invitation (F3)', async () => {
+    const token = `${'a'.repeat(40)}-_b`;
+    rememberInvitationToken(token);
+    try {
+      const { request, user } = setup({ returnTo: '/invite' });
+      await wait(RESEND_DELAY_SECONDS);
+      await user.click(resendButton());
+      expect(request).toHaveBeenCalledExactlyOnceWith('ana@example.com', '/invite', undefined, token);
+    } finally {
+      forgetInvitationToken();
+    }
   });
 
   it('sends a new email with the same address and returnTo, clears the old code and waits again', async () => {

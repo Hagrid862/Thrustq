@@ -569,7 +569,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
   // listed as owner-only or as open to members, so a new one can't be left out, and each owner-only one is sent by a
   // member of the workspace who sees everything it names.
   describe('owner actions', () => {
-    const memberMutations = ['issue.set_title', 'issue.set_status', 'issue.move'];
+    const memberMutations = ['issue.create', 'issue.set_title', 'issue.set_status', 'issue.move'];
 
     it('lists every implemented mutation as owner-only or open to members', async () => {
       const w = await world();

@@ -1,7 +1,17 @@
 import { and, eq, or, sql } from 'drizzle-orm';
-import { activityEvent, activityEventRef, issue, issueAlias, project } from '../../database/schema.js';
+import { isAnyUuid } from '../../database/database.js';
+import {
+  activityEventRef,
+  assignmentMarker,
+  issue,
+  issueAlias,
+  issueLabel,
+  label,
+  project,
+} from '../../database/schema.js';
 import { changes } from '../change-writer.js';
-import type { MutationContext, MutationHandler } from '../mutation.js';
+import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
+import { writeActivity } from './activity.js';
 import { assertProjectNotArchived } from './checks.js';
 import { unassignLostAccess } from './lost-access.js';
 
@@ -14,19 +24,148 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
   return current;
 }
 
-/** Writes one Activity entry of an issue and returns its id. */
-async function writeActivity(
-  { tx, actor }: MutationContext,
-  issueId: string,
-  kind: typeof activityEvent.$inferInsert.kind,
-  data: Record<string, unknown>,
-): Promise<string> {
-  const [event] = await tx
-    .insert(activityEvent)
-    .values({ issueId, actorId: actor.userId, kind, data })
-    .returning({ id: activityEvent.id });
-  if (!event) throw new Error('The activity event was not written');
-  return event.id;
+/**
+ * `issue.create` (data-model.md, "Named mutations"; offline). The server gives the number: the project's counter,
+ * taken in this transaction, so numbers are unique and never reused (D4). It is the result, and the pull brings the
+ * issue, its first alias and its `issue_created` entry.
+ *
+ * Order of checks: the project visible (step 3), the parent and the labels in the workspace (step 3), the project not
+ * archived (step 5), then `id_conflict`, `assignee_no_access`, `invalid_parent`. A rejection rolls the whole mutation
+ * back, the counter too, so a rejected create takes no number.
+ *
+ * Lock order (data-model.md, "Rules that span tables"): the project's counter row first, `no key update` as in
+ * `issue.move`, so creates in one project run one after the other and each reads the number the one before it left;
+ * then the parent, the assignee's membership, and the change writer's counter last.
+ *
+ * Writes `issue_created` only. The first assignee and labels are part of the issue, not changes to it, so there is no
+ * `assignee_changed` or `label_added`; an assignee other than the creator gets the "new" marker (D24).
+ */
+export const issueCreate: MutationHandler<'issue.create'> = async (args, context) => {
+  const { tx, actor, permissions } = context;
+  const { id, project_id: projectId, title } = args;
+  // Locks only a row of this workspace; whether the person may see it is checked below.
+  await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
+    .for('no key update');
+  await permissions.assertCanSeeProject(tx, actor, projectId);
+
+  const parentId = args.parent_id ?? null;
+  // The issue can't be its own parent. It has no row yet, so the parent lookup below would say not found.
+  if (parentId === id) throw new MutationRejection('invalid_parent', "An issue can't be its own parent");
+  const parent = parentId === null ? null : await lockVisibleParent(context, parentId);
+  const labelIds = [...new Set(args.label_ids ?? [])].sort();
+  if (labelIds.length > 0) {
+    const found = await tx
+      .select({ id: label.id })
+      .from(label)
+      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
+    if (found.length !== labelIds.length) throw new MutationRejection('not_found', 'Not found');
+  }
+  await assertProjectNotArchived(tx, projectId);
+
+  const [taken] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, id));
+  if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
+  const assigneeId = args.assignee_id ?? null;
+  if (assigneeId !== null) await assertAssigneeCanSee(context, assigneeId, projectId);
+  if (parent && (parent.projectId !== projectId || parent.parentId !== null)) {
+    throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
+  }
+
+  // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
+  const [counter] = await tx
+    .update(project)
+    .set({ nextIssueNumber: sql`${project.nextIssueNumber} + 1`, updatedAt: sql`${project.updatedAt}` })
+    .where(eq(project.id, projectId))
+    .returning({ next: project.nextIssueNumber });
+  if (!counter) throw new Error(`Project ${projectId} does not exist`);
+  const number = counter.next - 1;
+
+  // No conflict target: the primary key and the number's constraint both count. The check above makes a conflict
+  // rare, but a create with the same id in another transaction may commit between the check and this insert.
+  const created = await tx
+    .insert(issue)
+    .values({
+      id,
+      projectId,
+      number,
+      title,
+      description: args.description ?? '',
+      status: args.status ?? 'backlog',
+      priority: args.priority ?? 'none',
+      assigneeId,
+      creatorId: actor.userId,
+      parentId,
+      dueDate: args.due_date ?? null,
+    })
+    .onConflictDoNothing()
+    .returning({ id: issue.id });
+  if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');
+
+  const [alias] = await tx
+    .insert(issueAlias)
+    .values({ issueId: id, projectId, number })
+    .returning({ id: issueAlias.id });
+  const labels =
+    labelIds.length === 0
+      ? []
+      : await tx
+          .insert(issueLabel)
+          .values(labelIds.map((labelId) => ({ issueId: id, labelId })))
+          .returning({ id: issueLabel.id });
+  let markerId: string | null = null;
+  if (assigneeId !== null) {
+    // Assigning yourself leaves no marker that shows (F16).
+    const assignedAt = new Date();
+    const [marker] = await tx
+      .insert(assignmentMarker)
+      .values({
+        issueId: id,
+        userId: assigneeId,
+        assignedAt,
+        assignmentSeenAt: assigneeId === actor.userId ? assignedAt : null,
+      })
+      .returning({ id: assignmentMarker.id });
+    markerId = marker?.id ?? null;
+  }
+  const eventId = await writeActivity(context, id, 'issue_created', {});
+
+  await changes.upsert(tx, 'issue', id);
+  if (alias) await changes.upsert(tx, 'issue_alias', alias.id);
+  if (labels.length > 0) {
+    await changes.upsert(
+      tx,
+      'issue_label',
+      labels.map((row) => row.id),
+    );
+  }
+  if (markerId) await changes.upsert(tx, 'assignment_marker', markerId);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return { number };
+};
+
+/** The parent of a new issue, locked `for share` so a move or an edit of it commits first. Not visible is not found. */
+async function lockVisibleParent({ tx, actor, permissions }: MutationContext, parentId: string) {
+  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, parentId)).for('share');
+  return permissions.assertCanSeeIssue(tx, actor, parentId);
+}
+
+/**
+ * `assignee_no_access` (D9) unless the assignee is a current member of the workspace who can see the project. Their
+ * membership is locked until the commit, so removing them from the workspace waits for this create and then
+ * unassigns the new issue with the rest.
+ */
+async function assertAssigneeCanSee(
+  { tx, actor, permissions }: MutationContext,
+  assigneeId: string,
+  projectId: string,
+) {
+  const [member] = await permissions.lockCurrentMembers(tx, actor.workspaceId, [assigneeId]);
+  const sees =
+    member !== undefined &&
+    (await permissions.canSeeProject(tx, { userId: assigneeId, workspaceId: actor.workspaceId }, projectId));
+  if (!sees) throw new MutationRejection('assignee_no_access', "The assignee can't see this project");
 }
 
 /**

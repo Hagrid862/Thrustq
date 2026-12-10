@@ -3,7 +3,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../api/client';
 import { ApiRequestError } from '../api/error';
-import { SessionGate } from './session-gate';
+import { checkSession, SessionGate } from './session-gate';
+import { announceSignOut } from './sign-out-state';
 
 describe('SessionGate', () => {
   afterEach(() => {
@@ -49,6 +50,34 @@ describe('SessionGate', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('goes to sign-in when another tab signs out', async () => {
+    const navigate = vi.fn();
+    const check = async () => ({ workspace: { slug: 'acme' } });
+    render(
+      <SessionGate check={check} navigate={navigate}>
+        Issues
+      </SessionGate>,
+    );
+    // `storage` fires in the other tabs only: deliver it by hand, as the browser would.
+    announceSignOut();
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'thrustq:signed-out', newValue: localStorage.getItem('thrustq:signed-out') }),
+    );
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/sign-in');
+  });
+
+  it('ignores other changes of storage', () => {
+    const navigate = vi.fn();
+    render(
+      <SessionGate check={async () => ({ workspace: { slug: 'acme' } })} navigate={navigate}>
+        Issues
+      </SessionGate>,
+    );
+    window.dispatchEvent(new StorageEvent('storage', { key: 'thrustq:workspace:acme', newValue: 'x' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'thrustq:signed-out', newValue: null }));
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('stays open when the API cannot be reached', async () => {
     const report = vi.fn();
     vi.stubGlobal('reportError', report);
@@ -82,5 +111,29 @@ describe('SessionGate', () => {
     render(<SessionGate check={check}>Issues</SessionGate>);
     await vi.waitFor(() => expect(log).toHaveBeenCalledExactlyOnceWith(bug));
     log.mockRestore();
+  });
+
+  describe('checkSession', () => {
+    afterEach(() => localStorage.clear());
+
+    it('revokes the session an offline sign-out left open before it asks who is signed in', async () => {
+      localStorage.setItem('thrustq:sign-out-pending', '1');
+      const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
+        String(input) === '/api/auth/sign-out'
+          ? Response.json({ status: 'signed_out' })
+          : Response.json({ user: {}, workspace: null }),
+      );
+      vi.stubGlobal('fetch', fetch);
+      await checkSession();
+      expect(fetch.mock.calls.map(([input]) => String(input))).toEqual(['/api/auth/sign-out', '/api/auth/me']);
+      expect(localStorage.getItem('thrustq:sign-out-pending')).toBeNull();
+    });
+
+    it('only asks who is signed in when no sign-out is pending', async () => {
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ user: {}, workspace: null }));
+      vi.stubGlobal('fetch', fetch);
+      await checkSession();
+      expect(fetch.mock.calls.map(([input]) => String(input))).toEqual(['/api/auth/me']);
+    });
   });
 });

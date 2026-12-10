@@ -2,6 +2,7 @@ export { BACKOFF_BASE_MS, BACKOFF_JITTER, BACKOFF_MAX_MS, backoffDelay } from '.
 export { type Anchor, anchorsOf, createdIds, findDangling } from './dangling';
 export {
   DEFAULT_PULL_INTERVAL,
+  isRemoved,
   isUnauthorized,
   type MutationHandle,
   type MutationOutcome,
@@ -16,6 +17,8 @@ export { browserEnvironment, type SyncEnvironment } from './environment';
 export { browserLock, processLock, type SyncLock, syncLockName } from './lock';
 export { type Rollback, type RollbackReason, rollbackNotices, showRollbackNotices } from './rollbacks';
 export {
+  clearIdentityHint,
+  clearIdentityHints,
   forgetOtherPeople,
   hasLocalDatabase,
   type OpenedSync,

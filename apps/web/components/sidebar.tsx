@@ -18,6 +18,7 @@ import { Avatar } from './avatar';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { SidebarItem, sidebarRow } from './sidebar-item';
+import { SignOutItem } from './sign-out-item';
 import { SyncIndicator } from './sync-indicator';
 
 /**
@@ -55,7 +56,8 @@ function isAt(pathname: string | null, href: string) {
  *
  * Here it is the frame: the workspace menu, Create issue, Search and Invite people are wired by their own
  * issues (#91, #117, #193, #94); teams and projects are placeholders until #91. The sync indicator in the footer
- * reads the engine's status (#168); #200 finishes it against the States prototype.
+ * reads the engine's status (#168); #200 finishes it against the States prototype. Sign out is a temporary entry
+ * above it (#84); #91 moves it into the workspace menu.
  */
 export function Sidebar({ workspace, className }: Props) {
   const pathname = usePathname();
@@ -117,6 +119,7 @@ export function Sidebar({ workspace, className }: Props) {
 
       <div className="flex shrink-0 flex-col gap-2">
         <SidebarItem icon={IconUserPlus} label="Invite people" />
+        <SignOutItem />
         <SyncIndicator state={sync.state} />
       </div>
     </nav>

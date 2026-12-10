@@ -116,3 +116,23 @@ export function writeIdentityHint(slug: string, identity: SyncIdentity): void {
     // Storage blocked: the next start waits for `/api/auth/me`.
   }
 }
+
+/** Forgets every remembered person (sign-out): a hint names a person and workspace, and nothing may outlive the copy. */
+export function clearIdentityHints(): void {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(HINT_PREFIX)) localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage blocked: there is no hint to forget.
+  }
+}
+
+/** Forgets the person remembered for one workspace address (removed from the workspace). */
+export function clearIdentityHint(slug: string): void {
+  try {
+    localStorage.removeItem(HINT_PREFIX + slug);
+  } catch {
+    // Storage blocked: there is no hint to forget.
+  }
+}

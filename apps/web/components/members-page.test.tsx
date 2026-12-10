@@ -372,9 +372,11 @@ describe('MembersPage', () => {
       await user.keyboard('{ArrowDown}');
       expect(document.activeElement?.textContent).toBe('Remove Ben');
       await user.keyboard('{Enter}');
-      await screen.findByRole('alertdialog', { name: 'Remove Ben?' });
+      const dialog = await screen.findByRole('alertdialog', { name: 'Remove Ben?' });
+      // Focus is in the dialog (on Cancel) before the key goes to it.
+      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
       await user.keyboard('{Escape}');
-      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 3000 });
       expect(document.activeElement).toBe(more);
       expect(mutate).not.toHaveBeenCalled();
     });

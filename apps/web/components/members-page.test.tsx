@@ -26,13 +26,29 @@ const IMPACT = { lostProjects: 4, lostPrivateProjects: 3, unassignedIssues: 12 }
 
 const IDLE: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
 
-type Fake = { engine: SyncEngine; mutate: ReturnType<typeof vi.fn> };
+type Fake = { engine: SyncEngine; mutate: ReturnType<typeof vi.fn>; setStatus: (status: SyncStatus) => void };
 
 /** An engine that answers every mutation with `outcome`. Only what the page reads: `mutate` and the status. */
-function fakeEngine(outcome: MutationOutcome = { status: 'applied', result: {} }, status = IDLE): Fake {
+function fakeEngine(
+  outcome: MutationOutcome | Promise<MutationOutcome> = { status: 'applied', result: {} },
+  first = IDLE,
+): Fake {
+  let status = first;
+  const listeners = new Set<() => void>();
   const mutate = vi.fn(async () => ({ mutationId: id('f1'), settled: Promise.resolve(outcome) }));
-  const engine = { mutate, subscribeStatus: () => () => {}, getStatus: () => status } as unknown as SyncEngine;
-  return { engine, mutate };
+  const engine = {
+    mutate,
+    subscribeStatus: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getStatus: () => status,
+  } as unknown as SyncEngine;
+  const setStatus = (next: SyncStatus) => {
+    status = next;
+    for (const listener of listeners) listener();
+  };
+  return { engine, mutate, setStatus };
 }
 
 function Providers({
@@ -289,6 +305,39 @@ describe('MembersPage', () => {
       await user.click(confirm);
       expect(mutate).not.toHaveBeenCalled();
       expect(api).not.toHaveBeenCalled();
+    });
+
+    it('closes with a notice, focus back on "⋯", when the connection drops after Confirm', async () => {
+      const fake = fakeEngine(new Promise(() => {}) as never);
+      const { user, mutate } = renderPage({ fake });
+      const dialog = await openDialog(user);
+      await within(dialog).findByText(/will lose access/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      expect(mutate).toHaveBeenCalledWith('workspace_member.remove', { user_id: BEN });
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
+      act(() => fake.setStatus({ ...IDLE, state: 'offline' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(toast).toHaveBeenCalledWith('Ben will be removed when the connection is back.');
+      expect(document.activeElement).toBe(within(row('Ben')).getByRole('button', { name: 'More for Ben' }));
+    });
+
+    it('asks the impact again when the connection comes back', async () => {
+      const fake = fakeEngine(undefined, { ...IDLE, state: 'offline' });
+      const { user } = renderPage({ fake });
+      const dialog = await openDialog(user);
+      expect(api).not.toHaveBeenCalled();
+      act(() => fake.setStatus(IDLE));
+      await within(dialog).findByText(/will lose access to 3 private projects/);
+      expect(api).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers Try again when the impact could not be loaded', async () => {
+      vi.mocked(api).mockRejectedValueOnce(new Error('boom'));
+      const { user } = renderPage();
+      const dialog = await openDialog(user);
+      await user.click(await within(dialog).findByRole('button', { name: 'Try again' }));
+      await within(dialog).findByText(/will lose access to 3 private projects/);
+      expect(api).toHaveBeenCalledTimes(2);
     });
 
     it('stays open with a notice when the server refuses it', async () => {

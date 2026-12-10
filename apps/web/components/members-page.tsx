@@ -1,6 +1,6 @@
 'use client';
 
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { failureText, NEEDS_CONNECTION_TEXT, soleOwnerId, type WorkspaceRole } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import { personLabel, useStoreStatus, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
@@ -33,6 +33,8 @@ export function MembersPage() {
   const viewerRole = useWorkspaceRole(identity?.userId);
   const [pending, setPending] = useState<Record<string, WorkspaceRole>>({});
   const [removal, setRemoval] = useState<Removal | null>(null);
+  /** The person whose removal was confirmed and has no answer yet. */
+  const removalInFlight = useRef<string | null>(null);
 
   const owner = viewerRole === 'owner';
   const online = engine !== null && sync.stopped === null && sync.state !== 'offline';
@@ -87,13 +89,28 @@ export function MembersPage() {
 
   const remove = async (userId: string, name: string) => {
     if (!engine) throw new Error('Sync is not running');
-    const failure = await run(name, 'remove', () => engine.mutate('workspace_member.remove', { user_id: userId }));
+    removalInFlight.current = userId;
+    const failure = await run(name, 'remove', () =>
+      engine.mutate('workspace_member.remove', { user_id: userId }),
+    ).finally(() => {
+      if (removalInFlight.current === userId) removalInFlight.current = null;
+    });
     if (failure) {
       toast(failure);
       throw new Error(failure);
     }
     toast(`${name} was removed.`);
   };
+
+  // The connection dropped after Confirm: the answer may take as long as the outage and the dialog ignores Esc while
+  // it waits, so it is closed instead of trapping the person. The removal is queued and goes out when it is back.
+  useEffect(() => {
+    if (online || !removal || removalInFlight.current !== removal.userId) return;
+    const person = people.find((p) => p.user.id === removal.userId);
+    removal.returnFocus.current?.focus();
+    setRemoval(null);
+    toast(`${person ? personLabel(person.user) : 'The person'} will be removed when the connection is back.`);
+  }, [online, removal, people]);
 
   const removing = removal && people.find((person) => person.user.id === removal.userId);
 

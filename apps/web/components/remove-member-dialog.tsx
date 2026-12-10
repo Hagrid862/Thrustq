@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useState } from 'react';
 import { api } from '../lib/api/client';
 import { NEEDS_CONNECTION_TEXT, removalImpactText } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
+import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 
 type Impact = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; impact: WorkspaceMemberRemovalImpact };
@@ -30,14 +31,15 @@ type Props = {
  */
 export function RemoveMemberDialog({ workspaceId, userId, name, online, onConfirm, onClose, returnFocus }: Props) {
   const [state, setState] = useState<Impact>({ status: 'loading' });
-  const ready = state.status === 'ready';
+  const [attempt, setAttempt] = useState(0);
 
-  // Asked once the connection is there; a failure while offline is asked again when it comes back.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `ready` only skips asking again
+  // Asked when the dialog opens with a connection, again when it comes back (the numbers may be stale after a long
+  // offline stretch; the old ones stay on screen meanwhile) and on "Try again".
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` only re-runs the request
   useEffect(() => {
-    if (ready || !online) return;
+    if (!online) return;
     const controller = new AbortController();
-    setState({ status: 'loading' });
+    setState((current) => (current.status === 'ready' ? current : { status: 'loading' }));
     api('get', '/api/workspaces/{workspaceId}/members/{userId}/removal-impact', {
       path: { workspaceId, userId },
       signal: controller.signal,
@@ -46,11 +48,11 @@ export function RemoveMemberDialog({ workspaceId, userId, name, online, onConfir
       (error: unknown) => {
         if (controller.signal.aborted) return;
         safeReportError(error);
-        setState({ status: 'failed' });
+        setState((current) => (current.status === 'ready' ? current : { status: 'failed' }));
       },
     );
     return () => controller.abort();
-  }, [workspaceId, userId, online]);
+  }, [workspaceId, userId, online, attempt]);
 
   const unavailable = !online
     ? NEEDS_CONNECTION_TEXT
@@ -73,11 +75,18 @@ export function RemoveMemberDialog({ workspaceId, userId, name, online, onConfir
         if (!open) onClose();
       }}
     >
-      {state.status === 'ready'
-        ? removalImpactText(name, state.impact)
-        : state.status === 'failed'
-          ? `Couldn’t check what ${name} will lose.`
-          : `Checking what ${name} will lose…`}
+      {state.status === 'ready' ? (
+        removalImpactText(name, state.impact)
+      ) : state.status === 'failed' ? (
+        <>
+          Couldn’t check what {name} will lose.{' '}
+          <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
+            Try again
+          </Button>
+        </>
+      ) : (
+        `Checking what ${name} will lose…`
+      )}
     </ConfirmDialog>
   );
 }

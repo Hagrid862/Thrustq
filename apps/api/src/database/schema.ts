@@ -4,9 +4,11 @@ import {
   activityEventKindSchema,
   activityEventRefSideSchema,
   appliedResultSchema,
+  type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
   type IssueStatus,
+  invitationKindSchema,
   issuePrioritySchema,
   issueStatusSchema,
   type LabelColor,
@@ -604,6 +606,75 @@ export const clientMutationResult = pgTable(
 /** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
+/** The zero UUID: stands in for a null scope in the one-open-invitation index, which treats nulls as equal. */
+const NIL_UUID = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
+
+/**
+ * An offer to join a workspace, team or project, always as a Member (D18). By email it works only for the invited
+ * address; by link it is single-use. Only a hash of the token is stored (ADR 0003): a link invitation gets it at
+ * creation, an email invitation when the worker makes the token and sends the email. Server-only: it doesn't sync.
+ * Pending means not accepted, not revoked and not expired.
+ */
+export const invitation = pgTable(
+  'invitation',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    /** Set for team and project invitations. In the workspace: `invitation_team_fk`. */
+    teamId: uuid(),
+    /** Set for project invitations, in that project's team: `invitation_project_fk`. */
+    projectId: uuid(),
+    kind: text().$type<InvitationKind>().notNull(),
+    /** Trimmed and lowercased. Set when `kind` is `email`, null for a link. */
+    email: text(),
+    /** SHA-256 of the token. Null until the worker makes the token of an email invitation. */
+    tokenHash: bytea(),
+    invitedById: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** `created_at` + 7 days; "resend" sets it to now + 7 days. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    acceptedAt: timestamp({ withTimezone: true }),
+    acceptedById: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('invitation_token_hash_unique').on(t.tokenHash),
+    foreignKey({
+      name: 'invitation_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'invitation_project_fk',
+      columns: [t.projectId, t.teamId],
+      foreignColumns: [project.id, project.teamId],
+    }).onDelete('restrict'),
+    // One open email invitation per address and scope. A null team or project counts as a value
+    // (`NULLS NOT DISTINCT`, which Drizzle can't write on an index).
+    uniqueIndex('invitation_open_email_unique')
+      .on(t.workspaceId, t.email, sql`coalesce(${t.teamId}, ${NIL_UUID})`, sql`coalesce(${t.projectId}, ${NIL_UUID})`)
+      .where(sql`${t.kind} = 'email' and ${t.acceptedAt} is null and ${t.revokedAt} is null`),
+    // The pending lists.
+    index('invitation_workspace_id_pending_idx')
+      .on(t.workspaceId)
+      .where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('invitation_expires_at_idx').on(t.expiresAt),
+    check('invitation_kind_check', isOneOf(t.kind, invitationKindSchema.options)),
+    check(
+      'invitation_email_check',
+      sql`(${t.kind} = 'email' and ${t.email} is not null) or (${t.kind} = 'link' and ${t.email} is null)`,
+    ),
+    // A link has no email to send, so it is made with its token.
+    check('invitation_link_token_check', sql`${t.kind} <> 'link' or ${t.tokenHash} is not null`),
+    check('invitation_project_team_check', sql`${t.projectId} is null or ${t.teamId} is not null`),
+  ],
+);
+
 /**
  * One sign-in email (D16, ADR 0003): the link and the code share the row, its expiry and its single use. Only a hash
  * of the link token and an HMAC of the code are stored, never the values (`auth/sign-in-secrets.ts`). Server-only:
@@ -621,6 +692,11 @@ export const signInRequest = pgTable(
     codeHmac: bytea().notNull(),
     /** A relative path to open after sign-in, checked by `redirectPathSchema` before it is written. */
     redirectPath: text(),
+    /**
+     * The link invitation whose token came with the request (D18). It lets an address that is not otherwise invited in
+     * once, if the invitation is still pending when the sign-in is confirmed. Null when no valid token came.
+     */
+    invitationId: uuid().references(() => invitation.id, { onDelete: 'set null' }),
     /** Wrong codes. At `SIGN_IN_MAX_CODE_ATTEMPTS` the request is used up. */
     attempts: smallint().notNull().default(0),
     /** `created_at` + 15 minutes. */
@@ -725,5 +801,7 @@ export type ClientMutationResult = typeof clientMutationResult.$inferSelect;
 export type NewClientMutationResult = typeof clientMutationResult.$inferInsert;
 export type SignInRequestRow = typeof signInRequest.$inferSelect;
 export type NewSignInRequestRow = typeof signInRequest.$inferInsert;
+export type Invitation = typeof invitation.$inferSelect;
+export type NewInvitation = typeof invitation.$inferInsert;
 export type RateLimitCounter = typeof rateLimitCounter.$inferSelect;
 export type SessionRow = typeof session.$inferSelect;

@@ -125,6 +125,23 @@ describe('linkOnPaste', () => {
     );
   });
 
+  it('escapes the brackets of the text and the `)` and `]` of the URL, so the link stays one link', () => {
+    // The whole text is selected; the pasted URL is the second item.
+    const cases: [string, string, string][] = [
+      ['a] b]', 'https://example.com', '[a\\] b\\]](https://example.com)|'],
+      ['a [b] c', 'https://example.com', '[a \\[b\\] c](https://example.com)|'],
+      ['docs', 'https://en.wikipedia.org/wiki/Foo_(bar)', '[docs](https://en.wikipedia.org/wiki/Foo_(bar\\))|'],
+      ['docs', 'http://[::1]:3000/a]b', '[docs](http://[::1\\]:3000/a\\]b)|'],
+      // Already escaped stays as it is; a backslash at the end would escape the closing `]`.
+      ['a\\] b', 'https://example.com', '[a\\] b](https://example.com)|'],
+      ['a\\', 'https://example.com', '[a\\\\](https://example.com)|'],
+    ];
+    for (const [selected, pasted, expected] of cases) {
+      const selection = { start: 0, end: selected.length };
+      expect(show(selected, linkOnPaste(selected, selection, pasted)), selected).toBe(expected);
+    }
+  });
+
   it('pastes normally otherwise', () => {
     const cases: [string, string][] = [
       ['See |', 'https://example.com'],

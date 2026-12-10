@@ -110,7 +110,7 @@ function insertText(element: HTMLTextAreaElement, edit: Edit) {
  *
  * Keys: `⌘B` bold, `⌘I` italic, `⌘E` code, `⌘]` / `⌘[` indent (the shortcut table, `editor` scope).
  * `Enter` continues a list, a task list or a quote, and ends it on an empty item. Pasting a URL over
- * selected text makes a link. `Tab` moves focus (never trapped). `⌘Enter` goes to `onSubmit`, `Esc` to
+ * selected text makes a link. None of these edit a `readOnly` field. `Tab` moves focus (never trapped). `⌘Enter` goes to `onSubmit`, `Esc` to
  * `onEscape`. Nothing is handled while an input method composes. Formatting is inserted with the browser's
  * own `insertText`, so `⌘Z` undoes it.
  *
@@ -223,6 +223,9 @@ export function MarkdownEditor({
       else element.blur();
       return;
     }
+    // Read-only: the field must not change, so no formatting, indenting or list continuation (the keys then do
+    // what the browser does in a read-only field).
+    if (element.readOnly) return;
     for (const [id, marker] of Object.entries(wrappers)) {
       if (marker && matchesShortcut(native, id as ShortcutId)) {
         event.preventDefault();
@@ -250,6 +253,7 @@ export function MarkdownEditor({
     onPaste?.(event);
     if (event.defaultPrevented) return;
     const element = event.currentTarget;
+    if (element.readOnly) return;
     const edit = linkOnPaste(
       element.value,
       { start: element.selectionStart, end: element.selectionEnd },

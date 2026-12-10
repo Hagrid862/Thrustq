@@ -8,3 +8,6 @@ next-env.d.ts
 !.env.example
 .DS_Store
 .serena/
+
+# Graphify output (rebuilt locally, see AGENTS.md)
+graphify-out/

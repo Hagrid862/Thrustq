@@ -330,8 +330,9 @@ export const issueSetAssignee: MutationHandler<'issue.set_assignee'> = async ({ 
 /**
  * `issue.move` (data-model.md, "Named mutations"; online). Needs the issue and the target visible, neither project
  * archived. The issue gets the target's next number and a new alias (the old ones stay), a `moved` entry with its two
- * refs, loses its parent, and its sub-issues lose theirs (a parent is always in the same project). Then D9: an
- * assignee who can't see the target is unassigned. A move into the project it is in is a no-op with its number.
+ * refs, loses its parent, and its sub-issues lose theirs (a parent is always in the same project), each with a
+ * `parent_changed` entry. Then D9: an assignee who can't see the target is unassigned. A move into the project it is in
+ * is a no-op with its number.
  *
  * Lock order (data-model.md, "Rules that span tables"): the target project's counter row first, then the issue and
  * its sub-issues, then the change writer's counter. The issue and its sub-issues are locked together in id order, the
@@ -383,6 +384,10 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
 
   await tx.update(issue).set({ projectId: target.id, number, parentId: null }).where(eq(issue.id, issue_id));
   await tx.insert(issueAlias).values({ issueId: issue_id, projectId: target.id, number });
+  // Losing its parent is a change to the issue, so it has its Activity entry (ADR 0002 invariant), before `moved`.
+  if (current.parentId !== null) {
+    await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: null });
+  }
   const movedId = await writeActivity(context, issue_id, 'moved', {});
   await tx.insert(activityEventRef).values([
     { activityEventId: movedId, side: 'from', projectId: current.projectId, number: current.number },

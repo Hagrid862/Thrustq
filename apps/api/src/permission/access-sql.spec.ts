@@ -35,11 +35,16 @@ const allowed: Record<string, string> = {
   'sync/pull-organization.spec.ts':
     'adds team and project members, and names who gets which membership row, to test pull',
   'sync/pull-scopes.spec.ts': 'adds and removes members to test the scopes over HTTP',
+  'invitation/invitation-accept.service.ts':
+    'accepting an invitation writes the workspace, team and project memberships, after the D19 check in `PermissionService`',
+  'invitation/invitation-accept.spec.ts': 'checks the memberships accepting an invitation writes',
   'workspace/workspace.service.ts': "creating a workspace writes the owner's workspace and team memberships",
   'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',
   'sync/handlers/issue-create.spec.ts':
     "removes a project member to test the re-check of a queued create, and names the leak fixture's people",
   'sync/handlers/label.spec.ts': "names the leak fixture's people (`teamMember`, …) for who sees what",
+  'sync/handlers/issue-fields.spec.ts':
+    "names the leak fixture's people, and adds project members to test assigning someone who loses access",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
 };
 

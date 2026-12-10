@@ -572,7 +572,11 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
     const memberMutations = [
       'issue.create',
       'issue.set_title',
+      'issue.set_description',
       'issue.set_status',
+      'issue.set_priority',
+      'issue.set_assignee',
+      'issue.set_due_date',
       'issue.move',
       'issue.add_label',
       'issue.remove_label',

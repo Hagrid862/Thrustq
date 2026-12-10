@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { signInRequestSchema } from './auth.js';
 import {
+  acceptInvitationResultSchema,
   createEmailInvitationsSchema,
   createLinkInvitationSchema,
   INVITATION_MAX_EMAILS,
+  invitationTokenBodySchema,
   invitationTokenSchema,
 } from './invitation.js';
 
@@ -57,5 +59,27 @@ describe('signInRequestSchema', () => {
       invitationToken: token,
     });
     expect(signInRequestSchema.safeParse({ email: 'a@example.test', invitationToken: 'short' }).success).toBe(false);
+  });
+});
+
+describe('invitationTokenBodySchema', () => {
+  it('takes the token and nothing else', () => {
+    const token = 'a'.repeat(43);
+    expect(invitationTokenBodySchema.parse({ token })).toEqual({ token });
+    expect(invitationTokenBodySchema.safeParse({ token, email: 'a@example.test' }).success).toBe(false);
+    expect(invitationTokenBodySchema.safeParse({ token: 'short' }).success).toBe(false);
+  });
+});
+
+describe('acceptInvitationResultSchema', () => {
+  it.each(['wrong_account', 'blocked', 'expired', 'revoked', 'used'])('has the state %s on its own', (status) => {
+    expect(acceptInvitationResultSchema.parse({ status })).toEqual({ status });
+  });
+
+  it('says where the person landed', () => {
+    const workspace = { id, name: 'Acme', slug: 'acme' };
+    expect(
+      acceptInvitationResultSchema.parse({ status: 'accepted', workspace, teamId: id, projectId: null }),
+    ).toMatchObject({ status: 'accepted' });
   });
 });

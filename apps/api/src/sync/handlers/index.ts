@@ -1,6 +1,15 @@
 import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
-import { issueCreate, issueMove, issueSetStatus, issueSetTitle } from './issue.js';
+import {
+  issueCreate,
+  issueMove,
+  issueSetAssignee,
+  issueSetDescription,
+  issueSetDueDate,
+  issueSetPriority,
+  issueSetStatus,
+  issueSetTitle,
+} from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { labelCreate } from './label.js';
 import { projectCreate, projectRename, projectSetAccess } from './project.js';
@@ -15,10 +24,6 @@ import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-membe
  * `mutationHandlers` then requires the handler, and `handlers.spec.ts` checks that the two lists cover the registry.
  */
 export const notImplementedMutations = [
-  'issue.set_description',
-  'issue.set_priority',
-  'issue.set_assignee',
-  'issue.set_due_date',
   'issue.set_parent',
   'comment.create',
   'comment.edit',
@@ -37,7 +42,11 @@ type NotImplemented = (typeof notImplementedMutations)[number];
 export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplemented> = {
   'issue.create': issueCreate,
   'issue.set_title': issueSetTitle,
+  'issue.set_description': issueSetDescription,
   'issue.set_status': issueSetStatus,
+  'issue.set_priority': issueSetPriority,
+  'issue.set_assignee': issueSetAssignee,
+  'issue.set_due_date': issueSetDueDate,
   'issue.move': issueMove,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,

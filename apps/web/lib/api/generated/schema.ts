@@ -193,6 +193,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invitations/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvitationAcceptController_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvitationAcceptController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{projectId}/access-impact": {
         parameters: {
             query?: never;
@@ -1797,6 +1829,246 @@ export interface operations {
             };
             /** @description The protocol version is newer than the server */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InvitationAcceptController_lookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "pending";
+                        invitation: {
+                            /** @enum {string} */
+                            kind: "email" | "link";
+                            workspace: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                slug: string;
+                            };
+                            /** @enum {string} */
+                            role: "owner" | "member";
+                            team: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                            } | null;
+                            invitedBy: {
+                                name: string | null;
+                                email: string;
+                            };
+                            emailHint: string | null;
+                            /** Format: date-time */
+                            expiresAt: string;
+                        };
+                    } | {
+                        /** @enum {string} */
+                        status: "wrong_account";
+                        invitation: {
+                            /** @enum {string} */
+                            kind: "email" | "link";
+                            workspace: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                slug: string;
+                            };
+                            /** @enum {string} */
+                            role: "owner" | "member";
+                            team: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                            } | null;
+                            invitedBy: {
+                                name: string | null;
+                                email: string;
+                            };
+                            emailHint: string | null;
+                            /** Format: date-time */
+                            expiresAt: string;
+                        };
+                    } | {
+                        /** @enum {string} */
+                        status: "blocked";
+                        invitation: {
+                            /** @enum {string} */
+                            kind: "email" | "link";
+                            workspace: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                slug: string;
+                            };
+                            /** @enum {string} */
+                            role: "owner" | "member";
+                            team: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                            } | null;
+                            invitedBy: {
+                                name: string | null;
+                                email: string;
+                            };
+                            emailHint: string | null;
+                            /** Format: date-time */
+                            expiresAt: string;
+                        };
+                    } | {
+                        /** @enum {string} */
+                        status: "expired";
+                    } | {
+                        /** @enum {string} */
+                        status: "revoked";
+                    } | {
+                        /** @enum {string} */
+                        status: "used";
+                    };
+                };
+            };
+            /** @description No invitation has this token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many lookups from this IP. `Retry-After` says when to try again. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    InvitationAcceptController_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "accepted";
+                        workspace: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            slug: string;
+                        };
+                        /** Format: uuid */
+                        teamId: string | null;
+                        /** Format: uuid */
+                        projectId: string | null;
+                    } | {
+                        /** @enum {string} */
+                        status: "wrong_account";
+                    } | {
+                        /** @enum {string} */
+                        status: "blocked";
+                    } | {
+                        /** @enum {string} */
+                        status: "expired";
+                    } | {
+                        /** @enum {string} */
+                        status: "revoked";
+                    } | {
+                        /** @enum {string} */
+                        status: "used";
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No invitation has this token */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

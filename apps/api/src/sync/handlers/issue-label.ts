@@ -12,8 +12,9 @@ import { assertLabelInWorkspace } from './label.js';
  */
 async function lockIssueAndLabel(context: MutationContext, issueId: string, labelId: string): Promise<void> {
   const { tx, actor, permissions } = context;
-  // Lock first, then check: a concurrent move or label change has committed by the time the checks read the row.
-  // Concurrent label changes of one issue run one after the other, so each sees the labels the one before left.
+  // Lock first, then check: a concurrent move has committed by the time the checks read the row, so the label is
+  // never written under a project the person can't see. Label changes of one issue also run one after the other.
+  // Two adds of different labels would keep both without the lock (they write different rows); it is for the move.
   await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issueId)).for('update');
   const current = await permissions.assertCanSeeIssue(tx, actor, issueId);
   await assertLabelInWorkspace(context, labelId);
@@ -22,7 +23,7 @@ async function lockIssueAndLabel(context: MutationContext, issueId: string, labe
 
 /**
  * `issue.add_label` (offline), an operation that merges: it adds one `issue_label` row and never replaces the set
- * (ADR 0002), so two people adding different labels to one issue keep both. A label the issue has is a no-op that
+ * (ADR 0002), so two people adding different labels to one issue keep both: they write different rows. A label the issue has is a no-op that
  * writes nothing. Writes `label_added` with the label.
  *
  * Lock order: the issue row, then the change writer's counter. The issue itself isn't written, so it isn't in the log.

@@ -431,5 +431,19 @@ export function selectIssueLabels(query: Query, issueId: string): SyncRow<'label
     const label = link && query.row('label', link.label_id);
     if (label) labels.push(label);
   }
-  return labels.sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  return labels.sort(byName);
+}
+
+/** Every label of the workspace by name: the label picker's list (D14, one list for all teams). */
+export function selectLabels(query: Query): SyncRow<'label'>[] {
+  return [...query.rows('label')].sort(byName);
+}
+
+/**
+ * The label that has this name, ignoring case and surrounding spaces, as the server compares them. The picker uses it
+ * to offer the existing label instead of "create", so a duplicate name rarely reaches `label_name_taken`.
+ */
+export function selectLabelByName(query: Query, name: string): SyncRow<'label'> | undefined {
+  const wanted = name.trim().toLowerCase();
+  return query.rows('label').find((label) => label.name.toLowerCase() === wanted);
 }

@@ -1,13 +1,11 @@
 'use client';
 
-import { IconLogout } from '@tabler/icons-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { prepareSignOut, signOut } from '../lib/auth/sign-out';
 import { safeReportError } from '../lib/report-error';
 import { useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from './confirm-dialog';
-import { SidebarItem } from './sidebar-item';
 
 const unsentText = (count: number) => (count === 1 ? '1 change has' : `${count} changes have`);
 
@@ -17,16 +15,20 @@ const unsentText = (count: number) => (count === 1 ? '1 change has' : `${count} 
  * the push didn't get through) a destructive dialog says they will be lost and asks to confirm; Cancel keeps
  * everything.
  *
- * Temporary entry at the foot of the sidebar: #91 moves it into the workspace menu, last, behind a divider.
+ * A hook, not an item: the entry is in the workspace menu (#91), which closes before it runs, so the dialog can't
+ * live inside the menu. The caller shows `dialog` anywhere in its tree and calls `start` from the menu item.
  */
-type Props = {
+type Options = {
   /** For tests. Sends the queue and counts what would be lost (`prepareSignOut`). */
   prepare?: typeof prepareSignOut;
   /** For tests. Deletes the local copy, ends the session and opens sign-in (`signOut`). */
   perform?: typeof signOut;
 };
 
-export function SignOutItem({ prepare = prepareSignOut, perform = signOut }: Props) {
+export function useSignOut({ prepare = prepareSignOut, perform = signOut }: Options = {}): {
+  start: () => Promise<void>;
+  dialog: ReactNode;
+} {
   const engine = useSyncEngine();
   const [unsent, setUnsent] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -68,26 +70,25 @@ export function SignOutItem({ prepare = prepareSignOut, perform = signOut }: Pro
     }
   };
 
-  return (
-    <>
-      <SidebarItem icon={IconLogout} label="Sign out" onClick={start} />
-      <ConfirmDialog
-        open={unsent !== null}
-        onOpenChange={(open) => {
-          if (!open) setUnsent(null);
-        }}
-        title="Sign out and lose unsent changes?"
-        tone="danger"
-        confirmLabel="Sign out and discard"
-        onConfirm={run}
-      >
-        {unsent !== null && (
-          <>
-            {unsentText(unsent)} not reached the server yet. Signing out deletes them together with the local copies on
-            this browser, and they can’t be recovered.
-          </>
-        )}
-      </ConfirmDialog>
-    </>
+  const dialog = (
+    <ConfirmDialog
+      open={unsent !== null}
+      onOpenChange={(open) => {
+        if (!open) setUnsent(null);
+      }}
+      title="Sign out and lose unsent changes?"
+      tone="danger"
+      confirmLabel="Sign out and discard"
+      onConfirm={run}
+    >
+      {unsent !== null && (
+        <>
+          {unsentText(unsent)} not reached the server yet. Signing out deletes them together with the local copies on
+          this browser, and they can’t be recovered.
+        </>
+      )}
+    </ConfirmDialog>
   );
+
+  return { start, dialog };
 }

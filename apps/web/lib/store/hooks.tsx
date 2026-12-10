@@ -21,12 +21,15 @@ import {
   selectNewAssignmentCount,
   selectProjectsOf,
   selectProjectViewers,
+  selectSidebarProjects,
+  selectSidebarTeams,
   selectTeamMembers,
   selectTeams,
   selectTeamsOf,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
+  selectWorkspaceRole,
 } from './query';
 import type { Store, StoreStatus } from './store';
 
@@ -121,6 +124,23 @@ export function useTeamMembers(teamId: string): SyncRow<'user'>[] {
 /** The people who can see a project: the assignee picker. */
 export function useProjectViewers(projectId: string): SyncRow<'user'>[] {
   return useQuery(`viewers:${projectId}`, (query) => selectProjectViewers(query, projectId));
+}
+
+/** The person's role in the workspace; `null` until their membership is in the local copy. */
+export function useWorkspaceRole(userId: string | null | undefined): SyncRow<'workspace_member'>['role'] | null {
+  return useQuery(`role:${userId}`, (query) => (userId ? selectWorkspaceRole(query, userId) : null));
+}
+
+/** The teams the sidebar lists for a person. */
+export function useSidebarTeams(userId: string | null | undefined): SyncRow<'team'>[] {
+  return useQuery(`sidebar-teams:${userId}`, (query) => (userId ? selectSidebarTeams(query, userId) : []));
+}
+
+/** A team's projects in the sidebar: visible to the person, not archived, Triage first. */
+export function useSidebarProjects(teamId: string, userId: string | null | undefined): SyncRow<'project'>[] {
+  return useQuery(`sidebar-projects:${teamId}:${userId}`, (query) =>
+    userId ? selectSidebarProjects(query, teamId, userId) : [],
+  );
 }
 
 export function useNewAssignmentCount(userId: string): number {

@@ -350,6 +350,54 @@ export function selectProjectsOf(
   return projects;
 }
 
+/** A person's role in the workspace; `null` when they aren't a current member (never synced, or removed). */
+export function selectWorkspaceRole(query: Query, userId: string): SyncRow<'workspace_member'>['role'] | null {
+  const id = query.lookup('workspaceMemberByUser', userId);
+  const membership = id ? query.row('workspace_member', id) : undefined;
+  return membership && membership.removed_at === null ? membership.role : null;
+}
+
+/**
+ * The teams the sidebar lists, by name: every team for an owner, the teams they are in for a member, none for someone
+ * who isn't a current member. Teams hold no secrets: a team stays listed even when none of its projects is visible
+ * (F9).
+ */
+export function selectSidebarTeams(query: Query, userId: string): SyncRow<'team'>[] {
+  const role = selectWorkspaceRole(query, userId);
+  if (role === null) return [];
+  return role === 'owner' ? selectTeams(query) : selectTeamsOf(query, userId);
+}
+
+/**
+ * Whether a person can see a project: the permission rule (data-model.md, `visible_project`) on the local copy. The
+ * server already sends only visible projects; the sidebar checks again, so a stale or over-sent row never shows a
+ * private project to someone who isn't in it.
+ */
+function canSeeProject(query: Query, project: SyncRow<'project'>, userId: string, role: string | null): boolean {
+  if (role === 'owner') return true;
+  if (role === null) return false;
+  const inTeam = query
+    .ids('teamMembersByUser', userId)
+    .some((id) => query.row('team_member', id)?.team_id === project.team_id);
+  if (!inTeam) return false;
+  if (project.access === 'public') return true;
+  return query
+    .ids('projectMembersByProject', project.id)
+    .some((id) => query.row('project_member', id)?.user_id === userId);
+}
+
+/**
+ * A team's projects in the sidebar: the ones the person can see and that aren't archived, the team's default
+ * (Triage) project first, then by name. Archived projects have no place in the sidebar (F20).
+ */
+export function selectSidebarProjects(query: Query, teamId: string, userId: string): SyncRow<'project'>[] {
+  const role = selectWorkspaceRole(query, userId);
+  const team = query.row('team', teamId);
+  const projects = selectProjectsOf(query, teamId).filter((project) => canSeeProject(query, project, userId, role));
+  const first = team?.default_project_id;
+  return first ? [...projects.filter((p) => p.id === first), ...projects.filter((p) => p.id !== first)] : projects;
+}
+
 /** New assignments not seen yet: the count next to My issues. */
 export function selectNewAssignmentCount(query: Query, userId: string): number {
   return query.ids('unseenMarkersByUser', userId).length;

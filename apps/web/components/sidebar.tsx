@@ -4,40 +4,33 @@ import {
   IconChevronDown,
   IconEdit,
   IconInbox,
+  IconLock,
+  IconLogout,
   IconSearch,
+  IconSettings,
   IconSquareRounded,
   IconUserCircle,
   IconUserPlus,
+  IconUsers,
 } from '@tabler/icons-react';
-import { usePathname } from 'next/navigation';
+import type { SyncRow } from '@thrustq/shared';
+import { usePathname, useRouter } from 'next/navigation';
 import { useId } from 'react';
 import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
-import { useSyncStatus } from '../lib/sync/provider';
+import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { DropdownMenu, type MenuItems } from './menu';
 import { SidebarItem, sidebarRow } from './sidebar-item';
-import { SignOutItem } from './sign-out-item';
+import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
-
-/**
- * Static stand-ins for the person's teams and projects, so the frame can be judged at its real density.
- * #91 replaces them with the teams and projects from the local store, and drops this list.
- */
-const placeholderTeams = [
-  {
-    id: '00000000-0000-4000-8000-000000000001',
-    name: 'Team',
-    projects: [
-      { prefix: 'TRI', name: 'Triage', triage: true },
-      { prefix: 'PRJ', name: 'Project', triage: false },
-    ],
-  },
-];
+import { useSignOut } from './use-sign-out';
 
 type Props = {
-  /** The workspace slug from the address. Shown as its name until #91 reads the real name. */
+  /** The workspace slug from the address. Shown as the name until the workspace row is in the local copy. */
   workspace: string;
   className?: string;
 };
@@ -48,30 +41,138 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
+ * The workspace menu (components.md, `menu` `workspace`): Members, Settings for an owner, then Sign out last behind
+ * a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
+ * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
+ */
+function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: string; owner: boolean }) {
+  const router = useRouter();
+  const sidebar = useSidebar();
+  const { start, dialog } = useSignOut();
+
+  const open = (href: string) => () => {
+    sidebar?.setDrawerOpen(false);
+    router.push(href);
+  };
+  const items: MenuItems = [
+    {
+      id: 'pages',
+      items: [
+        { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
+        ...(owner
+          ? [{ id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) }]
+          : []),
+      ],
+    },
+    {
+      id: 'session',
+      items: [{ id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() }],
+    },
+  ];
+
+  return (
+    <>
+      <DropdownMenu
+        label="Workspace menu"
+        items={items}
+        trigger={
+          <button type="button" className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}>
+            <Avatar name={name} userId={workspace} size={20} aria-hidden />
+            <span className="min-w-0 truncate text-body-medium">{name}</span>
+            <Icon as={IconChevronDown} className="shrink-0 text-text-secondary" />
+          </button>
+        }
+      />
+      {dialog}
+    </>
+  );
+}
+
+/** A project row: the Triage project has the inbox icon, a private one a lock after the name, read as "private". */
+function ProjectRow({
+  workspace,
+  project,
+  triage,
+}: {
+  workspace: string;
+  project: SyncRow<'project'>;
+  triage: boolean;
+}) {
+  const pathname = usePathname();
+  const href = routes.project(workspace, project.prefix);
+  const isPrivate = project.access === 'private';
+  return (
+    <SidebarItem
+      icon={triage ? IconInbox : IconSquareRounded}
+      label={project.name}
+      indent
+      href={href}
+      selected={isAt(pathname, href)}
+      trailing={
+        isPrivate ? (
+          <>
+            <Icon as={IconLock} className="shrink-0 text-text-tertiary" />
+            <span className="sr-only">, private</span>
+          </>
+        ) : undefined
+      }
+    />
+  );
+}
+
+/** One team and the projects the person can see in it. A team without any still shows (F9), with a quiet line. */
+function TeamSection({ workspace, team, userId }: { workspace: string; team: SyncRow<'team'>; userId: string }) {
+  const pathname = usePathname();
+  const projects = useSidebarProjects(team.id, userId);
+  const href = routes.team(workspace, team.id);
+  return (
+    <ul aria-label={team.name} className="flex flex-col gap-2">
+      <li className="flex flex-col">
+        <SidebarItem label={team.name} href={href} selected={pathname === href} />
+      </li>
+      {projects.map((project) => (
+        <li key={project.id} className="flex flex-col">
+          <ProjectRow workspace={workspace} project={project} triage={project.id === team.default_project_id} />
+        </li>
+      ))}
+      {projects.length === 0 && (
+        <li className="flex h-sidebar-item items-center pl-24 text-small text-text-tertiary max-md:h-44">
+          No projects you can see
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/**
  * The Shell C sidebar (layout.md, "Shell C anatomy"): side padding 12, filling the box it is shown in. The dock
  * (`SidebarDock`, bare on `surface/bg`, 240 wide from 1280 px and 220 below) and the overlay or phone drawer
  * (`SidebarDrawer`) set its width. Top to bottom: the workspace menu and Create issue (in a 44 px row on the header
- * card's center line), Search issues and My issues, the teams with their projects, and Invite people at the
- * bottom.
+ * card's center line), Search issues and My issues, the teams with the projects the person can see, and Invite
+ * people (owners) with the sync indicator at the bottom.
  *
- * Here it is the frame: the workspace menu, Create issue, Search and Invite people are wired by their own
- * issues (#91, #117, #193, #94); teams and projects are placeholders until #91. The sync indicator in the footer
- * reads the engine's status (#168); #200 finishes it against the States prototype. Sign out is a temporary entry
- * above it (#84); #91 moves it into the workspace menu.
+ * It reads the person's teams, projects and role from the local copy (#91): a private project the person isn't in
+ * and an archived project never appear. Create issue, Search and Invite people are wired by their own issues (#117,
+ * #193, #184); the My issues count and the Saved views section by theirs.
+ *
+ * Keyboard (accessibility.md): every row is a link or a button in the tab order, in visual order, after the skip
+ * link and before the header. The workspace menu opens with `Enter` or `Space` and moves with the arrows.
  */
 export function Sidebar({ workspace, className }: Props) {
   const pathname = usePathname();
   const teamsHeading = useId();
   const sync = useSyncStatus();
+  const identity = useSyncIdentity();
+  const userId = identity?.userId ?? null;
+  const row = useWorkspace(identity?.workspaceId ?? '');
+  const role = useWorkspaceRole(userId);
+  const teams = useSidebarTeams(userId);
+  const owner = role === 'owner';
 
   return (
     <nav aria-label="Sidebar" className={cx('flex min-w-0 flex-1 flex-col gap-16 px-12', className)}>
       <div className="flex h-header shrink-0 items-center gap-4">
-        <button type="button" className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}>
-          <Avatar name={workspace} userId={workspace} size={20} aria-hidden />
-          <span className="min-w-0 truncate text-body-medium">{workspace}</span>
-          <Icon as={IconChevronDown} className="shrink-0 text-text-secondary" />
-        </button>
+        <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} owner={owner} />
         <IconButton icon={IconEdit} label="Create issue" shortcut="create-issue" variant="primary" />
       </div>
 
@@ -92,34 +193,11 @@ export function Sidebar({ workspace, className }: Props) {
         >
           Teams
         </h2>
-        {placeholderTeams.map((team) => (
-          <ul key={team.id} aria-label={team.name} className="flex flex-col gap-2">
-            <li className="flex flex-col">
-              <SidebarItem
-                label={team.name}
-                trailing={<Icon as={IconChevronDown} className="shrink-0" />}
-                href={routes.team(workspace, team.id)}
-                selected={pathname === routes.team(workspace, team.id)}
-              />
-            </li>
-            {team.projects.map((project) => (
-              <li key={project.prefix} className="flex flex-col">
-                <SidebarItem
-                  icon={project.triage ? IconInbox : IconSquareRounded}
-                  label={project.name}
-                  indent
-                  href={routes.project(workspace, project.prefix)}
-                  selected={isAt(pathname, routes.project(workspace, project.prefix))}
-                />
-              </li>
-            ))}
-          </ul>
-        ))}
+        {userId && teams.map((team) => <TeamSection key={team.id} workspace={workspace} team={team} userId={userId} />)}
       </section>
 
       <div className="flex shrink-0 flex-col gap-2">
-        <SidebarItem icon={IconUserPlus} label="Invite people" />
-        <SignOutItem />
+        {owner && <SidebarItem icon={IconUserPlus} label="Invite people" />}
         <SyncIndicator state={sync.state} />
       </div>
     </nav>

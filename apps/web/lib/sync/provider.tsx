@@ -43,6 +43,20 @@ const SyncEngineContext = createContext<SyncEngine | null>(null);
 /** Gives a subtree an engine directly: for tests and stories. `SyncProvider` provides the real one. */
 export const SyncEngineProvider = SyncEngineContext.Provider;
 
+const SyncIdentityContext = createContext<SyncIdentity | null>(null);
+
+/** Gives a subtree an identity directly: for tests and stories. `SyncProvider` provides the real one. */
+export const SyncIdentityProvider = SyncIdentityContext.Provider;
+
+/**
+ * Who the open local copy belongs to (the person and their workspace), for the pages that read their own rows: the
+ * sidebar's teams and role. The remembered person's while their copy is read-only, the confirmed one's after
+ * `/api/auth/me` answered; `null` while no copy is open (and after it is hidden).
+ */
+export function useSyncIdentity(): SyncIdentity | null {
+  return useContext(SyncIdentityContext);
+}
+
 /** The running sync engine, for `mutate`; `null` until `/api/auth/me` confirmed the person and their copy is loaded. */
 export function useSyncEngine(): SyncEngine | null {
   return useContext(SyncEngineContext);
@@ -119,7 +133,7 @@ type Props = {
 
 const replace = (path: string) => window.location.replace(path);
 
-type Session = { store: Store; engine: SyncEngine | null };
+type Session = { store: Store; engine: SyncEngine | null; identity: SyncIdentity | null };
 
 const keyOf = (identity: SyncIdentity) => `${identity.userId}:${identity.workspaceId}`;
 
@@ -133,7 +147,7 @@ export function SyncProvider({
 }: Props) {
   // The store of the first local copy; any later one (another person, or the copy hidden) gets a fresh store.
   const [initialStore] = useState(() => new Store());
-  const [session, setSession] = useState<Session>({ store: initialStore, engine: null });
+  const [session, setSession] = useState<Session>({ store: initialStore, engine: null, identity: null });
 
   useEffect(() => {
     // No IndexedDB (server rendering, a test, a browser that blocks it): nothing to sync into.
@@ -176,7 +190,7 @@ export function SyncProvider({
     const hide = async () => {
       const previous = current;
       current = null;
-      if (previous) setSession({ store: new Store(), engine: null });
+      if (previous) setSession({ store: new Store(), engine: null, identity: null });
       (await previous?.opened)?.stop();
     };
 
@@ -206,7 +220,7 @@ export function SyncProvider({
         if (disposed) return;
         if (copy) {
           copy.start();
-          setSession({ store: remembered.store, engine: copy.engine });
+          setSession({ store: remembered.store, engine: copy.engine, identity });
           return;
         }
       }
@@ -219,7 +233,7 @@ export function SyncProvider({
       const copy = await openCopy(identity, store);
       if (!copy || disposed) return;
       copy.start();
-      setSession({ store, engine: copy.engine });
+      setSession({ store, engine: copy.engine, identity });
     };
 
     // A sign-out is deleting everything: nothing opens, nothing syncs, nothing is remembered again.
@@ -230,7 +244,13 @@ export function SyncProvider({
     if (hint) {
       hasLocalDatabase(hint)
         .then((exists) => {
-          if (exists && !settled && !disposed) void openCopy(hint, initialStore);
+          if (!exists || settled || disposed) return;
+          // Read-only until `/api/auth/me` confirms the person; their identity is known meanwhile.
+          void openCopy(hint, initialStore).then((copy) => {
+            if (copy && !disposed && current?.key === keyOf(hint)) {
+              setSession((now) => (now.identity ? now : { ...now, identity: hint }));
+            }
+          });
         })
         .catch(safeReportError);
     }
@@ -272,7 +292,9 @@ export function SyncProvider({
 
   return (
     <StoreProvider store={session.store}>
-      <SyncEngineContext.Provider value={session.engine}>{children}</SyncEngineContext.Provider>
+      <SyncIdentityContext.Provider value={session.identity}>
+        <SyncEngineContext.Provider value={session.engine}>{children}</SyncEngineContext.Provider>
+      </SyncIdentityContext.Provider>
     </StoreProvider>
   );
 }

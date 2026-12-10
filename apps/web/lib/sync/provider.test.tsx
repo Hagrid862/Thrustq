@@ -8,7 +8,7 @@ import { useIssue, useStoreStatus } from '../store/hooks';
 import type { Store } from '../store/store';
 import { type ManualEnvironment, manualEnvironment } from './environment';
 import type { SyncLock } from './lock';
-import { SyncProvider, useCanEdit, useSyncEngine, useSyncStatus } from './provider';
+import { SyncProvider, useCanEdit, useSyncEngine, useSyncIdentity, useSyncStatus } from './provider';
 import { openWorkspaceSync, type StartOptions, type SyncIdentity, writeIdentityHint } from './start';
 
 const ISSUE = id('d1');
@@ -21,8 +21,10 @@ function Probe() {
   const engine = useSyncEngine();
   const sync = useSyncStatus();
   const canEdit = useCanEdit();
+  const identity = useSyncIdentity();
   return (
     <>
+      <p data-testid="who">{identity ? identity.userId : 'nobody'}</p>
       <p>
         {status} {issue?.title ?? 'no issue'} {engine ? 'syncing' : 'no engine'}
       </p>
@@ -165,6 +167,8 @@ describe('SyncProvider', () => {
     expect(opened).toEqual([ana]);
     await sleep(100);
     expect(sent).toEqual([]);
+    // The sidebar reads whose teams to list from this, before the network answers.
+    expect(screen.getByTestId('who').textContent).toBe(ANA);
   });
 
   it('sends no push and no pull before /api/auth/me confirms the person, then syncs', async () => {
@@ -191,9 +195,11 @@ describe('SyncProvider', () => {
     renderProvider(me.identify);
     await sleep(20);
     expect(opened).toEqual([]);
+    expect(screen.getByTestId('who').textContent).toBe('nobody');
 
     me.answer(ben);
     await waitFor(() => expect(screen.getByText('ready no issue syncing')).toBeDefined());
+    expect(screen.getByTestId('who').textContent).toBe(BEN);
     expect(opened).toEqual([ben]);
     await waitFor(() => expect(sent).toEqual([{ kind: 'pull', userId: BEN }]));
     expect(JSON.parse(localStorage.getItem('thrustq:workspace:acme') ?? 'null')).toEqual(ben);
@@ -210,6 +216,7 @@ describe('SyncProvider', () => {
     await waitFor(() => expect(screen.getByText('ready no issue syncing')).toBeDefined());
     expect(opened).toEqual([ana, ben]);
     expect(stopped).toEqual([ana]);
+    expect(screen.getByTestId('who').textContent).toBe(BEN);
     // Ana's queue was never pushed; Ben's pull went to Ben's database only.
     await waitFor(() => expect(sent).toEqual([{ kind: 'pull', userId: BEN }]));
     // The other person's local database is gone, queue included (sync-protocol.md, `401`).
@@ -244,6 +251,7 @@ describe('SyncProvider', () => {
 
     me.fail(signedOut());
     await waitFor(() => expect(screen.getByText('loading no issue no engine')).toBeDefined());
+    expect(screen.getByTestId('who').textContent).toBe('nobody');
     expect(stopped).toEqual([ana]);
     loop.wake();
     await sleep(100);

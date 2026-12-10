@@ -1,12 +1,22 @@
 import { and, eq } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
-import { type NewProject, project, projectMember, team, teamMember } from '../../database/schema.js';
+import {
+  issue,
+  type NewProject,
+  type ProjectMember,
+  project,
+  projectMember,
+  team,
+  teamMember,
+} from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleTeam } from './checks.js';
+import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 
-// `project.create` and `project.rename` (data-model.md, "Named mutations": owners only, online). No mutation changes a
-// project's prefix (D15) or team (D12), or deletes a project; `project.spec.ts` fails when the contract gains one.
+// `project.create`, `project.rename` and `project.set_access` (data-model.md, "Named mutations": owners only, online).
+// No mutation changes a project's prefix (D15) or team (D12), or deletes a project; `project.spec.ts` fails when the
+// contract gains one.
 
 type InsertedProject = NewProject & { readonly id: string };
 
@@ -113,5 +123,108 @@ export const projectRename: MutationHandler<'project.rename'> = async (
 
   await tx.update(project).set({ name }).where(eq(project.id, project_id));
   await changes.upsert(tx, 'project', project_id);
+  return {};
+};
+
+/** What `project.set_access` asks for: the argument of the mutation and of its dry run, without the project. */
+export type AccessChangeRequest =
+  | { readonly access: 'public' }
+  | { readonly access: 'private'; readonly member_ids: readonly string[] };
+
+/** What `changeAccess` did to the rows, for the caller's change writer calls. Writes no change itself. */
+export interface AccessChange {
+  /** False when the project already had this access: nothing was written. */
+  readonly changed: boolean;
+  /** The members written when the project went private. */
+  readonly addedMemberIds: readonly string[];
+  /** The members deleted when it went public. */
+  readonly removedMembers: readonly ProjectMember[];
+  /** The people who saw the project before and don't now, in id order (D20: not on the "who stays" list). */
+  readonly lostAccessUserIds: readonly string[];
+}
+
+/**
+ * The rows of `project.set_access`, shared with its dry run so the impact the dialog shows is what the mutation does.
+ * Checks: the project visible (step 3), the actor an owner (step 4), then `triage_project` (D21: the Triage project is
+ * always public, whatever is asked) and, going private, `membership_invalid` for someone in `member_ids` who isn't in
+ * the team (D2). Asking for the access the project has is a no-op: a private project's members change with
+ * `project_member.add` and `remove`.
+ *
+ * Going private writes the members who stay (owners need no membership, D20); going public deletes every member row
+ * (D20: a public project has no list). Nothing else changes: the caller unassigns (D9) and writes the changes.
+ *
+ * Lock order: the project row, as every change that reduces access (README, "Concurrency"): a move into the project
+ * and a removal from the team can't run meanwhile, so the people who see it before and after are the ones this
+ * change decides. Then the listed people's workspace memberships, `for share`. It takes no team row.
+ */
+export async function changeAccess(
+  context: MutationContext,
+  projectId: string,
+  request: AccessChangeRequest,
+): Promise<AccessChange> {
+  const { tx, actor, permissions } = context;
+  // Locks only a row of this workspace; whether the person may see it is checked below.
+  await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
+    .for('no key update');
+  const current = await permissions.assertCanSeeProject(tx, actor, projectId);
+  await permissions.assertOwner(tx, actor);
+  const [owningTeam] = await tx
+    .select({ defaultProjectId: team.defaultProjectId })
+    .from(team)
+    .where(eq(team.id, current.teamId));
+  if (owningTeam?.defaultProjectId === projectId) {
+    throw new MutationRejection('triage_project', 'The Triage project is always public');
+  }
+  const unchanged = { changed: false, addedMemberIds: [], removedMembers: [], lostAccessUserIds: [] } as const;
+  if (current.access === request.access) return unchanged;
+
+  const memberIds = request.access === 'private' ? [...new Set(request.member_ids)].sort() : [];
+  await assertTeamMembers(context, current.teamId, memberIds);
+
+  const before = await permissions.projectViewerIds(tx, projectId);
+  await tx.update(project).set({ access: request.access }).where(eq(project.id, projectId));
+  const removedMembers =
+    request.access === 'public'
+      ? await tx.delete(projectMember).where(eq(projectMember.projectId, projectId)).returning()
+      : [];
+  const added =
+    memberIds.length === 0
+      ? []
+      : await tx
+          .insert(projectMember)
+          .values(memberIds.map((userId) => ({ projectId, userId })))
+          .onConflictDoNothing({ target: [projectMember.projectId, projectMember.userId] })
+          .returning({ id: projectMember.id });
+  const after = new Set(await permissions.projectViewerIds(tx, projectId));
+  return {
+    changed: true,
+    addedMemberIds: added.map((row) => row.id),
+    removedMembers,
+    lostAccessUserIds: before.filter((userId) => !after.has(userId)),
+  };
+}
+
+/**
+ * `project.set_access` (F5, D2, D9, D20, D21): who sees the project, and so who loses it. Making it private keeps the
+ * people on the list and the owners; everyone else is unassigned from its issues, one Activity entry each (D9), and
+ * their next pull purges the project. Making it public takes the member list away and gives the whole team access: the
+ * next pull of each bootstraps it. See `changeAccess` for the checks and the lock order; then the issues to unassign
+ * in id order, then the change writer's counter.
+ */
+export const projectSetAccess: MutationHandler<'project.set_access'> = async (args, context) => {
+  const { tx, actor } = context;
+  const request: AccessChangeRequest =
+    args.access === 'private' ? { access: 'private', member_ids: args.member_ids } : { access: 'public' };
+  const done = await changeAccess(context, args.project_id, request);
+  if (!done.changed) return {};
+  const lost = await unassignLostAccess(tx, actor.userId, eq(issue.projectId, args.project_id));
+
+  await changes.upsert(tx, 'project', args.project_id);
+  if (done.addedMemberIds.length > 0) await changes.upsert(tx, 'project_member', done.addedMemberIds);
+  if (done.removedMembers.length > 0) await changes.delete(tx, 'project_member', [...done.removedMembers]);
+  await writeLostAccessChanges(tx, lost);
   return {};
 };

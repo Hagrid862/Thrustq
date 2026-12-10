@@ -44,6 +44,19 @@ describe('requestSignIn', () => {
     expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({ email: 'ana@example.com' });
   });
 
+  it('sends the token of the invitation link the person came from, and nothing for a person who did not', async () => {
+    const token = `${'a'.repeat(40)}-_b`;
+    const { api, send } = client(json({ status: 'email_sent' }));
+    await requestSignIn('ana@example.com', '/invite', api, token);
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({
+      email: 'ana@example.com',
+      redirectPath: '/invite',
+      invitationToken: token,
+    });
+    await requestSignIn('ana@example.com', '/invite', api);
+    expect(JSON.parse(String(send.mock.calls[1]?.[1]?.body))).not.toHaveProperty('invitationToken');
+  });
+
   it('reports invite-only with the address', async () => {
     const { api } = client(json({ status: 'invite_only' }));
     expect(await requestSignIn('ana@example.com', '/', api)).toEqual({ kind: 'invite-only', email: 'ana@example.com' });

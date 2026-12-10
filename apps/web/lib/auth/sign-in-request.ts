@@ -37,16 +37,22 @@ type Send = typeof api;
 /**
  * Asks for the sign-in email through the typed client, so the request comes from this origin and passes the API's
  * `Origin` check. `returnTo` (already `safeReturnTo`) travels with the request, so the magic link, opened anywhere,
- * leads back to it. Never throws.
+ * leads back to it. `invitationToken` (F3) is the token of the invitation link the person opened: it lets that link's
+ * invitation sign in an address that is not otherwise allowed. Never throws.
  */
-export async function requestSignIn(input: string, returnTo: string, send: Send = api): Promise<SignInRequestOutcome> {
+export async function requestSignIn(
+  input: string,
+  returnTo: string,
+  send: Send = api,
+  invitationToken?: string,
+): Promise<SignInRequestOutcome> {
   const email = parseEmail(input);
   if (email === undefined) return { kind: 'invalid-email', empty: input.trim() === '' };
   // `safeReturnTo` and the API's schema agree, but only a path the schema takes is sent: never a 400 for it.
   const redirectPath =
     returnTo !== defaultReturnTo && redirectPathSchema.safeParse(returnTo).success ? returnTo : undefined;
   try {
-    const { status } = await send('post', '/api/auth/sign-in', { body: { email, redirectPath } });
+    const { status } = await send('post', '/api/auth/sign-in', { body: { email, redirectPath, invitationToken } });
     return status === 'invite_only' ? { kind: 'invite-only', email } : { kind: 'sent', email };
   } catch (error) {
     if (!(error instanceof ApiRequestError)) return { kind: 'failed' };

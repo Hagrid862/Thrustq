@@ -2,6 +2,7 @@
 
 import { type FormEvent, useRef, useState } from 'react';
 import { requestSignIn, type SignInRequestOutcome, signInErrorMessage } from '../lib/auth/sign-in-request';
+import { invitePath, readInvitationToken } from '../lib/invitation/pending';
 import { Button } from './button';
 import { Field } from './field';
 import { TextInput } from './text-input';
@@ -45,7 +46,12 @@ export function SignInEmailForm({
     sending.current = true;
     setPending(true);
     setFormError(undefined);
-    const outcome = await request(input.current?.value ?? '', returnTo);
+    // Coming from an invitation (F3): its token goes with the request, so the invited address may sign in.
+    const invitationToken = returnTo === invitePath ? readInvitationToken() : undefined;
+    const address = input.current?.value ?? '';
+    const outcome = invitationToken
+      ? await request(address, returnTo, undefined, invitationToken)
+      : await request(address, returnTo);
     sending.current = false;
     setPending(false);
     if (outcome.kind === 'sent' || outcome.kind === 'invite-only') {

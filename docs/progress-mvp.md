@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-08, paused at Nikodem's request (30 pull requests merged)
+> **Last updated:** 2026-12-10, resumed (38 pull requests merged)
 
 Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
 
@@ -62,19 +62,26 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 047.2 | #186 Multi-line Markdown editor | #274 | `readOnly` not respected yet (follow-up); shortcuts, max height and preview default to review |
 | 018.3 | #168 Sync engine: rejections, backoff, 401, sync status | #275 | A sync error shows as the offline line |
 | 039.1 | #183 Background jobs: pg-boss, worker, cleanup | #276 | After the first deploy check the log for `Job runner started` |
+| 027 | #84 Sign out and local data removal | #277 | "Sign out" is a temporary entry at the foot of the sidebar until #91 moves it into the workspace menu. Not covered: two real tabs, a notice for a removed person, 409 conflict, revoke retry on reconnect |
+| 032.2 | #176 Make private, make public, impact dry run | #279 | `project.set_access`, `POST /api/projects/{id}/access-impact`. No UI yet; the F15 remove dialog for private projects has no impact endpoint |
+| 037 | #94 Workspace members API: roles and removal | #278 | Removed member's next pull or push is 404 `not_found` (docs), not 401 as the issue says; sessions are not revoked. Demotion has no dry run |
+| — | Review follow-ups: editor `readOnly` and link escaping, purge notice, `CLEANUP_CRON` | #280 | |
+| 033.1 | #177 Organization rows in pull | #281 | Tests only; pull already delivered the rows. No writer yet for a profile name change |
+| — | Ignore `.serena/` in git | #282 | |
+| 033.2 | #178 Organization data in the local copy and selectors | #284 | No client `project.create` mutator yet |
+| 039.2 | #184 Invitations: table, create, list, revoke, queued email | #283 | Link invitations are not single use until #97 (one conditional update). Rate limit 100 per workspace and hour is a guess (`INVITATION_LIMIT`) |
 
 ## In progress
 
-Nothing. Stopped for the night on 2026-12-08; no open pull requests, no unfinished worker.
+Resumed on 2026-12-10 (orchestrator Sonnet 5.5; Sonnet workers write the code). Running: #91 (sidebar), #100 (issue creation), #97 (accept invitation API).
 
-Next, in order: #176 (make private / public with the impact dry run), #177 and #178 (organization data in sync and the local copy), #84 (sign out and local data removal), #91 (sidebar data), #94 (workspace members API), #184 (invitations), #100 (issue creation).
+Next, in order: #95 (workspace members page), #181 and #179 (create project / team dialogs), #98 (invite people dialog), #99 (accept invitation screens), #101 and #102 (issue field mutations, labels).
 
-Follow-ups collected from reviews, for one small pull request:
+Follow-ups collected from reviews:
 
-- Markdown editor: `readOnly` is not respected by shortcuts, list continuation and link paste; link paste does not escape `)` or `]`.
-- Sync notices: a comment change whose comment was purged says "this comment was deleted" where the person lost access.
-- Config: `CLEANUP_CRON` is validated only as five fields; a wrong expression crashes at start with a pg-boss stack trace.
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
+- F15 remove dialog for private projects has no impact endpoint and no issue yet.
+- Link paste in the Markdown editor: a URL with a literal backslash before a parenthesis keeps the backslash unescaped (rare).
 
 ## Blocked
 

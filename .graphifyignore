@@ -1,4 +1,4 @@
-# Graphify ignore file (gitignore syntax). The graph covers source and docs only.
+# Graphify ignore file (gitignore syntax). The graph covers code and config only.
 # Graphify already skips node_modules, .git and the usual lockfiles; the rest is listed here on purpose.
 
 # Dependencies and build output
@@ -23,3 +23,6 @@ apps/web/styles/generated/
 
 # Dependency manifests would add one node per package
 package.json
+
+# Markdown goes through the LLM pass, so it stays out of the graph (a bare /graphify run would send it to a model)
+*.md

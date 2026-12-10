@@ -14,7 +14,7 @@ Do not copy these here, read them:
 [Graphify](https://github.com/Graphify-Labs/graphify) ([docs](https://docs.graphify.com)) parses the repo with tree-sitter and writes a knowledge graph: nodes (files, classes, functions, ...), edges (`imports`, `calls`, `contains`, ...) and communities. Every edge is tagged `EXTRACTED` (read from source) or `INFERRED`. You query the graph instead of grepping many files.
 
 - The PyPI package is `graphifyy` (double y). Other `graphify*` packages are not affiliated. The command is `graphify`.
-- The graph holds code and config only (TypeScript, SQL, YAML, JSON). Markdown docs are not in it, because reading them takes the LLM pass. Use [docs/README.md](docs/README.md) for those.
+- The graph holds code and config only (TypeScript, SQL, YAML, JSON). Markdown docs are not in it (`*.md` is in `.graphifyignore`), because reading them takes the LLM pass. Use [docs/README.md](docs/README.md) for those.
 - Code-only mode is local and offline. It needs no API key and sends nothing out. Do not set an API key for Graphify here and do not run the semantic pass over docs (`/graphify` without `--code-only`, `graphify extract` without `--code-only`): it would send repo text to an LLM.
 
 ### Install (once per machine)
@@ -94,11 +94,11 @@ After a large change (a refactor, files moved or deleted), rebuild from scratch:
 
 ### What the graph skips
 
-`.graphifyignore` (gitignore syntax) and `.gitignore` are both honored. The graph skips `node_modules`, `dist`, `.next`, `.serena`, `pnpm-lock.yaml`, every `package.json`, and generated files: `apps/api/openapi.json`, `apps/api/migrations/meta/`, `apps/web/lib/api/generated/`, `apps/web/styles/generated/`. Add a line there to skip more. For a single run you can also pass `--exclude '<pattern>'`. `graphify extract` prints how many paths the ignore rules pruned.
+`.graphifyignore` (gitignore syntax) and `.gitignore` are both honored. The graph skips `node_modules`, `dist`, `.next`, `.serena`, `pnpm-lock.yaml`, every `package.json`, and generated files: `apps/api/openapi.json`, `apps/api/migrations/meta/`, `apps/web/lib/api/generated/`, `apps/web/styles/generated/`. Add a line there to skip more. For a single run you can also pass `--exclude '<pattern>'`. `graphify extract` prints how many paths the ignore rules pruned. `*.md` is ignored on purpose: a bare `/graphify` run would send Markdown to an LLM.
 
 ### Hooks
 
-- Claude Code (`.claude/settings.json`): two `PreToolUse` hooks run `graphify hook-guard search` (on `Bash` and `Grep`) and `graphify hook-guard read` (on `Read` and `Glob`). They only add a short reminder to use the graph. They are offline, need no key, take about 50 ms and do not block anything (soft mode). Without `graphify` installed they fail open. `GRAPHIFY_HOOK_STRICT=1` would make them deny repeated reads, so do not set it here.
+- Claude Code (`.claude/settings.json`): three hooks. Two `PreToolUse` hooks run `graphify hook-guard search` (on `Bash` and `Grep`) and `graphify hook-guard read` (on `Read` and `Glob`). One `SessionStart` hook (matcher `compact`) runs `graphify hook-guard compact` after Claude Code compacts its context and re-adds the reminder. They only add a short reminder to use the graph. They are offline, need no key, take about 50 ms each and do not block anything (soft mode). Without `graphify` installed they fail open. `GRAPHIFY_HOOK_STRICT=1` would make them deny repeated reads, so do not set it here.
 - Codex: none. The Codex install writes a hook (`.codex/hooks.json`) that does nothing, so it was not kept. Codex gets its guidance from this file.
 - Git hooks (`graphify hook install`) are not installed: they rebuild the graph on every commit, which adds seconds to each commit. Run `graphify update .` by hand instead. `graphify hook status` shows whether anyone installed them locally.
 

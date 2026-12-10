@@ -1,0 +1,143 @@
+'use client';
+
+import { type RefObject, useEffect, useState } from 'react';
+import { failureText, NEEDS_CONNECTION_TEXT, soleOwnerId, type WorkspaceRole } from '../lib/members';
+import { safeReportError } from '../lib/report-error';
+import { personLabel, useStoreStatus, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
+import type { MutationHandle } from '../lib/sync';
+import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { MemberRow } from './member-row';
+import { RemoveMemberDialog } from './remove-member-dialog';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { SkeletonList } from './skeleton-list';
+
+type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
+
+/**
+ * The workspace members page, `[WS-MEMBERS]` (F15, #95), opened from the workspace menu. The list is the synced
+ * `workspace_member` and `user` rows, so it shows at once and offline. An owner changes a role from the role button or
+ * "⋯" and removes someone behind the impact dialog; both are online mutations, so offline they are disabled with
+ * "Needs a connection" and the row shows the new role only after the server applied it. The last owner can be neither
+ * demoted nor removed (D10): that is read from the synced rows, the server refuses it too. A member sees the same list
+ * read-only. Pending invitations are added by the invitation issues.
+ */
+export function MembersPage() {
+  const identity = useSyncIdentity();
+  const engine = useSyncEngine();
+  const sync = useSyncStatus();
+  const storeStatus = useStoreStatus();
+  const workspaceId = identity?.workspaceId ?? '';
+  const people = useWorkspaceMembers(workspaceId);
+  const viewerRole = useWorkspaceRole(identity?.userId);
+  const [pending, setPending] = useState<Record<string, WorkspaceRole>>({});
+  const [removal, setRemoval] = useState<Removal | null>(null);
+
+  const owner = viewerRole === 'owner';
+  const online = engine !== null && sync.stopped === null && sync.state !== 'offline';
+  const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
+  const soleOwner = soleOwnerId(people);
+
+  // A change shows as made until the server's answer reaches the local copy.
+  useEffect(() => {
+    setPending((current) => {
+      const next = Object.fromEntries(
+        Object.entries(current).filter(([userId, role]) => {
+          const person = people.find((p) => p.user.id === userId);
+          return person && person.membership.role !== role;
+        }),
+      );
+      return Object.keys(next).length === Object.keys(current).length ? current : next;
+    });
+  }, [people]);
+
+  const clearPending = (userId: string) =>
+    setPending((current) => {
+      const { [userId]: _gone, ...rest } = current;
+      return rest;
+    });
+
+  /** Sends an online mutation and waits for its fate; the text of a failure, or `null` when it was applied. */
+  const run = async (
+    name: string,
+    action: 'role' | 'remove',
+    mutation: () => Promise<MutationHandle>,
+  ): Promise<string | null> => {
+    try {
+      const handle = await mutation();
+      return failureText(await handle.settled, name, action);
+    } catch (error) {
+      safeReportError(error);
+      return failureText({ status: 'dropped' }, name, action);
+    }
+  };
+
+  const setRole = async (userId: string, name: string, role: WorkspaceRole) => {
+    if (!engine) return;
+    setPending((current) => ({ ...current, [userId]: role }));
+    const failure = await run(name, 'role', () =>
+      engine.mutate('workspace_member.set_role', { user_id: userId, role }),
+    );
+    if (failure) {
+      clearPending(userId);
+      toast(failure);
+    }
+  };
+
+  const remove = async (userId: string, name: string) => {
+    if (!engine) throw new Error('Sync is not running');
+    const failure = await run(name, 'remove', () => engine.mutate('workspace_member.remove', { user_id: userId }));
+    if (failure) {
+      toast(failure);
+      throw new Error(failure);
+    }
+    toast(`${name} was removed.`);
+  };
+
+  const removing = removal && people.find((person) => person.user.id === removal.userId);
+
+  return (
+    <>
+      <ShellHeader title="Members" />
+      <ShellContent>
+        {storeStatus === 'loading' || !identity ? (
+          <SkeletonList />
+        ) : (
+          <ul aria-label="Members" className="flex flex-col p-4">
+            {people.map((person) => {
+              const userId = person.user.id;
+              const name = personLabel(person.user);
+              return (
+                <MemberRow
+                  key={userId}
+                  person={person}
+                  role={pending[userId] ?? person.membership.role}
+                  isYou={userId === identity.userId}
+                  canManage={owner}
+                  soleOwner={userId === soleOwner}
+                  unavailable={unavailable}
+                  busy={userId in pending}
+                  onSetRole={(role) => void setRole(userId, name, role)}
+                  onRemove={(returnFocus) => setRemoval({ userId, returnFocus })}
+                />
+              );
+            })}
+          </ul>
+        )}
+      </ShellContent>
+      {removal && removing && (
+        <RemoveMemberDialog
+          key={removal.userId}
+          workspaceId={workspaceId}
+          userId={removal.userId}
+          name={personLabel(removing.user)}
+          online={online}
+          returnFocus={removal.returnFocus}
+          onConfirm={() => remove(removal.userId, personLabel(removing.user))}
+          onClose={() => setRemoval(null)}
+        />
+      )}
+    </>
+  );
+}

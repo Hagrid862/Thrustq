@@ -1,0 +1,364 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { MutationOutcome } from '@thrustq/shared';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../lib/api/client';
+import { id } from '../lib/local-db/testing';
+import { StoreProvider } from '../lib/store/hooks';
+import { ANA, BEN, CAL, sidebarRows, sidebarStore } from '../lib/store/sidebar-fixture';
+import type { Store } from '../lib/store/store';
+import type { SyncEngine } from '../lib/sync';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import type { SyncStatus } from '../lib/sync/status';
+import { setViewportWidth } from '../lib/testing/viewport';
+import { toast } from '../lib/toast';
+import { AppShell } from './app-shell';
+import { MembersPage } from './members-page';
+
+vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
+vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
+vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
+
+const WORKSPACE = sidebarRows.workspace[0]?.id as string;
+const IMPACT = { lostProjects: 4, lostPrivateProjects: 3, unassignedIssues: 12 };
+
+const IDLE: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
+
+type Fake = { engine: SyncEngine; mutate: ReturnType<typeof vi.fn> };
+
+/** An engine that answers every mutation with `outcome`. Only what the page reads: `mutate` and the status. */
+function fakeEngine(outcome: MutationOutcome = { status: 'applied', result: {} }, status = IDLE): Fake {
+  const mutate = vi.fn(async () => ({ mutationId: id('f1'), settled: Promise.resolve(outcome) }));
+  const engine = { mutate, subscribeStatus: () => () => {}, getStatus: () => status } as unknown as SyncEngine;
+  return { engine, mutate };
+}
+
+function Providers({
+  store,
+  userId,
+  engine,
+  children,
+}: {
+  store: Store;
+  userId: string;
+  engine: SyncEngine | null;
+  children: ReactNode;
+}) {
+  return (
+    <StoreProvider store={store}>
+      <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
+        <SyncEngineProvider value={engine}>
+          <AppShell sidebar={null} sidebarCollapsed={false} sidebarWidth={null}>
+            {children}
+          </AppShell>
+        </SyncEngineProvider>
+      </SyncIdentityProvider>
+    </StoreProvider>
+  );
+}
+
+function renderPage({
+  userId = ANA,
+  store = sidebarStore(),
+  fake = fakeEngine(),
+}: {
+  userId?: string;
+  store?: Store;
+  fake?: Fake;
+} = {}) {
+  const user = userEvent.setup();
+  render(
+    <Providers store={store} userId={userId} engine={fake.engine}>
+      <MembersPage />
+    </Providers>,
+  );
+  return { user, store, ...fake };
+}
+
+const row = (name: string) =>
+  within(screen.getByRole('list', { name: 'Members' }))
+    .getByText(name)
+    .closest('li') as HTMLElement;
+
+/** A store where Ben is an owner too. */
+function twoOwners(): Store {
+  const store = sidebarStore();
+  store.batch((tx) => {
+    tx.replaceConfirmed({
+      ...sidebarRows,
+      workspace_member: sidebarRows.workspace_member.map((m) =>
+        m.user_id === BEN ? { ...m, role: 'owner' as const } : m,
+      ),
+    });
+  });
+  return store;
+}
+
+describe('MembersPage', () => {
+  beforeEach(() => {
+    setViewportWidth(1440);
+    vi.mocked(api).mockResolvedValue(IMPACT as never);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  describe('the list', () => {
+    it('is the Members page with the current members by name, their emails and roles, read from the local copy', () => {
+      renderPage();
+      expect(screen.getByRole('heading', { level: 1, name: 'Members' })).toBeTruthy();
+      const list = screen.getByRole('list', { name: 'Members' });
+      expect(
+        within(list)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual([expect.stringContaining('Ana'), expect.stringContaining('Ben'), expect.stringContaining('Cal')]);
+      expect(within(row('Ana')).getByRole('button', { name: /Owner, change role of Ana/ })).toBeTruthy();
+      expect(within(row('Ben')).getByRole('button', { name: /Member, change role of Ben/ })).toBeTruthy();
+      expect(row('Ben').textContent).toContain('ben@example.com');
+    });
+
+    it('marks the viewer and leaves out former members', () => {
+      renderPage();
+      expect(row('Ana').textContent).toContain('(you)');
+      expect(screen.queryByText('Dee')).toBeNull();
+    });
+
+    it('shows a person without a name by their email', () => {
+      const store = sidebarStore();
+      store.batch((tx) =>
+        tx.replaceConfirmed({
+          ...sidebarRows,
+          user: sidebarRows.user.map((u) => (u.id === CAL ? { ...u, name: null } : u)),
+        }),
+      );
+      renderPage({ store });
+      expect(within(screen.getByRole('list', { name: 'Members' })).getByText('cal@example.com')).toBeTruthy();
+    });
+
+    it('waits behind the skeleton while the local copy loads', () => {
+      const store = sidebarStore();
+      store.batch((tx) => tx.setStatus('loading'));
+      renderPage({ store });
+      expect(screen.queryByRole('list', { name: 'Members' })).toBeNull();
+      expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    });
+
+    it('is read-only for a member: roles as text, no buttons, no menus', () => {
+      renderPage({ userId: BEN });
+      expect(row('Ana').textContent).toContain('Owner');
+      expect(row('Ben').textContent).toContain('(you)');
+      expect(within(screen.getByRole('list', { name: 'Members' })).queryAllByRole('button')).toHaveLength(0);
+    });
+  });
+
+  describe('changing a role', () => {
+    it('is a menu on the role button; picking a role sends workspace_member.set_role and shows it at once', async () => {
+      const { user, mutate } = renderPage();
+      await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Owner' }));
+      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'owner' });
+      await waitFor(() => expect(within(row('Ben')).getByRole('button', { name: /^Owner, change role/ })).toBeTruthy());
+    });
+
+    it('works from the keyboard: Enter opens the menu, the arrows move, Enter picks', async () => {
+      const { user, mutate } = renderPage();
+      await user.tab();
+      const button = within(row('Ben')).getByRole('button', { name: /change role of Ben/ });
+      button.focus();
+      await user.keyboard('{Enter}');
+      await screen.findByRole('menu', { name: 'Role of Ben' });
+      // "Member" is Ben's own role and disabled: the arrows skip it.
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement?.textContent).toBe('Owner');
+      await user.keyboard('{Enter}');
+      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'owner' });
+    });
+
+    it('is also in the "⋯" menu as Change role, a submenu opened with the arrow key', async () => {
+      const { user, mutate } = renderPage();
+      const more = within(row('Ben')).getByRole('button', { name: 'More for Ben' });
+      more.focus();
+      await user.keyboard('{Enter}');
+      // Opened with the keyboard, the first row is active.
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Change role'));
+      await user.keyboard('{ArrowRight}');
+      await screen.findByRole('menu', { name: 'Change role' });
+      // The submenu opens on its first row, "Owner" (Ben's own role, "Member", comes second and is disabled).
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Owner'));
+      await user.keyboard('{Enter}');
+      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'owner' });
+    });
+
+    it('explains a refusal in a toast and puts the old role back', async () => {
+      const { user } = renderPage({
+        fake: fakeEngine({ status: 'rejected', code: 'membership_invalid', message: 'gone' } as MutationOutcome),
+      });
+      await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Owner' }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Ben is no longer in the workspace.'));
+      expect(within(row('Ben')).getByRole('button', { name: /^Member, change role/ })).toBeTruthy();
+    });
+  });
+
+  describe('the last owner', () => {
+    it('can neither be made a member nor removed, and the menu says why', async () => {
+      const { user, mutate } = renderPage();
+      await user.click(within(row('Ana')).getByRole('button', { name: /change role of Ana/ }));
+      const member = await screen.findByRole('menuitem', { name: 'Member' });
+      expect(member.getAttribute('aria-disabled')).toBe('true');
+      expect(member.getAttribute('aria-description')).toBe('A workspace needs at least one owner');
+      await user.keyboard('{Escape}');
+
+      await user.click(within(row('Ana')).getByRole('button', { name: 'More for Ana' }));
+      const remove = await screen.findByRole('menuitem', { name: 'Remove Ana' });
+      expect(remove.getAttribute('aria-disabled')).toBe('true');
+      expect(remove.getAttribute('aria-description')).toBe('A workspace needs at least one owner');
+      await user.click(remove);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('is read from the synced rows: with a second owner the first can be demoted', async () => {
+      const { user } = renderPage({ store: twoOwners() });
+      await user.click(within(row('Ana')).getByRole('button', { name: /change role of Ana/ }));
+      const member = await screen.findByRole('menuitem', { name: 'Member' });
+      expect(member.getAttribute('aria-disabled')).toBeNull();
+    });
+  });
+
+  describe('removing someone', () => {
+    async function openDialog(user: ReturnType<typeof userEvent.setup>, name = 'Ben') {
+      await user.click(within(row(name)).getByRole('button', { name: `More for ${name}` }));
+      await user.click(await screen.findByRole('menuitem', { name: `Remove ${name}` }));
+      return screen.findByRole('alertdialog', { name: `Remove ${name}?` });
+    }
+
+    it('asks what the person would lose and shows it in the dialog', async () => {
+      const { user } = renderPage();
+      const dialog = await openDialog(user);
+      expect(api).toHaveBeenCalledWith('get', '/api/workspaces/{workspaceId}/members/{userId}/removal-impact', {
+        path: { workspaceId: WORKSPACE, userId: BEN },
+        signal: expect.any(AbortSignal),
+      });
+      await within(dialog).findByText(
+        'Ben will lose access to 3 private projects. 12 issues assigned to Ben will be unassigned.',
+      );
+    });
+
+    it('starts on Cancel, waits for the numbers, then removes with workspace_member.remove', async () => {
+      const { user, mutate } = renderPage();
+      const dialog = await openDialog(user);
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await within(dialog).findByText(/will lose access to 3 private projects/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      expect(mutate).toHaveBeenCalledWith('workspace_member.remove', { user_id: BEN });
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(toast).toHaveBeenCalledWith('Ben was removed.');
+    });
+
+    it('does not remove before the impact is known', async () => {
+      vi.mocked(api).mockReturnValue(new Promise(() => {}) as never);
+      const { user, mutate } = renderPage();
+      const dialog = await openDialog(user);
+      const confirm = within(dialog).getByRole('button', { name: 'Remove Ben' });
+      expect(confirm.getAttribute('aria-disabled')).toBe('true');
+      await user.click(confirm);
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('says so, and cannot remove, when the impact could not be loaded', async () => {
+      vi.mocked(api).mockRejectedValue(new Error('boom'));
+      const { user, mutate } = renderPage();
+      const dialog = await openDialog(user);
+      await within(dialog).findByText('Couldn’t check what Ben will lose.');
+      const confirm = within(dialog).getByRole('button', { name: 'Remove Ben' });
+      await user.click(confirm);
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('is online-only: offline the confirm button is unavailable with "Needs a connection"', async () => {
+      const { user, mutate } = renderPage({ fake: fakeEngine(undefined, { ...IDLE, state: 'offline' }) });
+      const dialog = await openDialog(user);
+      expect(within(dialog).getByText('Needs a connection')).toBeTruthy();
+      const confirm = within(dialog).getByRole('button', { name: 'Remove Ben' });
+      expect(confirm.getAttribute('aria-disabled')).toBe('true');
+      await user.click(confirm);
+      expect(mutate).not.toHaveBeenCalled();
+      expect(api).not.toHaveBeenCalled();
+    });
+
+    it('stays open with a notice when the server refuses it', async () => {
+      const { user } = renderPage({
+        fake: fakeEngine({ status: 'rejected', code: 'last_owner', message: 'x' } as MutationOutcome),
+      });
+      const dialog = await openDialog(user);
+      await within(dialog).findByText(/will lose access/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('A workspace needs at least one owner.'));
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
+    });
+
+    it('works from the keyboard: the menu, the dialog and Esc, which returns focus to "⋯"', async () => {
+      const { user, mutate } = renderPage();
+      const more = within(row('Ben')).getByRole('button', { name: 'More for Ben' });
+      more.focus();
+      await user.keyboard('{Enter}');
+      // Change role is first; Remove Ben is behind the divider.
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement?.textContent).toBe('Remove Ben');
+      await user.keyboard('{Enter}');
+      await screen.findByRole('alertdialog', { name: 'Remove Ben?' });
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(document.activeElement).toBe(more);
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('cannot remove yourself', async () => {
+      const { user } = renderPage({ store: twoOwners() });
+      await user.click(within(row('Ana')).getByRole('button', { name: 'More for Ana' }));
+      const remove = await screen.findByRole('menuitem', { name: 'Remove Ana' });
+      expect(remove.getAttribute('aria-disabled')).toBe('true');
+      expect(remove.getAttribute('aria-description')).toBe('Another owner can remove you');
+    });
+  });
+
+  describe('offline', () => {
+    it('keeps the list and disables the role change with the reason', async () => {
+      const { user, mutate } = renderPage({ fake: fakeEngine(undefined, { ...IDLE, state: 'offline' }) });
+      expect(row('Ben')).toBeTruthy();
+      await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
+      const owner = await screen.findByRole('menuitem', { name: 'Owner' });
+      expect(owner.getAttribute('aria-disabled')).toBe('true');
+      expect(owner.getAttribute('aria-description')).toBe('Needs a connection');
+      await user.click(owner);
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('disables changes while sync is not running yet, the copy is read-only', async () => {
+      const store = sidebarStore();
+      const user = userEvent.setup();
+      render(
+        <Providers store={store} userId={ANA} engine={null}>
+          <MembersPage />
+        </Providers>,
+      );
+      await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
+      const owner = await screen.findByRole('menuitem', { name: 'Owner' });
+      expect(owner.getAttribute('aria-disabled')).toBe('true');
+    });
+  });
+
+  it('lets a pending role change wait for the pull without flicker', async () => {
+    const { user } = renderPage();
+    await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Owner' }));
+    await act(async () => {});
+    expect(within(row('Ben')).getByRole('button', { name: /^Owner, change role/ })).toBeTruthy();
+  });
+});

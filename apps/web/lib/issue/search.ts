@@ -41,7 +41,7 @@ function commentText(comment: SyncRow<'comment'>): string {
   return text;
 }
 
-/** A word needs this many characters to look in descriptions and comments: one letter is in nearly every text. */
+/** A word needs this many characters to count in descriptions and comments: one letter is in nearly every text. */
 const MIN_TEXT_WORD = 2;
 
 /**
@@ -104,23 +104,30 @@ function textMatch(
   issue: SyncRow<'issue'>,
   entry: Entry,
   words: readonly string[],
-): { rank: number; field: 'description' | 'comment'; text: string; words: string[] } | null {
-  if (!words.every((word) => word.length >= MIN_TEXT_WORD)) return null;
+): { rank: number; field: 'description' | 'comment'; text: string; folded: string; words: string[] } | null {
+  // A word of one letter is no reason for a text to match, and no reason against it ("fix a bug").
+  const outsideTitle = words.filter((word) => word.length >= MIN_TEXT_WORD && !inTitle(entry, word));
+  if (outsideTitle.length === 0) return null;
   entry.description ??= fold(issue.description);
   const description = entry.description;
-  const outsideTitle = words.filter((word) => !inTitle(entry, word));
   const inDescription = outsideTitle.filter((word) => description.includes(word));
   if (inDescription.length === outsideTitle.length) {
-    return { rank: TEXT_RANK, field: 'description', text: issue.description, words: inDescription };
+    return {
+      rank: TEXT_RANK,
+      field: 'description',
+      text: issue.description,
+      folded: description,
+      words: inDescription,
+    };
   }
   const rest = outsideTitle.filter((word) => !description.includes(word));
   const commentIds = query.ids('commentsByIssue', issue.id);
   for (let i = commentIds.length - 1; i >= 0; i--) {
     const comment = query.peek('comment', commentIds[i] as string);
     if (!comment) continue;
-    const text = commentText(comment);
-    if (!rest.every((word) => text.includes(word))) continue;
-    return { rank: COMMENT_RANK, field: 'comment', text: comment.body, words: rest };
+    const folded = commentText(comment);
+    if (!rest.every((word) => folded.includes(word))) continue;
+    return { rank: COMMENT_RANK, field: 'comment', text: comment.body, folded, words: rest };
   }
   return null;
 }
@@ -181,6 +188,7 @@ export function searchIssues(
     if (existing) {
       existing.hit.movedFrom = movedFrom;
       existing.rank = 0;
+      existing.text = undefined;
     } else {
       found.push({
         hit: { issue: old.issue, project: oldProject, key: issueKey(oldProject.prefix, old.issue), movedFrom },
@@ -199,7 +207,7 @@ export function searchIssues(
       (a.hit.issue.id < b.hit.issue.id ? -1 : 1),
   );
   return found.slice(0, limit).map(({ hit, text }) => {
-    if (text) hit.match = { field: text.field, snippet: snippetAround(text.text, text.words) };
+    if (text) hit.match = { field: text.field, snippet: snippetAround(text.text, text.words, text.folded) };
     return hit;
   });
 }

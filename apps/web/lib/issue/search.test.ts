@@ -307,9 +307,21 @@ describe('searchIssues in descriptions and comments (#131)', () => {
     expect(hits(BEN, 'tangerine', store)[0]?.match?.snippet).toBe('second: tangerine');
   });
 
-  it('does not look in descriptions and comments for a word of one letter', () => {
+  it('does not look in descriptions and comments for a word of one letter, and does not need one', () => {
     expect(hits(BEN, 'f')).toEqual([]);
     expect(hits(BEN, 'af').map((hit) => hit.key)).toEqual(['WEB-1']);
+    // "a" is in the description of WEB-1 or not, it neither finds nor blocks: natural phrases work.
+    expect(hits(BEN, 'crashes q').map((hit) => hit.key)).toEqual(['WEB-1']);
+    expect(hits(BEN, 'q crashes safari').map((hit) => hit.key)).toEqual(['WEB-1']);
+    expect(hits(BEN, 'q z')).toEqual([]);
+  });
+
+  it('shows no snippet for an old ID, which is no text match', () => {
+    const store = textStore({
+      issue: [issue(DESC, 1, 'Crash', 'see web-9 for details')],
+      issue_alias: [rows.alias(id('e90'), DESC, WEB, 9)],
+    });
+    expect(hits(BEN, 'web-9', store)).toEqual([{ key: 'WEB-1', match: undefined }]);
   });
 
   it('follows an edited comment, a new comment and a changed description in the copy', () => {
@@ -408,9 +420,13 @@ describe('snippetAround', () => {
     expect(snippetAround('# Title\n\n- first\n- second item', ['second'])).toBe('# Title - first - second item');
   });
 
-  it('finds positions in the original text when folding changes its length', () => {
+  it('finds positions in the original text, with accents as one character or as two', () => {
     const text = `${'Łódź '.repeat(30)}Café au lait ${'ĄĆĘ '.repeat(30)}`.trim();
     expect(snippetAround(text, ['cafe au'])).toContain('Café au lait');
+    // Decomposed (e + combining acute): the folded text is shorter than the original.
+    const decomposed = text.normalize('NFD');
+    expect(decomposed.length).toBeGreaterThan(text.length);
+    expect(snippetAround(decomposed, ['cafe au'])).toContain('Café au lait'.normalize('NFD'));
   });
 
   it('shows the earliest of several words, and the start of the text when none is there', () => {
@@ -497,5 +513,40 @@ describe('searchIssues with 1,000 issues', () => {
     expect(searchIssues(new Query(store), BEN, 'rework')).toHaveLength(ISSUE_JUMP_LIMIT);
     expect(searchIssues(new Query(store), BEN, 'needle').map((hit) => hit.key)).toEqual(['WEB-778']);
     expect(searchIssues(new Query(store), BEN, 'unicorn').map((hit) => hit.key)).toEqual(['WEB-235']);
+  });
+
+  it('stays near a keystroke with the longest texts the data model allows', () => {
+    // Descriptions may be 100,000 characters (data model decision 19): 300 of them is 30 MB of text.
+    const filler = 'Steps to reproduce: open the board and drag a card over the filter. '.repeat(1_500);
+    const make = () => ({
+      ...sidebarRows,
+      issue: Array.from({ length: 300 }, (_, i) => ({
+        ...rows.issue(id(`3${i.toString(16).padStart(5, '0')}`), WEB, i + 1),
+        title: `Long ${i}`,
+        description: `${filler}${i % 2 ? ' needle ' : ' hay '}${filler}`.slice(0, 100_000),
+      })),
+    });
+    const cold: number[] = [];
+    const warm: number[] = [];
+    const calibration: number[] = [];
+    let listed = 0;
+    for (let run = 0; run < RUNS; run++) {
+      calibration.push(timeCalibration());
+      const fresh = new Store();
+      fresh.batch((tx) => tx.replaceConfirmed(make() as never));
+      let start = performance.now();
+      searchIssues(new Query(fresh), BEN, 'drag filter');
+      cold.push(performance.now() - start);
+      start = performance.now();
+      listed = searchIssues(new Query(fresh), BEN, 'reproduce board').length;
+      warm.push(performance.now() - start);
+    }
+    const factor = slowdown(calibration);
+    console.info(
+      `search over 300 issues with 100,000-character descriptions: first search ${Math.min(...cold).toFixed(1)} ms, later ${Math.min(...warm).toFixed(1)} ms`,
+    );
+    expect(listed).toBe(ISSUE_JUMP_LIMIT);
+    expect(Math.min(...warm)).toBeLessThan(BUDGET_MS * factor);
+    expect(Math.min(...cold)).toBeLessThan(BUDGET_MS * 6 * factor);
   });
 });

@@ -9,7 +9,7 @@ const BEFORE = 28;
 const WIDTH = 96;
 
 /**
- * Folding drops and changes characters ("é" is "e", "ł" is "l", a combining mark is nothing), so a position in the
+ * Folding can drop and change characters ("é" is "e", "ł" is "l", a combining mark is nothing), so a position in the
  * folded text is not one in the original. This folds the text one character at a time and keeps where each folded
  * character came from.
  */
@@ -27,11 +27,18 @@ function foldWithOrigins(text: string): { folded: string; origins: number[] } {
 }
 
 /**
- * The snippet of `text` around the earliest of the already folded `words`. When none of them is in it (the text was
+ * The snippet of `text` around the earliest of the already folded `words`. `foldedText` is `fold(text)` when the caller
+ * has it already. When none of them is in it (the text was
  * folded whole to find them, here character by character, and the two can disagree) it is the start of the text.
  */
-export function snippetAround(text: string, words: readonly string[]): string {
-  const { folded, origins } = foldWithOrigins(text);
+export function snippetAround(text: string, words: readonly string[], foldedText = fold(text)): string {
+  // Folding keeps the length of nearly every text ("é" and "ł" are one character before and after), and then a position
+  // in the folded text is one in the original. Only a text that changes length is folded character by character, which
+  // costs as much as the whole text: a description may be 100,000 characters.
+  const { folded, origins } =
+    foldedText.length === text.length ? { folded: foldedText, origins: null } : foldWithOrigins(text);
+  const origin = (index: number) => (origins ? origins[index] : index);
+  const last = folded.length - 1;
   let at = -1;
   let length = 0;
   for (const word of words) {
@@ -43,11 +50,11 @@ export function snippetAround(text: string, words: readonly string[]): string {
   }
   if (at === -1) return `${text.slice(0, WIDTH).replace(/\s+/g, ' ').trim()}${text.length > WIDTH ? '…' : ''}`;
 
-  let start = origins[Math.max(0, at - BEFORE)] ?? 0;
-  let end = origins[Math.min(origins.length - 1, at + WIDTH - BEFORE)] ?? text.length;
-  if (at + WIDTH - BEFORE >= origins.length - 1) end = text.length;
-  const matchStart = origins[at] ?? 0;
-  const matchEnd = origins[Math.min(origins.length - 1, at + length)] ?? text.length;
+  let start = origin(Math.max(0, at - BEFORE)) ?? 0;
+  let end = origin(Math.min(last, at + WIDTH - BEFORE)) ?? text.length;
+  if (at + WIDTH - BEFORE >= last) end = text.length;
+  const matchStart = origin(at) ?? 0;
+  const matchEnd = origin(Math.min(last, at + length)) ?? text.length;
   // Don't begin or end in the middle of a word, unless the match itself is that long a word.
   if (start > 0) {
     const space = text.slice(start, matchStart).search(/\s/);

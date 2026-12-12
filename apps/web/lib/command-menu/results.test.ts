@@ -131,4 +131,3 @@ describe('resolveResults with idleOnly commands', () => {
     expect(ids('search', [source('a', [idle])])).toEqual([]);
   });
 });
-

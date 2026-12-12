@@ -289,6 +289,7 @@ Section "15 mobile" (`23:44027`) on the Components page.
 - Chips read "Status: Todo, In Progress". The panel does not replace them: they stay visible when it is closed and each can be removed there.
 - On first open Status and Label are expanded; collapsed sections are remembered per browser (per account: #41).
 - `picker` stays for editing an issue's properties, not for filtering.
+- As built (#199): the section badge shows only while the section is collapsed and above zero. The Project section appears only where more than one project is in scope (a team's list with several visible projects, My issues; never a project's own list). Assignee lists "Unassigned" first, then the people who can see the scope's projects. A selected value the local copy doesn't know is listed as "Unknown" so it can be unchecked. Opening the panel moves focus to the Status header; `Esc` closes it and returns focus to the toggle. Below 1024 px it is a modal dialog, so its close and `Esc` behave like any overlay. The panel's open state is not remembered; collapsed sections are (`localStorage`, `thrustq:filter-sections`).
 - Narrow screens (**open**, [layout](layout.md#filters-panel)): an overlay with the scrim; values still apply at once and "Show N issues" closes it.
 - Every toolbar uses `filter/toggle`; there is no plain Filter button.
 - Saved views (Should, personal) list under "Saved views" in the sidebar with `icon/filter`.

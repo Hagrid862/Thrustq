@@ -1,15 +1,8 @@
 /**
  * What the command menu lists for a query (#193): filter, rank and group. Pure, so the menu stays a view of it.
  */
+import { fold } from '../fold';
 import { type Command, type CommandResults, type CommandSource, type CommandStep, commandGroups } from './commands';
-
-/** Lower case without accents, so "ana" finds "Ána" and "kow" finds "Kowalska". */
-export function fold(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase();
-}
 
 /**
  * How well a command matches: `0` its title starts with the query, `1` a word of the title does, `2` the query is

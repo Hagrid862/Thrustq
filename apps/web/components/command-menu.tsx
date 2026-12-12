@@ -213,7 +213,7 @@ export function CommandMenu({ registry, open, onOpenChange }: Props) {
             <input
               ref={input}
               role="combobox"
-              aria-expanded="true"
+              aria-expanded={results.flat.length > 0}
               aria-controls={`${baseId}-list`}
               aria-activedescendant={activeOptionId}
               aria-autocomplete="list"

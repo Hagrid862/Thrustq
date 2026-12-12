@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Command, CommandSource, CommandStep } from './commands';
-import { fold, matchRank, resolveResults } from './results';
+import { matchRank, resolveResults } from './results';
 
 const command = (id: string, title: string, extra: Partial<Command> = {}): Command => ({
   id,
@@ -29,7 +29,9 @@ describe('matchRank', () => {
   it('needs every word of the query, in any order, ignoring case and accents', () => {
     expect(matchRank(command('a', 'Go to project Ána'), 'ANA project')).not.toBeNull();
     expect(matchRank(command('a', 'Go to project Ana'), 'ana team')).toBeNull();
-    expect(fold('Ána Kowalska')).toBe('ana kowalska');
+    expect(matchRank(command('a', 'Go to team Łódź'), 'lodz')).not.toBeNull();
+    // A typed accent mark is not an accent: it finds nothing instead of everything.
+    expect(matchRank(command('a', 'Copy link'), '^')).toBeNull();
   });
 });
 

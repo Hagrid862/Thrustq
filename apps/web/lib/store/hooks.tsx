@@ -7,6 +7,7 @@
 import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import {
+  countAssignedIssues,
   type IssueByKey,
   type IssueGroup,
   type IssueScope,
@@ -25,6 +26,7 @@ import {
   selectPrefixHolder,
   selectProjectByPrefix,
   selectProjectIssueCount,
+  selectProjectMembers,
   selectProjectsOf,
   selectProjectViewers,
   selectSidebarProjects,
@@ -142,6 +144,25 @@ export function useTeamMembers(teamId: string): SyncRow<'user'>[] {
 /** The people who can see a project: the assignee picker. */
 export function useProjectViewers(projectId: string): SyncRow<'user'>[] {
   return useQuery(`viewers:${projectId}`, (query) => selectProjectViewers(query, projectId));
+}
+
+/** A project by its prefix (D15), or `undefined` until the local copy has it (or for one the person can't see). */
+export function useProjectByPrefix(prefix: string): SyncRow<'project'> | undefined {
+  return useQuery(`project-by-prefix:${prefix}`, (query) => selectProjectByPrefix(query, prefix));
+}
+
+/** The people listed as members of a private project (not the owners, who see it without a membership). */
+export function useProjectMembers(projectId: string): SyncRow<'user'>[] {
+  return useQuery(`project-members:${projectId}`, (query) => selectProjectMembers(query, projectId));
+}
+
+/** How many issues of a project are assigned to a person: a function read at call time (when a dialog opens). */
+export function useAssignedIssueCounter(): (projectId: string, userId: string) => number {
+  const store = useStore();
+  return useCallback(
+    (projectId: string, userId: string) => countAssignedIssues(new Query(store), projectId, userId),
+    [store],
+  );
 }
 
 /** The person's role in the workspace; `null` until their membership is in the local copy. */

@@ -1,6 +1,7 @@
 export {
   StoreProvider,
   useActivityIds,
+  useAssignedIssueCounter,
   useCommentIds,
   useHasNewAssignment,
   useIssue,
@@ -13,6 +14,7 @@ export {
   usePrefixHolder,
   useProjectByPrefix,
   useProjectIssueCount,
+  useProjectMembers,
   useProjectsOf,
   useProjectViewers,
   useQuery,
@@ -39,6 +41,7 @@ export {
 } from './indexes';
 export { loadStore } from './load';
 export {
+  countAssignedIssues,
   type IssueByKey,
   type IssueGroup,
   type IssueScope,
@@ -61,6 +64,7 @@ export {
   selectPrefixHolder,
   selectProjectByPrefix,
   selectProjectIssueCount,
+  selectProjectMembers,
   selectProjectsOf,
   selectProjectViewers,
   selectSidebarProjects,

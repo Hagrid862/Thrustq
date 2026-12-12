@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
-import { ANA, BEN } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, WEBSITE } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
@@ -40,7 +40,10 @@ const title = () => screen.getByRole('textbox', { name: 'Title' }) as HTMLTextAr
 const notFound = () => screen.queryByRole('heading', { level: 1, name: 'Not found' });
 
 describe('IssueView', () => {
-  beforeEach(() => vi.mocked(toast).mockClear());
+  beforeEach(() => {
+    vi.mocked(toast).mockClear();
+    window.history.replaceState(null, '', '/');
+  });
   afterEach(cleanup);
 
   it('shows the header, the ID, the title and the description of the issue by its ID', () => {
@@ -64,11 +67,113 @@ describe('IssueView', () => {
     expect(screen.getByText('WEB-?')).toBeDefined();
   });
 
-  it('shows the issue under an old ID without redirecting (#114 redirects)', () => {
-    const store = issueStore();
-    store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 7)] }));
-    setup({ store, issueRef: 'WEB-7' });
-    expect(title().value).toBe('Fix the login');
+  describe('address (#114)', () => {
+    /** WEB-42 moved to SITE-3: the alias rows of both IDs, the issue in its new project. */
+    const movedRows = {
+      ...issueRows,
+      issue: [{ ...rows.issue(ISSUE, WEBSITE, 3), title: 'Fix the login' }],
+      issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 42), rows.alias(id('ab'), ISSUE, WEBSITE, 3)],
+    };
+    const movedStore = () => {
+      const store = issueStore();
+      store.batch((tx) => tx.replaceConfirmed(movedRows));
+      return store;
+    };
+    /** The browser is at `path` when the page opens, as after following a link. */
+    const openAt = (path: string) => window.history.replaceState(null, '', path);
+    const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+    it('leaves the address of an issue opened by its current ID alone', () => {
+      const replace = vi.spyOn(window.history, 'replaceState');
+      openAt('/acme/issue/WEB-42');
+      replace.mockClear();
+      setup();
+      expect(replace).not.toHaveBeenCalled();
+      replace.mockRestore();
+    });
+
+    it('replaces a UUID by the ID', () => {
+      openAt(`/acme/issue/${ISSUE}`);
+      setup({ issueRef: ISSUE });
+      expect(title().value).toBe('Fix the login');
+      expect(address()).toBe('/acme/issue/WEB-42');
+    });
+
+    it('replaces an old ID by the current one, with the issue showing at once', () => {
+      openAt('/acme/issue/WEB-42');
+      setup({ store: movedStore(), issueRef: 'WEB-42' });
+      expect(title().value).toBe('Fix the login');
+      expect(screen.getByText('SITE-3')).toBeDefined();
+      expect(address()).toBe('/acme/issue/SITE-3');
+    });
+
+    it('keeps the query string and the hash', () => {
+      openAt(`/acme/issue/${ISSUE}?from=search#comments`);
+      setup({ issueRef: ISSUE });
+      expect(address()).toBe('/acme/issue/WEB-42?from=search#comments');
+    });
+
+    it('does not touch the history stack: replace, not push', () => {
+      openAt(`/acme/issue/${ISSUE}`);
+      const length = window.history.length;
+      setup({ issueRef: ISSUE });
+      expect(window.history.length).toBe(length);
+    });
+
+    it('does not redirect an issue the server has not numbered: its address stays the UUID', () => {
+      const store = issueStore();
+      store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [rows.issue(id('d9'), WEB, 0)] }));
+      openAt(`/acme/issue/${id('d9')}`);
+      setup({ store, issueRef: id('d9') });
+      expect(screen.getByText('WEB-?')).toBeDefined();
+      expect(address()).toBe(`/acme/issue/${id('d9')}`);
+    });
+
+    it('follows the issue when a pull moves it while it is open', () => {
+      openAt('/acme/issue/WEB-42');
+      const { store } = setup();
+      act(() => store.batch((tx) => tx.replaceConfirmed(movedRows)));
+      expect(title().value).toBe('Fix the login');
+      expect(address()).toBe('/acme/issue/SITE-3');
+    });
+
+    it('keeps the title being typed across the redirect', async () => {
+      openAt('/acme/issue/WEB-42');
+      const { user, store } = setup();
+      await user.click(title());
+      await user.type(title(), ' now');
+      act(() => store.batch((tx) => tx.replaceConfirmed(movedRows)));
+      expect(title().value).toBe('Fix the login now');
+    });
+
+    it('is Not found for an old ID of an issue the person cannot see, and never redirects', () => {
+      // WEB-42 moved to a private project the person isn't in: the copy has neither the issue nor its aliases.
+      const store = issueStore();
+      store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [], issue_alias: [] }));
+      openAt('/acme/issue/WEB-42');
+      const { unmount } = renderNotFound('WEB-42', store);
+      expect(screen.getByRole('main').textContent).toBe(notFoundText);
+      expect(address()).toBe('/acme/issue/WEB-42');
+      unmount();
+    });
+
+    it('is Not found for an old ID of a visible issue whose old project the person cannot see', () => {
+      // SEC-7 was Security's issue, now in Web; Ana isn't in Security, so the copy has the issue but not the project.
+      const store = issueStore();
+      store.batch((tx) =>
+        tx.replaceConfirmed({
+          ...issueRows,
+          project: issueRows.project.filter((project) => project.prefix !== 'SEC'),
+          issue: [rows.issue(ISSUE, WEB, 42)],
+          issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 42)],
+        }),
+      );
+      openAt('/acme/issue/SEC-7');
+      const { unmount } = renderNotFound('SEC-7', store);
+      expect(screen.getByRole('main').textContent).toBe(notFoundText);
+      expect(address()).toBe('/acme/issue/SEC-7');
+      unmount();
+    });
   });
 
   it('renders the description as Markdown', () => {

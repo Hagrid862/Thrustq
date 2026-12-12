@@ -3,6 +3,7 @@
 import { hasIssueNumber, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { issueKey } from '../lib/issue/issue-key';
+import { useCanonicalIssueAddress } from '../lib/issue/use-canonical-issue-address';
 import { useIssuePage } from '../lib/issue/use-issue-page';
 import { routes } from '../lib/routes';
 import { useRow } from '../lib/store';
@@ -28,10 +29,12 @@ type Props = {
  *
  * Not found is the shell's, for an issue that doesn't exist, one in a project the person can't see, an unknown ID, and
  * one that a pull takes away while it is open: the same page for all, so nothing says whether the issue exists. While
- * the copy is still being read or hasn't had its first pull, a skeleton shows after 150 ms.
+ * the copy is still being read or hasn't had its first pull, a skeleton shows after 150 ms. An address by UUID or by an
+ * old ID is replaced by the current ID (#114).
  */
 export function IssueView({ workspace, issueRef }: Props) {
-  const { presence, issue } = useIssuePage(issueRef);
+  const { presence, issue, canonicalRef } = useIssuePage(issueRef);
+  useCanonicalIssueAddress(workspace, canonicalRef);
   if (presence === 'missing') return <ShellNotFound />;
   if (presence === 'loading' || !issue) return <IssueSkeleton />;
   return <IssuePage key={issue.id} workspace={workspace} issue={issue} />;

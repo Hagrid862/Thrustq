@@ -14,13 +14,13 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]/team/[teamId]/settings`    | Team settings                                | #180             |
 | `/[workspace]/project/[prefix]`          | A project's issues, list or board            | #189, #190, #111 |
 | `/[workspace]/project/[prefix]/settings` | Project settings                             | #182             |
-| `/[workspace]/issue/[issue]`             | The issue view, by ID (`WEB-42`) or UUID     | #187             |
+| `/[workspace]/issue/[issue]`             | The issue view, by ID (`WEB-42`) or UUID     | #187, #114       |
 | `/[workspace]/settings`                  | Workspace settings (name)                    | #224             |
 | `/[workspace]/settings/members`          | Members                                      | #95              |
 
 Outside the workspace: `/` ([start](#first-run): the person's My issues, or the first run), `/invite` ([accepting an invitation](#invitations), public), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
 
-**Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; a UUID redirecting to the ID, and an old ID to the current one, are #114. A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
+**Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; a UUID is replaced by the ID, and an old ID by the current one, in the browser from the local copy (#114). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
 
 **Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in, and someone in no workspace to `/`. `[workspace]/layout.tsx` starts sync ([below](#sync)) and draws Shell C around every page.
 

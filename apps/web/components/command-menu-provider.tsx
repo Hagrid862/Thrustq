@@ -1,12 +1,15 @@
 'use client';
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { CommandSource } from '../lib/command-menu/commands';
+import type { CommandSource, CommandStep } from '../lib/command-menu/commands';
 import { CommandRegistry } from '../lib/command-menu/registry';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { CommandMenu } from './command-menu';
 
-type CommandMenuControls = { open: () => void; close: () => void; registry: CommandRegistry };
+/** `step` opens the menu inside that step, with nothing to go back to: `Esc` closes it (the `/` search). */
+type OpenOptions = { step?: CommandStep };
+
+type CommandMenuControls = { open: (options?: OpenOptions) => void; close: () => void; registry: CommandRegistry };
 
 const CommandMenuContext = createContext<CommandMenuControls | null>(null);
 
@@ -42,10 +45,11 @@ export function useRegisterCommands(source: CommandSource | null) {
  */
 export function CommandMenuProvider({ children }: { children: ReactNode }) {
   const registry = useMemo(() => new CommandRegistry(), []);
-  const [session, setSession] = useState({ id: 0, open: false });
+  const [session, setSession] = useState<{ id: number; open: boolean; step?: CommandStep }>({ id: 0, open: false });
 
   const open = useCallback(
-    () => setSession((current) => (current.open ? current : { id: current.id + 1, open: true })),
+    (options?: OpenOptions) =>
+      setSession((current) => (current.open ? current : { id: current.id + 1, open: true, step: options?.step })),
     [],
   );
   const close = useCallback(() => setSession((current) => ({ ...current, open: false })), []);
@@ -68,6 +72,7 @@ export function CommandMenuProvider({ children }: { children: ReactNode }) {
         <CommandMenu
           key={session.id}
           registry={registry}
+          initialStep={session.step}
           open={session.open}
           onOpenChange={(next) => (next ? open() : close())}
         />

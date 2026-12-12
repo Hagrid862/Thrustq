@@ -44,6 +44,11 @@ export type CommandStep = {
   /** The input's placeholder inside the step: "Find a project…". */
   placeholder: string;
   commands: readonly Command[];
+  /**
+   * A step that searches instead of listing (`/`, F11): called with the trimmed, non-empty query, and its commands are
+   * listed as they are, not filtered again, so `commands` is empty. With nothing typed the step lists nothing.
+   */
+  search?: (query: string) => readonly Command[];
 };
 
 export type Command = {

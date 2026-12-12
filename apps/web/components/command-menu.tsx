@@ -24,6 +24,8 @@ import { ShortcutKeys } from './shortcut-keys';
 
 type Props = {
   registry: CommandRegistry;
+  /** Opens inside this step (the `/` search). It is the first level: `Esc` closes there and the chip is not shown. */
+  initialStep?: CommandStep;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
@@ -105,10 +107,13 @@ function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
  * ("Back") too. "No results" is plain text in a polite live region. Focus is trapped and returns to where it came
  * from; a click on the scrim closes the menu.
  */
-export function CommandMenu({ registry, open, onOpenChange }: Props) {
+export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props) {
   const baseId = useId();
   const sources = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
-  const [steps, setSteps] = useState<readonly CommandStep[]>([]);
+  const [steps, setSteps] = useState<readonly CommandStep[]>(() => (initialStep ? [initialStep] : []));
+  // Steps below this are the menu's own first level; only the ones the person opened from there can be left.
+  const baseDepth = initialStep ? 1 : 0;
+  const canGoBack = steps.length > baseDepth;
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -131,7 +136,9 @@ export function CommandMenu({ registry, open, onOpenChange }: Props) {
     setQuery('');
     setActiveId(null);
   };
-  const back = () => enter(steps.slice(0, -1));
+  const back = () => {
+    if (canGoBack) enter(steps.slice(0, -1));
+  };
 
   const run = (command: Command) => {
     const menu: CommandRunContext = {
@@ -159,7 +166,7 @@ export function CommandMenu({ registry, open, onOpenChange }: Props) {
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (active) run(active);
-    } else if (event.key === 'Backspace' && query === '' && steps.length > 0) {
+    } else if (event.key === 'Backspace' && query === '' && canGoBack) {
       event.preventDefault();
       back();
     }
@@ -173,7 +180,7 @@ export function CommandMenu({ registry, open, onOpenChange }: Props) {
       open={open}
       onOpenChange={(next, details) => {
         // `Esc` goes back one step first; at the first level it closes.
-        if (!next && details.reason === 'escape-key' && steps.length > 0) {
+        if (!next && details.reason === 'escape-key' && canGoBack) {
           details.cancel();
           back();
           return;
@@ -203,7 +210,7 @@ export function CommandMenu({ registry, open, onOpenChange }: Props) {
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>
           <div className="flex h-command-input shrink-0 items-center gap-8 border-border-default border-b px-16">
             <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
-            {step && (
+            {step && canGoBack && (
               <button
                 type="button"
                 aria-label="Back"
@@ -285,7 +292,7 @@ export function CommandMenu({ registry, open, onOpenChange }: Props) {
           >
             <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
             <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>
-            <Hint keycap={<ShortcutKeys shortcut="close" />}>{step ? 'Back' : 'Close'}</Hint>
+            <Hint keycap={<ShortcutKeys shortcut="close" />}>{canGoBack ? 'Back' : 'Close'}</Hint>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>

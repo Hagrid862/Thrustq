@@ -1,0 +1,157 @@
+// @vitest-environment jsdom
+/**
+ * The comments of the issue view on the real sync engine (#120): a comment is on the page before the server has
+ * answered, works with no connection and goes out when it comes back, and a refused one returns to the box.
+ */
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openLocalDatabase } from '../lib/local-db';
+import { ANA, useFreshIndexedDb, WORKSPACE } from '../lib/local-db/testing';
+import { StoreProvider } from '../lib/store/hooks';
+import { ISSUE, issueRows } from '../lib/store/issue-fixture';
+import { Store } from '../lib/store/store';
+import { SyncEngine } from '../lib/sync/engine';
+import { processLock } from '../lib/sync/lock';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { fakeServer } from '../lib/sync/testing';
+import { clearToasts } from '../lib/toast';
+import { IssueView } from './issue-view';
+
+vi.mock('next/navigation', () => ({ useParams: () => ({ workspace: 'acme' }), useRouter: () => ({ push: vi.fn() }) }));
+
+let engines: SyncEngine[] = [];
+
+async function open() {
+  const { db } = await openLocalDatabase(ANA, WORKSPACE);
+  const store = new Store();
+  const server = fakeServer();
+  const engine = new SyncEngine({
+    db,
+    store,
+    userId: ANA,
+    workspaceId: WORKSPACE,
+    send: (request, signal) => server.send(request, signal),
+    sendPull: async () => {
+      throw new Error('No pull in these tests');
+    },
+    lock: processLock,
+    pushDelay: 0,
+    environment: {
+      isVisible: () => true,
+      onWake: () => () => {},
+      isOnline: () => true,
+      onConnectionChange: () => () => {},
+    },
+  });
+  await engine.load();
+  store.batch((tx) => {
+    tx.replaceConfirmed(issueRows);
+    tx.setStatus('ready');
+  });
+  engines.push(engine);
+  const user = userEvent.setup();
+  render(
+    <StoreProvider store={store}>
+      <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
+        <SyncEngineProvider value={engine}>
+          <IssueView workspace="acme" issueRef="WEB-42" />
+        </SyncEngineProvider>
+      </SyncIdentityProvider>
+    </StoreProvider>,
+  );
+  return { store, user, server, engine };
+}
+
+const composer = () => screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
+const post = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+  await user.type(composer(), text);
+  await user.click(screen.getByRole('button', { name: 'Comment' }));
+};
+/** The box empties once the comment is queued and on the page. */
+const posted = (user: ReturnType<typeof userEvent.setup>, text: string) =>
+  post(user, text).then(() => waitFor(() => expect(composer().value).toBe('')));
+const mine = () => screen.getByRole('article', { name: 'Comment by Ana' });
+
+describe('Comments on the sync engine', () => {
+  beforeEach(() => {
+    useFreshIndexedDb();
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    for (const engine of engines) engine.close();
+    engines = [];
+    cleanup();
+    clearToasts();
+  });
+
+  it('shows a comment at once, before the server has answered, and empties the box', async () => {
+    const { user, server } = await open();
+    let release = () => {};
+    server.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await posted(user, 'On the page already');
+    await waitFor(() => expect(composer().value).toBe(''));
+    expect(within(mine()).getByText('On the page already')).toBeTruthy();
+    await expect.poll(() => server.requests.length).toBe(1);
+    expect(server.runs.size).toBe(0);
+    release();
+    server.gate = null;
+    await expect.poll(() => server.runs.size).toBe(1);
+    expect(within(mine()).getByText('On the page already')).toBeTruthy();
+  });
+
+  it('works with no connection: the comment shows, waits in the queue and is sent when the connection is back', async () => {
+    const { user, server, engine } = await open();
+    server.failWith = new Error('Offline');
+    await posted(user, 'Written offline');
+    expect(within(mine()).getByText('Written offline')).toBeTruthy();
+    await expect.poll(() => server.requests.length).toBe(0);
+    await posted(user, 'A second one');
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+
+    server.failWith = null;
+    await engine.push();
+    await waitFor(() => expect(server.runs.size).toBe(2));
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+
+  it('edits and deletes a comment of its own while offline', async () => {
+    const { user, server } = await open();
+    server.failWith = new Error('Offline');
+    await posted(user, 'First draft');
+
+    await user.click(within(mine()).getByRole('button', { name: 'Edit' }));
+    const field = screen.getByRole('textbox', { name: 'Edit comment' });
+    await user.type(field, ' and more');
+    await user.click(screen.getByRole('button', { name: 'Save comment' }));
+    expect(within(mine()).getByText('First draft and more')).toBeTruthy();
+    expect(within(mine()).getByText('edited')).toBeTruthy();
+
+    await user.click(within(mine()).getByRole('button', { name: 'Delete' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete comment' }));
+    await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
+  });
+
+  it('puts a comment the server refused back into the box, with a notice, and takes it off the page', async () => {
+    const { user, server } = await open();
+    let release = () => {};
+    server.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await post(user, 'You lost access');
+    expect(within(mine()).getByText('You lost access')).toBeTruthy();
+    await expect.poll(() => server.requests.length).toBe(1);
+    const mutationId = server.requests[0]?.[0] as string;
+    server.rejectWith.set(mutationId, 'not_found');
+    release();
+    server.gate = null;
+    await waitFor(() => expect(composer().value).toBe('You lost access'));
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
+    // And it is still a draft after a reload.
+    cleanup();
+    expect(window.localStorage.getItem(`thrustq:comment-draft:${ANA}:${WORKSPACE}:${ISSUE}`)).toBe('You lost access');
+  });
+});

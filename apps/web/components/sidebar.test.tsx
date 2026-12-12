@@ -205,6 +205,63 @@ describe('Sidebar', () => {
       renderSidebar(BEN);
       expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull();
     });
+
+    const invite = async (pathname: string, engine = fakeEngine()) => {
+      navigation.pathname = pathname;
+      const { user } = renderSidebar(ANA, sidebarStore(), engine);
+      await user.click(screen.getByRole('button', { name: 'Invite people' }));
+      return user;
+    };
+
+    it('opens the dialog for the workspace from a page that is neither a team nor a project', async () => {
+      await invite('/acme/my-issues');
+      expect(screen.getByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
+    });
+
+    it('opens it for the team on its page and its settings', async () => {
+      await invite(`/acme/team/${TEAM}`);
+      expect(screen.getByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
+      cleanup();
+      await invite(`/acme/team/${TEAM}/settings`);
+      expect(screen.getByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
+    });
+
+    it('opens it for the project on its page and its settings', async () => {
+      await invite('/acme/project/SITE');
+      expect(screen.getByRole('dialog', { name: 'Invite people to Website' })).toBeDefined();
+      cleanup();
+      await invite('/acme/project/WEB/settings');
+      expect(screen.getByRole('dialog', { name: 'Invite people to Web Triage' })).toBeDefined();
+    });
+
+    it('falls back to the workspace for a team or project the copy does not have', async () => {
+      await invite('/acme/project/NOPE');
+      expect(screen.getByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
+    });
+
+    it('returns focus to the row when the dialog closes', async () => {
+      const user = await invite('/acme/my-issues');
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite people' }));
+    });
+
+    it('stays focusable but unavailable offline, with the reason in its tooltip, and opens nothing', async () => {
+      const { user } = renderSidebar(ANA, sidebarStore(), fakeEngine({ ...online, state: 'offline' }));
+      const button = screen.getByRole('button', { name: 'Invite people' });
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+      await user.tab();
+      await user.hover(button);
+      expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Needs a connection');
+      await user.click(button);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('is available with a connection', () => {
+      renderSidebar(ANA, sidebarStore(), fakeEngine());
+      expect(screen.getByRole('button', { name: 'Invite people' }).getAttribute('aria-disabled')).toBeNull();
+    });
   });
 
   describe('workspace menu', () => {

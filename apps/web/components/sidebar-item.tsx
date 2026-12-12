@@ -1,10 +1,11 @@
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { cx } from '../lib/cx';
 import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
 import { Icon } from './icon';
 import { ShortcutKeys } from './shortcut-keys';
+import { Tooltip } from './tooltip';
 
 type Common = {
   /** The 16 px leading icon. A team row has none: its chevron comes after the name. */
@@ -26,8 +27,21 @@ type Props = Common &
         /** The page being shown. Marked with `aria-current="page"`. */
         selected?: boolean;
         onClick?: never;
+        unavailable?: never;
+        ref?: never;
       }
-    | { href?: never; selected?: never; onClick?: () => void }
+    | {
+        href?: never;
+        selected?: never;
+        onClick?: () => void;
+        /**
+         * Why the action can't run right now ("Needs a connection"). The button stays focusable but `aria-disabled`,
+         * and a tooltip gives the reason (accessibility.md, "Disabled actions"). The click does nothing.
+         */
+        unavailable?: string;
+        /** The button, for a dialog it opens to return focus to. */
+        ref?: Ref<HTMLButtonElement>;
+      }
   );
 
 /**
@@ -52,7 +66,7 @@ export const sidebarOnOverlay = '[&_[aria-current=page]]:bg-surface-overlay-hove
  * Icons are props, so this renders inside a client component (the `Sidebar`): Tabler icons can't cross the
  * server to client boundary.
  */
-export function SidebarItem({ icon, label, trailing, shortcut, indent, className, ...target }: Props) {
+export function SidebarItem({ icon, label, trailing, shortcut, indent, className, ref, ...target }: Props) {
   const keyShortcuts = shortcut && ariaKeyShortcuts(shortcut);
   const selected = 'href' in target && target.selected;
   const classes = cx(
@@ -82,9 +96,23 @@ export function SidebarItem({ icon, label, trailing, shortcut, indent, className
       </Link>
     );
   }
-  return (
-    <button type="button" onClick={target.onClick} aria-keyshortcuts={keyShortcuts} className={cx(classes, 'w-full')}>
+  const button = (
+    <button
+      ref={ref}
+      type="button"
+      onClick={target.unavailable ? undefined : target.onClick}
+      aria-disabled={target.unavailable ? true : undefined}
+      aria-keyshortcuts={keyShortcuts}
+      className={cx(classes, 'w-full', target.unavailable && 'text-text-disabled')}
+    >
       {content}
     </button>
+  );
+  return target.unavailable ? (
+    <Tooltip label={target.unavailable} side="right">
+      {button}
+    </Tooltip>
+  ) : (
+    button
   );
 }

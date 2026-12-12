@@ -52,4 +52,10 @@ describe('the shortcut table', () => {
     expect(ariaKeyShortcuts('toggle-sidebar')).toBe('Meta+\\ Control+\\');
     expect(ariaKeyShortcuts('create-issue')).toBe('C');
   });
+
+  it("has no entry for Invite people: its only entry is the sidebar's, and the command menu doesn't list it (F2, #98)", () => {
+    for (const [id, shortcut] of Object.entries(shortcuts)) {
+      expect(`${id} ${shortcut.label}`).not.toMatch(/invit/i);
+    }
+  });
 });

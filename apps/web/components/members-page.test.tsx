@@ -24,6 +24,9 @@ vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 const IMPACT = { lostProjects: 4, lostPrivateProjects: 3, unassignedIssues: 12 };
 
+/** What `GET /api/invitations` answers: the page asks for it beside the removal impact. */
+let pendingRows: unknown[] = [];
+
 const IDLE: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
 
 type Fake = { engine: SyncEngine; mutate: ReturnType<typeof vi.fn>; setStatus: (status: SyncStatus) => void };
@@ -93,6 +96,9 @@ function renderPage({
   return { user, store, ...fake };
 }
 
+/** The calls for the removal impact: the page also asks for the pending invitations. */
+const impactCalls = () => vi.mocked(api).mock.calls.filter(([, path]) => String(path).includes('removal-impact'));
+
 const row = (name: string) =>
   within(screen.getByRole('list', { name: 'Members' }))
     .getByText(name)
@@ -115,7 +121,9 @@ function twoOwners(): Store {
 describe('MembersPage', () => {
   beforeEach(() => {
     setViewportWidth(1440);
-    vi.mocked(api).mockResolvedValue(IMPACT as never);
+    pendingRows = [];
+    vi.mocked(api).mockImplementation((async (_method: string, path: string) =>
+      path === '/api/invitations' ? { invitations: pendingRows } : IMPACT) as never);
   });
   afterEach(() => {
     cleanup();
@@ -168,6 +176,44 @@ describe('MembersPage', () => {
       expect(row('Ana').textContent).toContain('Owner');
       expect(row('Ben').textContent).toContain('(you)');
       expect(within(screen.getByRole('list', { name: 'Members' })).queryAllByRole('button')).toHaveLength(0);
+    });
+  });
+
+  describe('pending invitations', () => {
+    const invitation = (email: string | null, extra: object = {}) => ({
+      id: id(email ?? 'link'),
+      kind: email ? 'email' : 'link',
+      email,
+      teamId: null,
+      projectId: null,
+      invitedById: ANA,
+      expiresAt: '2099-12-19T12:00:00.000Z',
+      createdAt: '2026-12-12T12:00:00.000Z',
+      ...extra,
+    });
+
+    it('lists them under the members for an owner, with Resend and Revoke', async () => {
+      pendingRows = [invitation('dan@example.test'), invitation(null)];
+      renderPage();
+      const list = await screen.findByRole('list', { name: 'Pending invitations' });
+      expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+      expect(within(list).getByRole('button', { name: 'Resend the invitation to dan@example.test' })).toBeTruthy();
+      expect(within(list).getByRole('button', { name: 'More for Invitation link' })).toBeTruthy();
+      // They are not members: the list of members stays as it was.
+      expect(within(screen.getByRole('list', { name: 'Members' })).getAllByRole('listitem')).toHaveLength(3);
+    });
+
+    it('is left out when there are none', async () => {
+      renderPage();
+      await waitFor(() => expect(api).toHaveBeenCalledWith('get', '/api/invitations', expect.anything()));
+      expect(screen.queryByRole('list', { name: 'Pending invitations' })).toBeNull();
+    });
+
+    it('is not shown to a member, and not asked for', () => {
+      pendingRows = [invitation('dan@example.test')];
+      renderPage({ userId: BEN });
+      expect(screen.queryByRole('list', { name: 'Pending invitations' })).toBeNull();
+      expect(api).not.toHaveBeenCalledWith('get', '/api/invitations', expect.anything());
     });
   });
 
@@ -336,19 +382,24 @@ describe('MembersPage', () => {
       const fake = fakeEngine(undefined, { ...IDLE, state: 'offline' });
       const { user } = renderPage({ fake });
       const dialog = await openDialog(user);
-      expect(api).not.toHaveBeenCalled();
+      expect(impactCalls()).toHaveLength(0);
       act(() => fake.setStatus(IDLE));
       await within(dialog).findByText(/will lose access to 3 private projects/);
-      expect(api).toHaveBeenCalledTimes(1);
+      expect(impactCalls()).toHaveLength(1);
     });
 
     it('offers Try again when the impact could not be loaded', async () => {
-      vi.mocked(api).mockRejectedValueOnce(new Error('boom'));
+      let failures = 1;
+      vi.mocked(api).mockImplementation((async (_method: string, path: string) => {
+        if (path === '/api/invitations') return { invitations: [] };
+        if (failures-- > 0) throw new Error('boom');
+        return IMPACT;
+      }) as never);
       const { user } = renderPage();
       const dialog = await openDialog(user);
       await user.click(await within(dialog).findByRole('button', { name: 'Try again' }));
       await within(dialog).findByText(/will lose access to 3 private projects/);
-      expect(api).toHaveBeenCalledTimes(2);
+      expect(impactCalls()).toHaveLength(2);
     });
 
     it('stays open with a notice when the server refuses it', async () => {

@@ -19,6 +19,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { useInviteScope } from '../lib/invitation/scope';
 import { routes } from '../lib/routes';
 import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -26,6 +27,7 @@ import { Avatar } from './avatar';
 import { CreateTeamDialog, NEEDS_CONNECTION, useCanCreateTeam } from './create-team-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { InviteDialog, useCanInvite } from './invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
@@ -129,6 +131,32 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
   );
 }
 
+/**
+ * "Invite people" at the bottom of the sidebar, for owners (F2): the only entry, the command menu doesn't list it. It
+ * opens the dialog for the team or project of the page being shown, else the workspace. Inviting needs a connection,
+ * so offline the row stays focusable and says "Needs a connection" (`aria-disabled`, accessibility.md); the dialog
+ * itself says it too, should it be open when the connection drops. The phone drawer stays open under the dialog, which
+ * lives in it.
+ */
+function InviteButton() {
+  const canInvite = useCanInvite();
+  const scope = useInviteScope();
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <SidebarItem
+        ref={row}
+        icon={IconUserPlus}
+        label="Invite people"
+        unavailable={canInvite ? undefined : NEEDS_CONNECTION}
+        onClick={() => setOpen(true)}
+      />
+      <InviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={row} />
+    </>
+  );
+}
+
 /** A project row: the Triage project has the inbox icon, a private one a lock after the name, read as "private". */
 function ProjectRow({
   workspace,
@@ -220,8 +248,8 @@ function TeamSection({
  * people (owners) with the sync indicator at the bottom.
  *
  * It reads the person's teams, projects and role from the local copy (#91): a private project the person isn't in
- * and an archived project never appear. Create issue, Search and Invite people are wired by their own issues (#117,
- * #193, #184); the My issues count and the Saved views section by theirs.
+ * and an archived project never appear. Create issue and Search are wired by their own issues (#117, #193); the My
+ * issues count and the Saved views section by theirs. Invite people opens the invite dialog (#98).
  *
  * Keyboard (accessibility.md): every row is a link or a button in the tab order, in visual order, after the skip
  * link and before the header. The workspace menu opens with `Enter` or `Space` and moves with the arrows.
@@ -268,7 +296,7 @@ export function Sidebar({ workspace, className }: Props) {
       </section>
 
       <div className="flex shrink-0 flex-col gap-2">
-        {owner && <SidebarItem icon={IconUserPlus} label="Invite people" />}
+        {owner && <InviteButton />}
         <SyncIndicator state={sync.state} />
       </div>
     </nav>

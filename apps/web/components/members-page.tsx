@@ -8,6 +8,7 @@ import type { MutationHandle } from '../lib/sync';
 import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { MemberRow } from './member-row';
+import { PendingInvitations } from './pending-invitations';
 import { RemoveMemberDialog } from './remove-member-dialog';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -21,7 +22,7 @@ type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
  * "⋯" and removes someone behind the impact dialog; both are online mutations, so offline they are disabled with
  * "Needs a connection" and the row shows the new role only after the server applied it. The last owner can be neither
  * demoted nor removed (D10): that is read from the synced rows, the server refuses it too. A member sees the same list
- * read-only. Pending invitations are added by the invitation issues.
+ * read-only. An owner also sees the pending invitations below the list (#98).
  */
 export function MembersPage() {
   const identity = useSyncIdentity();
@@ -150,6 +151,7 @@ export function MembersPage() {
             })}
           </ul>
         )}
+        <PendingInvitations owner={owner} />
       </ShellContent>
       {removal && removing && (
         <RemoveMemberDialog

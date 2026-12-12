@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
-import { ANA, sidebarStore } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, sidebarStore } from '../lib/store/sidebar-fixture';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { CreateIssueProvider } from './create-issue-provider';
 import { FirstRunEmptyState } from './first-run-empty-state';
@@ -26,7 +26,7 @@ describe('FirstRunEmptyState', () => {
         <SyncIdentityProvider value={{ userId: ANA, workspaceId: id('1') }}>
           <SyncEngineProvider value={fakeEngine().engine}>
             <CreateIssueProvider workspace="acme">
-              <FirstRunEmptyState />
+              <FirstRunEmptyState workspace="acme" prefix="WEB" />
             </CreateIssueProvider>
           </SyncEngineProvider>
         </SyncIdentityProvider>
@@ -36,5 +36,27 @@ describe('FirstRunEmptyState', () => {
     await user.click(screen.getByRole('button', { name: 'Create issue' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Create issue' })).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Project: Triage' })).toBeTruthy();
+  });
+
+  it('has both hints for an owner, and only Create issue for anyone else', () => {
+    const render_ = (userId: string) => {
+      cleanup();
+      render(
+        <StoreProvider store={sidebarStore()}>
+          <SyncIdentityProvider value={{ userId, workspaceId: id('1') }}>
+            <SyncEngineProvider value={fakeEngine().engine}>
+              <CreateIssueProvider workspace="acme">
+                <FirstRunEmptyState workspace="acme" prefix="WEB" />
+              </CreateIssueProvider>
+            </SyncEngineProvider>
+          </SyncIdentityProvider>
+        </StoreProvider>,
+      );
+    };
+    render_(ANA);
+    expect(screen.getByRole('button', { name: 'Create project' })).toBeTruthy();
+    render_(BEN);
+    expect(screen.getByRole('button', { name: 'Create issue' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
   });
 });

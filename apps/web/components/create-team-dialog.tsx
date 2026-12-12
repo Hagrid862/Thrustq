@@ -22,10 +22,10 @@ import { TextInput } from './text-input';
 export const NEEDS_CONNECTION = 'Needs a connection';
 
 /**
- * Whether a team can be created now: `team.create` is an online mutation (sync-protocol.md), so it needs a running
- * engine and a connection. The indicator's `error` state counts as offline: to the person it is the same situation.
+ * Whether an owner's online mutation (`team.create`, `project.create`) can be sent now: they are online mutations
+ * (sync-protocol.md), so they need a running engine and a connection. The indicator's `error` state counts as offline: to the person it is the same situation.
  */
-export function useCanCreateTeam(): boolean {
+export function useCanCreate(): boolean {
   const engine = useSyncEngine();
   const { state, stopped } = useSyncStatus();
   return engine !== null && stopped === null && state !== 'offline' && state !== 'error';
@@ -107,7 +107,7 @@ function CreateTeamForm({
 }) {
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
-  const canCreate = useCanCreateTeam();
+  const canCreate = useCanCreate();
   const noteId = useId();
   const [name, setName] = useState('');
   const [prefix, setPrefix] = useState('');

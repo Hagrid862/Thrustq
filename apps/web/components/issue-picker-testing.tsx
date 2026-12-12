@@ -27,6 +27,11 @@ export function fakeEngine(answer: Answer = { status: 'applied', result: {} }, s
     mutate,
     subscribeStatus: () => () => {},
     getStatus: () => status,
+    getDraft: () => undefined,
+    subscribeDrafts: () => () => {},
+    editDraft: vi.fn(async () => {}),
+    discardDraft: vi.fn(async () => {}),
+    sendDraft: vi.fn(async () => null),
   } as unknown as SyncEngine;
   return { engine, mutate };
 }

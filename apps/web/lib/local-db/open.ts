@@ -1,6 +1,7 @@
 import { SYNC_PROTOCOL_VERSION } from '@thrustq/shared';
 import { Dexie } from 'dexie';
 import {
+  type DescriptionDraft,
   LOCAL_SCHEMA_VERSION,
   type LocalDatabase,
   localDatabaseName,
@@ -27,7 +28,7 @@ export type OpenedLocalDatabase = {
 };
 
 /** What survives a schema reset that IndexedDB can't do in place. */
-type Rescued = { clientId: string | null; queue: QueueEntry[] };
+type Rescued = { clientId: string | null; queue: QueueEntry[]; drafts: DescriptionDraft[] };
 
 function createDexie(name: string): LocalDatabase {
   const db = new Dexie(name) as LocalDatabase;
@@ -65,19 +66,38 @@ function toQueueEntry(value: unknown): QueueEntry | null {
   };
 }
 
+/** A description draft written by another version, in this version's shape; `null` when it isn't one. */
+function toDraft(value: unknown): DescriptionDraft | null {
+  if (!isRecord(value)) return null;
+  const { issue_id, text, base_version, server_version, source, updated_at } = value;
+  if (typeof issue_id !== 'string' || typeof text !== 'string' || typeof base_version !== 'number') return null;
+  return {
+    issue_id,
+    text,
+    base_version,
+    server_version: typeof server_version === 'number' ? server_version : null,
+    source: source === 'edited' ? 'edited' : 'rejected',
+    updated_at: typeof updated_at === 'string' ? updated_at : new Date(0).toISOString(),
+  };
+}
+
 /**
- * Reads the queue and the `client_id` of a database this code can't open (a newer version after a rollback, or a
+ * Reads the queue, the drafts and the `client_id` of a database this code can't open (a newer version after a rollback, or a
  * changed primary key), then deletes the database. Opened without a schema, Dexie takes whatever is on disk.
  */
 async function rescue(name: string): Promise<Rescued> {
   const old = new Dexie(name);
-  const rescued: Rescued = { clientId: null, queue: [] };
+  const rescued: Rescued = { clientId: null, queue: [], drafts: [] };
   try {
     await old.open();
     const tableNames = new Set(old.tables.map((table) => table.name));
     if (tableNames.has('queue')) {
       const rows: unknown[] = await old.table('queue').toArray();
       rescued.queue = rows.flatMap((row) => toQueueEntry(row) ?? []);
+    }
+    if (tableNames.has('drafts')) {
+      const rows: unknown[] = await old.table('drafts').toArray();
+      rescued.drafts = rows.flatMap((row) => toDraft(row) ?? []);
     }
     if (tableNames.has('meta')) {
       const meta: unknown = await old.table('meta').get('sync');
@@ -92,7 +112,7 @@ async function rescue(name: string): Promise<Rescued> {
 
 /**
  * Opens the local database of a person in a workspace, creating it on first use. A database of another local schema
- * or protocol version loses its confirmed copy and keeps its queue and `client_id`, then reports that a full download
+ * or protocol version loses its confirmed copy and keeps its queue, its description drafts and its `client_id`, then reports that a full download
  * is needed (ADR 0002). Flushing the queue before an update is the engine's business; nothing here needs the network.
  */
 export async function openLocalDatabase(userId: string, workspaceId: string): Promise<OpenedLocalDatabase> {
@@ -132,9 +152,11 @@ export async function openLocalDatabase(userId: string, workspaceId: string): Pr
       }
       // Rows of an in-place upgrade may have an older shape too: rewrite the queue in this version's.
       const queue = rescued?.queue ?? (await db.queue.toArray()).flatMap((row) => toQueueEntry(row) ?? []);
+      const drafts = rescued?.drafts ?? (await db.drafts.toArray()).flatMap((row) => toDraft(row) ?? []);
       const clientId = rescued?.clientId ?? meta?.client_id ?? uuid7();
       await Promise.all(db.tables.map((table) => table.clear()));
       await db.queue.bulkPut(queue);
+      await db.drafts.bulkPut(drafts);
       await db.meta.put(initialSyncMeta(userId, workspaceId, clientId));
       return 'schema_reset';
     })

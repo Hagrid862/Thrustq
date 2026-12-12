@@ -2,6 +2,7 @@ import { uuid7Schema } from '@thrustq/shared';
 import { Dexie } from 'dexie';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applyPullChanges } from './confirmed-copy';
+import { putDraft, readDrafts } from './drafts';
 import { openLocalDatabase } from './open';
 import { enqueueMutation, markMutationApplied, readQueue } from './queue';
 import { LOCAL_SCHEMA_VERSION, localDatabaseName } from './schema';
@@ -180,6 +181,46 @@ describe('openLocalDatabase', () => {
         [pending, 'pending', null],
         [applied, 'applied', 0],
       ]);
+    });
+
+    it('keeps the description drafts when the confirmed copy is dropped', async () => {
+      const first = await openLocalDatabase(ANA, WORKSPACE);
+      await applyPullChanges(first.db, sync, { resultMarkAtSend: 0 });
+      const draft = {
+        issue_id: ISSUE,
+        text: 'My text',
+        base_version: 2,
+        server_version: 3,
+        source: 'edited' as const,
+        updated_at: '2026-12-10T10:00:00.000Z',
+      };
+      await putDraft(first.db, draft);
+      const meta = await first.db.meta.get('sync');
+      await first.db.meta.put({ ...(meta as NonNullable<typeof meta>), schema_version: LOCAL_SCHEMA_VERSION - 1 });
+      first.db.close();
+
+      const reopened = await openLocalDatabase(ANA, WORKSPACE);
+      expect(reopened.status).toBe('schema_reset');
+      expect(await reopened.db.issue.count()).toBe(0);
+      expect(await readDrafts(reopened.db)).toEqual([draft]);
+    });
+
+    it('rescues the description drafts from a newer database it cannot open, and from an older one without the table', async () => {
+      const draft = { issue_id: ISSUE, text: 'My text', base_version: 0, server_version: 1, source: 'rejected' };
+      await writeOtherVersion(
+        LOCAL_SCHEMA_VERSION + 1,
+        { queue: '++seq, &mutation_id', meta: 'key', drafts: 'issue_id', newer: 'id' },
+        { meta: [oldMeta(LOCAL_SCHEMA_VERSION + 1)], drafts: [draft, { issue_id: 'junk' }] },
+      );
+      const rescued = await openLocalDatabase(ANA, WORKSPACE);
+      expect(await readDrafts(rescued.db)).toEqual([{ ...draft, updated_at: new Date(0).toISOString() }]);
+      rescued.db.close();
+      await Dexie.delete(localDatabaseName(ANA, WORKSPACE));
+
+      // Version 1 had no drafts table: the upgrade adds it, empty.
+      await writeOtherVersion(0.5, { queue: '++seq, &mutation_id', meta: 'key' }, { meta: [oldMeta(1)] });
+      const upgraded = await openLocalDatabase(ANA, WORKSPACE);
+      expect(await readDrafts(upgraded.db)).toEqual([]);
     });
 
     it('rescues the queue when a table changed its primary key', async () => {

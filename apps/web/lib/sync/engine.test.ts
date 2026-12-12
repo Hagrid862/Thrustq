@@ -270,10 +270,8 @@ describe('the sync engine', () => {
 
     it('keeps each request under the push size limit', async () => {
       const { engine } = await openTab(server);
-      const description = 'a'.repeat(100_000);
-      for (let version = 0; version < 15; version++) {
-        await engine.mutate('issue.set_description', { issue_id: ISSUE, description, base_version: version });
-      }
+      const body = 'a'.repeat(100_000);
+      for (let n = 0; n < 15; n++) await engine.mutate('comment.create', { id: uuid7(), issue_id: ISSUE, body });
       const sizes: number[] = [];
       const sending = server.send;
       server.send = (request, signal) => {

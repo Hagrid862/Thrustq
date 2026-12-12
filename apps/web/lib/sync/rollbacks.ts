@@ -66,7 +66,7 @@ function because(reason: RollbackReason): string {
     case 'invalid_parent':
       return ': it can’t be a sub-issue there.';
     case 'description_conflict':
-      return ': the description changed meanwhile.';
+      return ': the description changed meanwhile. Your text is kept as a draft.';
     default:
       return '.';
   }

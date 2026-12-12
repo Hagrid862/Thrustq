@@ -8,6 +8,7 @@ import { useIssuePage } from '../lib/issue/use-issue-page';
 import { routes } from '../lib/routes';
 import { useRow } from '../lib/store';
 import { Delayed } from './delayed';
+import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
 import { IssueHeaderRow } from './issue-header-row';
 import { IssueProperties } from './issue-properties';
@@ -100,6 +101,9 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           />
           <div className="lg:col-start-1">
             <IssueDescription issue={issue} />
+          </div>
+          <div className="mt-16 lg:col-start-1">
+            <IssueComments issue={issue} />
           </div>
         </div>
       </ShellContent>

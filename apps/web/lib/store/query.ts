@@ -263,6 +263,17 @@ export function selectUser(query: Query, userId: string): SyncRow<'user'> | unde
   return query.row('user', userId);
 }
 
+/** Who wrote a comment: the name to show, and whether they have left the workspace (D9). `null` before the directory arrives. */
+export type CommentAuthor = { name: string; former: boolean };
+
+export function selectCommentAuthor(query: Query, userId: string): CommentAuthor | null {
+  const user = query.row('user', userId);
+  if (!user) return null;
+  const membershipId = query.lookup('workspaceMemberByUser', userId);
+  const membership = membershipId ? query.row('workspace_member', membershipId) : undefined;
+  return { name: personLabel(user), former: membership?.removed_at != null };
+}
+
 /** A person of the workspace: the directory entry, the membership and whether they left. */
 export type Person = { user: SyncRow<'user'>; membership: SyncRow<'workspace_member'>; former: boolean };
 

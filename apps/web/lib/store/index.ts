@@ -2,6 +2,7 @@ export {
   StoreProvider,
   useActivityIds,
   useAssignedIssueCounter,
+  useCommentAuthor,
   useCommentIds,
   useHasNewAssignment,
   useIssue,
@@ -41,6 +42,7 @@ export {
 } from './indexes';
 export { loadStore } from './load';
 export {
+  type CommentAuthor,
   countAssignedIssues,
   type IssueByKey,
   type IssueGroup,
@@ -53,6 +55,7 @@ export {
   Query,
   Selection,
   sameResult,
+  selectCommentAuthor,
   selectHasNewAssignment,
   selectIssueByKey,
   selectIssueGroups,

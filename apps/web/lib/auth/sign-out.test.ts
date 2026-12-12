@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
 import { applyPullChanges, enqueueMutation, openLocalDatabase, uuid7 } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { readIdentityHint, writeIdentityHint } from '../sync/start';
@@ -59,6 +60,13 @@ describe('signing out', () => {
       await signOut(null, { end: async () => true, navigate: vi.fn() });
       expect(readIdentityHint('acme')).toBeNull();
       expect(readIdentityHint('other')).toBeNull();
+    });
+
+    it('forgets every unsent comment text, so no draft outlives the copy', async () => {
+      const owner = { userId: ANA, workspaceId: WORKSPACE, issueId: id('d1') };
+      writeCommentDraft(owner, 'half a thought');
+      await signOut(null, { end: async () => true, navigate: vi.fn() });
+      expect(readCommentDraft(owner)).toBe('');
     });
 
     it('deletes the copy before it ends the session, and tells the other tabs in between', async () => {

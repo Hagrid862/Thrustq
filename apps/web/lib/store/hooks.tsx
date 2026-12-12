@@ -7,6 +7,7 @@
 import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import {
+  type CommentAuthor,
   countAssignedIssues,
   type IssueByKey,
   type IssueGroup,
@@ -16,6 +17,7 @@ import {
   type Person,
   Query,
   Selection,
+  selectCommentAuthor,
   selectHasNewAssignment,
   selectIssueByKey,
   selectIssueGroups,
@@ -196,6 +198,11 @@ export function useHasNewAssignment(issueId: string, userId: string): boolean {
 
 export function useIssueLabels(issueId: string): SyncRow<'label'>[] {
   return useQuery(`labels:${issueId}`, (query) => selectIssueLabels(query, issueId));
+}
+
+/** The name and former-member mark of a comment's author. `null` while the directory has no entry for them. */
+export function useCommentAuthor(userId: string): CommentAuthor | null {
+  return useQuery(`comment-author:${userId}`, (query) => selectCommentAuthor(query, userId));
 }
 
 /** Comment IDs of an issue, oldest first. */

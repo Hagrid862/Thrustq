@@ -1,3 +1,4 @@
+import { clearCommentDrafts } from '../issue/comment-drafts';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
 import type { SyncEngine } from '../sync/engine';
 import { clearIdentityHints } from '../sync/start';
@@ -76,6 +77,7 @@ export async function signOut(
     throw error;
   }
   clearIdentityHints();
+  clearCommentDrafts();
   announceSignOut();
   if (await end()) clearSignOutPending();
   navigate(signInRoute);

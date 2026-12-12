@@ -7,6 +7,7 @@
 import { id, rows, WEB } from '../local-db/testing';
 import { APPS, BEN, OLD, OPS, SECURITY, sidebarRows, WEBSITE } from './sidebar-fixture';
 import { Store } from './store';
+import type { TableRows } from './tables';
 
 export const LOGIN = id('d11');
 export const KEYS = id('d12');
@@ -35,7 +36,7 @@ export const listRows = {
   ],
 };
 
-export function listStore(overrides: Partial<typeof listRows> = {}): Store {
+export function listStore(overrides: TableRows = {}): Store {
   const store = new Store();
   store.batch((tx) => {
     tx.replaceConfirmed({ ...listRows, ...overrides });

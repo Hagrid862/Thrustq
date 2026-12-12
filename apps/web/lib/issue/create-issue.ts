@@ -3,6 +3,7 @@
  * the `issue.create` arguments and the toast after it. The dialog is `components/create-issue-dialog.tsx`.
  */
 import {
+  codePointLength,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
   type IssueStatus,
@@ -49,7 +50,8 @@ export function hasContent(draft: Draft, initial: Draft): boolean {
 
 /** Create is possible once the title has text and fits the server's limit. */
 export function titleProblem(title: string): 'empty' | 'long' | null {
-  const length = title.trim().length;
+  // Code points, as the server counts them: an emoji is one, though two UTF-16 units.
+  const length = codePointLength(title.trim());
   if (length === 0) return 'empty';
   return length > ISSUE_TITLE_MAX_LENGTH ? 'long' : null;
 }

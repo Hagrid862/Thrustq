@@ -81,6 +81,18 @@ describe('CreateIssueDialog', () => {
     expect(window.localStorage.getItem(`thrustq:last-issue-project:${id('1')}`)).toBe(WEB);
   });
 
+  it('accepts 200 emoji (the server counts characters, not UTF-16 units) and refuses a title that is too long', async () => {
+    const { user, mutate } = setup();
+    await user.click(title());
+    await user.paste('😀'.repeat(200));
+    expect(create().getAttribute('aria-disabled')).toBeNull();
+    await user.paste('😀'.repeat(56));
+    expect(create().getAttribute('aria-disabled')).toBe('true');
+    expect(within(dialog()).getByRole('status').textContent).toBe('Use 255 characters or fewer in the title.');
+    await user.keyboard('{Enter}');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
   it('does nothing on Enter or Create while the title is empty', async () => {
     const { user, mutate, onOpenChange } = setup();
     await user.keyboard('{Enter}');

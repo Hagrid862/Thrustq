@@ -72,20 +72,23 @@ export function scopeExplanation(scope: InviteScope, workspaceName: string): str
 export const EXPIRY_TEXT = `Invitations expire after ${INVITATION_EXPIRES_IN_DAYS} days. A link works once.`;
 
 /**
- * The addresses in what was typed or pasted: split at spaces, commas, semicolons and new lines, the angle brackets of
- * "Ana <ana@example.com>" taken off, the same address (in any case) kept once. Whether each one is an address is the
- * API's to say (F2: "the rest of the list still sends").
+ * The addresses in what was typed or pasted. What sits in angle brackets is an address, whatever stands before it:
+ * "Ana Kowalska <ana@example.com>" and `"Kowalska, Ana" <ana@example.com>` give `ana@example.com`. The rest is split
+ * at spaces, commas, semicolons and new lines. The same address (in any case) is kept once. Whether each one is an
+ * address is the API's to say (F2: "the rest of the list still sends").
  */
 export function parseEmails(text: string): string[] {
   const seen = new Set<string>();
   const emails: string[] = [];
-  for (const part of text.split(/[\s,;]+/)) {
-    const email = part.replace(/^<|>$/g, '');
+  const add = (email: string) => {
     const key = email.toLowerCase();
-    if (email === '' || seen.has(key)) continue;
+    if (email === '' || seen.has(key)) return;
     seen.add(key);
     emails.push(email);
-  }
+  };
+  // Pasted from a mail client's To field: "Name" <address>, in the order they stand.
+  const pattern = /(?:"[^"]*"\s*|[^<>,;@\n]*?)<([^<>\s]*)>|[^\s,;]+/g;
+  for (const match of text.matchAll(pattern)) add(match[1] ?? match[0]);
   return emails;
 }
 

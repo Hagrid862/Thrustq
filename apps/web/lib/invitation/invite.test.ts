@@ -55,8 +55,23 @@ describe('parseEmails', () => {
     expect(parseEmails('   ')).toEqual([]);
   });
 
-  it('takes the angle brackets off a pasted "Name <address>"', () => {
+  it('takes the address out of a pasted "Name <address>", whatever the name looks like', () => {
     expect(parseEmails('<a@x.test>')).toEqual(['a@x.test']);
+    expect(parseEmails('Ana Kowalska <ana@example.com>, Ben <ben@example.com>')).toEqual([
+      'ana@example.com',
+      'ben@example.com',
+    ]);
+    expect(parseEmails('"Kowalska, Ana" <ana@example.com>')).toEqual(['ana@example.com']);
+    expect(parseEmails('Ana <ana@example.com>\nben@example.com; "Cal" <cal@example.com> dee@example.com')).toEqual([
+      'ana@example.com',
+      'ben@example.com',
+      'cal@example.com',
+      'dee@example.com',
+    ]);
+  });
+
+  it('does not lose bare addresses written before a bracketed one', () => {
+    expect(parseEmails('a@x.test b@x.test Cal <c@x.test>')).toEqual(['a@x.test', 'b@x.test', 'c@x.test']);
   });
 
   it('leaves what is not an address to the API', () => {

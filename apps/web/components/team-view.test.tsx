@@ -2,12 +2,13 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { id, TEAM, WEB } from '../lib/local-db/testing';
+import { id, rows, TEAM, WEB } from '../lib/local-db/testing';
 import { listStore } from '../lib/store/list-fixture';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { optionTexts } from './issue-picker-testing';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { TeamView } from './team-view';
 
@@ -78,6 +79,28 @@ describe('TeamView', () => {
     expect(row.getByRole('button', { name: 'Assignee: Ben' })).toBeTruthy();
     expect(row.queryByText('Security')).toBeNull();
     expect(within(rowFor('Pick a font')).getByRole('button', { name: 'Assignee: Unassigned' })).toBeTruthy();
+  });
+
+  it('offers A the people of the selected issue’s own project, not of the first one', async () => {
+    // Cal is in team Web, so Triage (public) lists him; the private Security project lists only its members.
+    const store = listStore({
+      team_member: [...sidebarRows.team_member, { ...rows.teamMember(id('b9')), user_id: CAL }],
+      workspace_member: sidebarRows.workspace_member,
+    });
+    const user = open(TEAM, { store });
+    const select = async (title: string) => {
+      for (let step = 0; step < 6 && rowFor(title).getAttribute('data-selected') === null; step++) {
+        await user.keyboard('j');
+      }
+    };
+    await select('Rotate keys');
+    await user.keyboard('a');
+    const names = () => optionTexts(screen.getByRole('listbox', { name: 'Assign to' }));
+    expect(names()).toEqual(['Assign to me', 'Unassigned', 'Ana', 'Ben']);
+    await user.keyboard('{Escape}');
+    await select('Fix the login');
+    await user.keyboard('a');
+    expect(names()).toEqual(['Assign to me', 'Unassigned', 'Ana', 'Ben', 'Cal']);
   });
 
   it('opens Create issue in the team’s Triage project, from the toolbar and from a group’s "+"', async () => {

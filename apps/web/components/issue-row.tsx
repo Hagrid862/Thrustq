@@ -56,6 +56,8 @@ export const IssueRow = memo(function IssueRow({
     () => document.querySelector<HTMLElement>(`[data-issue-id="${CSS.escape(issueId)}"]`),
     [issueId],
   );
+  // A project that isn't in the copy can't happen in the normal flow: a pull drops the issues of a project the person
+  // lost access to (D9). The row is left out, as an issue that went, rather than drawn without its ID.
   if (!issue || !project) return null;
   const key = issueKey(project.prefix, issue);
   const summary = [

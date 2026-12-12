@@ -1,36 +1,33 @@
-// @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SidebarProvider } from '../../../../../components/sidebar-provider';
-import { setViewportWidth } from '../../../../../lib/testing/viewport';
+import { describe, expect, it, vi } from 'vitest';
+import { ProjectView } from '../../../../../components/project-view';
 import ProjectPage from './page';
 
-async function open(searchParams: Record<string, string>) {
-  const page = await ProjectPage({
-    params: Promise.resolve({ workspace: 'acme', prefix: 'ACM' }),
+vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new Error('NEXT_NOT_FOUND');
+  },
+}));
+
+async function open(prefix: string, searchParams: Record<string, string>) {
+  return ProjectPage({
+    params: Promise.resolve({ workspace: 'acme', prefix }),
     searchParams: Promise.resolve(searchParams),
   });
-  render(
-    <SidebarProvider initialCollapsed={false} initialWidth={null}>
-      {page}
-    </SidebarProvider>,
-  );
 }
 
 describe('the project page', () => {
-  beforeEach(() => setViewportWidth(1440));
-  afterEach(cleanup);
-
-  it('shows the first-run empty state with both hints right after the workspace was created', async () => {
-    await open({ 'first-run': '' });
-    expect(screen.getByRole('heading', { level: 1, name: 'ACM' })).toBeTruthy();
-    expect(screen.getByText('No issues yet.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Create issue' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Create project' })).toBeTruthy();
+  it('is the project view of the address, which reads the local copy', async () => {
+    const page = await open('ACM', {});
+    expect(page.type).toBe(ProjectView);
+    expect(page.props).toEqual({ workspace: 'acme', prefix: 'ACM', firstRun: false });
   });
 
-  it('is the placeholder otherwise, until the list is built', async () => {
-    await open({});
-    expect(screen.queryByText('No issues yet.')).toBeNull();
+  it('tells the view it is the first run right after the workspace was created', async () => {
+    const page = await open('ACM', { 'first-run': '' });
+    expect(page.props).toMatchObject({ firstRun: true });
+  });
+
+  it('is Not found for a prefix that can not be one', async () => {
+    await expect(open('acm-1', {})).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });

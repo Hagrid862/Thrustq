@@ -6,23 +6,39 @@ The Next.js web app: UI only, it talks to the API through `/api/*` on its own or
 
 Every page of the signed-in app sits under the workspace slug, so addresses are stable and the same on every client (`/{workspace}/issue/WEB-42`, [ADR 0001](../../docs/architecture/decisions/0001-native-apps-approach.md), rule 7). The builders are in [`lib/routes.ts`](lib/routes.ts): build links with them, never by hand. `lib/routes.test.ts` checks that every pattern below has its page and is listed here.
 
-| Pattern                                  | Page                                         | Built by     |
-| ---------------------------------------- | -------------------------------------------- | ------------ |
-| `/[workspace]`                           | Redirects to My issues, the start page       | #169         |
-| `/[workspace]/my-issues`                 | My issues                                    | #110         |
-| `/[workspace]/team/[teamId]`             | The team list: issues of the team's projects | #110         |
-| `/[workspace]/team/[teamId]/settings`    | Team settings                                | #180         |
-| `/[workspace]/project/[prefix]`          | A project's issues, list or board            | #108 onwards |
-| `/[workspace]/project/[prefix]/settings` | Project settings                             | #182         |
-| `/[workspace]/issue/[issue]`             | The issue view, by ID (`WEB-42`) or UUID     | #187         |
-| `/[workspace]/settings`                  | Workspace settings (name)                    | #224         |
-| `/[workspace]/settings/members`          | Members                                      | #95          |
+| Pattern                                  | Page                                         | Built by         |
+| ---------------------------------------- | -------------------------------------------- | ---------------- |
+| `/[workspace]`                           | Redirects to My issues, the start page       | #169             |
+| `/[workspace]/my-issues`                 | My issues                                    | #110             |
+| `/[workspace]/team/[teamId]`             | The team list: issues of the team's projects | #110             |
+| `/[workspace]/team/[teamId]/settings`    | Team settings                                | #180             |
+| `/[workspace]/project/[prefix]`          | A project's issues, list or board            | #189, #190, #111 |
+| `/[workspace]/project/[prefix]/settings` | Project settings                             | #182             |
+| `/[workspace]/issue/[issue]`             | The issue view, by ID (`WEB-42`) or UUID     | #187             |
+| `/[workspace]/settings`                  | Workspace settings (name)                    | #224             |
+| `/[workspace]/settings/members`          | Members                                      | #95              |
 
 Outside the workspace: `/` ([start](#first-run): the person's My issues, or the first run), `/invite` ([accepting an invitation](#invitations), public), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
 
 **Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
 
 **Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in, and someone in no workspace to `/`. `[workspace]/layout.tsx` starts sync ([below](#sync)) and draws Shell C around every page.
+
+## Project view
+
+`/{workspace}/project/{prefix}` ([`project-view.tsx`](components/project-view.tsx), #189) reads everything from the local copy. [`lib/project/view-state.ts`](lib/project/view-state.ts) decides what the content card shows, in one pure function:
+
+| State        | When                                                                                                                         | Shows                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `loading`    | The copy isn't open or read yet, or the project may still be on its way (no first pull yet)                                  | `SkeletonList`, drawn only after 150 ms                                               |
+| `not-found`  | The copy has had its first pull and the project isn't in it, or it is private and the person isn't in it (the same page, D3) | `ShellNotFound`                                                                       |
+| `offline`    | The project isn't on this device and there is no connection                                                                  | "You're offline. This opens when you're back online."                                 |
+| `error`      | The project isn't on this device and sync failed or stopped                                                                  | "This couldn't be loaded." and Reload                                                 |
+| `empty`      | The project has no issues (also while offline)                                                                               | "No issues yet." and Create issue, with this project preselected                      |
+| `no-results` | Filters hide every issue (no filter exists until #122)                                                                       | "No issues match these filters." and Clear filters                                    |
+| `list`       | The project has issues                                                                                                       | [`ProjectIssueList`](components/project-issue-list.tsx), the seam for the rows (#190) |
+
+`?first-run` (right after the workspace was created) only swaps the `empty` state, and `loading` before the Triage row has arrived, for the first-run state with both hints (F1 step 7). The header (`project-header.tsx`) is the breadcrumb "Team / Project" (a lock after a private project), the List | Board switch (Board greyed until #111, hidden on phones), the Filter toggle (disabled until the panel, #122) and Create issue.
 
 ## Invitations
 

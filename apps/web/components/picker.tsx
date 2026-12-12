@@ -215,6 +215,7 @@ export function Picker(props: PickerProps) {
   const { trigger, label, placeholder = 'Filter…', items, create, footnote, disabled } = props;
   const statusId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const [query, setQuery] = useState('');
   const [openState, setOpenState] = useState(false);
@@ -355,13 +356,15 @@ export function Picker(props: PickerProps) {
       }}
       modal="trap-focus"
     >
-      <Popover.Trigger render={trigger} disabled={disabled} />
+      <Popover.Trigger ref={triggerRef} render={trigger} disabled={disabled} />
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={8} className="z-50">
           <Popover.Popup
             aria-label={label}
             initialFocus={inputRef}
-            className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4')}
+            // Back on the button that opened it, also when a key opened it from somewhere else on the page.
+            finalFocus={triggerRef}
+            className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4 max-md:w-[calc(100vw-16px)]')}
           >
             {combobox}
           </Popover.Popup>

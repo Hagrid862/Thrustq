@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
@@ -265,6 +266,42 @@ describe('IssueView', () => {
       const { mutate } = setup({ store });
       fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '' } });
       expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: null });
+    });
+
+    describe('announcements', () => {
+      const properties = () => within(screen.getByRole('region', { name: 'Properties' }));
+      const announced = () => properties().getAllByRole('status')[0]?.textContent;
+      const pull = (store: Store, change: Partial<SyncRow<'issue'>>) =>
+        act(() =>
+          store.batch((tx) =>
+            tx.replaceConfirmed({
+              ...issueRows,
+              issue: [
+                {
+                  ...rows.issue(ISSUE, WEB, 42),
+                  title: 'Fix the login',
+                  assignee_id: id('a2'),
+                  priority: 'medium',
+                  ...change,
+                },
+              ],
+            }),
+          ),
+        );
+
+      it('says nothing when the page opens', () => {
+        setup();
+        expect(announced()).toBe('');
+      });
+
+      it('says politely what a pull changed', () => {
+        const { store } = setup();
+        expect(properties().getAllByRole('status')[0]?.getAttribute('aria-live')).toBe('polite');
+        pull(store, { status: 'done' });
+        expect(announced()).toBe('Status changed to Done');
+        pull(store, { status: 'done', priority: 'urgent', assignee_id: null });
+        expect(announced()).toBe('Priority changed to Urgent. Assignee changed to Unassigned');
+      });
     });
 
     it('works offline: the pickers stay enabled and queue', () => {

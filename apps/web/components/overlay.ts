@@ -54,3 +54,9 @@ export const overlayItemClass = cx(
   'data-highlighted:bg-surface-overlay-hover data-highlighted:outline-1 data-highlighted:outline-accent-focus data-highlighted:-outline-offset-1 data-highlighted:outline-solid',
   'data-disabled:text-text-disabled',
 );
+
+/**
+ * The command menu's row (components.md): a `picker/item` at 36 px (`size/command-item`) instead of the menus' 32,
+ * everything else the same.
+ */
+export const commandItemClass = overlayItemClass.replace('h-menu-item', 'h-command-item');

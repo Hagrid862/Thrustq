@@ -16,6 +16,8 @@ type Options = {
   selectedId: string | null;
   /** Puts focus on the selected row first, so the browser scrolls it into view before a picker opens beside it. */
   reveal: () => void;
+  /** The assignee and labels cells are hidden (phones): their pickers would anchor to nothing, so `A` and `L` decline. */
+  cellsHidden?: boolean;
 };
 
 /**
@@ -24,7 +26,7 @@ type Options = {
  * it on that cell's row. The keys decline when the person can't change anything (sync stopped, no copy yet) and `I`
  * when it would do nothing, so the browser and other handlers still get them.
  */
-export function useRowShortcuts({ projectId, selectedId, reveal }: Options) {
+export function useRowShortcuts({ projectId, selectedId, reveal, cellsHidden = false }: Options) {
   const [open, setOpen] = useState<{ issueId: string; picker: RowPicker } | null>(null);
   const { canEdit, mutate } = useIssueMutation();
   const myId = useSyncIdentity()?.userId;
@@ -41,8 +43,8 @@ export function useRowShortcuts({ projectId, selectedId, reveal }: Options) {
   const enabled = canEdit && selectedId !== null;
   useShortcut('issue.set-status', toggle('status'), { enabled });
   useShortcut('issue.set-priority', toggle('priority'), { enabled });
-  useShortcut('issue.assign', toggle('assignee'), { enabled });
-  useShortcut('issue.add-labels', toggle('labels'), { enabled });
+  useShortcut('issue.assign', toggle('assignee'), { enabled: enabled && !cellsHidden });
+  useShortcut('issue.add-labels', toggle('labels'), { enabled: enabled && !cellsHidden });
 
   const canAssignMe =
     enabled && !!myId && !!selected && selected.assignee_id !== myId && viewers.some((user) => user.id === myId);

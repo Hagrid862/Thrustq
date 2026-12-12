@@ -82,6 +82,8 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
   // (its item left the list), to one a reorder took out of the page for a moment, and back with the list.
   useLayoutEffect(() => {
     if (!selectedId) return;
+    // A focus request for a row that is no longer the selection (it left the list before it was drawn) is stale.
+    if (pendingFocus.current !== null && pendingFocus.current !== selectedId) pendingFocus.current = null;
     const element = elements.current.get(selectedId);
     if (!element) return;
     if (pendingFocus.current === selectedId) {

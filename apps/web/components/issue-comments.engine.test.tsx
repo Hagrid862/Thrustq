@@ -134,6 +134,31 @@ describe('Comments on the sync engine', () => {
     await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
   });
 
+  it('brings a refused comment back after a reload while it waited in the offline queue', async () => {
+    const first = await open();
+    first.server.failWith = new Error('Offline');
+    await posted(first.user, 'Written, then the page was reloaded');
+    first.engine.close();
+    cleanup();
+
+    const { server, engine } = await open();
+    // The queue still holds it: it shows, and the box is empty.
+    expect(within(mine()).getByText('Written, then the page was reloaded')).toBeTruthy();
+    expect(composer().value).toBe('');
+    let release = () => {};
+    server.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    void engine.push();
+    await expect.poll(() => server.requests.length).toBe(1);
+    server.rejectWith.set(server.requests[0]?.[0] as string, 'not_found');
+    release();
+    server.gate = null;
+    await waitFor(() => expect(composer().value).toBe('Written, then the page was reloaded'));
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
+  });
+
   it('puts a comment the server refused back into the box, with a notice, and takes it off the page', async () => {
     const { user, server } = await open();
     let release = () => {};

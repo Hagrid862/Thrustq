@@ -45,6 +45,8 @@ function CommentById({ id, myId, open }: { id: string; myId: string | null; open
   return comment ? <IssueComment comment={comment} myId={myId} open={open} /> : null;
 }
 
+const RECENT_MS = 2 * 60_000;
+
 /** A polite live region: "Ben commented" when a comment of someone else appears while the page is open. */
 function NewCommentAnnouncer({ ids, myId }: { ids: readonly string[]; myId: string | null }) {
   const seen = useRef(new Set(ids));
@@ -59,7 +61,9 @@ function NewCommentAnnouncer({ ids, myId }: { ids: readonly string[]; myId: stri
     // Wait for the comment row itself: an ID can reach the index a moment before the row is readable.
     if (newest && !comment) return;
     for (const id of fresh) seen.current.add(id);
-    if (comment && comment.author_id !== myId) {
+    // Only a comment of the last minutes is news: a first pull that fills an open page is not announced comment by comment.
+    const recent = comment ? Date.now() - new Date(comment.created_at).getTime() < RECENT_MS : false;
+    if (comment && recent && comment.author_id !== myId) {
       setMessage(`${author?.name?.trim() || author?.email || 'Someone'} commented`);
     }
   }, [fresh, newest, comment, author, myId]);

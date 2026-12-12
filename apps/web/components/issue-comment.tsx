@@ -1,12 +1,15 @@
 'use client';
 
-import { bodySchema, type SyncRow } from '@thrustq/shared';
+import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
+import { takePendingPost } from '../lib/issue/comment-drafts';
 import { relativeTime } from '../lib/issue/relative-time';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { useNow } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { useCommentAuthor } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -33,6 +36,7 @@ export function IssueComment({ comment, myId, open }: Props) {
   const author = useCommentAuthor(comment.author_id);
   const { canEdit, mutate } = useIssueMutation();
   const now = useNow();
+  const identity = useSyncIdentity();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -70,7 +74,12 @@ export function IssueComment({ comment, myId, open }: Props) {
   const valid = bodySchema.safeParse(draft).success;
   const save = () => {
     if (unchanged) return stopEditing();
-    if (!valid) return;
+    if (!valid) {
+      // An empty text has a disabled button; a too long one says why it was not saved.
+      if (draft.trim() !== '')
+        toast(`A comment can’t be longer than ${MARKDOWN_MAX_LENGTH.toLocaleString('en-US')} characters.`);
+      return;
+    }
     void mutate('comment.edit', { comment_id: comment.id, body: draft });
     stopEditing();
   };
@@ -118,7 +127,7 @@ export function IssueComment({ comment, myId, open }: Props) {
             headingLevel={3}
           />
           <div className="flex items-center gap-8">
-            <Button variant="primary" size="small" aria-disabled={!unchanged && !valid} onClick={save}>
+            <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
               Save comment
             </Button>
             <Button variant="text" size="small" onClick={stopEditing}>
@@ -139,6 +148,8 @@ export function IssueComment({ comment, myId, open }: Props) {
           title="Delete this comment?"
           confirmLabel="Delete comment"
           onConfirm={async () => {
+            // A deleted comment that was still waiting for the server must not come back as a refused post.
+            if (identity) takePendingPost({ ...identity, issueId: comment.issue_id }, comment.id);
             await mutate('comment.delete', { comment_id: comment.id });
           }}
         >

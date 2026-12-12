@@ -2,9 +2,17 @@
 
 import { bodySchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { clearCommentDraft, readCommentDraft, writeCommentDraft } from '../lib/issue/comment-drafts';
+import {
+  addPendingPost,
+  clearCommentDraft,
+  pendingPosts,
+  readCommentDraft,
+  takePendingPost,
+  writeCommentDraft,
+} from '../lib/issue/comment-drafts';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
+import { useCommentIds, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
@@ -62,24 +70,9 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   const writable = canEdit && !archived;
   const empty = text.trim() === '';
 
-  const post = useCallback(async () => {
-    const body = textRef.current;
-    if (!writable || body.trim() === '') return;
-    if (!bodySchema.safeParse(body).success) {
-      toast(`A comment can’t be longer than ${MARKDOWN_MAX_LENGTH.toLocaleString('en-US')} characters.`);
-      return;
-    }
-    const handle = await mutate('comment.create', { id: uuid7(), issue_id: issueId, body });
-    // Nothing was queued (a toast said why): the text stays in the box.
-    if (!handle) return;
-    textRef.current = '';
-    setText('');
-    setNotice(null);
-    if (owner) clearCommentDraft(owner);
-    void handle.settled.then((outcome) => {
-      if (outcome.status !== 'rejected' && outcome.status !== 'dropped') return;
-      // The server refused it and the engine rolled the comment back: the text goes back into the box, ahead of what
-      // was typed since, and stays a draft (F13, "lost access while writing").
+  /** A refused text goes back into the box, ahead of what was typed since, and stays a draft (F13). */
+  const restore = useCallback(
+    (body: string) => {
       const current = mounted.current ? textRef.current : owner ? readCommentDraft(owner) : '';
       const restored = current === '' ? body : `${body}\n\n${current}`;
       if (owner) writeCommentDraft(owner, restored);
@@ -87,8 +80,50 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       textRef.current = restored;
       setText(restored);
       setNotice('Your comment wasn’t posted. The text is still here.');
+    },
+    [owner],
+  );
+
+  // Posts of an earlier page (reloaded while the comment waited in the queue): once the comment is confirmed the
+  // record is dropped; once it is gone from the thread without being confirmed, the server refused it.
+  const store = useStore();
+  const ids = useCommentIds(issueId);
+  useEffect(() => {
+    if (!owner) return;
+    for (const [commentId] of pendingPosts(owner)) {
+      if (store.confirmed.comment.has(commentId)) takePendingPost(owner, commentId);
+      else if (!ids.includes(commentId)) {
+        const body = takePendingPost(owner, commentId);
+        if (body !== null) restore(body);
+      }
+    }
+  }, [owner, ids, store, restore]);
+
+  const post = useCallback(async () => {
+    const body = textRef.current;
+    if (!writable || body.trim() === '') return;
+    if (!bodySchema.safeParse(body).success) {
+      toast(`A comment can’t be longer than ${MARKDOWN_MAX_LENGTH.toLocaleString('en-US')} characters.`);
+      return;
+    }
+    const commentId = uuid7();
+    const handle = await mutate('comment.create', { id: commentId, issue_id: issueId, body });
+    // Nothing was queued (a toast said why): the text stays in the box.
+    if (!handle) return;
+    textRef.current = '';
+    setText('');
+    setNotice(null);
+    if (owner) {
+      clearCommentDraft(owner);
+      addPendingPost(owner, commentId, body);
+    }
+    void handle.settled.then((outcome) => {
+      if (!owner || outcome.status === 'elsewhere') return;
+      const pending = takePendingPost(owner, commentId);
+      // Refused (lost access, archived) or given up: the engine rolled the comment back, so the text comes back.
+      if (pending !== null && outcome.status !== 'applied') restore(pending);
     });
-  }, [writable, mutate, issueId, owner]);
+  }, [writable, mutate, issueId, owner, restore]);
 
   return (
     <div className="flex flex-col gap-8">

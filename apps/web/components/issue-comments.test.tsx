@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { addPendingPost, pendingPosts } from '../lib/issue/comment-drafts';
 import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows } from '../lib/store/issue-fixture';
@@ -315,24 +316,84 @@ describe('IssueComments', () => {
     });
   });
 
+  describe('a post left over from an earlier page', () => {
+    const owner = { userId: ANA, workspaceId: WORKSPACE, issueId: ISSUE };
+
+    it('brings the text back when the comment is gone and was never confirmed (the server refused it)', () => {
+      addPendingPost(owner, id('c7'), 'refused while the page was closed');
+      setup();
+      expect(composer().value).toBe('refused while the page was closed');
+      expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
+      expect(pendingPosts(owner)).toEqual([]);
+    });
+
+    it('drops the record once the comment is confirmed, leaving the box alone', () => {
+      addPendingPost(owner, ANA_COMMENT.id, 'I will fix it');
+      setup();
+      expect(composer().value).toBe('');
+      expect(pendingPosts(owner)).toEqual([]);
+    });
+
+    it('keeps the record while the comment still waits in the queue (visible, not confirmed)', () => {
+      const store = makeStore([]);
+      store.batch((tx) =>
+        tx.addLayers([
+          {
+            id: id('b1'),
+            apply: (view) => view.put('comment', { ...ANA_COMMENT, id: id('c6') }),
+          },
+        ]),
+      );
+      addPendingPost(owner, id('c6'), 'queued');
+      setup({ store });
+      expect(composer().value).toBe('');
+      expect(pendingPosts(owner)).toEqual([[id('c6'), 'queued']]);
+    });
+
+    it('is forgotten when the person deletes that comment', async () => {
+      addPendingPost(owner, ANA_COMMENT.id, 'I will fix it');
+      const { user } = setup({ store: makeStore([ANA_COMMENT]) });
+      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Delete' }));
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete comment' }));
+      expect(pendingPosts(owner)).toEqual([]);
+    });
+  });
+
   describe('announcements', () => {
     it('says politely when someone else comments, and not for the person’s own', async () => {
       const { store } = setup({ store: makeStore([BEN_COMMENT]) });
       const live = () => document.querySelector('.sr-only[aria-live="polite"]');
       expect(live()?.textContent).toBe('');
       await act(async () => {
-        store.batch((tx) => tx.replaceConfirmed({ ...issueRows, comment: [BEN_COMMENT, comment('c9', BEN, 'again')] }));
+        store.batch((tx) =>
+          tx.replaceConfirmed({
+            ...issueRows,
+            comment: [BEN_COMMENT, comment('c9', BEN, 'again', { created_at: at(0) })],
+          }),
+        );
       });
       expect(live()?.textContent).toBe('Ben commented');
       await act(async () => {
         store.batch((tx) =>
           tx.replaceConfirmed({
             ...issueRows,
-            comment: [BEN_COMMENT, comment('c9', BEN, 'again'), comment('c8', ANA, 'mine')],
+            comment: [
+              BEN_COMMENT,
+              comment('c9', BEN, 'again', { created_at: at(0) }),
+              comment('c8', ANA, 'mine', { created_at: at(0) }),
+            ],
           }),
         );
       });
       expect(live()?.textContent).toBe('Ben commented');
+    });
+
+    it('does not announce old comments that a first pull brings into an open page', async () => {
+      const { store } = setup({ store: makeStore([]) });
+      await act(async () => {
+        store.batch((tx) => tx.replaceConfirmed({ ...issueRows, comment: [BEN_COMMENT] }));
+      });
+      expect(document.querySelector('.sr-only[aria-live="polite"]')?.textContent).toBe('');
     });
   });
 });

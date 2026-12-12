@@ -1,3 +1,4 @@
+export * from './activity.js';
 export * from './messages.js';
 export * from './mutations.js';
 export * from './optimistic.js';

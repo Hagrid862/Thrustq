@@ -168,10 +168,11 @@ function AddSubIssue({
     }
     if (problem !== null || !canEdit) return;
     sending.current = true;
+    const submitted = title;
     try {
-      const handle = await mutate('issue.create', subIssueArgs(parent, title, uuid7()));
-      // Nothing was queued (a toast said why): the text stays for another try.
-      if (handle) setTitle('');
+      const handle = await mutate('issue.create', subIssueArgs(parent, submitted, uuid7()));
+      // Nothing was queued (a toast said why): the text stays for another try. Text typed meanwhile is kept.
+      if (handle) setTitle((current) => (current === submitted ? '' : current));
     } finally {
       sending.current = false;
     }

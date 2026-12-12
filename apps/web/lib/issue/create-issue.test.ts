@@ -44,6 +44,9 @@ describe('draft', () => {
     expect(titleProblem('   ')).toBe('empty');
     expect(titleProblem('a'.repeat(256))).toBe('long');
     expect(titleProblem(`  ${'a'.repeat(255)}  `)).toBeNull();
+    // An emoji counts once, as on the server: 200 of them are 400 UTF-16 units and still fit.
+    expect(titleProblem('😀'.repeat(200))).toBeNull();
+    expect(titleProblem('😀'.repeat(256))).toBe('long');
   });
 });
 

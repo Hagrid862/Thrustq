@@ -283,7 +283,6 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
                 value={draft.title}
                 onChange={(event) => set({ title: event.target.value })}
                 onKeyDown={onTitleKeyDown}
-                maxLength={ISSUE_TITLE_MAX_LENGTH}
                 // The dialog opens on this field (F6 step 1); `initialFocus` alone lands a frame late.
                 // biome-ignore lint/a11y/noAutofocus: the person asked for this dialog, which is made for the title.
                 autoFocus
@@ -431,7 +430,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
             </div>
             {/* Always in the page, so a screen reader announces the notice as it appears. */}
             <p role="status" className="text-small text-text-tertiary empty:hidden">
-              {note}
+              {problem === 'long' ? `Use ${ISSUE_TITLE_MAX_LENGTH} characters or fewer in the title.` : note}
             </p>
           </Dialog.Popup>
         </Dialog.Portal>

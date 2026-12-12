@@ -1,8 +1,9 @@
 'use client';
 
-import { titleSchema } from '@thrustq/shared';
+import { ISSUE_TITLE_MAX_LENGTH, titleSchema } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { toast } from '../lib/toast';
 
 type Props = { issueId: string; title: string };
 
@@ -33,6 +34,9 @@ export function IssueTitle({ issueId, title }: Props) {
       return;
     }
     const parsed = titleSchema.safeParse(draft);
+    // An empty title just goes back; a too long one says why it did, so typed text never vanishes unexplained.
+    if (!parsed.success && draft.trim() !== '')
+      toast(`Title can’t be longer than ${ISSUE_TITLE_MAX_LENGTH} characters.`);
     if (parsed.success && parsed.data !== title)
       void mutate('issue.set_title', { issue_id: issueId, title: parsed.data });
     // The stored title comes back through `title`; an empty or too long one is dropped here.

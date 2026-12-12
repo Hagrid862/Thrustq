@@ -3,7 +3,7 @@
 import { IconCalendar, IconUser } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
@@ -222,11 +222,28 @@ function ProjectRow({ projectId, workspace }: { projectId: string; workspace: st
 }
 
 /**
- * The due date, the browser's date input: the picker isn't drawn (components.md, "Issue view gaps"). A change is sent
- * at once (`issue.set_due_date`, works offline); clearing the field sends `null`.
+ * The due date, the browser's date input: the picker isn't drawn (components.md, "Issue view gaps"). A date is sent at
+ * once (`issue.set_due_date`, works offline); clearing the field sends `null`. A browser fires a change for each digit
+ * typed into the year (`0002`, `0020`, `0202`, `2027`), so the field keeps what is typed and sends only a date whose
+ * year has four digits.
  */
 function DueDate({ issueId, value }: { issueId: string; value: string | null }) {
   const { canEdit, mutate } = useIssueMutation();
+  const [draft, setDraft] = useState(value ?? '');
+  const [editing, setEditing] = useState(false);
+
+  // Not typing: follow the stored date (a pull, a rollback).
+  useEffect(() => {
+    if (!editing) setDraft(value ?? '');
+  }, [value, editing]);
+
+  const change = (next: string) => {
+    setDraft(next);
+    if (next !== '' && Number(next.slice(0, 4)) < 1000) return;
+    if ((next || null) === value) return;
+    void mutate('issue.set_due_date', { issue_id: issueId, due_date: next || null });
+  };
+
   return (
     <Row name="Due date">
       <span className="flex items-center gap-8 px-8">
@@ -234,16 +251,14 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
         <input
           type="date"
           aria-label="Due date"
-          value={value ?? ''}
+          value={draft}
           disabled={!canEdit}
-          onChange={(event) => {
-            const next = event.currentTarget.value || null;
-            if (next === value) return;
-            void mutate('issue.set_due_date', { issue_id: issueId, due_date: next });
-          }}
+          onFocus={() => setEditing(true)}
+          onBlur={() => setEditing(false)}
+          onChange={(event) => change(event.currentTarget.value)}
           className={cx(
             'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',
-            value ? 'text-text-primary' : 'text-text-tertiary',
+            draft ? 'text-text-primary' : 'text-text-tertiary',
           )}
         />
       </span>

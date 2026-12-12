@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
@@ -147,6 +147,16 @@ describe('IssueView', () => {
       expect(title().value).toBe('Fix the login');
     });
 
+    it('says why a title that is too long is not saved', async () => {
+      const { user, mutate } = setup();
+      await user.clear(title());
+      fireEvent.change(title(), { target: { value: 'x'.repeat(300) } });
+      await user.keyboard('{Enter}');
+      expect(mutate).not.toHaveBeenCalled();
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining('can’t be longer than'));
+      expect(title().value).toBe('Fix the login');
+    });
+
     it('sends nothing when the title did not change', async () => {
       const { user, mutate } = setup();
       await user.click(title());
@@ -228,6 +238,32 @@ describe('IssueView', () => {
       const input = screen.getByLabelText('Due date') as HTMLInputElement;
       await user.type(input, '2026-12-24');
       expect(mutate).toHaveBeenLastCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2026-12-24' });
+    });
+
+    it('sends a due date only once the year has four digits', async () => {
+      const { user, mutate } = setup();
+      const input = screen.getByLabelText('Due date') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '0002-12-24' } });
+      fireEvent.change(input, { target: { value: '0202-12-24' } });
+      expect(mutate).not.toHaveBeenCalled();
+      expect(input.value).toBe('0202-12-24');
+      fireEvent.change(input, { target: { value: '2027-12-24' } });
+      expect(mutate).toHaveBeenCalledTimes(1);
+      expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2027-12-24' });
+      expect(user).toBeDefined();
+    });
+
+    it('clears the due date by sending null', () => {
+      const store = issueStore();
+      store.batch((tx) =>
+        tx.replaceConfirmed({
+          ...issueRows,
+          issue: [{ ...rows.issue(ISSUE, WEB, 42), title: 'Fix the login', due_date: '2026-12-24' }],
+        }),
+      );
+      const { mutate } = setup({ store });
+      fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '' } });
+      expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: null });
     });
 
     it('works offline: the pickers stay enabled and queue', () => {

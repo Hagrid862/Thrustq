@@ -48,7 +48,9 @@ export function projectViewState(inputs: ProjectViewInputs): ProjectViewState {
   if (!projectFound) {
     // A row missing from a copy that has had its first pull is really missing; before that it may be on its way.
     // While changes are being pushed or the copy catches up it may be on its way too: a project just created (#181)
-    // is in the copy only once the pull after the push has landed, so wait for that instead of saying Not found.
+    // is in the copy only once the pull after its push has landed (the engine reports `syncing` until then), so wait
+    // for that instead of saying Not found. The price: a mistyped prefix shows the skeleton, not Not found, while any
+    // change is pending or a pull is catching up.
     if (sync.hasCopy) return sync.state === 'syncing' ? { kind: 'loading' } : { kind: 'not-found' };
     if (sync.stopped !== null || sync.state === 'error') return { kind: 'error' };
     if (sync.state === 'offline') return { kind: 'offline' };

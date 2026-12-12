@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
-import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
@@ -67,7 +67,7 @@ function renderSidebar(userId: string, store = sidebarStore(), engine?: ReturnTy
 const labels = (list: HTMLElement) =>
   within(list)
     .getAllByRole('link')
-    .map((link) => link.textContent);
+    .map((link) => link.textContent || link.getAttribute('aria-label'));
 
 describe('Sidebar', () => {
   beforeEach(() => {
@@ -120,13 +120,31 @@ describe('Sidebar', () => {
       renderSidebar(ANA);
       expect(labels(screen.getByRole('list', { name: 'Web' }))).toEqual([
         'Web',
+        'Settings of Web',
         'Triage',
         'Ops, private',
         'Security, private',
         'Website',
       ]);
-      expect(labels(screen.getByRole('list', { name: 'Apps' }))).toEqual(['Apps', 'Mobile']);
+      expect(labels(screen.getByRole('list', { name: 'Apps' }))).toEqual(['Apps', 'Settings of Apps', 'Mobile']);
       expect(screen.queryByRole('link', { name: /Old/ })).toBeNull();
+    });
+
+    it('links each team to its settings page for an owner only', () => {
+      renderSidebar(ANA);
+      expect(screen.getByRole('link', { name: 'Settings of Web' }).getAttribute('href')).toBe(
+        `/acme/team/${TEAM}/settings`,
+      );
+      cleanup();
+      renderSidebar(BEN);
+      expect(screen.queryByRole('link', { name: /^Settings of/ })).toBeNull();
+    });
+
+    it('marks the team settings entry as the current page while it is open', () => {
+      navigation.pathname = `/acme/team/${TEAM}/settings`;
+      renderSidebar(ANA);
+      expect(screen.getByRole('link', { name: 'Settings of Web' }).getAttribute('aria-current')).toBe('page');
+      expect(screen.getByRole('link', { name: 'Web' }).getAttribute('aria-current')).toBeNull();
     });
 
     it('keeps a team whose projects are all hidden, with a quiet line', () => {
@@ -252,8 +270,10 @@ describe('Sidebar', () => {
         'My issues',
         'Create team',
         'Apps',
+        'Settings of Apps',
         'Mobile',
         'Web',
+        'Settings of Web',
         'Triage',
         'Ops, private',
         'Security, private',

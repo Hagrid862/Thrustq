@@ -1,0 +1,124 @@
+'use client';
+
+import { IconCalendar, IconMessage, IconSubtask } from '@tabler/icons-react';
+import { hasIssueNumber } from '@thrustq/shared';
+import Link from 'next/link';
+import { memo } from 'react';
+import { useCommentCount, useSubIssueProgress } from '../lib/board/card-details';
+import { dueLabel } from '../lib/board/format-due';
+import { cx } from '../lib/cx';
+import { issueKey } from '../lib/issue/issue-key';
+import { routes } from '../lib/routes';
+import { personLabel, useIssue, useIssueLabels, useUser } from '../lib/store';
+import { Avatar } from './avatar';
+import { Icon } from './icon';
+import { LabelChip } from './label-chip';
+import { MoreChip } from './more-chip';
+import { PriorityIcon } from './priority-icon';
+
+type Props = {
+  issueId: string;
+  /** The project prefix and the workspace slug of the address: the card's link. */
+  prefix: string;
+  workspace: string;
+  /** Keyboard selection (#192): `surface/selected` and the inner `accent/focus` outline. Nothing sets it yet. */
+  selected?: boolean;
+};
+
+/** Labels shown on a card before the "+n" chip (components.md, `board/card`). */
+const SHOWN_LABELS = 2;
+
+function CardLabels({ issueId }: { issueId: string }) {
+  const labels = useIssueLabels(issueId);
+  if (labels.length === 0) return null;
+  const hidden = labels.length - SHOWN_LABELS;
+  return (
+    // One line that clips: what doesn't fit is not shown.
+    <div className="flex h-20 items-center gap-6 overflow-hidden">
+      {labels.slice(0, SHOWN_LABELS).map((label) => (
+        <LabelChip key={label.id} color={label.color}>
+          {label.name}
+        </LabelChip>
+      ))}
+      {hidden > 0 && <MoreChip count={hidden} />}
+    </div>
+  );
+}
+
+/** `Detail` 14 px icon and `type/small` text; the sentence for screen readers replaces both (accessibility.md). */
+function Detail({ icon, text, reading }: { icon: typeof IconCalendar; text: string; reading: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-4 text-small text-text-tertiary">
+      <Icon as={icon} size={14} className="text-text-secondary" />
+      <span aria-hidden>{text}</span>
+      <span className="sr-only">{reading}</span>
+    </span>
+  );
+}
+
+function CardDetails({ issueId, dueDate }: { issueId: string; dueDate: string | null }) {
+  const progress = useSubIssueProgress(issueId);
+  const comments = useCommentCount(issueId);
+  if (dueDate === null && progress === null && comments === 0) return null;
+  return (
+    <div className="flex h-16 items-center gap-12 overflow-hidden">
+      {dueDate !== null && <Detail icon={IconCalendar} text={dueLabel(dueDate)} reading={`Due ${dueLabel(dueDate)}`} />}
+      {progress && (
+        <Detail
+          icon={IconSubtask}
+          text={`${progress.done}/${progress.total}`}
+          reading={`${progress.done} of ${progress.total} sub-issues done`}
+        />
+      )}
+      {comments > 0 && (
+        <Detail
+          icon={IconMessage}
+          text={String(comments)}
+          reading={`${comments} ${comments === 1 ? 'comment' : 'comments'}`}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * `board/card` (components.md, #111): priority, ID and assignee, the title and at most two rows under it, the due
+ * date, sub-issue and comment counts, then up to two labels. 284 px wide, `surface/raised` with a `border/default` edge.
+ * The title is the card's link, stretched over the whole card (to the issue's UUID until the server has numbered it, like
+ * the list row), so drag (#191) and keyboard selection (#192) can take the card as one target. It reads its own issue,
+ * so a change to one issue re-renders one card.
+ */
+export const BoardCard = memo(function BoardCard({ issueId, prefix, workspace, selected = false }: Props) {
+  const issue = useIssue(issueId);
+  const assignee = useUser(issue?.assignee_id);
+  if (!issue) return null;
+  const key = issueKey(prefix, issue);
+
+  return (
+    <div
+      data-issue-id={issueId}
+      className={cx(
+        'group/card relative flex w-full flex-col gap-8 rounded-8 border p-12',
+        'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+        selected
+          ? 'border-border-default bg-surface-selected outline-1 -outline-offset-1 outline-accent-focus'
+          : 'border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-chip-hover',
+        'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:outline-offset-0',
+      )}
+    >
+      <div className="flex h-18 items-center gap-8">
+        <PriorityIcon priority={issue.priority} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-small text-text-tertiary tabular-nums">{key}</span>
+        {assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} />}
+      </div>
+      <Link
+        href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+        className="line-clamp-2 break-words text-body text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
+      >
+        {issue.title}
+      </Link>
+      <CardDetails issueId={issueId} dueDate={issue.due_date} />
+      <CardLabels issueId={issueId} />
+    </div>
+  );
+});

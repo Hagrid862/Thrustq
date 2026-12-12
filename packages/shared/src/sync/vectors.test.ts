@@ -18,6 +18,7 @@ describe('the sync test vectors', () => {
       '5-concurrent-status.json',
       '6-offline-create.json',
       '7-concurrent-fields.json',
+      '8-comments.json',
     ]);
   });
 

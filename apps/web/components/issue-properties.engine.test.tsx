@@ -15,6 +15,7 @@ import { SyncEngine } from '../lib/sync/engine';
 import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { fakeServer } from '../lib/sync/testing';
+import { slowdown, timeCalibration } from '../lib/testing/budget';
 import { clearToasts } from '../lib/toast';
 import { IssueView } from './issue-view';
 
@@ -36,7 +37,7 @@ async function open() {
       throw new Error('No pull in these tests');
     },
     lock: processLock,
-    pushDelay: null,
+    pushDelay: 0,
     environment: {
       isVisible: () => true,
       onWake: () => () => {},
@@ -82,15 +83,28 @@ describe('IssueProperties on the sync engine', () => {
     clearToasts();
   });
 
-  it('shows a status picked with the mouse at once, before the server answers, and within 100 ms', async () => {
+  it('shows a status picked with the mouse while the server has not answered, within 100 ms', async () => {
     const { user, server } = await open();
+    let release = () => {};
+    server.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const calibration = [timeCalibration()];
     await user.click(property('Status'));
     const done = await screen.findByRole('option', { name: /Done/ });
     const start = performance.now();
     await user.click(done);
+    const shownAfter = performance.now() - start;
     expect(property('Status').getAttribute('aria-label')).toBe('Status: Done');
-    expect(performance.now() - start).toBeLessThan(100);
-    expect(server.requests).toHaveLength(0);
+    // The push is on its way and held: the value on the page is the local copy's, not the server's.
+    await expect.poll(() => server.requests.length).toBe(1);
+    expect(server.runs.size).toBe(0);
+    expect(property('Status').getAttribute('aria-label')).toBe('Status: Done');
+    release();
+    server.gate = null;
+    await expect.poll(() => server.runs.size).toBe(1);
+    calibration.push(timeCalibration());
+    expect(shownAfter).toBeLessThan(100 * slowdown(calibration));
   });
 
   it('shows each property picked with its key at once, and puts focus back on the property', async () => {

@@ -2,34 +2,37 @@
 
 import type { SyncRow } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
+import { type ThreadItem, useThread } from '../lib/issue/activity';
 import { useCommentIds, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { CommentComposer } from './comment-composer';
+import { IssueActivity } from './issue-activity';
 import { IssueComment } from './issue-comment';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'project_id'> };
 
 /**
- * The comments of an issue and the box to add one (F13): the thread oldest first, the composer at the bottom. A region
- * with its own heading. Someone else's new comment is announced politely; the person's own is not (it is on the page
- * where they typed it). The activity stream (#125) will share the thread later.
+ * The issue's Activity (F13, components.md `issue/activity`): the comments and the entries of Activity in one stream,
+ * oldest first, with the composer at the bottom. A region under the heading "Activity". Someone else's new comment is
+ * announced politely; the person's own is not (it is on the page where they typed it).
  */
 export function IssueComments({ issue }: Props) {
   const ids = useCommentIds(issue.id);
+  const thread = useThread(issue.id);
   const project = useRow('project', issue.project_id);
   const myId = useSyncIdentity()?.userId ?? null;
   const archived = project?.archived_at != null;
 
   return (
     <section aria-labelledby="issue-comments-heading" className="flex flex-col gap-16">
-      <h2 id="issue-comments-heading" className="sr-only">
-        Comments
+      <h2 id="issue-comments-heading" className="text-section text-text-primary">
+        Activity
       </h2>
-      {ids.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-24 p-0">
-          {ids.map((id) => (
-            <li key={id}>
-              <CommentById id={id} myId={myId} open={!archived} />
+      {thread.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-16 p-0">
+          {thread.map((item) => (
+            <li key={`${item.type}:${item.id}`}>
+              <ThreadEntry item={item} myId={myId} open={!archived} />
             </li>
           ))}
         </ul>
@@ -37,6 +40,14 @@ export function IssueComments({ issue }: Props) {
       <CommentComposer issueId={issue.id} archived={archived} />
       <NewCommentAnnouncer ids={ids} myId={myId} />
     </section>
+  );
+}
+
+function ThreadEntry({ item, myId, open }: { item: ThreadItem; myId: string | null; open: boolean }) {
+  return item.type === 'event' ? (
+    <IssueActivity eventId={item.id} />
+  ) : (
+    <CommentById id={item.id} myId={myId} open={open} />
   );
 }
 

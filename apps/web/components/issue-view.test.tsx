@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
-import { ANA, BEN } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, WEBSITE } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
@@ -14,7 +14,8 @@ import { toast } from '../lib/toast';
 import { fakeEngine, IDLE, OFFLINE } from './issue-picker-testing';
 import { IssueView } from './issue-view';
 
-vi.mock('next/navigation', () => ({ useParams: () => ({ workspace: 'acme' }), useRouter: () => ({ push: vi.fn() }) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useParams: () => ({ workspace: 'acme' }), useRouter: () => router }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 const WORKSPACE = id('1');
@@ -40,7 +41,10 @@ const title = () => screen.getByRole('textbox', { name: 'Title' }) as HTMLTextAr
 const notFound = () => screen.queryByRole('heading', { level: 1, name: 'Not found' });
 
 describe('IssueView', () => {
-  beforeEach(() => vi.mocked(toast).mockClear());
+  beforeEach(() => {
+    vi.mocked(toast).mockClear();
+    router.replace.mockClear();
+  });
   afterEach(cleanup);
 
   it('shows the header, the ID, the title and the description of the issue by its ID', () => {
@@ -64,11 +68,94 @@ describe('IssueView', () => {
     expect(screen.getByText('WEB-?')).toBeDefined();
   });
 
-  it('shows the issue under an old ID without redirecting (#114 redirects)', () => {
-    const store = issueStore();
-    store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 7)] }));
-    setup({ store, issueRef: 'WEB-7' });
-    expect(title().value).toBe('Fix the login');
+  describe('address (#114)', () => {
+    /** WEB-42 moved to SITE-3: the alias rows of both IDs, the issue in its new project. */
+    const movedRows = {
+      ...issueRows,
+      issue: [{ ...rows.issue(ISSUE, WEBSITE, 3), title: 'Fix the login' }],
+      issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 42), rows.alias(id('ab'), ISSUE, WEBSITE, 3)],
+    };
+    const movedStore = () => {
+      const store = issueStore();
+      store.batch((tx) => tx.replaceConfirmed(movedRows));
+      return store;
+    };
+
+    it('leaves the address of an issue opened by its current ID alone', () => {
+      setup();
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it('replaces a UUID by the ID', () => {
+      setup({ issueRef: ISSUE });
+      expect(title().value).toBe('Fix the login');
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/acme/issue/WEB-42');
+    });
+
+    it('replaces an old ID by the current one, with the issue showing at once', () => {
+      setup({ store: movedStore(), issueRef: 'WEB-42' });
+      expect(title().value).toBe('Fix the login');
+      expect(screen.getByText('SITE-3')).toBeDefined();
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/acme/issue/SITE-3');
+    });
+
+    it('keeps the query string and the hash', () => {
+      window.history.replaceState(null, '', '/acme/issue/WEB-42?from=search#comments');
+      setup({ issueRef: ISSUE });
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/acme/issue/WEB-42?from=search#comments');
+      window.history.replaceState(null, '', '/');
+    });
+
+    it('does not redirect an issue the server has not numbered: its address stays the UUID', () => {
+      const store = issueStore();
+      store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [rows.issue(id('d9'), WEB, 0)] }));
+      setup({ store, issueRef: id('d9') });
+      expect(screen.getByText('WEB-?')).toBeDefined();
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it('follows the issue when a pull moves it while it is open', () => {
+      const { store } = setup();
+      expect(router.replace).not.toHaveBeenCalled();
+      act(() => store.batch((tx) => tx.replaceConfirmed(movedRows)));
+      expect(title().value).toBe('Fix the login');
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/acme/issue/SITE-3');
+    });
+
+    it('keeps the title being typed across the redirect', async () => {
+      const { user, store } = setup();
+      await user.click(title());
+      await user.type(title(), ' now');
+      act(() => store.batch((tx) => tx.replaceConfirmed(movedRows)));
+      expect(title().value).toBe('Fix the login now');
+    });
+
+    it('is Not found for an old ID of an issue the person cannot see, and never redirects', () => {
+      // WEB-42 moved to a private project the person isn't in: the copy has neither the issue nor its aliases.
+      const store = issueStore();
+      store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [], issue_alias: [] }));
+      const { unmount } = renderNotFound('WEB-42', store);
+      expect(screen.getByRole('main').textContent).toBe(notFoundText);
+      expect(router.replace).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    it('is Not found for an old ID of a visible issue whose old project the person cannot see', () => {
+      // SEC-7 was Security's issue, now in Web; Ana isn't in Security, so the copy has the issue but not the project.
+      const store = issueStore();
+      store.batch((tx) =>
+        tx.replaceConfirmed({
+          ...issueRows,
+          project: issueRows.project.filter((project) => project.prefix !== 'SEC'),
+          issue: [rows.issue(ISSUE, WEB, 42)],
+          issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 42)],
+        }),
+      );
+      const { unmount } = renderNotFound('SEC-7', store);
+      expect(screen.getByRole('main').textContent).toBe(notFoundText);
+      expect(router.replace).not.toHaveBeenCalled();
+      unmount();
+    });
   });
 
   it('renders the description as Markdown', () => {

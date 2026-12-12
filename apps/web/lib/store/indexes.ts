@@ -77,8 +77,8 @@ export const INDEX_DEFINITIONS = {
     key: (row) => (row.assignee_id ? `${row.assignee_id}:${row.status}` : null),
     ...issueOrder,
   }),
-  /** Sub-issues of an issue. */
-  issuesByParent: group({ entity: 'issue', key: (row) => row.parent_id, ...issueOrder }),
+  /** Sub-issues of an issue, oldest first: the order they were broken down in, and where the next one is added. */
+  issuesByParent: group({ entity: 'issue', key: (row) => row.parent_id, compare: compareCreated }),
   /** The current key: `project_id:number`. */
   issueByNumber: unique('issue', (row) => (assigned(row.number) ? numberKey(row.project_id, row.number) : null)),
   /** Every key an issue had (and usually has): `project_id:number` of its alias rows. */

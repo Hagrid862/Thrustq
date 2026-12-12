@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { id } from '../local-db/testing';
-import { Query, selectSidebarProjects, selectSidebarTeams, selectWorkspaceRole } from './query';
-import { ANA, BEN, CAL, DEE, OLD, OTHER_TEAM, SECURITY, sidebarStore, TEAM } from './sidebar-fixture';
+import { id, WEB } from '../local-db/testing';
+import { Query, selectMoveTargets, selectSidebarProjects, selectSidebarTeams, selectWorkspaceRole } from './query';
+import { ANA, APPS, BEN, CAL, DEE, OLD, OTHER_TEAM, SECURITY, sidebarStore, TEAM } from './sidebar-fixture';
 
 // What the sidebar lists (#91): the teams and projects a person can see, from the local copy.
 
@@ -59,5 +59,34 @@ describe('sidebar selectors', () => {
     expect(visible()).toContain(SECURITY);
     own.batch((tx) => tx.deleteConfirmed('project_member', memberRow));
     expect(visible()).not.toContain(SECURITY);
+  });
+
+  describe('move targets', () => {
+    const targets = (userId: string, projectId: string) =>
+      run((query) => selectMoveTargets(query, userId, projectId)).map(({ team, projects: list }) => [
+        team.name,
+        list.map((project) => project.name),
+      ]);
+
+    it('lists the projects an owner sees across teams, grouped by team, without the current one or archived ones', () => {
+      expect(targets(ANA, WEB)).toEqual([
+        ['Apps', ['Mobile']],
+        ['Web', ['Ops', 'Security', 'Website']],
+      ]);
+      expect(targets(ANA, APPS)).toEqual([['Web', ['Triage', 'Ops', 'Security', 'Website']]]);
+    });
+
+    it('lists only the projects a member can see, and leaves out a team that has none', () => {
+      expect(targets(BEN, WEB)).toEqual([['Web', ['Security', 'Website']]]);
+      expect(targets(CAL, WEB)).toEqual([]);
+      expect(targets(DEE, WEB)).toEqual([]);
+    });
+
+    it('never lists a private project the person is not in, nor an archived one', () => {
+      const names = targets(BEN, WEB).flatMap(([, list]) => list);
+      expect(names).not.toContain('Ops');
+      expect(names).not.toContain('Old');
+      expect(OLD).toBeTruthy();
+    });
   });
 });

@@ -165,5 +165,7 @@ export async function announceCreated(
   if (outcome.status !== 'applied') return;
   const number = typeof outcome.result.number === 'number' ? outcome.result.number : UNASSIGNED_ISSUE_NUMBER;
   const key = issueKey(prefix, number);
-  toast(`${key} created`, { action: { label: 'Open', onClick: () => open(number > UNASSIGNED_ISSUE_NUMBER ? key : null) } });
+  toast(`${key} created`, {
+    action: { label: 'Open', onClick: () => open(number > UNASSIGNED_ISSUE_NUMBER ? key : null) },
+  });
 }

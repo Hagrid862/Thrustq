@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import {
+  type MoveTargets,
   personLabel,
   Query,
   selectProjectViewers,
@@ -20,6 +21,24 @@ import type { IssuePickerProps } from './issue-picker';
 import { Picker, type PickerSection } from './picker';
 
 type Target = { id: string; name: string; prefix: string; assigneeLoses: boolean };
+
+/**
+ * The projects as picker sections, one per team. Every team has a Triage project, so a bare name can name two rows:
+ * those get the team's name. Shared with the create issue form. `online` false disables every row.
+ */
+export function projectSections(targets: readonly MoveTargets[], online: boolean): PickerSection[] {
+  const names = new Map<string, number>();
+  for (const { projects } of targets) for (const p of projects) names.set(p.name, (names.get(p.name) ?? 0) + 1);
+  return targets.map(({ team, projects }) => ({
+    id: team.id,
+    items: projects.map((p) => ({
+      value: p.id,
+      label: (names.get(p.name) ?? 0) > 1 ? `${p.name} (${team.name})` : p.name,
+      keywords: [p.prefix, team.name],
+      disabled: !online,
+    })),
+  }));
+}
 
 /**
  * The project picker (F14): the projects the person can see, across teams, grouped by team, except the issue's own.
@@ -39,20 +58,7 @@ export function ProjectPicker({ issueId, trigger, open, onOpenChange }: IssuePic
   const returnFocus = useRef<HTMLElement | null>(null);
   const moving = useRef<string | null>(null);
 
-  const sections = useMemo((): PickerSection[] => {
-    // Every team has a Triage project, so a bare name can name two rows: those get the team's name.
-    const names = new Map<string, number>();
-    for (const { projects } of targets) for (const p of projects) names.set(p.name, (names.get(p.name) ?? 0) + 1);
-    return targets.map(({ team, projects }) => ({
-      id: team.id,
-      items: projects.map((p) => ({
-        value: p.id,
-        label: (names.get(p.name) ?? 0) > 1 ? `${p.name} (${team.name})` : p.name,
-        keywords: [p.prefix, team.name],
-        disabled: !online,
-      })),
-    }));
-  }, [targets, online]);
+  const sections = useMemo(() => projectSections(targets, online), [targets, online]);
 
   // The connection dropped, or sync stopped, after Confirm: the answer may take as long as the outage, and the dialog
   // ignores `Esc` while it waits, so it closes instead of trapping the person. The move goes out when back online.

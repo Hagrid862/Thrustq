@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
-import { issueStore } from '../lib/store/issue-fixture';
+import { BUG, issueStore } from '../lib/store/issue-fixture';
 import { ANA, BEN, OPS, SECURITY, sidebarRows, TEAM, WEBSITE } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
@@ -17,11 +17,9 @@ import { SidebarProvider } from './sidebar-provider';
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock('next/navigation', () => ({
-  useParams: () => ({ workspace: 'acme' }),
-  usePathname: () => '/acme/project/WEB',
-  useRouter: () => ({ push: navigation.push }),
-}));
+vi.mock('next/navigation', async () =>
+  (await import('../lib/testing/search-params')).navigationMock({ useRouter: () => ({ push: navigation.push }) }),
+);
 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 const pulled: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
@@ -66,6 +64,7 @@ function open(prefix: string, { store = issueStore(), status = pulled, firstRun 
 describe('ProjectView', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.history.replaceState(null, '', '/acme/project/WEB');
     setViewportWidth(1440);
     createIssue.open.mockReset();
     navigation.push.mockReset();
@@ -176,6 +175,119 @@ describe('ProjectView', () => {
       const user = open('WEB');
       await user.click(screen.getByRole('button', { name: 'Create Backlog issue' }));
       expect(createIssue.open).toHaveBeenCalledWith({ projectId: WEB, status: 'backlog' });
+    });
+  });
+
+  describe('filters', () => {
+    const board = () => screen.queryAllByRole('group').filter((group) => group.hasAttribute('data-status'));
+    const filterBar = () => screen.queryByRole('list', { name: 'Filters' });
+
+    it('shows no filter bar while no filter is set', () => {
+      open('WEB');
+      expect(filterBar()).toBeNull();
+      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+    });
+
+    it('reads the filters from the address: a reload brings the filtered view back', () => {
+      window.history.replaceState(null, '', '/acme/project/WEB?status=todo&priority=medium');
+      open('WEB');
+      const chips = within(filterBar() as HTMLElement);
+      expect(chips.getByRole('button', { name: 'Status: Todo' })).toBeTruthy();
+      expect(chips.getByRole('button', { name: 'Priority: Medium' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: /Fix the login/ })).toBeTruthy();
+      // The count of selected values is on the toggle.
+      expect(screen.getByRole('button', { name: /Filter.*2 selected/ })).toBeTruthy();
+    });
+
+    it('hides the issues that do not match, and the groups left empty', () => {
+      window.history.replaceState(null, '', '/acme/project/WEB?priority=urgent');
+      open('WEB');
+      expect(screen.queryByRole('link', { name: /Fix the login/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Todo/ })).toBeNull();
+    });
+
+    it('says no issues match, keeps the chips, and "Clear filters" brings the list back', async () => {
+      window.history.replaceState(null, '', '/acme/project/WEB?status=done');
+      const user = open('WEB');
+      const main = within(screen.getByRole('main'));
+      expect(main.getByText('No issues match these filters.')).toBeTruthy();
+      expect(main.getByRole('button', { name: 'Status: Done' })).toBeTruthy();
+
+      // The empty state's button and the bar's both clear; the empty state's is the one the flow names.
+      await user.click(main.getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement);
+      expect(window.location.search).toBe('');
+      expect(main.queryByText('No issues match these filters.')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+      expect(filterBar()).toBeNull();
+    });
+
+    it('removes one chip at a time, with its ×', async () => {
+      window.history.replaceState(null, '', '/acme/project/WEB?status=done&priority=medium');
+      const user = open('WEB');
+      expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
+      expect(window.location.search).toBe('?priority=medium');
+      expect(screen.queryByText('No issues match these filters.')).toBeNull();
+      expect(screen.getByRole('link', { name: /Fix the login/ })).toBeTruthy();
+    });
+
+    it('shows the empty project’s own state, not no results, when the project has no issues', () => {
+      window.history.replaceState(null, '', '/acme/project/SITE?status=done');
+      open('SITE');
+      expect(screen.getByText('No issues yet.')).toBeTruthy();
+      expect(screen.queryByText('No issues match these filters.')).toBeNull();
+    });
+
+    it('keeps every column of a filtered board and says "No issues" in the empty ones', async () => {
+      window.localStorage.setItem(`thrustq:project-layout:${WEB}`, 'board');
+      window.history.replaceState(null, '', '/acme/project/WEB?status=todo');
+      open('WEB');
+      expect(board()).toHaveLength(6);
+      expect(screen.getAllByText('No issues')).toHaveLength(5);
+      expect(
+        within(screen.getByRole('group', { name: /^Todo/ })).getByRole('link', { name: /Fix the login/ }),
+      ).toBeTruthy();
+      expect(within(filterBar() as HTMLElement).getByRole('button', { name: 'Status: Todo' })).toBeTruthy();
+    });
+
+    it('keeps the six columns of a board that nothing matches, and "Clear filters" in the bar brings the cards back', async () => {
+      window.localStorage.setItem(`thrustq:project-layout:${WEB}`, 'board');
+      window.history.replaceState(null, '', '/acme/project/WEB?status=done');
+      const user = open('WEB');
+      expect(board()).toHaveLength(6);
+      expect(screen.getAllByText('No issues')).toHaveLength(6);
+      expect(screen.queryByText('No issues match these filters.')).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(screen.getAllByText('No issues')).toHaveLength(5);
+      expect(screen.getByRole('link', { name: /Fix the login/ })).toBeTruthy();
+    });
+
+    it('keeps the filters when switching between the list and the board', async () => {
+      window.history.replaceState(null, '', '/acme/project/WEB?priority=medium');
+      const user = open('WEB');
+      await user.click(screen.getByRole('radio', { name: 'Board' }));
+      expect(board()).toHaveLength(6);
+      expect(window.location.search).toBe('?priority=medium');
+      expect(within(filterBar() as HTMLElement).getByRole('button', { name: 'Priority: Medium' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: /Fix the login/ })).toBeTruthy();
+      await user.click(screen.getByRole('radio', { name: 'List' }));
+      expect(board()).toHaveLength(0);
+      expect(within(filterBar() as HTMLElement).getByRole('button', { name: 'Priority: Medium' })).toBeTruthy();
+    });
+
+    it('names the people and labels in the chips', () => {
+      window.history.replaceState(null, '', `/acme/project/WEB?label=${BUG}&assignee=${BEN},none`);
+      open('WEB');
+      const chips = within(filterBar() as HTMLElement);
+      expect(chips.getByRole('button', { name: 'Label: Bug' })).toBeTruthy();
+      expect(chips.getByRole('button', { name: 'Assignee: Ben, Unassigned' })).toBeTruthy();
+    });
+
+    it('has no project filter: a project’s list is one project', () => {
+      window.history.replaceState(null, '', `/acme/project/WEB?project=${WEB}`);
+      open('WEB');
+      expect(filterBar()).toBeNull();
+      expect(screen.getByRole('link', { name: /Fix the login/ })).toBeTruthy();
     });
   });
 

@@ -46,7 +46,7 @@ export type IssueFiltersState = {
 export function useIssueFilters(fields: readonly FilterField[] = FILTER_FIELDS): IssueFiltersState {
   const search = useSearchParams();
   const query = search.toString();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `query` is `search` as text; the object changes with each navigation
+  // `query` is `search` as text: the object itself is new with each navigation.
   const filters = useMemo(() => parseFilters(new URLSearchParams(query), fields), [query, fields]);
 
   const setFilters = useCallback((next: IssueFilters) => {

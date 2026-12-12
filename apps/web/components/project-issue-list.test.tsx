@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { IssueStatus, SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMPTY_FILTERS, type IssueFilters } from '../lib/filters/model';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, DOCS, FEATURE, ISSUE, issueRows } from '../lib/store/issue-fixture';
@@ -28,7 +29,7 @@ function storeWith(issues: SyncRow<'issue'>[], extra: Partial<typeof issueRows> 
   return store;
 }
 
-function renderList(store: Store, props: { filtered?: boolean } = {}) {
+function renderList(store: Store, props: { filters?: IssueFilters } = {}) {
   render(
     <StoreProvider store={store}>
       <div data-testid="scroller" style={{ overflow: 'auto', height: 400 }}>
@@ -110,8 +111,21 @@ describe('groups', () => {
     renderList(store);
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(6);
     cleanup();
-    renderList(store, { filtered: true });
+    renderList(store, { filters: { ...EMPTY_FILTERS, status: ['todo'] } });
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+  });
+
+  it('shows only the issues that match the filters, and hides the groups left empty', () => {
+    const store = storeWith([
+      issue(1, 'todo', { priority: 'urgent' }),
+      issue(2, 'todo', { priority: 'low' }),
+      issue(3, 'in_progress', { priority: 'urgent' }),
+    ]);
+    renderList(store, { filters: { ...EMPTY_FILTERS, priority: ['urgent'] } });
+    expect(screen.getByRole('link', { name: /Task 1/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Task 3/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Task 2/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
   });
 
   it('opens the create issue form with the group status from its "+"', async () => {

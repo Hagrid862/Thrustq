@@ -39,6 +39,20 @@ describe('EmptyState', () => {
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
+  it('says a page is offline, with no action', () => {
+    render(<EmptyState kind="offline" />);
+    expect(screen.getByText("You're offline. This opens when you're back online.")).toBeDefined();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('offers Reload when a page could not be loaded', async () => {
+    const onReload = vi.fn();
+    render(<EmptyState kind="load-error" onReload={onReload} />);
+    expect(screen.getByText("This couldn't be loaded.")).toBeDefined();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reload' }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['my-issues', 'Nothing assigned to you.'],
     ['no-team', "You're not in a team yet. Ask an owner to add you."],

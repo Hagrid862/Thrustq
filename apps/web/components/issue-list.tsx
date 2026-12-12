@@ -2,6 +2,7 @@
 
 import type { IssueStatus } from '@thrustq/shared';
 import { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { type IssueFilters, isFiltering } from '../lib/filters/model';
 import { useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import {
@@ -24,8 +25,8 @@ type Props = {
   scope: IssueScope;
   /** The workspace slug of the address, for the rows' links. */
   workspace: string;
-  /** A filter is on (#122): groups with no match are hidden. Without one every status shows, empty or not. */
-  filtered?: boolean;
+  /** The filters (#198): only the matching issues show, and groups with no match are hidden. Without any every status shows, empty or not. */
+  filters?: IssueFilters;
 };
 
 /** The header is `h-32`, a row `h-row` (`size/row`, 36) and `max-md:h-44` on phones (layout.md): the CSS and these must agree. */
@@ -70,9 +71,10 @@ function isPhone() {
  * a row that isn't drawn yet scrolls to it. The selection is remembered per list, so `Esc` from the issue brings the
  * list back with it (F9), and it follows its issue when a pull reorders or regroups the rows.
  */
-export function IssueList({ scope, workspace, filtered = false }: Props) {
+export function IssueList({ scope, workspace, filters }: Props) {
   const mine = 'assigneeId' in scope;
-  const groups = useIssueGroups(scope);
+  const filtered = filters !== undefined && isFiltering(filters);
+  const groups = useIssueGroups(scope, undefined, filters);
   const createIssue = useCreateIssue();
   const team = useRow('team', 'teamId' in scope ? scope.teamId : null);
   // Where a "+" on a group header creates: the project, or a team's Triage. My issues has none: the form picks (F7).

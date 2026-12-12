@@ -3,6 +3,7 @@
 import { IconEdit, IconLayoutKanban, IconList, IconLock } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
+import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import type { ProjectLayout } from '../lib/project/layout-preference';
 import { routes } from '../lib/routes';
 import { useCreateIssue } from './create-issue-provider';
@@ -62,11 +63,17 @@ export function ProjectActions({
   projectId,
   layout = 'list',
   onLayoutChange = () => {},
+  filters,
+  onToggleFilters,
 }: {
   projectId: string;
   /** The layout shown, which the switch marks. */
   layout?: ProjectLayout;
   onLayoutChange?: (layout: ProjectLayout) => void;
+  /** The page's filters: their count shows on the toggle (#198); whether the panel is open (`active`) is #199's. */
+  filters?: Pick<IssueFiltersState, 'count'>;
+  /** Opens and closes the filters panel (#199). Until the panel exists the toggle is drawn and can't be used. */
+  onToggleFilters?: () => void;
 }) {
   const createIssue = useCreateIssue();
   return (
@@ -78,8 +85,7 @@ export function ProjectActions({
         onValueChange={onLayoutChange}
         className="max-md:hidden"
       />
-      {/* The filters panel arrives with #122; until then the toggle is drawn and can't be used. */}
-      <FilterToggle disabled />
+      <FilterToggle disabled={!onToggleFilters} onClick={onToggleFilters} count={filters?.count} />
       <IconButton
         icon={IconEdit}
         label="Create issue"

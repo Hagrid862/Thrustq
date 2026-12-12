@@ -1,11 +1,14 @@
 'use client';
 
 import { useMemo } from 'react';
+import type { FilterField } from '../lib/filters/model';
+import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { teamViewState } from '../lib/list/view-state';
-import { useScopeIssueCount, useStoreStatus, useTeamOfPerson } from '../lib/store';
+import { useScopeIssueCount, useScopeMatchCount, useStoreStatus, useTeamOfPerson } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCreateIssue } from './create-issue-provider';
 import { EmptyState } from './empty-state';
+import { FilterBar } from './filter-bar';
 import { IssueList } from './issue-list';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
@@ -13,8 +16,8 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 
-/** No filter is ever set until the filters panel exists (#122), which replaces this with its own state. */
-const noFilters = { active: false, clear: () => {} } as const;
+/** A team's list spans projects, so the project filter belongs to it. */
+const FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee', 'project'];
 
 type Props = {
   /** The workspace slug of the address. */
@@ -38,6 +41,8 @@ export function TeamView({ workspace, teamId }: Props) {
   const userId = identity?.userId;
   const scope = useMemo(() => ({ teamId, viewerId: userId }), [teamId, userId]);
   const issueCount = useScopeIssueCount(scope);
+  const filterState = useIssueFilters(FILTER_FIELDS);
+  const matchingCount = useScopeMatchCount(scope, filterState.filters);
 
   const { kind } = teamViewState({
     identified: identity !== null,
@@ -45,7 +50,8 @@ export function TeamView({ workspace, teamId }: Props) {
     teamFound: team !== undefined,
     sync,
     issueCount,
-    filtersActive: noFilters.active,
+    filtersActive: filterState.active,
+    matchingCount,
   });
 
   if (kind === 'not-found') return <ShellNotFound />;
@@ -53,13 +59,14 @@ export function TeamView({ workspace, teamId }: Props) {
   const triage = team?.default_project_id;
   return (
     <>
-      <ShellHeader title={team?.name ?? 'Team'} actions={<ListActions projectId={triage} />} />
+      <ShellHeader title={team?.name ?? 'Team'} actions={<ListActions projectId={triage} filters={filterState} />} />
       <ShellContent>
         <ListStateBody
           state={kind}
-          list={<IssueList scope={scope} workspace={workspace} />}
+          list={<IssueList scope={scope} workspace={workspace} filters={filterState.filters} />}
           empty={<EmptyState kind="project" onCreateIssue={() => createIssue.open({ projectId: triage })} />}
-          onClearFilters={noFilters.clear}
+          onClearFilters={filterState.clear}
+          filterBar={<FilterBar state={filterState} />}
         />
       </ShellContent>
     </>

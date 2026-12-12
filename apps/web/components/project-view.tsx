@@ -1,12 +1,16 @@
 'use client';
 
+import { type ReactNode, useMemo } from 'react';
+import type { FilterField, IssueFilters } from '../lib/filters/model';
+import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { type ProjectLayout, useProjectLayout } from '../lib/project/layout-preference';
 import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
-import { useProjectByPrefix, useProjectIssueCount, useRow, useStoreStatus } from '../lib/store';
+import { useProjectByPrefix, useProjectIssueCount, useRow, useScopeMatchCount, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { usePhone } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { EmptyState } from './empty-state';
+import { FilterBar } from './filter-bar';
 import { FirstRunEmptyState } from './first-run-empty-state';
 import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
@@ -23,24 +27,38 @@ type BodyProps = {
   workspace: string;
   /** Empties the filters; the no-results state's one action. */
   onClearFilters: () => void;
+  /** The filters (#198): the issues that show, in the list and on the board. */
+  filters?: IssueFilters;
+  /** The filter bar, above the list or the board and the no-results line. */
+  filterBar?: ReactNode;
   /** The issues as the list (default) or the board. Only read when there are issues to show. */
   layout?: ProjectLayout;
 };
 
 /** The content card of a project's view: the list, or what stands in for it. `not-found` is the whole page, not here. */
-export function ProjectBody({ state, projectId, workspace, onClearFilters, layout = 'list' }: BodyProps) {
+export function ProjectBody({
+  state,
+  projectId,
+  workspace,
+  onClearFilters,
+  filters,
+  filterBar,
+  layout = 'list',
+}: BodyProps) {
   const createIssue = useCreateIssue();
   const list = !projectId ? null : layout === 'board' ? (
-    <ProjectBoard projectId={projectId} workspace={workspace} />
+    <ProjectBoard projectId={projectId} workspace={workspace} filters={filters} />
   ) : (
-    <ProjectIssueList projectId={projectId} workspace={workspace} />
+    <ProjectIssueList projectId={projectId} workspace={workspace} filters={filters} />
   );
   return (
     <ListStateBody
-      state={state}
+      // A board that nothing matches keeps its six columns, each saying "No issues" (F9): the bar's "Clear filters" is the way out.
+      state={state === 'no-results' && layout === 'board' ? 'list' : state}
       list={list}
       empty={<EmptyState kind="project" onCreateIssue={() => createIssue.open({ projectId })} />}
       onClearFilters={onClearFilters}
+      filterBar={filterBar}
     />
   );
 }
@@ -54,8 +72,8 @@ type Props = {
   firstRun?: boolean;
 };
 
-/** No filter is ever set until the filters panel exists (#122), which replaces this with its own state. */
-const noFilters = { active: false, clear: () => {} } as const;
+/** A project's list has no project filter: every issue is in it. */
+const FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee'];
 
 /**
  * A project's view (F9, #189): the header card, and in the content card the issue list or the state that stands in
@@ -73,6 +91,9 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
   const project = useProjectByPrefix(prefix, identity?.userId);
   const issueCount = useProjectIssueCount(project?.id);
   const team = useRow('team', project?.team_id);
+  const filterState = useIssueFilters(FILTER_FIELDS);
+  const scope = useMemo(() => ({ projectId: project?.id ?? '' }), [project?.id]);
+  const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const [chosenLayout, setLayout] = useProjectLayout(project?.id);
   // Phones have no board (layout.md): the choice stays remembered for the larger window, the list shows meanwhile.
   const layout = usePhone() ? 'list' : chosenLayout;
@@ -83,7 +104,8 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
     projectFound: project !== undefined,
     sync,
     issueCount,
-    filtersActive: noFilters.active,
+    filtersActive: filterState.active,
+    matchingCount,
   });
 
   if (kind === 'not-found') return <ShellNotFound />;
@@ -95,9 +117,13 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
     <>
       <ShellHeader
         title={project ? <ProjectBreadcrumb workspace={workspace} team={team} project={project} /> : prefix}
-        actions={project && <ProjectActions projectId={project.id} layout={layout} onLayoutChange={setLayout} />}
+        actions={
+          project && (
+            <ProjectActions projectId={project.id} layout={layout} onLayoutChange={setLayout} filters={filterState} />
+          )
+        }
       />
-      <ShellContent>
+      <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
         {firstRunEmpty ? (
           <FirstRunEmptyState workspace={workspace} prefix={prefix} />
         ) : (
@@ -105,7 +131,9 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
             state={kind}
             projectId={project?.id}
             workspace={workspace}
-            onClearFilters={noFilters.clear}
+            onClearFilters={filterState.clear}
+            filters={filterState.filters}
+            filterBar={<FilterBar state={filterState} />}
             layout={layout}
           />
         )}

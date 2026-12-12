@@ -4,6 +4,7 @@ import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { dropChange, isDragData } from '../lib/board/drag';
 import type { Lift } from '../lib/board/keyboard-drag';
+import type { IssueFilters } from '../lib/filters/model';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { useIssue, useIssueGroups, useRow, WORKFLOW_STATUS_ORDER } from '../lib/store';
@@ -19,6 +20,8 @@ type Props = {
   projectId: string;
   /** The workspace slug of the address, for the cards' links. */
   workspace: string;
+  /** The filters (#198): the cards that match. Every column stays, empty or not. */
+  filters?: IssueFilters;
 };
 
 /**
@@ -38,10 +41,13 @@ type Props = {
  * pull that reorders or moves cards, also into another column (a status change keeps the card selected). `Space` picks
  * the card up for a keyboard drag: `← →` choose the status, `Space` drops it, `Esc` cancels (`useKeyboardDrag`). The
  * selection is remembered per project, so `Esc` from the issue brings the board back with the same card (F9).
+ *
+ * The board is the rest of a flex column (the content card), under the filter bar, so its columns keep the height
+ * that is left.
  */
-export function ProjectBoard({ projectId, workspace }: Props) {
+export function ProjectBoard({ projectId, workspace, filters }: Props) {
   const project = useRow('project', projectId);
-  const groups = useIssueGroups({ projectId }, WORKFLOW_STATUS_ORDER);
+  const groups = useIssueGroups({ projectId }, WORKFLOW_STATUS_ORDER, filters);
   const createIssue = useCreateIssue();
   const { canEdit, mutate } = useIssueMutation();
   const board = useRef<HTMLDivElement>(null);
@@ -98,7 +104,7 @@ export function ProjectBoard({ projectId, workspace }: Props) {
         if (change) void mutate('issue.set_status', { issue_id: change.issueId, status: change.status });
       }}
     >
-      <div ref={board} className="flex h-full w-max min-w-full gap-4">
+      <div ref={board} className="flex min-h-0 w-max min-w-full flex-1 gap-4">
         {groups.map((group) => (
           <BoardColumn
             key={group.status}

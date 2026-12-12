@@ -272,6 +272,23 @@ describe('ProjectSettings', () => {
       expect(toast).toHaveBeenCalledWith('The change will be applied when the connection is back.');
     });
 
+    it('asks again after a reconnect and does not make it private on the old numbers meanwhile', async () => {
+      const { user, mutate, tracker } = setup();
+      const dialog = await openPicker(user);
+      await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
+      const confirm = await screen.findByRole('dialog', { name: 'Make Website private?' });
+      await within(confirm).findByText(/will lose access/);
+      vi.mocked(api).mockReturnValue(new Promise(() => {}) as never);
+      act(() => tracker.update({ online: false }));
+      act(() => tracker.update({ online: true }));
+      await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+      const button = within(confirm).getByRole('button', { name: 'Make private' });
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(within(confirm).getByText('Checking who will lose access…')).toBeDefined();
+      await user.click(button);
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
     it('says when nobody loses access', async () => {
       vi.mocked(api).mockResolvedValue({ lostAccessUserIds: [], unassignedIssues: 0 } as never);
       const { user } = setup();

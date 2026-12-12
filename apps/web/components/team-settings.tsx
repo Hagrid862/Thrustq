@@ -88,14 +88,19 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
     [people, memberIds, justAdded],
   );
 
-  // The pull brought the row: it takes over, so a later removal makes the person addable again. Also runs when an id
-  // is recorded after its row arrived (the outcome settled after the pull), or it would stay hidden for good.
+  // What the page knew last, for `add`, which finishes after an await.
+  const memberIdsNow = useRef(memberIds);
+  useEffect(() => {
+    memberIdsNow.current = memberIds;
+  }, [memberIds]);
+
+  // The pull brought the row: it takes over, so a later removal makes the person addable again.
   useEffect(() => {
     setJustAdded((current) => {
       const next = new Set([...current].filter((userId) => !memberIds.has(userId)));
       return next.size === current.size ? current : next;
     });
-  }, [memberIds, justAdded]);
+  }, [memberIds]);
 
   /** Sends an online mutation and waits for its fate; the text of a failure, or `null` when it was applied. */
   const run = async (
@@ -119,7 +124,10 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
     const failure = await run(personName, 'add', () =>
       engine.mutate('team_member.add', { team_id: teamId, user_id: userId }),
     );
-    if (!failure) setJustAdded((current) => new Set(current).add(userId));
+    // Unless the pull brought the row first (the outcome settled after it): then there is nothing left to hide, and an
+    // id kept here would hide the person for good once they are removed.
+    if (!failure)
+      setJustAdded((current) => (memberIdsNow.current.has(userId) ? current : new Set(current).add(userId)));
     toast(failure ?? `${personName} was added to ${name}.`);
   };
 

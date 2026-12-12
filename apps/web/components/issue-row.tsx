@@ -57,6 +57,7 @@ export const IssueRow = memo(function IssueRow({ issueId, prefix, workspace, ite
   ].join(', ');
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled row of the list, not a form control group (a `fieldset`).
     <div
       {...item}
       role="group"

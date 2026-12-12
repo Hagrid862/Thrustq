@@ -20,9 +20,22 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 
 Outside the workspace: `/` ([start](#first-run): the person's My issues, or the first run), `/invite` ([accepting an invitation](#invitations), public), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
 
-**Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; an old ID redirects to the current one (#187). A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
+**Values in addresses.** `[workspace]` is `workspace.slug` (lower case, digits, hyphens, up to 40). `[prefix]` is the project prefix (2–5 capitals), which never changes and is unique in the workspace. `[teamId]` is the team's UUID: teams have no slug. `[issue]` is the issue ID or the issue's UUID; a UUID redirecting to the ID, and an old ID to the current one, are #114. A value that can't be valid is Not found before any data is read. The slugs `api`, `dev`, `sign-in` and `_next` are taken by the app (`RESERVED_WORKSPACE_SLUGS` in `@thrustq/shared`), and `workspaceSlugSchema` refuses them, so no workspace can take one.
 
 **Files.** The pages are in `app/(app)/[workspace]/`. The route group `(app)` holds everything that needs a session: its `layout.tsx` wraps them in `SessionGate`, which asks `GET /api/auth/me` and sends a signed-out visitor to sign-in, and someone in no workspace to `/`. `[workspace]/layout.tsx` starts sync ([below](#sync)) and draws Shell C around every page.
+
+## Issue view
+
+`/{workspace}/issue/{ID or UUID}` ([`issue-view.tsx`](components/issue-view.tsx), #187) reads the local copy through `useIssuePage` ([`lib/issue/use-issue-page.ts`](lib/issue/use-issue-page.ts)): `WEB-42` (current or old, `selectIssueByKey`) or the UUID, which is what an issue the server hasn't numbered yet (`WEB-?`) is opened by. A missing issue, an unknown ID and an issue in a private project the person can't see all give the shell's Not found, from the same check, so the page never says which. Until the copy has had its first pull a skeleton shows after 150 ms.
+
+| Piece                                                       | What it does                                                                                                                                         |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`issue-title.tsx`](components/issue-title.tsx)             | The title, the page's `h1`: `Enter` or leaving saves (`issue.set_title`), `Esc` restores, an empty title isn't saved                                 |
+| [`issue-header-row.tsx`](components/issue-header-row.tsx)   | The ID and the "⋯" menu (Copy issue ID, Copy link)                                                                                                   |
+| [`issue-description.tsx`](components/issue-description.tsx) | The description, read-only: this is the seam for the editor and autosave (#107)                                                                      |
+| [`issue-properties.tsx`](components/issue-properties.tsx)   | The properties: the four pickers by mouse and `S P A L`, `I` assigns to you, Created by, Project (a link until #116) and the date input for Due date |
+
+Not here yet: sub-issues, comments and Activity (their own issues), Copy prompt (F18), moving to another project (#116), the layout below 1024 px beyond one column (#188), and the redirects of a UUID or an old ID to the current address (#114).
 
 ## Invitations
 
@@ -89,7 +102,7 @@ The local-first data layer ([sync protocol](../../docs/architecture/sync-protoco
 
 **Sign-out and removal (#84).** `useSignOut` (the last item of the workspace menu in the sidebar, #91; it returns `start` and the `dialog` to render) runs `prepareSignOut`: online, `engine.push()` first (bounded to 8 s), then `countUnsentChanges()` counts the `pending` queue entries of **every** Thrustq database on the origin. `0` signs out at once; more asks in a destructive `ConfirmDialog` ("N changes have not reached the server yet…"), so the dialog appears only when the queue is not empty. `signOut` (`lib/auth/sign-out.ts`) marks the sign-out in `localStorage` (the provider then opens and syncs nothing), closes the engine, deletes every local database and the identity hints, signals the other tabs, ends the session (`POST /api/auth/sign-out`) and opens `/sign-in`. The data goes before the session: when the request fails (offline) the mark stays and `checkSession` (the `SessionGate` and the sign-in screen use it) retries the revoke before asking who is signed in; a new sign-in clears the mark. Other tabs hear a `storage` event on `thrustq:signed-out` and `SessionGate` sends them to `/sign-in`. A `404 not_found` from a push or pull (only the API's own body; a proxy's `404` is an ordinary failure) stops the engine (`stopped: 'removed'`, `onRemoved`), and the provider deletes that person's database of the workspace, queue included, forgets the hint and opens the start page.
 
-**Purged while looking.** `useRowPresence(entity, id)` says `found`, `loading` or `missing`; `RowGate` ends a missing row (one that was there and went, or one the synced copy doesn't have) in the shell's Not found. The issue and project views use it once they read the store (#187, #108).
+**Purged while looking.** `useRowPresence(entity, id)` says `found`, `loading` or `missing`; `RowGate` ends a missing row (one that was there and went, or one the synced copy doesn't have) in the shell's Not found. The issue view (#187) asks `usePresence` (the same rule, for an issue found by its ID) and draws `ShellNotFound` itself; the project views follow with #108.
 
 Tests: [`lib/sync/vectors.test.ts`](lib/sync/vectors.test.ts) runs the shared vectors against the engine; [`rejections.test.ts`](lib/sync/rejections.test.ts) and [`connection.test.ts`](lib/sync/connection.test.ts) cover the above.
 

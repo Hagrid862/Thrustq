@@ -1,0 +1,314 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { id, rows, WEB } from '../lib/local-db/testing';
+import { StoreProvider } from '../lib/store/hooks';
+import { ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
+import { ANA, BEN } from '../lib/store/sidebar-fixture';
+import type { Store } from '../lib/store/store';
+import type { SyncEngine } from '../lib/sync';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { fakeEngine, IDLE, OFFLINE } from './issue-picker-testing';
+import { IssueView } from './issue-view';
+
+vi.mock('next/navigation', () => ({ useParams: () => ({ workspace: 'acme' }), useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
+
+const WORKSPACE = id('1');
+
+type Setup = { store?: Store; engine?: SyncEngine | null; userId?: string; issueRef?: string };
+
+function setup({ store = issueStore(), engine, userId = ANA, issueRef = 'WEB-42' }: Setup = {}) {
+  const fake = fakeEngine();
+  const user = userEvent.setup();
+  render(
+    <StoreProvider store={store}>
+      <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
+        <SyncEngineProvider value={engine === undefined ? fake.engine : engine}>
+          <IssueView workspace="acme" issueRef={issueRef} />
+        </SyncEngineProvider>
+      </SyncIdentityProvider>
+    </StoreProvider>,
+  );
+  return { user, store, mutate: fake.mutate };
+}
+
+const title = () => screen.getByRole('textbox', { name: 'Title' }) as HTMLTextAreaElement;
+const notFound = () => screen.queryByRole('heading', { level: 1, name: 'Not found' });
+
+describe('IssueView', () => {
+  beforeEach(() => vi.mocked(toast).mockClear());
+  afterEach(cleanup);
+
+  it('shows the header, the ID, the title and the description of the issue by its ID', () => {
+    setup();
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Web' }).getAttribute('href')).toContain('/acme/team/');
+    expect(within(crumbs).getByRole('link', { name: 'Triage' }).getAttribute('href')).toBe('/acme/project/WEB');
+    expect(screen.getByText('WEB-42')).toBeDefined();
+    expect(title().value).toBe('Fix the login');
+    expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Add a description…');
+    expect(notFound()).toBeNull();
+  });
+
+  it('opens the same issue by its UUID, with WEB-? for one the server has not numbered', () => {
+    const store = issueStore();
+    store.batch((tx) =>
+      tx.replaceConfirmed({ ...issueRows, issue: [{ ...rows.issue(id('d9'), WEB, 0), title: 'Offline' }] }),
+    );
+    setup({ store, issueRef: id('d9') });
+    expect(title().value).toBe('Offline');
+    expect(screen.getByText('WEB-?')).toBeDefined();
+  });
+
+  it('shows the issue under an old ID without redirecting (#114 redirects)', () => {
+    const store = issueStore();
+    store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 7)] }));
+    setup({ store, issueRef: 'WEB-7' });
+    expect(title().value).toBe('Fix the login');
+  });
+
+  it('renders the description as Markdown', () => {
+    const store = issueStore();
+    store.batch((tx) =>
+      tx.replaceConfirmed({
+        ...issueRows,
+        issue: [{ ...rows.issue(ISSUE, WEB, 42), title: 'Fix the login', description: 'Some **bold** text' }],
+      }),
+    );
+    setup({ store });
+    expect(screen.getByRole('region', { name: 'Description' }).querySelector('strong')?.textContent).toBe('bold');
+  });
+
+  describe('Not found', () => {
+    it('is the same page for an issue that does not exist, an unknown ID and an unknown UUID', () => {
+      for (const issueRef of ['WEB-999', 'NOPE-1', id('d8')]) {
+        const { unmount } = renderNotFound(issueRef);
+        expect(notFound()).not.toBeNull();
+        expect(screen.getByRole('main').textContent).toBe(notFoundText);
+        unmount();
+      }
+    });
+
+    it('is the same page for an issue the copy does not hold (no access)', () => {
+      // The server sends only what the person may see: a private issue is simply not in the copy.
+      const store = issueStore();
+      store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [rows.issue(ISSUE, WEB, 42)] }));
+      const { unmount } = renderNotFound('SEC-7', store);
+      expect(screen.getByRole('main').textContent).toBe(notFoundText);
+      unmount();
+    });
+
+    it('shows the skeleton, not Not found, until the copy has had its first pull', () => {
+      setup({ store: emptyStore(), engine: null, issueRef: 'WEB-1' });
+      expect(notFound()).toBeNull();
+      expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    });
+
+    it('takes over when a pull removes the issue being looked at', () => {
+      const { store } = setup();
+      expect(notFound()).toBeNull();
+      act(() => store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [] })));
+      expect(notFound()).not.toBeNull();
+    });
+  });
+
+  describe('title', () => {
+    it('saves on Enter', async () => {
+      const { user, mutate } = setup();
+      await user.clear(title());
+      await user.type(title(), 'Fix sign-in{Enter}');
+      expect(mutate).toHaveBeenCalledWith('issue.set_title', { issue_id: ISSUE, title: 'Fix sign-in' });
+      expect(document.activeElement).not.toBe(title());
+    });
+
+    it('saves when focus leaves the field', async () => {
+      const { user, mutate } = setup();
+      await user.type(title(), '!');
+      await user.tab();
+      expect(mutate).toHaveBeenCalledWith('issue.set_title', { issue_id: ISSUE, title: 'Fix the login!' });
+    });
+
+    it('restores the title on Esc and sends nothing', async () => {
+      const { user, mutate } = setup();
+      await user.type(title(), ' more{Escape}');
+      expect(title().value).toBe('Fix the login');
+      expect(mutate).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(title());
+    });
+
+    it('does not save an empty title and puts the old one back', async () => {
+      const { user, mutate } = setup();
+      await user.clear(title());
+      await user.keyboard('{Enter}');
+      expect(mutate).not.toHaveBeenCalled();
+      expect(title().value).toBe('Fix the login');
+    });
+
+    it('says why a title that is too long is not saved', async () => {
+      const { user, mutate } = setup();
+      await user.clear(title());
+      fireEvent.change(title(), { target: { value: 'x'.repeat(300) } });
+      await user.keyboard('{Enter}');
+      expect(mutate).not.toHaveBeenCalled();
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining('can’t be longer than'));
+      expect(title().value).toBe('Fix the login');
+    });
+
+    it('sends nothing when the title did not change', async () => {
+      const { user, mutate } = setup();
+      await user.click(title());
+      await user.tab();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('is read-only while sync cannot take a change', () => {
+      setup({ engine: null });
+      expect(title().readOnly).toBe(true);
+    });
+  });
+
+  describe('properties', () => {
+    it('lists the seven properties with their values', () => {
+      setup();
+      const list = screen.getByRole('region', { name: 'Properties' });
+      const names = within(list)
+        .getAllByRole('term')
+        .map((term) => term.textContent);
+      expect(names).toEqual(['Status', 'Priority', 'Created by', 'Assignee', 'Labels', 'Project', 'Due date']);
+      expect(within(list).getByRole('button', { name: 'Status: Todo' })).toBeDefined();
+      expect(within(list).getByRole('button', { name: 'Priority: Medium' })).toBeDefined();
+      expect(within(list).getByRole('button', { name: 'Assignee: Ben' })).toBeDefined();
+      expect(within(list).getByRole('button', { name: 'Labels: Bug' })).toBeDefined();
+      expect(within(list).getByRole('link', { name: 'Triage' })).toBeDefined();
+      expect(within(list).getByText('Ana')).toBeDefined();
+    });
+
+    it('does not make Created by a button', () => {
+      setup();
+      expect(screen.queryByRole('button', { name: /Created by/ })).toBeNull();
+    });
+
+    it.each([
+      ['s', 'Change status'],
+      ['p', 'Change priority'],
+      ['a', 'Assign to'],
+      ['l', 'Labels'],
+    ])('opens the picker with %s', async (key, name) => {
+      const { user } = setup();
+      await user.keyboard(key);
+      expect(await screen.findByRole('listbox', { name: new RegExp(name, 'i') })).toBeDefined();
+    });
+
+    it('opens each picker with the mouse and changes the value', async () => {
+      const { user, mutate } = setup();
+      await user.click(screen.getByRole('button', { name: 'Status: Todo' }));
+      await user.click(await screen.findByRole('option', { name: 'Done' }));
+      expect(mutate).toHaveBeenCalledWith('issue.set_status', { issue_id: ISSUE, status: 'done' });
+      await user.click(screen.getByRole('button', { name: 'Priority: Medium' }));
+      await user.click(await screen.findByRole('option', { name: 'Urgent' }));
+      expect(mutate).toHaveBeenCalledWith('issue.set_priority', { issue_id: ISSUE, priority: 'urgent' });
+    });
+
+    it('assigns to you with I, without opening a picker', async () => {
+      const { user, mutate } = setup();
+      await user.keyboard('i');
+      expect(mutate).toHaveBeenCalledWith('issue.set_assignee', { issue_id: ISSUE, assignee_id: ANA });
+      expect(screen.queryByRole('listbox')).toBeNull();
+    });
+
+    it('does nothing on I when the issue is already yours', async () => {
+      const { user, mutate } = setup({ userId: BEN });
+      await user.keyboard('i');
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('does not bind the keys while typing in the title', async () => {
+      const { user } = setup();
+      await user.click(title());
+      await user.keyboard('s');
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(title().value).toBe('Fix the logins');
+    });
+
+    it('sets and clears the due date with the date input', async () => {
+      const { user, mutate } = setup();
+      const input = screen.getByLabelText('Due date') as HTMLInputElement;
+      await user.type(input, '2026-12-24');
+      expect(mutate).toHaveBeenLastCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2026-12-24' });
+    });
+
+    it('sends a due date only once the year has four digits', async () => {
+      const { user, mutate } = setup();
+      const input = screen.getByLabelText('Due date') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '0002-12-24' } });
+      fireEvent.change(input, { target: { value: '0202-12-24' } });
+      fireEvent.change(input, { target: { value: '20271-12-24' } });
+      expect(mutate).not.toHaveBeenCalled();
+      expect(input.value).toBe('20271-12-24');
+      fireEvent.change(input, { target: { value: '2027-12-24' } });
+      expect(mutate).toHaveBeenCalledTimes(1);
+      expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2027-12-24' });
+      expect(user).toBeDefined();
+    });
+
+    it('clears the due date by sending null', () => {
+      const store = issueStore();
+      store.batch((tx) =>
+        tx.replaceConfirmed({
+          ...issueRows,
+          issue: [{ ...rows.issue(ISSUE, WEB, 42), title: 'Fix the login', due_date: '2026-12-24' }],
+        }),
+      );
+      const { mutate } = setup({ store });
+      fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '' } });
+      expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: null });
+    });
+
+    it('works offline: the pickers stay enabled and queue', () => {
+      setup({ engine: fakeEngine(undefined, OFFLINE).engine });
+      expect((screen.getByRole('button', { name: 'Status: Todo' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('disables the properties while sync cannot take a change', () => {
+      setup({ engine: null });
+      expect((screen.getByRole('button', { name: 'Status: Todo' }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByLabelText('Due date') as HTMLInputElement).disabled).toBe(true);
+    });
+  });
+
+  describe('"⋯" menu', () => {
+    it('is named More and has Copy issue ID and Copy link', async () => {
+      const { user } = setup();
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(await screen.findByRole('menuitem', { name: /Copy issue ID/ }));
+      expect(await navigator.clipboard.readText()).toBe('WEB-42');
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(await screen.findByRole('menuitem', { name: /Copy link/ }));
+      expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/WEB-42`);
+      expect(toast).toHaveBeenCalledWith('Link copied');
+    });
+  });
+});
+
+const notFoundText = "Not foundThis page doesn't exist, or you don't have access to it.Go to My issues";
+
+function emptyStore(): Store {
+  const store = issueStore();
+  store.batch((tx) => tx.replaceConfirmed({}));
+  return store;
+}
+
+function renderNotFound(issueRef: string, store: Store = issueStore()) {
+  return render(
+    <StoreProvider store={store}>
+      <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
+        <SyncEngineProvider value={fakeEngine(undefined, IDLE).engine}>
+          <IssueView workspace="acme" issueRef={issueRef} />
+        </SyncEngineProvider>
+      </SyncIdentityProvider>
+    </StoreProvider>,
+  );
+}

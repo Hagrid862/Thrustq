@@ -8,6 +8,11 @@ type Props = {
    * holds the `h1` itself, as on Not found.
    */
   title?: ReactNode;
+  /**
+   * The issue view's header holds only the breadcrumb (components.md, "Issue view prototype"): the title there is
+   * the `h1` of the content card, so it is a `nav`, not a heading. Used instead of `title`.
+   */
+  breadcrumb?: ReactNode;
   /** The page's toolbar on the right: view switch, Filter, More. */
   actions?: ReactNode;
   className?: string;
@@ -27,8 +32,8 @@ export const shellCard =
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
  * it is drawn as a plain card, so screen readers don't meet an empty banner.
  */
-export function ShellHeader({ title, actions, className }: Props) {
-  const Root = title || actions ? 'header' : 'div';
+export function ShellHeader({ title, breadcrumb, actions, className }: Props) {
+  const Root = title || breadcrumb || actions ? 'header' : 'div';
   return (
     <Root
       className={cx(
@@ -40,6 +45,7 @@ export function ShellHeader({ title, actions, className }: Props) {
       <SidebarToggle />
       <div className="min-w-0 flex-1">
         {title && <h1 className="truncate text-header-title text-text-primary">{title}</h1>}
+        {breadcrumb}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-8">{actions}</div>}
     </Root>

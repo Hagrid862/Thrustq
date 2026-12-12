@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../../components/app-shell';
+import { IssueJumpCommands } from '../../../components/command-menu-issues';
 import { WorkspaceCommands } from '../../../components/command-menu-navigation';
 import { CommandMenuProvider } from '../../../components/command-menu-provider';
 import { CreateIssueProvider } from '../../../components/create-issue-provider';
@@ -23,7 +24,7 @@ import { SyncProvider } from '../../../lib/sync/provider';
  *
  * `SyncProvider` opens the workspace's local copy and starts sync (#167); a new workspace mounts a new one.
  * `CreateIssueProvider` is the create issue form, opened by `C` and the Create issue buttons (#105).
- * `CommandMenuProvider` is the command menu, opened by `⌘K`; `WorkspaceCommands` fills it with the pages (#193).
+ * `CommandMenuProvider` is the command menu, opened by `⌘K`; `WorkspaceCommands` fills it with the pages (#193) and `IssueJumpCommands` with the issues (#195).
  */
 export default async function WorkspaceLayout({ children, params }: LayoutProps<'/[workspace]'>) {
   const { workspace } = await params;
@@ -35,6 +36,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
       <CreateIssueProvider workspace={workspace}>
         <CommandMenuProvider>
           <WorkspaceCommands workspace={workspace} />
+          <IssueJumpCommands workspace={workspace} />
           <AppShell
             sidebar={<Sidebar workspace={workspace} />}
             sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}

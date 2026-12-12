@@ -60,10 +60,17 @@ function Item({
       onClick={onRun}
       className={commandItemClass}
     >
-      {command.icon && (
-        <span aria-hidden className="grid size-16 shrink-0 place-items-center text-text-secondary">
-          <Icon as={command.icon} />
-        </span>
+      {command.leading ? (
+        <span className="grid size-16 shrink-0 place-items-center">{command.leading}</span>
+      ) : (
+        command.icon && (
+          <span aria-hidden className="grid size-16 shrink-0 place-items-center text-text-secondary">
+            <Icon as={command.icon} />
+          </span>
+        )
+      )}
+      {command.reference && (
+        <span className="shrink-0 text-small text-text-tertiary tabular-nums">{command.reference}</span>
       )}
       <span className="min-w-0 truncate">{command.title}</span>
       {command.description && (

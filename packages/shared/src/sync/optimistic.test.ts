@@ -120,7 +120,6 @@ describe('optimistic mutators', () => {
     run(view, 'issue.set_title', { issue_id: ISSUE, title: 'New title' });
     run(view, 'issue.set_assignee', { issue_id: ISSUE, assignee_id: ANA });
     run(view, 'issue.set_due_date', { issue_id: ISSUE, due_date: '2026-12-24' });
-    run(view, 'issue.set_parent', { issue_id: ISSUE, parent_id: id('d2') });
     expect(view.get('issue', ISSUE)).toEqual(
       issue({
         status: 'in_review',
@@ -128,10 +127,49 @@ describe('optimistic mutators', () => {
         title: 'New title',
         assignee_id: ANA,
         due_date: '2026-12-24',
-        parent_id: id('d2'),
         updated_at: AT,
       }),
     );
+  });
+
+  describe('issue.set_parent', () => {
+    const TOP = id('d2');
+    const OTHER_PROJECT = id('c2');
+    const set = (view: ReturnType<typeof mapView>, issueId: string, parentId: string | null) =>
+      run(view, 'issue.set_parent', { issue_id: issueId, parent_id: parentId });
+
+    it('sets and clears the parent of an issue in the same project, and leaves the same parent alone', () => {
+      const view = mapView({ issue: [issue(), issue({ id: TOP, number: 2 })] });
+      set(view, ISSUE, TOP);
+      expect(view.get('issue', ISSUE)).toEqual(issue({ parent_id: TOP, updated_at: AT }));
+      set(view, ISSUE, null);
+      expect(view.get('issue', ISSUE)).toEqual(issue({ updated_at: AT }));
+
+      const withParent = mapView({ issue: [issue({ parent_id: TOP }), issue({ id: TOP, number: 2 })] });
+      set(withParent, ISSUE, TOP);
+      expect(withParent.get('issue', ISSUE)?.updated_at).toBe(EARLIER);
+    });
+
+    it('skips what the server rejects with invalid_parent, or answers not_found to', () => {
+      const unchanged = (rows: SyncRow<'issue'>[], parentId: string) => {
+        const view = mapView({ issue: rows });
+        set(view, ISSUE, parentId);
+        expect(view.get('issue', ISSUE)).toEqual(rows.find((row) => row.id === ISSUE));
+      };
+      // Itself, another project, a parent that has a parent, a parent not in the view.
+      unchanged([issue()], ISSUE);
+      unchanged([issue(), issue({ id: TOP, number: 2, project_id: OTHER_PROJECT })], TOP);
+      unchanged([issue(), issue({ id: TOP, number: 2, parent_id: id('d3') }), issue({ id: id('d3'), number: 3 })], TOP);
+      unchanged([issue()], TOP);
+      // An issue that has sub-issues (a cycle, or a second level).
+      unchanged([issue(), issue({ id: TOP, number: 2 }), issue({ id: id('d3'), number: 3, parent_id: ISSUE })], TOP);
+    });
+
+    it('still clears a parent whatever the view holds', () => {
+      const view = mapView({ issue: [issue({ parent_id: TOP })] });
+      set(view, ISSUE, null);
+      expect(view.get('issue', ISSUE)?.parent_id).toBeNull();
+    });
   });
 
   it('skip a target that is not in the view', () => {

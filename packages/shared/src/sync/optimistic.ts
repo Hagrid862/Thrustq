@@ -84,6 +84,21 @@ function setIssueField<F extends IssueField>(
   view.put('issue', { ...issue, [field]: value, updated_at: at });
 }
 
+/**
+ * Whether the server would accept `parentId` as the parent of `issueId` (`invalid_parent`, spec "Rejection codes"):
+ * the parent is another issue of the same project with no parent of its own, and the issue has no sub-issues. A parent
+ * the view doesn't have is skipped too: the server answers `not_found`, and the dangling rule drops the entry. The view
+ * then never shows a sub-issue across projects or on a second level, which the screens that group by parent rely on.
+ */
+function canBeParent(view: SyncView, issueId: string, parentId: string): boolean {
+  const issue = view.get('issue', issueId);
+  const parent = view.get('issue', parentId);
+  if (!issue || !parent || parent.id === issue.id) return false;
+  if (parent.project_id !== issue.project_id || parent.parent_id !== null) return false;
+  for (const row of view.rows('issue')) if (row.parent_id === issueId) return false;
+  return true;
+}
+
 function labelRows(view: SyncView, issueId: string, labelId: string): SyncRow<'issue_label'>[] {
   const found: SyncRow<'issue_label'>[] = [];
   for (const row of view.rows('issue_label')) {
@@ -159,7 +174,10 @@ export const optimisticMutators: OptimisticMutators = {
     for (const row of labelRows(view, args.issue_id, args.label_id)) view.delete('issue_label', row.id);
   },
   'issue.set_due_date': (view, args, { at }) => setIssueField(view, args.issue_id, 'due_date', args.due_date, at),
-  'issue.set_parent': (view, args, { at }) => setIssueField(view, args.issue_id, 'parent_id', args.parent_id, at),
+  'issue.set_parent': (view, args, { at }) => {
+    if (args.parent_id !== null && !canBeParent(view, args.issue_id, args.parent_id)) return;
+    setIssueField(view, args.issue_id, 'parent_id', args.parent_id, at);
+  },
   'comment.create': (view, args, { userId, at }) => {
     if (!view.get('issue', args.issue_id) || view.get('comment', args.id)) return;
     view.put('comment', {

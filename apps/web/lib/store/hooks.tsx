@@ -146,11 +146,6 @@ export function useProjectViewers(projectId: string): SyncRow<'user'>[] {
   return useQuery(`viewers:${projectId}`, (query) => selectProjectViewers(query, projectId));
 }
 
-/** A project by its prefix (D15), or `undefined` until the local copy has it (or for one the person can't see). */
-export function useProjectByPrefix(prefix: string): SyncRow<'project'> | undefined {
-  return useQuery(`project-by-prefix:${prefix}`, (query) => selectProjectByPrefix(query, prefix));
-}
-
 /** The people listed as members of a private project (not the owners, who see it without a membership). */
 export function useProjectMembers(projectId: string): SyncRow<'user'>[] {
   return useQuery(`project-members:${projectId}`, (query) => selectProjectMembers(query, projectId));

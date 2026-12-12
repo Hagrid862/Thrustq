@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { id, rows } from '../local-db/testing';
-import { countAssignedIssues, Query, selectProjectByPrefix, selectProjectMembers } from './query';
+import { countAssignedIssues, Query, selectProjectMembers } from './query';
 import { ANA, BEN, OPS, SECURITY, sidebarRows, WEBSITE } from './sidebar-fixture';
 import { Store } from './store';
 import type { TableRows } from './tables';
@@ -21,13 +21,6 @@ const issue = (issueId: string, projectId: string, number: number, assignee: str
 });
 
 describe('the project settings selectors', () => {
-  it('finds a project by its prefix, in any letter case, and nothing for another prefix', () => {
-    const query = new Query(storeWith());
-    expect(selectProjectByPrefix(query, 'SITE')?.id).toBe(WEBSITE);
-    expect(selectProjectByPrefix(query, 'site')?.id).toBe(WEBSITE);
-    expect(selectProjectByPrefix(query, 'NOPE')).toBeUndefined();
-  });
-
   it("lists a private project's members who are current in the workspace, by name", () => {
     const query = new Query(storeWith());
     // Ben and Dee are listed in Security; Dee left the workspace.

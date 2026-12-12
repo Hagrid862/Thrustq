@@ -65,7 +65,7 @@ export function ProjectSettings({ prefix }: Props) {
   const status = useStoreStatus();
   const sync = useSyncStatus();
   const role = useWorkspaceRole(identity?.userId);
-  const project = useProjectByPrefix(prefix);
+  const project = useProjectByPrefix(prefix, identity?.userId);
 
   if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
   if (role === 'owner') {

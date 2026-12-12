@@ -348,12 +348,6 @@ export function selectProjectViewers(query: Query, projectId: string): SyncRow<'
   return [...viewers.values()].sort(comparePeople);
 }
 
-/** A project by its prefix (D15: unique in the workspace, never changes), or `undefined` when the copy has none. */
-export function selectProjectByPrefix(query: Query, prefix: string): SyncRow<'project'> | undefined {
-  const id = query.lookup('projectByPrefix', prefix.toUpperCase());
-  return id ? query.row('project', id) : undefined;
-}
-
 /**
  * The people listed as members of a private project, by name: the settings page's list. Not the owners who see it
  * without a membership (D20): that is `selectProjectViewers`. Only current members of the workspace count; a project

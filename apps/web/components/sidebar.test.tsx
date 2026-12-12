@@ -176,7 +176,9 @@ describe('Sidebar', () => {
     it('marks the project settings entry as the current page while it is open', () => {
       navigation.pathname = '/acme/project/SITE/settings';
       renderSidebar(ANA);
-      expect(screen.getByRole('link', { name: 'Project settings of Website' }).getAttribute('aria-current')).toBe('page');
+      expect(screen.getByRole('link', { name: 'Project settings of Website' }).getAttribute('aria-current')).toBe(
+        'page',
+      );
     });
 
     it('marks the team settings entry as the current page while it is open', () => {

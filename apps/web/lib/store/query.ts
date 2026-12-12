@@ -439,9 +439,10 @@ export function selectSidebarTeams(query: Query, userId: string): SyncRow<'team'
 /**
  * Whether a person can see a project: the permission rule (data-model.md, `visible_project`) on the local copy. The
  * server already sends only visible projects; the sidebar checks again, so a stale or over-sent row never shows a
- * private project to someone who isn't in it.
+ * private project to someone who isn't in it. `role` is `selectWorkspaceRole` of the same person, passed in so a loop
+ * over many projects reads it once.
  */
-function canSeeProject(query: Query, project: SyncRow<'project'>, userId: string, role: string | null): boolean {
+export function canSeeProject(query: Query, project: SyncRow<'project'>, userId: string, role: string | null): boolean {
   if (role === 'owner') return true;
   if (role === null) return false;
   const inTeam = query

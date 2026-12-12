@@ -47,6 +47,7 @@ export {
 export { loadStore } from './load';
 export {
   type CommentAuthor,
+  canSeeProject,
   countAssignedIssues,
   type IssueByKey,
   type IssueGroup,

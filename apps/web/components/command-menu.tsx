@@ -60,9 +60,9 @@ function Item({
       onClick={onRun}
       className={commandItemClass}
     >
-      {command.icon && (
+      {(command.leading || command.icon) && (
         <span aria-hidden className="grid size-16 shrink-0 place-items-center text-text-secondary">
-          <Icon as={command.icon} />
+          {command.leading ?? (command.icon && <Icon as={command.icon} />)}
         </span>
       )}
       <span className="min-w-0 truncate">{command.title}</span>

@@ -16,16 +16,18 @@ import { SkeletonList } from './skeleton-list';
 type BodyProps = {
   state: ProjectViewState['kind'];
   projectId: string | undefined;
+  /** The workspace slug of the address: the rows' links. */
+  workspace: string;
   /** Empties the filters; the no-results state's one action. */
   onClearFilters: () => void;
 };
 
 /** The content card of a project's view: the list, or what stands in for it. `not-found` is the whole page, not here. */
-export function ProjectBody({ state, projectId, onClearFilters }: BodyProps) {
+export function ProjectBody({ state, projectId, workspace, onClearFilters }: BodyProps) {
   const createIssue = useCreateIssue();
   switch (state) {
     case 'list':
-      return projectId ? <ProjectIssueList projectId={projectId} /> : null;
+      return projectId ? <ProjectIssueList projectId={projectId} workspace={workspace} /> : null;
     case 'empty':
       return <EmptyState kind="project" onCreateIssue={() => createIssue.open({ projectId })} />;
     case 'no-results':
@@ -53,7 +55,7 @@ const noFilters = { active: false, clear: () => {} } as const;
 
 /**
  * A project's view (F9, #189): the header card, and in the content card the issue list or the state that stands in
- * for it. `projectViewState` decides which; the rows themselves are `ProjectIssueList` (#190).
+ * for it. `projectViewState` decides which; the rows are `ProjectIssueList` (#190).
  *
  * The project comes from the local copy, so a visit never waits for the network once the copy is read. A project the
  * person can't see is Not found like one that doesn't exist (D3), but only once the copy has had its first pull: before
@@ -91,7 +93,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
         {firstRunEmpty ? (
           <FirstRunEmptyState workspace={workspace} prefix={prefix} />
         ) : (
-          <ProjectBody state={kind} projectId={project?.id} onClearFilters={noFilters.clear} />
+          <ProjectBody state={kind} projectId={project?.id} workspace={workspace} onClearFilters={noFilters.clear} />
         )}
       </ShellContent>
     </>

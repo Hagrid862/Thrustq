@@ -174,6 +174,14 @@ The header's button ([`sidebar-toggle.tsx`](components/sidebar-toggle.tsx)) and 
 
 Collapse and width are remembered per browser in cookies ([`lib/sidebar-state.ts`](lib/sidebar-state.ts)), read by `app/(app)/[workspace]/layout.tsx`, so the server renders the remembered state: no flash and no hydration mismatch. Tests fake the window width with [`lib/testing/viewport.ts`](lib/testing/viewport.ts) (jsdom has no `matchMedia`).
 
+## Command menu
+
+`⌘K` / `Ctrl K` opens the command menu from anywhere, also while typing, and closes it again (#193, F12). [`CommandMenuProvider`](components/command-menu-provider.tsx) sits in the workspace layout; [`CommandMenu`](components/command-menu.tsx) is a modal Base UI dialog on the scrim with a combobox input, a listbox with `aria-activedescendant`, groups, a footer of keys and "No results" in a polite live region. `↑` / `↓` move, `Enter` runs, `Esc` goes back a step or closes, and so do `Backspace` on an empty query and the step chip ("Back").
+
+**The menu knows no action.** A screen adds commands while it is mounted with `useRegisterCommands(source)` ([`CommandSource`](lib/command-menu/commands.ts): an `id` and `commands`; make it with `useMemo`). A `Command` has an `id`, a verb-first `title`, a `group` (the order is `commandGroups`), an optional `icon`, `description`, `keywords` and `shortcut` (an id of the [shortcut table](#keyboard-shortcuts): the menu shows its keycap and `aria-keyshortcuts`, never a key of its own), and `run(menu)`. `run` closes the menu (`menu.close()`), or returns a `CommandStep` (`title`, `placeholder`, `commands`) to continue in the same menu: the step shows as a chip in the input. `menu.afterClose(fn)` runs `fn` once the menu is gone and focus is back, for a command that opens a dialog. `searchOnly` keeps a command out of the empty menu; `source.search(query)` adds results that depend on the query (jump to an issue). [`resolveResults`](lib/command-menu/results.ts) filters (accent and case blind, every word must match) and ranks.
+
+[`WorkspaceCommands`](components/command-menu-navigation.tsx) registers what every page has: Create issue and the navigation commands ([`navigation.ts`](lib/command-menu/navigation.ts)): My issues, Members, Settings (owners), "Go to team…" and "Go to project…" as steps, and every team and project by name once something is typed. It reads the local copy with the sidebar's own selectors, so a person is offered what they can see. "Invite people" is not listed: its only entry is the sidebar.
+
 ## Keyboard shortcuts
 
 Every shortcut is defined once, in [`lib/shortcuts/definitions.ts`](lib/shortcuts/definitions.ts): its scope, its keys and its words. A key may mean one thing per scope; a duplicate throws, in the table and when two handlers are bound at once (in production the second binding is only logged with `console.error`, and the first one stays). There are no key sequences and no customization.

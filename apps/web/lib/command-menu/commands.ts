@@ -1,0 +1,89 @@
+/**
+ * What the command menu (`⌘K`, F12, #193) lists, in types. The menu itself knows no action: screens register
+ * `CommandSource`s while they can act (`useRegisterCommands`), and the menu lists what is registered. So the issue's
+ * actions (#194) and the jump to an issue (#195) are added by registering a source, not by editing the menu.
+ */
+import type { Icon as TablerIcon } from '@tabler/icons-react';
+import type { ShortcutId } from '../shortcuts/definitions';
+
+/**
+ * The groups of the list, in the order they show (`command/group`, components.md). A new kind of result adds a row
+ * here. Everything the empty query shows comes first (`actions`, then `navigation`).
+ */
+export const commandGroups = {
+  actions: { label: 'Commands' },
+  navigation: { label: 'Go to' },
+  teams: { label: 'Teams' },
+  projects: { label: 'Projects' },
+  issues: { label: 'Issues' },
+} as const;
+
+export type CommandGroupId = keyof typeof commandGroups;
+
+export const commandGroupOrder = Object.keys(commandGroups) as CommandGroupId[];
+
+/** What a command may do to the menu it runs in. */
+export type CommandRunContext = {
+  /** Closes the menu. A command that opens a page or a dialog closes it first. */
+  close: () => void;
+  /**
+   * Runs `then` once the menu is gone and focus is back where it came from. For a command that opens a dialog, which
+   * would otherwise start while the menu still holds focus.
+   */
+  afterClose: (then: () => void) => void;
+};
+
+/**
+ * A nested step (F12 step 3): the list is replaced by `commands` and a chip with `title` shows in the input. The
+ * commands are the ones to pick from, read when the step opens.
+ */
+export type CommandStep = {
+  /** The step's name, on the chip: "Go to project". Also part of the input's accessible name. */
+  title: string;
+  /** The input's placeholder inside the step: "Find a project…". */
+  placeholder: string;
+  commands: readonly Command[];
+};
+
+export type Command = {
+  /** Unique among everything registered. */
+  id: string;
+  /** Verb first (glossary): "Go to My issues", "Create issue". What the query is matched against. */
+  title: string;
+  group: CommandGroupId;
+  icon?: TablerIcon;
+  /** A quieter line after the title (a project's team). Matched by the query, like the title. */
+  description?: string;
+  /** More words that find it, not shown. */
+  keywords?: readonly string[];
+  /** The key of the action in the shortcut table; the menu shows it, never a string of its own. */
+  shortcut?: ShortcutId;
+  /** Listed only once something is typed: the many teams and projects stay out of the empty menu. */
+  searchOnly?: boolean;
+  /** Shows the chevron of a command that continues in a step, which `run` returns. */
+  opensStep?: boolean;
+  /** Runs when picked. Returning a step keeps the menu open and continues in it; otherwise close it with `close`. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: most commands return nothing, which `undefined` would not accept.
+  run: (menu: CommandRunContext) => void | CommandStep;
+};
+
+/**
+ * What one screen contributes while it is mounted. `search` adds results that depend on the query (the issues of
+ * #195): called with the trimmed, non-empty query, and its commands are listed as they are, not filtered again.
+ */
+export type CommandSource = {
+  /** Unique among the registered sources. */
+  id: string;
+  commands: readonly Command[];
+  search?: (query: string) => readonly Command[];
+};
+
+/** What the list shows: the matches in group order, and the same commands in a flat run for the arrow keys. */
+export type CommandResults = {
+  groups: { id: CommandGroupId; label: string; commands: Command[] }[];
+  flat: Command[];
+  /** The query was typed and nothing matches ("No results"). */
+  empty: boolean;
+};
+
+export type { ShortcutId };

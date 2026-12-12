@@ -5,6 +5,7 @@ import { Popover } from '@base-ui/react/popover';
 import { IconCheck, IconPlus, IconSearch } from '@tabler/icons-react';
 import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { fold } from '../lib/fold';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { Icon } from './icon';
@@ -179,14 +180,6 @@ function Option({ item, checked }: { item: PickerItem; checked: boolean }) {
 
 /** The create row's value: a string no option uses. */
 const CREATE = '\u0000create';
-
-/** Lower case without accents, so "ana" finds "Ána" and "kow" finds "Kowalska". */
-function fold(text: string) {
-  return text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase();
-}
 
 function matches(item: PickerItem, query: string) {
   const needle = fold(query.trim());

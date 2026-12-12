@@ -1,4 +1,9 @@
-import { type ActivityEventKind, activityEventKindSchema, mutationActivityKinds, mutationRegistry } from '@thrustq/shared';
+import {
+  type ActivityEventKind,
+  activityEventKindSchema,
+  mutationActivityKinds,
+  mutationRegistry,
+} from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { type ActivityNames, activityText, dueDateLabel } from './activity-text';
 
@@ -20,7 +25,9 @@ describe('activityText', () => {
   it('writes the entries as the glossary does, in the past tense', () => {
     expect(text('issue_created')).toBe('created the issue');
     expect(text('status_changed', { from: 'todo', to: 'in_progress' })).toBe('changed status from Todo to In Progress');
-    expect(text('priority_changed', { from: 'none', to: 'urgent' })).toBe('changed priority from No priority to Urgent');
+    expect(text('priority_changed', { from: 'none', to: 'urgent' })).toBe(
+      'changed priority from No priority to Urgent',
+    );
     expect(text('description_changed', { version: 3 })).toBe('edited the description');
     expect(text('title_changed', { from: 'Fix login', to: 'Fix the login' })).toBe(
       'changed the title from “Fix login” to “Fix the login”',
@@ -38,10 +45,16 @@ describe('activityText', () => {
 
   it('reads the assignee changes, the lost access one included', () => {
     expect(text('assignee_changed', { from: null, to: BEN, reason: null })).toBe('assigned Ben');
-    expect(text('assignee_changed', { from: null, to: ANA, reason: null }, ANA)).toBe('assigned the issue to themselves');
+    expect(text('assignee_changed', { from: null, to: ANA, reason: null }, ANA)).toBe(
+      'assigned the issue to themselves',
+    );
     expect(text('assignee_changed', { from: BEN, to: null, reason: null })).toBe('unassigned Ben');
-    expect(text('assignee_changed', { from: BEN, to: ANA, reason: null }, BEN)).toBe('reassigned the issue from Ben to Ana');
-    expect(text('assignee_changed', { from: BEN, to: null, reason: 'lost_access' })).toBe('unassigned Ben (lost access)');
+    expect(text('assignee_changed', { from: BEN, to: ANA, reason: null }, BEN)).toBe(
+      'reassigned the issue from Ben to Ana',
+    );
+    expect(text('assignee_changed', { from: BEN, to: null, reason: 'lost_access' })).toBe(
+      'unassigned Ben (lost access)',
+    );
     expect(text('assignee_changed', { from: 'stranger', to: null, reason: 'lost_access' })).toBe(
       'unassigned someone (lost access)',
     );

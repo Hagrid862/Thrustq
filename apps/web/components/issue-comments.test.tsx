@@ -170,7 +170,11 @@ describe('IssueComments', () => {
 
     it('does not name a project the person cannot see', () => {
       const moved = event('e1', 'moved', 5);
-      const toWeb = { ...rows.eventRef(id('r1'), id('e1'), issueRows.project[0]?.id as string), side: 'to' as const, number: 42 };
+      const toWeb = {
+        ...rows.eventRef(id('r1'), id('e1'), issueRows.project[0]?.id as string),
+        side: 'to' as const,
+        number: 42,
+      };
       setup({ store: storeWith([moved], [], [toWeb]) });
       const text = items()[0]?.textContent ?? '';
       expect(text).toContain('moved the issue from another project to');

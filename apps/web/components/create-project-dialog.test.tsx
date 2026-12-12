@@ -180,7 +180,10 @@ describe('CreateProjectDialog', () => {
       await user.click(privateOption());
       await user.click(create());
       await waitFor(() => expect(mutate).toHaveBeenCalledOnce());
-      expect(mutate).toHaveBeenCalledWith('project.create', expect.objectContaining({ access: 'private', member_ids: [] }));
+      expect(mutate).toHaveBeenCalledWith(
+        'project.create',
+        expect.objectContaining({ access: 'private', member_ids: [] }),
+      );
     });
 
     it('sends no members when it is made public again', async () => {
@@ -252,7 +255,11 @@ describe('CreateProjectDialog', () => {
     });
 
     it('shows the same error when the server finds the prefix taken after all', async () => {
-      const { user, onCreated } = setup({ status: 'rejected', code: 'prefix_taken', message: 'ZZZ is already used by Zeta' });
+      const { user, onCreated } = setup({
+        status: 'rejected',
+        code: 'prefix_taken',
+        message: 'ZZZ is already used by Zeta',
+      });
       await user.type(nameInput(), 'Zzz');
       await user.click(create());
       expect(await screen.findByText(/ZZZ is already used by Zeta\./)).toBeDefined();

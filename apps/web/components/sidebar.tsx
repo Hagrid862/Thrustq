@@ -24,7 +24,8 @@ import { routes } from '../lib/routes';
 import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
-import { CreateTeamDialog, NEEDS_CONNECTION, useCanCreateTeam } from './create-team-dialog';
+import { CreateProjectDialog } from './create-project-dialog';
+import { CreateTeamDialog, NEEDS_CONNECTION, useCanCreate } from './create-team-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { InviteDialog, useCanInvite } from './invite-dialog';
@@ -101,7 +102,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
 function CreateTeamButton({ workspace }: { workspace: string }) {
   const router = useRouter();
   const sidebar = useSidebar();
-  const canCreate = useCanCreateTeam();
+  const canCreate = useCanCreate();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -153,6 +154,45 @@ function InviteButton() {
         onClick={() => setOpen(true)}
       />
       <InviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={row} />
+    </>
+  );
+}
+
+/**
+ * The "+" in a team's row, for owners (F5): opens the create project dialog with this team chosen. Like the team's
+ * "+", it needs a connection: offline it stays focusable and says so in its tooltip. After the project is made, the
+ * person lands on it, and the phone drawer closes.
+ */
+function CreateProjectButton({ workspace, team }: { workspace: string; team: SyncRow<'team'> }) {
+  const router = useRouter();
+  const sidebar = useSidebar();
+  const canCreate = useCanCreate();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <IconButton
+        ref={button}
+        icon={IconPlus}
+        label={`Create project in ${team.name}`}
+        tooltip={canCreate ? undefined : NEEDS_CONNECTION}
+        size="small"
+        aria-disabled={canCreate ? undefined : true}
+        aria-haspopup="dialog"
+        className="absolute top-1/2 right-28 -translate-y-1/2 max-md:h-44"
+        onClick={() => setOpen(true)}
+      />
+      <CreateProjectDialog
+        open={open}
+        onOpenChange={setOpen}
+        teamId={team.id}
+        returnFocus={button}
+        onCreated={(prefix) => {
+          sidebar?.setDrawerOpen(false);
+          router.push(routes.project(workspace, prefix));
+        }}
+      />
     </>
   );
 }
@@ -212,8 +252,9 @@ function TeamSection({
           label={team.name}
           href={href}
           selected={pathname === href}
-          className={owner ? 'pr-32' : undefined}
+          className={owner ? 'pr-56' : undefined}
         />
+        {owner && <CreateProjectButton workspace={workspace} team={team} />}
         {owner && (
           // A link of its own beside the team's, not inside it: links don't nest. Team settings is owners only (#180).
           <Link

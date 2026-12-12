@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { EmptyState } from '../../../../../components/empty-state';
+import { FirstRunEmptyState } from '../../../../../components/first-run-empty-state';
 import { ShellContent } from '../../../../../components/shell-content';
 import { ShellHeader } from '../../../../../components/shell-header';
 import { ShellPlaceholder } from '../../../../../components/shell-placeholder';
@@ -19,14 +19,14 @@ export async function generateMetadata({ params }: PageProps<'/[workspace]/proje
  * empty state shows (F1 step 7). Once the list reads the local store (#108), the data decides instead.
  */
 export default async function ProjectPage({ params, searchParams }: PageProps<'/[workspace]/project/[prefix]'>) {
-  const { prefix } = await params;
+  const { workspace, prefix } = await params;
   if (!isProjectPrefix(prefix)) notFound();
   if ((await searchParams)[firstRunParam] === undefined) return <ShellPlaceholder title={prefix} />;
   return (
     <>
       <ShellHeader title={prefix} />
       <ShellContent>
-        <EmptyState kind="first-run" />
+        <FirstRunEmptyState workspace={workspace} prefix={prefix} />
       </ShellContent>
     </>
   );

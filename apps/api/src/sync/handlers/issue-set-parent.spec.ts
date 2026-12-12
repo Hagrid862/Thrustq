@@ -142,7 +142,9 @@ describe.runIf(hasTestDatabase)('issue.set_parent', () => {
       const child = await publicIssue();
       const parentChanges = (await changesOf(parent.id)).length;
 
-      expect(await setParent(teamMember(), child.id, parent.id)).toEqual(expect.objectContaining({ status: 'applied' }));
+      expect(await setParent(teamMember(), child.id, parent.id)).toEqual(
+        expect.objectContaining({ status: 'applied' }),
+      );
       expect(await parentOf(child.id)).toBe(parent.id);
       const [event] = await eventsOf(child.id, 'parent_changed');
       expect(event).toMatchObject({ actorId: teamMember(), data: { from: null, to: parent.id } });
@@ -213,7 +215,12 @@ describe.runIf(hasTestDatabase)('issue.set_parent', () => {
       await setParent(teamMember(), child.id, parent.id);
       const next = await pull(first.cursor, held);
       expect(next.changes).toContainEqual(
-        expect.objectContaining({ entity: 'issue', op: 'upsert', id: child.id, row: expect.objectContaining({ parent_id: parent.id }) }),
+        expect.objectContaining({
+          entity: 'issue',
+          op: 'upsert',
+          id: child.id,
+          row: expect.objectContaining({ parent_id: parent.id }),
+        }),
       );
       expect(next.changes.some((entry) => entry.entity === 'activity_event' && entry.op === 'upsert')).toBe(true);
     });
@@ -329,7 +336,10 @@ describe.runIf(hasTestDatabase)('issue.set_parent', () => {
       expect(missingResult).toEqual({ ...hiddenResult, mutation_id: missingResult.mutation_id });
       await expectUntouched(child.id, null, seq);
       // Someone who sees both projects gets the reason.
-      expect(await setParent(owner(), child.id, hidden.id)).toMatchObject({ status: 'rejected', code: 'invalid_parent' });
+      expect(await setParent(owner(), child.id, hidden.id)).toMatchObject({
+        status: 'rejected',
+        code: 'invalid_parent',
+      });
     });
 
     it('is not_found for an issue the person cannot see, with a parent they can or cannot', async () => {
@@ -386,7 +396,10 @@ describe.runIf(hasTestDatabase)('issue.set_parent', () => {
 
     it('is not_found before archived: a parent the person cannot see is the first answer', async () => {
       const frozen = await archivedIssue();
-      expect(await setParent(teamMember(), frozen.id, uuid7())).toMatchObject({ status: 'rejected', code: 'not_found' });
+      expect(await setParent(teamMember(), frozen.id, uuid7())).toMatchObject({
+        status: 'rejected',
+        code: 'not_found',
+      });
     });
 
     it('rejects arguments that do not match the schema before it looks at anything', async () => {
@@ -410,7 +423,10 @@ describe.runIf(hasTestDatabase)('issue.set_parent', () => {
 
       // The move cleared the sub-issue's parent: it stays where it is, as a top-level issue.
       expect(await issueRow(child.id)).toMatchObject({ parentId: null, projectId: publicProject().id });
-      expect(await setParent(owner(), child.id, parent.id)).toMatchObject({ status: 'rejected', code: 'invalid_parent' });
+      expect(await setParent(owner(), child.id, parent.id)).toMatchObject({
+        status: 'rejected',
+        code: 'invalid_parent',
+      });
 
       // Moved after it, it is in the same project again and can be put back.
       expect(await move(owner(), child.id, privateProject().id)).toMatchObject({ status: 'applied' });
@@ -428,7 +444,10 @@ describe.runIf(hasTestDatabase)('issue.set_parent', () => {
       expect((await eventsOf(child.id, 'parent_changed')).map((event) => event.data)).toEqual([
         { from: parent.id, to: null },
       ]);
-      expect(await setParent(owner(), child.id, parent.id)).toMatchObject({ status: 'rejected', code: 'invalid_parent' });
+      expect(await setParent(owner(), child.id, parent.id)).toMatchObject({
+        status: 'rejected',
+        code: 'invalid_parent',
+      });
       expect(await parentOf(child.id)).toBeNull();
     });
 

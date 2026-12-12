@@ -348,6 +348,35 @@ export function selectProjectViewers(query: Query, projectId: string): SyncRow<'
   return [...viewers.values()].sort(comparePeople);
 }
 
+/**
+ * The people listed as members of a private project, by name: the settings page's list. Not the owners who see it
+ * without a membership (D20): that is `selectProjectViewers`. Only current members of the workspace count; a project
+ * that is public has no list (D20) and so none here.
+ */
+export function selectProjectMembers(query: Query, projectId: string): SyncRow<'user'>[] {
+  const users: SyncRow<'user'>[] = [];
+  for (const id of query.ids('projectMembersByProject', projectId)) {
+    const member = query.row('project_member', id);
+    const person = member && personOf(query, member.user_id);
+    if (person && !person.former) users.push(person.user);
+  }
+  return users.sort(comparePeople);
+}
+
+/**
+ * How many issues of a project are assigned to a person: what removing them from a private project would unassign
+ * (D9), counted in the local copy, which holds every issue of a project an owner sees. A function read at call time.
+ */
+export function countAssignedIssues(query: Query, projectId: string, userId: string): number {
+  let count = 0;
+  for (const status of WORKFLOW_STATUS_ORDER) {
+    for (const id of query.ids('issuesByProjectStatus', `${projectId}:${status}`)) {
+      if (query.peek('issue', id)?.assignee_id === userId) count += 1;
+    }
+  }
+  return count;
+}
+
 /** A team's projects by name; archived ones only when asked. The local copy holds only projects the person sees. */
 export function selectProjectsOf(
   query: Query,

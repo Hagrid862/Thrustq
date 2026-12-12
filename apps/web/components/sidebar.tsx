@@ -198,35 +198,55 @@ function CreateProjectButton({ workspace, team }: { workspace: string; team: Syn
   );
 }
 
-/** A project row: the Triage project has the inbox icon, a private one a lock after the name, read as "private". */
+/**
+ * A project row: the Triage project has the inbox icon, a private one a lock after the name, read as "private". For
+ * an owner it has a settings link beside it (#182), shown on hover and focus on a pointer device and always on touch.
+ */
 function ProjectRow({
   workspace,
   project,
   triage,
+  owner,
 }: {
   workspace: string;
   project: SyncRow<'project'>;
   triage: boolean;
+  owner: boolean;
 }) {
   const pathname = usePathname();
   const href = routes.project(workspace, project.prefix);
+  const settingsHref = routes.projectSettings(workspace, project.prefix);
   const isPrivate = project.access === 'private';
   return (
-    <SidebarItem
-      icon={triage ? IconInbox : IconSquareRounded}
-      label={project.name}
-      indent
-      href={href}
-      selected={isAt(pathname, href)}
-      trailing={
-        isPrivate ? (
-          <>
-            <Icon as={IconLock} className="shrink-0 text-text-tertiary" />
-            <span className="sr-only">, private</span>
-          </>
-        ) : undefined
-      }
-    />
+    <>
+      <SidebarItem
+        icon={triage ? IconInbox : IconSquareRounded}
+        label={project.name}
+        indent
+        href={href}
+        selected={isAt(pathname, href)}
+        className={owner ? 'pr-32' : undefined}
+        trailing={
+          isPrivate ? (
+            <>
+              <Icon as={IconLock} className="shrink-0 text-text-tertiary" />
+              <span className="sr-only">, private</span>
+            </>
+          ) : undefined
+        }
+      />
+      {owner && (
+        // A link of its own beside the project's, not inside it: links don't nest. Project settings is owners only (#182).
+        <Link
+          href={settingsHref}
+          aria-label={`Project settings of ${project.name}`}
+          aria-current={pathname === settingsHref ? 'page' : undefined}
+          className="absolute top-0 right-4 grid h-full w-24 max-md:h-44 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
+        >
+          <Icon as={IconSettings} />
+        </Link>
+      )}
+    </>
   );
 }
 
@@ -269,8 +289,13 @@ function TeamSection({
         )}
       </li>
       {projects.map((project) => (
-        <li key={project.id} className="flex flex-col">
-          <ProjectRow workspace={workspace} project={project} triage={project.id === team.default_project_id} />
+        <li key={project.id} className="group/row relative flex flex-col">
+          <ProjectRow
+            workspace={workspace}
+            project={project}
+            triage={project.id === team.default_project_id}
+            owner={owner}
+          />
         </li>
       ))}
       {projects.length === 0 && (

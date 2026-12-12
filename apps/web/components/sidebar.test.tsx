@@ -136,11 +136,20 @@ describe('Sidebar', () => {
         'Web',
         'Settings of Web',
         'Triage',
+        'Project settings of Triage',
         'Ops, private',
+        'Project settings of Ops',
         'Security, private',
+        'Project settings of Security',
         'Website',
+        'Project settings of Website',
       ]);
-      expect(labels(screen.getByRole('list', { name: 'Apps' }))).toEqual(['Apps', 'Settings of Apps', 'Mobile']);
+      expect(labels(screen.getByRole('list', { name: 'Apps' }))).toEqual([
+        'Apps',
+        'Settings of Apps',
+        'Mobile',
+        'Project settings of Mobile',
+      ]);
       expect(screen.queryByRole('link', { name: /Old/ })).toBeNull();
     });
 
@@ -152,6 +161,24 @@ describe('Sidebar', () => {
       cleanup();
       renderSidebar(BEN);
       expect(screen.queryByRole('link', { name: /^Settings of/ })).toBeNull();
+    });
+
+    it('links each project to its settings page for an owner only', () => {
+      renderSidebar(ANA);
+      expect(screen.getByRole('link', { name: 'Project settings of Website' }).getAttribute('href')).toBe(
+        '/acme/project/SITE/settings',
+      );
+      cleanup();
+      renderSidebar(BEN);
+      expect(screen.queryByRole('link', { name: /^Project settings of/ })).toBeNull();
+    });
+
+    it('marks the project settings entry as the current page while it is open', () => {
+      navigation.pathname = '/acme/project/SITE/settings';
+      renderSidebar(ANA);
+      expect(screen.getByRole('link', { name: 'Project settings of Website' }).getAttribute('aria-current')).toBe(
+        'page',
+      );
     });
 
     it('marks the team settings entry as the current page while it is open', () => {
@@ -344,13 +371,18 @@ describe('Sidebar', () => {
         'Create project in Apps',
         'Settings of Apps',
         'Mobile',
+        'Project settings of Mobile',
         'Web',
         'Create project in Web',
         'Settings of Web',
         'Triage',
+        'Project settings of Triage',
         'Ops, private',
+        'Project settings of Ops',
         'Security, private',
+        'Project settings of Security',
         'Website',
+        'Project settings of Website',
         'Invite people',
       ]);
     });

@@ -1,8 +1,7 @@
 'use client';
 
-import { IconDots, IconPlus, IconUserMinus } from '@tabler/icons-react';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { NEEDS_CONNECTION_TEXT, roleLabel } from '../lib/members';
+import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import {
   personLabel,
@@ -16,18 +15,13 @@ import type { MutationHandle } from '../lib/sync';
 import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { addablePeople, renameTeam, renameTeamMessage, teamFailureText } from '../lib/team/team-settings';
 import { toast } from '../lib/toast';
-import { Avatar } from './avatar';
-import { Button } from './button';
-import { IconButton } from './icon-button';
-import { DropdownMenu } from './menu';
-import { Picker, type PickerItem } from './picker';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
+import { AddMemberButton, SettingsMemberRow } from './settings-members';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
-import { Tooltip } from './tooltip';
 
 const TITLE = 'Team settings';
 
@@ -181,14 +175,18 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
             <h2 id="team-members-heading" className="text-section text-text-primary">
               Members
             </h2>
-            <AddMemberButton people={addable} unavailable={unavailable} onAdd={(userId) => void add(userId)} />
+            <AddMemberButton
+              people={addable.map((person) => person.user)}
+              unavailable={unavailable}
+              onAdd={(userId) => void add(userId)}
+            />
           </div>
           {members.length === 0 ? (
             <p className="px-12 text-body text-text-tertiary">No one is in this team yet.</p>
           ) : (
             <ul aria-label="Team members" className="-mx-12 flex flex-col">
               {members.map((person) => (
-                <TeamMemberRow
+                <SettingsMemberRow
                   key={person.user.id}
                   user={person.user}
                   role={person.membership.role}
@@ -214,103 +212,5 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
         />
       )}
     </>
-  );
-}
-
-/**
- * "Add member": a picker of the workspace's current members who are not in the team. Adding needs a connection
- * (ADR 0002): offline the button stays focusable but `aria-disabled`, with the reason in a tooltip, and doesn't open.
- */
-function AddMemberButton({
-  people,
-  unavailable,
-  onAdd,
-}: {
-  people: ReturnType<typeof addablePeople>;
-  unavailable: string | null;
-  onAdd: (userId: string) => void;
-}) {
-  const items: PickerItem[] = people.map((person) => ({
-    value: person.user.id,
-    label: personLabel(person.user),
-    leading: <Avatar name={personLabel(person.user)} userId={person.user.id} size={16} />,
-    keywords: [person.user.email],
-  }));
-
-  if (unavailable) {
-    return (
-      <Tooltip label={unavailable}>
-        <Button size="small" icon={IconPlus} aria-disabled aria-haspopup="listbox">
-          Add member
-        </Button>
-      </Tooltip>
-    );
-  }
-  return (
-    <Picker
-      label="Add member"
-      placeholder="Find a person…"
-      items={items}
-      value={null}
-      onValueChange={(value) => {
-        if (value) onAdd(value);
-      }}
-      trigger={
-        <Button size="small" icon={IconPlus}>
-          Add member
-        </Button>
-      }
-    />
-  );
-}
-
-/**
- * `member/row` (components.md): 44 px, the avatar, the name over nothing but the email beside it, the person's role in
- * the workspace as text, and "⋯" with Remove in the danger tone. Offline the item is disabled with "Needs a
- * connection".
- */
-function TeamMemberRow({
-  user,
-  role,
-  isYou,
-  unavailable,
-  onRemove,
-}: {
-  user: Parameters<typeof personLabel>[0] & { id: string };
-  role: keyof typeof roleLabel;
-  isYou: boolean;
-  unavailable: string | null;
-  onRemove: (returnFocus: RefObject<HTMLElement | null>) => void;
-}) {
-  const moreRef = useRef<HTMLButtonElement>(null);
-  const name = personLabel(user);
-  const named = Boolean(user.name?.trim());
-
-  return (
-    <li className="flex h-44 items-center gap-12 rounded-6 px-12 hover:bg-surface-hover">
-      <Avatar name={name} userId={user.id} size={20} />
-      <div className="flex min-w-0 flex-1 items-baseline gap-8">
-        <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
-        {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
-        {named && <span className="min-w-0 truncate text-small text-text-tertiary">{user.email}</span>}
-      </div>
-      <span className="shrink-0 text-small text-text-secondary">{roleLabel[role]}</span>
-      <DropdownMenu
-        label={`Actions for ${name}`}
-        align="end"
-        items={[
-          {
-            id: 'remove',
-            label: `Remove ${name}`,
-            icon: IconUserMinus,
-            tone: 'danger',
-            disabled: unavailable !== null,
-            disabledReason: unavailable ?? undefined,
-            onSelect: () => onRemove(moreRef),
-          },
-        ]}
-        trigger={<IconButton ref={moreRef} icon={IconDots} label={`More for ${name}`} size="small" />}
-      />
-    </li>
   );
 }

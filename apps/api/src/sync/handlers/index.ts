@@ -1,5 +1,6 @@
 import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
+import { commentCreate, commentDelete, commentEdit } from './comment.js';
 import {
   issueCreate,
   issueMove,
@@ -25,9 +26,6 @@ import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-membe
  */
 export const notImplementedMutations = [
   'issue.set_parent',
-  'comment.create',
-  'comment.edit',
-  'comment.delete',
   'assignment.mark_seen',
   'assignment.mark_all_seen',
   'saved_view.create',
@@ -50,6 +48,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.move': issueMove,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,
+  'comment.create': commentCreate,
+  'comment.edit': commentEdit,
+  'comment.delete': commentDelete,
   'label.create': labelCreate,
   'project.create': projectCreate,
   'project.rename': projectRename,

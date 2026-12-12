@@ -41,17 +41,25 @@ Not here yet: sub-issues, comments and Activity (their own issues), Copy prompt 
 
 `/{workspace}/project/{prefix}` ([`project-view.tsx`](components/project-view.tsx), #189) reads everything from the local copy. [`lib/project/view-state.ts`](lib/project/view-state.ts) decides what the content card shows, in one pure function:
 
-| State        | When                                                                                                                                             | Shows                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `loading`    | The copy isn't open or read yet, or the project may still be on its way (no first pull yet, or the copy is catching up, as after Create project) | `SkeletonList`, drawn only after 150 ms                                               |
-| `not-found`  | The copy has had its first pull, isn't catching up, and the project isn't in it, or it is private and the person isn't in it (the same page, D3) | `ShellNotFound`                                                                       |
-| `offline`    | The project isn't on this device and there is no connection                                                                                      | "You're offline. This opens when you're back online."                                 |
-| `error`      | The project isn't on this device and sync failed or stopped                                                                                      | "This couldn't be loaded." and Reload                                                 |
-| `empty`      | The project has no issues (also while offline)                                                                                                   | "No issues yet." and Create issue, with this project preselected                      |
-| `no-results` | Filters hide every issue (no filter exists until #122)                                                                                           | "No issues match these filters." and Clear filters                                    |
-| `list`       | The project has issues                                                                                                                           | [`ProjectIssueList`](components/project-issue-list.tsx), the seam for the rows (#190) |
+| State        | When                                                                                                                                             | Shows                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `loading`    | The copy isn't open or read yet, or the project may still be on its way (no first pull yet, or the copy is catching up, as after Create project) | `SkeletonList`, drawn only after 150 ms                                            |
+| `not-found`  | The copy has had its first pull, isn't catching up, and the project isn't in it, or it is private and the person isn't in it (the same page, D3) | `ShellNotFound`                                                                    |
+| `offline`    | The project isn't on this device and there is no connection                                                                                      | "You're offline. This opens when you're back online."                              |
+| `error`      | The project isn't on this device and sync failed or stopped                                                                                      | "This couldn't be loaded." and Reload                                              |
+| `empty`      | The project has no issues (also while offline)                                                                                                   | "No issues yet." and Create issue, with this project preselected                   |
+| `no-results` | Filters hide every issue (no filter exists until #122)                                                                                           | "No issues match these filters." and Clear filters                                 |
+| `list`       | The project has issues                                                                                                                           | [`ProjectIssueList`](components/project-issue-list.tsx): the rows by status (#190) |
 
 `?first-run` (right after the workspace was created) only swaps the `empty` state, and `loading` before the Triage row has arrived, for the first-run state with both hints (F1 step 7). The header (`project-header.tsx`) is the breadcrumb "Team / Project" (a lock after a private project), the List | Board switch (Board greyed until #111, hidden on phones), the Filter toggle (disabled until the panel, #122) and Create issue.
+
+### Issue list (#190)
+
+[`ProjectIssueList`](components/project-issue-list.tsx) draws one group per status, active work first (In Progress, In Review, Todo, Backlog, Done, Canceled), with Done and Canceled collapsed on every visit (remembering is post-MVP, #41). It reads `useIssueGroups({ projectId })`; each [`IssueRow`](components/issue-row.tsx) reads its own issue, labels and assignee, so a change to one issue re-renders one row. The title is the row's link to `/{workspace}/issue/WEB-42`, stretched over the whole row so the editable cells of #109 can sit above it.
+
+The list is **virtualized** with no library: the groups become one flat sequence of headers (32 px) and rows (36, 44 on phones) of fixed heights ([`lib/list/windowing.ts`](lib/list/windowing.ts)), and [`useWindowedRange`](lib/list/use-windowed-range.ts) finds the scrolling ancestor (the content card), turns where the viewport sits into a slice with a binary search and keeps only that slice, plus about eight rows each side, in the DOM. State changes only when the slice does. The heights in `project-issue-list.tsx` must match the CSS (`h-row`, `max-md:h-44`, header `h-32`).
+
+`/dev/issue-list?n=1000` shows the list on generated data (development only) for looking at it and measuring a scroll. Measured there in headless Chromium, development build, 1,000 issues, scrolling the whole list at 60 px per frame: median frame 10.0 ms, 99th percentile 10.9 ms, none over 20 ms, never more than 40 rows (814 elements) in the DOM, also with every group open (36,192 px of list).
 
 ## Invitations
 

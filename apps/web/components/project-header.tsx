@@ -3,6 +3,7 @@
 import { IconEdit, IconLayoutKanban, IconList, IconLock } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
+import type { ProjectLayout } from '../lib/project/layout-preference';
 import { routes } from '../lib/routes';
 import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
@@ -10,12 +11,9 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
 
-type View = 'list' | 'board';
-
-/** The board arrives with #111: its segment is drawn, greyed, and can't be chosen. */
-const views: readonly SegmentedOption<View>[] = [
+const views: readonly SegmentedOption<ProjectLayout>[] = [
   { value: 'list', label: 'List', icon: IconList },
-  { value: 'board', label: 'Board', icon: IconLayoutKanban, disabled: true },
+  { value: 'board', label: 'Board', icon: IconLayoutKanban },
 ];
 
 type BreadcrumbProps = {
@@ -60,11 +58,26 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
  * the create issue form with this project chosen. The switch is hidden on phones: the `mobile/header` there holds Filter
  * and create only (components.md, Mobile navigation).
  */
-export function ProjectActions({ projectId }: { projectId: string }) {
+export function ProjectActions({
+  projectId,
+  layout = 'list',
+  onLayoutChange = () => {},
+}: {
+  projectId: string;
+  /** The layout shown, which the switch marks. */
+  layout?: ProjectLayout;
+  onLayoutChange?: (layout: ProjectLayout) => void;
+}) {
   const createIssue = useCreateIssue();
   return (
     <>
-      <SegmentedControl label="View" options={views} value="list" onValueChange={() => {}} className="max-md:hidden" />
+      <SegmentedControl
+        label="View"
+        options={views}
+        value={layout}
+        onValueChange={onLayoutChange}
+        className="max-md:hidden"
+      />
       {/* The filters panel arrives with #122; until then the toggle is drawn and can't be used. */}
       <FilterToggle disabled />
       <IconButton

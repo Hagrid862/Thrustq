@@ -215,7 +215,7 @@ export function Picker(props: PickerProps) {
   const { trigger, label, placeholder = 'Filter…', items, create, footnote, disabled } = props;
   const statusId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const [query, setQuery] = useState('');
   const [openState, setOpenState] = useState(false);
@@ -364,7 +364,7 @@ export function Picker(props: PickerProps) {
             initialFocus={inputRef}
             // Back on the button that opened it, also when a key opened it from somewhere else on the page.
             finalFocus={triggerRef}
-            className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4')}
+            className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4 max-md:w-[calc(100vw-16px)]')}
           >
             {combobox}
           </Popover.Popup>

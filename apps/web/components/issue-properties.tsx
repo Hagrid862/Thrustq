@@ -3,7 +3,7 @@
 import { IconCalendar, IconUser } from '@tabler/icons-react';
 import { dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
@@ -36,7 +36,8 @@ type Props = {
  * (and `I`, which assigns to you at once); Created by is plain text; Project shows where the issue is (moving is
  * #116); Due date is the browser's date input (the date picker isn't drawn, components.md).
  *
- * #188 builds on this: the layout below 1024 px and the picker polish.
+ * Below 1024 px the list sits under the title in one column (the page's grid); on a phone the rows are 44 px for touch
+ * (layout.md). A change to any value is announced politely, by you or by a pull (accessibility.md).
  */
 export function IssueProperties({ issue, workspace, className }: Props) {
   const [open, setOpen] = useState<PickerName | null>(null);
@@ -114,11 +115,12 @@ export function IssueProperties({ issue, workspace, className }: Props) {
         <ProjectRow projectId={issue.project_id} workspace={workspace} />
         <DueDate issueId={issue.id} value={issue.due_date} />
       </dl>
+      <ChangeAnnouncer issue={issue} />
     </section>
   );
 }
 
-const rowClass = 'flex min-h-menu-item items-center gap-8';
+const rowClass = 'flex min-h-menu-item items-center gap-8 max-md:min-h-44';
 const nameClass = 'w-88 shrink-0 text-small text-text-tertiary';
 
 function Row({ name, children }: { name: string; children: ReactNode }) {
@@ -131,7 +133,7 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 }
 
 const valueClass =
-  'flex h-menu-item w-full min-w-0 items-center gap-8 rounded-6 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
+  'flex h-menu-item w-full min-w-0 items-center gap-8 rounded-6 max-md:h-44 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
 
 type ValueButtonProps = {
   name: string;
@@ -257,11 +259,44 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
           onBlur={() => setEditing(false)}
           onChange={(event) => change(event.currentTarget.value)}
           className={cx(
-            'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',
+            'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent max-md:h-44 text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',
             draft ? 'text-text-primary' : 'text-text-tertiary',
           )}
         />
       </span>
     </Row>
+  );
+}
+
+/**
+ * Says what changed, in a polite live region that is always mounted (accessibility.md: changes by others are announced).
+ * Nothing is said for the first render, only for a value that differs from the one before, so a pull, a rollback and
+ * your own change all read the same way: "Status changed to Done".
+ */
+function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
+  const assignee = useUser(issue.assignee_id);
+  const labels = useIssueLabels(issue.id);
+  const values: Record<string, string> = {
+    Status: statusNames[issue.status],
+    Priority: priorityNames[issue.priority],
+    Assignee: assignee ? personLabel(assignee) : 'Unassigned',
+    Labels: labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', '),
+    'Due date': issue.due_date ?? 'No due date',
+  };
+  const key = JSON.stringify(values);
+  const previous = useRef(values);
+  const [message, setMessage] = useState('');
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `values`, which is a new object each render.
+  useEffect(() => {
+    const changed = Object.keys(values).filter((name) => values[name] !== previous.current[name]);
+    previous.current = values;
+    if (changed.length > 0) setMessage(changed.map((name) => `${name} changed to ${values[name]}`).join('. '));
+  }, [key]);
+
+  return (
+    <div role="status" aria-live="polite" className="sr-only">
+      {message}
+    </div>
   );
 }

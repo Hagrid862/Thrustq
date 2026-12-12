@@ -38,7 +38,8 @@ const ACCESS_OPTIONS = [
 /** The line under the form for outcomes that keep the dialog open and are not about a field. */
 function formMessage(outcome: CreateProjectOutcome): string | undefined {
   if (outcome.kind === 'refused') return "You can't create a project here. Only owners can.";
-  if (outcome.kind === 'members-changed') return 'Someone you picked is no longer in this team. Check the list and try again.';
+  if (outcome.kind === 'members-changed')
+    return 'Someone you picked is no longer in this team. Check the list and try again.';
   if (outcome.kind === 'failed') return "Couldn't create the project. Try again.";
   return undefined;
 }
@@ -75,7 +76,10 @@ function TeamSelect({
           </option>
         ))}
       </select>
-      <Icon as={IconChevronDown} className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary" />
+      <Icon
+        as={IconChevronDown}
+        className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
+      />
     </span>
   );
 }

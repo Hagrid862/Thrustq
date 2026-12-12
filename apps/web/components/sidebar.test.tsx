@@ -270,9 +270,11 @@ describe('Sidebar', () => {
         'My issues',
         'Create team',
         'Apps',
+        'Create project in Apps',
         'Settings of Apps',
         'Mobile',
         'Web',
+        'Create project in Web',
         'Settings of Web',
         'Triage',
         'Ops, private',
@@ -387,6 +389,74 @@ describe('Sidebar, create team', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true');
     await user.click(button);
     expect(screen.queryByRole('dialog', { name: 'Create team' })).toBeNull();
+  });
+});
+
+describe('Sidebar, create project', () => {
+  beforeEach(() => {
+    navigation.pathname = '/acme/my-issues';
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const plus = (nav: HTMLElement, team: string) =>
+    within(nav).queryByRole('button', { name: `Create project in ${team}` });
+
+  it('shows a "+" in each team to owners only', () => {
+    const owner = renderSidebar(ANA, sidebarStore(), fakeEngine());
+    expect(plus(owner.nav, 'Web')).not.toBeNull();
+    expect(plus(owner.nav, 'Apps')).not.toBeNull();
+    cleanup();
+    for (const person of [BEN, CAL]) {
+      const { nav } = renderSidebar(person, sidebarStore(), fakeEngine());
+      expect(within(nav).queryByRole('button', { name: /^Create project in/ })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('opens the dialog with that team chosen, creates the project and opens it', async () => {
+    const engine = fakeEngine();
+    const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
+    const button = plus(nav, 'Apps') as HTMLElement;
+    button.focus();
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Create project' });
+    expect(within(dialog).getByRole('combobox', { name: 'Team' })).toHaveProperty('value', OTHER_TEAM);
+    await user.keyboard('Billing{Enter}');
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/BIL'));
+    expect(engine.mutate).toHaveBeenCalledWith(
+      'project.create',
+      expect.objectContaining({ name: 'Billing', team_id: OTHER_TEAM, access: 'public' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create project' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it('returns focus to the "+" when the dialog is cancelled with Esc', async () => {
+    const { user, nav } = renderSidebar(ANA, sidebarStore(), fakeEngine());
+    const button = plus(nav, 'Web') as HTMLElement;
+    await user.click(button);
+    expect(within(await screen.findByRole('dialog', { name: 'Create project' })).getByRole('combobox')).toHaveProperty(
+      'value',
+      TEAM,
+    );
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create project' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it('is disabled offline with the reason in its tooltip, and opens nothing', async () => {
+    const { user, nav } = renderSidebar(ANA, sidebarStore(), fakeEngine({ ...online, state: 'offline' }));
+    const button = plus(nav, 'Web') as HTMLElement;
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.focus();
+    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Needs a connection');
+    await user.keyboard('{Enter}');
+    await user.click(button);
+    expect(screen.queryByRole('dialog', { name: 'Create project' })).toBeNull();
   });
 });
 

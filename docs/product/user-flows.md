@@ -154,7 +154,7 @@ flowchart TD
    - **Name.**
    - **Prefix**, proposed from the name, fixed after creation (D15). The dialog says so.
    - **Access:** Public (whole team, default) or Private (chosen members) (D2).
-   - **Members:** private projects only, pick from the team. The creator is preselected. Public projects have no member list: the whole team is in (D20).
+   - **Members:** private projects only, pick from the team. Nobody is preselected, not even the creator: owners see every project without a membership (D20), so a private project with nobody picked is "Owner alone". Public projects have no member list: the whole team is in (D20).
 2. Create. The project appears under its team in the sidebar and opens in `[LIST]` empty state.
 
 The three setups from the scope:
@@ -166,7 +166,7 @@ The three setups from the scope:
 | Whole team | Public | No list, the whole team is in (D20) |
 
 **Alternatives and errors**
-- Prefix taken: inline error with a suggestion (`WEB2`, `WEBA`).
+- Prefix taken: inline error naming who has it ("WEB is already used by Web.") and a free prefix to use. Prefixes are letters only (D15), so the suggestion is a longer or shorter start of the name or its initials (`WEBP`, `WP`), never with a digit.
 - Picking someone not in the team: not possible. Inviting them from that project (F2) adds them to the team too.
 - Later change of access (`[PROJECT-SETTINGS]`):
   - Public → Private: the owner picks who stays (D20), then a confirm dialog lists people who lose access and how many issues get unassigned (D9).

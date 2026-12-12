@@ -4,7 +4,10 @@ import { Button } from './button';
 /** Each Figma `empty/state` `Kind`, with the handler of its one action where it has one. */
 type Props = { className?: string } & (
   | { kind: 'project'; onCreateIssue: () => void }
-  /** The Triage project right after the workspace was created. The handlers come with the dialogs (#105, #181). */
+  /**
+   * The Triage project right after the workspace was created. Create project (#181) shows only with a handler: it is
+   * for owners, so whoever can't create a project never sees the button. Create issue comes with #105.
+   */
   | { kind: 'first-run'; onCreateIssue?: () => void; onCreateProject?: () => void }
   | { kind: 'no-results'; onClearFilters: () => void }
   | { kind: 'my-issues' | 'no-team' }
@@ -37,7 +40,7 @@ export function EmptyState(props: Props) {
           <Button shortcut="create-issue" onClick={props.onCreateIssue}>
             Create issue
           </Button>
-          <Button onClick={props.onCreateProject}>Create project</Button>
+          {props.onCreateProject && <Button onClick={props.onCreateProject}>Create project</Button>}
         </div>
       )}
       {props.kind === 'no-results' && <Button onClick={props.onClearFilters}>Clear filters</Button>}

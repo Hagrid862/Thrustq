@@ -328,6 +328,57 @@ export const issueSetAssignee: MutationHandler<'issue.set_assignee'> = async ({ 
 };
 
 /**
+ * `issue.set_parent` (a Should; data-model.md, "Named mutations"; offline), last write wins, `null` makes the issue a
+ * top-level issue again. Sub-issues are one level in one project, so `invalid_parent` (step 6) when the parent is the
+ * issue itself, is in another project, has a parent, or the issue has sub-issues of its own. Each of those also rules
+ * out a cycle: with one level, an issue can't be above itself.
+ *
+ * Order of checks: the issue and the parent visible (step 3, `not_found`; a parent in another project the person can
+ * see is not "not found", it is `invalid_parent`), the issue's project not archived (step 5), then the no-op (the
+ * parent it already has), then `invalid_parent`. Writes `parent_changed` with `{ from, to }`; the parent's row is
+ * not written, it holds no list of its sub-issues.
+ *
+ * Locks: the issue and the parent, `for update`, in one statement in id order, the order `issue.move` takes an issue
+ * and its sub-issues in. Every change the rule depends on locks one of the two: another `issue.set_parent` of either,
+ * `issue.move` of either (and of a sub-issue of the issue, which it locks too), and `issue.create` under the parent
+ * (`for share`). So A under B and B under A at once run one after the other and the second finds the first's result,
+ * and two changes can't each pass a check the other undoes (a second level). The checks read after the locks, so a
+ * parent that moved to another project meanwhile is `invalid_parent`, never a foreign key error.
+ */
+export const issueSetParent: MutationHandler<'issue.set_parent'> = async ({ issue_id, parent_id }, context) => {
+  const { tx, actor, permissions } = context;
+  const ids = parent_id === null ? [issue_id] : [issue_id, parent_id];
+  // Only rows of this workspace are locked; whether the person may see them is checked below.
+  await tx
+    .select({ id: issue.id })
+    .from(issue)
+    .innerJoin(project, eq(project.id, issue.projectId))
+    .where(and(eq(project.workspaceId, actor.workspaceId), isAnyUuid(issue.id, ids)))
+    .orderBy(issue.id)
+    .for('update', { of: issue });
+  const current = await permissions.assertCanSeeIssue(tx, actor, issue_id);
+  const parent = parent_id === null ? null : await permissions.assertCanSeeIssue(tx, actor, parent_id);
+  await assertProjectNotArchived(tx, current.projectId);
+  if (current.parentId === parent_id) return {};
+
+  if (parent) {
+    if (parent.id === issue_id) throw new MutationRejection('invalid_parent', "An issue can't be its own parent");
+    if (parent.projectId !== current.projectId) {
+      throw new MutationRejection('invalid_parent', 'The parent is in another project');
+    }
+    if (parent.parentId !== null) throw new MutationRejection('invalid_parent', 'The parent is a sub-issue itself');
+    const [subIssue] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.parentId, issue_id)).limit(1);
+    if (subIssue) throw new MutationRejection('invalid_parent', 'The issue has sub-issues of its own');
+  }
+
+  await tx.update(issue).set({ parentId: parent_id }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: parent_id });
+  await changes.upsert(tx, 'issue', issue_id);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
  * `issue.move` (data-model.md, "Named mutations"; online). Needs the issue and the target visible, neither project
  * archived. The issue gets the target's next number and a new alias (the old ones stay), a `moved` entry with its two
  * refs, loses its parent, and its sub-issues lose theirs (a parent is always in the same project), each with a

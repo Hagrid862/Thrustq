@@ -32,11 +32,15 @@ export const dragAnnouncements: Announcements = {
   },
 };
 
-/** Read with each card: what dragging it does. Keyboard drag is the board's keyboard work (#191), not promised here. */
-const instructions = { draggable: 'Drag to another status to change the issue’s status.' };
+/** Read with each card: what dragging it does, with a pointer or the keyboard (#191, `useKeyboardDrag`). */
+const instructions = {
+  draggable:
+    'Press Space to pick the card up, the left and right arrows to choose a status and Space to drop it. Escape cancels.',
+};
 
 /**
- * The pointer (mouse, touch and pen) starts a drag; the library's own keyboard sensor stays off (Enter opens the issue).
+ * The pointer (mouse, touch and pen) starts a drag. The library's own keyboard sensor stays off: the board has its own
+ * keyboard drag (#191), which picks the status by column rather than moving by pixels, and `Enter` opens the issue.
  * A mouse or pen drags after moving 5 px, so a plain click still opens the issue. A finger must hold 250 ms first, or
  * scrolling the board would pick cards up. The library's rule that an interactive element is not a handle is off:
  * the card's link covers the whole card, so the link is the card.

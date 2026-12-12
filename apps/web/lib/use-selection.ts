@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   findSelection,
   moveSelection,
@@ -150,6 +150,9 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
           if (!element) return;
           elements.current.set(id, element);
           return () => {
+            // An item that is drawn again somewhere else (a board card in its new column) is a new node: focus that
+            // was on this one goes to the new one, which takes it once it is drawn.
+            if (document.activeElement === element) restoreFocus.current = true;
             elements.current.delete(id);
             handlers.current.delete(id);
             cached.current.delete(id);
@@ -187,5 +190,21 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
     if (selectedId) focusItem(selectedId);
   };
 
-  return { selectedId, select, move, itemProps, focusSelected, elementOf: (id: string) => elements.current.get(id) };
+  /**
+   * Asks for focus to go back to the selected item if it is lost in the next render: a picker closed by a pick that moves
+   * the item (a board card changing column), where the picker's own focus return finds the old node gone.
+   */
+  const keepFocus = useCallback(() => {
+    restoreFocus.current = true;
+  }, []);
+
+  return {
+    selectedId,
+    select,
+    move,
+    itemProps,
+    focusSelected,
+    keepFocus,
+    elementOf: (id: string) => elements.current.get(id),
+  };
 }

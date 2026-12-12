@@ -18,6 +18,8 @@ type Options = {
   cellsHidden?: boolean;
   /** The list has no assignee cell (My issues, F10): the picker would anchor to nothing, so `A` declines. */
   assigneeHidden?: boolean;
+  /** `false` stops every key: a board card is picked up (#191). */
+  enabled?: boolean;
 };
 
 /**
@@ -26,7 +28,13 @@ type Options = {
  * it on that cell's row. The keys decline when the person can't change anything (sync stopped, no copy yet) and `I`
  * when it would do nothing, so the browser and other handlers still get them.
  */
-export function useRowShortcuts({ selectedId, reveal, cellsHidden = false, assigneeHidden = false }: Options) {
+export function useRowShortcuts({
+  selectedId,
+  reveal,
+  cellsHidden = false,
+  assigneeHidden = false,
+  enabled: active = true,
+}: Options) {
   const [open, setOpen] = useState<{ issueId: string; picker: RowPicker } | null>(null);
   const { canEdit, mutate } = useIssueMutation();
   const myId = useSyncIdentity()?.userId;
@@ -41,7 +49,7 @@ export function useRowShortcuts({ selectedId, reveal, cellsHidden = false, assig
       current?.issueId === selectedId && current.picker === picker ? null : { issueId: selectedId, picker },
     );
   };
-  const enabled = canEdit && selectedId !== null;
+  const enabled = active && canEdit && selectedId !== null;
   useShortcut('issue.set-status', toggle('status'), { enabled });
   useShortcut('issue.set-priority', toggle('priority'), { enabled });
   useShortcut('issue.assign', toggle('assignee'), { enabled: enabled && !cellsHidden && !assigneeHidden });

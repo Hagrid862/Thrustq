@@ -265,20 +265,21 @@ describe('dragging a card (#192)', () => {
   }
   const slot = () => within(column('Todo, 1 issue')).getByRole('listitem');
 
-  it('makes each card a draggable issue that stays a plain, unfocusable list item', async () => {
+  it('makes each card a draggable issue that stays a plain list item, the selection’s tab stop', async () => {
     renderEditable(storeWith([issue(1, 'todo')]));
     await waitFor(() => expect(slot().getAttribute('aria-describedby')).not.toBeNull());
     expect(slot().getAttribute('aria-roledescription')).toBe('draggable issue');
-    // The library must not turn the item into a button or add a tab stop: the card's link is the one stop.
+    // The library must not turn the item into a button: the card is the board's one tab stop (#191), its link is not.
     expect(slot().getAttribute('role')).toBe('listitem');
-    expect(slot().getAttribute('tabindex')).toBe('-1');
+    expect(slot().getAttribute('tabindex')).toBe('0');
+    expect(within(slot()).getByRole('link').tabIndex).toBe(-1);
   });
 
   it('tells screen reader users what dragging does, and has a polite live region for the moves', async () => {
     renderEditable(storeWith([issue(1, 'todo')]));
     await waitFor(() => expect(slot().getAttribute('aria-describedby')).not.toBeNull());
     const description = document.getElementById(slot().getAttribute('aria-describedby') as string);
-    expect(description?.textContent).toBe('Drag to another status to change the issue’s status.');
+    expect(description?.textContent).toMatch(/^Press Space to pick the card up/);
     const live = document.querySelector('[id^="dnd-kit-announcement"]');
     expect(live?.getAttribute('aria-live')).toBe('polite');
   });

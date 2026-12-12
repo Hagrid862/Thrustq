@@ -1,15 +1,16 @@
 /**
- * Finding issues by what a person types, in the local copy (F12, #195). One function, so the command menu and the
- * search page (#118, which adds old IDs and the `/` surface) ask the same question. It reads the issues the store
- * holds, so it works offline and never lists one the person can't see: a project the sidebar would not list for
- * them (`canSeeProject`) hides its issues even if the copy still holds them.
+ * Finding issues by what a person types, in the local copy (F11, F12, #195, #118). One function, so `⌘K` and the `/`
+ * search ask the same question. It reads the issues the store holds, so it works offline and never lists one the
+ * person can't see: a project the sidebar would not list for them (`canSeeProject`) hides its issues even if the copy
+ * still holds them. By title, by current ID and by an old ID (an issue that moved to another project), which comes
+ * back with the key it had (`movedFrom`).
  */
 import { hasIssueNumber, type SyncRow } from '@thrustq/shared';
 import { fold } from '../fold';
-import { canSeeProject, type Query, selectWorkspaceRole } from '../store';
+import { canSeeProject, parseIssueKey, type Query, selectIssueByKey, selectWorkspaceRole } from '../store';
 import { issueKey } from './issue-key';
 
-/** How many issues the command menu lists: its list isn't virtualized, and the full search is #118. */
+/** How many issues the menu lists: its list isn't virtualized (F11 shows no more than this, narrow the text). */
 export const ISSUE_JUMP_LIMIT = 20;
 
 export type IssueHit = {
@@ -17,6 +18,8 @@ export type IssueHit = {
   project: SyncRow<'project'>;
   /** `WEB-42`, or `WEB-?` until the server numbers an issue created offline. */
   key: string;
+  /** Set when the text was an old ID of this issue: that old ID (`WEB-9`), while `key` is where it lives now. */
+  movedFrom?: string;
 };
 
 type Entry = { prefix: string; title: string; titleWords: string[]; key: string };
@@ -100,6 +103,25 @@ export function searchIssues(
     const entry = entryOf(issue, project.prefix);
     const rank = rankOf(entry, hasIssueNumber(issue) ? String(issue.number) : null, needle, words);
     if (rank !== null) found.push({ hit: { issue, project, key: issueKey(project.prefix, issue) }, rank });
+  }
+
+  // An old ID (the issue moved, D4) is typed whole: `web-9` finds the issue that was WEB-9, on top like a current ID.
+  // The issue must be one the person can see, like every other hit, so a moved private issue stays hidden.
+  const old = words.length === 1 ? selectIssueByKey(query, needle) : null;
+  const oldProject = old?.moved ? visible(old.issue.project_id) : null;
+  if (old?.moved && oldProject) {
+    const { prefix, number } = parseIssueKey(needle) as { prefix: string; number: number };
+    const movedFrom = `${prefix}-${number}`;
+    const existing = found.find((entry) => entry.hit.issue.id === old.issue.id);
+    if (existing) {
+      existing.hit.movedFrom = movedFrom;
+      existing.rank = 0;
+    } else {
+      found.push({
+        hit: { issue: old.issue, project: oldProject, key: issueKey(oldProject.prefix, old.issue), movedFrom },
+        rank: 0,
+      });
+    }
   }
   found.sort(
     (a, b) =>

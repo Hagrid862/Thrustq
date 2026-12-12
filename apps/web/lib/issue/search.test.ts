@@ -2,8 +2,8 @@ import type { SyncRow } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { id, rows, WEB } from '../local-db/testing';
 import { Query } from '../store';
-import { listRows, listStore } from '../store/list-fixture';
-import { ANA, BEN, sidebarRows } from '../store/sidebar-fixture';
+import { KEYS, listRows, listStore, OPS_TASK } from '../store/list-fixture';
+import { ANA, BEN, OPS, SECURITY, sidebarRows } from '../store/sidebar-fixture';
 import { Store } from '../store/store';
 import { slowdown, timeCalibration } from '../testing/budget';
 import { ISSUE_JUMP_LIMIT, searchIssues } from './search';
@@ -104,9 +104,62 @@ describe('searchIssues', () => {
     expect(search(sidebarRows.user[3]?.id as string, 'login')).toEqual([]);
   });
 
-  it('does not find an issue by an old ID: that is the search page (#118)', () => {
-    const store = listStore({ issue_alias: [rows.alias(id('e90'), listRows.issue[0]?.id as string, WEB, 9)] } as never);
-    expect(search(BEN, 'web-9', undefined, store)).toEqual([]);
+  describe('old IDs (D4)', () => {
+    // Rotate keys (SEC-1) was WEB-9 before it moved to Security; Restore the backup (OPS-1) was WEB-8, and Ben may not
+    // see Ops. Both keep an alias for their current key too, as the server writes them.
+    const moved = () =>
+      listStore({
+        issue_alias: [
+          rows.alias(id('e90'), KEYS, WEB, 9),
+          rows.alias(id('e91'), KEYS, SECURITY, 1),
+          rows.alias(id('e92'), OPS_TASK, WEB, 8),
+          rows.alias(id('e93'), OPS_TASK, OPS, 1),
+        ],
+      } as never);
+    const found = (userId: string, text: string, store = moved()) =>
+      searchIssues(new Query(store), userId, text).map((hit) => ({ key: hit.key, movedFrom: hit.movedFrom }));
+
+    it('finds the issue by an old ID and says where it moved to', () => {
+      expect(found(BEN, 'web-9')).toEqual([{ key: 'SEC-1', movedFrom: 'WEB-9' }]);
+      expect(found(BEN, '  WEB-9 ')).toEqual([{ key: 'SEC-1', movedFrom: 'WEB-9' }]);
+    });
+
+    it('does not say "moved" for a current ID, including one an alias row also holds', () => {
+      expect(found(BEN, 'sec-1')).toEqual([{ key: 'SEC-1', movedFrom: undefined }]);
+    });
+
+    it('puts the old ID on top and still lists the issue only once', () => {
+      const store = moved();
+      store.batch((tx) =>
+        tx.addLayers([
+          // A title that holds the old ID's text: the issue is a title hit as well as an old-ID hit.
+          {
+            id: 'm1',
+            apply: (view) => view.put('issue', { ...(listRows.issue[1] as SyncRow<'issue'>), title: 'web-9 notes' }),
+          },
+        ]),
+      );
+      const hits = found(BEN, 'web-9', store);
+      expect(hits).toEqual([{ key: 'SEC-1', movedFrom: 'WEB-9' }]);
+    });
+
+    it('needs the whole old ID, and an unknown one finds nothing', () => {
+      expect(found(BEN, 'web-')).toEqual(expect.not.arrayContaining([{ key: 'SEC-1', movedFrom: 'WEB-9' }]));
+      expect(found(BEN, 'web-90')).toEqual([]);
+      expect(found(BEN, 'nope-9')).toEqual([]);
+    });
+
+    it('never reveals an issue the person cannot see by its old ID', () => {
+      expect(found(BEN, 'web-8')).toEqual([]);
+      // The owner sees every project.
+      expect(found(ANA, 'web-8')).toEqual([{ key: 'OPS-1', movedFrom: 'WEB-8' }]);
+    });
+
+    it('finds nothing by an old ID once the issue left the copy', () => {
+      const store = moved();
+      store.batch((tx) => tx.addLayers([{ id: 'm2', apply: (view) => view.delete('issue', KEYS) }]));
+      expect(found(BEN, 'web-9', store)).toEqual([]);
+    });
   });
 
   it('finds an issue created offline, by title, with WEB-? as its ID', () => {

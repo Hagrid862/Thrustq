@@ -1,0 +1,1 @@
+CREATE INDEX "activity_event_comment_id_idx" ON "activity_event" USING btree ("comment_id") WHERE "activity_event"."comment_id" is not null;

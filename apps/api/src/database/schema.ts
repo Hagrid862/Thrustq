@@ -474,6 +474,8 @@ export const activityEvent = pgTable(
   },
   (t) => [
     index('activity_event_issue_id_created_at_idx').on(t.issueId, t.createdAt),
+    // A deleted comment is found by its entry (`comment.edit`, `comment.delete`, `comment.create`'s id check).
+    index('activity_event_comment_id_idx').on(t.commentId).where(sql`${t.commentId} is not null`),
     check('activity_event_kind_check', isOneOf(t.kind, activityEventKindSchema.options)),
   ],
 );

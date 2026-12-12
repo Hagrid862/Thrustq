@@ -56,3 +56,10 @@ Blocks: nothing. The Figwright plugin was not connected while the sidebar was bu
 
 1. Open the Thrustq file in Figma with the Figwright plugin running, so an agent can read the page, or compare `/{workspace}/my-issues` against it by eye.
 2. Check the project rows (lock placement for private projects, no team chevron) and the workspace menu (Members, Settings, Sign out). Open an issue for anything that differs.
+
+## Compare the new screens with Figma and click through them
+
+Blocks: nothing. The Figwright plugin never connected while these screens were built, so they follow `docs/design` and the tokens, and most were only tested in jsdom.
+
+1. Open the Thrustq file in Figma with the Figwright plugin running, or compare by eye. Screens: team settings (#180), project settings (#182), create project (#181), create issue (#105), invite people and pending invitations (#98), issue page with properties, description, comments, activity and sub-issues (#187, #188, #107, #120, #125, #203), project list (#189, #190), board (#111, #191, #192), My issues and team list (#110), filters (#198, #199), command menu and search (#193, #194, #195, #118, #131).
+2. Click through in a real browser: sign in, create a team and a project, create issues with `C`, edit one by keyboard, drag a card, filter, press `⌘K` and `/`, go offline and back. Open an issue for anything that is wrong.

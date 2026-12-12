@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-10, stopped at Nikodem's request (49 pull requests merged)
+> **Last updated:** 2026-12-12, stopped after the list Nikodem gave on 2026-12-12 (79 pull requests merged)
 
 Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
 
@@ -80,16 +80,52 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 056 | #113 Move an issue to another project | #295 | `issue.move` existed from #256; fix for the missing `parent_changed` entry and 23 race and criteria tests |
 | 038 | #95 Workspace members page | #291 | Removing yourself is disabled (no leave-workspace screen). Pending invitations belong to #98. Not compared with Figma |
 | 042 | #99 Accept invitation screens | #296 | First attempt #293 closed (commitlint). Not opened in a browser, no browser end-to-end test yet. A magic link opened on another device lands on `/invite` without the token |
+| 046 | #103 Issue pickers | #300 | Not wired to keys by themselves; new label colour from a fixed cycle; project picker is online-only |
+| 062 | #119 Comment mutations | #302 | `comment.create`, `comment.edit`, `comment.delete`; vector `8-comments.json`, decision 41 |
+| 035.2 | #180 Team settings page | #299 | `/{workspace}/team/{teamId}/settings`. Not compared with Figma |
+| 041 | #98 Invite people dialog and pending invitations | #301 | Pending list only on the members page. Not compared with Figma |
+| 069.1 | #202 `issue.set_parent` | #305 | `invalid_parent` covers every cycle; vector `9-sub-issues.json`, decision 42 |
+| 048 | #105 Create issue dialog | #306 | First attempt #303 closed (rebase needed a force-push). Not opened in a real browser |
+| 049.1 | #187 Issue page | #308 | `/{workspace}/issue/{ID or UUID}` |
+| 036.1 | #181 Create project dialog | #309 | Attempts #304 and #307 closed after dev moved. Taken prefix suggests a letters-only name (`WEBP`); creator not preselected |
+| 051.1 | #189 Project view header and list states | #311 | First attempt #310 closed (conflict). Sync engine reports `syncing` until the pull after a push ends |
+| 049.2 | #188 Issue properties, keyboard, layout below 1024 px | #312 | |
+| 036.2 | #182 Project settings page | #314 | Attempt #313 closed (conflict). F15 remove count comes from the local copy (no endpoint) |
+| 057 | #114 Old ID redirects | #315 | Local copy only; no "moved to" hint (search came later in #332), no server fallback |
+| 051.2 | #190 Issue rows grouped by status, virtualized | #316 | About 40 of 600 rows in the DOM at 1,000 issues |
+| 050 | #107 Description autosave and conflict draft | #317 | |
+| 063 | #120 Comments in the issue view | #319 | |
+| 052 | #109 List: keyboard selection and inline editing | #322 | First attempt #321 closed (commitlint subject case) |
+| 054 | #111 Board: status columns and cards | #320 | First attempt #318 closed (commitlint) |
+| 068 | #125 Activity on the issue | #324 | |
+| 069.2 | #203 Sub-issues block | #323 | Progress counts Done only; no picking an existing issue as a sub-issue, no removing a parent |
+| 053 | #110 My issues and the team list | #325 | `ProjectIssueList` became a generic `IssueList` with a scope |
+| 058.1 | #193 Command menu shell | #326 | Commands register with `useRegisterCommands` (apps/web/README.md) |
+| 058.3 | #195 Jump to an issue from the command menu | #329 | Shared `searchIssues` over the local copy |
+| 060 | #117 Quick create with `C` | #328 | Mostly done by #105 and #326; small fix and tests on the real sync engine |
+| 055.2 | #192 Board drag and drop | #327 | `@dnd-kit/react` 0.5.3, pinned (0.x: upgrade consciously) |
+| 055.1 | #191 Board keyboard | #334 | Includes keyboard drag |
+| 061 | #118 Search by title and ID | #332 | `/` and old IDs |
+| 065.1 | #198 Filter model, URL state, chips | #336 | Attempts #331 and #333 closed (conflicts) |
+| 058.2 | #194 Command menu issue actions | #335 | Attempt #330 closed (conflict). No Create label in the label step |
+| 065.2 | #199 Filters panel | #338 | |
+| 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; no highlighting of matched words |
 | — | #297 Graphify for AI agents | #298 | Code-only, offline. Instructions in `AGENTS.md`; `graphify-out/` is not committed; three soft Claude Code hooks in `.claude/settings.json`. Markdown docs are not in the graph |
 
 ## In progress
 
-Nothing. Stopped on 2026-12-10 at Nikodem's request after the running workers finished; no open pull requests, no unfinished worker. Model roles for the next session: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable.
+Nothing. Stopped on 2026-12-12 after the list Nikodem gave that day; no open pull requests, no unfinished worker. Model roles for the next session: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers must wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects (commitlint `subject-case`) and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push).
 
-Next, in order: #180 (team settings page), #181 (create project dialog), #182 (project settings page), #98 (invite people dialog and pending invitations), #103 (issue pickers), #119 (comment mutations), #108 and #189 (list), #105 (create issue dialog), #106 (issue view).
+Not built yet (open issues): #116 move to project in the command menu, #123 default shortcuts and README table, #121 (#196, #197) assignment marker, #124 (#200, #201) offline and sync states in the UI, #128 and #129 saved views, #127 copy ID, link and prompt, #130 (#204, #205) archive and progress, #132 (#206, #207) phone web, #133 export, the hardening issues #134 to #146, and the Nikodem steps below.
 
 Follow-ups collected from reviews:
 
+- Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
+- Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
+- Filters: no "+n" overflow chip; a keyboard drag announcement does not mention a card hidden by the active filter.
+- Sub-issues: no way to pick an existing issue as a sub-issue or remove a parent.
+- Project view: an in-flight pull can clear the `syncing` flag before the pull that carries a new project lands.
+- Group open state in the list resets (selection inside an opened group is not restored after `Esc`).
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
 - F15 remove dialog for private projects has no impact endpoint and no issue yet.
 - Link paste in the Markdown editor: a URL with a literal backslash before a parenthesis keeps the backslash unescaped (rare).

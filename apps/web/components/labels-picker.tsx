@@ -1,0 +1,83 @@
+'use client';
+
+import { labelColorSchema, nameSchema } from '@thrustq/shared';
+import { useMemo } from 'react';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { uuid7 } from '../lib/local-db/uuid7';
+import { NEEDS_CONNECTION_TEXT } from '../lib/members';
+import { useIssue, useIssueLabels, useLabels } from '../lib/store';
+import { toast } from '../lib/toast';
+import type { IssuePickerProps } from './issue-picker';
+import { LabelDot } from './label-chip';
+import { Picker, type PickerItem } from './picker';
+
+/** The color of a new label: the colors in turn, so a workspace's first labels differ (the picker has no color step). */
+export function nextLabelColor(existing: number) {
+  const colors = labelColorSchema.options;
+  return colors[existing % colors.length] ?? 'blue';
+}
+
+/**
+ * The labels picker (F8, `L`): every label of the workspace, multi-select. `Enter` toggles the highlighted one and the
+ * picker stays open. Adding and removing go out one label at a time (`issue.add_label`, `issue.remove_label`, work
+ * offline), never as a replaced set. Typing a name no label matches offers "Create label": `label.create` needs a
+ * connection, so offline the row is disabled with "Needs a connection". The new label is put on the issue once the
+ * server has made it.
+ */
+export function LabelsPicker({ issueId, trigger, open, onOpenChange }: IssuePickerProps) {
+  const issue = useIssue(issueId);
+  const labels = useLabels();
+  const applied = useIssueLabels(issueId);
+  const { canEdit, online, mutate } = useIssueMutation();
+
+  const items = useMemo(
+    (): PickerItem[] =>
+      labels.map((label) => ({ value: label.id, label: label.name, leading: <LabelDot color={label.color} /> })),
+    [labels],
+  );
+  const value = useMemo(() => applied.map((label) => label.id), [applied]);
+  if (!issue) return trigger;
+
+  const change = (next: string[]) => {
+    for (const id of next) if (!value.includes(id)) void mutate('issue.add_label', { issue_id: issueId, label_id: id });
+    for (const id of value)
+      if (!next.includes(id)) void mutate('issue.remove_label', { issue_id: issueId, label_id: id });
+  };
+
+  const create = async (name: string) => {
+    const valid = nameSchema.safeParse(name);
+    if (!valid.success) {
+      toast('Use 80 characters or fewer.');
+      return;
+    }
+    const id = uuid7();
+    const handle = await mutate('label.create', { id, name: valid.data, color: nextLabelColor(labels.length) });
+    if (!handle) return;
+    const outcome = await handle.settled;
+    if (outcome.status === 'applied') {
+      void mutate('issue.add_label', { issue_id: issueId, label_id: id });
+    } else if (outcome.status === 'rejected' && outcome.code === 'label_name_taken') {
+      toast(`A label named “${valid.data}” already exists.`);
+    }
+  };
+
+  return (
+    <Picker
+      multiple
+      label="Add labels"
+      placeholder="Add labels…"
+      items={items}
+      value={value}
+      onValueChange={change}
+      create={{
+        label: (query) => `Create label “${query}”`,
+        onCreate: (query) => void create(query),
+        unavailable: online ? undefined : NEEDS_CONNECTION_TEXT,
+      }}
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      disabled={!canEdit}
+    />
+  );
+}

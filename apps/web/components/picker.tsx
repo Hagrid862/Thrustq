@@ -58,6 +58,11 @@ type BaseProps = {
   placeholder?: string;
   items: readonly PickerItem[] | readonly PickerSection[];
   create?: PickerCreate;
+  /**
+   * A line under the list, `text/tertiary`: why every option is disabled ("Needs a connection" on the project picker
+   * offline). The options carry `disabled` themselves.
+   */
+  footnote?: string;
   /** Controlled open state, e.g. to open from the `S` / `P` / `A` / `L` shortcuts. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -207,7 +212,7 @@ function toSections(items: readonly PickerItem[] | readonly PickerSection[]): re
  * Built on Base UI `Combobox`; screens use this component, never Base UI directly.
  */
 export function Picker(props: PickerProps) {
-  const { trigger, label, placeholder = 'Filter…', items, create, disabled } = props;
+  const { trigger, label, placeholder = 'Filter…', items, create, footnote, disabled } = props;
   const statusId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -284,6 +289,7 @@ export function Picker(props: PickerProps) {
           {create.unavailable}
         </p>
       )}
+      {footnote && <p className="px-8 py-4 text-small text-text-tertiary">{footnote}</p>}
       {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
       <div role="status" aria-live="polite" className={cx(empty && 'flex h-menu-item items-center px-8')}>
         {empty && <span className="text-body text-text-tertiary">No results</span>}

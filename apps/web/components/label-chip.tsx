@@ -12,6 +12,11 @@ const dots: Record<LabelColor, string> = {
   green: 'bg-label-green',
 };
 
+/** `dot/label`: the 8 px dot of a label, in the label's `label/*` color. Decorative: the name always goes with it. */
+export function LabelDot({ color, className }: { color: LabelColor; className?: string }) {
+  return <span aria-hidden className={cx('size-8 shrink-0 rounded-full', dots[color], className)} />;
+}
+
 type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color'> & {
   color: LabelColor;
   /** The label's name. Always shown: the dot's color is never the only signal. */
@@ -28,7 +33,7 @@ export function LabelChip({ color, children, className, ...rest }: Props) {
       )}
       {...rest}
     >
-      <span aria-hidden className={cx('size-8 shrink-0 rounded-full', dots[color])} />
+      <LabelDot color={color} />
       <span className="truncate">{children}</span>
     </span>
   );

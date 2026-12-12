@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, TEAM, WEB } from '../lib/local-db/testing';
 import { listStore } from '../lib/store/list-fixture';
-import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, CAL, OTHER_TEAM, SECURITY, sidebarRows } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
@@ -14,11 +14,7 @@ import { TeamView } from './team-view';
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
-vi.mock('next/navigation', () => ({
-  useParams: () => ({ workspace: 'acme' }),
-  usePathname: () => '/acme/team',
-  useRouter: () => ({ push: vi.fn() }),
-}));
+vi.mock('next/navigation', async () => (await import('../lib/testing/search-params')).navigationMock());
 
 function open(
   teamId: string,
@@ -39,6 +35,7 @@ const rowTitles = () =>
 const rowFor = (title: string) => screen.getByRole('link', { name: title }).closest('[data-issue-id]') as HTMLElement;
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/acme/team');
   setViewportWidth(1440);
   createIssue.open.mockReset();
 });
@@ -133,5 +130,41 @@ describe('TeamView', () => {
       expect(screen.queryByText('Not found')).toBeNull();
       expect(screen.getByRole('main').querySelector('[aria-busy]')).not.toBeNull();
     });
+  });
+});
+
+describe('TeamView filters', () => {
+  const at = (query: string) => window.history.replaceState(null, '', `/acme/team?${query}`);
+
+  it('filters across the team’s projects, by project', () => {
+    at(`project=${SECURITY}`);
+    open(TEAM);
+    expect(rowTitles()).toEqual(['Rotate keys']);
+    expect(
+      within(screen.getByRole('list', { name: 'Filters' })).getByRole('button', { name: 'Project: Security' }),
+    ).toBeTruthy();
+  });
+
+  it('filters by assignee, the unassigned included', () => {
+    at(`assignee=${BEN},none`);
+    open(TEAM);
+    expect(rowTitles().sort()).toEqual(['Fix the login', 'Pick a font', 'Rotate keys', 'Wind it down']);
+  });
+
+  it('says no issues match, and clears the filters', async () => {
+    at('status=done');
+    const user = open(TEAM);
+    expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+    await user.click(
+      within(screen.getByRole('main')).getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement,
+    );
+    expect(rowTitles()).toContain('Fix the login');
+    expect(window.location.search).toBe('');
+  });
+
+  it('shows the filters count on the Filter toggle', () => {
+    at('status=todo,backlog&priority=none');
+    open(TEAM);
+    expect(screen.getByRole('button', { name: /Filter.*3 selected/ })).toBeTruthy();
   });
 });

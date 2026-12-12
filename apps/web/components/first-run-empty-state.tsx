@@ -60,3 +60,4 @@ export function FirstRunEmptyState({ workspace, prefix }: Props) {
       )}
     </>
   );
+}

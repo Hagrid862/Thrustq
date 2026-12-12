@@ -58,11 +58,11 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup();
     await open(user);
     expect(titles()).toEqual([
-      'Set status…WEB-42',
-      'Set priority…WEB-42',
-      'Assign to…WEB-42',
-      'Assign to meWEB-42',
-      'Add labels…WEB-42',
+      'WEB-42Set status…',
+      'WEB-42Set priority…',
+      'WEB-42Assign to…',
+      'WEB-42Assign to me',
+      'WEB-42Add labels…',
     ]);
     // The keys are the table's, not strings of the menu's own.
     expect(screen.getAllByRole('option').map((option) => option.getAttribute('aria-keyshortcuts'))).toEqual([
@@ -198,7 +198,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ issueId: SECURITY_ISSUE.id });
     await open(user);
     // The second fixture issue is in the private Security project, which Ana (an owner) sees.
-    expect(titles()[0]).toBe('Set status…SEC-7');
+    expect(titles()[0]).toBe('SEC-7Set status…');
   });
 
   it('goes back from a step to the actions', async () => {

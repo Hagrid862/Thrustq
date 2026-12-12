@@ -7,6 +7,7 @@ import {
   issueSetAssignee,
   issueSetDescription,
   issueSetDueDate,
+  issueSetParent,
   issueSetPriority,
   issueSetStatus,
   issueSetTitle,
@@ -25,7 +26,6 @@ import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-membe
  * `mutationHandlers` then requires the handler, and `handlers.spec.ts` checks that the two lists cover the registry.
  */
 export const notImplementedMutations = [
-  'issue.set_parent',
   'assignment.mark_seen',
   'assignment.mark_all_seen',
   'saved_view.create',
@@ -45,6 +45,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_priority': issueSetPriority,
   'issue.set_assignee': issueSetAssignee,
   'issue.set_due_date': issueSetDueDate,
+  'issue.set_parent': issueSetParent,
   'issue.move': issueMove,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,

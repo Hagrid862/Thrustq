@@ -53,11 +53,6 @@ export function isFiltering(filters: IssueFilters): boolean {
   return FILTER_FIELDS.some((field) => filters[field].length > 0);
 }
 
-/** Whether the filters need each issue's labels, which cost a lookup per issue the others don't. */
-export function usesLabels(filters: IssueFilters): boolean {
-  return filters.label.length > 0;
-}
-
 /**
  * The predicate. `labelIds` is read only when a label filter is set (and only for issues the other fields kept), so a
  * list with no label filter never looks at labels.

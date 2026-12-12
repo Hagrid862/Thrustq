@@ -1,0 +1,150 @@
+'use client';
+
+import { bodySchema, type SyncRow } from '@thrustq/shared';
+import { useEffect, useRef, useState } from 'react';
+import { relativeTime } from '../lib/issue/relative-time';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useNow } from '../lib/issue/use-now';
+import { fullDate } from '../lib/list/format-date';
+import { useCommentAuthor } from '../lib/store';
+import { Avatar } from './avatar';
+import { Button } from './button';
+import { ConfirmDialog } from './confirm-dialog';
+import { Markdown } from './markdown';
+import { MarkdownEditor } from './markdown-editor';
+
+type Props = {
+  comment: SyncRow<'comment'>;
+  /** The person looking: Edit and Delete are for their own comments only (the server checks it too). */
+  myId: string | null;
+  /** The comment may be changed: the project isn't archived. */
+  open: boolean;
+};
+
+/**
+ * One comment (components.md `issue/comment`, F13): avatar, name, relative time, "edited" and the Markdown body.
+ * The author's own comments have Edit and Delete, shown on hover and on keyboard focus within the comment (never
+ * hover-only). Editing swaps the body for the editor with Save comment and Cancel; `⌘Enter` saves. Delete asks first.
+ * Both work offline: they queue as `comment.edit` and `comment.delete`.
+ *
+ * A comment by someone who has left the workspace stays, with "(former member)" after the name (D9).
+ */
+export function IssueComment({ comment, myId, open }: Props) {
+  const author = useCommentAuthor(comment.author_id);
+  const { canEdit, mutate } = useIssueMutation();
+  const now = useNow();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const own = myId !== null && comment.author_id === myId;
+  const actions = own && open && canEdit;
+  const name = author?.name ?? 'Unknown member';
+
+  // The comment can be deleted by this person on another device, or the project archived, while it is open for editing.
+  useEffect(() => {
+    if (editing && !actions) setEditing(false);
+  }, [editing, actions]);
+
+  const startEditing = () => {
+    setDraft(comment.body);
+    setEditing(true);
+  };
+
+  useEffect(() => {
+    if (!editing) return;
+    const element = field.current;
+    if (!element) return;
+    element.focus();
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, [editing]);
+
+  const stopEditing = () => {
+    setEditing(false);
+    // Back to where the person was: the Edit button of this comment.
+    queueMicrotask(() => editButton.current?.focus());
+  };
+
+  const unchanged = draft === comment.body;
+  const valid = bodySchema.safeParse(draft).success;
+  const save = () => {
+    if (unchanged) return stopEditing();
+    if (!valid) return;
+    void mutate('comment.edit', { comment_id: comment.id, body: draft });
+    stopEditing();
+  };
+
+  return (
+    <article aria-label={`Comment by ${name}`} className="group/comment flex flex-col gap-8">
+      <header className="flex min-h-24 items-center gap-8">
+        {author && <Avatar name={author.name} userId={comment.author_id} size={20} />}
+        <span className="min-w-0 truncate text-body-medium text-text-primary">
+          {name}
+          {author?.former && <span className="text-text-tertiary"> (former member)</span>}
+        </span>
+        <time
+          dateTime={comment.created_at}
+          title={fullDate(comment.created_at)}
+          className="shrink-0 text-small text-text-tertiary"
+        >
+          {relativeTime(comment.created_at, new Date(now))}
+        </time>
+        {comment.edited_at && (
+          <span title={fullDate(comment.edited_at)} className="shrink-0 text-small text-text-tertiary">
+            edited
+          </span>
+        )}
+        {actions && !editing && (
+          <div className="ml-auto flex shrink-0 items-center gap-4 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 pointer-coarse:opacity-100">
+            <Button ref={editButton} variant="text" size="small" onClick={startEditing}>
+              Edit
+            </Button>
+            <Button variant="danger-text" size="small" onClick={() => setDeleting(true)}>
+              Delete
+            </Button>
+          </div>
+        )}
+      </header>
+      {editing ? (
+        <div className="flex flex-col gap-8">
+          <MarkdownEditor
+            ref={field}
+            aria-label="Edit comment"
+            value={draft}
+            onChange={setDraft}
+            onSubmit={save}
+            previewToggle
+            headingLevel={3}
+          />
+          <div className="flex items-center gap-8">
+            <Button variant="primary" size="small" aria-disabled={!unchanged && !valid} onClick={save}>
+              Save comment
+            </Button>
+            <Button variant="text" size="small" onClick={stopEditing}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Markdown headingLevel={3} className="text-reading text-text-primary">
+          {comment.body}
+        </Markdown>
+      )}
+      {own && (
+        <ConfirmDialog
+          tone="danger"
+          open={deleting}
+          onOpenChange={setDeleting}
+          title="Delete this comment?"
+          confirmLabel="Delete comment"
+          onConfirm={async () => {
+            await mutate('comment.delete', { comment_id: comment.id });
+          }}
+        >
+          It will be removed for everyone. This can’t be undone.
+        </ConfirmDialog>
+      )}
+    </article>
+  );
+}

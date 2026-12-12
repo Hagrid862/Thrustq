@@ -12,11 +12,18 @@ import type { ShortcutId } from '../shortcuts/definitions';
  * here. Everything the empty query shows comes first (`actions`, then `navigation`).
  */
 export const commandGroups = {
+  /** The issue in context: the selected row or the open issue (#194). First, because it is what `⌘K` is most often for. */
+  issue: { label: 'Issue' },
   actions: { label: 'Commands' },
   navigation: { label: 'Go to' },
   teams: { label: 'Teams' },
   projects: { label: 'Projects' },
   issues: { label: 'Issues' },
+  // The values of a nested step (#194): the step's chip names it, the group says what is being picked.
+  status: { label: 'Status' },
+  priority: { label: 'Priority' },
+  assignee: { label: 'Assignee' },
+  labels: { label: 'Labels' },
 } as const;
 
 export type CommandGroupId = keyof typeof commandGroups;

@@ -180,9 +180,9 @@ describe('the API calls', () => {
     ['network_error', 0, { kind: 'offline' }],
     ['forbidden', 403, { kind: 'forbidden' }],
     ['not_found', 404, { kind: 'not-found' }],
-    ['internal', 500, { kind: 'failed' }],
+    ['internal_error', 500, { kind: 'failed' }],
   ] as const)('turns the error %s into a trouble, and never throws', async (code, status, trouble) => {
-    api.mockRejectedValue(new ApiRequestError('no', { code: code as never, status, retryAfterSeconds: 12 }));
+    api.mockRejectedValue(new ApiRequestError('no', { code: code, status, retryAfterSeconds: 12 }));
     expect(await inviteByEmail(['a@x.test'], {})).toEqual({ ok: false, trouble });
   });
 

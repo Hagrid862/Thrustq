@@ -93,3 +93,31 @@ export function visibleRange(layout: ListLayout, from: number, to: number, overs
 export function sameRange(a: ItemRange, b: ItemRange): boolean {
   return a.start === b.start && a.end === b.end;
 }
+
+/**
+ * What to draw: the slice, plus the pinned item (the keyboard-selected row) when it lies outside the slice, so it keeps
+ * its DOM node and its focus while the person scrolls away, and a quick `J` after that finds it where it was. Runs of
+ * items in order, each as `[start, end)`; a gap between two runs is filled with a spacer of the height they skip.
+ */
+export function drawnRuns(range: ItemRange, count: number, pinned: number | null): ItemRange[] {
+  const start = Math.min(range.start, count);
+  const end = Math.min(range.end, count);
+  const slice = { start, end };
+  if (pinned === null || pinned < 0 || pinned >= count || (pinned >= start && pinned < end)) return [slice];
+  const run = { start: pinned, end: pinned + 1 };
+  if (pinned + 1 === start) return [{ start: pinned, end }];
+  if (pinned === end) return [{ start, end: pinned + 1 }];
+  return pinned < start ? [run, slice] : [slice, run];
+}
+
+/** Where item `index` starts, with the one past the last as the list's height. */
+export function offsetAt(layout: ListLayout, index: number): number {
+  return layout.offsets[Math.max(0, Math.min(index, layout.offsets.length - 1))] ?? 0;
+}
+
+/** The index of the row of `issueId`, or `null` when it isn't in the list (a collapsed group, a filter). */
+export function indexOfRow(items: readonly ListItem[], issueId: string | null): number | null {
+  if (issueId === null) return null;
+  const index = items.findIndex((item) => item.kind === 'row' && item.issueId === issueId);
+  return index < 0 ? null : index;
+}

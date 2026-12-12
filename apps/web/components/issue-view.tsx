@@ -1,0 +1,130 @@
+'use client';
+
+import { hasIssueNumber, type SyncRow } from '@thrustq/shared';
+import Link from 'next/link';
+import { issueKey } from '../lib/issue/issue-key';
+import { useIssuePage } from '../lib/issue/use-issue-page';
+import { routes } from '../lib/routes';
+import { useRow } from '../lib/store';
+import { Delayed } from './delayed';
+import { IssueDescription } from './issue-description';
+import { IssueHeaderRow } from './issue-header-row';
+import { IssueProperties } from './issue-properties';
+import { IssueTitle } from './issue-title';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { ShellNotFound } from './shell-not-found';
+import { SkeletonRow } from './skeleton-row';
+
+type Props = {
+  workspace: string;
+  /** The issue's address segment: its ID (`WEB-42`) or its UUID. */
+  issueRef: string;
+};
+
+/**
+ * The issue view (F9, `[ISSUE]`, #187), from the local copy: the header with the breadcrumb, the ID row with the "⋯"
+ * menu, the editable title, the description and, in a column of its own, the properties.
+ *
+ * Not found is the shell's, for an issue that doesn't exist, one in a project the person can't see, an unknown ID, and
+ * one that a pull takes away while it is open: the same page for all, so nothing says whether the issue exists. While
+ * the copy is still being read or hasn't had its first pull, a skeleton shows after 150 ms.
+ */
+export function IssueView({ workspace, issueRef }: Props) {
+  const { presence, issue } = useIssuePage(issueRef);
+  if (presence === 'missing') return <ShellNotFound />;
+  if (presence === 'loading' || !issue) return <IssueSkeleton />;
+  return <IssuePage key={issue.id} workspace={workspace} issue={issue} />;
+}
+
+/** The page layout: the main column up to 760, the properties 280, 40 apart (layout.md); one column below 1024. */
+const grid =
+  'mx-auto grid w-full max-w-[1080px] grid-cols-1 gap-x-40 gap-y-16 px-24 py-24 max-md:px-16 lg:grid-cols-[minmax(0,760px)_280px]';
+
+function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'issue'> }) {
+  const project = useRow('project', issue.project_id);
+  const team = useRow('team', project?.team_id);
+  const numbered = hasIssueNumber(issue);
+  const key = project ? issueKey(project.prefix, issue) : 'Issue';
+  // The ID in the address when there is one; the UUID of an issue the server hasn't numbered yet.
+  const address = routes.issue(workspace, numbered && project ? key : issue.id);
+
+  return (
+    <>
+      <ShellHeader
+        breadcrumb={
+          <nav aria-label="Breadcrumb">
+            <ol className="flex min-w-0 items-center gap-4 text-body text-text-secondary">
+              {team && (
+                <li className="flex min-w-0 items-center gap-4">
+                  <Link
+                    href={routes.team(workspace, team.id)}
+                    className="truncate rounded-4 px-4 hover:bg-surface-hover"
+                  >
+                    {team.name}
+                  </Link>
+                  <span aria-hidden>/</span>
+                </li>
+              )}
+              {project && (
+                <li className="min-w-0">
+                  <Link
+                    href={routes.project(workspace, project.prefix)}
+                    className="truncate rounded-4 px-4 hover:bg-surface-hover"
+                  >
+                    {project.name}
+                  </Link>
+                </li>
+              )}
+            </ol>
+          </nav>
+        }
+      />
+      <ShellContent>
+        <div className={grid}>
+          <div className="flex flex-col gap-16 lg:col-start-1">
+            <IssueHeaderRow
+              issueKey={key}
+              numbered={numbered}
+              link={typeof window === 'undefined' ? address : `${window.location.origin}${address}`}
+            />
+            <IssueTitle issueId={issue.id} title={issue.title} />
+          </div>
+          <IssueProperties
+            issue={issue}
+            workspace={workspace}
+            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-border-default lg:border-l lg:pl-24"
+          />
+          <div className="lg:col-start-1">
+            <IssueDescription issue={issue} />
+          </div>
+        </div>
+      </ShellContent>
+    </>
+  );
+}
+
+/** Loading reuses `skeleton/row` in both columns (prototype). */
+function IssueSkeleton() {
+  return (
+    <>
+      <ShellHeader />
+      <ShellContent>
+        <div aria-busy="true" className={grid}>
+          <Delayed>
+            <div aria-hidden className="flex flex-col gap-8 lg:col-start-1">
+              <SkeletonRow title="short" />
+              <SkeletonRow title="long" />
+              <SkeletonRow title="medium" />
+            </div>
+            <div aria-hidden className="flex flex-col lg:col-start-2 lg:border-border-default lg:border-l lg:pl-24">
+              <SkeletonRow title="short" />
+              <SkeletonRow title="short" />
+              <SkeletonRow title="short" />
+            </div>
+          </Delayed>
+        </div>
+      </ShellContent>
+    </>
+  );
+}

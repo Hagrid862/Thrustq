@@ -21,6 +21,11 @@ vi.mock('next/navigation', async (importOriginal) => ({
   useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
 }));
 
+// The issue view reads the store, which this test has none of (its own test covers it): only the address matters here.
+vi.mock('../../../components/issue-view', () => ({
+  IssueView: ({ issueRef }: { issueRef: string }) => <p>Issue {issueRef}</p>,
+}));
+
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }),
@@ -83,7 +88,7 @@ describe('workspace routes', () => {
       ProjectPage(params({ workspace: 'acme', prefix: 'web' }) as PageProps<'/[workspace]/project/[prefix]'>),
     ).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
     render(await IssuePage(params({ workspace: 'acme', issue: 'WEB-42' }) as PageProps<'/[workspace]/issue/[issue]'>));
-    expect(screen.getByRole('heading', { level: 1, name: 'WEB-42' })).toBeDefined();
+    expect(screen.getByText('Issue WEB-42')).toBeDefined();
   });
 });
 

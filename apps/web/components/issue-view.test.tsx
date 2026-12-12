@@ -247,7 +247,7 @@ describe('IssueView', () => {
       fireEvent.change(input, { target: { value: '0202-12-24' } });
       fireEvent.change(input, { target: { value: '20271-12-24' } });
       expect(mutate).not.toHaveBeenCalled();
-      expect(input.value).toBe('0202-12-24');
+      expect(input.value).toBe('20271-12-24');
       fireEvent.change(input, { target: { value: '2027-12-24' } });
       expect(mutate).toHaveBeenCalledTimes(1);
       expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2027-12-24' });

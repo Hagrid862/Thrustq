@@ -9,7 +9,7 @@ import { heightChanged, layoutColumn } from '../lib/board/windowing';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
-import { listHeight } from '../lib/list/windowing';
+import { drawnRuns, listHeight, offsetAt } from '../lib/list/windowing';
 import { useIssue, useStore } from '../lib/store';
 import { BoardCard } from './board-card';
 import { IconButton } from './icon-button';
@@ -136,9 +136,8 @@ export function BoardColumn({ status, issueIds, prefix, workspace, onCreate, can
   }, []);
 
   // The card being dragged stays drawn even if the column scrolls it out of view, or the drag would lose its source.
-  const pinned = sourceData ? issueIds.indexOf(sourceData.issueId) : -1;
-  const start = Math.min(pinned >= 0 ? Math.min(range.start, pinned) : range.start, issueIds.length);
-  const end = Math.min(pinned >= 0 ? Math.max(range.end, pinned + 1) : range.end, issueIds.length);
+  // It is its own run when it is far from the window, with a spacer for what lies between.
+  const runs = drawnRuns(range, issueIds.length, sourceData ? issueIds.indexOf(sourceData.issueId) : null);
 
   return (
     // A group labelled by its heading (accessibility.md, "Board"): a `fieldset` would be a form control.
@@ -169,20 +168,32 @@ export function BoardColumn({ status, issueIds, prefix, workspace, onCreate, can
           <p className="m-0 px-4 py-8 text-small text-text-tertiary">No issues</p>
         ) : (
           <ul ref={ref} aria-labelledby={headingId} className="relative m-0 list-none p-0">
-            <li aria-hidden style={{ height: layout.offsets[start] ?? 0 }} />
-            {issueIds.slice(start, end).map((issueId, offset) => (
-              <CardSlot
-                key={issueId}
-                issueId={issueId}
-                prefix={prefix}
-                workspace={workspace}
-                index={start + offset}
-                count={issueIds.length}
-                canDrag={canDrag}
-                onHeight={onHeight}
-              />
-            ))}
-            <li aria-hidden style={{ height: listHeight(layout) - (layout.offsets[end] ?? 0) }} />
+            {runs.flatMap((run, runIndex) => [
+              <li
+                key={`gap:${run.start}`}
+                aria-hidden
+                style={{ height: offsetAt(layout, run.start) - offsetAt(layout, runs[runIndex - 1]?.end ?? 0) }}
+              />,
+              ...issueIds
+                .slice(run.start, run.end)
+                .map((issueId, offset) => (
+                  <CardSlot
+                    key={issueId}
+                    issueId={issueId}
+                    prefix={prefix}
+                    workspace={workspace}
+                    index={run.start + offset}
+                    count={issueIds.length}
+                    canDrag={canDrag}
+                    onHeight={onHeight}
+                  />
+                )),
+            ])}
+            <li
+              key="gap:end"
+              aria-hidden
+              style={{ height: listHeight(layout) - offsetAt(layout, runs[runs.length - 1]?.end ?? 0) }}
+            />
             {targeted && sourceData && (
               <InsertionLine ids={issueIds} top={(index) => layout.offsets[index] ?? 0} sourceId={sourceData.issueId} />
             )}

@@ -580,6 +580,9 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'issue.move',
       'issue.add_label',
       'issue.remove_label',
+      'comment.create',
+      'comment.edit',
+      'comment.delete',
       'label.create',
     ];
 

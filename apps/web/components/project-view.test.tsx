@@ -28,13 +28,11 @@ const pulled: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: 
 
 function Providers({
   store,
-  status,
   userId,
   engine,
   children,
 }: {
   store: Store;
-  status: SyncStatus;
   userId: string;
   engine: ReturnType<typeof fakeEngine>;
   children: ReactNode;
@@ -58,7 +56,7 @@ function fakeEngine(status: SyncStatus = pulled) {
 function open(prefix: string, { store = issueStore(), status = pulled, firstRun = false, userId = BEN } = {}) {
   const engine = fakeEngine(status);
   render(
-    <Providers store={store} status={status} userId={userId} engine={engine}>
+    <Providers store={store} userId={userId} engine={engine}>
       <ProjectView workspace="acme" prefix={prefix} firstRun={firstRun} />
     </Providers>,
   );
@@ -201,6 +199,12 @@ describe('ProjectView', () => {
     it('is the shell Not found for a project that is not in a copy that has been pulled', () => {
       open('ZZZ');
       expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeTruthy();
+    });
+
+    it('waits while the copy is catching up, as a project just created may not have arrived', () => {
+      open('ZZZ', { status: { ...pulled, state: 'syncing' } });
+      expect(screen.queryByRole('heading', { name: 'Not found' })).toBeNull();
+      expect(screen.getByRole('main').querySelector('[aria-busy="true"]')).toBeTruthy();
     });
 
     it('is the same page for a private project the person is not in', () => {

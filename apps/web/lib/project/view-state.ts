@@ -47,7 +47,9 @@ export function projectViewState(inputs: ProjectViewInputs): ProjectViewState {
 
   if (!projectFound) {
     // A row missing from a copy that has had its first pull is really missing; before that it may be on its way.
-    if (sync.hasCopy) return { kind: 'not-found' };
+    // While changes are being pushed or the copy catches up it may be on its way too: a project just created (#181)
+    // is in the copy only once the pull after the push has landed, so wait for that instead of saying Not found.
+    if (sync.hasCopy) return sync.state === 'syncing' ? { kind: 'loading' } : { kind: 'not-found' };
     if (sync.stopped !== null || sync.state === 'error') return { kind: 'error' };
     if (sync.state === 'offline') return { kind: 'offline' };
     return { kind: 'loading' };

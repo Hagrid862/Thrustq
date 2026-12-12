@@ -48,6 +48,8 @@ describe('projectViewState', () => {
 
   it('keeps loading while the first pull is on its way', () => {
     expect(state({ projectFound: false, sync: { state: 'syncing', stopped: null, hasCopy: false } })).toBe('loading');
+    // A project just created is in the copy only after the pull that follows its push.
+    expect(state({ projectFound: false, sync: { state: 'syncing', stopped: null, hasCopy: true } })).toBe('loading');
     expect(state({ projectFound: false, sync: { state: 'idle', stopped: null, hasCopy: false } })).toBe('loading');
   });
 

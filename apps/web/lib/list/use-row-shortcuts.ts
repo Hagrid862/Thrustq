@@ -10,14 +10,14 @@ import { useSyncIdentity } from '../sync/provider';
 export type RowPicker = 'status' | 'priority' | 'assignee' | 'labels';
 
 type Options = {
-  /** The project the list shows: who can be assigned. */
-  projectId: string;
   /** The keyboard-selected row, which the keys act on. `null` for none. */
   selectedId: string | null;
   /** Puts focus on the selected row first, so the browser scrolls it into view before a picker opens beside it. */
   reveal: () => void;
   /** The assignee and labels cells are hidden (phones): their pickers would anchor to nothing, so `A` and `L` decline. */
   cellsHidden?: boolean;
+  /** The list has no assignee cell (My issues, F10): the picker would anchor to nothing, so `A` declines. */
+  assigneeHidden?: boolean;
 };
 
 /**
@@ -26,12 +26,13 @@ type Options = {
  * it on that cell's row. The keys decline when the person can't change anything (sync stopped, no copy yet) and `I`
  * when it would do nothing, so the browser and other handlers still get them.
  */
-export function useRowShortcuts({ projectId, selectedId, reveal, cellsHidden = false }: Options) {
+export function useRowShortcuts({ selectedId, reveal, cellsHidden = false, assigneeHidden = false }: Options) {
   const [open, setOpen] = useState<{ issueId: string; picker: RowPicker } | null>(null);
   const { canEdit, mutate } = useIssueMutation();
   const myId = useSyncIdentity()?.userId;
-  const viewers = useProjectViewers(projectId);
   const selected = useIssue(selectedId);
+  // Who can be assigned is the selected issue's project: a list of My issues or a team spans several.
+  const viewers = useProjectViewers(selected?.project_id ?? '');
 
   const toggle = (picker: RowPicker) => () => {
     if (!selectedId) return false;
@@ -43,7 +44,7 @@ export function useRowShortcuts({ projectId, selectedId, reveal, cellsHidden = f
   const enabled = canEdit && selectedId !== null;
   useShortcut('issue.set-status', toggle('status'), { enabled });
   useShortcut('issue.set-priority', toggle('priority'), { enabled });
-  useShortcut('issue.assign', toggle('assignee'), { enabled: enabled && !cellsHidden });
+  useShortcut('issue.assign', toggle('assignee'), { enabled: enabled && !cellsHidden && !assigneeHidden });
   useShortcut('issue.add-labels', toggle('labels'), { enabled: enabled && !cellsHidden });
 
   const canAssignMe =

@@ -8,7 +8,7 @@ import { issueKey } from '../lib/issue/issue-key';
 import { fullDate, listDate } from '../lib/list/format-date';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
-import { personLabel, useIssue, useUser } from '../lib/store';
+import { personLabel, useIssue, useRow, useUser } from '../lib/store';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { AssigneeCell, cellPicker, LabelsCell, PriorityCell, StatusCell } from './issue-row-cells';
 import { priorityNames } from './priority-icon';
@@ -16,9 +16,10 @@ import { statusNames } from './status-icon';
 
 type Props = {
   issueId: string;
-  /** The project prefix and the workspace slug of the address: the row's link. */
-  prefix: string;
+  /** The workspace slug of the address: the row's link. */
   workspace: string;
+  /** My issues (F10): the Project column replaces the assignee's, which is always you. */
+  showProject?: boolean;
   /** The keyboard selection's props for this row (`useSelection().itemProps`): the roving tab stop, the marks, focus. */
   item: SelectionItemProps;
   /** Which of this row's pickers is open, if any. Always `null` for a row that isn't the one the person is editing. */
@@ -28,8 +29,8 @@ type Props = {
 };
 
 /**
- * `list/issue-row` (components.md, layout.md "List row columns"): priority, ID, status, title, labels, assignee and
- * date, 36 px high (44 on phones, which keep only priority, ID, status and title). The title is the row's link, stretched
+ * `list/issue-row` (components.md, layout.md "List row columns"): priority, ID, status, title, labels, assignee (the
+ * project in My issues, F10) and date, 36 px high (44 on phones, which keep only priority, ID, status and title). The title is the row's link, stretched
  * over the whole row (to the issue's UUID until the server has numbered it, like the issue page); priority, status,
  * labels and assignee are buttons above it that open their picker (F8, #109). It reads its own issue, so a change to
  * one issue re-renders one row.
@@ -38,8 +39,16 @@ type Props = {
  * a screen reader announces it as a whole; the link and the cells are out of the tab order and `Enter`, `S`, `P`, `A`, `L`
  * and `I` act on the row. Selected, it is `surface/selected` with a 1 px `accent/focus` inner outline, not the focus ring.
  */
-export const IssueRow = memo(function IssueRow({ issueId, prefix, workspace, item, picker, onPicker }: Props) {
+export const IssueRow = memo(function IssueRow({
+  issueId,
+  workspace,
+  showProject = false,
+  item,
+  picker,
+  onPicker,
+}: Props) {
   const issue = useIssue(issueId);
+  const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
   const change = useCallback((name: RowPicker, open: boolean) => onPicker(issueId, name, open), [issueId, onPicker]);
   // Closing a picker puts focus back on the row (not the cell), so `Enter` opens the issue and `J` / `K` go on.
@@ -47,8 +56,10 @@ export const IssueRow = memo(function IssueRow({ issueId, prefix, workspace, ite
     () => document.querySelector<HTMLElement>(`[data-issue-id="${CSS.escape(issueId)}"]`),
     [issueId],
   );
-  if (!issue) return null;
-  const key = issueKey(prefix, issue);
+  // A project that isn't in the copy can't happen in the normal flow: a pull drops the issues of a project the person
+  // lost access to (D9). The row is left out, as an issue that went, rather than drawn without its ID.
+  if (!issue || !project) return null;
+  const key = issueKey(project.prefix, issue);
   const summary = [
     `${key}: ${issue.title}`,
     statusNames[issue.status],
@@ -81,7 +92,11 @@ export const IssueRow = memo(function IssueRow({ issueId, prefix, workspace, ite
         {issue.title}
       </Link>
       <LabelsCell issue={issue} picker={cellPicker(picker, 'labels', change, row)} />
-      <AssigneeCell issue={issue} picker={cellPicker(picker, 'assignee', change, row)} />
+      {showProject ? (
+        <span className="w-72 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
+      ) : (
+        <AssigneeCell issue={issue} picker={cellPicker(picker, 'assignee', change, row)} />
+      )}
       <time
         dateTime={issue.created_at}
         title={fullDate(issue.created_at)}

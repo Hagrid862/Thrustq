@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-10, stopped at Nikodem's request (48 pull requests merged)
+> **Last updated:** 2026-12-10, stopped at Nikodem's request (49 pull requests merged)
 
 Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
 
@@ -80,6 +80,7 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 056 | #113 Move an issue to another project | #295 | `issue.move` existed from #256; fix for the missing `parent_changed` entry and 23 race and criteria tests |
 | 038 | #95 Workspace members page | #291 | Removing yourself is disabled (no leave-workspace screen). Pending invitations belong to #98. Not compared with Figma |
 | 042 | #99 Accept invitation screens | #296 | First attempt #293 closed (commitlint). Not opened in a browser, no browser end-to-end test yet. A magic link opened on another device lands on `/invite` without the token |
+| — | #297 Graphify for AI agents | #298 | Code-only, offline. Instructions in `AGENTS.md`; `graphify-out/` is not committed; three soft Claude Code hooks in `.claude/settings.json`. Markdown docs are not in the graph |
 
 ## In progress
 

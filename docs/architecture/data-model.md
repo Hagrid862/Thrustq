@@ -632,7 +632,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.add_label` | `issue_id`, `label_id` | yes | No-op if present |
 | `issue.remove_label` | `issue_id`, `label_id` | yes | No-op if absent |
 | `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
-| `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level |
+| `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level: `invalid_parent` for a parent in another project, the issue itself, a sub-issue, or an issue that has sub-issues (so no cycle). `parent_changed` with `{ from, to }`. No-op for the parent it has |
 | `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). Moving into the project it is in answers its number and writes nothing |
 | `comment.create` | `id`, `issue_id`, `body` | yes | |
 | `comment.edit` | `comment_id`, `body` | yes | Author only. Rejected if deleted |

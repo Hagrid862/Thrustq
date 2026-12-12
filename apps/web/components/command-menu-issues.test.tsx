@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ISSUE_JUMP_LIMIT } from '../lib/issue/search';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
-import { listStore } from '../lib/store/list-fixture';
-import { ANA, BEN, sidebarRows } from '../lib/store/sidebar-fixture';
+import { KEYS, listRows, listStore, OPS_TASK } from '../lib/store/list-fixture';
+import { ANA, BEN, OPS, SECURITY, sidebarRows } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { SyncIdentityProvider } from '../lib/sync/provider';
 import { slowdown, timeCalibration } from '../lib/testing/budget';
@@ -39,7 +40,12 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
 const options = () => screen.queryAllByRole('option');
-const titles = () => options().map((option) => option.textContent);
+/** The issues listed, whatever else the menu lists next to them. */
+const issueOptions = () => {
+  const group = screen.queryByRole('group', { name: 'Issues' });
+  return group ? within(group).queryAllByRole('option') : [];
+};
+const titles = () => issueOptions().map((option) => option.textContent);
 
 describe('IssueJumpCommands in the command menu', () => {
   afterEach(() => {
@@ -50,7 +56,8 @@ describe('IssueJumpCommands in the command menu', () => {
   it('lists no issue until something is typed', async () => {
     const user = setup(BEN);
     await open(user);
-    expect(options()).toHaveLength(0);
+    expect(issueOptions()).toHaveLength(0);
+    expect(screen.queryByRole('group', { name: 'Issues' })).toBeNull();
   });
 
   it('lists issues by title as you type, under Issues, with the ID and the status', async () => {
@@ -59,9 +66,9 @@ describe('IssueJumpCommands in the command menu', () => {
     await user.keyboard('log');
     expect(titles()).toEqual(['WEB-1Fix the login']);
     const group = screen.getByRole('group', { name: 'Issues' });
-    expect(group.contains(options()[0] as HTMLElement)).toBe(true);
+    expect(group.contains(issueOptions()[0] as HTMLElement)).toBe(true);
     // The status is named, so it isn't only a colour.
-    expect(options()[0]?.querySelector('svg')?.getAttribute('aria-label')).toBe('In Progress');
+    expect(issueOptions()[0]?.querySelector('svg')?.getAttribute('aria-label')).toBe('In Progress');
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('the');
     expect(titles().sort()).toEqual(['WEB-1Fix the login', 'WEB-2Plan the quarter']);
@@ -132,13 +139,187 @@ describe('IssueJumpCommands in the command menu', () => {
   });
 });
 
+const searchOpen = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.keyboard('/');
+  await screen.findByRole('dialog', { name: 'Command menu' });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+};
+
+/** An issue that moved: Rotate keys (SEC-1, Ben's private project) was WEB-9, Restore the backup (OPS-1) was WEB-8. */
+const movedStore = () =>
+  listStore({
+    issue_alias: [
+      rows.alias(id('e90'), KEYS, WEB, 9),
+      rows.alias(id('e91'), KEYS, SECURITY, 1),
+      rows.alias(id('e92'), OPS_TASK, WEB, 8),
+      rows.alias(id('e93'), OPS_TASK, OPS, 1),
+    ],
+  } as never);
+
+describe('search with / (F11)', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('opens the menu in a search with focus in the field and nothing listed', async () => {
+    const user = setup(BEN);
+    await searchOpen(user);
+    expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
+    expect(options()).toHaveLength(0);
+    // It is the first level: there is no chip to leave, and Esc is "Close".
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.getByText('Close')).toBeTruthy();
+  });
+
+  it('lists only issues as you type, by title and by ID, with the ID and the status', async () => {
+    const user = setup(BEN);
+    await searchOpen(user);
+    await user.keyboard('the');
+    expect(options().map((option) => option.textContent)).toEqual(
+      ['WEB-1Fix the login', 'WEB-2Plan the quarter'].sort(),
+    );
+    expect(options()[0]?.querySelector('svg')?.getAttribute('aria-label')).toBeTruthy();
+    await user.clear(screen.getByRole('combobox'));
+    await user.keyboard('web-2');
+    expect(titles()).toEqual(['WEB-2Plan the quarter']);
+    // A command of the menu is not an issue: "search" finds no "Search issues" row here.
+    await user.clear(screen.getByRole('combobox'));
+    await user.keyboard('search');
+    expect(options()).toHaveLength(0);
+    expect(screen.getByText('No results')).toBeTruthy();
+  });
+
+  it('moves with the arrow keys and opens the issue with Enter', async () => {
+    const user = setup(BEN);
+    await searchOpen(user);
+    await user.keyboard('the{ArrowDown}{Enter}');
+    expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-2');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes with Esc and gives focus back', async () => {
+    const user = setup(BEN);
+    screen.getByRole('button', { name: 'Page' }).focus();
+    await searchOpen(user);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Page' }));
+  });
+
+  it('does not open while typing in a field: the / goes into the field', async () => {
+    const user = setup(BEN);
+    await open(user);
+    await user.keyboard('/');
+    expect((screen.getByRole('combobox') as HTMLInputElement).value).toBe('/');
+    expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Type a command or search…');
+  });
+
+  it('is also a command of the menu: Search issues, with the / key, opens the same step', async () => {
+    const user = setup(BEN);
+    await open(user);
+    const row = screen.getByRole('option', { name: /Search issues/ });
+    expect(row.getAttribute('aria-keyshortcuts')).toBe('/');
+    await user.click(row);
+    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
+    await user.keyboard('login');
+    expect(titles()).toEqual(['WEB-1Fix the login']);
+    // From here Esc goes back to the commands, like any step.
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Type a command or search…');
+  });
+
+  it('does not put the Search issues command above the issues the typed words find', async () => {
+    const store = new Store();
+    store.batch((tx) =>
+      tx.replaceConfirmed({
+        ...sidebarRows,
+        issue: [{ ...rows.issue(id('d80'), WEB, 3), title: 'Search results page' }],
+      }),
+    );
+    const user = setup(BEN, store);
+    await open(user);
+    await user.keyboard('search results{Enter}');
+    expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-3');
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  });
+
+  it('finds an issue by an old ID, shows "moved to" and opens it by its current ID', async () => {
+    const user = setup(BEN, movedStore());
+    await searchOpen(user);
+    await user.keyboard('web-9');
+    expect(options().map((option) => option.textContent)).toEqual(['WEB-9Rotate keysmoved to SEC-1']);
+    await user.keyboard('{Enter}');
+    expect(navigation.push).toHaveBeenCalledWith('/acme/issue/SEC-1');
+  });
+
+  it('shows the old ID in the ⌘K menu too', async () => {
+    const user = setup(BEN, movedStore());
+    await open(user);
+    await user.keyboard('web-9');
+    expect(titles()).toEqual(['WEB-9Rotate keysmoved to SEC-1']);
+  });
+
+  it('never shows an issue outside the local copy or one the person cannot see', async () => {
+    const user = setup(BEN, movedStore());
+    await searchOpen(user);
+    await user.keyboard('web-8');
+    expect(screen.getByText('No results')).toBeTruthy();
+    await user.clear(screen.getByRole('combobox'));
+    await user.keyboard('backup');
+    expect(screen.getByText('No results')).toBeTruthy();
+    // An ID nobody in the copy holds (the server may have it) is no result either.
+    await user.clear(screen.getByRole('combobox'));
+    await user.keyboard('web-404');
+    expect(screen.getByText('No results')).toBeTruthy();
+  });
+
+  it('reads the copy as it is at each keystroke: a title changed meanwhile is found by its new words', async () => {
+    const store = listStore();
+    const user = setup(BEN, store);
+    await searchOpen(user);
+    await user.keyboard('sign-i');
+    expect(options()).toHaveLength(0);
+    act(() =>
+      store.batch((tx) =>
+        tx.addLayers([
+          {
+            id: 'm1',
+            apply: (view) =>
+              view.put('issue', { ...(listRows.issue[0] as SyncRow<'issue'>), title: 'Fix the sign-in' }),
+          },
+        ]),
+      ),
+    );
+    await user.keyboard('n');
+    expect(titles()).toEqual(['WEB-1Fix the sign-in']);
+  });
+
+  it('works with no network: it reads the local copy only', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      const user = setup(BEN, movedStore());
+      await searchOpen(user);
+      await user.keyboard('web-9{Enter}');
+      expect(navigation.push).toHaveBeenCalledWith('/acme/issue/SEC-1');
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe('the command menu with 1,000 issues', () => {
   afterEach(cleanup);
 
   /** A laptop needs about 25 ms per keystroke here (jsdom); the bound is generous for CI. */
   const KEYSTROKE_BUDGET_MS = 400;
 
-  it('draws at most the capped list and updates within the budget while typing', async () => {
+  const thousand = () => {
     const store = new Store();
     store.batch((tx) =>
       tx.replaceConfirmed({
@@ -149,8 +330,34 @@ describe('the command menu with 1,000 issues', () => {
         })),
       }),
     );
-    const user = setup(BEN, store);
+    return store;
+  };
+
+  it('draws at most the capped list and updates within the budget while typing', async () => {
+    const user = setup(BEN, thousand());
     await open(user);
+    const input = screen.getByRole('combobox');
+    const calibration = [timeCalibration(), timeCalibration()];
+    const times: number[] = [];
+    for (const character of 'rework bill') {
+      const start = performance.now();
+      await user.type(input, character);
+      times.push(performance.now() - start);
+      expect(issueOptions().length).toBeLessThanOrEqual(ISSUE_JUMP_LIMIT);
+    }
+    calibration.push(timeCalibration());
+    const factor = slowdown(calibration);
+    // `user.type` itself takes a few ms per key; the whole keystroke, search and re-render included, is timed.
+    console.info(
+      `command menu, 1,000 issues: slowest keystroke ${Math.max(...times).toFixed(0)} ms, median ${[...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]?.toFixed(0)} ms, ${options().length} rows in the DOM (bound ${KEYSTROKE_BUDGET_MS * factor} ms)`,
+    );
+    expect(issueOptions()).toHaveLength(ISSUE_JUMP_LIMIT);
+    expect(Math.max(...times)).toBeLessThan(KEYSTROKE_BUDGET_MS * factor);
+  });
+
+  it('does the same in the / search: results of a keystroke within the budget', async () => {
+    const user = setup(BEN, thousand());
+    await searchOpen(user);
     const input = screen.getByRole('combobox');
     const calibration = [timeCalibration(), timeCalibration()];
     const times: number[] = [];
@@ -162,9 +369,8 @@ describe('the command menu with 1,000 issues', () => {
     }
     calibration.push(timeCalibration());
     const factor = slowdown(calibration);
-    // `user.type` itself takes a few ms per key; the whole keystroke, search and re-render included, is timed.
     console.info(
-      `command menu, 1,000 issues: slowest keystroke ${Math.max(...times).toFixed(0)} ms, median ${[...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]?.toFixed(0)} ms, ${options().length} rows in the DOM (bound ${KEYSTROKE_BUDGET_MS * factor} ms)`,
+      `/ search, 1,000 issues: slowest keystroke ${Math.max(...times).toFixed(0)} ms, median ${[...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]?.toFixed(0)} ms, ${options().length} rows in the DOM (bound ${KEYSTROKE_BUDGET_MS * factor} ms)`,
     );
     expect(options()).toHaveLength(ISSUE_JUMP_LIMIT);
     expect(Math.max(...times)).toBeLessThan(KEYSTROKE_BUDGET_MS * factor);

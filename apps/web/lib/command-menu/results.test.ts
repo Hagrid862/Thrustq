@@ -96,3 +96,38 @@ describe('resolveResults', () => {
     expect(resolveResults({ sources, query: 'create' }).empty).toBe(false);
   });
 });
+
+describe('resolveResults in a searching step', () => {
+  const found = [command('x1', 'Found one', { group: 'issues' }), command('x2', 'Other', { group: 'issues' })];
+  const searching: CommandStep = {
+    title: 'Search issues',
+    placeholder: 'Search issues…',
+    commands: [],
+    search: (text) => (text === 'zzz' ? [] : found),
+  };
+
+  it('lists nothing for an empty query, and no "No results" either', () => {
+    const results = resolveResults({ sources: [], step: searching, query: '  ' });
+    expect(results.flat).toEqual([]);
+    expect(results.empty).toBe(false);
+  });
+
+  it('lists what the step finds as it is, without filtering it by title again', () => {
+    expect(ids('moved', [], searching)).toEqual(['x1', 'x2']);
+  });
+
+  it('says "No results" when the step finds nothing, and ignores the sources of the root menu', () => {
+    const root = source('a', [command('c1', 'Zzz command')], () => found);
+    const results = resolveResults({ sources: [root], step: searching, query: 'zzz' });
+    expect(results.flat).toEqual([]);
+    expect(results.empty).toBe(true);
+  });
+});
+
+describe('resolveResults with idleOnly commands', () => {
+  const idle = command('i1', 'Search issues', { idleOnly: true });
+  it('lists them for the empty query only', () => {
+    expect(ids('', [source('a', [idle])])).toEqual(['i1']);
+    expect(ids('search', [source('a', [idle])])).toEqual([]);
+  });
+});

@@ -1,18 +1,21 @@
 'use client';
 
 import { useMemo } from 'react';
+import type { FilterField } from '../lib/filters/model';
+import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { myIssuesViewState } from '../lib/list/view-state';
-import { useScopeIssueCount, useSidebarTeams, useStoreStatus } from '../lib/store';
+import { useScopeIssueCount, useScopeMatchCount, useSidebarTeams, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { EmptyState } from './empty-state';
+import { FilterBar } from './filter-bar';
 import { IssueList } from './issue-list';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
-/** No filter is ever set until the filters panel exists (#122), which replaces this with its own state. */
-const noFilters = { active: false, clear: () => {} } as const;
+/** The assignee is always the person, so there is no assignee filter. */
+const FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'project'];
 
 /**
  * My issues (F10, #110), the start page: every issue assigned to the person across the projects they can see, grouped
@@ -31,6 +34,8 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   const userId = identity?.userId;
   const scope = useMemo(() => ({ assigneeId: userId ?? '' }), [userId]);
   const issueCount = useScopeIssueCount(scope);
+  const filterState = useIssueFilters(FILTER_FIELDS);
+  const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const teams = useSidebarTeams(userId);
 
   const { kind } = myIssuesViewState({
@@ -38,18 +43,20 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
     storeReady: storeStatus === 'ready',
     sync,
     issueCount,
-    filtersActive: noFilters.active,
+    filtersActive: filterState.active,
+    matchingCount,
   });
 
   return (
     <>
-      <ShellHeader title="My issues" actions={<ListActions />} />
+      <ShellHeader title="My issues" actions={<ListActions filters={filterState} />} />
       <ShellContent>
         <ListStateBody
           state={kind}
-          list={<IssueList scope={scope} workspace={workspace} />}
+          list={<IssueList scope={scope} workspace={workspace} filters={filterState.filters} />}
           empty={<EmptyState kind={teams.length === 0 ? 'no-team' : 'my-issues'} />}
-          onClearFilters={noFilters.clear}
+          onClearFilters={filterState.clear}
+          filterBar={<FilterBar state={filterState} />}
         />
       </ShellContent>
     </>

@@ -14,11 +14,7 @@ import { MyIssuesView } from './my-issues-view';
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
-vi.mock('next/navigation', () => ({
-  useParams: () => ({ workspace: 'acme' }),
-  usePathname: () => '/acme/my-issues',
-  useRouter: () => ({ push: vi.fn() }),
-}));
+vi.mock('next/navigation', async () => (await import('../lib/testing/search-params')).navigationMock());
 
 function open({
   store = listStore(),
@@ -45,6 +41,7 @@ const rowTitles = () =>
 const rowFor = (title: string) => screen.getByRole('link', { name: title }).closest('[data-issue-id]') as HTMLElement;
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/acme/my-issues');
   setViewportWidth(1440);
   createIssue.open.mockReset();
 });
@@ -159,5 +156,42 @@ describe('MyIssuesView', () => {
       store.batch((tx) => tx.applyPull(pull('3', [upsert('issue', unassigned)])));
     });
     expect(rowTitles()).not.toContain('Pick a font');
+  });
+});
+
+describe('MyIssuesView filters', () => {
+  const at = (query: string) => window.history.replaceState(null, '', `/acme/my-issues?${query}`);
+
+  it('filters the person’s issues by status, with the chip in the bar', () => {
+    at('status=todo');
+    open();
+    expect(rowTitles().sort()).toEqual(['Rotate keys', 'Wind it down']);
+    expect(
+      within(screen.getByRole('list', { name: 'Filters' })).getByRole('button', { name: 'Status: Todo' }),
+    ).toBeTruthy();
+  });
+
+  it('has no assignee filter: the assignee is always the person', () => {
+    at(`assignee=${CAL}`);
+    open();
+    expect(screen.queryByRole('list', { name: 'Filters' })).toBeNull();
+    expect(rowTitles()).toContain('Fix the login');
+  });
+
+  it('says no issues match, and brings the list back with Clear filters', async () => {
+    at('status=done');
+    const user = open();
+    expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+    await user.click(
+      within(screen.getByRole('main')).getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement,
+    );
+    expect(rowTitles()).toContain('Fix the login');
+  });
+
+  it('says "Nothing assigned to you" rather than no results when nothing is assigned', () => {
+    at('status=done');
+    open({ store: listStore({ issue: [] }) });
+    expect(screen.getByText('Nothing assigned to you.')).toBeTruthy();
+    expect(screen.queryByText('No issues match these filters.')).toBeNull();
   });
 });

@@ -1,0 +1,137 @@
+'use client';
+
+import { useId, useState } from 'react';
+import { diffLines } from '../lib/issue/line-diff';
+import type { DescriptionDraft } from '../lib/local-db';
+import { safeReportError } from '../lib/report-error';
+import { useQuery } from '../lib/store';
+import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { Button } from './button';
+
+type Props = {
+  issueId: string;
+  /** What the issue says now (the other person's text, once the pull has brought it). */
+  current: string;
+  /** The version of `current`. */
+  currentVersion: number;
+  draft: DescriptionDraft;
+  canEdit: boolean;
+};
+
+/**
+ * Who changed the description: the author of the newest `description_changed` Activity entry that is not the
+ * person's own. `null` while that entry hasn't arrived (the answer to a refused save comes before the pull).
+ */
+function useOtherEditor(issueId: string, selfId: string | null): string | null {
+  return useQuery(`description-editor:${issueId}:${selfId}`, (query) => {
+    let newest: { at: string; actor: string } | null = null;
+    for (const eventId of query.ids('activityByIssue', issueId)) {
+      const event = query.row('activity_event', eventId);
+      if (event?.kind !== 'description_changed' || event.actor_id === selfId) continue;
+      if (!newest || event.created_at > newest.at) newest = { at: event.created_at, actor: event.actor_id };
+    }
+    if (!newest) return null;
+    const user = query.row('user', newest.actor);
+    return user?.name ?? user?.email ?? null;
+  });
+}
+
+/**
+ * The conflict notice of a description (ADR 0002, Conflicts; accessibility.md): "Ana changed this description while you
+ * were editing. Your version is kept as a draft." with Compare, Use mine and Discard. The draft is the person's text;
+ * nothing here sends it until they press Use mine, which queues it against the version they can see now.
+ *
+ * Compare and Use mine wait until the other person's text is in the copy (`currentVersion` has reached the version
+ * the server refused with), so nobody chooses against text they haven't seen. Discard never waits.
+ */
+export function IssueDescriptionConflict({ issueId, current, currentVersion, draft, canEdit }: Props) {
+  const engine = useSyncEngine();
+  const selfId = useSyncIdentity()?.userId ?? null;
+  const editor = useOtherEditor(issueId, selfId);
+  const [comparing, setComparing] = useState(false);
+  const messageId = useId();
+  const comparisonId = useId();
+  const ready = currentVersion >= (draft.server_version ?? 0);
+
+  const keepMine = async () => {
+    if (!engine) return;
+    try {
+      await engine.sendDraft(issueId, currentVersion);
+    } catch (error) {
+      safeReportError(error);
+      toast('Couldn’t save your change.', { kind: 'rollback' });
+    }
+  };
+
+  const discard = () => {
+    engine?.discardDraft(issueId).catch((error: unknown) => {
+      safeReportError(error);
+      toast('Couldn’t discard the draft.', { kind: 'rollback' });
+    });
+  };
+
+  return (
+    <section
+      aria-labelledby={messageId}
+      className="mb-12 flex flex-col gap-8 rounded-6 border border-border-strong bg-surface-raised px-12 py-8"
+    >
+      <p id={messageId} className="text-body text-text-primary">
+        {editor ?? 'Someone'} changed this description while you were editing. Your version is kept as a draft.
+      </p>
+      <div className="flex flex-wrap gap-8">
+        <Button
+          size="small"
+          aria-expanded={comparing}
+          aria-controls={comparisonId}
+          disabled={!ready}
+          onClick={() => setComparing((open) => !open)}
+        >
+          Compare
+        </Button>
+        <Button size="small" variant="primary" disabled={!ready || !canEdit} onClick={() => void keepMine()}>
+          Use mine
+        </Button>
+        <Button size="small" variant="text" disabled={!canEdit} onClick={discard}>
+          Discard
+        </Button>
+      </div>
+      {comparing && ready && <Comparison id={comparisonId} current={current} mine={draft.text} />}
+    </section>
+  );
+}
+
+const marks = { same: ' ', removed: '−', added: '+' } as const;
+const kindNames = { same: '', removed: 'Only in the current description: ', added: 'Only in your draft: ' } as const;
+const tones = {
+  same: 'text-text-secondary',
+  removed: 'bg-surface-hover text-text-secondary',
+  added: 'bg-surface-selected text-text-primary',
+} as const;
+
+/** The two texts line by line: what only the issue has (−) and what only the draft has (+). */
+function Comparison({ id, current, mine }: { id: string; current: string; mine: string }) {
+  const lines = diffLines(current, mine);
+  const same = lines.every((line) => line.kind === 'same');
+  return (
+    <div id={id} className="max-h-480 overflow-y-auto rounded-6 border border-border-default py-4">
+      {same ? (
+        <p className="px-12 py-4 text-body text-text-secondary">No differences.</p>
+      ) : (
+        <ul className="font-mono text-small">
+          {lines.map((line, index) => (
+            // The diff is rebuilt whole and never reordered, so the position is the line's identity.
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above
+            <li key={index} className={`flex gap-8 whitespace-pre-wrap px-12 ${tones[line.kind]}`}>
+              <span aria-hidden>{marks[line.kind]}</span>
+              <span className="min-w-0 break-words">
+                {line.kind !== 'same' && <span className="sr-only">{kindNames[line.kind]}</span>}
+                {line.text === '' ? ' ' : line.text}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

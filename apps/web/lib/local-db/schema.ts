@@ -11,9 +11,10 @@ import type { Dexie, EntityTable, Table } from 'dexie';
  * below: opening a database of another version drops the confirmed copy and asks for a full download, keeping only
  * the queue and the `client_id` (ADR 0002, Schema migrations and client versions).
  *
- * The `queue` and `meta` tables must keep their primary keys across versions, so an upgrade can keep them in place.
+ * The `queue`, `meta` and `drafts` tables must keep their primary keys across versions, so an upgrade can keep them in
+ * place: the queue and the drafts hold what the person wrote, which a schema change must not take.
  */
-export const LOCAL_SCHEMA_VERSION = 1;
+export const LOCAL_SCHEMA_VERSION = 2;
 
 /** Every Thrustq database name starts with it, so a full delete finds all of them. */
 export const LOCAL_DATABASE_PREFIX = 'thrustq';
@@ -62,6 +63,28 @@ export type QueueEntry = MutationEnvelope & {
   applied_mark: number | null;
 };
 
+/**
+ * A description the person wrote that the server did not take, kept on this device until they choose what happens to
+ * it (ADR 0002, Conflicts): one per issue. Not synced, never sent by itself: "Use mine" queues it as a new
+ * `issue.set_description`. It lives in this database, so sign-out and removal from the workspace delete it with the
+ * rest.
+ */
+export type DescriptionDraft = {
+  issue_id: string;
+  text: string;
+  /** The `description_version` the text was written against. */
+  base_version: number;
+  /** The version the server had when it refused the save (`details.current_version`). */
+  server_version: number | null;
+  /**
+   * `rejected`: the text is what the server refused, and saves still queued behind it fold into it. `edited`: the
+   * person changed it since, and nothing replaces their text.
+   */
+  source: 'rejected' | 'edited';
+  /** When the text last changed, as an ISO timestamp. */
+  updated_at: string;
+};
+
 /** The sync state: one row under the key `'sync'`. */
 export type SyncMeta = {
   key: 'sync';
@@ -88,11 +111,12 @@ export type LocalDatabase = Dexie &
   EntityTables & {
     queue: EntityTable<QueueEntry, 'seq'>;
     meta: Table<SyncMeta, 'sync'>;
+    drafts: Table<DescriptionDraft, string>;
   };
 
 /** The Dexie store definitions of `LOCAL_SCHEMA_VERSION`. */
 export function storeDefinitions(): Record<string, string> {
-  const stores: Record<string, string> = { queue: '++seq, &mutation_id', meta: 'key' };
+  const stores: Record<string, string> = { queue: '++seq, &mutation_id', meta: 'key', drafts: 'issue_id' };
   for (const entity of ENTITY_TABLES) stores[entity] = ['id', ...ENTITY_INDEXES[entity]].join(', ');
   return stores;
 }

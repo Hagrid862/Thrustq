@@ -34,6 +34,8 @@ import {
 import { ApiRequestError } from '../api/error';
 import {
   applyPullChanges,
+  type DescriptionDraft,
+  descriptionSaveOf,
   ENTITY_TABLES,
   enqueueMutation,
   getResultMark,
@@ -41,8 +43,10 @@ import {
   type LocalDatabase,
   type PullChanges,
   pendingMutations,
+  pruneDrafts,
   type QueueEntry,
   type RecordedPushResults,
+  readDrafts,
   readQueue,
   recordPushResults,
   removeMutations,
@@ -57,6 +61,7 @@ import type { TableRows } from '../store/tables';
 import type { OptimisticLayer } from '../store/view';
 import { backoffDelay } from './backoff';
 import { anchorsOf, findDangling } from './dangling';
+import { DraftStore } from './drafts';
 import { browserEnvironment, type SyncEnvironment } from './environment';
 import { browserLock, type SyncLock, syncLockName } from './lock';
 import type { Rollback, RollbackReason } from './rollbacks';
@@ -241,12 +246,22 @@ function isOffline(definition: MutationDefinition | undefined): definition is Mu
   return definition !== undefined && !definition.online;
 }
 
-/** Oldest first, at most 100 entries and `SYNC_LIMITS.pushBytes`, but always at least one. */
+/**
+ * Oldest first, at most 100 entries and `SYNC_LIMITS.pushBytes`, but always at least one. A second description save
+ * of an issue waits for the next request: it is written against the version the first one makes, and the server tracks
+ * no dependencies. Sent together, it could land on a version someone else's edit made and silently replace their text
+ * after the first was refused. Apart, the answer to the first comes before the second is sent (`foldIntoDrafts`).
+ */
 function takeBatch(entries: readonly QueueEntry[]): QueueEntry[] {
   const batch: QueueEntry[] = [];
+  const saving = new Set<string>();
   let bytes = REQUEST_OVERHEAD_BYTES;
   for (const entry of entries) {
     const { mutation_id, name, args } = entry;
+    if (name === 'issue.set_description' && typeof args.issue_id === 'string') {
+      if (saving.has(args.issue_id)) break;
+      saving.add(args.issue_id);
+    }
     bytes += encoder.encode(JSON.stringify({ mutation_id, name, args })).length + 1;
     if (batch.length > 0 && bytes > SYNC_LIMITS.pushBytes) break;
     batch.push(entry);
@@ -264,6 +279,7 @@ export class SyncEngine {
   private readonly waiters = new Map<string, Waiter>();
   private readonly abort = new AbortController();
   private readonly localLayers = new Map<string, LocalLayer>();
+  private readonly draftStore = new DraftStore();
   private readonly environment: SyncEnvironment;
   private inFlight: Promise<PushOutcome> | null = null;
   private pushAgain = false;
@@ -324,8 +340,58 @@ export class SyncEngine {
     const readAt = ++this.epoch;
     const state = await loadStore(this.store, this.db, (queue) => this.layersOf(queue, readAt));
     this.storeState = stateKey(state);
+    this.draftStore.load(await readDrafts(this.db));
     this.status.update({ hasCopy: state.cursor !== null });
     await this.refreshPending();
+  }
+
+  /** The description draft of an issue (a save the server refused, ADR 0002), or `undefined`. */
+  getDraft(issueId: string): DescriptionDraft | undefined {
+    return this.draftStore.get(issueId);
+  }
+
+  /** Calls `listener` whenever a description draft appears, changes or goes. */
+  subscribeDrafts = (listener: () => void): (() => void) => this.draftStore.subscribe(listener);
+
+  /**
+   * The person changed the text of a draft: it keeps their version, and nothing replaces it any more. No draft, or
+   * the same text, no change.
+   */
+  async editDraft(issueId: string, text: string): Promise<void> {
+    const draft = this.draftStore.get(issueId);
+    if (!draft || draft.text === text) return;
+    const next: DescriptionDraft = { ...draft, text, source: 'edited', updated_at: new Date().toISOString() };
+    // The page sees it at once (a click on Use mine right after leaving the field reads it); the table keeps up in
+    // order, since Dexie runs transactions on one table in the order they were made.
+    this.draftStore.set(next);
+    await this.db.drafts.put(next);
+  }
+
+  /** Discard: the person gives their version up. */
+  async discardDraft(issueId: string): Promise<void> {
+    await this.db.drafts.delete(issueId);
+    this.draftStore.remove([issueId]);
+  }
+
+  /**
+   * Use mine: queues the draft's text as a new `issue.set_description` against `baseVersion` (the version the person
+   * has seen), and deletes the draft in the same local transaction, so a reload finds the text in the queue or in the
+   * draft, never in neither. A refusal again makes a new draft. Returns `null` when there is no draft.
+   */
+  async sendDraft(issueId: string, baseVersion: number): Promise<MutationHandle | null> {
+    const draft = this.draftStore.get(issueId);
+    if (!draft) return null;
+    this.draftStore.remove([issueId]);
+    try {
+      return await this.mutate(
+        'issue.set_description',
+        { issue_id: issueId, description: draft.text, base_version: baseVersion },
+        { consumeDraft: issueId },
+      );
+    } catch (error) {
+      this.draftStore.set(draft);
+      throw error;
+    }
   }
 
   /**
@@ -383,7 +449,11 @@ export class SyncEngine {
    * push. An online mutation is only queued: its effect arrives with the pull after its result. If the queue write
    * fails, the optimistic change is rolled back and the error rethrown.
    */
-  async mutate<N extends MutationName>(name: N, args: MutationArgs<N>): Promise<MutationHandle> {
+  async mutate<N extends MutationName>(
+    name: N,
+    args: MutationArgs<N>,
+    options: { consumeDraft?: string } = {},
+  ): Promise<MutationHandle> {
     if (this.closed) throw new Error('The sync engine is closed');
     const definition: MutationDefinition | undefined = mutationRegistry.get(name);
     if (!definition) throw new Error(`Unknown mutation "${name}"`);
@@ -404,7 +474,16 @@ export class SyncEngine {
     this.waiters.set(mutationId, waiter);
 
     try {
-      await enqueueMutation(this.db, { mutation_id: mutationId, name, args: parsed });
+      const { consumeDraft } = options;
+      if (consumeDraft === undefined) {
+        await enqueueMutation(this.db, { mutation_id: mutationId, name, args: parsed });
+      } else {
+        const { db } = this;
+        await db.transaction('rw', db.queue, db.drafts, async () => {
+          await enqueueMutation(db, { mutation_id: mutationId, name, args: parsed });
+          await db.drafts.delete(consumeDraft);
+        });
+      }
     } catch (error) {
       this.waiters.delete(mutationId);
       this.layerStates.delete(mutationId);
@@ -731,7 +810,17 @@ export class SyncEngine {
     });
     this.storeState = stateKey(state);
     if (rollbacks.length > 0) this.notify(this.options.onRollback, rollbacks);
+    await this.pruneDraftsOfLostIssues();
     return { status: 'pulled', cursor: response.cursor, resets, removedMutationIds: applied.removedMutationIds };
+  }
+
+  /** A purge took an issue away: its draft goes too, nothing of it stays on this device (ADR 0002, Access loss). */
+  private async pruneDraftsOfLostIssues(): Promise<void> {
+    try {
+      this.draftStore.remove(await pruneDrafts(this.db));
+    } catch (error) {
+      safeReportError(error);
+    }
   }
 
   /**
@@ -902,7 +991,7 @@ export class SyncEngine {
       if (this.closed || this.stopped) return { status: 'closed', batches };
       if (this.upgradeRequired) return { status: 'upgrade_required', batches };
       // Read under the lock: entries another tab pushed meanwhile are `applied` by now and not sent again.
-      const entries = takeBatch(await pendingMutations(this.db));
+      const entries = takeBatch(await this.foldIntoDrafts(await pendingMutations(this.db)));
       if (entries.length === 0) return batches === 0 ? { status: 'idle' } : { status: 'pushed', batches };
 
       const { clientId } = await getSyncState(this.db);
@@ -936,6 +1025,9 @@ export class SyncEngine {
 
       const recorded = await recordPushResults(this.db, results);
       progress.batches++;
+      // A refused description save left its text as a draft in the same transaction that removed it from the queue;
+      // the page gets it before the rollback shows the other text.
+      for (const draft of recorded.drafts) this.draftStore.set(draft);
       // A rollback can strand entries that needed what it created: the dangling rule runs after every one.
       const dangling = recorded.rejected.length > 0 || recorded.dropped.length > 0 ? await this.dropDanglingNow() : [];
       const rollbacks = [
@@ -960,6 +1052,51 @@ export class SyncEngine {
       }
       if (recorded.errored.length > 0) return { status: 'retry', batches: progress.batches };
     }
+  }
+
+  /**
+   * Description saves queued behind a refused one (the person kept typing): each is written against the version the
+   * refused one would have made, so none may be sent while the issue has a draft. They fold into the draft instead
+   * (the newest text, unless the person edited the draft since), leave the queue and roll back without a notice of
+   * their own: the refusal already told the person. Returns the entries that stay.
+   */
+  private async foldIntoDrafts(pending: QueueEntry[]): Promise<QueueEntry[]> {
+    const saves = pending.flatMap((entry) => {
+      const save = descriptionSaveOf(entry);
+      return save ? [{ entry, ...save }] : [];
+    });
+    if (saves.length === 0) return pending;
+    const issueIds = [...new Set(saves.map((save) => save.issueId))];
+    const found = await this.db.drafts.bulkGet(issueIds);
+    const drafts = new Map<string, DescriptionDraft>();
+    found.forEach((draft, index) => {
+      if (draft) drafts.set(issueIds[index] as string, draft);
+    });
+    const folded = new Set<string>();
+    const changed = new Map<string, DescriptionDraft>();
+    for (const { entry, issueId, text } of saves) {
+      const draft = drafts.get(issueId);
+      if (!draft) continue;
+      folded.add(entry.mutation_id);
+      if (draft.source !== 'rejected') continue;
+      const next = { ...draft, text, updated_at: new Date().toISOString() };
+      drafts.set(issueId, next);
+      changed.set(issueId, next);
+    }
+    if (folded.size === 0) return pending;
+    const { db } = this;
+    await db.transaction('rw', db.queue, db.drafts, async () => {
+      await removeMutations(db, [...folded]);
+      await db.drafts.bulkPut([...changed.values()]);
+    });
+    for (const draft of changed.values()) this.draftStore.set(draft);
+    for (const mutationId of folded) {
+      this.layerStates.delete(mutationId);
+      this.localLayers.delete(mutationId);
+      this.settle(mutationId, { status: 'dropped' });
+    }
+    this.store.batch((tx) => tx.removeLayers([...folded]));
+    return pending.filter((entry) => !folded.has(entry.mutation_id));
   }
 
   /** Brings the store in line with stored results: applied results replayed, rejected and dropped entries removed. */

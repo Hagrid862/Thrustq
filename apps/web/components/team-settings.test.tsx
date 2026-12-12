@@ -189,6 +189,22 @@ describe('TeamSettings', () => {
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Cal was added to Web.'));
     });
 
+    it('does not offer the person again while the pull has not brought the row, but again once removed', async () => {
+      const { user, store } = setup();
+      const list = await open(user);
+      await user.click(within(list).getByRole('option', { name: 'Cal' }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Cal was added to Web.'));
+      await open(user);
+      expect(screen.queryByRole('option', { name: /Cal/ })).toBeNull();
+      await user.keyboard('{Escape}');
+      act(() => store.batch((tx) => tx.putConfirmed('team_member', { ...rows.teamMember(id('b8')), user_id: CAL })));
+      await waitFor(() => expect(within(members()).getByText('Cal')).toBeDefined());
+      act(() => store.batch((tx) => tx.deleteConfirmed('team_member', id('b8'))));
+      await waitFor(() => expect(within(members()).queryByText('Cal')).toBeNull());
+      await open(user);
+      expect(screen.getByRole('option', { name: /Cal/ })).toBeDefined();
+    });
+
     it('shows the new member once the pull brings the row', async () => {
       const { user, store } = setup();
       expect(within(members()).queryByText('Cal')).toBeNull();

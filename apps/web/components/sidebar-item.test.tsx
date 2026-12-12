@@ -28,6 +28,20 @@ describe('SidebarItem', () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  it('stays focusable but does nothing while unavailable, and says why in a tooltip', async () => {
+    const onClick = vi.fn();
+    const user = userEvent.setup();
+    render(<SidebarItem icon={IconSearch} label="Invite people" unavailable="Needs a connection" onClick={onClick} />);
+    const button = screen.getByRole('button', { name: 'Invite people' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    await user.tab();
+    expect(document.activeElement).toBe(button);
+    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Needs a connection');
+    await user.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('indents projects under their team', () => {
     render(<SidebarItem label="Web" href="/acme/project/WEB" indent />);
     expect(screen.getByRole('link').className).toContain('pl-24');

@@ -1,7 +1,16 @@
 import type { IssueStatus } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import type { IssueGroup } from '../store';
-import { buildItems, COLLAPSED_AT_START, layoutItems, listHeight, visibleRange } from './windowing';
+import {
+  buildItems,
+  COLLAPSED_AT_START,
+  drawnRuns,
+  indexOfRow,
+  layoutItems,
+  listHeight,
+  offsetAt,
+  visibleRange,
+} from './windowing';
 
 const groups: IssueGroup[] = [
   { status: 'in_progress', issueIds: ['a', 'b'] },
@@ -87,5 +96,51 @@ describe('visibleRange', () => {
 
   it('is empty for an empty list', () => {
     expect(visibleRange({ offsets: [0] }, 0, 800, 100)).toEqual({ start: 0, end: 0 });
+  });
+});
+
+describe('drawnRuns', () => {
+  const range = { start: 10, end: 20 };
+
+  it('draws the slice alone without a pinned item or with one inside it', () => {
+    expect(drawnRuns(range, 100, null)).toEqual([range]);
+    expect(drawnRuns(range, 100, 10)).toEqual([range]);
+    expect(drawnRuns(range, 100, 19)).toEqual([range]);
+  });
+
+  it('keeps a pinned item above or below the slice as its own run, in order', () => {
+    expect(drawnRuns(range, 100, 2)).toEqual([{ start: 2, end: 3 }, range]);
+    expect(drawnRuns(range, 100, 60)).toEqual([range, { start: 60, end: 61 }]);
+  });
+
+  it('joins a pinned item that touches the slice', () => {
+    expect(drawnRuns(range, 100, 9)).toEqual([{ start: 9, end: 20 }]);
+    expect(drawnRuns(range, 100, 20)).toEqual([{ start: 10, end: 21 }]);
+  });
+
+  it('ignores a pinned item that is not in the list and clamps a slice past the end', () => {
+    expect(drawnRuns(range, 100, 100)).toEqual([range]);
+    expect(drawnRuns(range, 100, -1)).toEqual([range]);
+    expect(drawnRuns({ start: 90, end: 140 }, 100, 3)).toEqual([
+      { start: 3, end: 4 },
+      { start: 90, end: 100 },
+    ]);
+  });
+});
+
+describe('indexOfRow and offsetAt', () => {
+  const items = buildItems(groups, new Set(COLLAPSED_AT_START));
+
+  it('finds a drawn row, not one in a collapsed group, a header or nothing', () => {
+    expect(indexOfRow(items, 'b')).toBe(2);
+    expect(indexOfRow(items, 'c')).toBeNull();
+    expect(indexOfRow(items, null)).toBeNull();
+  });
+
+  it('reads an offset, clamped to the list', () => {
+    const layout = layoutItems(items, { header: 32, row: 36 });
+    expect(offsetAt(layout, 2)).toBe(32 + 36);
+    expect(offsetAt(layout, 99)).toBe(listHeight(layout));
+    expect(offsetAt(layout, -3)).toBe(0);
   });
 });

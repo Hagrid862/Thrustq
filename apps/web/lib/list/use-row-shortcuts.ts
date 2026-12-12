@@ -1,0 +1,69 @@
+'use client';
+
+import { useCallback, useState } from 'react';
+import { useIssueMutation } from '../issue/use-issue-mutation';
+import { useShortcut } from '../shortcuts/hooks';
+import { useIssue, useProjectViewers } from '../store';
+import { useSyncIdentity } from '../sync/provider';
+
+/** The pickers a row opens (F8): status `S`, priority `P`, assignee `A`, labels `L`. */
+export type RowPicker = 'status' | 'priority' | 'assignee' | 'labels';
+
+type Options = {
+  /** The project the list shows: who can be assigned. */
+  projectId: string;
+  /** The keyboard-selected row, which the keys act on. `null` for none. */
+  selectedId: string | null;
+  /** Puts focus on the selected row first, so the browser scrolls it into view before a picker opens beside it. */
+  reveal: () => void;
+  /** The assignee and labels cells are hidden (phones): their pickers would anchor to nothing, so `A` and `L` decline. */
+  cellsHidden?: boolean;
+};
+
+/**
+ * `S P A L I` on the selected row of a list (F8, #109), the same keys and rules as the issue view's properties. The
+ * pickers are controlled from here, one open at a time: the key opens one on the selected row, a click on a cell opens
+ * it on that cell's row. The keys decline when the person can't change anything (sync stopped, no copy yet) and `I`
+ * when it would do nothing, so the browser and other handlers still get them.
+ */
+export function useRowShortcuts({ projectId, selectedId, reveal, cellsHidden = false }: Options) {
+  const [open, setOpen] = useState<{ issueId: string; picker: RowPicker } | null>(null);
+  const { canEdit, mutate } = useIssueMutation();
+  const myId = useSyncIdentity()?.userId;
+  const viewers = useProjectViewers(projectId);
+  const selected = useIssue(selectedId);
+
+  const toggle = (picker: RowPicker) => () => {
+    if (!selectedId) return false;
+    reveal();
+    setOpen((current) =>
+      current?.issueId === selectedId && current.picker === picker ? null : { issueId: selectedId, picker },
+    );
+  };
+  const enabled = canEdit && selectedId !== null;
+  useShortcut('issue.set-status', toggle('status'), { enabled });
+  useShortcut('issue.set-priority', toggle('priority'), { enabled });
+  useShortcut('issue.assign', toggle('assignee'), { enabled: enabled && !cellsHidden });
+  useShortcut('issue.add-labels', toggle('labels'), { enabled: enabled && !cellsHidden });
+
+  const canAssignMe =
+    enabled && !!myId && !!selected && selected.assignee_id !== myId && viewers.some((user) => user.id === myId);
+  useShortcut(
+    'issue.assign-to-me',
+    () => {
+      if (!canAssignMe || !myId || !selectedId) return false;
+      void mutate('issue.set_assignee', { issue_id: selectedId, assignee_id: myId });
+    },
+    { enabled: canAssignMe },
+  );
+
+  /** A picker opened or closed by the mouse, or closed by `Esc` or a pick. */
+  const setPickerOpen = useCallback((issueId: string, picker: RowPicker, next: boolean) => {
+    setOpen((current) => {
+      if (next) return { issueId, picker };
+      return current?.issueId === issueId && current.picker === picker ? null : current;
+    });
+  }, []);
+
+  return { open, setPickerOpen };
+}

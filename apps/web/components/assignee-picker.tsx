@@ -67,7 +67,7 @@ export function assigneeSections(
  * issue's project (the permission rule on the local copy), by name. The current assignee is checked. Picking sets the
  * assignee at once (`issue.set_assignee`, works offline) and closes.
  */
-export function AssigneePicker({ issueId, trigger, open, onOpenChange }: IssuePickerProps) {
+export function AssigneePicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
   const issue = useIssue(issueId);
   const viewers = useProjectViewers(issue?.project_id ?? '');
   const myId = useSyncIdentity()?.userId;
@@ -95,6 +95,7 @@ export function AssigneePicker({ issueId, trigger, open, onOpenChange }: IssuePi
       trigger={trigger}
       open={open}
       onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
       disabled={!canEdit}
     />
   );

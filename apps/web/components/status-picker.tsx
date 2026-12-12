@@ -18,7 +18,7 @@ export const statusItems: readonly PickerItem[] = WORKFLOW_STATUS_ORDER.map((sta
  * The status picker (F8, `S`): the six statuses in workflow order with the current one checked, filtered by typing.
  * Picking sets the status at once from the local copy (`issue.set_status`, works offline) and closes.
  */
-export function StatusPicker({ issueId, trigger, open, onOpenChange }: IssuePickerProps) {
+export function StatusPicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
   const issue = useIssue(issueId);
   const { canEdit, mutate } = useIssueMutation();
   if (!issue) return trigger;
@@ -39,6 +39,7 @@ export function StatusPicker({ issueId, trigger, open, onOpenChange }: IssuePick
       trigger={trigger}
       open={open}
       onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
       disabled={!canEdit}
     />
   );

@@ -8,4 +8,6 @@ export type IssuePickerProps = {
   /** Controlled open state, for the `S`, `P`, `A`, `L` shortcuts and the issue menu. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Where focus goes when the picker closes, instead of the trigger: the row of a list. `null` falls back to the trigger. */
+  returnFocusTo?: () => HTMLElement | null;
 };

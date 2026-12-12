@@ -29,7 +29,7 @@ export function labelItems(labels: readonly SyncRow<'label'>[]): PickerItem[] {
  * connection, so offline the row is disabled with "Needs a connection". The new label is put on the issue once the
  * server has made it.
  */
-export function LabelsPicker({ issueId, trigger, open, onOpenChange }: IssuePickerProps) {
+export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
   const issue = useIssue(issueId);
   const labels = useLabels();
   const applied = useIssueLabels(issueId);
@@ -78,6 +78,7 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange }: IssuePick
       trigger={trigger}
       open={open}
       onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
       disabled={!canEdit}
     />
   );

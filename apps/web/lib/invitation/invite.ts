@@ -87,7 +87,7 @@ export function parseEmails(text: string): string[] {
     emails.push(email);
   };
   // Pasted from a mail client's To field: "Name" <address>, in the order they stand.
-  const pattern = /(?:"[^"]*"\s*|[^<>;@\n]*?)<([^<>\s]*)>|[^\s,;]+/g;
+  const pattern = /(?:"[^"]*"\s*|[^<>;@\n]{0,100}?)<([^<>\s]*)>|[^\s,;]+/g;
   for (const match of text.matchAll(pattern)) add(match[1] ?? match[0]);
   return emails;
 }

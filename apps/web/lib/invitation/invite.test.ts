@@ -75,6 +75,13 @@ describe('parseEmails', () => {
     expect(parseEmails('a@x.test, Cal <c@x.test>')).toEqual(['a@x.test', 'c@x.test']);
   });
 
+  it('stays fast on a very long paste', () => {
+    const text = Array.from({ length: 20000 }, (_, index) => `w${index}`).join(', ');
+    const started = performance.now();
+    expect(parseEmails(text)).toHaveLength(20000);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('does not lose bare addresses written before a bracketed one', () => {
     expect(parseEmails('a@x.test b@x.test Cal <c@x.test>')).toEqual(['a@x.test', 'b@x.test', 'c@x.test']);
   });

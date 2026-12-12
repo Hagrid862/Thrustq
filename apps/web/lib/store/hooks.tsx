@@ -6,6 +6,7 @@
  */
 import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import { filtersKey, type IssueFilters } from '../filters/model';
 import {
   type CommentAuthor,
   countAssignedIssues,
@@ -32,6 +33,7 @@ import {
   selectProjectsOf,
   selectProjectViewers,
   selectScopeIssueCount,
+  selectScopeMatchCount,
   selectSidebarProjects,
   selectSidebarTeams,
   selectSubIssueProgress,
@@ -94,10 +96,24 @@ export function useIssueByKey(key: string): IssueByKey | null {
   return useQuery(`key:${key}`, (query) => selectIssueByKey(query, key));
 }
 
-/** List groups (default) or board columns (`WORKFLOW_STATUS_ORDER`) of a project, a team or an assignee. */
-export function useIssueGroups(scope: IssueScope, order: readonly IssueStatus[] = LIST_STATUS_ORDER): IssueGroup[] {
-  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}`;
-  return useQuery(key, (query) => selectIssueGroups(query, scope, order));
+/**
+ * List groups (default) or board columns (`WORKFLOW_STATUS_ORDER`) of a project, a team or an assignee, narrowed by
+ * `filters` when they are set (#198). A new filter set is a new selection; the same filters read the same one.
+ */
+export function useIssueGroups(
+  scope: IssueScope,
+  order: readonly IssueStatus[] = LIST_STATUS_ORDER,
+  filters?: IssueFilters,
+): IssueGroup[] {
+  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}`;
+  return useQuery(key, (query) => selectIssueGroups(query, scope, order, filters));
+}
+
+/** How many issues of a scope pass the filters, in every status: no results when it is zero. */
+export function useScopeMatchCount(scope: IssueScope, filters: IssueFilters): number {
+  return useQuery(`scope-match:${JSON.stringify(scope)}:${filtersKey(filters)}`, (query) =>
+    selectScopeMatchCount(query, scope, filters),
+  );
 }
 
 /** The project the address names, when the person can see it (`undefined` for one they can't, like a missing one). */

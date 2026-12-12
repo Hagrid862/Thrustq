@@ -9,6 +9,7 @@ import {
   type SyncEntity,
   type SyncRow,
 } from '@thrustq/shared';
+import { type IssueFilters, isFiltering, matchesFilters } from '../filters/model';
 import {
   compareIssues,
   entityTopic,
@@ -176,15 +177,55 @@ function teamProjectIds(query: Query, scope: { teamId: string; viewerId?: string
   });
 }
 
+/** The IDs of an issue's labels, reading the links it has: only for a label filter. */
+function issueLabelIds(query: Query, issueId: string): string[] {
+  const ids: string[] = [];
+  for (const linkId of query.ids('labelsByIssue', issueId)) {
+    const link = query.row('issue_label', linkId);
+    if (link) ids.push(link.label_id);
+  }
+  return ids;
+}
+
+/**
+ * Keeps the IDs of the issues that pass the filters, in their order (#198). It reads each issue's row (so a change to
+ * the fields the filters look at recomputes the result, and a change to any other field doesn't reach the list), and
+ * its labels only for a label filter. With no filter it returns the IDs as they are.
+ */
+function filterIssueIds(query: Query, ids: readonly string[], filters: IssueFilters | undefined): readonly string[] {
+  if (!filters || !isFiltering(filters) || ids.length === 0) return ids;
+  return ids.filter((id) => {
+    const issue = query.row('issue', id);
+    return issue !== undefined && matchesFilters(issue, filters, () => issueLabelIds(query, id));
+  });
+}
+
 /**
  * Issues of a project, a team (all its projects in the local copy) or an assignee, one group per status in `order`,
- * empty groups included. Each group reads its own index entry: no scan of all issues.
+ * empty groups included, narrowed by `filters` when given (#198): a filtered board keeps every column, a filtered list
+ * hides the empty groups. Each group reads its own index entry: no scan of all issues.
  */
 export function selectIssueGroups(
   query: Query,
   scope: IssueScope,
   order: readonly IssueStatus[] = LIST_STATUS_ORDER,
+  filters?: IssueFilters,
 ): IssueGroup[] {
+  return unfilteredGroups(query, scope, order).map((group) => {
+    const issueIds = filterIssueIds(query, group.issueIds, filters);
+    return issueIds === group.issueIds ? group : { status: group.status, issueIds };
+  });
+}
+
+/** How many issues of a scope pass the filters, in every status: whether the filters hide them all (F11, no results). */
+export function selectScopeMatchCount(query: Query, scope: IssueScope, filters: IssueFilters): number {
+  return selectIssueGroups(query, scope, LIST_STATUS_ORDER, filters).reduce(
+    (sum, group) => sum + group.issueIds.length,
+    0,
+  );
+}
+
+function unfilteredGroups(query: Query, scope: IssueScope, order: readonly IssueStatus[]): IssueGroup[] {
   if ('projectId' in scope) {
     return order.map((status) => ({
       status,

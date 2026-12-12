@@ -19,16 +19,24 @@ export type RowPresence = 'loading' | 'found' | 'missing';
 
 export function useRowPresence(entity: SyncEntity, id: string | null | undefined): RowPresence {
   const row = useRow(entity, id);
+  return usePresence(row !== undefined, id);
+}
+
+/**
+ * `useRowPresence` for a page that finds its row some other way (an issue by its ID): whether it was found, and
+ * `key` names what is looked for, so a page that moves to another one starts again.
+ */
+export function usePresence(found: boolean, key: string | null | undefined): RowPresence {
   const storeStatus = useStoreStatus();
   const { hasCopy } = useSyncStatus();
-  // Seen for this ID while mounted: if it goes now, it was taken away.
+  // Seen for this key while mounted: if it goes now, it was taken away.
   const seen = useRef<string | null>(null);
-  if (row && id) {
-    seen.current = id;
+  if (found && key) {
+    seen.current = key;
     return 'found';
   }
-  if (id && seen.current === id) return 'missing';
-  if (!id) return 'missing';
+  if (key && seen.current === key) return 'missing';
+  if (!key) return 'missing';
   if (storeStatus === 'loading' || !hasCopy) return 'loading';
   return 'missing';
 }

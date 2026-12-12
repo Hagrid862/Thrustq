@@ -14,6 +14,13 @@ describe('ShellHeader', () => {
     expect(screen.getByRole('button', { name: 'Filter' })).toBeDefined();
   });
 
+  it('holds a breadcrumb as the banner, with no h1 (the issue title is the h1)', () => {
+    render(<ShellHeader breadcrumb={<nav aria-label="Breadcrumb">Web / Triage</nav>} />);
+    expect(screen.getByRole('banner')).toBeDefined();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeDefined();
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+
   it('is 48 high and full bleed on phones', () => {
     render(<ShellHeader title="WEB" />);
     const banner = screen.getByRole('banner');

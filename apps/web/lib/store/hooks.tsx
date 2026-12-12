@@ -33,6 +33,7 @@ import {
   selectProjectViewers,
   selectSidebarProjects,
   selectSidebarTeams,
+  selectSubIssueProgress,
   selectTeamMembers,
   selectTeams,
   selectTeamsOf,
@@ -208,6 +209,16 @@ export function useCommentAuthor(userId: string): CommentAuthor | null {
 /** Comment IDs of an issue, oldest first. */
 export function useCommentIds(issueId: string): readonly string[] {
   return useQuery(`comments:${issueId}`, (query) => query.ids('commentsByIssue', issueId));
+}
+
+/** The sub-issues of an issue, in list order (priority, then oldest first). */
+export function useSubIssueIds(parentId: string): readonly string[] {
+  return useQuery(`sub-issues:${parentId}`, (query) => query.ids('issuesByParent', parentId));
+}
+
+/** How many sub-issues an issue has and how many are Done. */
+export function useSubIssueProgress(parentId: string): { done: number; total: number } {
+  return useQuery(`sub-issue-progress:${parentId}`, (query) => selectSubIssueProgress(query, parentId));
 }
 
 /** Activity IDs of an issue, oldest first. */

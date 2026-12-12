@@ -475,6 +475,14 @@ export function selectNewAssignmentCount(query: Query, userId: string): number {
   return query.ids('unseenMarkersByUser', userId).length;
 }
 
+/** How many sub-issues an issue has and how many of them are Done: the "1/3" of the sub-issues block (components.md). */
+export function selectSubIssueProgress(query: Query, parentId: string): { done: number; total: number } {
+  const ids = query.ids('issuesByParent', parentId);
+  let done = 0;
+  for (const id of ids) if (query.row('issue', id)?.status === 'done') done += 1;
+  return { done, total: ids.length };
+}
+
 /** Whether an issue carries the "new" marker for a person: the dot on its row in My issues. */
 export function selectHasNewAssignment(query: Query, issueId: string, userId: string): boolean {
   return query.ids('markersByIssue', issueId).some((id) => {

@@ -14,6 +14,7 @@ import {
   selectLabels,
   selectNewAssignmentCount,
   selectProjectsOf,
+  selectSubIssueProgress,
   selectTeamsOf,
   WORKFLOW_STATUS_ORDER,
 } from './query';
@@ -232,5 +233,26 @@ describe('Selection', () => {
     expect(sameResult([{ status: 'todo', issueIds: ['a'] }], [{ status: 'todo', issueIds: ['b'] }])).toBe(false);
     expect(sameResult({ a: 1 }, { a: 1, b: 2 })).toBe(false);
     expect(sameResult(new Map(), new Map())).toBe(false);
+  });
+
+  it('counts the sub-issues of an issue and how many are done, and lists them oldest first', () => {
+    const store = storeWith();
+    const child = (suffix: string, number: number, fields: Partial<SyncRow<'issue'>>) =>
+      issue(suffix, WEB, number, { parent_id: id('d1'), ...fields });
+    store.batch((tx) => {
+      tx.putConfirmed('issue', issue('d1', WEB, 1));
+      tx.putConfirmed('issue', child('d2', 2, { status: 'done', created_at: '2026-12-02T00:00:00.000Z' }));
+      tx.putConfirmed(
+        'issue',
+        child('d3', 3, { status: 'todo', priority: 'urgent', created_at: '2026-12-01T00:00:00.000Z' }),
+      );
+      tx.putConfirmed('issue', child('d4', 4, { status: 'canceled', created_at: '2026-12-03T00:00:00.000Z' }));
+      tx.putConfirmed('issue', issue('d5', WEB, 5, { status: 'done' }));
+    });
+    const query = new Query(store);
+    expect(selectSubIssueProgress(query, id('d1'))).toEqual({ done: 1, total: 3 });
+    expect(selectSubIssueProgress(query, id('d5'))).toEqual({ done: 0, total: 0 });
+    // Creation order, whatever the priority: the order they were broken down in.
+    expect(query.ids('issuesByParent', id('d1'))).toEqual([id('d3'), id('d2'), id('d4')]);
   });
 });

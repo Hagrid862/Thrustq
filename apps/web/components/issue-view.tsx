@@ -11,7 +11,9 @@ import { Delayed } from './delayed';
 import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
 import { IssueHeaderRow } from './issue-header-row';
+import { IssueParentLink } from './issue-parent-link';
 import { IssueProperties } from './issue-properties';
+import { IssueSubIssues } from './issue-sub-issues';
 import { IssueTitle } from './issue-title';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -92,6 +94,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
               numbered={numbered}
               link={typeof window === 'undefined' ? address : `${window.location.origin}${address}`}
             />
+            <IssueParentLink issue={issue} workspace={workspace} />
             <IssueTitle issueId={issue.id} title={issue.title} />
           </div>
           <IssueProperties
@@ -101,6 +104,9 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           />
           <div className="lg:col-start-1">
             <IssueDescription issue={issue} />
+          </div>
+          <div className="lg:col-start-1">
+            <IssueSubIssues issue={issue} workspace={workspace} />
           </div>
           <div className="mt-16 lg:col-start-1">
             <IssueComments issue={issue} />

@@ -9,8 +9,8 @@ import {
   defaultProject,
   emptyDraft,
   NO_TEAM_NOTICE,
-  STILL_LOADING_NOTICE,
   readLastProject,
+  STILL_LOADING_NOTICE,
 } from '../lib/issue/create-issue';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';

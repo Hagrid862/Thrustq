@@ -6,10 +6,10 @@ import { NO_TEAM_NOTICE, STILL_LOADING_NOTICE } from '../lib/issue/create-issue'
 import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, APPS, CAL, sidebarStore, WEBSITE } from '../lib/store/sidebar-fixture';
+import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { clearToasts, getToasts } from '../lib/toast';
 import { CreateIssueProvider, openProjectPrefix, useCreateIssue } from './create-issue-provider';
-import { Store } from '../lib/store/store';
 import { fakeEngine, IDLE } from './issue-picker-testing';
 
 const navigation = vi.hoisted(() => ({ pathname: '/acme/my-issues', push: vi.fn() }));
@@ -46,7 +46,12 @@ function setup({
   running = true,
   store = sidebarStore(),
   hasCopy = true,
-}: { userId?: string; running?: boolean; store?: Store; hasCopy?: boolean } = {}) {
+}: {
+  userId?: string;
+  running?: boolean;
+  store?: Store;
+  hasCopy?: boolean;
+} = {}) {
   const user = userEvent.setup();
   const fake = fakeEngine(undefined, { ...IDLE, hasCopy });
   render(

@@ -60,8 +60,10 @@ export type Command = {
   title: string;
   group: CommandGroupId;
   icon?: TablerIcon;
-  /** A 16 px decorative node in place of `icon`: a status or priority icon, an avatar, a label dot (what the pickers draw). */
+  /** A ready-made leading element instead of `icon`: an issue's status icon, which isn't a Tabler icon. */
   leading?: ReactNode;
+  /** A quiet reference before the title (an issue's ID), never matched: results from `search` aren't filtered. */
+  reference?: string;
   /** A quieter line after the title (a project's team). Matched by the query, like the title. */
   description?: string;
   /** More words that find it, not shown. */

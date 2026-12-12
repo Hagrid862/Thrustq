@@ -31,7 +31,7 @@ type Send = <N extends MutationName>(name: N, args: MutationArgs<N>) => unknown;
 
 type Options = {
   issue: SyncRow<'issue'>;
-  /** The ID people read, `WEB-42`: the quieter line that says which issue the commands act on. */
+  /** The ID people read, `WEB-42`: shown before each title to say which issue the commands act on, and never matched by the query. */
   displayId: string;
   /** The person's own ID, for "Assign to me". */
   myId: string | undefined;
@@ -65,7 +65,7 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
       id: `issue-actions:${id}:${item.value}`,
       title: item.label,
       group,
-      leading: item.leading,
+      leading: <span aria-hidden>{item.leading}</span>,
       keywords: item.keywords,
       shortcut: item.shortcut,
       description: current(item) ? 'Current' : undefined,
@@ -87,9 +87,9 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
       title: 'Set status…',
       group: 'issue',
       icon: IconCircleDashed,
-      description: displayId,
+      reference: displayId,
       shortcut: 'issue.set-status',
-      keywords: ['state', 'move', 'done', 'progress'],
+      keywords: ['state', 'progress'],
       opensStep: true,
       run: () =>
         step(
@@ -112,7 +112,7 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
       title: 'Set priority…',
       group: 'issue',
       icon: IconFlag,
-      description: displayId,
+      reference: displayId,
       shortcut: 'issue.set-priority',
       keywords: ['urgent', 'high', 'medium', 'low'],
       opensStep: true,
@@ -146,7 +146,7 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
     title: 'Assign to…',
     group: 'issue',
     icon: IconUser,
-    description: displayId,
+    reference: displayId,
     shortcut: 'issue.assign',
     keywords: ['assignee', 'owner', 'unassign'],
     opensStep: true,
@@ -171,9 +171,8 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
       title: 'Assign to me',
       group: 'issue',
       icon: IconUserPlus,
-      description: displayId,
+      reference: displayId,
       shortcut: 'issue.assign-to-me',
-      keywords: ['self', 'myself'],
       run: (menu) => {
         menu.close();
         send('issue.set_assignee', { issue_id: issue.id, assignee_id: myId });
@@ -189,7 +188,7 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
       title: 'Add labels…',
       group: 'issue',
       icon: IconTag,
-      description: displayId,
+      reference: displayId,
       shortcut: 'issue.add-labels',
       keywords: ['label', 'tag', 'remove'],
       opensStep: true,
@@ -202,7 +201,7 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
             id: `issue-actions:label:${item.value}`,
             title: item.label,
             group: 'labels' as const,
-            leading: item.leading,
+            leading: <span aria-hidden>{item.leading}</span>,
             description: onIssue.has(item.value) ? 'On this issue' : undefined,
             run: (menu: CommandRunContext) => {
               menu.close();

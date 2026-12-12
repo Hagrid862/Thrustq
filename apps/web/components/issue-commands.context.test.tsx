@@ -13,12 +13,18 @@ import { ANA } from '../lib/store/sidebar-fixture';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearSelectionMemory } from '../lib/use-selection';
+import { WorkspaceCommands } from './command-menu-navigation';
 import { CommandMenuProvider } from './command-menu-provider';
 import { fakeEngine, optionTexts } from './issue-picker-testing';
 import { IssueView } from './issue-view';
 import { ProjectIssueList } from './project-issue-list';
 
-vi.mock('next/navigation', () => ({ useParams: () => ({ workspace: 'acme' }), useRouter: () => ({ push: vi.fn() }) }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => navigation,
+  usePathname: () => '/acme',
+}));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => ({ open: vi.fn() }) }));
 
 function setup(screenUnderTest: 'list' | 'issue') {
@@ -29,6 +35,7 @@ function setup(screenUnderTest: 'list' | 'issue') {
       <SyncIdentityProvider value={{ userId: ANA, workspaceId: id('1') }}>
         <SyncEngineProvider value={fake.engine}>
           <CommandMenuProvider>
+            <WorkspaceCommands workspace="acme" />
             {screenUnderTest === 'list' ? (
               <ProjectIssueList projectId={WEB} workspace="acme" />
             ) : (
@@ -52,6 +59,7 @@ const titles = () => optionTexts(screen.getByRole('listbox'));
 beforeEach(() => {
   setViewportWidth(1440);
   clearSelectionMemory();
+  navigation.push.mockReset();
 });
 afterEach(cleanup);
 
@@ -59,14 +67,15 @@ describe('issue actions in the command menu, by context', () => {
   it('lists nothing for a list with no row selected', async () => {
     const { user } = setup('list');
     await open(user);
-    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(titles().join(' ')).not.toContain('Set status');
+    expect(titles()[0]).toBe('Create issue');
   });
 
   it('acts on the keyboard-selected row of a list, and keeps the selection on it', async () => {
     const { user, mutate } = setup('list');
     await user.keyboard('j');
     await open(user);
-    expect(titles()[0]).toBe('Set status…WEB-42');
+    expect(titles()[0]).toBe('WEB-42Set status…');
     await user.keyboard('priority{Enter}high{Enter}');
     expect(mutate).toHaveBeenCalledWith('issue.set_priority', { issue_id: ISSUE, priority: 'high' });
     // Focus is back on the row it came from.
@@ -76,14 +85,36 @@ describe('issue actions in the command menu, by context', () => {
   it('acts on the open issue', async () => {
     const { user, mutate } = setup('issue');
     await open(user);
-    expect(titles()).toEqual([
-      'Set status…WEB-42',
-      'Set priority…WEB-42',
-      'Assign to…WEB-42',
-      'Assign to meWEB-42',
-      'Add labels…WEB-42',
+    // The issue's actions come first, then what every page has.
+    expect(titles().slice(0, 6)).toEqual([
+      'WEB-42Set status…',
+      'WEB-42Set priority…',
+      'WEB-42Assign to…',
+      'WEB-42Assign to me',
+      'WEB-42Add labels…',
+      'Create issue',
     ]);
     await user.keyboard('assign to me{Enter}');
     expect(mutate).toHaveBeenCalledWith('issue.set_assignee', { issue_id: ISSUE, assignee_id: ANA });
+  });
+
+  it('goes to My issues for "my" instead of assigning the open issue to you', async () => {
+    const { user, mutate } = setup('issue');
+    await open(user);
+    await user.keyboard('my');
+    expect(titles()).toEqual(['Go to My issues']);
+    await user.keyboard('{Enter}');
+    expect(navigation.push).toHaveBeenCalledWith('/acme/my-issues');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('does not match an issue action by the ID shown before it', async () => {
+    const { user, mutate } = setup('issue');
+    await open(user);
+    await user.keyboard('web');
+    expect(titles().join(' ')).not.toContain('Set status');
+    await user.keyboard('{Enter}');
+    expect(mutate).not.toHaveBeenCalled();
+    expect(navigation.push).toHaveBeenCalled();
   });
 });

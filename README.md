@@ -57,6 +57,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `J` / `K`       | Move down / up in a list                    |
 | `←` `↑` `↓` `→` | Move between cards and columns on the board |
 | `Enter`         | Open selected issue                         |
+| `Space`         | Pick up and drop a card on the board        |
 | `⌘Enter`        | Submit (create issue, post comment)         |
 | `Tab`           | Switch project in quick create              |
 | `⌘\`            | Toggle sidebar                              |

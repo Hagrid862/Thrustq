@@ -76,6 +76,8 @@ export const shortcuts = defineShortcuts({
   'board.left': { scope: 'board', label: 'Move left', keys: [{ key: 'ArrowLeft' }], repeat: true },
   'board.right': { scope: 'board', label: 'Move right', keys: [{ key: 'ArrowRight' }], repeat: true },
   'board.open': { scope: 'board', label: 'Open issue', keys: [{ key: 'Enter' }] },
+  /** Picks the selected card up and, while it is up, drops it. `←` `→` (`board.left`, `board.right`) then choose its status. */
+  'board.lift': { scope: 'board', label: 'Pick up or drop card', keys: [{ key: ' ' }] },
 
   'issue.set-status': letter('issue', 's', 'Set status'),
   'issue.set-priority': letter('issue', 'p', 'Set priority'),

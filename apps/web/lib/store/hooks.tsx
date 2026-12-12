@@ -31,10 +31,12 @@ import {
   selectProjectMembers,
   selectProjectsOf,
   selectProjectViewers,
+  selectScopeIssueCount,
   selectSidebarProjects,
   selectSidebarTeams,
   selectSubIssueProgress,
   selectTeamMembers,
+  selectTeamOfPerson,
   selectTeams,
   selectTeamsOf,
   selectUser,
@@ -108,6 +110,18 @@ export function useProjectByPrefix(prefix: string, userId: string | null | undef
 /** How many issues a project holds, in every status. */
 export function useProjectIssueCount(projectId: string | null | undefined): number {
   return useQuery(`issue-count:${projectId}`, (query) => (projectId ? selectProjectIssueCount(query, projectId) : 0));
+}
+
+/** How many issues a list scope (a project, a team or an assignee) holds, in every status. */
+export function useScopeIssueCount(scope: IssueScope): number {
+  return useQuery(`scope-count:${JSON.stringify(scope)}`, (query) => selectScopeIssueCount(query, scope));
+}
+
+/** The team the address names, when the person may open it (`undefined` for one they can't, like a missing one). */
+export function useTeamOfPerson(teamId: string, userId: string | null | undefined): SyncRow<'team'> | undefined {
+  return useQuery(`team-of:${teamId}:${userId}`, (query) =>
+    userId ? selectTeamOfPerson(query, teamId, userId) : undefined,
+  );
 }
 
 export function useTeamsOf(userId: string): SyncRow<'team'>[] {

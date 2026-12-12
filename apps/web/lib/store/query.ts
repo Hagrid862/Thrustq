@@ -148,7 +148,11 @@ export const LIST_STATUS_ORDER = [
 export const WORKFLOW_STATUS_ORDER: readonly IssueStatus[] = issueStatusSchema.options;
 
 /** Whose issues a list or board shows. */
-export type IssueScope = { projectId: string } | { teamId: string } | { assigneeId: string };
+export type IssueScope =
+  | { projectId: string }
+  /** `viewerId`: leave out the team's projects that person can't see, even if the copy holds them (like the sidebar). */
+  | { teamId: string; viewerId?: string }
+  | { assigneeId: string };
 
 /** A list group or a board column: issue IDs by priority, then newest. */
 export type IssueGroup = { status: IssueStatus; issueIds: readonly string[] };
@@ -158,6 +162,18 @@ function mergeIssueIds(query: Query, lists: readonly (readonly string[])[]): rea
   if (nonEmpty.length <= 1) return nonEmpty[0] ?? [];
   const row = (id: string) => query.peek('issue', id) as SyncRow<'issue'>;
   return nonEmpty.flat().sort((a, b) => compareIssues(row(a), row(b)));
+}
+
+/** A team's projects whose issues its list shows: the ones in the copy, and visible to `viewerId` when given. */
+function teamProjectIds(query: Query, scope: { teamId: string; viewerId?: string }): readonly string[] {
+  const ids = query.ids('projectsByTeam', scope.teamId);
+  const { viewerId } = scope;
+  if (!viewerId) return ids;
+  const role = selectWorkspaceRole(query, viewerId);
+  return ids.filter((projectId) => {
+    const project = query.row('project', projectId);
+    return project !== undefined && canSeeProject(query, project, viewerId, role);
+  });
 }
 
 /**
@@ -181,7 +197,7 @@ export function selectIssueGroups(
       issueIds: query.ids('issuesByAssigneeStatus', `${scope.assigneeId}:${status}`),
     }));
   }
-  const projects = query.ids('projectsByTeam', scope.teamId);
+  const projects = teamProjectIds(query, scope);
   return order.map((status) => ({
     status,
     issueIds: mergeIssueIds(
@@ -468,6 +484,30 @@ export function selectProjectIssueCount(query: Query, projectId: string): number
     (sum, status) => sum + query.ids('issuesByProjectStatus', `${projectId}:${status}`).length,
     0,
   );
+}
+
+/**
+ * How many issues a list scope holds, in every status: whether My issues, a team's list or a project's is empty (F9,
+ * F10). Counts index entries only; for a team it doesn't merge and sort the groups the way the list does.
+ */
+export function selectScopeIssueCount(query: Query, scope: IssueScope): number {
+  if ('projectId' in scope) return selectProjectIssueCount(query, scope.projectId);
+  const keys = (prefix: string) => LIST_STATUS_ORDER.map((status) => `${prefix}:${status}`);
+  if ('assigneeId' in scope) {
+    return keys(scope.assigneeId).reduce((sum, key) => sum + query.ids('issuesByAssigneeStatus', key).length, 0);
+  }
+  return teamProjectIds(query, scope).reduce(
+    (sum, projectId) => sum + keys(projectId).reduce((n, key) => n + query.ids('issuesByProjectStatus', key).length, 0),
+    0,
+  );
+}
+
+/**
+ * The team a page address names, when the person may open its list: a team in their sidebar (every team for an owner,
+ * their own for a member). A team they aren't in is `undefined`, the same as one that isn't in the copy (D3).
+ */
+export function selectTeamOfPerson(query: Query, teamId: string, userId: string): SyncRow<'team'> | undefined {
+  return selectSidebarTeams(query, userId).find((team) => team.id === teamId);
 }
 
 /** New assignments not seen yet: the count next to My issues. */

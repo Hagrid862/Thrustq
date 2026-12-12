@@ -66,6 +66,8 @@ type BaseProps = {
   /** Controlled open state, e.g. to open from the `S` / `P` / `A` / `L` shortcuts. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Where focus goes on close instead of the trigger (the selected row of a list); `null` means the trigger after all. */
+  returnFocusTo?: () => HTMLElement | null;
   disabled?: boolean;
 };
 
@@ -363,7 +365,7 @@ export function Picker(props: PickerProps) {
             aria-label={label}
             initialFocus={inputRef}
             // Back on the button that opened it, also when a key opened it from somewhere else on the page.
-            finalFocus={triggerRef}
+            finalFocus={props.returnFocusTo ? () => props.returnFocusTo?.() ?? triggerRef.current : triggerRef}
             className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4 max-md:w-[calc(100vw-16px)]')}
           >
             {combobox}

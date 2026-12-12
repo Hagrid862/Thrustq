@@ -18,7 +18,7 @@ export const priorityItems: readonly PickerItem[] = issuePrioritySchema.options.
  * The priority picker (F8, `P`): Urgent to No priority with the current one checked. Picking sets the priority at once
  * from the local copy (`issue.set_priority`, works offline) and closes.
  */
-export function PriorityPicker({ issueId, trigger, open, onOpenChange }: IssuePickerProps) {
+export function PriorityPicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
   const issue = useIssue(issueId);
   const { canEdit, mutate } = useIssueMutation();
   if (!issue) return trigger;
@@ -39,6 +39,7 @@ export function PriorityPicker({ issueId, trigger, open, onOpenChange }: IssuePi
       trigger={trigger}
       open={open}
       onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
       disabled={!canEdit}
     />
   );

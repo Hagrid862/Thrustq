@@ -88,13 +88,14 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
     [people, memberIds, justAdded],
   );
 
-  // The pull brought the row: it takes over, so a later removal makes the person addable again.
+  // The pull brought the row: it takes over, so a later removal makes the person addable again. Also runs when an id
+  // is recorded after its row arrived (the outcome settled after the pull), or it would stay hidden for good.
   useEffect(() => {
     setJustAdded((current) => {
       const next = new Set([...current].filter((userId) => !memberIds.has(userId)));
       return next.size === current.size ? current : next;
     });
-  }, [memberIds]);
+  }, [memberIds, justAdded]);
 
   /** Sends an online mutation and waits for its fate; the text of a failure, or `null` when it was applied. */
   const run = async (

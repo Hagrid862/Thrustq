@@ -205,6 +205,20 @@ describe('TeamSettings', () => {
       expect(screen.getByRole('option', { name: /Cal/ })).toBeDefined();
     });
 
+    it('offers the person again after a removal even when the row arrived before the outcome settled', async () => {
+      let settle: (outcome: MutationOutcome) => void = () => {};
+      const { user, store } = setup({ answer: new Promise<MutationOutcome>((resolve) => (settle = resolve)) });
+      const list = await open(user);
+      await user.click(within(list).getByRole('option', { name: 'Cal' }));
+      act(() => store.batch((tx) => tx.putConfirmed('team_member', { ...rows.teamMember(id('b8')), user_id: CAL })));
+      await act(async () => settle(applied));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Cal was added to Web.'));
+      act(() => store.batch((tx) => tx.deleteConfirmed('team_member', id('b8'))));
+      await waitFor(() => expect(within(members()).queryByText('Cal')).toBeNull());
+      await open(user);
+      expect(screen.getByRole('option', { name: /Cal/ })).toBeDefined();
+    });
+
     it('shows the new member once the pull brings the row', async () => {
       const { user, store } = setup();
       expect(within(members()).queryByText('Cal')).toBeNull();

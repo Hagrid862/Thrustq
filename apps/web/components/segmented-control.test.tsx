@@ -59,17 +59,15 @@ describe('SegmentedControl', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
-      <>
-        <SegmentedControl
-          label="View"
-          options={[
-            { value: 'list', label: 'List' },
-            { value: 'board', label: 'Board', disabled: true },
-          ]}
-          value="list"
-          onValueChange={onChange}
-        />
-      </>,
+      <SegmentedControl
+        label="View"
+        options={[
+          { value: 'list', label: 'List' },
+          { value: 'board', label: 'Board', disabled: true },
+        ]}
+        value="list"
+        onValueChange={onChange}
+      />,
     );
     const board = screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement;
     expect(board.disabled).toBe(true);

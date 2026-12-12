@@ -34,7 +34,7 @@ type Props = {
  */
 export function IssueView({ workspace, issueRef }: Props) {
   const { presence, issue, canonicalRef } = useIssuePage(issueRef);
-  useCanonicalIssueAddress(workspace, issueRef, canonicalRef);
+  useCanonicalIssueAddress(workspace, canonicalRef);
   if (presence === 'missing') return <ShellNotFound />;
   if (presence === 'loading' || !issue) return <IssueSkeleton />;
   return <IssuePage key={issue.id} workspace={workspace} issue={issue} />;

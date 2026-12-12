@@ -173,6 +173,8 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
       icon: IconUserPlus,
       reference: displayId,
       shortcut: 'issue.assign-to-me',
+      // It assigns on Enter: `me` (for Members) or `to` must not reach it, only `assign…`.
+      titleStartOnly: true,
       run: (menu) => {
         menu.close();
         send('issue.set_assignee', { issue_id: issue.id, assignee_id: myId });

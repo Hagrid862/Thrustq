@@ -70,6 +70,11 @@ export type Command = {
   keywords?: readonly string[];
   /** The key of the action in the shortcut table; the menu shows it, never a string of its own. */
   shortcut?: ShortcutId;
+  /**
+   * Found only by the start of its title (`assign…`), never by a later word, its keywords or description. For a
+   * command that changes something on Enter, so a fragment like `me` meant for another command can't run it.
+   */
+  titleStartOnly?: boolean;
   /** Listed only once something is typed: the many teams and projects stay out of the empty menu. */
   searchOnly?: boolean;
   /** Shows the chevron of a command that continues in a step, which `run` returns. */

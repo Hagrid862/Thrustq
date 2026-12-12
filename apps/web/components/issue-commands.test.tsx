@@ -152,6 +152,15 @@ describe('IssueCommands in the command menu', () => {
     expect(titles().filter((text) => text.endsWith('Current'))).toEqual(['AnaCurrent']);
   });
 
+  it('does not run "Assign to me" for a fragment of another command, like "me" for Members', async () => {
+    const { user, mutate } = setup();
+    await open(user);
+    await user.keyboard('me');
+    expect(titles().join(' ')).not.toContain('Assign to me');
+    await user.keyboard('{Enter}');
+    expect(mutate).not.toHaveBeenCalledWith('issue.set_assignee', expect.anything());
+  });
+
   it('offers "Assign to me" to a member of a private project, for its issue', async () => {
     const store = issueStore();
     store.batch((tx) => {

@@ -70,6 +70,11 @@ export type Command = {
   shortcut?: ShortcutId;
   /** Listed only once something is typed: the many teams and projects stay out of the empty menu. */
   searchOnly?: boolean;
+  /**
+   * Listed only while nothing is typed: a command that would otherwise rank above the results the typed words find
+   * (so `Enter` on "search results" opens the issue, not the search step).
+   */
+  idleOnly?: boolean;
   /** Shows the chevron of a command that continues in a step, which `run` returns. */
   opensStep?: boolean;
   /** Runs when picked. Returning a step keeps the menu open and continues in it; otherwise close it with `close`. */

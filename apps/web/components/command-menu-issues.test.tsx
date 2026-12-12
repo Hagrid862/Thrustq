@@ -218,10 +218,9 @@ describe('search with / (F11)', () => {
   it('is also a command of the menu: Search issues, with the / key, opens the same step', async () => {
     const user = setup(BEN);
     await open(user);
-    await user.keyboard('search iss');
     const row = screen.getByRole('option', { name: /Search issues/ });
     expect(row.getAttribute('aria-keyshortcuts')).toBe('/');
-    await user.keyboard('{Enter}');
+    await user.click(row);
     expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
     await user.keyboard('login');
@@ -229,6 +228,21 @@ describe('search with / (F11)', () => {
     // From here Esc goes back to the commands, like any step.
     await user.keyboard('{Escape}');
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Type a command or search…');
+  });
+
+  it('does not put the Search issues command above the issues the typed words find', async () => {
+    const store = new Store();
+    store.batch((tx) =>
+      tx.replaceConfirmed({
+        ...sidebarRows,
+        issue: [{ ...rows.issue(id('d80'), WEB, 3), title: 'Search results page' }],
+      }),
+    );
+    const user = setup(BEN, store);
+    await open(user);
+    await user.keyboard('search results{Enter}');
+    expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-3');
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
   });
 
   it('finds an issue by an old ID, shows "moved to" and opens it by its current ID', async () => {

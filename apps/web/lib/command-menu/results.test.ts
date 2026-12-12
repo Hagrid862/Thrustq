@@ -123,3 +123,12 @@ describe('resolveResults in a searching step', () => {
     expect(results.empty).toBe(true);
   });
 });
+
+describe('resolveResults with idleOnly commands', () => {
+  const idle = command('i1', 'Search issues', { idleOnly: true });
+  it('lists them for the empty query only', () => {
+    expect(ids('', [source('a', [idle])])).toEqual(['i1']);
+    expect(ids('search', [source('a', [idle])])).toEqual([]);
+  });
+});
+

@@ -25,7 +25,7 @@ export function matchRank(command: Command, query: string): 0 | 1 | 2 | null {
 
 /**
  * The list for `query`: inside a step the step's commands, otherwise everything registered. The empty query leaves out
- * the `searchOnly` commands. Matches are ordered by rank within their group (ties keep registration order), and
+ * the `searchOnly` commands, and a typed one the `idleOnly` commands. Matches are ordered by rank within their group (ties keep registration order), and
  * the groups follow `commandGroups`. A command id listed twice shows once: the first wins.
  */
 export function resolveResults({
@@ -56,7 +56,7 @@ export function resolveResults({
   } else {
     for (const source of sources) {
       for (const command of source.commands) {
-        if (!trimmed && command.searchOnly) continue;
+        if (trimmed ? command.idleOnly : command.searchOnly) continue;
         const rank = matchRank(command, trimmed);
         if (rank !== null) add(command, rank);
       }

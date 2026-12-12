@@ -68,6 +68,8 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
           icon: IconSearch,
           shortcut: 'search',
           keywords: ['find', 'issue'],
+          // Typing the words of an issue's title must not put this above it: `Enter` would open the step.
+          idleOnly: true,
           opensStep: true,
           run: () => searchStep,
         },

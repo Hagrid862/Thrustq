@@ -104,11 +104,32 @@ export function demoStore(count: number): Store {
   return store;
 }
 
+/**
+ * What a pull that reorders rows does: every issue takes the priority of the next one, so each group's order changes
+ * and the rows move in the page while the selection stays on its issue (#109).
+ */
+export function reorderIssues(store: Store) {
+  const issues = [...store.rows('issue')];
+  store.batch((tx) => {
+    issues.forEach((issue, index) => {
+      const next = issues[(index + 1) % issues.length] as SyncRow<'issue'>;
+      tx.putConfirmed('issue', { ...issue, priority: next.priority });
+    });
+  });
+}
+
 /** The project list in the content card on its own, with `count` issues. `/dev/issue-list?n=1000` is the 1,000 issue budget. */
 export function IssueListSpecimen({ count }: { count: number }) {
   const store = useMemo(() => demoStore(count), [count]);
   return (
     <div className="flex h-screen flex-col bg-surface-bg p-8">
+      <button
+        type="button"
+        onClick={() => reorderIssues(store)}
+        className="mb-8 self-start rounded-6 border border-border-strong px-8 py-4 text-small text-text-secondary"
+      >
+        Simulate a pull that reorders rows
+      </button>
       <StoreProvider store={store}>
         <ShellContent>
           <ProjectIssueList projectId={PROJECT} workspace="acme" />

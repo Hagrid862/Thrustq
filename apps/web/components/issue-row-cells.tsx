@@ -1,0 +1,165 @@
+'use client';
+
+import { IconUser } from '@tabler/icons-react';
+import type { SyncRow } from '@thrustq/shared';
+import type { ReactNode } from 'react';
+import { cx } from '../lib/cx';
+import type { RowPicker } from '../lib/list/use-row-shortcuts';
+import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
+import { personLabel, useIssueLabels, useUser } from '../lib/store';
+import { AssigneePicker } from './assignee-picker';
+import { Avatar } from './avatar';
+import { Icon } from './icon';
+import type { IssuePickerProps } from './issue-picker';
+import { LabelChip } from './label-chip';
+import { LabelsPicker } from './labels-picker';
+import { MoreChip } from './more-chip';
+import { PriorityIcon, priorityNames } from './priority-icon';
+import { PriorityPicker } from './priority-picker';
+import { StatusIcon, statusNames } from './status-icon';
+import { StatusPicker } from './status-picker';
+import { Tooltip } from './tooltip';
+
+/** What a cell needs of its row: whether its picker is open and how to open or close it. */
+export type CellPicker = Pick<IssuePickerProps, 'open' | 'onOpenChange' | 'returnFocusTo'>;
+
+type CellButtonProps = {
+  /** The cell's name for assistive tech: "Status: In Progress". The visible content is only the value. */
+  name: string;
+  /** The tooltip's words, "Set status" with its keycap. */
+  action: string;
+  shortcut: ShortcutId;
+  children: ReactNode;
+  className?: string;
+};
+
+/**
+ * An editable cell (`list/issue-row`, "Cell hover"): a button that opens its picker, above the row's stretched link. Only
+ * the cell under the pointer is outlined, with a tooltip of the action and its key. Out of the tab order: the row is the
+ * list's one tab stop and `S P A L` reach the cells (accessibility.md, "Keyboard selection vs focus"). The picker adds the
+ * `ref`, `aria-expanded` and the click through `rest`.
+ */
+function CellButton({ name, action, shortcut, children, className, ...rest }: CellButtonProps) {
+  return (
+    <Tooltip label={action} shortcut={shortcut}>
+      <button
+        type="button"
+        aria-label={name}
+        aria-haspopup="dialog"
+        aria-keyshortcuts={ariaKeyShortcuts(shortcut)}
+        className={cx(
+          'relative z-10 flex shrink-0 items-center rounded-6 border border-transparent p-4 -m-4 max-md:-m-12 max-md:p-12',
+          'outline-none transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing)',
+          'hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in) aria-expanded:border-border-strong aria-expanded:bg-surface-chip-hover',
+          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid disabled:cursor-default disabled:hover:border-transparent disabled:hover:bg-transparent',
+          className,
+        )}
+        {...rest}
+        tabIndex={-1}
+      >
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+export function StatusCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
+  return (
+    <StatusPicker
+      issueId={issue.id}
+      {...picker}
+      trigger={
+        <CellButton name={`Status: ${statusNames[issue.status]}`} action="Set status" shortcut="issue.set-status">
+          <StatusIcon status={issue.status} />
+        </CellButton>
+      }
+    />
+  );
+}
+
+export function PriorityCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
+  return (
+    <PriorityPicker
+      issueId={issue.id}
+      {...picker}
+      trigger={
+        <CellButton
+          name={`Priority: ${priorityNames[issue.priority]}`}
+          action="Set priority"
+          shortcut="issue.set-priority"
+        >
+          <PriorityIcon priority={issue.priority} />
+        </CellButton>
+      }
+    />
+  );
+}
+
+function AssigneeButton({ assigneeId, ...rest }: { assigneeId: string | null }) {
+  const user = useUser(assigneeId);
+  const name = user ? personLabel(user) : null;
+  return (
+    <CellButton name={`Assignee: ${name ?? 'Unassigned'}`} action="Assign to…" shortcut="issue.assign" {...rest}>
+      {/* The slot keeps its width without an assignee, so the date column stays under the other rows' dates. */}
+      <span className="flex size-18 items-center justify-center">
+        {user && name ? (
+          <Avatar name={name} userId={user.id} size={18} />
+        ) : (
+          <Icon as={IconUser} className="text-text-tertiary opacity-0 group-hover/row:opacity-100" />
+        )}
+      </span>
+    </CellButton>
+  );
+}
+
+export function AssigneeCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
+  return (
+    <span className="shrink-0 max-md:hidden">
+      <AssigneePicker issueId={issue.id} {...picker} trigger={<AssigneeButton assigneeId={issue.assignee_id} />} />
+    </span>
+  );
+}
+
+/** Labels shown on a row before the "+n" chip (layout.md, "List row columns"). */
+const SHOWN_LABELS = 2;
+
+function LabelsButton({ issueId, ...rest }: { issueId: string }) {
+  const labels = useIssueLabels(issueId);
+  const hidden = labels.length - SHOWN_LABELS;
+  const name = labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', ');
+  return (
+    <CellButton name={`Labels: ${name}`} action="Add labels" shortcut="issue.add-labels" {...rest}>
+      <span className="hidden min-h-18 min-w-16 items-center gap-6 @2xl:flex">
+        {labels.slice(0, SHOWN_LABELS).map((label) => (
+          <LabelChip key={label.id} color={label.color}>
+            {label.name}
+          </LabelChip>
+        ))}
+        {hidden > 0 && <MoreChip count={hidden} />}
+        {labels.length === 0 && <span className="sr-only">No labels</span>}
+      </span>
+    </CellButton>
+  );
+}
+
+/**
+ * The labels cell. Hidden first when the row runs out of room (layout.md) and on phones; without labels it is an empty
+ * 4 px-padded target that still opens the picker under the pointer, and `L` works on any row.
+ */
+export function LabelsCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
+  return (
+    <span className="shrink-0 max-md:hidden">
+      <LabelsPicker issueId={issue.id} {...picker} trigger={<LabelsButton issueId={issue.id} />} />
+    </span>
+  );
+}
+
+/** The picker of a row that is open, if any, as the props of that cell; closing puts focus back on the row. */
+export function cellPicker(
+  open: RowPicker | null,
+  name: RowPicker,
+  onChange: (picker: RowPicker, open: boolean) => void,
+  returnFocusTo: () => HTMLElement | null,
+): CellPicker {
+  return { open: open === name, onOpenChange: (next) => onChange(name, next), returnFocusTo };
+}

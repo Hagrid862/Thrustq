@@ -1,5 +1,6 @@
 'use client';
 
+import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { memo } from 'react';
 import { cx } from '../lib/cx';
@@ -55,7 +56,7 @@ function RowAssignee({ userId }: { userId: string | null }) {
 /**
  * `list/issue-row` (components.md, layout.md "List row columns"): priority, ID, status, title, labels, assignee and
  * date, 36 px high (44 on phones, which keep only priority, ID, status and title). The title is the row's link, stretched
- * over the whole row, so the cells #109 makes editable can sit above it as their own buttons. It reads its own issue, so
+ * over the whole row (to the issue's UUID until the server has numbered it, like the issue page), so the cells #109 makes editable can sit above it as their own buttons. It reads its own issue, so
  * a change to one issue re-renders one row.
  */
 export const IssueRow = memo(function IssueRow({ issueId, prefix, workspace }: Props) {
@@ -72,10 +73,10 @@ export const IssueRow = memo(function IssueRow({ issueId, prefix, workspace }: P
       )}
     >
       <PriorityIcon priority={issue.priority} className="shrink-0" />
-      <span className="w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
+      <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
       <StatusIcon status={issue.status} />
       <Link
-        href={routes.issue(workspace, key)}
+        href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
         className="block min-w-0 flex-1 truncate text-body text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
       >
         {issue.title}

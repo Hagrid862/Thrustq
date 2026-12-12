@@ -169,6 +169,7 @@ describe('rows', () => {
   it('shows WEB-? for an issue the server has not numbered yet', () => {
     renderList(storeWith([issue(0, 'todo', { number: 0 })]));
     expect(screen.getByText('WEB-?')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Task 0' }).getAttribute('href')).toBe(`/acme/issue/${issueId(0)}`);
   });
 
   it('shows a changed title in place', () => {

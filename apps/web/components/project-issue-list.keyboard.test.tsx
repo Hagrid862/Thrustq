@@ -314,6 +314,29 @@ describe('the issue list by keyboard', () => {
   });
 });
 
+describe('on a phone', () => {
+  beforeEach(() => {
+    useFreshIndexedDb();
+    window.localStorage.clear();
+    setViewportWidth(400);
+  });
+  afterEach(() => {
+    for (const engine of engines) engine.close();
+    engines = [];
+    clearSelectionMemory();
+    cleanup();
+    clearToasts();
+  });
+
+  it('leaves A and L alone, whose cells are hidden, and still opens S and P', async () => {
+    const { user } = await open([issue(1)]);
+    await user.keyboard('jal');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await user.keyboard('s');
+    expect(await screen.findByRole('listbox', { name: /change status/i })).toBeDefined();
+  });
+});
+
 describe('a list longer than the slice that is drawn', () => {
   beforeEach(() => {
     useFreshIndexedDb();

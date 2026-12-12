@@ -89,6 +89,7 @@ export function ProjectIssueList({ projectId, workspace, filtered = false }: Pro
     projectId,
     selectedId: selection.selectedId,
     reveal: selection.focusSelected,
+    cellsHidden: phone,
   });
   const pinned = indexOfRow(items, selection.selectedId);
 

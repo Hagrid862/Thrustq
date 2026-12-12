@@ -447,3 +447,19 @@ export function selectLabelByName(query: Query, name: string): SyncRow<'label'> 
   const wanted = name.trim().toLowerCase();
   return query.rows('label').find((label) => label.name.toLowerCase() === wanted);
 }
+
+/** A team and the projects of it an issue can be moved to. */
+export type MoveTargets = { team: SyncRow<'team'>; projects: SyncRow<'project'>[] };
+
+/**
+ * Where a person can move an issue (F14, D23): every project they can see, across teams, except the issue's current
+ * one, grouped by team. Archived projects have no place in it, and a team with no such project is left out.
+ */
+export function selectMoveTargets(query: Query, userId: string, currentProjectId: string): MoveTargets[] {
+  const targets: MoveTargets[] = [];
+  for (const team of selectSidebarTeams(query, userId)) {
+    const projects = selectSidebarProjects(query, team.id, userId).filter((project) => project.id !== currentProjectId);
+    if (projects.length > 0) targets.push({ team, projects });
+  }
+  return targets;
+}

@@ -483,4 +483,10 @@ describe('Picker', () => {
     expect(todo.hasAttribute('data-highlighted')).toBe(true);
     expect(todo.querySelector('.text-accent-text')).toBeTruthy();
   });
+
+  it('shows a footnote under the list', async () => {
+    const { user } = renderPicker({ footnote: 'Needs a connection' });
+    await openPicker(user, 'Status');
+    expect(within(screen.getByRole('dialog')).getByText('Needs a connection')).toBeTruthy();
+  });
 });

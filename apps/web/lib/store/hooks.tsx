@@ -11,6 +11,7 @@ import {
   type IssueGroup,
   type IssueScope,
   LIST_STATUS_ORDER,
+  type MoveTargets,
   type Person,
   Query,
   Selection,
@@ -18,6 +19,8 @@ import {
   selectIssueByKey,
   selectIssueGroups,
   selectIssueLabels,
+  selectLabels,
+  selectMoveTargets,
   selectNewAssignmentCount,
   selectPrefixHolder,
   selectProjectsOf,
@@ -173,4 +176,16 @@ export function useCommentIds(issueId: string): readonly string[] {
 /** Activity IDs of an issue, oldest first. */
 export function useActivityIds(issueId: string): readonly string[] {
   return useQuery(`activity:${issueId}`, (query) => query.ids('activityByIssue', issueId));
+}
+
+/** Every label of the workspace by name: the labels picker's list. */
+export function useLabels(): SyncRow<'label'>[] {
+  return useQuery('labels', selectLabels);
+}
+
+/** The projects an issue of `projectId` can be moved to: the ones the person sees, grouped by team. */
+export function useMoveTargets(userId: string | null | undefined, projectId: string): MoveTargets[] {
+  return useQuery(`move-targets:${userId}:${projectId}`, (query) =>
+    userId ? selectMoveTargets(query, userId, projectId) : [],
+  );
 }

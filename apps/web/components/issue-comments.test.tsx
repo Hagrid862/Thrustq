@@ -100,9 +100,87 @@ describe('IssueComments', () => {
       expect(within(thread('Comment by Dee')).getByText(/\(former member\)/)).toBeTruthy();
     });
 
-    it('is a region named Comments', () => {
+    it('is a region named Activity', () => {
       setup();
-      expect(screen.getByRole('region', { name: 'Comments' })).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'Activity' })).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 2, name: 'Activity' })).toBeTruthy();
+    });
+  });
+
+  describe('Activity entries', () => {
+    const event = (
+      n: string,
+      kind: SyncRow<'activity_event'>['kind'],
+      minutesAgo: number,
+      data: Record<string, unknown> = {},
+      extra: Partial<SyncRow<'activity_event'>> = {},
+    ): SyncRow<'activity_event'> => ({
+      ...rows.event(id(n), ISSUE),
+      kind,
+      data,
+      actor_id: ANA,
+      created_at: at(minutesAgo),
+      ...extra,
+    });
+
+    function storeWith(
+      events: SyncRow<'activity_event'>[],
+      comments: SyncRow<'comment'>[] = [],
+      refs: SyncRow<'activity_event_ref'>[] = [],
+    ) {
+      const store = new Store();
+      store.batch((tx) => {
+        tx.replaceConfirmed({ ...issueRows, comment: comments, activity_event: events, activity_event_ref: refs });
+        tx.setStatus('ready');
+      });
+      return store;
+    }
+
+    const items = () => within(screen.getByRole('list')).getAllByRole('listitem');
+
+    it('shares the stream with the comments, oldest first: who, what and when', () => {
+      setup({
+        store: storeWith(
+          [
+            event('e1', 'issue_created', 125),
+            event('e2', 'status_changed', 95, { from: 'todo', to: 'in_progress' }),
+            event('e3', 'comment_created', 30, {}, { comment_id: id('c1'), actor_id: BEN }),
+          ],
+          [comment('c1', BEN, 'Looks good', { created_at: at(30) })],
+        ),
+      });
+      const texts = items().map((item) => item.textContent);
+      expect(texts).toHaveLength(3);
+      expect(texts[0]).toMatch(/Ana created the issue\s*2 h ago$/);
+      expect(texts[1]).toMatch(/Ana changed status from Todo to In Progress\s*1 h ago$/);
+      // The comment itself stands for its "comment_created" entry.
+      expect(items()[2]?.querySelector('article')?.getAttribute('aria-label')).toBe('Comment by Ben');
+    });
+
+    it('keeps the trace of a deleted comment', () => {
+      setup({ store: storeWith([event('e1', 'comment_deleted', 5, {}, { comment_id: id('c9'), actor_id: BEN })]) });
+      expect(items().map((item) => item.textContent)).toEqual([expect.stringMatching(/Ben deleted a comment/)]);
+    });
+
+    it('marks a former member and gives the full date on hover', () => {
+      setup({ store: storeWith([event('e1', 'issue_created', 5, {}, { actor_id: DEE })]) });
+      expect(items()[0]?.textContent).toContain('Dee (former member) created the issue');
+      expect(items()[0]?.querySelector('time')?.getAttribute('title')).toBeTruthy();
+    });
+
+    it('does not name a project the person cannot see', () => {
+      const moved = event('e1', 'moved', 5);
+      const toWeb = { ...rows.eventRef(id('r1'), id('e1'), issueRows.project[0]?.id as string), side: 'to' as const, number: 42 };
+      setup({ store: storeWith([moved], [], [toWeb]) });
+      const text = items()[0]?.textContent ?? '';
+      expect(text).toContain('moved the issue from another project to');
+      expect(text).not.toMatch(/Security|SEC-/);
+    });
+
+    it('is a list of entries and comments with the composer after it', () => {
+      setup({ store: storeWith([event('e1', 'issue_created', 5)]) });
+      expect(items()).toHaveLength(1);
+      expect(screen.getByRole('textbox', { name: 'Add a comment' })).toBeTruthy();
     });
   });
 

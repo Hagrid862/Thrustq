@@ -1,11 +1,14 @@
 'use client';
 
+import { type ProjectLayout, useProjectLayout } from '../lib/project/layout-preference';
 import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
 import { useProjectByPrefix, useProjectIssueCount, useRow, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { usePhone } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { EmptyState } from './empty-state';
 import { FirstRunEmptyState } from './first-run-empty-state';
+import { ProjectBoard } from './project-board';
 import { ProjectActions, ProjectBreadcrumb } from './project-header';
 import { ProjectIssueList } from './project-issue-list';
 import { ShellContent } from './shell-content';
@@ -20,14 +23,21 @@ type BodyProps = {
   workspace: string;
   /** Empties the filters; the no-results state's one action. */
   onClearFilters: () => void;
+  /** The issues as the list (default) or the board. Only read when there are issues to show. */
+  layout?: ProjectLayout;
 };
 
 /** The content card of a project's view: the list, or what stands in for it. `not-found` is the whole page, not here. */
-export function ProjectBody({ state, projectId, workspace, onClearFilters }: BodyProps) {
+export function ProjectBody({ state, projectId, workspace, onClearFilters, layout = 'list' }: BodyProps) {
   const createIssue = useCreateIssue();
   switch (state) {
     case 'list':
-      return projectId ? <ProjectIssueList projectId={projectId} workspace={workspace} /> : null;
+      if (!projectId) return null;
+      return layout === 'board' ? (
+        <ProjectBoard projectId={projectId} workspace={workspace} />
+      ) : (
+        <ProjectIssueList projectId={projectId} workspace={workspace} />
+      );
     case 'empty':
       return <EmptyState kind="project" onCreateIssue={() => createIssue.open({ projectId })} />;
     case 'no-results':
@@ -55,7 +65,8 @@ const noFilters = { active: false, clear: () => {} } as const;
 
 /**
  * A project's view (F9, #189): the header card, and in the content card the issue list or the state that stands in
- * for it. `projectViewState` decides which; the rows are `ProjectIssueList` (#190).
+ * for it. `projectViewState` decides which; the rows are `ProjectIssueList` (#190) or, as a board, `ProjectBoard`
+ * (#111), by the layout the person chose for this project (remembered in this browser).
  *
  * The project comes from the local copy, so a visit never waits for the network once the copy is read. A project the
  * person can't see is Not found like one that doesn't exist (D3), but only once the copy has had its first pull: before
@@ -68,6 +79,9 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
   const project = useProjectByPrefix(prefix, identity?.userId);
   const issueCount = useProjectIssueCount(project?.id);
   const team = useRow('team', project?.team_id);
+  const [chosenLayout, setLayout] = useProjectLayout(project?.id);
+  // Phones have no board (layout.md): the choice stays remembered for the larger window, the list shows meanwhile.
+  const layout = usePhone() ? 'list' : chosenLayout;
 
   const { kind } = projectViewState({
     identified: identity !== null,
@@ -87,13 +101,19 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
     <>
       <ShellHeader
         title={project ? <ProjectBreadcrumb workspace={workspace} team={team} project={project} /> : prefix}
-        actions={project && <ProjectActions projectId={project.id} />}
+        actions={project && <ProjectActions projectId={project.id} layout={layout} onLayoutChange={setLayout} />}
       />
       <ShellContent>
         {firstRunEmpty ? (
           <FirstRunEmptyState workspace={workspace} prefix={prefix} />
         ) : (
-          <ProjectBody state={kind} projectId={project?.id} workspace={workspace} onClearFilters={noFilters.clear} />
+          <ProjectBody
+            state={kind}
+            projectId={project?.id}
+            workspace={workspace}
+            onClearFilters={noFilters.clear}
+            layout={layout}
+          />
         )}
       </ShellContent>
     </>

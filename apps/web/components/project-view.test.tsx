@@ -65,6 +65,7 @@ function open(prefix: string, { store = issueStore(), status = pulled, firstRun 
 
 describe('ProjectView', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     setViewportWidth(1440);
     createIssue.open.mockReset();
     navigation.push.mockReset();
@@ -88,11 +89,11 @@ describe('ProjectView', () => {
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Security, private');
     });
 
-    it('has the List | Board switch with Board not yet available, and a Filter toggle that is not yet usable', () => {
+    it('has the List | Board switch on the list, and a Filter toggle that is not yet usable', () => {
       open('WEB');
       const group = screen.getByRole('radiogroup', { name: 'View' });
       expect((within(group).getByRole('radio', { name: 'List' }) as HTMLInputElement).checked).toBe(true);
-      expect((within(group).getByRole('radio', { name: 'Board' }) as HTMLInputElement).disabled).toBe(true);
+      expect((within(group).getByRole('radio', { name: 'Board' }) as HTMLInputElement).disabled).toBe(false);
       const filter = screen.getByRole('button', { name: 'Filter' });
       expect(filter.getAttribute('aria-pressed')).toBe('false');
       expect((filter as HTMLButtonElement).disabled).toBe(true);
@@ -120,6 +121,61 @@ describe('ProjectView', () => {
       const main = screen.getByRole('main');
       expect(main.querySelector('[aria-busy]')).toBeNull();
       expect(screen.queryByText('No issues yet.')).toBeNull();
+    });
+  });
+
+  describe('the board', () => {
+    const board = () => screen.queryAllByRole('group').filter((group) => group.hasAttribute('data-status'));
+    const choose = (name: 'List' | 'Board') => userEvent.setup().click(screen.getByRole('radio', { name }));
+
+    it('opens from the switch with the six status columns, and back to the list', async () => {
+      open('WEB');
+      expect(board()).toHaveLength(0);
+      await choose('Board');
+      expect(board()).toHaveLength(6);
+      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      expect(screen.queryByRole('button', { name: /^In Progress, \d+ issues?$/ })).toBeNull();
+      await choose('List');
+      expect(board()).toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+    });
+
+    it('is remembered for this project in this browser, and not for the others', async () => {
+      open('WEB');
+      await choose('Board');
+      expect(window.localStorage.getItem(`thrustq:project-layout:${WEB}`)).toBe('board');
+      cleanup();
+      open('WEB');
+      expect(board()).toHaveLength(6);
+      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      cleanup();
+      open('SEC');
+      expect(board()).toHaveLength(0);
+      expect((screen.getByRole('radio', { name: 'List' }) as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('shows the list on a phone, which has no board, and keeps the choice for a larger window', async () => {
+      window.localStorage.setItem(`thrustq:project-layout:${WEB}`, 'board');
+      setViewportWidth(390);
+      open('WEB');
+      expect(board()).toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+      act(() => setViewportWidth(1440));
+      expect(board()).toHaveLength(6);
+    });
+
+    it('shows the empty state of an empty project instead of six empty columns', () => {
+      window.localStorage.setItem(`thrustq:project-layout:${WEBSITE}`, 'board');
+      open('SITE');
+      expect(screen.getByText('No issues yet.')).toBeTruthy();
+      expect(board()).toHaveLength(0);
+    });
+
+    it('opens Create issue with the column status from a column "+"', async () => {
+      window.localStorage.setItem(`thrustq:project-layout:${WEB}`, 'board');
+      const user = open('WEB');
+      await user.click(screen.getByRole('button', { name: 'Create Backlog issue' }));
+      expect(createIssue.open).toHaveBeenCalledWith({ projectId: WEB, status: 'backlog' });
     });
   });
 

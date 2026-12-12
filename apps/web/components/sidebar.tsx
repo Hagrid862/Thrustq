@@ -23,6 +23,7 @@ import { routes } from '../lib/routes';
 import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
+import { useCreateIssue } from './create-issue-provider';
 import { CreateTeamDialog, NEEDS_CONNECTION, useCanCreateTeam } from './create-team-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
@@ -220,8 +221,7 @@ function TeamSection({
  * people (owners) with the sync indicator at the bottom.
  *
  * It reads the person's teams, projects and role from the local copy (#91): a private project the person isn't in
- * and an archived project never appear. Create issue, Search and Invite people are wired by their own issues (#117,
- * #193, #184); the My issues count and the Saved views section by theirs.
+ * and an archived project never appear. Create issue opens the form of #105; Search and Invite people are wired by their own issues (#193, #184); the My issues count and the Saved views section by theirs.
  *
  * Keyboard (accessibility.md): every row is a link or a button in the tab order, in visual order, after the skip
  * link and before the header. The workspace menu opens with `Enter` or `Space` and moves with the arrows.
@@ -236,12 +236,24 @@ export function Sidebar({ workspace, className }: Props) {
   const role = useWorkspaceRole(userId);
   const teams = useSidebarTeams(userId);
   const owner = role === 'owner';
+  const sidebar = useSidebar();
+  const createIssue = useCreateIssue();
 
   return (
     <nav aria-label="Sidebar" className={cx('flex min-w-0 flex-1 flex-col gap-16 px-12', className)}>
       <div className="flex h-header shrink-0 items-center gap-4">
         <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} owner={owner} />
-        <IconButton icon={IconEdit} label="Create issue" shortcut="create-issue" variant="primary" />
+        <IconButton
+          icon={IconEdit}
+          label="Create issue"
+          shortcut="create-issue"
+          variant="primary"
+          aria-haspopup="dialog"
+          onClick={() => {
+            sidebar?.setDrawerOpen(false);
+            createIssue.open();
+          }}
+        />
       </div>
 
       <div className="flex flex-col gap-2">

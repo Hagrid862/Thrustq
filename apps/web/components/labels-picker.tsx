@@ -1,6 +1,6 @@
 'use client';
 
-import { labelColorSchema, nameSchema } from '@thrustq/shared';
+import { labelColorSchema, nameSchema, type SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -17,6 +17,11 @@ export function nextLabelColor(existing: number) {
   return colors[existing % colors.length] ?? 'blue';
 }
 
+/** The workspace's labels as picker rows, shared with the create issue form. */
+export function labelItems(labels: readonly SyncRow<'label'>[]): PickerItem[] {
+  return labels.map((label) => ({ value: label.id, label: label.name, leading: <LabelDot color={label.color} /> }));
+}
+
 /**
  * The labels picker (F8, `L`): every label of the workspace, multi-select. `Enter` toggles the highlighted one and the
  * picker stays open. Adding and removing go out one label at a time (`issue.add_label`, `issue.remove_label`, work
@@ -30,11 +35,7 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange }: IssuePick
   const applied = useIssueLabels(issueId);
   const { canEdit, online, mutate } = useIssueMutation();
 
-  const items = useMemo(
-    (): PickerItem[] =>
-      labels.map((label) => ({ value: label.id, label: label.name, leading: <LabelDot color={label.color} /> })),
-    [labels],
-  );
+  const items = useMemo(() => labelItems(labels), [labels]);
   const value = useMemo(() => applied.map((label) => label.id), [applied]);
   if (!issue) return trigger;
 

@@ -1,0 +1,495 @@
+'use client';
+
+import { Dialog } from '@base-ui/react/dialog';
+import { IconPlus, IconSquareRounded, IconTag, IconUser } from '@tabler/icons-react';
+import { ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENGTH, nameSchema } from '@thrustq/shared';
+import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import {
+  announceCreated,
+  assigneeAfterMove,
+  createArgs,
+  type Draft,
+  hasContent,
+  NUMBER_WAIT_MS,
+  titleProblem,
+  writeLastProject,
+} from '../lib/issue/create-issue';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { uuid7 } from '../lib/local-db/uuid7';
+import { matchesShortcut } from '../lib/shortcuts/definitions';
+import { useShortcut } from '../lib/shortcuts/hooks';
+import {
+  personLabel,
+  Query,
+  useLabels,
+  useMoveTargets,
+  useProjectViewers,
+  useRow,
+  useStore,
+  useUser,
+} from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { assigneeOfValue, assigneeSections } from './assignee-picker';
+import { Avatar } from './avatar';
+import { Button } from './button';
+import { ConfirmDialog } from './confirm-dialog';
+import { Icon } from './icon';
+import { LabelDot } from './label-chip';
+import { labelItems, nextLabelColor } from './labels-picker';
+import { MarkdownEditor } from './markdown-editor';
+import { levelThree, modalMotion, scrimClass } from './overlay';
+import { Picker } from './picker';
+import { PriorityIcon, priorityNames } from './priority-icon';
+import { priorityItems } from './priority-picker';
+import { projectSections } from './project-picker';
+import { StatusIcon, statusNames } from './status-icon';
+import { statusItems } from './status-picker';
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The form as the opener leaves it: the project it goes to and the status a board column set (F7). */
+  initial: Draft;
+  /**
+   * Called when the toast's "Open" is pressed: the issue's ID (`WEB-43`), or `null` while it only has its UUID
+   * (created offline), which `issueId` is.
+   */
+  onOpenIssue: (key: string | null, issueId: string) => void;
+};
+
+const NEEDS_CONNECTION_TEXT = 'Needs a connection';
+
+/** The first word of the chip's accessible name, so a screen reader hears what each chip changes. */
+const chipName = (kind: string, value: string) => `${kind}: ${value}`;
+
+/**
+ * `create-issue` (components.md, F6 and F7): the quick create form on `overlay/scrim`, 640 wide at 18 % of the window
+ * (the command menu's place). Collapsed: the title and a project chip, "Add details" `⇧Enter` and "Create issue"
+ * `Enter`. Expanded: the description and the five properties as chips that open the pickers, "Create issue" `⌘Enter`.
+ *
+ * `⌘Enter` creates from any field, `Tab` in the collapsed title opens the project picker (type to filter, `Esc`
+ * returns to the chip). Create waits for a title. The issue is in the local copy before `mutate` returns, so it
+ * is in every matching list at once, online or not; the dialog closes then and a toast names the ID (`WEB-?`
+ * offline). `Esc` closes an untouched form; with content it asks "Discard this issue?". Nothing is saved as a draft.
+ * Mount a new one (a new `key`) for every opening: the form starts from `initial` each time.
+ */
+export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: Props) {
+  const store = useStore();
+  const identity = useSyncIdentity();
+  const myId = identity?.userId;
+  const { canEdit, online, mutate } = useIssueMutation();
+  const [draft, setDraft] = useState<Draft>(initial);
+  const [expanded, setExpanded] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [note, setNote] = useState('');
+  const [openPicker, setOpenPicker] = useState<PickerName | null>(null);
+  const sending = useRef(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const focusDescription = useRef(false);
+  const titleId = useId();
+
+  const project = useRow('project', draft.projectId);
+  const assignee = useUser(draft.assigneeId);
+  const viewers = useProjectViewers(draft.projectId);
+  const labels = useLabels();
+  const targets = useMoveTargets(myId, '');
+  const problem = titleProblem(draft.title);
+  const inert = problem !== null || !canEdit;
+
+  const sections = useMemo(() => projectSections(targets, true), [targets]);
+  const people = useMemo(() => assigneeSections(viewers, myId, draft.assigneeId), [viewers, myId, draft.assigneeId]);
+  const labelRows = useMemo(() => labelItems(labels), [labels]);
+  const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
+
+  // Expanding with "Add details" puts the caret in the description, where the person goes next.
+  useEffect(() => {
+    if (!expanded || !focusDescription.current) return;
+    focusDescription.current = false;
+    descriptionRef.current?.focus();
+  }, [expanded]);
+
+  // Focus goes to the chip first, so closing the picker (`Esc`) returns to it, not to where the key was pressed.
+  const chips = useRef<Partial<Record<PickerName, HTMLButtonElement | null>>>({});
+  const chipRef = (name: PickerName) => (element: HTMLButtonElement | null) => {
+    chips.current[name] = element;
+  };
+  const showPicker = (name: PickerName) => {
+    chips.current[name]?.focus();
+    setOpenPicker(name);
+  };
+
+  const set = (change: Partial<Draft>) => setDraft((current) => ({ ...current, ...change }));
+
+  const expand = () => {
+    if (expanded) return;
+    focusDescription.current = true;
+    setExpanded(true);
+  };
+
+  const pickProject = (value: string | null) => {
+    const next = targets.flatMap((target) => target.projects).find((p) => p.id === value);
+    if (!next || next.id === draft.projectId) return;
+    // An assignee who can't see the new project is cleared, and the person is told (F6).
+    const assigneeId = assigneeAfterMove(new Query(store), next.id, draft.assigneeId);
+    setNote(
+      assigneeId === draft.assigneeId || !assignee
+        ? ''
+        : `${personLabel(assignee)} was unassigned: they can't see ${next.name}.`,
+    );
+    set({ projectId: next.id, assigneeId });
+  };
+
+  const pickAssignee = (value: string | null) => {
+    if (value === null) return;
+    const next = assigneeOfValue(value, myId);
+    if (next === undefined) return;
+    setNote('');
+    set({ assigneeId: next });
+  };
+
+  const createLabel = async (name: string) => {
+    const valid = nameSchema.safeParse(name);
+    if (!valid.success) {
+      toast('Use 80 characters or fewer.');
+      return;
+    }
+    const id = uuid7();
+    const handle = await mutate('label.create', { id, name: valid.data, color: nextLabelColor(labels.length) });
+    if (!handle) return;
+    const outcome = await handle.settled;
+    if (outcome.status === 'applied') {
+      setDraft((current) => ({ ...current, labelIds: [...current.labelIds, id] }));
+    } else if (outcome.status === 'rejected' && outcome.code === 'label_name_taken') {
+      toast(`A label named “${valid.data}” already exists.`);
+    }
+  };
+
+  const submit = async () => {
+    if (sending.current || inert || confirming) return;
+    sending.current = true;
+    const id = uuid7();
+    const prefix = project?.prefix ?? '';
+    try {
+      const handle = await mutate('issue.create', createArgs(draft, id));
+      // No handle: sync isn't running or the queue write failed, and the hook said so. The form stays as it is.
+      if (!handle) return;
+      if (identity) writeLastProject(identity.workspaceId, draft.projectId);
+      onOpenChange(false);
+      void announceCreated(handle, { prefix, open: (key) => onOpenIssue(key, id) }, online ? NUMBER_WAIT_MS : 0);
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  const active = open && !confirming;
+  useShortcut('submit', () => void submit(), { enabled: active });
+
+  // `P`, `A` and `L` open their picker from a chip (not while typing, and not from inside a picker's own popover).
+  // The registry's `issue` scope belongs to the list under the dialog, so the keys are matched here.
+  const onChipKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (!event.currentTarget.contains(target) || target.tagName !== 'BUTTON' || event.defaultPrevented) return;
+    const native = event.nativeEvent;
+    const name = matchesShortcut(native, 'issue.set-priority')
+      ? 'priority'
+      : matchesShortcut(native, 'issue.assign')
+        ? 'assignee'
+        : matchesShortcut(native, 'issue.add-labels')
+          ? 'labels'
+          : null;
+    if (!name) return;
+    event.preventDefault();
+    showPicker(name);
+  };
+
+  const onTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const native = event.nativeEvent;
+    if (native.isComposing || native.keyCode === 229) return;
+    if (matchesShortcut(native, 'create-from-title')) {
+      event.preventDefault();
+      // Collapsed, Enter is the whole form (F7); expanded, it moves on to the description.
+      if (expanded) descriptionRef.current?.focus();
+      else void submit();
+      return;
+    }
+    // `Enter` is a pressable key for the registry, so the keys of the title field are matched here.
+    if (!expanded && matchesShortcut(native, 'add-details')) {
+      event.preventDefault();
+      expand();
+      return;
+    }
+    if (!expanded && matchesShortcut(native, 'switch-project')) {
+      event.preventDefault();
+      showPicker('project');
+    }
+  };
+
+  const projectChip = (
+    <Button
+      ref={chipRef('project')}
+      size="small"
+      icon={IconSquareRounded}
+      aria-label={chipName('Project', project?.name ?? '')}
+      className="min-w-0 max-w-200"
+    >
+      <span className="truncate">{project?.name ?? 'Project'}</span>
+    </Button>
+  );
+
+  const picker = (name: PickerName) => ({
+    open: openPicker === name,
+    onOpenChange: (next: boolean) => setOpenPicker(next ? name : null),
+  });
+
+  return (
+    <>
+      <Dialog.Root
+        open={open}
+        onOpenChange={(next, details) => {
+          if (next) return;
+          if (hasContent(draft, initial)) {
+            // `Esc` with content asks first (F6); nothing is lost until the person says so.
+            details.cancel();
+            setConfirming(true);
+            return;
+          }
+          onOpenChange(false);
+        }}
+        disablePointerDismissal
+      >
+        <Dialog.Portal>
+          <Dialog.Backdrop className={scrimClass} />
+          <Dialog.Popup
+            // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
+            aria-modal="true"
+            initialFocus={titleRef}
+            className={cx(
+              levelThree,
+              modalMotion,
+              'fixed top-[18%] left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col gap-12 rounded-12 p-16 max-md:top-16',
+            )}
+          >
+            <Dialog.Title className="sr-only">Create issue</Dialog.Title>
+            <div className="flex flex-col gap-8">
+              <label htmlFor={titleId} className="sr-only">
+                Issue title
+              </label>
+              <input
+                id={titleId}
+                ref={titleRef}
+                value={draft.title}
+                onChange={(event) => set({ title: event.target.value })}
+                onKeyDown={onTitleKeyDown}
+                maxLength={ISSUE_TITLE_MAX_LENGTH}
+                // The dialog opens on this field (F6 step 1); `initialFocus` alone lands a frame late.
+                // biome-ignore lint/a11y/noAutofocus: the person asked for this dialog, which is made for the title.
+                autoFocus
+                placeholder="Issue title"
+                autoComplete="off"
+                className="h-32 w-full bg-transparent text-section text-text-primary outline-none placeholder:text-text-tertiary"
+              />
+              {expanded && (
+                <MarkdownEditor
+                  ref={descriptionRef}
+                  aria-label="Description"
+                  placeholder="Add a description…"
+                  value={draft.description}
+                  onChange={(description) => set({ description })}
+                  maxLength={MARKDOWN_MAX_LENGTH}
+                  // `Esc` leaves the dialog's own handling alone (the discard question), instead of leaving the field.
+                  onEscape={() => {}}
+                />
+              )}
+            </div>
+
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys are handled for the chip buttons inside, which bubble here. */}
+            <div onKeyDown={onChipKeyDown} className="flex flex-wrap items-center gap-8">
+              <Picker
+                label="Project"
+                placeholder="Find a project…"
+                items={sections}
+                value={draft.projectId}
+                onValueChange={pickProject}
+                trigger={projectChip}
+                {...picker('project')}
+              />
+              {expanded && (
+                <>
+                  <Picker
+                    label="Set status"
+                    placeholder="Set status…"
+                    items={statusItems}
+                    value={draft.status}
+                    onValueChange={(value) => {
+                      const status = statusItems.find((item) => item.value === value)?.value;
+                      if (status) set({ status: status as Draft['status'] });
+                    }}
+                    trigger={
+                      <Button
+                        ref={chipRef('status')}
+                        size="small"
+                        aria-label={chipName('Status', statusNames[draft.status])}
+                      >
+                        <StatusIcon status={draft.status} />
+                        {statusNames[draft.status]}
+                      </Button>
+                    }
+                    {...picker('status')}
+                  />
+                  <Picker
+                    label="Set priority"
+                    placeholder="Set priority…"
+                    items={priorityItems}
+                    value={draft.priority}
+                    onValueChange={(value) => {
+                      const priority = priorityItems.find((item) => item.value === value)?.value;
+                      if (priority) set({ priority: priority as Draft['priority'] });
+                    }}
+                    trigger={
+                      <Button
+                        ref={chipRef('priority')}
+                        size="small"
+                        shortcut="issue.set-priority"
+                        aria-label={chipName('Priority', priorityNames[draft.priority])}
+                      >
+                        <PriorityIcon priority={draft.priority} />
+                        {priorityNames[draft.priority]}
+                      </Button>
+                    }
+                    {...picker('priority')}
+                  />
+                  <Picker
+                    label="Assign to"
+                    placeholder="Assign to…"
+                    items={people}
+                    value={draft.assigneeId ?? 'none'}
+                    onValueChange={pickAssignee}
+                    trigger={
+                      <Button
+                        ref={chipRef('assignee')}
+                        size="small"
+                        shortcut="issue.assign"
+                        aria-label={chipName('Assignee', assignee ? personLabel(assignee) : 'Unassigned')}
+                      >
+                        {assignee ? (
+                          <Avatar name={personLabel(assignee)} userId={assignee.id} size={16} aria-hidden />
+                        ) : (
+                          <Icon as={IconUser} className="text-text-secondary" />
+                        )}
+                        <span className="truncate">{assignee ? personLabel(assignee) : 'Assignee'}</span>
+                      </Button>
+                    }
+                    {...picker('assignee')}
+                  />
+                  <Picker
+                    multiple
+                    label="Add labels"
+                    placeholder="Add labels…"
+                    items={labelRows}
+                    value={draft.labelIds}
+                    onValueChange={(labelIds) => set({ labelIds })}
+                    create={{
+                      label: (query) => `Create label “${query}”`,
+                      onCreate: (query) => void createLabel(query),
+                      unavailable: online ? undefined : NEEDS_CONNECTION_TEXT,
+                    }}
+                    trigger={
+                      <Button
+                        ref={chipRef('labels')}
+                        size="small"
+                        shortcut="issue.add-labels"
+                        aria-label={chipName(
+                          'Labels',
+                          chosenLabels.length === 0 ? 'none' : chosenLabels.map((label) => label.name).join(', '),
+                        )}
+                      >
+                        <LabelsChipContent labels={chosenLabels} />
+                      </Button>
+                    }
+                    {...picker('labels')}
+                  />
+                </>
+              )}
+              <div className="ml-auto flex items-center gap-8">
+                {!expanded && (
+                  <Button variant="text" shortcut="add-details" onClick={expand}>
+                    Add details
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  shortcut={expanded ? 'submit' : 'create-from-title'}
+                  aria-disabled={inert ? true : undefined}
+                  onClick={() => void submit()}
+                >
+                  Create issue
+                </Button>
+              </div>
+            </div>
+            {/* Always in the page, so a screen reader announces the notice as it appears. */}
+            <p role="status" className="text-small text-text-tertiary empty:hidden">
+              {note}
+            </p>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <DiscardDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        onDiscard={() => {
+          setConfirming(false);
+          onOpenChange(false);
+        }}
+      />
+    </>
+  );
+}
+
+type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels';
+
+/** The labels chip: "Labels" with a tag, one label with its dot and name, several as a count. */
+function LabelsChipContent({ labels }: { labels: readonly { name: string; color: string }[] }) {
+  const [first] = labels;
+  if (!first) {
+    return (
+      <>
+        <Icon as={IconTag} className="text-text-secondary" />
+        Labels
+      </>
+    );
+  }
+  const color = labelColorSchema.safeParse(first.color);
+  return (
+    <>
+      {color.success && labels.length === 1 ? <LabelDot color={color.data} /> : <Icon as={IconPlus} />}
+      <span className="truncate">{labels.length === 1 ? first.name : `${labels.length} labels`}</span>
+    </>
+  );
+}
+
+/** "Discard this issue?" (F6): the destructive confirmation `Esc` raises over a form with content. */
+function DiscardDialog({
+  open,
+  onOpenChange,
+  onDiscard,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDiscard: () => void;
+}): ReactElement {
+  return (
+    <ConfirmDialog
+      tone="danger"
+      title="Discard this issue?"
+      confirmLabel="Discard issue"
+      open={open}
+      onOpenChange={onOpenChange}
+      onConfirm={onDiscard}
+    >
+      What you wrote won’t be saved.
+    </ConfirmDialog>
+  );
+}

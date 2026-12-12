@@ -15,6 +15,7 @@ import {
   IconUsers,
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -161,14 +162,41 @@ function ProjectRow({
 }
 
 /** One team and the projects the person can see in it. A team without any still shows (F9), with a quiet line. */
-function TeamSection({ workspace, team, userId }: { workspace: string; team: SyncRow<'team'>; userId: string }) {
+function TeamSection({
+  workspace,
+  team,
+  userId,
+  owner,
+}: {
+  workspace: string;
+  team: SyncRow<'team'>;
+  userId: string;
+  owner: boolean;
+}) {
   const pathname = usePathname();
   const projects = useSidebarProjects(team.id, userId);
   const href = routes.team(workspace, team.id);
+  const settingsHref = routes.teamSettings(workspace, team.id);
   return (
     <ul aria-label={team.name} className="flex flex-col gap-2">
-      <li className="flex flex-col">
-        <SidebarItem label={team.name} href={href} selected={pathname === href} />
+      <li className="relative flex flex-col">
+        <SidebarItem
+          label={team.name}
+          href={href}
+          selected={pathname === href}
+          className={owner ? 'pr-32' : undefined}
+        />
+        {owner && (
+          // A link of its own beside the team's, not inside it: links don't nest. Team settings is owners only (#180).
+          <Link
+            href={settingsHref}
+            aria-label={`Settings of ${team.name}`}
+            aria-current={pathname === settingsHref ? 'page' : undefined}
+            className="absolute top-0 right-4 grid h-full w-24 max-md:h-44 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary"
+          >
+            <Icon as={IconSettings} />
+          </Link>
+        )}
       </li>
       {projects.map((project) => (
         <li key={project.id} className="flex flex-col">
@@ -233,7 +261,10 @@ export function Sidebar({ workspace, className }: Props) {
           </h2>
           {owner && <CreateTeamButton workspace={workspace} />}
         </div>
-        {userId && teams.map((team) => <TeamSection key={team.id} workspace={workspace} team={team} userId={userId} />)}
+        {userId &&
+          teams.map((team) => (
+            <TeamSection key={team.id} workspace={workspace} team={team} userId={userId} owner={owner} />
+          ))}
       </section>
 
       <div className="flex shrink-0 flex-col gap-2">

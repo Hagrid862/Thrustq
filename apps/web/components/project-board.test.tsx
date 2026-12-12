@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { IssuePriority, IssueStatus, SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,9 @@ import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, DOCS, FEATURE, ISSUE, issueRows } from '../lib/store/issue-fixture';
 import { Store } from '../lib/store/store';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { fakeEngine } from './issue-picker-testing';
 import { ProjectBoard } from './project-board';
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
@@ -246,5 +248,51 @@ describe('virtualization', () => {
   it('draws the other columns on their own, so one long column does not cost them', () => {
     renderBoard(storeWith([...many, issue(2000, 'in_progress')]));
     expect(titlesIn('In Progress, 1 issue')).toEqual(['Task 2000']);
+  });
+});
+
+describe('dragging a card (#192)', () => {
+  function renderEditable(store: Store) {
+    render(
+      <StoreProvider store={store}>
+        <SyncIdentityProvider value={{ userId: id('a1'), workspaceId: id('1') }}>
+          <SyncEngineProvider value={fakeEngine().engine}>
+            <ProjectBoard projectId={WEB} workspace="acme" />
+          </SyncEngineProvider>
+        </SyncIdentityProvider>
+      </StoreProvider>,
+    );
+  }
+  const slot = () => within(column('Todo, 1 issue')).getByRole('listitem');
+
+  it('makes each card a draggable issue that stays a plain, unfocusable list item', async () => {
+    renderEditable(storeWith([issue(1, 'todo')]));
+    await waitFor(() => expect(slot().getAttribute('aria-describedby')).not.toBeNull());
+    expect(slot().getAttribute('aria-roledescription')).toBe('draggable issue');
+    // The library must not turn the item into a button or add a tab stop: the card's link is the one stop.
+    expect(slot().getAttribute('role')).toBe('listitem');
+    expect(slot().getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('tells screen reader users what dragging does, and has a polite live region for the moves', async () => {
+    renderEditable(storeWith([issue(1, 'todo')]));
+    await waitFor(() => expect(slot().getAttribute('aria-describedby')).not.toBeNull());
+    const description = document.getElementById(slot().getAttribute('aria-describedby') as string);
+    expect(description?.textContent).toBe('Drag to another status to change the issue’s status.');
+    const live = document.querySelector('[id^="dnd-kit-announcement"]');
+    expect(live?.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('allows dragging only when the copy can be changed', async () => {
+    renderEditable(storeWith([issue(1, 'todo')]));
+    await waitFor(() => expect(slot().getAttribute('aria-disabled')).toBe('false'));
+    cleanup();
+    renderBoard(storeWith([issue(1, 'todo')]));
+    await waitFor(() => expect(slot().getAttribute('aria-disabled')).toBe('true'));
+  });
+
+  it('keeps the card as a link: a click still opens the issue', () => {
+    renderEditable(storeWith([issue(1, 'todo')]));
+    expect(within(slot()).getByRole('link', { name: 'Task 1' }).getAttribute('draggable')).toBe('false');
   });
 });

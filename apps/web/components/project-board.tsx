@@ -1,7 +1,12 @@
 'use client';
 
+import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
+import { dropChange, isDragData } from '../lib/board/drag';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { useIssueGroups, useRow, WORKFLOW_STATUS_ORDER } from '../lib/store';
+import { BoardCard } from './board-card';
 import { BoardColumn } from './board-column';
+import { dragPlugins, dragSensors } from './board-drag';
 import { useCreateIssue } from './create-issue-provider';
 
 type Props = {
@@ -17,28 +22,51 @@ type Props = {
  * empty ("No issues"), so a filtered board keeps its shape. An empty project never gets here: the view shows the
  * list's empty state for both layouts.
  *
- * Dragging a card (#191) and the arrow keys (#192) arrive later. Each column carries its `data-status` and each card
- * its `data-issue-id`, which is what they will need to find a drop target.
+ * Dragging a card (#192) changes only its status, like the status picker: `issue.set_status`, optimistic and offline
+ * capable, and a column is a status, not an order. A dropped card lands where the column's sort puts it (priority,
+ * then newest), so nothing about its position is stored. A refusal rolls the move back, which puts the card in its old
+ * column again, and the engine's rollback toast names the issue. The keyboard on the board is #191.
  */
 export function ProjectBoard({ projectId, workspace }: Props) {
   const project = useRow('project', projectId);
   const groups = useIssueGroups({ projectId }, WORKFLOW_STATUS_ORDER);
   const createIssue = useCreateIssue();
+  const { canEdit, mutate } = useIssueMutation();
 
   if (!project) return null;
 
   return (
-    <div className="flex h-full w-max min-w-full gap-4">
-      {groups.map((group) => (
-        <BoardColumn
-          key={group.status}
-          status={group.status}
-          issueIds={group.issueIds}
-          prefix={project.prefix}
-          workspace={workspace}
-          onCreate={() => createIssue.open({ projectId, status: group.status })}
-        />
-      ))}
-    </div>
+    <DragDropProvider
+      sensors={dragSensors}
+      plugins={dragPlugins}
+      onDragEnd={({ canceled, operation: { source, target } }) => {
+        const change = dropChange({ canceled, source, target });
+        if (change) void mutate('issue.set_status', { issue_id: change.issueId, status: change.status });
+      }}
+    >
+      <div className="flex h-full w-max min-w-full gap-4">
+        {groups.map((group) => (
+          <BoardColumn
+            key={group.status}
+            status={group.status}
+            issueIds={group.issueIds}
+            prefix={project.prefix}
+            workspace={workspace}
+            canDrag={canEdit}
+            onCreate={() => createIssue.open({ projectId, status: group.status })}
+          />
+        ))}
+      </div>
+      {/* The lifted card follows the pointer. It is a picture of the card: the real one stays behind as the ghost. */}
+      <DragOverlay dropAnimation={null}>
+        {(source) =>
+          isDragData(source.data) ? (
+            <div aria-hidden inert>
+              <BoardCard issueId={source.data.issueId} prefix={project.prefix} workspace={workspace} drag="dragging" />
+            </div>
+          ) : null
+        }
+      </DragOverlay>
+    </DragDropProvider>
   );
 }

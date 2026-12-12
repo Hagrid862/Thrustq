@@ -1,11 +1,13 @@
 'use client';
 
-import { type ComponentPropsWithoutRef, useLayoutEffect, useRef } from 'react';
+import { type ComponentPropsWithoutRef, useCallback, useLayoutEffect, useRef } from 'react';
 
 type Props = Omit<ComponentPropsWithoutRef<'li'>, 'children'> & {
   issueId: string;
   /** Called with the slot's height when it is first drawn and whenever it changes. */
   onHeight: (issueId: string, height: number) => void;
+  /** Also receives the slot's element, for whatever else needs it (the drag library, #192). Keep it stable. */
+  slotRef?: (element: HTMLLIElement | null) => void;
   children: React.ReactNode;
 };
 
@@ -14,8 +16,15 @@ type Props = Omit<ComponentPropsWithoutRef<'li'>, 'children'> & {
  * lays out the cards that aren't drawn from the heights it has seen. Without `ResizeObserver` (a test, an old
  * browser) it reports once.
  */
-export function MeasuredItem({ issueId, onHeight, children, ...rest }: Props) {
+export function MeasuredItem({ issueId, onHeight, slotRef, children, ...rest }: Props) {
   const ref = useRef<HTMLLIElement>(null);
+  const setRef = useCallback(
+    (element: HTMLLIElement | null) => {
+      ref.current = element;
+      slotRef?.(element);
+    },
+    [slotRef],
+  );
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -33,7 +42,7 @@ export function MeasuredItem({ issueId, onHeight, children, ...rest }: Props) {
   }, [issueId, onHeight]);
 
   return (
-    <li ref={ref} {...rest}>
+    <li {...rest} ref={setRef}>
       {children}
     </li>
   );

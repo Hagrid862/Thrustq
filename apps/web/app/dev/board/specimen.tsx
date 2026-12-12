@@ -1,11 +1,21 @@
 'use client';
 
-import type { IssueStatus, SyncRow } from '@thrustq/shared';
+import {
+  type IssueStatus,
+  type MutatorContext,
+  type OfflineMutationName,
+  optimisticMutators,
+  type SyncRow,
+} from '@thrustq/shared';
 import { useMemo } from 'react';
 import { ProjectBoard } from '../../../components/project-board';
 import { ShellContent } from '../../../components/shell-content';
+import { ToastViewport } from '../../../components/toast-viewport';
 import { StoreProvider } from '../../../lib/store/hooks';
 import { Store } from '../../../lib/store/store';
+import type { SyncEngine } from '../../../lib/sync';
+import { SyncEngineProvider } from '../../../lib/sync/provider';
+import { showRollbackNotices } from '../../../lib/sync/rollbacks';
 
 const uuid = (kind: number, n: number) =>
   `01939000-0000-7000-${kind.toString(16).padStart(4, '0')}-${n.toString(16).padStart(12, '0')}`;
@@ -118,15 +128,71 @@ export function boardStore(count: number): Store {
   return store;
 }
 
-/** The project board in the content card on its own, with `count` issues. `/dev/board?n=1000` is the 1,000 issue budget. */
-export function BoardSpecimen({ count }: { count: number }) {
+const IDLE = { state: 'idle', pending: 0, stopped: null, hasCopy: true } as const;
+
+/**
+ * A stand-in for the sync engine, so dragging works on the specimen: `mutate` applies the shared optimistic mutator to
+ * the store. With `refuse`, the "server" answers `forbidden` a moment later, the move is rolled back and the same
+ * toast the engine raises names the issue (try `/dev/board?refuse=1`).
+ */
+function specimenEngine(store: Store, refuse: boolean): SyncEngine {
+  let count = 0;
+  const mutate = async (name: OfflineMutationName, args: Record<string, unknown>) => {
+    const mutationId = `specimen-${++count}`;
+    const mutator = optimisticMutators[name] as (view: never, args: unknown, context: MutatorContext) => void;
+    const context = {
+      userId: uuid(2, 1),
+      workspaceId: uuid(1, 1),
+      mutationId,
+      at: new Date().toISOString(),
+      result: null,
+    };
+    store.batch((tx) =>
+      tx.addLayers([{ id: mutationId, apply: (view) => mutator(view as never, args, context as MutatorContext) }]),
+    );
+    const settled = new Promise<{ status: 'applied'; result: Record<string, never> } | { status: 'rejected' }>(
+      (resolve) =>
+        setTimeout(() => {
+          if (!refuse) return resolve({ status: 'applied', result: {} });
+          const issue = store.row('issue', String(args.issue_id));
+          store.batch((tx) => tx.removeLayers([mutationId]));
+          showRollbackNotices([
+            {
+              mutationId,
+              name,
+              args,
+              reason: { kind: 'rejected', code: 'forbidden' },
+              issue: issue ? { id: issue.id, key: `WEB-${issue.number}` } : null,
+            },
+          ]);
+          resolve({ status: 'rejected' });
+        }, 600),
+    );
+    return { mutationId, settled };
+  };
+  return {
+    mutate,
+    subscribeStatus: () => () => {},
+    getStatus: () => IDLE,
+  } as unknown as SyncEngine;
+}
+
+/**
+ * The project board in the content card on its own, with `count` issues. `/dev/board?n=1000` is the 1,000 issue budget.
+ * Cards can be dragged (#192): the changes live in the page only, and `refuse` makes every one be refused.
+ */
+export function BoardSpecimen({ count, refuse = false }: { count: number; refuse?: boolean }) {
   const store = useMemo(() => boardStore(count), [count]);
+  const engine = useMemo(() => specimenEngine(store, refuse), [store, refuse]);
   return (
     <div className="flex h-screen flex-col bg-surface-bg p-8">
       <StoreProvider store={store}>
-        <ShellContent>
-          <ProjectBoard projectId={PROJECT} workspace="acme" />
-        </ShellContent>
+        <SyncEngineProvider value={engine}>
+          <ShellContent>
+            <ProjectBoard projectId={PROJECT} workspace="acme" />
+          </ShellContent>
+        </SyncEngineProvider>
+        <ToastViewport />
       </StoreProvider>
     </div>
   );

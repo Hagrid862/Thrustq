@@ -1,7 +1,7 @@
 'use client';
 
 import { IconCalendar, IconUser } from '@tabler/icons-react';
-import type { SyncRow } from '@thrustq/shared';
+import { dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -225,7 +225,7 @@ function ProjectRow({ projectId, workspace }: { projectId: string; workspace: st
  * The due date, the browser's date input: the picker isn't drawn (components.md, "Issue view gaps"). A date is sent at
  * once (`issue.set_due_date`, works offline); clearing the field sends `null`. A browser fires a change for each digit
  * typed into the year (`0002`, `0020`, `0202`, `2027`), so the field keeps what is typed and sends only a date whose
- * year has four digits.
+ * year has four digits (the date schema decides; a fifth digit is not sent either).
  */
 function DueDate({ issueId, value }: { issueId: string; value: string | null }) {
   const { canEdit, mutate } = useIssueMutation();
@@ -239,7 +239,7 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
 
   const change = (next: string) => {
     setDraft(next);
-    if (next !== '' && Number(next.slice(0, 4)) < 1000) return;
+    if (next !== '' && !(Number(next.slice(0, 4)) >= 1000 && dateSchema.safeParse(next).success)) return;
     if ((next || null) === value) return;
     void mutate('issue.set_due_date', { issue_id: issueId, due_date: next || null });
   };

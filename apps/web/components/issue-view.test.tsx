@@ -245,6 +245,7 @@ describe('IssueView', () => {
       const input = screen.getByLabelText('Due date') as HTMLInputElement;
       fireEvent.change(input, { target: { value: '0002-12-24' } });
       fireEvent.change(input, { target: { value: '0202-12-24' } });
+      fireEvent.change(input, { target: { value: '20271-12-24' } });
       expect(mutate).not.toHaveBeenCalled();
       expect(input.value).toBe('0202-12-24');
       fireEvent.change(input, { target: { value: '2027-12-24' } });

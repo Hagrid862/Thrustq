@@ -235,7 +235,7 @@ describe('ProjectBody', () => {
 
   it('shows no results with Clear filters', async () => {
     const onClearFilters = vi.fn();
-    render(<ProjectBody state="no-results" projectId={WEB} onClearFilters={onClearFilters} />);
+    render(<ProjectBody state="no-results" projectId={WEB} workspace="acme" onClearFilters={onClearFilters} />);
     expect(screen.getByText('No issues match these filters.')).toBeTruthy();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(onClearFilters).toHaveBeenCalledTimes(1);

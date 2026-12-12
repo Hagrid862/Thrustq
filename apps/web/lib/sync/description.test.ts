@@ -1,5 +1,5 @@
 import { type MutationResultEntry, type PushRequest, pushRequestSchema, type SyncRow } from '@thrustq/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyPullChanges, type LocalDatabase, openLocalDatabase, readDraft, readQueue } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { Store } from '../store/store';
@@ -174,6 +174,21 @@ describe('the description draft', () => {
     // On disk by the time the push is answered, so a reload at any later moment finds it.
     expect(await readDraft(ana.db, ISSUE)).toMatchObject({ text: 'Ana’s text' });
     expect(seen).toEqual(['Ana’s text']);
+  });
+
+  it('never loses the text when the draft cannot be written: the refusal is stored with it or not at all', async () => {
+    const ana = await openClient(server, ANA);
+    server.edit('Ben’s text');
+    await ana.engine.mutate('issue.set_description', { issue_id: ISSUE, description: 'Ana’s text', base_version: 0 });
+    const put = vi.spyOn(ana.db.drafts, 'put').mockRejectedValueOnce(new Error('Quota exceeded'));
+    expect(await ana.engine.push()).toMatchObject({ status: 'failed' });
+    // The entry is still in the queue, so nothing is lost; the push is tried again.
+    expect(await readQueue(ana.db)).toHaveLength(1);
+    expect(ana.engine.getDraft(ISSUE)).toBeUndefined();
+    put.mockRestore();
+    await ana.engine.push();
+    expect(await readQueue(ana.db)).toEqual([]);
+    expect(ana.engine.getDraft(ISSUE)).toMatchObject({ text: 'Ana’s text' });
   });
 
   it('survives a reload', async () => {

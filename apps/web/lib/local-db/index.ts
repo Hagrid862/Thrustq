@@ -8,7 +8,7 @@ export {
   resetConfirmedCopy,
 } from './confirmed-copy';
 export { deleteAllLocalDatabases, deleteLocalDatabase, type LocalDatabaseRef, listLocalDatabases } from './delete';
-export { deleteDraft, pruneDrafts, putDraft, readDraft, readDrafts } from './drafts';
+export { deleteDraft, descriptionSaveOf, pruneDrafts, putDraft, readDraft, readDrafts } from './drafts';
 export { type LocalDatabaseStatus, type OpenedLocalDatabase, openLocalDatabase } from './open';
 export {
   enqueueMutation,

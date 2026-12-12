@@ -35,6 +35,7 @@ import { ApiRequestError } from '../api/error';
 import {
   applyPullChanges,
   type DescriptionDraft,
+  descriptionSaveOf,
   ENTITY_TABLES,
   enqueueMutation,
   getResultMark,
@@ -243,20 +244,6 @@ function stateKey(state: Pick<SyncState, 'cursor' | 'held'>): string {
 
 function isOffline(definition: MutationDefinition | undefined): definition is MutationDefinition & { online: false } {
   return definition !== undefined && !definition.online;
-}
-
-/** What a queued `issue.set_description` says, or `null` when its arguments don't parse. */
-function descriptionSave(
-  entry: Pick<QueueEntry, 'args'>,
-): { issueId: string; text: string; baseVersion: number } | null {
-  const parsed = mutationRegistry.get('issue.set_description')?.args.safeParse(entry.args);
-  if (!parsed?.success) return null;
-  const { issue_id, description, base_version } = parsed.data as {
-    issue_id: string;
-    description: string;
-    base_version: number;
-  };
-  return { issueId: issue_id, text: description, baseVersion: base_version };
 }
 
 /**
@@ -1038,8 +1025,9 @@ export class SyncEngine {
 
       const recorded = await recordPushResults(this.db, results);
       progress.batches++;
-      // Before the rollback shows the other text: the refused text is on disk and on the page as a draft first.
-      await this.keepRefusedDescriptions(recorded.rejected);
+      // A refused description save left its text as a draft in the same transaction that removed it from the queue;
+      // the page gets it before the rollback shows the other text.
+      for (const draft of recorded.drafts) this.draftStore.set(draft);
       // A rollback can strand entries that needed what it created: the dangling rule runs after every one.
       const dangling = recorded.rejected.length > 0 || recorded.dropped.length > 0 ? await this.dropDanglingNow() : [];
       const rollbacks = [
@@ -1067,34 +1055,6 @@ export class SyncEngine {
   }
 
   /**
-   * `description_conflict` (ADR 0002, Conflicts): the text of the refused `issue.set_description` becomes the issue's
-   * draft, so a refused save never loses the person's words. A draft the person already edited keeps their text. Any
-   * other refusal rolls back with its notice and keeps nothing.
-   */
-  private async keepRefusedDescriptions(rejected: RecordedPushResults['rejected']): Promise<void> {
-    for (const { entry, result } of rejected) {
-      if (entry.name !== 'issue.set_description' || result.code !== 'description_conflict') continue;
-      const save = descriptionSave(entry);
-      if (!save) continue;
-      const existing = (await this.db.drafts.get(save.issueId)) ?? undefined;
-      const serverVersion = result.details?.current_version ?? null;
-      const draft: DescriptionDraft =
-        existing?.source === 'edited'
-          ? { ...existing, server_version: serverVersion }
-          : {
-              issue_id: save.issueId,
-              text: save.text,
-              base_version: save.baseVersion,
-              server_version: serverVersion,
-              source: 'rejected',
-              updated_at: new Date().toISOString(),
-            };
-      await this.db.drafts.put(draft);
-      this.draftStore.set(draft);
-    }
-  }
-
-  /**
    * Description saves queued behind a refused one (the person kept typing): each is written against the version the
    * refused one would have made, so none may be sent while the issue has a draft. They fold into the draft instead
    * (the newest text, unless the person edited the draft since), leave the queue and roll back without a notice of
@@ -1102,7 +1062,7 @@ export class SyncEngine {
    */
   private async foldIntoDrafts(pending: QueueEntry[]): Promise<QueueEntry[]> {
     const saves = pending.flatMap((entry) => {
-      const save = entry.name === 'issue.set_description' ? descriptionSave(entry) : null;
+      const save = descriptionSaveOf(entry);
       return save ? [{ entry, ...save }] : [];
     });
     if (saves.length === 0) return pending;

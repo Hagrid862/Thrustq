@@ -3,7 +3,8 @@
  * until the person chooses Use mine or Discard. Storage only; when a draft is made, folded or shown belongs to the
  * sync engine and the issue page.
  */
-import type { DescriptionDraft, LocalDatabase } from './schema';
+import { mutationRegistry } from '@thrustq/shared';
+import type { DescriptionDraft, LocalDatabase, QueueEntry } from './schema';
 
 /** The draft of an issue, or `undefined`. */
 export function readDraft(db: LocalDatabase, issueId: string): Promise<DescriptionDraft | undefined> {
@@ -38,4 +39,39 @@ export function pruneDrafts(db: LocalDatabase): Promise<string[]> {
     await db.drafts.bulkDelete(gone);
     return gone;
   });
+}
+
+/** What a queued `issue.set_description` says, or `null` when it is another mutation or its arguments don't parse. */
+export function descriptionSaveOf(
+  entry: Pick<QueueEntry, 'name' | 'args'>,
+): { issueId: string; text: string; baseVersion: number } | null {
+  if (entry.name !== 'issue.set_description') return null;
+  const parsed = mutationRegistry.get('issue.set_description')?.args.safeParse(entry.args);
+  if (!parsed?.success) return null;
+  const { issue_id, description, base_version } = parsed.data as {
+    issue_id: string;
+    description: string;
+    base_version: number;
+  };
+  return { issueId: issue_id, text: description, baseVersion: base_version };
+}
+
+/**
+ * The draft a refused save leaves (`description_conflict`): its text, the version it was written against and the
+ * version the server answered. A draft the person already edited keeps their text and only learns the new version.
+ */
+export function refusedDraft(
+  save: { issueId: string; text: string; baseVersion: number },
+  serverVersion: number | null,
+  existing: DescriptionDraft | undefined,
+): DescriptionDraft {
+  if (existing?.source === 'edited') return { ...existing, server_version: serverVersion };
+  return {
+    issue_id: save.issueId,
+    text: save.text,
+    base_version: save.baseVersion,
+    server_version: serverVersion,
+    source: 'rejected',
+    updated_at: new Date().toISOString(),
+  };
 }

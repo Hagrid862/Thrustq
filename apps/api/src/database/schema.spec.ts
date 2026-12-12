@@ -374,6 +374,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         select indexdef as definition from pg_indexes
         where schemaname = 'public' and indexname like '%\_idx' order by indexname`);
       expect(rows.map((row) => row.definition.replace(/^.* ON public\./, ''))).toEqual([
+        'activity_event USING btree (comment_id) WHERE (comment_id IS NOT NULL)',
         'activity_event USING btree (issue_id, created_at)',
         'activity_event_ref USING btree (project_id)',
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',

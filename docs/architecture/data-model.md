@@ -267,7 +267,7 @@ The issue's Activity: one row per change, never edited (glossary N4). Recorded f
 | `comment_id` | `uuid` | Null. For the comment kinds. **No foreign key**, so it survives the comment's deletion |
 | `created_at` | `timestamptz` | |
 
-Index `(issue_id, created_at)`.
+Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a deleted comment is found by its entry.
 
 | `kind` | `data` |
 | --- | --- |

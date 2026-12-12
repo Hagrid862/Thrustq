@@ -66,6 +66,8 @@ function entryOf(issue: SyncRow<'issue'>, prefix: string): Entry {
   return entry;
 }
 
+/** Titles the longer words of the query find, when its one-letter words don't: after rank 4, before the texts. */
+const FALLBACK_RANK = 4;
 /** Every word is in the title or the description. */
 const TEXT_RANK = 5;
 /** Every word is in the title, the description or one comment. */
@@ -150,11 +152,12 @@ export function searchIssues(
   const needle = fold(text).trim();
   if (!needle) return [];
   const words = needle.split(/\s+/);
-  // A word of one letter is no reason for a match or against it ("fix a bug" finds the title "Fix login bug"), unless
-  // the whole text is such words: "1" is a number, "a" is a title with an "a".
+  // Words of one letter count in a title ("sprint 4", "plan b"), but a query with one of them must still find the title
+  // that lacks it ("fix a bug" finds "Fix login bug"): the issues the whole text finds come first, then the ones the
+  // longer words find, between the title ranks and the text ranks. A text of such words alone has no other words.
   const significant = words.filter((word) => word.length >= MIN_TEXT_WORD);
-  const titleWords = significant.length > 0 ? significant : words;
-  const titleText = titleWords.join(' ');
+  const fallback = significant.length > 0 && significant.length < words.length ? significant : null;
+  const fallbackText = fallback?.join(' ') ?? '';
   const role = selectWorkspaceRole(query, userId);
   if (role === null) return [];
 
@@ -173,7 +176,11 @@ export function searchIssues(
     const project = visible(issue.project_id);
     if (!project) continue;
     const entry = entryOf(issue, project.prefix);
-    const rank = rankOf(entry, number(issue), titleText, titleWords);
+    let rank = rankOf(entry, number(issue), needle, words);
+    if (rank === null && fallback) {
+      const loose = rankOf(entry, number(issue), fallbackText, fallback);
+      if (loose !== null) rank = FALLBACK_RANK + (loose + 1) / 10;
+    }
     if (rank !== null) {
       found.push({ hit: { issue, project, key: issueKey(project.prefix, issue) }, rank });
       continue;

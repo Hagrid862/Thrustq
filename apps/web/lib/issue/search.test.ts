@@ -322,6 +322,15 @@ describe('searchIssues in descriptions and comments (#131)', () => {
       ['WEB-1', undefined],
       ['WEB-2', 'description'],
     ]);
+    // A digit or a letter that tells titles apart still does: the exact title is first.
+    const numbered = textStore({
+      issue: ['Sprint 3 review', 'Sprint 4 review', 'Sprint 12 review', 'Plan A', 'Plan B', 'Plan C'].map((title, i) =>
+        issue(id(`d${95 + i}`), i + 1, title),
+      ),
+    });
+    expect(hits(BEN, 'sprint 4', numbered)[0]?.key).toBe('WEB-2');
+    expect(hits(BEN, 'plan b', numbered)[0]?.key).toBe('WEB-5');
+    expect(hits(BEN, 'sprint 4 review', numbered)[0]?.key).toBe('WEB-2');
     // Only one-letter words: they look in titles, and a number still finds the issue.
     expect(hits(BEN, '2').map((hit) => hit.key)).toEqual(['WEB-2']);
   });

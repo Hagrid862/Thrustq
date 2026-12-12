@@ -11,6 +11,7 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { AppShell } from './app-shell';
+import { CreateIssueProvider } from './create-issue-provider';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { Sidebar } from './sidebar';
@@ -84,6 +85,19 @@ describe('Sidebar', () => {
     expect(within(nav).getByRole('button', { name: 'Create issue' }).getAttribute('aria-keyshortcuts')).toBe('C');
     expect(within(nav).getByRole('button', { name: /^Search issues…/ })).toBeDefined();
     expect(within(nav).getByRole('heading', { level: 2, name: 'Teams' })).toBeDefined();
+  });
+
+  it('opens the create issue form from the Create issue button', async () => {
+    const user = userEvent.setup();
+    render(
+      <Providers store={sidebarStore()} userId={BEN} engine={fakeEngine()}>
+        <CreateIssueProvider workspace="acme">
+          <Sidebar workspace="acme" />
+        </CreateIssueProvider>
+      </Providers>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Create issue' }));
+    expect(await screen.findByRole('dialog', { name: 'Create issue' })).toBeDefined();
   });
 
   it('links My issues in the workspace and marks it on its page', () => {

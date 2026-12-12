@@ -1,0 +1,173 @@
+/**
+ * The logic of the create issue dialog (F6, F7), apart from React: the draft, which project a new issue goes to,
+ * the `issue.create` arguments and the toast after it. The dialog is `components/create-issue-dialog.tsx`.
+ */
+import {
+  codePointLength,
+  ISSUE_TITLE_MAX_LENGTH,
+  type IssuePriority,
+  type IssueStatus,
+  type MutationArgs,
+  type SyncRow,
+  UNASSIGNED_ISSUE_NUMBER,
+} from '@thrustq/shared';
+import { type Query, selectMoveTargets, selectProjectViewers, selectSidebarTeams } from '../store';
+import type { MutationHandle } from '../sync';
+import { toast } from '../toast';
+
+export const NO_TEAM_NOTICE = "You're not in a team yet. Ask an owner to add you.";
+
+/** What the form holds. Nothing is saved: closing it with content asks first, and a closed form is gone (F6). */
+export type Draft = {
+  title: string;
+  description: string;
+  projectId: string;
+  status: IssueStatus;
+  priority: IssuePriority;
+  assigneeId: string | null;
+  labelIds: readonly string[];
+};
+
+/** A draft with only what the opener decided: the project, and a status when a board column's "+" set one. */
+export function emptyDraft(projectId: string, status: IssueStatus = 'backlog'): Draft {
+  return { title: '', description: '', projectId, status, priority: 'none', assigneeId: null, labelIds: [] };
+}
+
+/**
+ * Whether the person has typed or chosen anything, so `Esc` asks "Discard this issue?". The project never counts (it
+ * is prefilled), and neither does the status the opener set.
+ */
+export function hasContent(draft: Draft, initial: Draft): boolean {
+  return (
+    draft.title.trim() !== '' ||
+    draft.description.trim() !== '' ||
+    draft.status !== initial.status ||
+    draft.priority !== initial.priority ||
+    draft.assigneeId !== initial.assigneeId ||
+    draft.labelIds.length > 0
+  );
+}
+
+/** Create is possible once the title has text and fits the server's limit. */
+export function titleProblem(title: string): 'empty' | 'long' | null {
+  // Code points, as the server counts them: an emoji is one, though two UTF-16 units.
+  const length = codePointLength(title.trim());
+  if (length === 0) return 'empty';
+  return length > ISSUE_TITLE_MAX_LENGTH ? 'long' : null;
+}
+
+/**
+ * The `issue.create` arguments for a draft. Fields left at their default are not sent, so the server's defaults stay
+ * the one source of them.
+ */
+export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create'> {
+  const description = draft.description.trim() === '' ? undefined : draft.description;
+  return {
+    id,
+    project_id: draft.projectId,
+    title: draft.title.trim(),
+    ...(description === undefined ? {} : { description }),
+    ...(draft.status === 'backlog' ? {} : { status: draft.status }),
+    ...(draft.priority === 'none' ? {} : { priority: draft.priority }),
+    ...(draft.assigneeId === null ? {} : { assignee_id: draft.assigneeId }),
+    ...(draft.labelIds.length === 0 ? {} : { label_ids: [...draft.labelIds] }),
+  };
+}
+
+/** `WEB-43`, or `WEB-?` while the server hasn't given the number (an issue created offline). */
+export function issueKey(prefix: string, number: number): string {
+  return number > UNASSIGNED_ISSUE_NUMBER ? `${prefix}-${number}` : `${prefix}-?`;
+}
+
+/** The person's visible projects, in the order of the picker: by team, Triage first. */
+function visibleProjects(query: Query, userId: string): SyncRow<'project'>[] {
+  return selectMoveTargets(query, userId, '').flatMap(({ projects }) => projects);
+}
+
+/** Whether `userId` can see `projectId`, which the project picker and the assignee rule both ask. */
+export function canPickProject(query: Query, userId: string, projectId: string): boolean {
+  return visibleProjects(query, userId).some((project) => project.id === projectId);
+}
+
+/**
+ * The project a new issue goes to (F7), in order: the project open now; the last one the person created an issue in;
+ * the Triage project of their first team; any project they can see. A project that is no longer visible (access
+ * removed, archived) is skipped, so the next rule applies. `null` when the person can see no project: they are in no
+ * team (the F7 notice).
+ */
+export function defaultProject(
+  query: Query,
+  userId: string,
+  { openProjectPrefix, lastProjectId }: { openProjectPrefix?: string | null; lastProjectId?: string | null },
+): SyncRow<'project'> | null {
+  const projects = visibleProjects(query, userId);
+  const open = openProjectPrefix
+    ? projects.find((project) => project.prefix.toUpperCase() === openProjectPrefix.toUpperCase())
+    : undefined;
+  if (open) return open;
+  const last = lastProjectId ? projects.find((project) => project.id === lastProjectId) : undefined;
+  if (last) return last;
+  for (const team of selectSidebarTeams(query, userId)) {
+    const triage = projects.find((project) => project.id === team.default_project_id);
+    if (triage) return triage;
+  }
+  return projects[0] ?? null;
+}
+
+/** The assignee after the project changed: `null` when they can't see the new project (F6), else unchanged. */
+export function assigneeAfterMove(query: Query, projectId: string, assigneeId: string | null): string | null {
+  if (assigneeId === null) return null;
+  return selectProjectViewers(query, projectId).some((user) => user.id === assigneeId) ? assigneeId : null;
+}
+
+const LAST_PROJECT_KEY = 'thrustq:last-issue-project';
+
+/** The project the person last created an issue in, per workspace. `null` when none, or storage is unavailable. */
+export function readLastProject(workspaceId: string): string | null {
+  try {
+    return window.localStorage.getItem(`${LAST_PROJECT_KEY}:${workspaceId}`);
+  } catch {
+    return null;
+  }
+}
+
+export function writeLastProject(workspaceId: string, projectId: string): void {
+  try {
+    window.localStorage.setItem(`${LAST_PROJECT_KEY}:${workspaceId}`, projectId);
+  } catch {
+    // Private mode or blocked storage: the next issue falls back to Triage.
+  }
+}
+
+/** How long the toast waits for the server's number before it says `WEB-?`. */
+export const NUMBER_WAIT_MS = 1000;
+
+/**
+ * Tells the person the issue exists (F6 step 3): "WEB-43 created" with "Open". Online, the number arrives within the
+ * wait; offline or slow, the toast says `WEB-?` (F17) rather than hold the news back. A refusal is announced by the
+ * engine (the rollback toast), so nothing is said here.
+ */
+export async function announceCreated(
+  handle: MutationHandle,
+  { prefix, open }: { prefix: string; open: (key: string | null) => void },
+  wait: number = NUMBER_WAIT_MS,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), wait);
+  });
+  const outcome = await Promise.race([handle.settled, late]);
+  clearTimeout(timer);
+  if (outcome === 'late') {
+    toast(`${issueKey(prefix, UNASSIGNED_ISSUE_NUMBER)} created`, {
+      action: { label: 'Open', onClick: () => open(null) },
+    });
+    return;
+  }
+  if (outcome.status !== 'applied') return;
+  const number = typeof outcome.result.number === 'number' ? outcome.result.number : UNASSIGNED_ISSUE_NUMBER;
+  const key = issueKey(prefix, number);
+  toast(`${key} created`, {
+    action: { label: 'Open', onClick: () => open(number > UNASSIGNED_ISSUE_NUMBER ? key : null) },
+  });
+}

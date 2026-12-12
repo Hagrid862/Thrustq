@@ -7,7 +7,8 @@ import type { IssuePickerProps } from './issue-picker';
 import { Picker, type PickerItem } from './picker';
 import { StatusIcon, statusNames } from './status-icon';
 
-const items: readonly PickerItem[] = WORKFLOW_STATUS_ORDER.map((status) => ({
+/** The six statuses in workflow order, shared with the create issue form. */
+export const statusItems: readonly PickerItem[] = WORKFLOW_STATUS_ORDER.map((status) => ({
   value: status,
   label: statusNames[status],
   leading: <StatusIcon status={status} />,
@@ -32,7 +33,7 @@ export function StatusPicker({ issueId, trigger, open, onOpenChange }: IssuePick
     <Picker
       label="Change status"
       placeholder="Change status…"
-      items={items}
+      items={statusItems}
       value={issue.status}
       onValueChange={pick}
       trigger={trigger}

@@ -84,6 +84,13 @@ export const shortcuts = defineShortcuts({
   'issue.add-labels': letter('issue', 'l', 'Add labels'),
 
   submit: { scope: 'dialog', label: 'Submit', keys: [{ key: 'Enter', mod: true }], whileTyping: true },
+  'create-from-title': { scope: 'dialog', label: 'Create issue from quick create', keys: [{ key: 'Enter' }] },
+  'add-details': {
+    scope: 'dialog',
+    label: 'Add details in quick create',
+    keys: [{ key: 'Enter', shift: true }],
+    whileTyping: true,
+  },
   'switch-project': { scope: 'dialog', label: 'Switch project in quick create', keys: [{ key: 'Tab' }] },
 
   // Formatting in the Markdown editor (`markdown-editor.tsx`). `⌘K` stays the command menu, so a link is made by

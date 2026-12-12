@@ -8,7 +8,7 @@ import { Picker, type PickerItem } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 
 /** Urgent first, No priority last (components.md). */
-const items: readonly PickerItem[] = issuePrioritySchema.options.map((priority) => ({
+export const priorityItems: readonly PickerItem[] = issuePrioritySchema.options.map((priority) => ({
   value: priority,
   label: priorityNames[priority],
   leading: <PriorityIcon priority={priority} />,
@@ -33,7 +33,7 @@ export function PriorityPicker({ issueId, trigger, open, onOpenChange }: IssuePi
     <Picker
       label="Change priority"
       placeholder="Change priority…"
-      items={items}
+      items={priorityItems}
       value={issue.priority}
       onValueChange={pick}
       trigger={trigger}

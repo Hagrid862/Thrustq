@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
-import { id, rows, TEAM, WEB } from '../lib/local-db/testing';
+import { id, rows, TEAM } from '../lib/local-db/testing';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
 import { LOGIN, listStore } from '../lib/store/list-fixture';
 import { ANA, BEN, OTHER_TEAM } from '../lib/store/sidebar-fixture';
@@ -206,6 +206,15 @@ describe('the filters panel beside the list', () => {
     expect(window.location.search).toBe('');
     expect(within(panel()).queryByRole('button', { name: 'Clear filters' })).toBeNull();
     expect(rowTitles()).toHaveLength(5);
+  });
+
+  it('keeps focus in the panel after "Clear filters", whose button goes away', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Todo' }));
+    within(panel()).getByRole('button', { name: 'Clear filters' }).focus();
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(header('Status'));
   });
 
   it('opens from a chip’s text and from "+ Filter", and stays open on a second click', async () => {

@@ -157,7 +157,15 @@ function PanelContent({
       <div className="flex h-header shrink-0 items-center gap-8 pr-8 pl-12 max-md:h-48">
         <h2 className="m-0 min-w-0 flex-1 truncate text-body-medium text-text-primary">Filters</h2>
         {state.active && (
-          <Button variant="text" size="small" onClick={state.clear}>
+          <Button
+            variant="text"
+            size="small"
+            onClick={() => {
+              state.clear();
+              // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
+              firstHeader.current?.focus();
+            }}
+          >
             Clear filters
           </Button>
         )}

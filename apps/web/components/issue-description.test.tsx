@@ -58,11 +58,13 @@ function engineWithDrafts(initial?: DescriptionDraft) {
   return { engine, mutate, drafts, editDraft, discardDraft, sendDraft };
 }
 
-function withDescription(store: Store, description: string, version: number, extra: Partial<typeof issueRows> = {}) {
+type Extra = Record<string, readonly unknown[]>;
+
+function withDescription(store: Store, description: string, version: number, extra: Extra = {}) {
   store.batch((tx) =>
     tx.replaceConfirmed({
       ...issueRows,
-      ...extra,
+      ...(extra as Partial<typeof issueRows>),
       issue: [
         {
           ...rows.issue(ISSUE, WEB, 42),
@@ -80,7 +82,7 @@ type Setup = {
   version?: number;
   draft?: DescriptionDraft;
   engine?: SyncEngine | null;
-  extra?: Partial<typeof issueRows>;
+  extra?: Extra;
 };
 
 function setup({ description = '', version = 3, draft: kept, engine, extra }: Setup = {}) {

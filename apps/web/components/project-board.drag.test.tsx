@@ -18,7 +18,7 @@ import { ProjectBoard } from './project-board';
  * `issue.set_status`, the drop target, the insertion line and the card kept drawn. The drag itself was tried in Chromium.
  */
 const drag = vi.hoisted(() => ({
-  provider: null as null | { onDragEnd?: (event: unknown) => void },
+  provider: null as null | { onDragEnd?: (event: never) => void },
   source: null as null | { id: string; data: unknown },
   over: null as string | null,
 }));
@@ -28,7 +28,7 @@ vi.mock('@dnd-kit/react', async (importOriginal) => {
   return {
     ...actual,
     DragDropProvider: (props: ComponentProps<typeof actual.DragDropProvider>) => {
-      drag.provider = props;
+      drag.provider = props as unknown as typeof drag.provider;
       return <actual.DragDropProvider {...props} />;
     },
     useDragOperation: () => ({ source: drag.source, target: undefined }),
@@ -72,7 +72,7 @@ const cardOf = (n: number, status: IssueStatus = 'todo') => ({
   data: { issueId: issueId(n), key: `WEB-${n}`, status },
 });
 const dropEnd = (source: unknown, target: unknown, canceled = false) =>
-  drag.provider?.onDragEnd?.({ canceled, operation: { source, target } });
+  drag.provider?.onDragEnd?.({ canceled, operation: { source, target } } as never);
 const column = (name: string) => screen.getByRole('group', { name });
 
 beforeEach(() => {

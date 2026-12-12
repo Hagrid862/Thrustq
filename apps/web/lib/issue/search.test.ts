@@ -314,6 +314,16 @@ describe('searchIssues in descriptions and comments (#131)', () => {
     expect(hits(BEN, 'crashes q').map((hit) => hit.key)).toEqual(['WEB-1']);
     expect(hits(BEN, 'q crashes safari').map((hit) => hit.key)).toEqual(['WEB-1']);
     expect(hits(BEN, 'q z')).toEqual([]);
+    // A title with both words is listed, above the issue whose description has the other.
+    const store = textStore({
+      issue: [issue(id('d90'), 1, 'Fix login bug'), issue(id('d91'), 2, 'Fix login', 'there is a bug here')],
+    });
+    expect(hits(BEN, 'fix a bug', store).map((hit) => [hit.key, hit.match?.field])).toEqual([
+      ['WEB-1', undefined],
+      ['WEB-2', 'description'],
+    ]);
+    // Only one-letter words: they look in titles, and a number still finds the issue.
+    expect(hits(BEN, '2').map((hit) => hit.key)).toEqual(['WEB-2']);
   });
 
   it('shows no snippet for an old ID, which is no text match', () => {

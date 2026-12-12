@@ -150,6 +150,11 @@ export function searchIssues(
   const needle = fold(text).trim();
   if (!needle) return [];
   const words = needle.split(/\s+/);
+  // A word of one letter is no reason for a match or against it ("fix a bug" finds the title "Fix login bug"), unless
+  // the whole text is such words: "1" is a number, "a" is a title with an "a".
+  const significant = words.filter((word) => word.length >= MIN_TEXT_WORD);
+  const titleWords = significant.length > 0 ? significant : words;
+  const titleText = titleWords.join(' ');
   const role = selectWorkspaceRole(query, userId);
   if (role === null) return [];
 
@@ -168,7 +173,7 @@ export function searchIssues(
     const project = visible(issue.project_id);
     if (!project) continue;
     const entry = entryOf(issue, project.prefix);
-    const rank = rankOf(entry, number(issue), needle, words);
+    const rank = rankOf(entry, number(issue), titleText, titleWords);
     if (rank !== null) {
       found.push({ hit: { issue, project, key: issueKey(project.prefix, issue) }, rank });
       continue;

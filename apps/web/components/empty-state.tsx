@@ -7,6 +7,9 @@ type Props = { className?: string } & (
   /** The Triage project right after the workspace was created. The handlers come with the dialogs (#105, #181). */
   | { kind: 'first-run'; onCreateIssue?: () => void; onCreateProject?: () => void }
   | { kind: 'no-results'; onClearFilters: () => void }
+  /** A page whose data isn't on this device and can't be fetched now (#189): offline, or sync failed. Not in Figma. */
+  | { kind: 'offline' }
+  | { kind: 'load-error'; onReload: () => void }
   | { kind: 'my-issues' | 'no-team' }
 );
 
@@ -16,6 +19,8 @@ const sentences: Record<Props['kind'], string> = {
   'my-issues': 'Nothing assigned to you.',
   'no-results': 'No issues match these filters.',
   'no-team': "You're not in a team yet. Ask an owner to add you.",
+  offline: "You're offline. This opens when you're back online.",
+  'load-error': "This couldn't be loaded.",
 };
 
 /**
@@ -41,6 +46,7 @@ export function EmptyState(props: Props) {
         </div>
       )}
       {props.kind === 'no-results' && <Button onClick={props.onClearFilters}>Clear filters</Button>}
+      {props.kind === 'load-error' && <Button onClick={props.onReload}>Reload</Button>}
     </div>
   );
 }

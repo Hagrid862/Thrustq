@@ -1,0 +1,130 @@
+import { type ActivityEventKind, activityEventKindSchema, mutationActivityKinds, mutationRegistry } from '@thrustq/shared';
+import { describe, expect, it } from 'vitest';
+import { type ActivityNames, activityText, dueDateLabel } from './activity-text';
+
+const ANA = '01939000-0000-7000-8000-0000000000a1';
+const BEN = '01939000-0000-7000-8000-0000000000a2';
+const BUG = '01939000-0000-7000-8000-0000000000e1';
+const PARENT = '01939000-0000-7000-8000-0000000000d3';
+
+const names: ActivityNames = {
+  person: (id) => ({ [ANA]: 'Ana', [BEN]: 'Ben' })[id] ?? null,
+  label: (id) => (id === BUG ? 'Bug' : null),
+  issueKey: (id) => (id === PARENT ? 'WEB-3' : null),
+};
+
+const text = (kind: ActivityEventKind, data: Record<string, unknown> = {}, actor = ANA) =>
+  activityText({ kind, data, actor_id: actor }, names, undefined, new Date(2026, 11, 12));
+
+describe('activityText', () => {
+  it('writes the entries as the glossary does, in the past tense', () => {
+    expect(text('issue_created')).toBe('created the issue');
+    expect(text('status_changed', { from: 'todo', to: 'in_progress' })).toBe('changed status from Todo to In Progress');
+    expect(text('priority_changed', { from: 'none', to: 'urgent' })).toBe('changed priority from No priority to Urgent');
+    expect(text('description_changed', { version: 3 })).toBe('edited the description');
+    expect(text('title_changed', { from: 'Fix login', to: 'Fix the login' })).toBe(
+      'changed the title from “Fix login” to “Fix the login”',
+    );
+    expect(text('comment_created')).toBe('commented');
+    expect(text('comment_edited')).toBe('edited a comment');
+    expect(text('comment_deleted')).toBe('deleted a comment');
+  });
+
+  it('names labels, and says "a label" for one the copy does not hold', () => {
+    expect(text('label_added', { label_id: BUG })).toBe('added the label Bug');
+    expect(text('label_removed', { label_id: BUG })).toBe('removed the label Bug');
+    expect(text('label_added', { label_id: 'gone' })).toBe('added a label');
+  });
+
+  it('reads the assignee changes, the lost access one included', () => {
+    expect(text('assignee_changed', { from: null, to: BEN, reason: null })).toBe('assigned Ben');
+    expect(text('assignee_changed', { from: null, to: ANA, reason: null }, ANA)).toBe('assigned the issue to themselves');
+    expect(text('assignee_changed', { from: BEN, to: null, reason: null })).toBe('unassigned Ben');
+    expect(text('assignee_changed', { from: BEN, to: ANA, reason: null }, BEN)).toBe('reassigned the issue from Ben to Ana');
+    expect(text('assignee_changed', { from: BEN, to: null, reason: 'lost_access' })).toBe('unassigned Ben (lost access)');
+    expect(text('assignee_changed', { from: 'stranger', to: null, reason: 'lost_access' })).toBe(
+      'unassigned someone (lost access)',
+    );
+  });
+
+  it('reads the due dates as calendar days', () => {
+    expect(text('due_date_changed', { from: null, to: '2026-12-20' })).toBe('set the due date to Dec 20');
+    expect(text('due_date_changed', { from: '2026-12-20', to: '2027-01-02' })).toBe(
+      'changed the due date from Dec 20 to Jan 2, 2027',
+    );
+    expect(text('due_date_changed', { from: '2026-12-20', to: null })).toBe('removed the due date');
+    expect(dueDateLabel('not a date')).toBeNull();
+  });
+
+  it('reads the parent changes', () => {
+    expect(text('parent_changed', { from: null, to: PARENT })).toBe('made the issue a sub-issue of WEB-3');
+    expect(text('parent_changed', { from: PARENT, to: null })).toBe('removed the parent issue WEB-3');
+    expect(text('parent_changed', { from: 'unknown', to: null })).toBe('removed the parent issue');
+    expect(text('parent_changed', { from: PARENT, to: 'unknown' })).toBe('changed the parent issue');
+  });
+
+  it('still reads when the data is missing or odd', () => {
+    expect(text('title_changed', {})).toBe('changed the title');
+    expect(text('status_changed', { from: 7, to: 'nonsense' })).toBe('changed status');
+    expect(text('due_date_changed', { to: 5 })).toBe('removed the due date');
+  });
+
+  describe('a move', () => {
+    const move = (ends: Parameters<typeof activityText>[2]) =>
+      activityText({ kind: 'moved', data: {}, actor_id: ANA }, names, ends);
+
+    it('names both projects when the person sees both', () => {
+      expect(move({ from: { project: 'Web', key: 'WEB-12' }, to: { project: 'Mobile', key: 'APP-7' } })).toBe(
+        'moved the issue from Web (WEB-12) to Mobile (APP-7)',
+      );
+    });
+
+    it('says "another project" for a side the person has no reference for, and names nothing of it', () => {
+      const hidden = move({ from: null, to: { project: 'Mobile', key: 'APP-7' } });
+      expect(hidden).toBe('moved the issue from another project to Mobile (APP-7)');
+      expect(move({ from: { project: 'Web', key: 'WEB-12' }, to: null })).toBe(
+        'moved the issue from Web (WEB-12) to another project',
+      );
+      expect(move({ from: null, to: null })).toBe('moved the issue from another project');
+    });
+  });
+});
+
+describe('the Activity wording and the mutation registry', () => {
+  /** One entry per kind with every value filled in: a sentence that prints "undefined" or an ID shows here. */
+  const samples: Record<ActivityEventKind, Record<string, unknown>> = {
+    issue_created: {},
+    title_changed: { from: 'Old', to: 'New' },
+    description_changed: { version: 2 },
+    status_changed: { from: 'todo', to: 'done' },
+    priority_changed: { from: 'low', to: 'high' },
+    assignee_changed: { from: ANA, to: BEN, reason: null },
+    label_added: { label_id: BUG },
+    label_removed: { label_id: BUG },
+    due_date_changed: { from: '2026-12-01', to: '2026-12-02' },
+    parent_changed: { from: null, to: PARENT },
+    moved: {},
+    comment_created: {},
+    comment_edited: {},
+    comment_deleted: {},
+  };
+
+  it('has a readable sentence for every mutation type of the registry', () => {
+    const checked = new Set<string>();
+    for (const name of mutationRegistry.names) {
+      for (const kind of mutationActivityKinds[name]) {
+        const sentence = text(kind, samples[kind]);
+        checked.add(kind);
+        expect(sentence, `${name} writes ${kind}`).toMatch(/^[a-z][^<>{}]+$/);
+        expect(sentence).not.toMatch(/undefined|null|\[object|[0-9a-f]{8}-[0-9a-f]{4}/);
+      }
+    }
+    // Every kind a mutation can write was checked, and every kind there is belongs to some mutation.
+    expect([...checked].sort()).toEqual([...activityEventKindSchema.options].sort());
+  });
+
+  it('gives each kind its own sentence', () => {
+    const sentences = activityEventKindSchema.options.map((kind) => text(kind, samples[kind]));
+    expect(new Set(sentences).size).toBe(sentences.length);
+  });
+});

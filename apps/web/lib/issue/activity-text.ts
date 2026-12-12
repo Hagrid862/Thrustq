@@ -1,0 +1,138 @@
+import type { ActivityEventKind, SyncRow } from '@thrustq/shared';
+import { priorityNames } from '../../components/priority-icon';
+import { statusNames } from '../../components/status-icon';
+
+/** Names the sentence reads from the local copy. `null` is "not in the copy": a person or issue the viewer can't see. */
+export type ActivityNames = {
+  /** The display name of a person. */
+  person(userId: string): string | null;
+  label(labelId: string): string | null;
+  /** The ID people read (`WEB-3`) of an issue. */
+  issueKey(issueId: string): string | null;
+};
+
+/**
+ * One end of a move, as the viewer may read it. `null` when the viewer has no `activity_event_ref` for that side, which
+ * is how a project they can't see reaches them (decision 30): the sentence then says "another project".
+ */
+export type MoveEnd = { readonly project: string; readonly key: string };
+
+const SOMEONE = 'someone';
+
+const quoted = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? `“${value.trim()}”` : null;
+
+function codeName<T extends string>(names: Record<T, string>, value: unknown): string | null {
+  return typeof value === 'string' && value in names ? names[value as T] : null;
+}
+
+const asId = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+/** `YYYY-MM-DD` as "Dec 12" (and "Dec 12, 2025" in another year), read as that calendar day wherever the browser is. */
+export function dueDateLabel(value: unknown, now: Date = new Date()): string | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(date.getTime())) return null;
+  const options: Intl.DateTimeFormatOptions =
+    date.getFullYear() === now.getFullYear()
+      ? { month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric' };
+  return new Intl.DateTimeFormat('en-US', options).format(date);
+}
+
+function change(noun: string, from: string | null, to: string | null): string {
+  if (to === null) return `changed ${noun}`;
+  return from ? `changed ${noun} from ${from} to ${to}` : `changed ${noun} to ${to}`;
+}
+
+function assignee(event: Pick<SyncRow<'activity_event'>, 'actor_id' | 'data'>, names: ActivityNames): string {
+  const { from, to, reason } = event.data;
+  const fromId = asId(from);
+  const toId = asId(to);
+  const name = (userId: string | null) => (userId ? (names.person(userId) ?? SOMEONE) : SOMEONE);
+  if (toId === null) {
+    if (reason === 'lost_access') return `unassigned ${name(fromId)} (lost access)`;
+    return fromId ? `unassigned ${name(fromId)}` : 'removed the assignee';
+  }
+  if (fromId === null) return toId === event.actor_id ? 'assigned the issue to themselves' : `assigned ${name(toId)}`;
+  return `reassigned the issue from ${name(fromId)} to ${name(toId)}`;
+}
+
+function parent(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
+  const from = asId(data.from);
+  const to = asId(data.to);
+  const fromKey = from ? names.issueKey(from) : null;
+  const toKey = to ? names.issueKey(to) : null;
+  if (to === null) return fromKey ? `removed the parent issue ${fromKey}` : 'removed the parent issue';
+  if (from === null) return toKey ? `made the issue a sub-issue of ${toKey}` : 'made the issue a sub-issue';
+  return fromKey && toKey ? `changed the parent issue from ${fromKey} to ${toKey}` : 'changed the parent issue';
+}
+
+function moved(ends: { from: MoveEnd | null; to: MoveEnd | null }): string {
+  const { from, to } = ends;
+  const place = (end: MoveEnd | null) => (end ? `${end.project} (${end.key})` : 'another project');
+  // No ref on either side is the data model's "Moved from another project".
+  if (!from && !to) return 'moved the issue from another project';
+  return `moved the issue from ${place(from)} to ${place(to)}`;
+}
+
+/**
+ * The sentence of an Activity entry, in the past tense, without the person (glossary: "Ana changed status to Done").
+ * Every kind has one (`mutationActivityKinds` is tested against it). A value missing from `data`, or one the viewer can't
+ * resolve, still reads: "changed the title", "added a label", "unassigned someone".
+ */
+export function activityText(
+  event: Pick<SyncRow<'activity_event'>, 'kind' | 'actor_id' | 'data'>,
+  names: ActivityNames,
+  ends: { from: MoveEnd | null; to: MoveEnd | null } = { from: null, to: null },
+  now: Date = new Date(),
+): string {
+  const { data } = event;
+  const kind: ActivityEventKind = event.kind;
+  switch (kind) {
+    case 'issue_created':
+      return 'created the issue';
+    case 'title_changed': {
+      const to = quoted(data.to);
+      const from = quoted(data.from);
+      if (!to) return 'changed the title';
+      return from ? `changed the title from ${from} to ${to}` : `changed the title to ${to}`;
+    }
+    case 'description_changed':
+      return 'edited the description';
+    case 'status_changed':
+      return change('status', codeName(statusNames, data.from), codeName(statusNames, data.to));
+    case 'priority_changed':
+      return change('priority', codeName(priorityNames, data.from), codeName(priorityNames, data.to));
+    case 'assignee_changed':
+      return assignee(event, names);
+    case 'label_added':
+    case 'label_removed': {
+      const name = asId(data.label_id) ? names.label(asId(data.label_id) as string) : null;
+      const verb = kind === 'label_added' ? 'added' : 'removed';
+      return name ? `${verb} the label ${name}` : `${verb} a label`;
+    }
+    case 'due_date_changed': {
+      const from = dueDateLabel(data.from, now);
+      const to = dueDateLabel(data.to, now);
+      if (!to) return 'removed the due date';
+      return from ? `changed the due date from ${from} to ${to}` : `set the due date to ${to}`;
+    }
+    case 'parent_changed':
+      return parent(data, names);
+    case 'moved':
+      return moved(ends);
+    case 'comment_created':
+      return 'commented';
+    case 'comment_edited':
+      return 'edited a comment';
+    case 'comment_deleted':
+      return 'deleted a comment';
+    default: {
+      const unknown: never = kind;
+      return `changed the issue (${String(unknown)})`;
+    }
+  }
+}

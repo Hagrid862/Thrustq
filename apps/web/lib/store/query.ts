@@ -410,6 +410,26 @@ export function selectSidebarProjects(query: Query, teamId: string, userId: stri
   return first ? [...projects.filter((p) => p.id === first), ...projects.filter((p) => p.id !== first)] : projects;
 }
 
+/**
+ * The project a page address names (`/{workspace}/project/ACM`), when the person can see it: a private project
+ * they aren't in is `undefined`, the same as one that isn't in the local copy, so the page can't tell them apart
+ * (D3). Archived projects are found too: their address keeps working.
+ */
+export function selectProjectByPrefix(query: Query, prefix: string, userId: string): SyncRow<'project'> | undefined {
+  const projectId = query.lookup('projectByPrefix', prefix.toUpperCase());
+  const project = projectId ? query.row('project', projectId) : undefined;
+  if (!project) return undefined;
+  return canSeeProject(query, project, userId, selectWorkspaceRole(query, userId)) ? project : undefined;
+}
+
+/** How many issues a project holds, in every status: the list is empty or not (F9). */
+export function selectProjectIssueCount(query: Query, projectId: string): number {
+  return LIST_STATUS_ORDER.reduce(
+    (sum, status) => sum + query.ids('issuesByProjectStatus', `${projectId}:${status}`).length,
+    0,
+  );
+}
+
 /** New assignments not seen yet: the count next to My issues. */
 export function selectNewAssignmentCount(query: Query, userId: string): number {
   return query.ids('unseenMarkersByUser', userId).length;

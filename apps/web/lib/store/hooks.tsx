@@ -23,6 +23,8 @@ import {
   selectMoveTargets,
   selectNewAssignmentCount,
   selectPrefixHolder,
+  selectProjectByPrefix,
+  selectProjectIssueCount,
   selectProjectsOf,
   selectProjectViewers,
   selectSidebarProjects,
@@ -89,6 +91,18 @@ export function useIssueByKey(key: string): IssueByKey | null {
 export function useIssueGroups(scope: IssueScope, order: readonly IssueStatus[] = LIST_STATUS_ORDER): IssueGroup[] {
   const key = `groups:${JSON.stringify(scope)}:${order.join(',')}`;
   return useQuery(key, (query) => selectIssueGroups(query, scope, order));
+}
+
+/** The project the address names, when the person can see it (`undefined` for one they can't, like a missing one). */
+export function useProjectByPrefix(prefix: string, userId: string | null | undefined): SyncRow<'project'> | undefined {
+  return useQuery(`project-prefix:${prefix}:${userId}`, (query) =>
+    userId ? selectProjectByPrefix(query, prefix, userId) : undefined,
+  );
+}
+
+/** How many issues a project holds, in every status. */
+export function useProjectIssueCount(projectId: string | null | undefined): number {
+  return useQuery(`issue-count:${projectId}`, (query) => (projectId ? selectProjectIssueCount(query, projectId) : 0));
 }
 
 export function useTeamsOf(userId: string): SyncRow<'team'>[] {

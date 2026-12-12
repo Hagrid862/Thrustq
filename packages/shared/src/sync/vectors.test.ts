@@ -19,6 +19,7 @@ describe('the sync test vectors', () => {
       '6-offline-create.json',
       '7-concurrent-fields.json',
       '8-comments.json',
+      '9-sub-issues.json',
     ]);
   });
 

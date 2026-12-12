@@ -1,0 +1,239 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { id, WEB } from '../lib/local-db/testing';
+import { StoreProvider } from '../lib/store/hooks';
+import { issueStore } from '../lib/store/issue-fixture';
+import { ANA, BEN, OPS, SECURITY, sidebarRows, TEAM, WEBSITE } from '../lib/store/sidebar-fixture';
+import type { Store } from '../lib/store/store';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import type { SyncStatus } from '../lib/sync/status';
+import { setViewportWidth } from '../lib/testing/viewport';
+import { ProjectBody, ProjectView } from './project-view';
+import { SidebarProvider } from './sidebar-provider';
+
+const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ workspace: 'acme' }),
+  usePathname: () => '/acme/project/WEB',
+  useRouter: () => ({ push: navigation.push }),
+}));
+
+const WORKSPACE = sidebarRows.workspace[0]?.id as string;
+const pulled: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
+
+function Providers({
+  store,
+  status,
+  userId,
+  engine,
+  children,
+}: {
+  store: Store;
+  status: SyncStatus;
+  userId: string;
+  engine: ReturnType<typeof fakeEngine>;
+  children: ReactNode;
+}) {
+  return (
+    <SidebarProvider initialCollapsed={false} initialWidth={null}>
+      <StoreProvider store={store}>
+        <SyncEngineProvider value={engine as never}>
+          <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>{children}</SyncIdentityProvider>
+        </SyncEngineProvider>
+      </StoreProvider>
+    </SidebarProvider>
+  );
+}
+
+function fakeEngine(status: SyncStatus = pulled) {
+  const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve({ status: 'applied', result: {} }) }));
+  return { mutate, getStatus: () => status, subscribeStatus: () => () => {} };
+}
+
+function open(prefix: string, { store = issueStore(), status = pulled, firstRun = false, userId = BEN } = {}) {
+  const engine = fakeEngine(status);
+  render(
+    <Providers store={store} status={status} userId={userId} engine={engine}>
+      <ProjectView workspace="acme" prefix={prefix} firstRun={firstRun} />
+    </Providers>,
+  );
+  return Object.assign(userEvent.setup(), { engine });
+}
+
+describe('ProjectView', () => {
+  beforeEach(() => {
+    setViewportWidth(1440);
+    createIssue.open.mockReset();
+    navigation.push.mockReset();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  describe('the header', () => {
+    it('names the team and the project in the page title, and links to the team', () => {
+      open('WEB');
+      const title = screen.getByRole('heading', { level: 1 });
+      expect(title.textContent).toBe('Web/Triage');
+      expect(within(title).getByRole('link', { name: 'Web' }).getAttribute('href')).toBe(`/acme/team/${id('b1')}`);
+      expect(screen.getByRole('banner')).toBeTruthy();
+    });
+
+    it('marks a private project for screen readers', () => {
+      open('SEC');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Security, private');
+    });
+
+    it('has the List | Board switch with Board not yet available, and a Filter toggle that is not yet usable', () => {
+      open('WEB');
+      const group = screen.getByRole('radiogroup', { name: 'View' });
+      expect((within(group).getByRole('radio', { name: 'List' }) as HTMLInputElement).checked).toBe(true);
+      expect((within(group).getByRole('radio', { name: 'Board' }) as HTMLInputElement).disabled).toBe(true);
+      const filter = screen.getByRole('button', { name: 'Filter' });
+      expect(filter.getAttribute('aria-pressed')).toBe('false');
+      expect((filter as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('opens Create issue with this project chosen', async () => {
+      const user = open('SEC');
+      await user.click(screen.getByRole('banner').querySelector('button[aria-label="Create issue"]') as HTMLElement);
+      expect(createIssue.open).toHaveBeenCalledWith({ projectId: SECURITY });
+    });
+
+    it('shows only the prefix while the project is loading', () => {
+      open('WEB', { store: issueStore(), status: { ...pulled, hasCopy: false } });
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Triage');
+      cleanup();
+      open('ZZZ', { status: { ...pulled, state: 'syncing', hasCopy: false } });
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('ZZZ');
+      expect(screen.queryByRole('radiogroup')).toBeNull();
+    });
+  });
+
+  describe('the list', () => {
+    it('shows no empty state and no skeleton when the project has issues', () => {
+      open('WEB');
+      const main = screen.getByRole('main');
+      expect(main.querySelector('[aria-busy]')).toBeNull();
+      expect(screen.queryByText('No issues yet.')).toBeNull();
+    });
+  });
+
+  describe('an empty project', () => {
+    it('says so and offers Create issue, with this project chosen', async () => {
+      const user = open('SITE');
+      const main = within(screen.getByRole('main'));
+      expect(main.getByText('No issues yet.')).toBeTruthy();
+      await user.click(main.getByRole('button', { name: 'Create issue' }));
+      expect(createIssue.open).toHaveBeenCalledWith({ projectId: WEBSITE });
+    });
+
+    it('shows the empty state of an empty project while offline', () => {
+      open('SITE', { status: { ...pulled, state: 'offline' } });
+      expect(screen.getByText('No issues yet.')).toBeTruthy();
+    });
+  });
+
+  describe('the first run', () => {
+    it('shows both hints for the empty Triage project', () => {
+      open('SITE', { firstRun: true, userId: ANA });
+      expect(screen.getByRole('button', { name: 'Create project' })).toBeTruthy();
+      expect(screen.getByText('No issues yet.')).toBeTruthy();
+    });
+
+    it('shows both hints before the project row has arrived', () => {
+      open('NEW', { firstRun: true, userId: ANA, status: { ...pulled, state: 'syncing', hasCopy: false } });
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('NEW');
+      expect(screen.getByRole('button', { name: 'Create project' })).toBeTruthy();
+    });
+
+    it('opens Create project with this project’s team, creates it and opens the new project', async () => {
+      const user = open('SITE', { firstRun: true, userId: ANA });
+      await user.click(screen.getByRole('button', { name: 'Create project' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Create project' });
+      expect(within(dialog).getByRole('combobox', { name: 'Team' })).toHaveProperty('value', TEAM);
+      await user.keyboard('Billing{Enter}');
+      await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/BIL'));
+      expect(user.engine.mutate).toHaveBeenCalledWith('project.create', expect.objectContaining({ team_id: TEAM }));
+    });
+
+    it('has no Create project button for someone who is not an owner', () => {
+      open('SITE', { firstRun: true });
+      expect(screen.getByText('No issues yet.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
+    });
+
+    it('lets the data decide: a project with issues is its list', () => {
+      open('WEB', { firstRun: true });
+      expect(screen.queryByText('No issues yet.')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
+    });
+  });
+
+  describe('loading', () => {
+    it('draws the skeleton only after 150 ms', () => {
+      vi.useFakeTimers();
+      open('ZZZ', { status: { ...pulled, state: 'syncing', hasCopy: false } });
+      const busy = screen.getByRole('main').querySelector('[aria-busy="true"]');
+      expect(busy).toBeTruthy();
+      expect(busy?.querySelectorAll('.h-row')).toHaveLength(0);
+      act(() => vi.advanceTimersByTime(149));
+      expect(busy?.querySelectorAll('.h-row')).toHaveLength(0);
+      act(() => vi.advanceTimersByTime(1));
+      expect(busy?.querySelectorAll('.h-row').length).toBeGreaterThan(0);
+    });
+
+    it('waits while the local copy is still being read', () => {
+      const store = issueStore();
+      store.batch((tx) => tx.setStatus('loading'));
+      open('WEB', { store });
+      expect(screen.getByRole('main').querySelector('[aria-busy="true"]')).toBeTruthy();
+    });
+  });
+
+  describe('not found', () => {
+    it('is the shell Not found for a project that is not in a copy that has been pulled', () => {
+      open('ZZZ');
+      expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeTruthy();
+    });
+
+    it('is the same page for a private project the person is not in', () => {
+      expect(sidebarRows.project.some((row) => row.id === OPS && row.access === 'private')).toBe(true);
+      open('OPS');
+      expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeTruthy();
+      expect(screen.queryByText('Ops')).toBeNull();
+    });
+  });
+
+  describe('a project that cannot be loaded', () => {
+    it('says it is offline when the copy has not arrived and there is no connection', () => {
+      open('ZZZ', { status: { ...pulled, state: 'offline', hasCopy: false } });
+      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+    });
+
+    it('offers Reload when sync failed before the project arrived', () => {
+      open('ZZZ', { status: { ...pulled, state: 'error', hasCopy: false } });
+      expect(screen.getByText("This couldn't be loaded.")).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+    });
+  });
+});
+
+describe('ProjectBody', () => {
+  afterEach(cleanup);
+
+  it('shows no results with Clear filters', async () => {
+    const onClearFilters = vi.fn();
+    render(<ProjectBody state="no-results" projectId={WEB} onClearFilters={onClearFilters} />);
+    expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+  });
+});

@@ -2,14 +2,36 @@
 
 import { useEffect, useRef } from 'react';
 import { type FilterChipModel, filterChips, UNASSIGNED_NAME } from '../lib/filters/chips';
-import { filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
+import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
-import { personLabel, useQuery } from '../lib/store';
+import { personLabel, type Query, useQuery } from '../lib/store';
 import { contentId } from './app-shell';
 import { Button } from './button';
 import { FilterChip } from './filter-chip';
 import { priorityNames } from './priority-icon';
 import { statusNames } from './status-icon';
+
+/**
+ * What a person reads for a filter value: "Todo", "Urgent", a label's name, a person's name, "Unassigned", a project's
+ * name. `undefined` for a value the local copy doesn't know (a label deleted since the link was made).
+ */
+export function filterValueName(query: Query, field: FilterField, value: string): string | undefined {
+  switch (field) {
+    case 'status':
+      return statusNames[value as keyof typeof statusNames];
+    case 'priority':
+      return priorityNames[value as keyof typeof priorityNames];
+    case 'label':
+      return query.row('label', value)?.name;
+    case 'assignee': {
+      if (value === NO_ASSIGNEE) return UNASSIGNED_NAME;
+      const user = query.row('user', value);
+      return user && personLabel(user);
+    }
+    case 'project':
+      return query.row('project', value)?.name;
+  }
+}
 
 /**
  * The chips of the filters that are set, with names a person reads: "Status: Todo, In Progress". Values come from the
@@ -18,27 +40,7 @@ import { statusNames } from './status-icon';
  */
 export function useFilterChips({ filters, fields }: Pick<IssueFiltersState, 'filters' | 'fields'>): FilterChipModel[] {
   return useQuery(`filter-chips:${filtersKey(filters)}:${fields.join(',')}`, (query) =>
-    filterChips(
-      filters,
-      (field, value) => {
-        switch (field) {
-          case 'status':
-            return statusNames[value as keyof typeof statusNames];
-          case 'priority':
-            return priorityNames[value as keyof typeof priorityNames];
-          case 'label':
-            return query.row('label', value)?.name;
-          case 'assignee': {
-            if (value === NO_ASSIGNEE) return UNASSIGNED_NAME;
-            const user = query.row('user', value);
-            return user && personLabel(user);
-          }
-          case 'project':
-            return query.row('project', value)?.name;
-        }
-      },
-      fields,
-    ),
+    filterChips(filters, (field, value) => filterValueName(query, field, value), fields),
   );
 }
 

@@ -14,17 +14,26 @@ export function ListActions({
   projectId,
   filters,
   onToggleFilters,
+  panelOpen = false,
 }: {
   projectId?: string;
-  /** The page's filters: their count shows on the toggle (#198); whether the panel is open (`active`) is #199's. */
-  filters?: Pick<IssueFiltersState, 'count'>;
-  /** Opens and closes the filters panel (#199). Until the panel exists the toggle is drawn and can't be used. */
+  /** The page's filters: their count shows on the toggle, and the toggle looks selected while any is set. */
+  filters?: Pick<IssueFiltersState, 'count'> & Partial<Pick<IssueFiltersState, 'active'>>;
+  /** Opens and closes the filters panel (#199). Without it the toggle is drawn and can't be used. */
   onToggleFilters?: () => void;
+  /** The filters panel is open: the toggle is pressed. */
+  panelOpen?: boolean;
 }) {
   const createIssue = useCreateIssue();
   return (
     <>
-      <FilterToggle disabled={!onToggleFilters} onClick={onToggleFilters} count={filters?.count} />
+      <FilterToggle
+        disabled={!onToggleFilters}
+        onClick={onToggleFilters}
+        count={filters?.count}
+        pressed={panelOpen}
+        active={panelOpen || filters?.active === true}
+      />
       <IconButton
         icon={IconEdit}
         label="Create issue"

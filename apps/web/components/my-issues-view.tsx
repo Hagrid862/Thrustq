@@ -2,12 +2,14 @@
 
 import { useMemo } from 'react';
 import type { FilterField } from '../lib/filters/model';
+import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { myIssuesViewState } from '../lib/list/view-state';
 import { useScopeIssueCount, useScopeMatchCount, useSidebarTeams, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
+import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { IssueList } from './issue-list';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
@@ -35,6 +37,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   const scope = useMemo(() => ({ assigneeId: userId ?? '' }), [userId]);
   const issueCount = useScopeIssueCount(scope);
   const filterState = useIssueFilters(FILTER_FIELDS);
+  const panel = useFiltersPanel();
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const teams = useSidebarTeams(userId);
 
@@ -48,17 +51,30 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   });
 
   return (
-    <>
-      <ShellHeader title="My issues" actions={<ListActions filters={filterState} />} />
+    <FiltersLayout
+      panel={
+        <FiltersPanel
+          state={filterState}
+          scope={scope}
+          matchCount={matchingCount}
+          open={panel.open}
+          onClose={panel.close}
+        />
+      }
+    >
+      <ShellHeader
+        title="My issues"
+        actions={<ListActions filters={filterState} onToggleFilters={panel.toggle} panelOpen={panel.open} />}
+      />
       <ShellContent>
         <ListStateBody
           state={kind}
           list={<IssueList scope={scope} workspace={workspace} filters={filterState.filters} />}
           empty={<EmptyState kind={teams.length === 0 ? 'no-team' : 'my-issues'} />}
           onClearFilters={filterState.clear}
-          filterBar={<FilterBar state={filterState} />}
+          filterBar={<FilterBar state={filterState} onOpenPanel={panel.show} />}
         />
       </ShellContent>
-    </>
+    </FiltersLayout>
   );
 }

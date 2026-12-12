@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import type { FilterField } from '../lib/filters/model';
+import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { teamViewState } from '../lib/list/view-state';
 import { useScopeIssueCount, useScopeMatchCount, useStoreStatus, useTeamOfPerson } from '../lib/store';
@@ -9,6 +10,7 @@ import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCreateIssue } from './create-issue-provider';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
+import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { IssueList } from './issue-list';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
@@ -42,6 +44,7 @@ export function TeamView({ workspace, teamId }: Props) {
   const scope = useMemo(() => ({ teamId, viewerId: userId }), [teamId, userId]);
   const issueCount = useScopeIssueCount(scope);
   const filterState = useIssueFilters(FILTER_FIELDS);
+  const panel = useFiltersPanel();
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
 
   const { kind } = teamViewState({
@@ -58,17 +61,32 @@ export function TeamView({ workspace, teamId }: Props) {
 
   const triage = team?.default_project_id;
   return (
-    <>
-      <ShellHeader title={team?.name ?? 'Team'} actions={<ListActions projectId={triage} filters={filterState} />} />
+    <FiltersLayout
+      panel={
+        <FiltersPanel
+          state={filterState}
+          scope={scope}
+          matchCount={matchingCount}
+          open={panel.open}
+          onClose={panel.close}
+        />
+      }
+    >
+      <ShellHeader
+        title={team?.name ?? 'Team'}
+        actions={
+          <ListActions projectId={triage} filters={filterState} onToggleFilters={panel.toggle} panelOpen={panel.open} />
+        }
+      />
       <ShellContent>
         <ListStateBody
           state={kind}
           list={<IssueList scope={scope} workspace={workspace} filters={filterState.filters} />}
           empty={<EmptyState kind="project" onCreateIssue={() => createIssue.open({ projectId: triage })} />}
           onClearFilters={filterState.clear}
-          filterBar={<FilterBar state={filterState} />}
+          filterBar={<FilterBar state={filterState} onOpenPanel={panel.show} />}
         />
       </ShellContent>
-    </>
+    </FiltersLayout>
   );
 }

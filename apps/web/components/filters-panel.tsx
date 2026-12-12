@@ -1,0 +1,275 @@
+'use client';
+
+import { Dialog } from '@base-ui/react/dialog';
+import { IconUser, IconX } from '@tabler/icons-react';
+import { issuePrioritySchema } from '@thrustq/shared';
+import { type ReactNode, useEffect, useRef } from 'react';
+import { cx } from '../lib/cx';
+import { FIELD_NAMES, UNASSIGNED_NAME } from '../lib/filters/chips';
+import { type FilterField, NO_ASSIGNEE } from '../lib/filters/model';
+import { useFilterOptions } from '../lib/filters/options';
+import { useCollapsedSections } from '../lib/filters/panel-sections';
+import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
+import { useEscape } from '../lib/shortcuts/hooks';
+import { type IssueScope, useQuery, WORKFLOW_STATUS_ORDER } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { useDesktop } from '../lib/use-media-query';
+import { Avatar } from './avatar';
+import { Button } from './button';
+import { filterValueName } from './filter-bar';
+import { FilterSection, type FilterSectionOption } from './filter-section';
+import { filtersToggleAttribute } from './filters-toggle-attribute';
+import { Icon } from './icon';
+import { IconButton } from './icon-button';
+import { LabelDot } from './label-chip';
+import { levelThree } from './overlay';
+import { PriorityIcon, priorityNames } from './priority-icon';
+import { shellCard } from './shell-header';
+import { StatusIcon, statusNames } from './status-icon';
+
+/** Moves focus back to the Filter button, which opened the panel. */
+export function focusFiltersToggle() {
+  document.querySelector<HTMLElement>(`[${filtersToggleAttribute}]`)?.focus();
+}
+
+const priorityOrder = issuePrioritySchema.options;
+
+type PanelProps = {
+  /** The page's filters, shared with the toggle and the bar: picking a value changes the address at once. */
+  state: IssueFiltersState;
+  /** Whose issues the page shows: the Label, Assignee and Project sections list what is in it. */
+  scope: IssueScope;
+  /** How many issues pass the filters now: "Show N issues" on the overlay. */
+  matchCount: number;
+  open: boolean;
+  onClose: () => void;
+};
+
+/** "Show 12 issues": the overlay's way back to the list. */
+export function showIssuesLabel(count: number): string {
+  return `Show ${count} ${count === 1 ? 'issue' : 'issues'}`;
+}
+
+/**
+ * The sections the panel lists, with each option checked or not. Values that are selected but that this copy doesn't
+ * list (a label deleted since the link was made, a project the sidebar doesn't show) are listed too, so they can be
+ * unchecked. The Project section is left out unless more than one project is in scope (F11): one project's issues
+ * can't be told apart by it.
+ */
+function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
+  const userId = useSyncIdentity()?.userId;
+  const options = useFilterOptions(scope, userId);
+  const { filters, fields } = state;
+
+  const known = (field: FilterField, value: string) =>
+    field === 'status' || field === 'priority' || (field === 'assignee' && value === NO_ASSIGNEE)
+      ? true
+      : (options[field as 'label' | 'assignee' | 'project'] ?? []).some((option) => option.value === value);
+  const missing = fields.flatMap((field) =>
+    filters[field].filter((value) => !known(field, value)).map((value) => ({ field, value })),
+  );
+  const missingNames = useQuery(`filter-missing:${missing.map((m) => `${m.field}:${m.value}`).join(',')}`, (query) =>
+    missing.map(({ field, value }) => filterValueName(query, field, value) ?? 'Unknown'),
+  );
+  const extras = (field: FilterField): FilterSectionOption[] =>
+    missing.flatMap((item, index) =>
+      item.field === field
+        ? [{ value: item.value, label: missingNames[index] ?? 'Unknown', checked: true } as FilterSectionOption]
+        : [],
+    );
+  const checked = (field: FilterField, value: string) => (filters[field] as readonly string[]).includes(value);
+
+  const build = (field: FilterField): FilterSectionOption[] => {
+    switch (field) {
+      case 'status':
+        return WORKFLOW_STATUS_ORDER.map((status) => ({
+          value: status,
+          label: statusNames[status],
+          leading: <StatusIcon status={status} />,
+          checked: checked('status', status),
+        }));
+      case 'priority':
+        return priorityOrder.map((priority) => ({
+          value: priority,
+          label: priorityNames[priority],
+          leading: <PriorityIcon priority={priority} />,
+          checked: checked('priority', priority),
+        }));
+      case 'label':
+        return [
+          ...options.label.map((label) => ({
+            value: label.value,
+            label: label.name,
+            leading: <LabelDot color={label.color} />,
+            checked: checked('label', label.value),
+          })),
+          ...extras('label'),
+        ];
+      case 'assignee':
+        return [
+          {
+            value: NO_ASSIGNEE,
+            label: UNASSIGNED_NAME,
+            leading: <Icon as={IconUser} />,
+            checked: checked('assignee', NO_ASSIGNEE),
+          },
+          ...options.assignee.map((person) => ({
+            value: person.value,
+            label: person.name,
+            leading: <Avatar name={person.name} userId={person.value} size={16} />,
+            checked: checked('assignee', person.value),
+          })),
+          ...extras('assignee'),
+        ];
+      case 'project':
+        return [
+          ...options.project.map((project) => ({
+            value: project.value,
+            label: project.name,
+            checked: checked('project', project.value),
+          })),
+          ...extras('project'),
+        ];
+    }
+  };
+
+  return fields
+    .filter((field) => field !== 'project' || options.project.length > 1)
+    .map((field) => ({ field, options: build(field) }));
+}
+
+/** The header, the sections and (on the overlay) the way back: the inside of the card and of the overlay. */
+function PanelContent({
+  state,
+  scope,
+  matchCount,
+  overlay,
+  onClose,
+  firstHeader,
+}: Pick<PanelProps, 'state' | 'scope' | 'matchCount' | 'onClose'> & {
+  overlay: boolean;
+  firstHeader: React.RefObject<HTMLButtonElement | null>;
+}) {
+  const sections = useSections({ state, scope });
+  const collapsed = useCollapsedSections();
+  return (
+    <>
+      <div className="flex h-header shrink-0 items-center gap-8 pr-8 pl-12 max-md:h-48">
+        <h2 className="m-0 min-w-0 flex-1 truncate text-body-medium text-text-primary">Filters</h2>
+        {state.active && (
+          <Button
+            variant="text"
+            size="small"
+            onClick={() => {
+              state.clear();
+              // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
+              firstHeader.current?.focus();
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+        {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-44" />}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 pt-0">
+        {sections.map(({ field, options }, index) => (
+          <FilterSection
+            key={field}
+            headerRef={index === 0 ? firstHeader : undefined}
+            name={FIELD_NAMES[field]}
+            count={state.filters[field].length}
+            collapsed={collapsed.isCollapsed(field)}
+            onToggleCollapsed={() => collapsed.toggle(field)}
+            options={options}
+            onToggle={(value) => state.toggle(field, value)}
+          />
+        ))}
+      </div>
+      {overlay && (
+        <div className="shrink-0 border-border-default border-t p-8">
+          <Button variant="primary" className="w-full max-md:h-44" onClick={onClose}>
+            {showIssuesLabel(matchCount)}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** From 1024 px: the 240 px card beside the main column, same height, 8 px gap. Slides in; opacity only with reduced motion. */
+function PanelCard(props: Omit<PanelProps, 'open'>) {
+  const firstHeader = useRef<HTMLButtonElement>(null);
+  // The card only exists while open, so this runs as it opens: keyboard users land in it, not after the whole list.
+  useEffect(() => firstHeader.current?.focus(), []);
+  useEscape(
+    () => {
+      props.onClose();
+      focusFiltersToggle();
+    },
+    { level: 'layer' },
+  );
+  return (
+    <aside
+      aria-label="Filters"
+      className={cx(
+        shellCard,
+        'flex w-240 shrink-0 flex-col overflow-hidden transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing) starting:translate-x-24 starting:opacity-0',
+      )}
+    >
+      <PanelContent {...props} overlay={false} firstHeader={firstHeader} />
+    </aside>
+  );
+}
+
+/**
+ * Below 1024 px: an overlay from the right on the scrim, 300 px (768–1023) or the 320 px drawer (phones), 8 px from the
+ * edges, `radius/12`, level 3, with close and "Show N issues" (layout.md, filters panel). A modal dialog: focus moves
+ * in and is trapped, `Esc` or a click on the scrim closes it, and focus returns to what opened it.
+ */
+function PanelOverlay({ open, ...props }: PanelProps) {
+  const firstHeader = useRef<HTMLButtonElement>(null);
+  return (
+    <Dialog.Root open={open} onOpenChange={(next) => !next && props.onClose()}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-overlay-scrim transition-opacity duration-(--motion-sidebar) ease-(--motion-scrim-easing) data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Popup
+          aria-modal="true"
+          aria-label="Filters"
+          initialFocus={firstHeader}
+          className={cx(
+            levelThree,
+            'fixed top-8 right-8 bottom-8 z-50 flex w-300 flex-col overflow-hidden rounded-12 max-md:w-320 max-md:max-w-[calc(100%-16px)]',
+            'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing)',
+            'data-ending-style:translate-x-full data-ending-style:opacity-0 data-starting-style:translate-x-full data-starting-style:opacity-0',
+          )}
+        >
+          <PanelContent {...props} overlay firstHeader={firstHeader} />
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/**
+ * The filters panel (F11, layout.md "Filters panel", components.md #24): five collapsible sections, Status, Priority,
+ * Label, Assignee and Project, where picking a value applies at once and updates its chip. A card beside the main column
+ * from 1024 px, an overlay below. Which sections are collapsed is remembered in this browser.
+ */
+export function FiltersPanel(props: PanelProps) {
+  const desktop = useDesktop();
+  if (!desktop) return <PanelOverlay {...props} />;
+  return props.open ? <PanelCard {...props} /> : null;
+}
+
+/**
+ * The main column with the panel beside it (layout.md): the page's header and content card stay one column that shrinks
+ * as the card opens. The panel is part of the layout, not of the page content.
+ */
+export function FiltersLayout({ children, panel }: { children: ReactNode; panel: ReactNode }) {
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 md:gap-8">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">{children}</div>
+      {panel}
+    </div>
+  );
+}

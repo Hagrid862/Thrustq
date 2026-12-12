@@ -2,6 +2,7 @@
 
 import { type ReactNode, useMemo } from 'react';
 import type { FilterField, IssueFilters } from '../lib/filters/model';
+import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { type ProjectLayout, useProjectLayout } from '../lib/project/layout-preference';
 import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
@@ -11,6 +12,7 @@ import { usePhone } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
+import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { FirstRunEmptyState } from './first-run-empty-state';
 import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
@@ -92,6 +94,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
   const issueCount = useProjectIssueCount(project?.id);
   const team = useRow('team', project?.team_id);
   const filterState = useIssueFilters(FILTER_FIELDS);
+  const panel = useFiltersPanel();
   const scope = useMemo(() => ({ projectId: project?.id ?? '' }), [project?.id]);
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const [chosenLayout, setLayout] = useProjectLayout(project?.id);
@@ -114,12 +117,31 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
   const firstRunEmpty = firstRun && (kind === 'empty' || kind === 'loading');
 
   return (
-    <>
+    <FiltersLayout
+      panel={
+        project && (
+          <FiltersPanel
+            state={filterState}
+            scope={scope}
+            matchCount={matchingCount}
+            open={panel.open}
+            onClose={panel.close}
+          />
+        )
+      }
+    >
       <ShellHeader
         title={project ? <ProjectBreadcrumb workspace={workspace} team={team} project={project} /> : prefix}
         actions={
           project && (
-            <ProjectActions projectId={project.id} layout={layout} onLayoutChange={setLayout} filters={filterState} />
+            <ProjectActions
+              projectId={project.id}
+              layout={layout}
+              onLayoutChange={setLayout}
+              filters={filterState}
+              onToggleFilters={panel.toggle}
+              panelOpen={panel.open}
+            />
           )
         }
       />
@@ -133,11 +155,11 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
             workspace={workspace}
             onClearFilters={filterState.clear}
             filters={filterState.filters}
-            filterBar={<FilterBar state={filterState} />}
+            filterBar={<FilterBar state={filterState} onOpenPanel={panel.show} />}
             layout={layout}
           />
         )}
       </ShellContent>
-    </>
+    </FiltersLayout>
   );
 }

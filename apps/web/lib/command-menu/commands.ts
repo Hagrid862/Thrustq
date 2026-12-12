@@ -12,11 +12,18 @@ import type { ShortcutId } from '../shortcuts/definitions';
  * here. Everything the empty query shows comes first (`actions`, then `navigation`).
  */
 export const commandGroups = {
+  /** The issue in context: the selected row or the open issue (#194). First, because it is what `⌘K` is most often for. */
+  issue: { label: 'Issue' },
   actions: { label: 'Commands' },
   navigation: { label: 'Go to' },
   teams: { label: 'Teams' },
   projects: { label: 'Projects' },
   issues: { label: 'Issues' },
+  // The values of a nested step (#194): the step's chip names it, the group says what is being picked.
+  status: { label: 'Status' },
+  priority: { label: 'Priority' },
+  assignee: { label: 'Assignee' },
+  labels: { label: 'Labels' },
 } as const;
 
 export type CommandGroupId = keyof typeof commandGroups;
@@ -68,6 +75,11 @@ export type Command = {
   keywords?: readonly string[];
   /** The key of the action in the shortcut table; the menu shows it, never a string of its own. */
   shortcut?: ShortcutId;
+  /**
+   * Found only by the start of its title (`assign…`), never by a later word, its keywords or description. For a
+   * command that changes something on Enter, so a fragment like `me` meant for another command can't run it.
+   */
+  titleStartOnly?: boolean;
   /** Listed only once something is typed: the many teams and projects stay out of the empty menu. */
   searchOnly?: boolean;
   /**

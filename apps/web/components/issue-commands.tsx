@@ -1,0 +1,258 @@
+'use client';
+
+import { IconCircleDashed, IconFlag, IconTag, IconUser, IconUserPlus } from '@tabler/icons-react';
+import {
+  issuePrioritySchema,
+  issueStatusSchema,
+  type MutationArgs,
+  type MutationName,
+  type SyncRow,
+} from '@thrustq/shared';
+import { useMemo } from 'react';
+import type {
+  Command,
+  CommandGroupId,
+  CommandRunContext,
+  CommandSource,
+  CommandStep,
+} from '../lib/command-menu/commands';
+import { issueKey } from '../lib/issue/issue-key';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useIssue, useIssueLabels, useLabels, useProjectViewers, useRow } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
+import { useRegisterCommands } from './command-menu-provider';
+import { labelItems } from './labels-picker';
+import type { PickerItem, PickerSection } from './picker';
+import { priorityItems } from './priority-picker';
+import { statusItems } from './status-picker';
+
+type Send = <N extends MutationName>(name: N, args: MutationArgs<N>) => unknown;
+
+type Options = {
+  issue: SyncRow<'issue'>;
+  /** The ID people read, `WEB-42`: shown before each title to say which issue the commands act on, and never matched by the query. */
+  displayId: string;
+  /** The person's own ID, for "Assign to me". */
+  myId: string | undefined;
+  /** Who can see the issue's project: the people it can be assigned to (the permission rule on the local copy). */
+  viewers: readonly SyncRow<'user'>[];
+  /** Every label of the workspace, and the ones on this issue. */
+  labels: readonly SyncRow<'label'>[];
+  applied: readonly SyncRow<'label'>[];
+  send: Send;
+};
+
+const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
+  items.flatMap((entry) => ('items' in entry ? [...entry.items] : [entry]));
+
+/**
+ * The commands of one issue (F12, #194): set status, set priority, assign to… and add labels as nested steps, and
+ * "Assign to me". The steps are built from the pickers' own rows (`statusItems`, `priorityItems`, `assigneeSections`,
+ * `labelItems`), so the menu and the pickers say the same words in the same order. What doesn't apply isn't listed:
+ * "Assign to me" when it is already you or you can't see the project, labels when the workspace has none, and a row
+ * that would do nothing (the picker's disabled row). Picking runs the same mutation as the picker, offline too, and closes.
+ */
+export function issueCommands({ issue, displayId, myId, viewers, labels, applied, send }: Options): Command[] {
+  const stepOf = (
+    id: string,
+    group: CommandGroupId,
+    items: readonly PickerItem[],
+    current: (item: PickerItem) => boolean,
+    pick: (item: PickerItem) => void,
+  ): Command[] =>
+    items.map((item) => ({
+      id: `issue-actions:${id}:${item.value}`,
+      title: item.label,
+      group,
+      leading: <span aria-hidden>{item.leading}</span>,
+      keywords: item.keywords,
+      shortcut: item.shortcut,
+      description: current(item) ? 'Current' : undefined,
+      run: (menu: CommandRunContext) => {
+        menu.close();
+        if (!current(item)) pick(item);
+      },
+    }));
+
+  const step = (title: string, placeholder: string, commands: Command[]): CommandStep => ({
+    title,
+    placeholder,
+    commands,
+  });
+
+  const result: Command[] = [
+    {
+      id: 'issue-actions:set-status',
+      title: 'Set status…',
+      group: 'issue',
+      icon: IconCircleDashed,
+      reference: displayId,
+      shortcut: 'issue.set-status',
+      keywords: ['state', 'progress'],
+      opensStep: true,
+      run: () =>
+        step(
+          'Set status',
+          'Change status…',
+          stepOf(
+            'status',
+            'status',
+            statusItems,
+            (item) => item.value === issue.status,
+            (item) => {
+              const status = issueStatusSchema.safeParse(item.value);
+              if (status.success) send('issue.set_status', { issue_id: issue.id, status: status.data });
+            },
+          ),
+        ),
+    },
+    {
+      id: 'issue-actions:set-priority',
+      title: 'Set priority…',
+      group: 'issue',
+      icon: IconFlag,
+      reference: displayId,
+      shortcut: 'issue.set-priority',
+      keywords: ['urgent', 'high', 'medium', 'low'],
+      opensStep: true,
+      run: () =>
+        step(
+          'Set priority',
+          'Change priority…',
+          stepOf(
+            'priority',
+            'priority',
+            priorityItems,
+            (item) => item.value === issue.priority,
+            (item) => {
+              const priority = issuePrioritySchema.safeParse(item.value);
+              if (priority.success) send('issue.set_priority', { issue_id: issue.id, priority: priority.data });
+            },
+          ),
+        ),
+    },
+  ];
+
+  const assigneeId = issue.assignee_id;
+  const assign = (value: string) => {
+    const next = assigneeOfValue(value, myId);
+    if (next !== undefined && next !== assigneeId)
+      send('issue.set_assignee', { issue_id: issue.id, assignee_id: next });
+  };
+  const assignees = flatten(assigneeSections(viewers, myId, assigneeId)).filter((item) => !item.disabled);
+  result.push({
+    id: 'issue-actions:assign',
+    title: 'Assign to…',
+    group: 'issue',
+    icon: IconUser,
+    reference: displayId,
+    shortcut: 'issue.assign',
+    keywords: ['assignee', 'owner', 'unassign'],
+    opensStep: true,
+    run: () =>
+      step(
+        'Assign to',
+        'Assign to…',
+        stepOf(
+          'assignee',
+          'assignee',
+          assignees,
+          // The row of the current assignee, or "Unassigned" while there is none.
+          (item) => (assigneeId === null ? item.value === NONE : item.value === assigneeId),
+          (item) => assign(item.value),
+        ),
+      ),
+  });
+
+  if (myId && assigneeId !== myId && viewers.some((user) => user.id === myId)) {
+    result.push({
+      id: 'issue-actions:assign-to-me',
+      title: 'Assign to me',
+      group: 'issue',
+      icon: IconUserPlus,
+      reference: displayId,
+      shortcut: 'issue.assign-to-me',
+      // It assigns on Enter: `me` (for Members) or `to` must not reach it, only `assign…`.
+      titleStartOnly: true,
+      run: (menu) => {
+        menu.close();
+        send('issue.set_assignee', { issue_id: issue.id, assignee_id: myId });
+      },
+    });
+  }
+
+  // A workspace with no label has nothing to pick: the picker's "Create label" isn't offered here.
+  if (labels.length > 0) {
+    const onIssue = new Set(applied.map((label) => label.id));
+    result.push({
+      id: 'issue-actions:labels',
+      title: 'Add labels…',
+      group: 'issue',
+      icon: IconTag,
+      reference: displayId,
+      shortcut: 'issue.add-labels',
+      keywords: ['label', 'tag', 'remove'],
+      opensStep: true,
+      run: () =>
+        step(
+          'Add labels',
+          'Add labels…',
+          // Picking a label that is on the issue takes it off: "Current" says which those are.
+          labelItems(labels).map((item) => ({
+            id: `issue-actions:label:${item.value}`,
+            title: item.label,
+            group: 'labels' as const,
+            leading: <span aria-hidden>{item.leading}</span>,
+            description: onIssue.has(item.value) ? 'On this issue' : undefined,
+            run: (menu: CommandRunContext) => {
+              menu.close();
+              send(onIssue.has(item.value) ? 'issue.remove_label' : 'issue.add_label', {
+                issue_id: issue.id,
+                label_id: item.value,
+              });
+            },
+          })),
+        ),
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Lists the commands of one issue in the command menu while it is mounted (F12, #194): the open issue's page renders it
+ * with its issue, a list with its keyboard-selected row (`null` while none is selected: then nothing is listed), and a
+ * board will with its selected card (#192). It reads the local copy, so the lists are those of the issue's project, and
+ * lists nothing while the person can't change anything (sync stopped, no copy yet), like the pickers it mirrors. Renders
+ * nothing. At most one is mounted at a time: a page has one issue in context.
+ */
+export function IssueCommands({ issueId }: { issueId: string | null }) {
+  const issue = useIssue(issueId);
+  const project = useRow('project', issue?.project_id);
+  const viewers = useProjectViewers(issue?.project_id ?? '');
+  const labels = useLabels();
+  const applied = useIssueLabels(issueId ?? '');
+  const myId = useSyncIdentity()?.userId;
+  const { canEdit, mutate } = useIssueMutation();
+
+  const source = useMemo<CommandSource | null>(() => {
+    if (!issue || !project || !canEdit) return null;
+    const send: Send = (name, args) => void mutate(name, args);
+    return {
+      id: 'issue-actions',
+      commands: issueCommands({
+        issue,
+        displayId: issueKey(project.prefix, issue),
+        myId,
+        viewers,
+        labels,
+        applied,
+        send,
+      }),
+    };
+  }, [issue, project, canEdit, mutate, myId, viewers, labels, applied]);
+
+  useRegisterCommands(source);
+  return null;
+}

@@ -8,6 +8,7 @@ import { useIssuePage } from '../lib/issue/use-issue-page';
 import { routes } from '../lib/routes';
 import { useRow } from '../lib/store';
 import { Delayed } from './delayed';
+import { IssueCommands } from './issue-commands';
 import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
 import { IssueHeaderRow } from './issue-header-row';
@@ -57,6 +58,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
 
   return (
     <>
+      <IssueCommands issueId={issue.id} />
       <ShellHeader
         breadcrumb={
           <nav aria-label="Breadcrumb">

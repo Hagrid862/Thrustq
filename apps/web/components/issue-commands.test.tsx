@@ -1,0 +1,237 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { SyncRow } from '@thrustq/shared';
+import { afterEach, describe, expect, it } from 'vitest';
+import { id } from '../lib/local-db/testing';
+import { StoreProvider } from '../lib/store/hooks';
+import { BUG, FEATURE, ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
+import { ANA, BEN, SECURITY } from '../lib/store/sidebar-fixture';
+import type { Store } from '../lib/store/store';
+import type { SyncEngine } from '../lib/sync';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { CommandMenuProvider } from './command-menu-provider';
+import { IssueCommands } from './issue-commands';
+import { fakeEngine, type IDLE, optionTexts } from './issue-picker-testing';
+
+const WEB_ISSUE = issueRows.issue[0] as SyncRow<'issue'>;
+const SECURITY_ISSUE = issueRows.issue[1] as SyncRow<'issue'>;
+
+type Setup = {
+  store?: Store;
+  userId?: string;
+  issueId?: string | null;
+  engine?: SyncEngine | null;
+  status?: typeof IDLE;
+};
+
+function setup({ store = issueStore(), userId = ANA, issueId = ISSUE, engine, status }: Setup = {}) {
+  const fake = fakeEngine(undefined, status);
+  const user = userEvent.setup();
+  render(
+    <StoreProvider store={store}>
+      <SyncIdentityProvider value={{ userId, workspaceId: id('1') }}>
+        <SyncEngineProvider value={engine === undefined ? fake.engine : engine}>
+          <CommandMenuProvider>
+            <IssueCommands issueId={issueId} />
+            <button type="button">Page</button>
+          </CommandMenuProvider>
+        </SyncEngineProvider>
+      </SyncIdentityProvider>
+    </StoreProvider>,
+  );
+  return { user, store, mutate: fake.mutate };
+}
+
+const open = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.keyboard('{Control>}k{/Control}');
+  await screen.findByRole('dialog', { name: 'Command menu' });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+};
+const titles = () => optionTexts(screen.getByRole('listbox'));
+const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: 'Back' })?.textContent;
+
+describe('IssueCommands in the command menu', () => {
+  afterEach(cleanup);
+
+  it('lists the issue actions of the selected issue with the keys of the shortcut table', async () => {
+    const { user } = setup();
+    await open(user);
+    expect(titles()).toEqual([
+      'WEB-42Set status…',
+      'WEB-42Set priority…',
+      'WEB-42Assign to…',
+      'WEB-42Assign to me',
+      'WEB-42Add labels…',
+    ]);
+    // The keys are the table's, not strings of the menu's own.
+    expect(screen.getAllByRole('option').map((option) => option.getAttribute('aria-keyshortcuts'))).toEqual([
+      'S',
+      'P',
+      'A',
+      'I',
+      'L',
+    ]);
+    expect(screen.getByRole('group', { name: 'Issue' })).toBeTruthy();
+  });
+
+  it('lists nothing without an issue, for an issue the copy does not hold, or while the person cannot change anything', async () => {
+    for (const options of [{ issueId: null }, { issueId: 'missing' }, { engine: null }] satisfies Setup[]) {
+      const { user } = setup(options);
+      await open(user);
+      expect(screen.queryAllByRole('option')).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it('sets the status through a step, listing the pickers statuses in order with the current one marked', async () => {
+    const { user, mutate } = setup();
+    screen.getByRole('button', { name: 'Page' }).focus();
+    await open(user);
+    await user.keyboard('status{Enter}');
+    expect(chip()).toBe('Set status');
+    expect(titles()).toEqual(['Backlog', 'TodoCurrent', 'In Progress', 'In Review', 'Done', 'Canceled']);
+    await user.keyboard('prog{Enter}');
+    expect(mutate).toHaveBeenCalledWith('issue.set_status', { issue_id: ISSUE, status: 'in_progress' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Page' }));
+  });
+
+  it('sends nothing for the status the issue already has', async () => {
+    const { user, mutate } = setup();
+    await open(user);
+    await user.keyboard('status{Enter}todo{Enter}');
+    expect(mutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('sets the priority through a step', async () => {
+    const { user, mutate } = setup();
+    await open(user);
+    await user.keyboard('priority{Enter}');
+    expect(chip()).toBe('Set priority');
+    expect(titles()).toEqual(['Urgent', 'High', 'MediumCurrent', 'Low', 'No priority']);
+    await user.keyboard('urgent{Enter}');
+    expect(mutate).toHaveBeenCalledWith('issue.set_priority', { issue_id: ISSUE, priority: 'urgent' });
+  });
+
+  it('lists who can see the project in the assign step, and sends nothing for the current assignee', async () => {
+    const { user, mutate } = setup();
+    await open(user);
+    await user.keyboard('assign to{Enter}');
+    expect(chip()).toBe('Assign to');
+    // "Assign to me" has its own row, "Unassigned" and the people; Ben is the current assignee.
+    expect(titles()).toEqual(['Assign to me', 'Unassigned', 'Ana', 'BenCurrent']);
+    await user.keyboard('ben{ArrowDown}{Enter}');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('unassigns', async () => {
+    const { user, mutate } = setup();
+    await open(user);
+    await user.keyboard('assign to{Enter}unassigned{Enter}');
+    expect(mutate).toHaveBeenCalledWith('issue.set_assignee', { issue_id: ISSUE, assignee_id: null });
+  });
+
+  it('assigns to you in one step, and not when it is already you', async () => {
+    const { user, mutate } = setup();
+    await open(user);
+    await user.keyboard('assign to me{Enter}');
+    expect(mutate).toHaveBeenCalledWith('issue.set_assignee', { issue_id: ISSUE, assignee_id: ANA });
+    cleanup();
+
+    const store = issueStore();
+    store.batch((tx) => {
+      tx.replaceConfirmed({ ...issueRows, issue: [{ ...WEB_ISSUE, assignee_id: ANA }] });
+    });
+    const again = setup({ store });
+    await open(again.user);
+    expect(titles().join(' ')).not.toContain('Assign to me');
+    await again.user.keyboard('assign to{Enter}');
+    expect(titles().join(' ')).not.toContain('Assign to me');
+    expect(titles().filter((text) => text.endsWith('Current'))).toEqual(['AnaCurrent']);
+  });
+
+  it('does not run "Assign to me" for a fragment of another command, like "me" for Members', async () => {
+    const { user, mutate } = setup();
+    await open(user);
+    await user.keyboard('me');
+    expect(titles().join(' ')).not.toContain('Assign to me');
+    await user.keyboard('{Enter}');
+    expect(mutate).not.toHaveBeenCalledWith('issue.set_assignee', expect.anything());
+  });
+
+  it('offers "Assign to me" to a member of a private project, for its issue', async () => {
+    const store = issueStore();
+    store.batch((tx) => {
+      tx.replaceConfirmed({
+        ...issueRows,
+        issue: [{ ...SECURITY_ISSUE, project_id: SECURITY, assignee_id: null }],
+      });
+    });
+    const { user, mutate } = setup({ store, userId: BEN, issueId: SECURITY_ISSUE.id });
+    await open(user);
+    await user.keyboard('assign to me{Enter}');
+    expect(mutate).toHaveBeenCalledWith('issue.set_assignee', { issue_id: SECURITY_ISSUE.id, assignee_id: BEN });
+  });
+
+  it('adds a label that is not on the issue and removes one that is, one label at a time', async () => {
+    const { user, mutate } = setup();
+    await open(user);
+    await user.keyboard('labels{Enter}');
+    expect(chip()).toBe('Add labels');
+    expect(titles()).toEqual(['BugOn this issue', 'Docs', 'Feature']);
+    await user.keyboard('feat{Enter}');
+    expect(mutate).toHaveBeenCalledWith('issue.add_label', { issue_id: ISSUE, label_id: FEATURE });
+    cleanup();
+
+    const again = setup();
+    await open(again.user);
+    await again.user.keyboard('labels{Enter}bug{Enter}');
+    expect(again.mutate).toHaveBeenCalledWith('issue.remove_label', { issue_id: ISSUE, label_id: BUG });
+    expect(again.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not list labels in a workspace that has none', async () => {
+    const store = issueStore();
+    store.batch((tx) => {
+      tx.replaceConfirmed({ ...issueRows, label: [], issue_label: [] });
+    });
+    const { user } = setup({ store });
+    await open(user);
+    expect(titles().join(' ')).not.toContain('labels');
+    expect(titles()).toHaveLength(4);
+  });
+
+  it('follows the issue in context: another issue gives its own ID and values', async () => {
+    const { user } = setup({ issueId: SECURITY_ISSUE.id });
+    await open(user);
+    // The second fixture issue is in the private Security project, which Ana (an owner) sees.
+    expect(titles()[0]).toBe('SEC-7Set status…');
+  });
+
+  it('goes back from a step to the actions', async () => {
+    const { user } = setup();
+    await open(user);
+    await user.keyboard('status{Enter}');
+    await user.keyboard('{Escape}');
+    expect(chip()).toBeUndefined();
+    expect(titles()).toHaveLength(5);
+  });
+
+  it('stops listing when the registering page goes away', async () => {
+    const { user } = setup();
+    cleanup();
+    const again = userEvent.setup();
+    render(
+      <StoreProvider store={issueStore()}>
+        <CommandMenuProvider>
+          <button type="button">Page</button>
+        </CommandMenuProvider>
+      </StoreProvider>,
+    );
+    await open(again);
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(user).toBeTruthy();
+  });
+});

@@ -12,6 +12,7 @@ export function matchRank(command: Command, query: string): 0 | 1 | 2 | null {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return 2;
   const title = fold(command.title);
+  if (command.titleStartOnly) return title.startsWith(words.join(' ')) ? 0 : null;
   const haystack = [title, command.description, ...(command.keywords ?? [])]
     .filter((text): text is string => Boolean(text))
     .map(fold)

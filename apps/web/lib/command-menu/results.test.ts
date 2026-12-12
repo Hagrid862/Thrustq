@@ -35,6 +35,15 @@ describe('matchRank', () => {
   });
 });
 
+describe('matchRank for a command found by the start of its title only', () => {
+  it('matches `assign` and `assign to me`, and not a later word', () => {
+    const assign = command('assign-me', 'Assign to me', { titleStartOnly: true, keywords: ['self'] });
+    expect(matchRank(assign, 'assign')).toBe(0);
+    expect(matchRank(assign, 'Assign to me')).toBe(0);
+    for (const query of ['me', 'to me', 'self']) expect(matchRank(assign, query)).toBeNull();
+  });
+});
+
 describe('resolveResults', () => {
   const sources = [
     source('a', [

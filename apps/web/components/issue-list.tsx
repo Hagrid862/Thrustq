@@ -17,6 +17,7 @@ import {
 import { type IssueScope, useIssueGroups, useRow } from '../lib/store';
 import { useSelection } from '../lib/use-selection';
 import { useCreateIssue } from './create-issue-provider';
+import { IssueCommands } from './issue-commands';
 import { IssueGroupHeader } from './issue-group-header';
 import { IssueRow } from './issue-row';
 
@@ -161,5 +162,11 @@ export function IssueList({ scope, workspace, filters }: Props) {
   }
   children.push(<div key="gap:end" aria-hidden style={{ height: listHeight(layout) - offsetAt(layout, drawnUpTo) }} />);
 
-  return <div ref={ref}>{children}</div>;
+  return (
+    <div ref={ref}>
+      {/* The keyboard-selected row is the issue the command menu acts on (F12, #194). */}
+      <IssueCommands issueId={selection.selectedId} />
+      {children}
+    </div>
+  );
 }

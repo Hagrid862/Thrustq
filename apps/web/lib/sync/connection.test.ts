@@ -128,6 +128,31 @@ describe('connection state, retries and sign-in', () => {
     expect(await readQueue(db)).toEqual([]);
   });
 
+  it('keeps syncing between a push that sent something and the end of the pull that follows', async () => {
+    const pulls = pullEndpoint();
+    const release: (() => void)[] = [];
+    let hold = false;
+    const { engine } = await openTab({
+      send: server.send,
+      sendPull: async (request, signal) => {
+        if (hold) await new Promise<void>((resolve) => release.push(resolve));
+        return pulls.send(request, signal);
+      },
+    });
+    engine.start();
+    await until(() => engine.getStatus().state === 'idle');
+
+    hold = true;
+    await engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+    await engine.push();
+    await until(() => release.length === 1);
+    // The push settled and its queue entry is sent; its effect is not in the copy yet.
+    expect(engine.getStatus()).toMatchObject({ state: 'syncing', pending: 0, hasCopy: true });
+
+    release[0]?.();
+    await until(() => engine.getStatus().state === 'idle');
+  });
+
   it('shows error while the API can’t be reached online, and idle again after a success', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     const environment = manualEnvironment();

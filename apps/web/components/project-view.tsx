@@ -1,0 +1,99 @@
+'use client';
+
+import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
+import { useProjectByPrefix, useProjectIssueCount, useRow, useStoreStatus } from '../lib/store';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useCreateIssue } from './create-issue-provider';
+import { EmptyState } from './empty-state';
+import { FirstRunEmptyState } from './first-run-empty-state';
+import { ProjectActions, ProjectBreadcrumb } from './project-header';
+import { ProjectIssueList } from './project-issue-list';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { ShellNotFound } from './shell-not-found';
+import { SkeletonList } from './skeleton-list';
+
+type BodyProps = {
+  state: ProjectViewState['kind'];
+  projectId: string | undefined;
+  /** Empties the filters; the no-results state's one action. */
+  onClearFilters: () => void;
+};
+
+/** The content card of a project's view: the list, or what stands in for it. `not-found` is the whole page, not here. */
+export function ProjectBody({ state, projectId, onClearFilters }: BodyProps) {
+  const createIssue = useCreateIssue();
+  switch (state) {
+    case 'list':
+      return projectId ? <ProjectIssueList projectId={projectId} /> : null;
+    case 'empty':
+      return <EmptyState kind="project" onCreateIssue={() => createIssue.open({ projectId })} />;
+    case 'no-results':
+      return <EmptyState kind="no-results" onClearFilters={onClearFilters} />;
+    case 'offline':
+      return <EmptyState kind="offline" />;
+    case 'error':
+      return <EmptyState kind="load-error" onReload={() => window.location.reload()} />;
+    default:
+      return <SkeletonList />;
+  }
+}
+
+type Props = {
+  /** The workspace slug of the address. */
+  workspace: string;
+  /** The project prefix of the address, already checked to be one. */
+  prefix: string;
+  /** The page was opened right after the workspace was created (F1 step 7): its empty state hints at Create project too. */
+  firstRun?: boolean;
+};
+
+/** No filter is ever set until the filters panel exists (#122), which replaces this with its own state. */
+const noFilters = { active: false, clear: () => {} } as const;
+
+/**
+ * A project's view (F9, #189): the header card, and in the content card the issue list or the state that stands in
+ * for it. `projectViewState` decides which; the rows themselves are `ProjectIssueList` (#190).
+ *
+ * The project comes from the local copy, so a visit never waits for the network once the copy is read. A project the
+ * person can't see is Not found like one that doesn't exist (D3), but only once the copy has had its first pull: before
+ * that the row may still be on its way, and the skeleton shows (after 150 ms, never for cached data).
+ */
+export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
+  const identity = useSyncIdentity();
+  const storeStatus = useStoreStatus();
+  const sync = useSyncStatus();
+  const project = useProjectByPrefix(prefix, identity?.userId);
+  const issueCount = useProjectIssueCount(project?.id);
+  const team = useRow('team', project?.team_id);
+
+  const { kind } = projectViewState({
+    identified: identity !== null,
+    storeReady: storeStatus === 'ready',
+    projectFound: project !== undefined,
+    sync,
+    issueCount,
+    filtersActive: noFilters.active,
+  });
+
+  if (kind === 'not-found') return <ShellNotFound />;
+
+  // Right after the workspace was created its Triage project is known to be empty, and its row may not have arrived yet.
+  const firstRunEmpty = firstRun && (kind === 'empty' || kind === 'loading');
+
+  return (
+    <>
+      <ShellHeader
+        title={project ? <ProjectBreadcrumb workspace={workspace} team={team} project={project} /> : prefix}
+        actions={project && <ProjectActions projectId={project.id} />}
+      />
+      <ShellContent>
+        {firstRunEmpty ? (
+          <FirstRunEmptyState workspace={workspace} prefix={prefix} />
+        ) : (
+          <ProjectBody state={kind} projectId={project?.id} onClearFilters={noFilters.clear} />
+        )}
+      </ShellContent>
+    </>
+  );
+}

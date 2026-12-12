@@ -55,6 +55,29 @@ describe('SegmentedControl', () => {
     expect(segment('Board').classList.contains('text-text-tertiary')).toBe(true);
   });
 
+  it('greys a disabled segment out: it can not be chosen and the arrow keys skip it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <SegmentedControl
+        label="View"
+        options={[
+          { value: 'list', label: 'List' },
+          { value: 'board', label: 'Board', disabled: true },
+        ]}
+        value="list"
+        onValueChange={onChange}
+      />,
+    );
+    const board = screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement;
+    expect(board.disabled).toBe(true);
+    expect(segment('Board').classList.contains('text-text-disabled')).toBe(true);
+    await user.click(board);
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('enters on the selected segment and leaves with one Tab', async () => {
     const user = userEvent.setup();
     render(<Views />);

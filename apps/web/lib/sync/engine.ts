@@ -545,6 +545,9 @@ export class SyncEngine {
   private pushEnded(outcome: PushOutcome, epoch: number): void {
     if (outcome.status === 'idle' || outcome.status === 'pushed') {
       this.pushFailures = 0;
+      // What the push sent shows in the copy only with the pull that follows: until it ends the copy is catching up, so
+      // a row the push created (a new project) is not "missing" yet. `pullEnded` clears it.
+      if (sentSomething(outcome)) this.status.update({ catchingUp: true });
       this.succeeded();
       return;
     }

@@ -10,6 +10,8 @@ export type SegmentedOption<Value extends string> = {
   /** Visible label, or the accessible name when the control is icon-only. */
   label: string;
   icon?: TablerIcon;
+  /** A segment for a view that isn't built yet: greyed, skipped by the arrow keys, never chosen. */
+  disabled?: boolean;
 };
 
 type Props<Value extends string> = {
@@ -54,9 +56,11 @@ export function SegmentedControl<Value extends string>({
               'inline-flex select-none items-center justify-center gap-6 rounded-4 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
               'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:-outline-offset-2 has-focus-visible:outline-solid',
               iconOnly ? 'aspect-square' : 'px-8',
-              checked
-                ? 'bg-surface-segment-selected text-text-primary active:bg-surface-selected'
-                : 'text-text-tertiary hover:bg-surface-hover',
+              option.disabled
+                ? 'text-text-disabled'
+                : checked
+                  ? 'bg-surface-segment-selected text-text-primary active:bg-surface-selected'
+                  : 'text-text-tertiary hover:bg-surface-hover',
             )}
           >
             <input
@@ -64,6 +68,7 @@ export function SegmentedControl<Value extends string>({
               name={name}
               value={option.value}
               checked={checked}
+              disabled={option.disabled}
               onChange={() => onValueChange(option.value)}
               aria-label={iconOnly ? option.label : undefined}
               className="sr-only"

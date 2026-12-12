@@ -10,12 +10,13 @@ import {
   emptyDraft,
   NO_TEAM_NOTICE,
   readLastProject,
+  STILL_LOADING_NOTICE,
 } from '../lib/issue/create-issue';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
 import { useShortcut } from '../lib/shortcuts/hooks';
-import { parseIssueKey, Query, useStore } from '../lib/store';
-import { useSyncIdentity } from '../lib/sync/provider';
+import { parseIssueKey, Query, useStore, useStoreStatus } from '../lib/store';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { CreateIssueDialog } from './create-issue-dialog';
 
@@ -65,6 +66,8 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
   const store = useStore();
   const identity = useSyncIdentity();
   const { canEdit } = useIssueMutation();
+  const { hasCopy } = useSyncStatus();
+  const storeStatus = useStoreStatus();
   const [session, setSession] = useState<{ id: number; open: boolean; initial: Draft } | null>(null);
 
   const open = useCallback(
@@ -84,12 +87,13 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
             lastProjectId: readLastProject(identity.workspaceId),
           });
       if (!project) {
-        toast(NO_TEAM_NOTICE);
+        // On a new device the first sync is still bringing the teams: an empty copy says nothing about membership yet.
+        toast(storeStatus === 'loading' || !hasCopy ? STILL_LOADING_NOTICE : NO_TEAM_NOTICE);
         return;
       }
       setSession({ id: (session?.id ?? 0) + 1, open: true, initial: emptyDraft(project.id, options.status) });
     },
-    [identity, canEdit, store, pathname, workspace, session],
+    [identity, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
   );
 
   useShortcut('create-issue', () => open());

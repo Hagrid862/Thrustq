@@ -2,14 +2,15 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NO_TEAM_NOTICE } from '../lib/issue/create-issue';
+import { NO_TEAM_NOTICE, STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, APPS, CAL, sidebarStore, WEBSITE } from '../lib/store/sidebar-fixture';
+import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { clearToasts, getToasts } from '../lib/toast';
 import { CreateIssueProvider, openProjectPrefix, useCreateIssue } from './create-issue-provider';
-import { fakeEngine } from './issue-picker-testing';
+import { fakeEngine, IDLE } from './issue-picker-testing';
 
 const navigation = vi.hoisted(() => ({ pathname: '/acme/my-issues', push: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -31,17 +32,30 @@ function Opener() {
         In Website
       </button>
       <input aria-label="Some field" />
+      <textarea aria-label="Some notes" />
+      {/* biome-ignore lint/a11y/useSemanticElements: a contenteditable region is what the Markdown editor is. */}
+      <div role="textbox" aria-label="Some editor" contentEditable suppressContentEditableWarning tabIndex={0} />
     </>
   );
 }
 
 const WORKSPACE = id('1');
 
-function setup({ userId = ANA, running = true }: { userId?: string; running?: boolean } = {}) {
+function setup({
+  userId = ANA,
+  running = true,
+  store = sidebarStore(),
+  hasCopy = true,
+}: {
+  userId?: string;
+  running?: boolean;
+  store?: Store;
+  hasCopy?: boolean;
+} = {}) {
   const user = userEvent.setup();
-  const fake = fakeEngine();
+  const fake = fakeEngine(undefined, { ...IDLE, hasCopy });
   render(
-    <StoreProvider store={sidebarStore()}>
+    <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={running ? fake.engine : null}>
           <CreateIssueProvider workspace="acme">
@@ -100,6 +114,24 @@ describe('CreateIssueProvider', () => {
     expect(dialog()).toBeNull();
   });
 
+  it.each([
+    ['a text field', 'Some field'],
+    ['a text area', 'Some notes'],
+    ['the editor', 'Some editor'],
+  ])('does not open on C in %s', async (_name, label) => {
+    const { user } = setup();
+    await user.click(screen.getByRole('textbox', { name: label }));
+    await user.keyboard('c');
+    expect(dialog()).toBeNull();
+    expect(getToasts()).toHaveLength(0);
+  });
+
+  it('does not open on a chord that only contains C (copy)', async () => {
+    const { user } = setup();
+    await user.keyboard('{Control>}c{/Control}{Meta>}c{/Meta}');
+    expect(dialog()).toBeNull();
+  });
+
   it('opens from the button, in the project that is open', async () => {
     navigation.pathname = '/acme/project/SITE';
     const { user } = setup();
@@ -138,6 +170,13 @@ describe('CreateIssueProvider', () => {
     await user.click(screen.getByRole('button', { name: 'Create issue button' }));
     expect(getToasts()[0]?.text).toBe(NO_TEAM_NOTICE);
     await user.keyboard('c');
+    expect(dialog()).toBeNull();
+  });
+
+  it('does not call it "no team" while the first sync has not brought the workspace', async () => {
+    const { user } = setup({ store: new Store(), hasCopy: false });
+    await user.keyboard('c');
+    expect(getToasts()[0]?.text).toBe(STILL_LOADING_NOTICE);
     expect(dialog()).toBeNull();
   });
 

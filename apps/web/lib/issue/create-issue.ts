@@ -17,6 +17,9 @@ import { toast } from '../toast';
 
 export const NO_TEAM_NOTICE = "You're not in a team yet. Ask an owner to add you.";
 
+/** Said instead of `NO_TEAM_NOTICE` while the first sync has not brought the workspace yet: nothing is known about teams. */
+export const STILL_LOADING_NOTICE = 'Your workspace is still loading. Try again in a moment.';
+
 /** What the form holds. Nothing is saved: closing it with content asks first, and a closed form is gone (F6). */
 export type Draft = {
   title: string;

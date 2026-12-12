@@ -1,0 +1,252 @@
+'use client';
+
+import { IconCalendar, IconUser } from '@tabler/icons-react';
+import type { SyncRow } from '@thrustq/shared';
+import Link from 'next/link';
+import { type ReactNode, useState } from 'react';
+import { cx } from '../lib/cx';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { routes } from '../lib/routes';
+import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
+import { useShortcut } from '../lib/shortcuts/hooks';
+import { personLabel, useIssueLabels, useProjectViewers, useRow, useUser } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { AssigneePicker } from './assignee-picker';
+import { Avatar } from './avatar';
+import { Icon } from './icon';
+import type { IssuePickerProps } from './issue-picker';
+import { LabelChip } from './label-chip';
+import { LabelsPicker } from './labels-picker';
+import { PriorityIcon, priorityNames } from './priority-icon';
+import { PriorityPicker } from './priority-picker';
+import { StatusIcon, statusNames } from './status-icon';
+import { StatusPicker } from './status-picker';
+
+type PickerName = 'status' | 'priority' | 'assignee' | 'labels';
+
+type Props = {
+  issue: SyncRow<'issue'>;
+  workspace: string;
+  className?: string;
+};
+
+/**
+ * The properties of the issue view (components.md, `issue/properties`): a description list of 32 px rows. Status,
+ * Priority, Assignee and Labels are buttons that open their picker under the row, by mouse and by `S`, `P`, `A`, `L`
+ * (and `I`, which assigns to you at once); Created by is plain text; Project shows where the issue is (moving is
+ * #116); Due date is the browser's date input (the date picker isn't drawn, components.md).
+ *
+ * #188 builds on this: the layout below 1024 px and the picker polish.
+ */
+export function IssueProperties({ issue, workspace, className }: Props) {
+  const [open, setOpen] = useState<PickerName | null>(null);
+  const { canEdit, mutate } = useIssueMutation();
+  const myId = useSyncIdentity()?.userId;
+  const viewers = useProjectViewers(issue.project_id);
+
+  const toggle = (name: PickerName) => () => setOpen((current) => (current === name ? null : name));
+  useShortcut('issue.set-status', toggle('status'), { enabled: canEdit });
+  useShortcut('issue.set-priority', toggle('priority'), { enabled: canEdit });
+  useShortcut('issue.assign', toggle('assignee'), { enabled: canEdit });
+  useShortcut('issue.add-labels', toggle('labels'), { enabled: canEdit });
+  // `I` assigns to you without a picker. It declines the key when it would do nothing, like the picker's own row.
+  const canAssignMe = canEdit && !!myId && issue.assignee_id !== myId && viewers.some((user) => user.id === myId);
+  useShortcut(
+    'issue.assign-to-me',
+    () => {
+      if (!canAssignMe || !myId) return false;
+      void mutate('issue.set_assignee', { issue_id: issue.id, assignee_id: myId });
+    },
+    { enabled: canAssignMe },
+  );
+
+  const picker = (name: PickerName): Pick<IssuePickerProps, 'open' | 'onOpenChange'> => ({
+    open: open === name,
+    onOpenChange: (next) => setOpen((current) => (next ? name : current === name ? null : current)),
+  });
+
+  return (
+    <section aria-labelledby="issue-properties-heading" className={className}>
+      <h2 id="issue-properties-heading" className="sr-only">
+        Properties
+      </h2>
+      <dl className="flex flex-col">
+        <Row name="Status">
+          <StatusPicker
+            issueId={issue.id}
+            {...picker('status')}
+            trigger={
+              <ValueButton name="Status" text={statusNames[issue.status]} shortcut="issue.set-status">
+                <StatusIcon status={issue.status} />
+                {statusNames[issue.status]}
+              </ValueButton>
+            }
+          />
+        </Row>
+        <Row name="Priority">
+          <PriorityPicker
+            issueId={issue.id}
+            {...picker('priority')}
+            trigger={
+              <ValueButton
+                name="Priority"
+                text={priorityNames[issue.priority]}
+                muted={issue.priority === 'none'}
+                shortcut="issue.set-priority"
+              >
+                <PriorityIcon priority={issue.priority} />
+                {priorityNames[issue.priority]}
+              </ValueButton>
+            }
+          />
+        </Row>
+        <CreatedBy creatorId={issue.creator_id} />
+        <Row name="Assignee">
+          <AssigneePicker
+            issueId={issue.id}
+            {...picker('assignee')}
+            trigger={<AssigneeButton assigneeId={issue.assignee_id} />}
+          />
+        </Row>
+        <Row name="Labels">
+          <LabelsPicker issueId={issue.id} {...picker('labels')} trigger={<LabelsButton issueId={issue.id} />} />
+        </Row>
+        <ProjectRow projectId={issue.project_id} workspace={workspace} />
+        <DueDate issueId={issue.id} value={issue.due_date} />
+      </dl>
+    </section>
+  );
+}
+
+const rowClass = 'flex min-h-menu-item items-center gap-8';
+const nameClass = 'w-88 shrink-0 text-small text-text-tertiary';
+
+function Row({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className={rowClass}>
+      <dt className={nameClass}>{name}</dt>
+      <dd className="min-w-0 flex-1">{children}</dd>
+    </div>
+  );
+}
+
+const valueClass =
+  'flex h-menu-item w-full min-w-0 items-center gap-8 rounded-6 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
+
+type ValueButtonProps = {
+  name: string;
+  /** What the value says, for the button's name: "Status: In Progress". */
+  text: string;
+  muted?: boolean;
+  shortcut: ShortcutId;
+  children: ReactNode;
+};
+
+/**
+ * The value of an editable row, a button that opens its picker. The picker adds `aria-expanded` and the ref; the name
+ * carries the property too, because the visible text is only the value.
+ */
+function ValueButton({ name, text, muted, shortcut, children, ...rest }: ValueButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={`${name}: ${text}`}
+      aria-haspopup="dialog"
+      aria-keyshortcuts={ariaKeyShortcuts(shortcut)}
+      className={cx(valueClass, muted ? 'text-text-tertiary' : 'text-text-primary')}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+function AssigneeButton({ assigneeId, ...rest }: { assigneeId: string | null }) {
+  const user = useUser(assigneeId);
+  const name = user ? personLabel(user) : null;
+  return (
+    <ValueButton name="Assignee" text={name ?? 'Unassigned'} muted={!name} shortcut="issue.assign" {...rest}>
+      {user && name ? <Avatar name={name} userId={user.id} size={16} /> : <Icon as={IconUser} />}
+      <span className="truncate">{name ?? 'Unassigned'}</span>
+    </ValueButton>
+  );
+}
+
+function LabelsButton({ issueId, ...rest }: { issueId: string }) {
+  const labels = useIssueLabels(issueId);
+  const text = labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', ');
+  return (
+    <ValueButton name="Labels" text={text} muted={labels.length === 0} shortcut="issue.add-labels" {...rest}>
+      {labels.length === 0 ? (
+        'No labels'
+      ) : (
+        <span className="flex flex-wrap gap-4 py-4">
+          {labels.map((label) => (
+            <LabelChip key={label.id} color={label.color}>
+              {label.name}
+            </LabelChip>
+          ))}
+        </span>
+      )}
+    </ValueButton>
+  );
+}
+
+/** Read-only, directly above Assignee: not a button, not focusable (components.md, accessibility.md). */
+function CreatedBy({ creatorId }: { creatorId: string }) {
+  const user = useUser(creatorId);
+  const name = user ? personLabel(user) : 'Someone';
+  return (
+    <div className={rowClass}>
+      <dt className={nameClass}>Created by</dt>
+      <dd className="flex min-w-0 flex-1 items-center gap-8 px-8 text-body text-text-secondary">
+        <Avatar name={name} userId={creatorId} size={14} />
+        <span className="truncate">{name}</span>
+      </dd>
+    </div>
+  );
+}
+
+/** Where the issue is. Moving it is #116, so the row is a link to the project, not a picker. */
+function ProjectRow({ projectId, workspace }: { projectId: string; workspace: string }) {
+  const project = useRow('project', projectId);
+  return (
+    <Row name="Project">
+      {project ? (
+        <Link href={routes.project(workspace, project.prefix)} className={cx(valueClass, 'text-text-primary')}>
+          <span className="truncate">{project.name}</span>
+        </Link>
+      ) : null}
+    </Row>
+  );
+}
+
+/**
+ * The due date, the browser's date input: the picker isn't drawn (components.md, "Issue view gaps"). A change is sent
+ * at once (`issue.set_due_date`, works offline); clearing the field sends `null`.
+ */
+function DueDate({ issueId, value }: { issueId: string; value: string | null }) {
+  const { canEdit, mutate } = useIssueMutation();
+  return (
+    <Row name="Due date">
+      <span className="flex items-center gap-8 px-8">
+        <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
+        <input
+          type="date"
+          aria-label="Due date"
+          value={value ?? ''}
+          disabled={!canEdit}
+          onChange={(event) => {
+            const next = event.currentTarget.value || null;
+            if (next === value) return;
+            void mutate('issue.set_due_date', { issue_id: issueId, due_date: next });
+          }}
+          className={cx(
+            'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',
+            value ? 'text-text-primary' : 'text-text-tertiary',
+          )}
+        />
+      </span>
+    </Row>
+  );
+}

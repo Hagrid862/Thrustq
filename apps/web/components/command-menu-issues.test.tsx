@@ -313,6 +313,66 @@ describe('search with / (F11)', () => {
   });
 });
 
+describe('search in descriptions and comments (#131)', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const textStore = () => {
+    const store = new Store();
+    store.batch((tx) =>
+      tx.replaceConfirmed({
+        ...sidebarRows,
+        issue: [
+          { ...rows.issue(id('d80'), WEB, 1), title: 'Crash on start', description: 'It crashes on iOS Safari.' },
+          { ...rows.issue(id('d81'), WEB, 2), title: 'Slow board' },
+          { ...rows.issue(id('d82'), OPS, 1), title: 'Quiet title', description: 'The vault code is in the doc.' },
+        ],
+        comment: [
+          { ...rows.comment(id('e80'), id('d81')), body: 'Reproduced on a Pixel with Tangerine.' },
+          { ...rows.comment(id('e81'), id('d82')), body: 'Rotate the vault now.' },
+        ],
+      } as never),
+    );
+    store.batch((tx) => tx.setStatus('ready'));
+    return store;
+  };
+
+  it('lists the issue with the snippet of its description, in the / search', async () => {
+    const user = setup(BEN, textStore());
+    await searchOpen(user);
+    await user.keyboard('safari');
+    expect(options().map((option) => option.textContent)).toEqual(['WEB-1Crash on startIt crashes on iOS Safari.']);
+    await user.keyboard('{Enter}');
+    expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-1');
+  });
+
+  it('labels a snippet from a comment, in the ⌘K menu too', async () => {
+    const user = setup(BEN, textStore());
+    await open(user);
+    await user.keyboard('tangerine');
+    expect(titles()).toEqual(['WEB-2Slow boardComment: Reproduced on a Pixel with Tangerine.']);
+  });
+
+  it('lists title matches before text matches, and never text of an issue the person cannot see', async () => {
+    const user = setup(BEN, textStore());
+    await searchOpen(user);
+    await user.keyboard('vault');
+    expect(screen.getByText('No results')).toBeTruthy();
+    await user.clear(screen.getByRole('combobox'));
+    await user.keyboard('slow');
+    expect(options().map((option) => option.textContent)).toEqual(['WEB-2Slow board']);
+  });
+
+  it('gives an owner the private issue found by its comment', async () => {
+    const user = setup(ANA, textStore());
+    await searchOpen(user);
+    await user.keyboard('rotate');
+    expect(options().map((option) => option.textContent)).toEqual(['OPS-1Quiet titleComment: Rotate the vault now.']);
+  });
+});
+
 describe('the command menu with 1,000 issues', () => {
   afterEach(cleanup);
 

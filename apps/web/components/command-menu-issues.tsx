@@ -22,6 +22,8 @@ import { StatusIcon } from './status-icon';
  *   issues are listed, results as you type. `Esc` closes it.
  * - An old ID (the issue moved to another project, D4) finds the issue too, shown as `WEB-9`, the title and
  *   "moved to API-7"; `Enter` opens it by its current ID.
+ * - Words that only the description or a comment has find the issue too, below the title and ID matches, with the
+ *   snippet around the match after the title ("Comment: …" when it is in a comment) (#131).
  *
  * The search reads the copy when the query changes, so it works offline and lists what the person may see and no more;
  * it lists at most `ISSUE_JUMP_LIMIT` issues, because the menu's list isn't virtualized. An issue the server hasn't
@@ -36,12 +38,14 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
   const find = useMemo<((text: string) => Command[]) | null>(() => {
     if (!userId) return null;
     return (text) =>
-      searchIssues(new Query(store), userId, text).map(({ issue, key, movedFrom }) => ({
+      searchIssues(new Query(store), userId, text).map(({ issue, key, movedFrom, match }) => ({
         id: `issue:${issue.id}`,
         title: issue.title,
         // An old ID is what was typed, so it shows first; where the issue lives now follows the title.
         reference: movedFrom ?? key,
-        description: movedFrom ? `moved to ${key}` : undefined,
+        description: movedFrom
+          ? `moved to ${key}`
+          : match && (match.field === 'comment' ? `Comment: ${match.snippet}` : match.snippet),
         group: 'issues',
         leading: <StatusIcon status={issue.status} />,
         run: (context) => {

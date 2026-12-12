@@ -280,7 +280,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone.
 
 **Search.** Trigger: `/`.
-1. `[SEARCH]` opens with focus in the field. Results update as you type: title matches and ID matches.
+1. `[SEARCH]` opens with focus in the field. Results update as you type: title matches and ID matches first, then issues whose description or a comment has the words, with the matching snippet after the title ("Comment: …" for a comment). It runs on the local copy, so it works offline.
 2. Typing an ID (`WEB-42`) jumps to it as the top result. **Old IDs** (D4) work too and show "moved to API-7".
 3. `J`/`K` or arrows, `Enter` opens `[ISSUE]`.
 

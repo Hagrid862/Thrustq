@@ -70,6 +70,11 @@ describe('parseEmails', () => {
     ]);
   });
 
+  it('reads an unquoted name with a comma, the way Outlook pastes it', () => {
+    expect(parseEmails('Doe, John <john@x.test>; Roe, Jane <jane@x.test>')).toEqual(['john@x.test', 'jane@x.test']);
+    expect(parseEmails('a@x.test, Cal <c@x.test>')).toEqual(['a@x.test', 'c@x.test']);
+  });
+
   it('does not lose bare addresses written before a bracketed one', () => {
     expect(parseEmails('a@x.test b@x.test Cal <c@x.test>')).toEqual(['a@x.test', 'b@x.test', 'c@x.test']);
   });

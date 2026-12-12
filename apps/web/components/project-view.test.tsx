@@ -88,14 +88,14 @@ describe('ProjectView', () => {
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Security, private');
     });
 
-    it('has the List | Board switch on the list, and a Filter toggle that is not yet usable', () => {
+    it('has the List | Board switch on the list, and a Filter toggle that opens the panel', () => {
       open('WEB');
       const group = screen.getByRole('radiogroup', { name: 'View' });
       expect((within(group).getByRole('radio', { name: 'List' }) as HTMLInputElement).checked).toBe(true);
       expect((within(group).getByRole('radio', { name: 'Board' }) as HTMLInputElement).disabled).toBe(false);
       const filter = screen.getByRole('button', { name: 'Filter' });
       expect(filter.getAttribute('aria-pressed')).toBe('false');
-      expect((filter as HTMLButtonElement).disabled).toBe(true);
+      expect((filter as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('opens Create issue with this project chosen', async () => {

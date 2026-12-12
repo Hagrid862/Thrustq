@@ -1,0 +1,330 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetCollapsedForTests } from '../lib/filters/panel-sections';
+import { id, rows, TEAM, WEB } from '../lib/local-db/testing';
+import { BUG, issueRows } from '../lib/store/issue-fixture';
+import { LOGIN, listStore } from '../lib/store/list-fixture';
+import { ANA, BEN, OTHER_TEAM } from '../lib/store/sidebar-fixture';
+import { setViewportWidth } from '../lib/testing/viewport';
+import { fakeEngine, ListProviders, pulled } from './list-view-testing';
+import { MyIssuesView } from './my-issues-view';
+import { ProjectView } from './project-view';
+import { TeamView } from './team-view';
+
+vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => ({ open: vi.fn() }) }));
+vi.mock('next/navigation', async () => (await import('../lib/testing/search-params')).navigationMock());
+
+/** Ben's Login issue carries the Bug label, so a label filter has something to find. */
+const store = () =>
+  listStore({ label: issueRows.label, issue_label: [{ ...rows.issueLabel(id('f2'), LOGIN), label_id: BUG }] });
+
+function open(view: 'team' | 'project' | 'mine', { userId = BEN, teamId = TEAM } = {}) {
+  render(
+    <ListProviders store={store()} userId={userId} engine={fakeEngine(pulled)}>
+      {view === 'team' ? (
+        <TeamView workspace="acme" teamId={teamId} />
+      ) : view === 'project' ? (
+        <ProjectView workspace="acme" prefix="WEB" />
+      ) : (
+        <MyIssuesView workspace="acme" />
+      )}
+    </ListProviders>,
+  );
+  return userEvent.setup();
+}
+
+const toggle = () => within(screen.getByRole('banner')).getByRole('button', { name: /^Filter/ });
+const bar = () => within(screen.getByRole('list', { name: 'Filters' }));
+const panel = () => screen.getByRole('complementary', { name: 'Filters' });
+const header = (name: string) => within(panel()).getByRole('button', { name });
+const rowTitles = () =>
+  within(screen.getByRole('main'))
+    .queryAllByRole('link')
+    .map((link) => link.textContent);
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/acme/team');
+  window.localStorage.clear();
+  resetCollapsedForTests();
+  setViewportWidth(1440);
+});
+afterEach(cleanup);
+
+describe('the filters panel beside the list', () => {
+  it('is closed until the Filter toggle opens it, and the toggle follows it', async () => {
+    const user = open('team');
+    expect(screen.queryByRole('complementary', { name: 'Filters' })).toBeNull();
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+    await user.click(toggle());
+    expect(panel()).toBeTruthy();
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    await user.click(toggle());
+    expect(screen.queryByRole('complementary', { name: 'Filters' })).toBeNull();
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('has the five sections on a team’s list, Status and Label open, the rest collapsed', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    const names = within(panel())
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent);
+    expect(names).toEqual(['Status', 'Priority', 'Label', 'Assignee', 'Project']);
+    expect(header('Status').getAttribute('aria-expanded')).toBe('true');
+    expect(header('Label').getAttribute('aria-expanded')).toBe('true');
+    expect(header('Priority').getAttribute('aria-expanded')).toBe('false');
+    expect(header('Assignee').getAttribute('aria-expanded')).toBe('false');
+    expect(header('Project').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('moves focus to the first section header when it opens', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    expect(document.activeElement).toBe(header('Status'));
+  });
+
+  it('lists the statuses in workflow order, and every label of the workspace', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    const status = within(screen.getByRole('group', { name: 'Status' }));
+    expect(status.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
+      'Backlog',
+      'Todo',
+      'In Progress',
+      'In Review',
+      'Done',
+      'Canceled',
+    ]);
+    const label = within(screen.getByRole('group', { name: 'Label' }));
+    expect(label.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
+      'Bug',
+      'Docs',
+      'Feature',
+    ]);
+  });
+
+  it('applies a value at once: the address, the list, the chip and the toggle’s count, with the panel still open', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    expect(rowTitles()).toHaveLength(5);
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Todo' }));
+    expect(window.location.search).toBe('?status=todo');
+    expect(rowTitles().sort()).toEqual(['Plan the quarter', 'Rotate keys', 'Wind it down']);
+    expect(bar().getByRole('button', { name: 'Status: Todo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter, 1 selected' }).getAttribute('aria-pressed')).toBe('true');
+    expect(panel()).toBeTruthy();
+    // Unchecking removes it again.
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Todo' }));
+    expect(window.location.search).toBe('');
+    expect(rowTitles()).toHaveLength(5);
+  });
+
+  it('combines fields with AND and values within a field with OR', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Todo' }));
+    await user.click(within(panel()).getByRole('checkbox', { name: 'In Progress' }));
+    expect(rowTitles().sort()).toEqual(['Fix the login', 'Plan the quarter', 'Rotate keys', 'Wind it down']);
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Bug' }));
+    expect(rowTitles()).toEqual(['Fix the login']);
+  });
+
+  it('counts the selected values on a collapsed section’s header', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Todo' }));
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Done' }));
+    await user.click(header('Status'));
+    expect(header('Status, 2 selected').getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('group', { name: 'Status' })).toBeNull();
+    expect(decodeURIComponent(window.location.search)).toBe('?status=todo,done');
+  });
+
+  it('remembers collapsed sections in this browser, across closing and a new page', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    await user.click(header('Status'));
+    await user.click(header('Priority'));
+    await user.click(toggle());
+    await user.click(toggle());
+    expect(header('Status').getAttribute('aria-expanded')).toBe('false');
+    expect(header('Priority').getAttribute('aria-expanded')).toBe('true');
+    expect(window.localStorage.getItem('thrustq:filter-sections')).toBe('["status","assignee","project"]');
+    // A new page load reads it from storage.
+    cleanup();
+    resetCollapsedForTests();
+    const again = open('team');
+    await again.click(toggle());
+    expect(header('Status').getAttribute('aria-expanded')).toBe('false');
+    expect(header('Priority').getAttribute('aria-expanded')).toBe('true');
+    expect(header('Label').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('offers Unassigned and the people who can see the team’s projects', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    await user.click(header('Assignee'));
+    const group = within(screen.getByRole('group', { name: 'Assignee' }));
+    expect(group.getAllByRole('checkbox')[0]).toBe(group.getByRole('checkbox', { name: 'Unassigned' }));
+    expect(group.getByRole('checkbox', { name: 'Ben' })).toBeTruthy();
+    expect(group.getByRole('checkbox', { name: 'Ana' })).toBeTruthy();
+    await user.click(group.getByRole('checkbox', { name: 'Unassigned' }));
+    expect(window.location.search).toBe('?assignee=none');
+    expect(rowTitles()).toEqual(['Pick a font']);
+  });
+
+  it('closes with Esc and returns focus to the Filter toggle', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    expect(document.activeElement).toBe(header('Status'));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('complementary', { name: 'Filters' })).toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it('reaches every header and open option with Tab, in order', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    expect(document.activeElement).toBe(header('Status'));
+    const order: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      await user.tab();
+      const el = document.activeElement as HTMLElement;
+      order.push(el.textContent || (el as HTMLInputElement).labels?.[0]?.textContent || '');
+    }
+    expect(order).toEqual(['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled', 'Priority', 'Label']);
+  });
+
+  it('clears every filter with "Clear filters", which shows only while one is set', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    expect(within(panel()).queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Todo' }));
+    await user.click(within(panel()).getByRole('button', { name: 'Clear filters' }));
+    expect(window.location.search).toBe('');
+    expect(within(panel()).queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    expect(rowTitles()).toHaveLength(5);
+  });
+
+  it('opens from a chip’s text and from "+ Filter", and stays open on a second click', async () => {
+    window.history.replaceState(null, '', '/acme/team?status=todo');
+    const user = open('team');
+    expect(screen.queryByRole('complementary', { name: 'Filters' })).toBeNull();
+    await user.click(bar().getByText('Todo'));
+    expect(within(panel()).getByRole('checkbox', { name: 'Todo' })).toHaveProperty('checked', true);
+    // A chip while it is open leaves it open; the toggle closes it; "+ Filter" opens it again.
+    await user.click(bar().getByText('Todo'));
+    expect(panel()).toBeTruthy();
+    await user.click(toggle());
+    expect(screen.queryByRole('complementary', { name: 'Filters' })).toBeNull();
+    await user.click(bar().getByRole('button', { name: 'Filter' }));
+    expect(panel()).toBeTruthy();
+  });
+
+  it('lists a selected value this copy does not know as "Unknown", so it can be unchecked', async () => {
+    const gone = id('9ff');
+    window.history.replaceState(null, '', `/acme/team?label=${gone}`);
+    const user = open('team');
+    await user.click(toggle());
+    const box = within(screen.getByRole('group', { name: 'Label' })).getByRole('checkbox', { name: 'Unknown' });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    await user.click(box);
+    expect(window.location.search).toBe('');
+  });
+});
+
+describe('which sections a page has', () => {
+  it('a project’s list has no Project section (every issue is in it)', async () => {
+    const user = open('project');
+    await user.click(toggle());
+    expect(within(panel()).queryByRole('button', { name: 'Project' })).toBeNull();
+    expect(within(panel()).getAllByRole('heading', { level: 3 })).toHaveLength(4);
+  });
+
+  it('a team with one project has no Project section either', async () => {
+    const user = open('team', { userId: ANA, teamId: OTHER_TEAM });
+    await user.click(toggle());
+    expect(within(panel()).queryByRole('button', { name: 'Project' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Status' })).toBeTruthy();
+  });
+
+  it('My issues has no Assignee section, and a Project section as it spans projects', async () => {
+    const user = open('mine');
+    await user.click(toggle());
+    const names = within(panel())
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent);
+    expect(names).toEqual(['Status', 'Priority', 'Label', 'Project']);
+    await user.click(header('Project'));
+    const projects = within(screen.getByRole('group', { name: 'Project' }))
+      .getAllByRole('checkbox')
+      .map((box) => box.closest('label')?.textContent);
+    expect(projects).toEqual(['Triage', 'Security', 'Website']);
+  });
+
+  it('ignores an assignee in the address of My issues', async () => {
+    window.history.replaceState(null, '', `/acme/my-issues?assignee=${ANA}`);
+    open('mine');
+    expect(screen.queryByRole('button', { name: /Assignee/ })).toBeNull();
+    expect(toggle()).toBeTruthy();
+  });
+});
+
+describe('the filters panel as an overlay', () => {
+  it('is a dialog on the scrim between 768 and 1023 px, with close and "Show N issues"', async () => {
+    setViewportWidth(900);
+    const user = open('team');
+    await user.click(toggle());
+    const dialog = await screen.findByRole('dialog', { name: 'Filters' });
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(5);
+    expect(within(dialog).getByRole('button', { name: 'Close filters' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Show 5 issues' })).toBeTruthy();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Todo' }));
+    expect(window.location.search).toBe('?status=todo');
+    expect(within(dialog).getByRole('button', { name: 'Show 3 issues' })).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Show 3 issues' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The filter stays; focus goes back to where it came from.
+    expect(window.location.search).toBe('?status=todo');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filter, 1 selected' }));
+  });
+
+  it('says "Show 1 issue" for one', async () => {
+    setViewportWidth(900);
+    const user = open('team');
+    await user.click(toggle());
+    const dialog = await screen.findByRole('dialog', { name: 'Filters' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Backlog' }));
+    expect(within(dialog).getByRole('button', { name: 'Show 1 issue' })).toBeTruthy();
+  });
+
+  it('closes with Esc and returns focus to the toggle', async () => {
+    setViewportWidth(900);
+    const user = open('team');
+    await user.click(toggle());
+    await screen.findByRole('dialog', { name: 'Filters' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it('is the same overlay on a phone', async () => {
+    setViewportWidth(390);
+    const user = open('team');
+    await user.click(toggle());
+    expect(await screen.findByRole('dialog', { name: 'Filters' })).toBeTruthy();
+  });
+
+  it('becomes the card when the window grows past 1024 px while open', async () => {
+    setViewportWidth(900);
+    const user = open('team');
+    await user.click(toggle());
+    await screen.findByRole('dialog', { name: 'Filters' });
+    setViewportWidth(1440);
+    await waitFor(() => expect(screen.getByRole('complementary', { name: 'Filters' })).toBeTruthy());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

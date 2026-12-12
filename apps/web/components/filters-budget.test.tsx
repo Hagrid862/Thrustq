@@ -5,17 +5,24 @@
  * measured time is printed and goes in the PR. Each is held by the fastest of several runs and stretched on a busy
  * machine (see `../lib/testing/budget.ts`).
  */
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { SyncRow } from '@thrustq/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_FILTERS, type IssueFilters, NO_ASSIGNEE } from '../lib/filters/model';
+import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { issueRows } from '../lib/store/issue-fixture';
 import { ANA, BEN } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { slowdown, timeCalibration } from '../lib/testing/budget';
+import { setViewportWidth } from '../lib/testing/viewport';
+import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { ProjectIssueList } from './project-issue-list';
+import { ProjectView } from './project-view';
+
+vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => ({ open: vi.fn() }) }));
+vi.mock('next/navigation', async () => (await import('../lib/testing/search-params')).navigationMock());
 
 const ISSUES = 1_000;
 const RUNS = 5;
@@ -98,6 +105,59 @@ describe('1,000 issues in a list', () => {
     const factor = slowdown(calibration);
     console.info(
       `1,000 issues, filters changed in the list (slowest of ${steps.length} changes, best of ${RUNS} runs, ` +
+        `machine slowdown ${factor.toFixed(1)}x): ${best.toFixed(1)} ms`,
+    );
+    expect(best).toBeLessThan(BUDGET * factor);
+  }, 30_000);
+});
+
+describe('1,000 issues behind the filters panel', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/acme/project/WEB');
+    window.localStorage.clear();
+    setViewportWidth(1440);
+  });
+  afterEach(cleanup);
+
+  it('update within the budget when a value is checked in the panel', () => {
+    const s = store();
+    const times: number[] = [];
+    const calibration: number[] = [];
+    for (let run = 0; run < RUNS; run++) {
+      calibration.push(timeCalibration());
+      window.history.replaceState(null, '', '/acme/project/WEB');
+      window.localStorage.clear();
+      resetCollapsedForTests();
+      render(
+        <ListProviders store={s} userId={BEN} engine={fakeEngine(pulled)}>
+          <ProjectView workspace="acme" prefix="WEB" />
+        </ListProviders>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      const panel = within(screen.getByRole('complementary', { name: 'Filters' }));
+      fireEvent.click(panel.getByRole('button', { name: 'Priority' }));
+      // A click in the panel to the list re-rendered: the address, the selector over 1,000 issues, the rows.
+      const clicks = [
+        () => panel.getByRole('checkbox', { name: 'Todo' }),
+        () => panel.getByRole('checkbox', { name: 'In Progress' }),
+        () => panel.getByRole('checkbox', { name: 'Urgent' }),
+        () => panel.getByRole('checkbox', { name: 'Label 0' }),
+        () => panel.getByRole('checkbox', { name: 'Todo' }),
+      ];
+      let worst = 0;
+      for (const box of clicks) {
+        const target = box();
+        const start = performance.now();
+        act(() => fireEvent.click(target));
+        worst = Math.max(worst, performance.now() - start);
+      }
+      times.push(worst);
+      cleanup();
+    }
+    const best = Math.min(...times);
+    const factor = slowdown(calibration);
+    console.info(
+      `1,000 issues, a value checked in the filters panel (slowest of 5 clicks, best of ${RUNS} runs, ` +
         `machine slowdown ${factor.toFixed(1)}x): ${best.toFixed(1)} ms`,
     );
     expect(best).toBeLessThan(BUDGET * factor);

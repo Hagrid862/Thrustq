@@ -48,10 +48,10 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('MyIssuesView', () => {
-  it('is titled My issues, with Filter (not yet usable) and Create issue', async () => {
+  it('is titled My issues, with Filter and Create issue', async () => {
     const user = open();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My issues');
-    expect((screen.getByRole('button', { name: 'Filter' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Filter' }) as HTMLButtonElement).disabled).toBe(false);
     await user.click(screen.getByRole('banner').querySelector('button[aria-label="Create issue"]') as HTMLElement);
     expect(createIssue.open).toHaveBeenCalledWith({ projectId: undefined });
   });

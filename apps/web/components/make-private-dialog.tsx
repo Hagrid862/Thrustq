@@ -13,7 +13,10 @@ import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 
-type Impact = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; impact: ProjectAccessImpact };
+type Impact =
+  | { status: 'loading' }
+  | { status: 'failed' }
+  | { status: 'ready'; impact: ProjectAccessImpact; refreshing: boolean };
 
 type Props = {
   projectId: string;
@@ -225,17 +228,18 @@ function ConfirmStep({
   useEffect(() => {
     if (!online) return;
     const controller = new AbortController();
-    setState((current) => (current.status === 'ready' ? current : { status: 'loading' }));
+    // The old numbers stay on screen meanwhile, but Make private waits for the new ones.
+    setState((current) => (current.status === 'ready' ? { ...current, refreshing: true } : { status: 'loading' }));
     api('post', '/api/projects/{projectId}/access-impact', {
       path: { projectId },
       body: { access: 'private', member_ids: [...memberIds] },
       signal: controller.signal,
     }).then(
-      (impact) => setState({ status: 'ready', impact }),
+      (impact) => setState({ status: 'ready', impact, refreshing: false }),
       (error: unknown) => {
         if (controller.signal.aborted) return;
         safeReportError(error);
-        setState((current) => (current.status === 'ready' ? current : { status: 'failed' }));
+        setState({ status: 'failed' });
       },
     );
     return () => controller.abort();
@@ -243,7 +247,7 @@ function ConfirmStep({
 
   const unavailable = !online
     ? NEEDS_CONNECTION_TEXT
-    : state.status === 'loading'
+    : state.status === 'loading' || (state.status === 'ready' && state.refreshing)
       ? 'Checking who will lose access…'
       : state.status === 'failed'
         ? 'Couldn’t check who will lose access'

@@ -1,12 +1,14 @@
 import type { SyncRow } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
-import { id, rows, WEB } from '../local-db/testing';
+import { id, pull, remove, rows, WEB } from '../local-db/testing';
 import { Query } from '../store';
 import { KEYS, listRows, listStore, OPS_TASK } from '../store/list-fixture';
+import { applyPullToStore } from '../store/pull';
 import { ANA, BEN, OPS, SECURITY, sidebarRows } from '../store/sidebar-fixture';
 import { Store } from '../store/store';
 import { slowdown, timeCalibration } from '../testing/budget';
 import { ISSUE_JUMP_LIMIT, searchIssues } from './search';
+import { snippetAround } from './search-snippet';
 
 const search = (userId: string, text: string, options?: { limit?: number }, store = listStore()) =>
   searchIssues(new Query(store), userId, text, options).map((hit) => hit.key);
@@ -197,25 +199,268 @@ describe('searchIssues', () => {
   });
 });
 
-describe('searchIssues with 1,000 issues', () => {
-  /** A laptop needs about 1 ms (a first call about 5, folding every title); the bound is generous for CI. */
-  const BUDGET_MS = 50;
-  const RUNS = 7;
-
-  it('answers well within the time of a keystroke, a first call too', () => {
+describe('searchIssues in descriptions and comments (#131)', () => {
+  const DESC = id('d70');
+  const OTHER = id('d71');
+  const issue = (issueId: string, number: number, title: string, description = '', projectId = WEB) => ({
+    ...rows.issue(issueId, projectId, number),
+    title,
+    description,
+  });
+  const comment = (commentId: string, issueId: string, body: string, createdAt = '2026-12-01T00:00:00.000Z') => ({
+    ...rows.comment(commentId, issueId),
+    body,
+    created_at: createdAt,
+  });
+  const textStore = (extra: Record<string, unknown[]> = {}) => {
     const store = new Store();
     store.batch((tx) =>
       tx.replaceConfirmed({
         ...sidebarRows,
-        issue: Array.from({ length: 1_000 }, (_, i) => ({
-          ...rows.issue(id(`1${i.toString(16).padStart(5, '0')}`), WEB, i + 1),
-          title: `Rework the ${['billing', 'sign-in', 'board', 'search', 'import'][i % 5]} flow, part ${i}`,
-        })),
-      }),
+        issue: [
+          issue(DESC, 1, 'Crash on start', 'The app crashes on iOS Safari after the splash screen.'),
+          issue(OTHER, 2, 'Slow board', 'Dragging is slow.'),
+        ],
+        comment: [comment(id('e70'), OTHER, 'Reproduced with the Tangerine theme on a Pixel.')],
+        ...extra,
+      } as never),
     );
-    const texts = ['r', 're', 'rework', 'rework bill', 'web-5', '42', 'zzz'];
+    return store;
+  };
+  const hits = (userId: string, text: string, store = textStore()) =>
+    searchIssues(new Query(store), userId, text).map((hit) => ({ key: hit.key, match: hit.match }));
+
+  it('finds an issue by words of its description, with the snippet around the match', () => {
+    expect(hits(BEN, 'safari')).toEqual([
+      {
+        key: 'WEB-1',
+        match: { field: 'description', snippet: 'The app crashes on iOS Safari after the splash screen.' },
+      },
+    ]);
+  });
+
+  it('finds an issue by words of a comment, with the snippet from the comment', () => {
+    expect(hits(BEN, 'tangerine')).toEqual([
+      { key: 'WEB-2', match: { field: 'comment', snippet: 'Reproduced with the Tangerine theme on a Pixel.' } },
+    ]);
+  });
+
+  it('ignores case and accents in texts, and shows the original text', () => {
+    const store = textStore({
+      issue: [issue(DESC, 1, 'Note', 'Zażółć gęślą jaźń: Café Łódź')],
+    });
+    expect(hits(BEN, 'LODZ cafe', store)).toEqual([
+      { key: 'WEB-1', match: { field: 'description', snippet: 'Zażółć gęślą jaźń: Café Łódź' } },
+    ]);
+    expect(hits(BEN, 'zazolc', store)).toHaveLength(1);
+  });
+
+  it('needs every word, in the title, the description or one comment', () => {
+    expect(hits(BEN, 'crashes xyz')).toEqual([]);
+    // A word of the title and a word of the description.
+    expect(hits(BEN, 'crash splash').map((hit) => hit.key)).toEqual(['WEB-1']);
+    // Words of the description and of one comment together; the snippet is where the last words were found.
+    expect(hits(BEN, 'dragging tangerine').map((hit) => [hit.key, hit.match?.field])).toEqual([['WEB-2', 'comment']]);
+    // Words of two comments are in no single comment.
+    const two = textStore({
+      comment: [comment(id('e75'), OTHER, 'only mango'), comment(id('e76'), OTHER, 'only papaya')],
+    });
+    expect(hits(BEN, 'mango papaya', two)).toEqual([]);
+    // A title word and a comment word.
+    expect(hits(BEN, 'board tangerine').map((hit) => hit.key)).toEqual(['WEB-2']);
+  });
+
+  it('ranks title and ID matches above description matches above comment matches', () => {
+    const store = textStore({
+      issue: [
+        issue(id('d72'), 1, 'Unrelated', 'The tangerine theme looks off.'),
+        issue(id('d73'), 2, 'Tangerine theme', ''),
+        issue(id('d74'), 3, 'Other', ''),
+        issue(id('d75'), 4, 'Something else', 'nothing here'),
+      ],
+      comment: [comment(id('e71'), id('d74'), 'A tangerine too')],
+    });
+    expect(hits(BEN, 'tangerine', store).map((hit) => [hit.key, hit.match?.field])).toEqual([
+      ['WEB-2', undefined],
+      ['WEB-1', 'description'],
+      ['WEB-3', 'comment'],
+    ]);
+    // A title hit has no snippet even when its description holds the word too.
+    const both = textStore({ issue: [issue(id('d76'), 1, 'Tangerine', 'tangerine tangerine')] });
+    expect(hits(BEN, 'tangerine', both)).toEqual([{ key: 'WEB-1', match: undefined }]);
+  });
+
+  it('puts a text match below an ID match of another issue', () => {
+    const store = textStore({
+      issue: [issue(id('d77'), 1, 'First', 'See web-2 for details'), issue(id('d78'), 2, 'Second', '')],
+    });
+    expect(hits(BEN, 'web-2', store).map((hit) => hit.key)).toEqual(['WEB-2', 'WEB-1']);
+  });
+
+  it('takes the newest comment that has the words', () => {
+    const store = textStore({
+      comment: [
+        comment(id('e72'), OTHER, 'first: tangerine', '2026-12-01T00:00:00.000Z'),
+        comment(id('e73'), OTHER, 'second: tangerine', '2026-12-02T00:00:00.000Z'),
+      ],
+    });
+    expect(hits(BEN, 'tangerine', store)[0]?.match?.snippet).toBe('second: tangerine');
+  });
+
+  it('does not look in descriptions and comments for a word of one letter', () => {
+    expect(hits(BEN, 'f')).toEqual([]);
+    expect(hits(BEN, 'af').map((hit) => hit.key)).toEqual(['WEB-1']);
+  });
+
+  it('follows an edited comment, a new comment and a changed description in the copy', () => {
+    const store = textStore();
+    const edited = comment(id('e70'), OTHER, 'Fixed in the Mango build.');
+    store.batch((tx) => tx.addLayers([{ id: 'c1', apply: (view) => view.put('comment', edited) }]));
+    expect(hits(BEN, 'tangerine', store)).toEqual([]);
+    expect(hits(BEN, 'mango', store)).toHaveLength(1);
+    // Offline: a comment still waiting to be sent is searchable too.
+    store.batch((tx) =>
+      tx.addLayers([{ id: 'c2', apply: (view) => view.put('comment', comment(id('e74'), DESC, 'Papaya')) }]),
+    );
+    expect(hits(BEN, 'papaya', store).map((hit) => hit.key)).toEqual(['WEB-1']);
+    store.batch((tx) =>
+      tx.addLayers([{ id: 'c3', apply: (view) => view.put('issue', issue(DESC, 1, 'Crash on start', 'Now quince.')) }]),
+    );
+    expect(hits(BEN, 'safari', store)).toEqual([]);
+    expect(hits(BEN, 'quince', store)).toHaveLength(1);
+  });
+
+  describe('never shows what the person cannot see', () => {
+    // Ops is a private project Ben is not in, and the copy still holds its issue (see the title tests above).
+    const secret = (store = textStore()) => {
+      store.batch((tx) =>
+        tx.replaceConfirmed({
+          ...sidebarRows,
+          issue: [issue(id('d80'), 1, 'Quiet title', 'The vault code is in the doc.', OPS)],
+          comment: [comment(id('e80'), id('d80'), 'Rotate the vault code now.')],
+        } as never),
+      );
+      return store;
+    };
+
+    it('in the description or a comment of a private project', () => {
+      const store = secret();
+      expect(hits(BEN, 'vault', store)).toEqual([]);
+      expect(hits(BEN, 'rotate vault', store)).toEqual([]);
+      expect(hits(ANA, 'vault', store).map((hit) => [hit.key, hit.match?.field])).toEqual([['OPS-1', 'description']]);
+      expect(hits(ANA, 'rotate', store).map((hit) => [hit.key, hit.match?.field])).toEqual([['OPS-1', 'comment']]);
+    });
+
+    it('when the issue moved into a private project the person is not in', () => {
+      const store = textStore();
+      store.batch((tx) =>
+        tx.addLayers([
+          {
+            id: 'mv',
+            apply: (view) => view.put('issue', { ...issue(DESC, 1, 'Crash on start', 'iOS Safari', OPS) }),
+          },
+        ]),
+      );
+      expect(hits(BEN, 'safari', store)).toEqual([]);
+    });
+
+    it('for a comment the pull purged, and for one that was deleted', () => {
+      const store = textStore();
+      expect(hits(BEN, 'tangerine', store)).toHaveLength(1);
+      store.batch((tx) => applyPullToStore(tx, pull('2', [remove('comment', id('e70'))])));
+      expect(hits(BEN, 'tangerine', store)).toEqual([]);
+      expect(hits(BEN, 'dragging', store)).toHaveLength(1);
+    });
+
+    it('for the comments of an issue the pull deleted, or of a project it purged', () => {
+      const store = textStore();
+      store.batch((tx) => applyPullToStore(tx, pull('2', [remove('issue', OTHER)])));
+      expect(hits(BEN, 'tangerine', store)).toEqual([]);
+      expect(hits(BEN, 'dragging', store)).toEqual([]);
+      const purged = textStore();
+      purged.batch((tx) => applyPullToStore(tx, pull('2', [], { purge: { projects: [WEB] } })));
+      expect(hits(ANA, 'tangerine', purged)).toEqual([]);
+      expect(hits(ANA, 'safari', purged)).toEqual([]);
+    });
+
+    it('for someone who is not a current member', () => {
+      expect(hits(sidebarRows.user[3]?.id as string, 'safari')).toEqual([]);
+    });
+  });
+});
+
+describe('snippetAround', () => {
+  it('shows the whole text when it is short', () => {
+    expect(snippetAround('Hello there', ['there'])).toBe('Hello there');
+  });
+
+  it('cuts a long text around the match, at words, with ellipses', () => {
+    const text = `${'alpha beta gamma delta '.repeat(8)}NEEDLE ${'epsilon zeta eta theta '.repeat(8)}`.trim();
+    const snippet = snippetAround(text, ['needle']) as string;
+    expect(snippet).toContain('NEEDLE');
+    expect(snippet.startsWith('…')).toBe(true);
+    expect(snippet.endsWith('…')).toBe(true);
+    expect(snippet.length).toBeLessThanOrEqual(110);
+    expect(snippet).not.toMatch(/\s{2}/);
+  });
+
+  it('collapses Markdown line breaks and blank lines', () => {
+    expect(snippetAround('# Title\n\n- first\n- second item', ['second'])).toBe('# Title - first - second item');
+  });
+
+  it('finds positions in the original text when folding changes its length', () => {
+    const text = `${'Łódź '.repeat(30)}Café au lait ${'ĄĆĘ '.repeat(30)}`.trim();
+    expect(snippetAround(text, ['cafe au'])).toContain('Café au lait');
+  });
+
+  it('shows the earliest of several words, and the start of the text when none is there', () => {
+    expect(snippetAround('one two three', ['three', 'two'])).toBe('one two three');
+    expect(snippetAround('one two three', ['four'])).toBe('one two three');
+    expect(snippetAround(`start ${'x '.repeat(100)}`, ['four'])).toMatch(/^start x x.*…$/);
+  });
+});
+
+describe('searchIssues with 1,000 issues', () => {
+  /** A laptop needs about 1 ms for titles; descriptions and comments are folded once (a first call), the bound is generous for CI. */
+  const BUDGET_MS = 50;
+  const RUNS = 7;
+  const LOREM = 'Steps to reproduce: open the board, drag a card over the filter, then sign in again. '.repeat(12);
+
+  const bigRows = () => ({
+    ...sidebarRows,
+    issue: Array.from({ length: 1_000 }, (_, i) => ({
+      ...rows.issue(id(`1${i.toString(16).padStart(5, '0')}`), WEB, i + 1),
+      title: `Rework the ${['billing', 'sign-in', 'board', 'search', 'import'][i % 5]} flow, part ${i}`,
+      // About 1 KB of Markdown each, and a marker word that is in one of them only.
+      description: `${LOREM}${i === 777 ? ' needle ' : ''}`,
+    })),
+    comment: Array.from({ length: 3_000 }, (_, i) => ({
+      ...rows.comment(id(`2${i.toString(16).padStart(5, '0')}`), id(`1${(i % 1_000).toString(16).padStart(5, '0')}`)),
+      body: `Seen on Safari ${i}. ${'Thanks for the report, looking into it. '.repeat(5)}${i === 1_234 ? 'unicorn' : ''}`,
+    })),
+  });
+
+  it('answers well within the time of a keystroke, a first call too, with descriptions and comments', () => {
+    const big = bigRows();
+    const store = new Store();
+    store.batch((tx) => tx.replaceConfirmed(big as never));
+    // Titles decide the first three; the others look in 1,000 descriptions and 3,000 comments.
+    const texts = [
+      'r',
+      're',
+      'rework',
+      'rework bill',
+      'web-5',
+      '42',
+      'zzz',
+      'needle',
+      'unicorn',
+      'drag filter',
+      'safari',
+    ];
     const calibration: number[] = [];
     const first: number[] = [];
+    const firstText: number[] = [];
     const warm: number[] = [];
     for (let run = 0; run < RUNS; run++) {
       calibration.push(timeCalibration());
@@ -224,23 +469,33 @@ describe('searchIssues with 1,000 issues', () => {
       const fresh = new Store();
       fresh.batch((tx) =>
         tx.replaceConfirmed({
-          ...sidebarRows,
-          issue: (store.rows('issue') as SyncRow<'issue'>[]).map((row) => ({ ...row })),
-        }),
+          ...big,
+          issue: big.issue.map((row) => ({ ...row })),
+          comment: big.comment.map((row) => ({ ...row })),
+        } as never),
       );
       let start = performance.now();
       searchIssues(new Query(fresh), BEN, texts[0] as string);
       first.push(performance.now() - start);
+      // The first search for words only descriptions and comments have folds all of them.
       start = performance.now();
-      for (const text of texts) searchIssues(new Query(fresh), BEN, text);
+      searchIssues(new Query(fresh), BEN, 'zzz');
+      firstText.push(performance.now() - start);
+      start = performance.now();
+      for (const text of texts) {
+        searchIssues(new Query(fresh), BEN, text);
+      }
       warm.push((performance.now() - start) / texts.length);
     }
     const factor = slowdown(calibration);
     console.info(
-      `search over 1,000 issues: first call ${Math.min(...first).toFixed(1)} ms, later calls ${Math.min(...warm).toFixed(2)} ms each (bound ${BUDGET_MS * factor} ms)`,
+      `search over 1,000 issues with descriptions and comments: first call ${Math.min(...first).toFixed(1)} ms, first text search ${Math.min(...firstText).toFixed(1)} ms, later calls ${Math.min(...warm).toFixed(2)} ms each (bound ${BUDGET_MS * factor} ms)`,
     );
     expect(Math.min(...first)).toBeLessThan(BUDGET_MS * factor);
+    expect(Math.min(...firstText)).toBeLessThan(BUDGET_MS * 3 * factor);
     expect(Math.min(...warm)).toBeLessThan(BUDGET_MS * factor);
     expect(searchIssues(new Query(store), BEN, 'rework')).toHaveLength(ISSUE_JUMP_LIMIT);
+    expect(searchIssues(new Query(store), BEN, 'needle').map((hit) => hit.key)).toEqual(['WEB-778']);
+    expect(searchIssues(new Query(store), BEN, 'unicorn').map((hit) => hit.key)).toEqual(['WEB-235']);
   });
 });

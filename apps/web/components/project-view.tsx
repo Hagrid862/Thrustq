@@ -8,13 +8,13 @@ import { usePhone } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { EmptyState } from './empty-state';
 import { FirstRunEmptyState } from './first-run-empty-state';
+import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
 import { ProjectActions, ProjectBreadcrumb } from './project-header';
 import { ProjectIssueList } from './project-issue-list';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { SkeletonList } from './skeleton-list';
 
 type BodyProps = {
   state: ProjectViewState['kind'];
@@ -30,25 +30,19 @@ type BodyProps = {
 /** The content card of a project's view: the list, or what stands in for it. `not-found` is the whole page, not here. */
 export function ProjectBody({ state, projectId, workspace, onClearFilters, layout = 'list' }: BodyProps) {
   const createIssue = useCreateIssue();
-  switch (state) {
-    case 'list':
-      if (!projectId) return null;
-      return layout === 'board' ? (
-        <ProjectBoard projectId={projectId} workspace={workspace} />
-      ) : (
-        <ProjectIssueList projectId={projectId} workspace={workspace} />
-      );
-    case 'empty':
-      return <EmptyState kind="project" onCreateIssue={() => createIssue.open({ projectId })} />;
-    case 'no-results':
-      return <EmptyState kind="no-results" onClearFilters={onClearFilters} />;
-    case 'offline':
-      return <EmptyState kind="offline" />;
-    case 'error':
-      return <EmptyState kind="load-error" onReload={() => window.location.reload()} />;
-    default:
-      return <SkeletonList />;
-  }
+  const list = !projectId ? null : layout === 'board' ? (
+    <ProjectBoard projectId={projectId} workspace={workspace} />
+  ) : (
+    <ProjectIssueList projectId={projectId} workspace={workspace} />
+  );
+  return (
+    <ListStateBody
+      state={state}
+      list={list}
+      empty={<EmptyState kind="project" onCreateIssue={() => createIssue.open({ projectId })} />}
+      onClearFilters={onClearFilters}
+    />
+  );
 }
 
 type Props = {

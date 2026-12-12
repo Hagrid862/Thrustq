@@ -13,15 +13,15 @@ import {
   listHeight,
   offsetAt,
 } from '../lib/list/windowing';
-import { useIssueGroups, useRow } from '../lib/store';
+import { type IssueScope, useIssueGroups, useRow } from '../lib/store';
 import { useSelection } from '../lib/use-selection';
 import { useCreateIssue } from './create-issue-provider';
 import { IssueGroupHeader } from './issue-group-header';
 import { IssueRow } from './issue-row';
 
 type Props = {
-  /** The project whose issues the list shows. */
-  projectId: string;
+  /** Whose issues the list shows: a project's, a team's (all its projects) or an assignee's (My issues, F10). */
+  scope: IssueScope;
   /** The workspace slug of the address, for the rows' links. */
   workspace: string;
   /** A filter is on (#122): groups with no match are hidden. Without one every status shows, empty or not. */
@@ -32,6 +32,12 @@ type Props = {
 const HEADER_HEIGHT = 32;
 const ROW_HEIGHT = 36;
 const PHONE_ROW_HEIGHT = 44;
+
+/** The selection is remembered per list, so `Esc` from an issue brings its list back with the same row (F9). */
+function selectionKey(scope: IssueScope): string {
+  if ('projectId' in scope) return `project:${scope.projectId}`;
+  return 'teamId' in scope ? `team:${scope.teamId}` : `assignee:${scope.assigneeId}`;
+}
 
 const PHONE_QUERY = '(max-width: 767px)';
 
@@ -47,9 +53,12 @@ function isPhone() {
 }
 
 /**
- * The project's issues (F9, #190): one group per status, active work first, Done and Canceled collapsed until the
+ * An issue list (F9, #190; My issues and a team's, F10, #110): one group per status, active work first, Done and Canceled collapsed until the
  * person opens them. Which groups are open is this component's state only: it starts the same on every visit
  * (remembering it is post-MVP, #41).
+ *
+ * My issues (`scope.assigneeId`) shows each row's project instead of its assignee. A team's list spans its projects:
+ * each row reads its own project for its ID, and the keys act on the selected issue's project.
  *
  * Only the rows near the viewport are in the DOM (the MVP budget is 1,000 issues in one project): the list is a flat
  * sequence of headers and rows of two fixed heights, and `useWindowedRange` picks the slice that shows. Each row reads
@@ -58,13 +67,16 @@ function isPhone() {
  * The keyboard (#109): `J` / `K` (and the arrows) move the selection over the rows of the open groups, `Enter` opens the
  * selected one, `S P A L` open its pickers and `I` assigns it to you (F8). The selected row is drawn even when it lies
  * outside the slice (`drawnRuns`), so it keeps its node and focus while the person scrolls away, and a key that moves to
- * a row that isn't drawn yet scrolls to it. The selection is remembered per project, so `Esc` from the issue brings the
+ * a row that isn't drawn yet scrolls to it. The selection is remembered per list, so `Esc` from the issue brings the
  * list back with it (F9), and it follows its issue when a pull reorders or regroups the rows.
  */
-export function ProjectIssueList({ projectId, workspace, filtered = false }: Props) {
-  const project = useRow('project', projectId);
-  const groups = useIssueGroups({ projectId });
+export function IssueList({ scope, workspace, filtered = false }: Props) {
+  const mine = 'assigneeId' in scope;
+  const groups = useIssueGroups(scope);
   const createIssue = useCreateIssue();
+  const team = useRow('team', 'teamId' in scope ? scope.teamId : null);
+  // Where a "+" on a group header creates: the project, or a team's Triage. My issues has none: the form picks (F7).
+  const createIn = 'projectId' in scope ? scope.projectId : team?.default_project_id;
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<IssueStatus>>(() => new Set(COLLAPSED_AT_START));
 
@@ -84,12 +96,12 @@ export function ProjectIssueList({ projectId, workspace, filtered = false }: Pro
     },
     [ref],
   );
-  const selection = useSelection({ kind: 'list', columns, onOpen: openRow, memoryKey: `project:${projectId}` });
+  const selection = useSelection({ kind: 'list', columns, onOpen: openRow, memoryKey: selectionKey(scope) });
   const pickers = useRowShortcuts({
-    projectId,
     selectedId: selection.selectedId,
     reveal: selection.focusSelected,
     cellsHidden: phone,
+    assigneeHidden: mine,
   });
   const pinned = indexOfRow(items, selection.selectedId);
 
@@ -102,8 +114,6 @@ export function ProjectIssueList({ projectId, workspace, filtered = false }: Pro
   }, []);
 
   const onPicker = pickers.setPickerOpen;
-
-  if (!project) return null;
 
   const runs = drawnRuns(range, items.length, pinned);
   // The picker open now belongs to one row: the others get `null`, so they stay as they were.
@@ -130,14 +140,14 @@ export function ProjectIssueList({ projectId, workspace, filtered = false }: Pro
             count={item.count}
             expanded={item.expanded}
             onToggle={() => toggle(item.status)}
-            onCreate={() => createIssue.open({ projectId, status: item.status })}
+            onCreate={() => createIssue.open({ projectId: createIn, status: item.status })}
           />
         ) : (
           <IssueRow
             key={item.key}
             issueId={item.issueId}
-            prefix={project.prefix}
             workspace={workspace}
+            showProject={mine}
             item={selection.itemProps(item.issueId)}
             picker={openPicker?.issueId === item.issueId ? openPicker.picker : null}
             onPicker={onPicker}

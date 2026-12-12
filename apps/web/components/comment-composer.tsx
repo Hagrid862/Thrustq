@@ -85,12 +85,17 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   );
 
   // Posts of an earlier page (reloaded while the comment waited in the queue): once the comment is confirmed the
-  // record is dropped; once it is gone from the thread without being confirmed, the server refused it.
+  // record is dropped; once it is gone from the thread without being confirmed, the server refused it. Only the records
+  // that were there when this page opened are judged: this page's own posts are settled by `handle.settled`, and
+  // another tab's record is that tab's. (A comment the person deleted on another device before this page opened looks
+  // refused too, and its text comes back: rare, and the person can clear it.)
   const store = useStore();
   const ids = useCommentIds(issueId);
+  const inherited = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!owner) return;
-    for (const [commentId] of pendingPosts(owner)) {
+    inherited.current ??= new Set(pendingPosts(owner).map(([commentId]) => commentId));
+    for (const commentId of inherited.current) {
       if (store.confirmed.comment.has(commentId)) takePendingPost(owner, commentId);
       else if (!ids.includes(commentId)) {
         const body = takePendingPost(owner, commentId);

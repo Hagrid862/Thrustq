@@ -350,6 +350,22 @@ describe('IssueComments', () => {
       expect(pendingPosts(owner)).toEqual([[id('c6'), 'queued']]);
     });
 
+    it('leaves another tab’s record alone: only records from before this page opened are judged', async () => {
+      const { store } = setup();
+      // Another tab posts now; a pull brings an unrelated comment into this page.
+      addPendingPost(owner, id('c5'), 'posted in the other tab');
+      await act(async () => {
+        store.batch((tx) =>
+          tx.replaceConfirmed({
+            ...issueRows,
+            comment: [BEN_COMMENT, ANA_COMMENT, DEE_COMMENT, comment('c4', BEN, 'unrelated')],
+          }),
+        );
+      });
+      expect(composer().value).toBe('');
+      expect(pendingPosts(owner)).toEqual([[id('c5'), 'posted in the other tab']]);
+    });
+
     it('is forgotten when the person deletes that comment', async () => {
       addPendingPost(owner, ANA_COMMENT.id, 'I will fix it');
       const { user } = setup({ store: makeStore([ANA_COMMENT]) });

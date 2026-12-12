@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { SyncRow } from '@thrustq/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { id, pull, rows, upsert } from '../lib/local-db/testing';
+import { LOOSE, listStore } from '../lib/store/list-fixture';
+import { ANA, BEN, CAL, sidebarRows } from '../lib/store/sidebar-fixture';
+import type { Store } from '../lib/store/store';
+import type { SyncStatus } from '../lib/sync/status';
+import { setViewportWidth } from '../lib/testing/viewport';
+import { fakeEngine, ListProviders, pulled } from './list-view-testing';
+import { MyIssuesView } from './my-issues-view';
+
+const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ workspace: 'acme' }),
+  usePathname: () => '/acme/my-issues',
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+function open({
+  store = listStore(),
+  userId = BEN,
+  status = pulled,
+}: {
+  store?: Store;
+  userId?: string;
+  status?: SyncStatus;
+} = {}) {
+  const engine = fakeEngine(status);
+  render(
+    <ListProviders store={store} userId={userId} engine={engine}>
+      <MyIssuesView workspace="acme" />
+    </ListProviders>,
+  );
+  return Object.assign(userEvent.setup(), { engine });
+}
+
+const rowTitles = () =>
+  within(screen.getByRole('main'))
+    .queryAllByRole('link')
+    .map((link) => link.textContent);
+const rowFor = (title: string) => screen.getByRole('link', { name: title }).closest('[data-issue-id]') as HTMLElement;
+
+beforeEach(() => {
+  setViewportWidth(1440);
+  createIssue.open.mockReset();
+});
+afterEach(() => cleanup());
+
+describe('MyIssuesView', () => {
+  it('is titled My issues, with Filter (not yet usable) and Create issue', async () => {
+    const user = open();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My issues');
+    expect((screen.getByRole('button', { name: 'Filter' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('banner').querySelector('button[aria-label="Create issue"]') as HTMLElement);
+    expect(createIssue.open).toHaveBeenCalledWith({ projectId: undefined });
+  });
+
+  it('lists what is assigned to the person across projects, active work first', () => {
+    open();
+    // In Progress first, then Todo (equal priority: any order). Other people's issues are not here.
+    const titles = rowTitles();
+    expect(titles[0]).toBe('Fix the login');
+    expect(titles.slice(1).sort()).toEqual(['Rotate keys', 'Wind it down']);
+  });
+
+  it('lists another person’s own issues for them, and not Ben’s', () => {
+    open({ userId: ANA });
+    expect(rowTitles().sort()).toEqual(['Plan the quarter', 'Restore the backup', 'Ship the app']);
+  });
+
+  it('shows the project in each row and no assignee', () => {
+    open();
+    const row = within(rowFor('Rotate keys'));
+    expect(row.getByText('Security')).toBeTruthy();
+    expect(row.getByText('SEC-1')).toBeTruthy();
+    expect(row.queryByRole('button', { name: /^Assignee/ })).toBeNull();
+    expect(within(rowFor('Fix the login')).getByText('Triage')).toBeTruthy();
+  });
+
+  it('keeps issues of an archived project', () => {
+    open();
+    const row = within(rowFor('Wind it down'));
+    expect(row.getByText('Old')).toBeTruthy();
+    expect(row.getByText('OLD-1')).toBeTruthy();
+  });
+
+  it('links each row to its issue by ID', () => {
+    open();
+    expect(screen.getByRole('link', { name: 'Rotate keys' }).getAttribute('href')).toBe('/acme/issue/SEC-1');
+  });
+
+  it('has the keyboard of the project list: J moves the selection', async () => {
+    const user = open();
+    await user.keyboard('j');
+    expect(rowFor('Fix the login').getAttribute('data-selected')).not.toBeNull();
+    await user.keyboard('j');
+    expect(rowFor('Fix the login').getAttribute('data-selected')).toBeNull();
+    expect(rowFor(rowTitles()[1] as string).getAttribute('data-selected')).not.toBeNull();
+  });
+
+  it('opens the priority picker with P on the selected row, whatever its project', async () => {
+    const user = open();
+    await user.keyboard('jp');
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('declines A, as there is no assignee cell', async () => {
+    const user = open();
+    await user.keyboard('ja');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  describe('when nothing is assigned', () => {
+    it('says so, with no action', () => {
+      open({
+        userId: CAL,
+        store: listStore({
+          team_member: [...sidebarRows.team_member, { ...rows.teamMember(id('b9')), user_id: CAL }],
+        }),
+      });
+      expect(screen.getByText('Nothing assigned to you.')).toBeTruthy();
+      expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull();
+    });
+
+    it('says the person is in no team, when they are in none', () => {
+      open({ userId: CAL });
+      expect(screen.getByText("You're not in a team yet. Ask an owner to add you.")).toBeTruthy();
+    });
+  });
+
+  describe('before the first pull', () => {
+    it('shows the skeleton, not the empty state', () => {
+      open({ userId: CAL, status: { ...pulled, hasCopy: false } });
+      expect(screen.queryByText('Nothing assigned to you.')).toBeNull();
+      expect(screen.getByRole('main').querySelector('[aria-busy]')).not.toBeNull();
+    });
+
+    it('says it is offline when nothing is on the device and there is no connection', () => {
+      open({ userId: CAL, status: { ...pulled, hasCopy: false, state: 'offline' } });
+      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+    });
+  });
+
+  it('shows an issue assigned on another client after the pull that brings it, and drops one unassigned', () => {
+    const store = listStore();
+    open({ store });
+    expect(rowTitles()).not.toContain('Pick a font');
+    const assigned = { ...store.row('issue', LOOSE), assignee_id: BEN } as SyncRow<'issue'>;
+    act(() => {
+      store.batch((tx) => tx.applyPull(pull('2', [upsert('issue', assigned)])));
+    });
+    expect(rowTitles()).toContain('Pick a font');
+    const unassigned = { ...assigned, assignee_id: null };
+    act(() => {
+      store.batch((tx) => tx.applyPull(pull('3', [upsert('issue', unassigned)])));
+    });
+    expect(rowTitles()).not.toContain('Pick a font');
+  });
+});

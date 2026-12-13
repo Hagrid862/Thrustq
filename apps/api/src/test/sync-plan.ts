@@ -1,0 +1,576 @@
+import type { Db } from '../database/database.js';
+import {
+  createComment,
+  createIssue,
+  createIssueLabel,
+  createLabel,
+  createProject,
+  createProjectMember,
+  createTeam,
+  createTeamMember,
+  createWorkspace,
+  createWorkspaceMember,
+} from './factories.js';
+import type { Random } from './random.js';
+import { currentMembership, visibleProjectIds, type World } from './sync-world.js';
+
+// The "what could a person do next" half of the property-based sync tests: a random starting workspace, and a
+// planner that turns the database as it is now (a `World`) and a seed into the next mutation. The planner mostly
+// plans what is valid, so the interesting paths run, and sometimes what is stale, forbidden, in another workspace or
+// malformed, so the rejections are exercised too. `mustReject` marks the plans that must never be applied.
+
+/** A second workspace that nobody in the first one may see or touch. */
+export interface Decoy {
+  readonly workspaceId: string;
+  readonly ownerId: string;
+  readonly teamId: string;
+  readonly projectId: string;
+  readonly issueId: string;
+  readonly commentId: string;
+  readonly labelId: string;
+}
+
+export interface Cast {
+  readonly workspaceId: string;
+  readonly decoy: Decoy;
+}
+
+/**
+ * A workspace of 2 owners and 5 members, 2 or 3 teams of random members, each with its Triage project and one or two
+ * more (public or private, with random project members), a few issues, comments and labels, and the decoy workspace.
+ * Made with the factories, so there are no changes in the log yet: every first pull is a snapshot.
+ */
+export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
+  const workspace = await createWorkspace(db);
+  const workspaceId = workspace.id;
+  const owners = [];
+  for (let i = 0; i < 2; i++) owners.push((await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId);
+  const members = [];
+  for (let i = 0; i < 5; i++) members.push((await createWorkspaceMember(db, { workspaceId, role: 'member' })).userId);
+
+  const labels = [];
+  for (let i = 0; i < 3; i++) labels.push((await createLabel(db, { workspaceId })).id);
+
+  const teamCount = rng.between(2, 3);
+  for (let t = 0; t < teamCount; t++) {
+    const team = await createTeam(db, { workspaceId });
+    const inTeam = [...rng.subset(members, 0.55), ...rng.subset(owners, 0.3)];
+    for (const userId of inTeam) await createTeamMember(db, { teamId: team.id, userId });
+    const projects = [team.defaultProjectId];
+    for (let p = rng.between(1, 2); p > 0; p--) {
+      const access = rng.chance(0.5) ? 'private' : 'public';
+      const created = await createProject(db, { teamId: team.id, access });
+      if (access === 'private') {
+        for (const userId of rng.subset(inTeam, 0.5)) await createProjectMember(db, { projectId: created.id, userId });
+      }
+      projects.push(created.id);
+    }
+    for (const projectId of projects) {
+      for (let n = rng.between(1, 3); n > 0; n--) {
+        // An owner sees every project, so one of them can always create here.
+        const issue = await createIssue(db, { projectId, creatorId: rng.pick(owners) });
+        if (rng.chance(0.4)) await createComment(db, { issueId: issue.id, authorId: rng.pick(owners) });
+        if (rng.chance(0.3)) await createIssueLabel(db, { issueId: issue.id, labelId: rng.pick(labels) });
+      }
+    }
+  }
+
+  const other = await createWorkspace(db);
+  const otherOwner = await createWorkspaceMember(db, { workspaceId: other.id, role: 'owner' });
+  const otherTeam = await createTeam(db, { workspaceId: other.id });
+  const otherIssue = await createIssue(db, {
+    projectId: otherTeam.defaultProjectId,
+    creatorId: otherOwner.userId,
+  });
+  const otherComment = await createComment(db, { issueId: otherIssue.id, authorId: otherOwner.userId });
+  const otherLabel = await createLabel(db, { workspaceId: other.id });
+  return {
+    workspaceId,
+    decoy: {
+      workspaceId: other.id,
+      ownerId: otherOwner.userId,
+      teamId: otherTeam.id,
+      projectId: otherTeam.defaultProjectId,
+      issueId: otherIssue.id,
+      commentId: otherComment.id,
+      labelId: otherLabel.id,
+    },
+  };
+}
+
+/** One planned mutation: who sends it and what. */
+export interface Planned {
+  readonly userId: string;
+  readonly name: string;
+  readonly args: Record<string, unknown>;
+  /** The mutation names something that is not the sender's to touch: applying it is a bug. */
+  readonly mustReject?: boolean;
+}
+
+type Maker = (p: Planner, userId: string) => Omit<Planned, 'userId'> | null;
+
+const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
+const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
+const COLORS = ['red', 'blue', 'purple', 'orange', 'green'] as const;
+const LABEL_NAMES = ['bug', 'Bug', 'feature', 'chore', 'Docs', 'docs'] as const;
+
+class Planner {
+  readonly members: string[];
+  readonly owners: string[];
+  private readonly visible = new Map<string, Set<string>>();
+
+  constructor(
+    readonly rng: Random,
+    readonly world: World,
+    readonly workspaceId: string,
+    readonly decoy: Decoy,
+  ) {
+    const current = world.rows.workspace_member.filter(
+      (row) => row.workspace_id === workspaceId && row.removed_at === null,
+    );
+    this.members = current.map((row) => row.user_id);
+    this.owners = current.filter((row) => row.role === 'owner').map((row) => row.user_id);
+  }
+
+  projects() {
+    return this.world.rows.project.filter((row) => row.workspace_id === this.workspaceId);
+  }
+
+  teams() {
+    return this.world.rows.team.filter((row) => row.workspace_id === this.workspaceId);
+  }
+
+  issues() {
+    const projects = new Set(this.projects().map((row) => row.id));
+    return this.world.rows.issue.filter((row) => projects.has(row.project_id));
+  }
+
+  labels() {
+    return this.world.rows.label.filter((row) => row.workspace_id === this.workspaceId);
+  }
+
+  sees(userId: string): Set<string> {
+    let seen = this.visible.get(userId);
+    if (!seen) {
+      seen = visibleProjectIds(this.world, this.workspaceId, userId);
+      this.visible.set(userId, seen);
+    }
+    return seen;
+  }
+
+  teamMembers(teamId: string): string[] {
+    return this.world.rows.team_member.filter((row) => row.team_id === teamId).map((row) => row.user_id);
+  }
+
+  /** An issue the person can see (nine times in ten), else any issue of the workspace. */
+  issueFor(userId: string) {
+    const seen = this.sees(userId);
+    const own = this.issues().filter((row) => seen.has(row.project_id));
+    return this.rng.maybePick(this.rng.chance(0.9) && own.length > 0 ? own : this.issues());
+  }
+
+  /** A project the person can see, mostly one that is not archived (nine times in ten), else any project. */
+  projectFor(userId: string) {
+    const seen = this.sees(userId);
+    const own = this.projects().filter((row) => seen.has(row.id));
+    const open = own.filter((row) => row.archived_at === null);
+    return this.rng.maybePick(this.rng.chance(0.9) && open.length > 0 ? open : this.projects());
+  }
+
+  /** Someone who can see the project (seven times in ten), else any current member. */
+  assigneeFor(projectId: string): string | undefined {
+    const seeing = this.members.filter((userId) => this.sees(userId).has(projectId));
+    return this.rng.maybePick(this.rng.chance(0.7) && seeing.length > 0 ? seeing : this.members);
+  }
+
+  /** An owner (nine times in ten), else any member, who is refused. */
+  admin(): string | undefined {
+    return this.rng.maybePick(this.rng.chance(0.9) && this.owners.length > 0 ? this.owners : this.members);
+  }
+
+  title() {
+    return `Title ${this.rng.hex(6)}`;
+  }
+}
+
+const field =
+  (name: string, args: (p: Planner, issueId: string) => Record<string, unknown>): Maker =>
+  (p, userId) => {
+    const target = p.issueFor(userId);
+    return target ? { name, args: { issue_id: target.id, ...args(p, target.id) } } : null;
+  };
+
+const makers: readonly (readonly [weight: number, maker: Maker])[] = [
+  [
+    9,
+    (p, userId) => {
+      const target = p.projectFor(userId);
+      if (!target) return null;
+      const { rng } = p;
+      const inProject = p.issues().filter((row) => row.project_id === target.id);
+      const args: Record<string, unknown> = {
+        id: rng.chance(0.03) && p.issues().length > 0 ? rng.pick(p.issues()).id : rng.uuid7(),
+        project_id: target.id,
+        title: p.title(),
+      };
+      if (rng.chance(0.4)) args.status = rng.pick(STATUSES);
+      if (rng.chance(0.4)) args.priority = rng.pick(PRIORITIES);
+      if (rng.chance(0.4)) args.assignee_id = rng.chance(0.85) ? p.assigneeFor(target.id) : null;
+      if (rng.chance(0.25)) args.label_ids = rng.sample(p.labels(), rng.between(1, 2)).map((row) => row.id);
+      if (rng.chance(0.2)) args.due_date = '2027-03-14';
+      if (rng.chance(0.2)) args.parent_id = rng.maybePick(inProject)?.id ?? null;
+      return { name: 'issue.create', args };
+    },
+  ],
+  [4, field('issue.set_title', (p) => ({ title: p.title() }))],
+  [
+    4,
+    field('issue.set_description', (p, issueId) => {
+      const issue = p.world.rows.issue.find((row) => row.id === issueId);
+      const stale = p.rng.chance(0.2);
+      return {
+        description: `Description ${p.rng.hex(6)}`,
+        base_version: (issue?.description_version ?? 0) + (stale ? p.rng.between(1, 2) : 0),
+      };
+    }),
+  ],
+  [6, field('issue.set_status', (p) => ({ status: p.rng.pick(STATUSES) }))],
+  [4, field('issue.set_priority', (p) => ({ priority: p.rng.pick(PRIORITIES) }))],
+  [
+    5,
+    field('issue.set_assignee', (p, issueId) => {
+      const issue = p.world.rows.issue.find((row) => row.id === issueId);
+      const assignee = p.rng.chance(0.2) || !issue ? null : p.assigneeFor(issue.project_id);
+      return { assignee_id: assignee ?? null };
+    }),
+  ],
+  [4, field('issue.add_label', (p) => ({ label_id: p.rng.pick(p.labels()).id }))],
+  [
+    3,
+    field('issue.remove_label', (p, issueId) => {
+      const own = p.world.rows.issue_label.filter((row) => row.issue_id === issueId);
+      return { label_id: p.rng.chance(0.8) && own.length > 0 ? p.rng.pick(own).label_id : p.rng.pick(p.labels()).id };
+    }),
+  ],
+  [
+    2,
+    field('issue.set_due_date', (p) => ({
+      due_date: p.rng.chance(0.3) ? null : `2027-0${p.rng.between(1, 9)}-1${p.rng.between(0, 9)}`,
+    })),
+  ],
+  [
+    3,
+    field('issue.set_parent', (p, issueId) => {
+      const issue = p.world.rows.issue.find((row) => row.id === issueId);
+      const siblings = p.issues().filter((row) => row.project_id === issue?.project_id && row.id !== issueId);
+      const other = p.issues().filter((row) => row.id !== issueId);
+      const parent = p.rng.chance(0.2)
+        ? null
+        : p.rng.maybePick(p.rng.chance(0.8) && siblings.length > 0 ? siblings : other);
+      return { parent_id: parent?.id ?? null };
+    }),
+  ],
+  [
+    5,
+    (p, userId) => {
+      const target = p.issueFor(userId);
+      const to = p.projectFor(userId);
+      return target && to ? { name: 'issue.move', args: { issue_id: target.id, project_id: to.id } } : null;
+    },
+  ],
+  [
+    5,
+    (p, userId) => {
+      const target = p.issueFor(userId);
+      return target
+        ? { name: 'comment.create', args: { id: p.rng.uuid7(), issue_id: target.id, body: `Comment ${p.rng.hex(6)}` } }
+        : null;
+    },
+  ],
+  [
+    3,
+    (p, userId) => {
+      const comments = p.world.rows.comment.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const own = comments.filter((row) => row.author_id === userId);
+      const target = p.rng.maybePick(p.rng.chance(0.7) && own.length > 0 ? own : comments);
+      return target ? { name: 'comment.edit', args: { comment_id: target.id, body: `Edited ${p.rng.hex(6)}` } } : null;
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const comments = p.world.rows.comment.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const own = comments.filter((row) => row.author_id === userId);
+      const target = p.rng.maybePick(p.rng.chance(0.7) && own.length > 0 ? own : comments);
+      return target ? { name: 'comment.delete', args: { comment_id: target.id } } : null;
+    },
+  ],
+  [
+    1,
+    (p) => ({
+      name: 'label.create',
+      args: { id: p.rng.uuid7(), name: p.rng.pick(LABEL_NAMES), color: p.rng.pick(COLORS) },
+    }),
+  ],
+  // The "new" marker (#196): the server answers `unknown_mutation` until it has handlers, then these run for real.
+  [
+    2,
+    (p, userId) => {
+      const marked = p.world.rows.assignment_marker.filter((row) => row.user_id === userId).map((row) => row.issue_id);
+      const issueId = p.rng.maybePick(
+        marked.length > 0 && p.rng.chance(0.8) ? marked : p.issues().map((row) => row.id),
+      );
+      return issueId ? { name: 'assignment.mark_seen', args: { issue_id: issueId } } : null;
+    },
+  ],
+  [1, () => ({ name: 'assignment.mark_all_seen', args: {} })],
+  [
+    3,
+    (p, userId) => {
+      const { rng } = p;
+      const scope = rng.pick(['my_issues', 'project', 'team'] as const);
+      const base = {
+        id: rng.uuid7(),
+        name: `View ${rng.hex(4)}`,
+        filters: rng.chance(0.5) ? { status: [rng.pick(STATUSES)] } : {},
+        layout: rng.pick(['list', 'board'] as const),
+        scope,
+      };
+      if (scope === 'project')
+        return { name: 'saved_view.create', args: { ...base, project_id: p.projectFor(userId)?.id } };
+      if (scope === 'team')
+        return { name: 'saved_view.create', args: { ...base, team_id: rng.maybePick(p.teams())?.id } };
+      return { name: 'saved_view.create', args: base };
+    },
+  ],
+  [
+    3,
+    (p, userId) => {
+      const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
+      const own = views.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(p.rng.chance(0.85) && own.length > 0 ? own : views);
+      if (!target) return null;
+      const args: Record<string, unknown> = { saved_view_id: target.id };
+      if (p.rng.chance(0.5)) args.name = `Renamed ${p.rng.hex(4)}`;
+      if (p.rng.chance(0.4)) args.layout = p.rng.pick(['list', 'board'] as const);
+      if (p.rng.chance(0.4)) args.filters = { priority: [p.rng.pick(PRIORITIES)] };
+      if (Object.keys(args).length === 1) args.name = `Renamed ${p.rng.hex(4)}`;
+      return { name: 'saved_view.update', args };
+    },
+  ],
+  [
+    4,
+    (p, userId) => {
+      const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
+      const own = views.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(p.rng.chance(0.85) && own.length > 0 ? own : views);
+      return target ? { name: 'saved_view.delete', args: { saved_view_id: target.id } } : null;
+    },
+  ],
+];
+
+/** Owner-only mutations: planned for an owner nine times in ten. */
+const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
+  [
+    3,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      if (!team) return null;
+      const priv = p.rng.chance(0.5);
+      const args: Record<string, unknown> = {
+        id: p.rng.uuid7(),
+        team_id: team.id,
+        name: `Project ${p.rng.hex(4)}`,
+        prefix: p.rng.letters(p.rng.between(2, 5)),
+        access: priv ? 'private' : 'public',
+      };
+      if (priv && p.rng.chance(0.7)) {
+        const pool = p.rng.chance(0.85) ? p.teamMembers(team.id) : p.members;
+        args.member_ids = p.rng.subset(pool, 0.5);
+      }
+      return { name: 'project.create', args };
+    },
+  ],
+  [
+    1,
+    (p) => ({
+      name: 'project.rename',
+      args: { project_id: p.rng.pick(p.projects()).id, name: `Renamed ${p.rng.hex(4)}` },
+    }),
+  ],
+  [
+    3,
+    (p) => {
+      const triage = new Set(p.teams().map((row) => row.default_project_id));
+      const candidates = p.projects().filter((row) => p.rng.chance(0.15) || !triage.has(row.id));
+      const target = p.rng.maybePick(candidates);
+      if (!target) return null;
+      if (p.rng.chance(0.5)) return { name: 'project.set_access', args: { project_id: target.id, access: 'public' } };
+      const pool = p.rng.chance(0.85) ? p.teamMembers(target.team_id) : p.members;
+      return {
+        name: 'project.set_access',
+        args: { project_id: target.id, access: 'private', member_ids: p.rng.subset(pool, 0.5) },
+      };
+    },
+  ],
+  [
+    1,
+    (p) => {
+      const target = p.rng.maybePick(p.projects());
+      return target ? { name: 'project.archive', args: { project_id: target.id } } : null;
+    },
+  ],
+  [
+    3,
+    (p) => {
+      const target = p.rng.maybePick(p.projects().filter((row) => row.access === 'private' || p.rng.chance(0.1)));
+      const userId = p.rng.maybePick(target ? (p.rng.chance(0.85) ? p.teamMembers(target.team_id) : p.members) : []);
+      return target && userId ? { name: 'project_member.add', args: { project_id: target.id, user_id: userId } } : null;
+    },
+  ],
+  [
+    3,
+    (p) => {
+      const target = p.rng.maybePick(p.world.rows.project_member);
+      const wanted = target && p.projects().some((row) => row.id === target.project_id);
+      return wanted
+        ? { name: 'project_member.remove', args: { project_id: target.project_id, user_id: target.user_id } }
+        : null;
+    },
+  ],
+  [
+    1,
+    (p) => ({
+      name: 'team.create',
+      args: {
+        id: p.rng.uuid7(),
+        name: `Team ${p.rng.hex(4)}`,
+        default_project: { id: p.rng.uuid7(), prefix: p.rng.letters(p.rng.between(2, 5)) },
+        member_ids: p.rng.subset(p.members, 0.4),
+      },
+    }),
+  ],
+  [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
+  [
+    3,
+    (p) => {
+      const team = p.rng.maybePick(p.teams());
+      const userId = p.rng.maybePick(p.members);
+      return team && userId ? { name: 'team_member.add', args: { team_id: team.id, user_id: userId } } : null;
+    },
+  ],
+  [
+    3,
+    (p) => {
+      const target = p.rng.maybePick(p.world.rows.team_member);
+      const wanted = target && p.teams().some((row) => row.id === target.team_id);
+      return wanted ? { name: 'team_member.remove', args: { team_id: target.team_id, user_id: target.user_id } } : null;
+    },
+  ],
+  [
+    3,
+    (p) => {
+      const userId = p.rng.maybePick(p.members);
+      return userId
+        ? {
+            name: 'workspace_member.set_role',
+            args: { user_id: userId, role: p.rng.pick(['owner', 'member'] as const) },
+          }
+        : null;
+    },
+  ],
+  [
+    1.5,
+    (p) => {
+      const userId = p.rng.maybePick(p.members);
+      return userId ? { name: 'workspace_member.remove', args: { user_id: userId } } : null;
+    },
+  ],
+  [1, (p) => ({ name: 'workspace.rename', args: { name: `Workspace ${p.rng.hex(4)}` } })],
+];
+
+/** Things that name rows of another workspace, or are not valid at all. None may ever be applied. */
+const hostileMakers: readonly (readonly [weight: number, maker: Maker])[] = [
+  [1, (p) => ({ name: 'issue.set_title', args: { issue_id: p.decoy.issueId, title: 'taken over' } })],
+  [1, (p) => ({ name: 'issue.create', args: { id: p.rng.uuid7(), project_id: p.decoy.projectId, title: 'smuggled' } })],
+  [1, (p) => ({ name: 'comment.create', args: { id: p.rng.uuid7(), issue_id: p.decoy.issueId, body: 'smuggled' } })],
+  [1, (p) => ({ name: 'comment.edit', args: { comment_id: p.decoy.commentId, body: 'taken over' } })],
+  [
+    1,
+    (p, userId) => {
+      const target = p.issueFor(userId);
+      return target ? { name: 'issue.add_label', args: { issue_id: target.id, label_id: p.decoy.labelId } } : null;
+    },
+  ],
+  [
+    1,
+    (p, userId) => {
+      const target = p.issueFor(userId);
+      return target
+        ? { name: 'issue.set_assignee', args: { issue_id: target.id, assignee_id: p.decoy.ownerId } }
+        : null;
+    },
+  ],
+  [
+    1,
+    (p, userId) => {
+      const target = p.issueFor(userId);
+      return target ? { name: 'issue.move', args: { issue_id: target.id, project_id: p.decoy.projectId } } : null;
+    },
+  ],
+  [1, (p) => ({ name: 'team_member.add', args: { team_id: p.decoy.teamId, user_id: p.rng.pick(p.members) } })],
+  [1, (p) => ({ name: 'project_member.add', args: { project_id: p.decoy.projectId, user_id: p.decoy.ownerId } })],
+  [1, (p) => ({ name: 'workspace_member.set_role', args: { user_id: p.decoy.ownerId, role: 'member' } })],
+  [1, (p) => ({ name: 'workspace_member.remove', args: { user_id: p.decoy.ownerId } })],
+  [1, (p) => ({ name: 'project.archive', args: { project_id: p.decoy.projectId } })],
+  [
+    1,
+    (p) => ({
+      name: 'saved_view.create',
+      args: {
+        id: p.rng.uuid7(),
+        name: 'x',
+        scope: 'project',
+        project_id: p.decoy.projectId,
+        filters: {},
+        layout: 'list',
+      },
+    }),
+  ],
+  [1, (p) => ({ name: 'issue.set_title', args: { issue_id: p.rng.uuid7(), title: '   ' } })],
+  [1, (p) => ({ name: 'issue.set_status_v9', args: { issue_id: p.rng.uuid7(), status: 'done' } })],
+  [1, (p) => ({ name: 'issue.set_status', args: { issue_id: p.rng.uuid7(), status: 'done', extra: true } })],
+];
+
+const mustReject = (entries: typeof hostileMakers): typeof hostileMakers =>
+  entries.map(([weight, maker]) => [
+    weight,
+    (p, userId) => {
+      const made = maker(p, userId);
+      return made ? { ...made, mustReject: true } : null;
+    },
+  ]);
+
+/**
+ * The next mutation, or null when nothing fits (an empty workspace). `pinned` makes it the same person's, for a batch
+ * of several mutations in one push.
+ */
+export function planMutation(
+  rng: Random,
+  world: World,
+  workspaceId: string,
+  decoy: Decoy,
+  pinned?: string,
+): Planned | null {
+  const p = new Planner(rng, world, workspaceId, decoy);
+  const kind = rng.weighted([
+    [60, 'member'],
+    [35, 'admin'],
+    [5, 'hostile'],
+  ] as const);
+  const table = kind === 'member' ? makers : kind === 'admin' ? adminMakers : mustReject(hostileMakers);
+  const userId = pinned ?? (kind === 'admin' ? p.admin() : rng.maybePick(p.members));
+  if (userId === undefined || !currentMembership(world, workspaceId, userId)) return null;
+  const made = rng.weighted(table)(p, userId);
+  return made ? { userId, ...made } : null;
+}

@@ -144,6 +144,21 @@ describe.runIf(hasTestDatabase)('issues', () => {
 
 Factories in `apps/api/src/test/factories.ts` create valid rows with unique defaults. Tests in one file share its database, so don't count on an empty table. Without `DATABASE_URL`, the database tests are skipped locally and fail in CI.
 
+### Property-based sync tests
+
+`apps/api/src/sync/sync-properties.spec.ts` ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#testing), #208) runs seeded random sessions against the real `push` and `pull` endpoints: several people push every kind of mutation (also hostile ones that name another workspace), change access and membership, pull from their own local copy and from scratch, send bad cursors and replay pushes. After every step it checks, over the whole database, the five invariants of the ADR (nothing outside the puller's visible projects, the local copy equals "server state ∩ visible", a replayed push is a no-op, issue numbers are unique and never reused, every change has Activity by its author) and the rules that span tables. The oracle (`apps/api/src/test/sync-world.ts`) is written from the permission rule in the [data model](../architecture/data-model.md#the-permission-rule), not from the SQL views the server uses, and `sync-world.spec.ts` checks that each checker can fail.
+
+CI runs seeds 1 to 12 with 60 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
+
+```bash
+SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=60 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
+SYNC_PROPERTY_SEED=100,101,102 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # several seeds
+SYNC_PROPERTY_RUNS=100 SYNC_PROPERTY_STEPS=150 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # search longer
+SYNC_PROPERTY_TRACE=1 …   # print every step of every run
+```
+
+A seed gives the same plans in the same order. The one thing it cannot fix is the timing of a "burst", several people pushing at the same moment: which of two conflicting pushes wins can change the plans after it. Add `SYNC_PROPERTY_SEQUENTIAL=1` to send a burst's pushes one after the other (an exact replay); a failure that only comes back without it is a race. To cover a new mutation, add a maker to `apps/api/src/test/sync-plan.ts`; the last test of the file fails when a mutation with a handler is never applied by the default seeds.
+
 ## Background jobs
 
 [pg-boss](https://github.com/timgit/pg-boss) 12 (ADR 0003): a queue and cron schedules in the same PostgreSQL, no Redis. The worker runs **inside the API process** (`apps/api/src/jobs/`); there is no separate service.

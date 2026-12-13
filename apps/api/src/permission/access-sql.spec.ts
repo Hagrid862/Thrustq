@@ -30,6 +30,12 @@ const allowed: Record<string, string> = {
     "`workspace_member.remove` sets `removed_at` and deletes the person's team and project memberships",
   'sync/handlers/workspace-member.spec.ts': 'checks the memberships the workspace member mutations change',
   'sync/handlers/mutations.spec.ts': 'checks the membership rows `project_member.remove` deletes',
+  'test/sync-world.ts':
+    'the oracle of the property-based sync tests: the permission rule written again from the membership rows, to check the server against it',
+  'test/sync-world.spec.ts': 'checks that oracle on small hand-made worlds',
+  'test/sync-plan.ts':
+    'plans mutations of the property-based sync tests: who is in which team and project, and who to add or remove',
+  'sync/sync-properties.spec.ts': 'the property-based sync tests: lists the people of the workspace under test',
   'sync/sync-rows.ts': 'maps every synced entity to its table, the membership tables included, to send their rows',
   'sync/pull.spec.ts': "pulls as the leak fixture's team member (`fixture.viewers.teamMember`)",
   'sync/pull-organization.spec.ts':

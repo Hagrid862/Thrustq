@@ -231,7 +231,9 @@ class Run {
     const parsed = pushResponseSchema.parse(response.body);
     if (parsed.type !== 'results') throw new Violation(`a push answered ${parsed.type}`);
     this.sent.push({ userId: out.userId, body: out.body, results: parsed.results });
-    parsed.results.forEach((result, index) => count(`${out.mutations[index]?.name} ${describeResult(result)}`));
+    for (const [index, result] of parsed.results.entries()) {
+      count(`${out.mutations[index]?.name} ${describeResult(result)}`);
+    }
     return parsed.results;
   }
 
@@ -495,7 +497,9 @@ class Run {
         `The sync properties failed for seed ${this.seed}.`,
         `Replay it: SYNC_PROPERTY_SEED=${this.seed} SYNC_PROPERTY_STEPS=${this.steps} pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts`,
         ...(this.trace.some((line) => line.includes('burst:'))
-          ? ['The run had a burst of pushes at the same time. If it does not fail again, add SYNC_PROPERTY_SEQUENTIAL=1 (no race), or run it several times (a race).']
+          ? [
+              'The run had a burst of pushes at the same time. If it does not fail again, add SYNC_PROPERTY_SEQUENTIAL=1 (no race), or run it several times (a race).',
+            ]
           : []),
         '',
         message,

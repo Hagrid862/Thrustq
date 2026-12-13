@@ -229,7 +229,9 @@ describe('NumberLedger (invariant 4)', () => {
     ).toEqual([]);
 
     const reused = world();
-    reused.rows.issue_alias.find((alias) => alias.id === 'a-i-pub')!.issue_id = 'someone-else';
+    const alias = reused.rows.issue_alias.find((candidate) => candidate.id === 'a-i-pub');
+    if (!alias) throw new Error('fixture');
+    alias.issue_id = 'someone-else';
     expect(ledger.check(reused).join('\n')).toContain('a number was reused');
     expect(
       new NumberLedger().check(Object.assign(world(), { nextIssueNumber: new Map([['pub', 1]]) })).join('\n'),

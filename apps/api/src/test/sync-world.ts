@@ -592,7 +592,7 @@ export function checkRules(world: World, workspaceId: string): string[] {
   }
   for (const team of rows.team.filter((row) => row.workspace_id === workspaceId)) {
     const triage = projects.get(team.default_project_id);
-    if (!triage || triage.access !== 'public' || triage.archived_at !== null || triage.team_id !== team.id) {
+    if (triage?.access !== 'public' || triage.archived_at !== null || triage.team_id !== team.id) {
       problems.push(`the Triage project of team ${team.id} is not a public, unarchived project of the team (D21)`);
     }
   }

@@ -312,6 +312,18 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       args: { id: p.rng.uuid7(), name: p.rng.pick(LABEL_NAMES), color: p.rng.pick(COLORS) },
     }),
   ],
+  // The "new" marker (#196): the server answers `unknown_mutation` until it has handlers, then these run for real.
+  [
+    2,
+    (p, userId) => {
+      const marked = p.world.rows.assignment_marker.filter((row) => row.user_id === userId).map((row) => row.issue_id);
+      const issueId = p.rng.maybePick(
+        marked.length > 0 && p.rng.chance(0.8) ? marked : p.issues().map((row) => row.id),
+      );
+      return issueId ? { name: 'assignment.mark_seen', args: { issue_id: issueId } } : null;
+    },
+  ],
+  [1, () => ({ name: 'assignment.mark_all_seen', args: {} })],
   [
     3,
     (p, userId) => {
@@ -347,7 +359,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    2,
+    4,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);

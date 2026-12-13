@@ -29,32 +29,35 @@ type BreadcrumbProps = {
  * "Team / Project" with a lock after a private project and then the project's progress (layout.md, header contents).
  * It is the page's `h1`: the team links to its list, the project is the page itself. The lock is decorative; the
  * sidebar reads "private" the same way.
+ *
+ * One flex row inside the `h1`, so on a narrow header the names shorten (each with an ellipsis) and the lock and the
+ * progress keep their place: the `h1`'s own `truncate` would cut the end of the line, which is the progress.
  */
 export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps) {
   return (
-    <>
+    <span className="flex min-w-0 items-baseline">
       {team && (
         <>
           <Link
             href={routes.team(workspace, team.id)}
-            className="rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+            className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
           >
             {team.name}
           </Link>
-          <span aria-hidden className="px-6 text-text-tertiary">
+          <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
             /
           </span>
         </>
       )}
-      <span>{project.name}</span>
+      <span className="min-w-0 truncate">{project.name}</span>
       {project.access === 'private' && (
         <>
-          <Icon as={IconLock} className="ml-6 inline align-text-bottom text-text-tertiary" />
+          <Icon as={IconLock} className="ml-6 shrink-0 self-center text-text-tertiary" />
           <span className="sr-only">, private</span>
         </>
       )}
       <ProjectProgress projectId={project.id} />
-    </>
+    </span>
   );
 }
 
@@ -68,7 +71,7 @@ function ProjectProgress({ projectId }: { projectId: string }) {
   if (progress.total === 0) return null;
   return (
     <>
-      <span aria-hidden className="ml-8 text-small text-text-tertiary tabular-nums">
+      <span aria-hidden className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums">
         {projectProgressText(progress)}
       </span>
       <span className="sr-only">, {projectProgressLabel(progress)}</span>

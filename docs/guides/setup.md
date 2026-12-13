@@ -338,7 +338,15 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 - **A path with a promise is counted:** `Steps` (`support/steps.ts`) records each thing a person does and the time since the start, and the test asserts both (the invitation of success criterion 4: at most 10 steps for owner and invited person together, under 2 minutes).
 - **Find things as a person (or a screen reader) does:** by role and name, then label, then text. No CSS selectors, no test ids.
 - A test that finds a real bug in the app fixes it in the same pull request, with a test of its own.
+- **Every screen a test visits is checked with axe** (#217, below).
 - Helpers that need no browser (the log parser) have Vitest tests next to them and run with `pnpm test`.
+
+**Accessibility checks (axe).** `support/axe.ts` runs [axe-core](https://github.com/dequelabs/axe-core) (`@axe-core/playwright`) with the WCAG 2.0 to 2.2 A and AA rules on the screen as it is, once in the light mode and once in the dark mode (`page.emulateMedia({ colorScheme })`, the app follows `prefers-color-scheme`), and fails the test on any **serious or critical** finding. Minor and moderate ones are not failures; the [testing checklist](../design/accessibility.md#testing-checklist) reviews them. `tests/accessibility.spec.ts` walks the sign-in screens, the first run and the workspace (list, board, issue view, pickers, filters, command menu, create dialogs, settings, not found).
+
+- A new spec that reaches a new screen or state calls `await expectNoSeriousAxeViolations(page, 'Name of the screen')` there. The name is what the failure message shows. The failure is soft, so one run lists the findings of every screen; each finding gives the rule, the impact, the colour mode, the element's selector and HTML, and the rule's help page.
+- Fix a finding in the app, in the same pull request. Disabling a rule needs a reason next to it in `support/axe.ts`; one is off now: `label-content-name-mismatch`, an experimental rule that flags the decorative shortcut hint and counts (its reasons are in `support/axe.ts`).
+- Axe ignores pseudo-elements, so a hit area made with `::before` (the `touch-target` utility) is not seen: a control that must be 24 px (WCAG 2.5.8) is 24 px itself, with negative margins if the layout needs it.
+- Axe checks what the DOM and CSS say, not whether the page reads well, so it does not replace the manual checklist.
 
 CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change to the suite is merged only after it passed three times in a row, to catch flakiness.
 

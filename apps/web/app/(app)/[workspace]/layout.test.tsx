@@ -71,7 +71,9 @@ describe('workspace routes', () => {
       window.dispatchEvent(new Event('offline'));
     });
     try {
-      const regions = screen.getAllByRole('status').filter((region) => region.textContent === 'Offline, changes will sync');
+      const regions = screen
+        .getAllByRole('status')
+        .filter((region) => region.textContent === 'Offline, changes will sync');
       expect(regions).toHaveLength(1);
       expect(regions[0]?.closest('[inert]')).toBeNull();
     } finally {

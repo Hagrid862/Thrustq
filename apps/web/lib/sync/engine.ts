@@ -658,9 +658,7 @@ export class SyncEngine {
     if (outcome.status === 'pulled') {
       this.pullFailures = 0;
       // Only a pull that started after the last reason to catch up clears it; the pull that follows will.
-      this.status.update(
-        startedAt === this.catchUpSeq ? { catchingUp: false, hasCopy: true } : { hasCopy: true },
-      );
+      this.status.update(startedAt === this.catchUpSeq ? { catchingUp: false, hasCopy: true } : { hasCopy: true });
       this.succeeded();
       return;
     }

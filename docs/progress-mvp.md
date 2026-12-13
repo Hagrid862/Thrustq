@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-12, stopped after the list Nikodem gave on 2026-12-12 (79 pull requests merged)
+> **Last updated:** 2026-12-13, second run for Nikodem (98 pull requests merged)
 
 Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
 
@@ -110,13 +110,32 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 058.2 | #194 Command menu issue actions | #335 | Attempt #330 closed (conflict). No Create label in the label step |
 | 065.2 | #199 Filters panel | #338 | |
 | 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; no highlighting of matched words |
+| 067.1 | #200 Offline and syncing indicator in the shell | #339 | Sidebar footer only; nothing visible when the sidebar is collapsed or below 1024 px |
+| 067.2 | #201 One needs-a-connection guard, rejected and purged notices | #345 | |
+| 070 | #127 Copy issue ID, link and prompt | #349 | Also mounts the toast viewport in the root layout (toasts never showed before) |
+| 073.2 | #205 Project progress, done out of total | #346 | Canceled issues are in neither number |
+| 073.1 | #204 Archive a project | #351 | Owner-only, online-only. Issues of an archived project stay visible in My issues and search; listing or unarchiving is not designed |
+| 076 | #133 Export workspace data | #354 | Owner-only JSON in Settings, streamed, one per workspace and two at a time; `docs/guides/workspace-export.md`. No Markdown export |
+| 059 | #116 Move to project in the command menu | #356 | Attempts #342, #353 closed (conflicts) |
+| 064.1 | #196 Assignment marker: mark as seen | #357 | Vector 11, decision 46 |
+| 064.2 | #197 Assignment dot and sidebar count | #358 | Includes "Mark all as seen" |
+| 066 | #123 Default shortcuts and README table | #360 | Test generates the README table from the registry |
+| 071 | #128 Saved views: storage and sync | #340 | Vector 10, user scope |
+| 072 | #129 Saved views UI | #368 | Attempts #350, #359 closed (conflicts). Not compared with Figma; "Save as new view" and phone width not clicked |
+| 077.1 | #208 Property-based sync tests | #365 | Seeds 1 to 12 in CI |
+| 077.3 | #210 Vectors for every mutation | #370 | A guard test fails for a mutation without a vector |
+| 077.2 | #209 Client fault-injection tests | #371 | Attempt #369 closed (conflict) |
+| 075.1 | #206 Phone web: list and drawers | #366 | Attempt #361 closed. Not compared with Figma |
+| 075.2 | #207 Phone web: issue view and bottom sheets | #367 | Attempt #363 closed. Keyboard avoidance not tested |
+| 078.1 | #211 Leak suite: server read paths | #362 | No leak found; `docs/guides/leak-suite.md` |
+| 078.2 | #212 Leak suite: client read paths | #372 | Attempt #364 closed. Scripted server, not the real API |
 | — | #297 Graphify for AI agents | #298 | Code-only, offline. Instructions in `AGENTS.md`; `graphify-out/` is not committed; three soft Claude Code hooks in `.claude/settings.json`. Markdown docs are not in the graph |
 
 ## In progress
 
-Nothing. Stopped on 2026-12-12 after the list Nikodem gave that day; no open pull requests, no unfinished worker. Model roles for the next session: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers must wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects (commitlint `subject-case`) and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push).
+Nothing. No open pull requests, no running worker. Next run waits for Nikodem's go.
 
-Not built yet (open issues): #116 move to project in the command menu, #123 default shortcuts and README table, #121 (#196, #197) assignment marker, #124 (#200, #201) offline and sync states in the UI, #128 and #129 saved views, #127 copy ID, link and prompt, #130 (#204, #205) archive and progress, #132 (#206, #207) phone web, #133 export, the hardening issues #134 to #146, and the Nikodem steps below.
+Not built yet (open issues): E2E and tests #213 to #216 (#137, #136), accessibility #217, #218, performance #219 to #221, security #222, #223, deploy and release #141 to #146, and the Nikodem steps below (#78 Resend). Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers must wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push).
 
 Follow-ups collected from reviews:
 

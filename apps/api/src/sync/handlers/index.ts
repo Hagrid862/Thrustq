@@ -1,5 +1,6 @@
 import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
+import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
 import { commentCreate, commentDelete, commentEdit } from './comment.js';
 import {
   issueCreate,
@@ -26,16 +27,14 @@ import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-membe
  * doesn't know the name would. The issue that implements one removes it here and adds its handler below; the type of
  * `mutationHandlers` then requires the handler, and `handlers.spec.ts` checks that the two lists cover the registry.
  */
-export const notImplementedMutations = [
-  'assignment.mark_seen',
-  'assignment.mark_all_seen',
-  'project.archive',
-] as const satisfies readonly MutationName[];
+export const notImplementedMutations = ['project.archive'] as const satisfies readonly MutationName[];
 
 type NotImplemented = (typeof notImplementedMutations)[number];
 
 /** One handler per registered mutation that isn't listed above: a missing one is a type error. */
 export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplemented> = {
+  'assignment.mark_seen': assignmentMarkSeen,
+  'assignment.mark_all_seen': assignmentMarkAllSeen,
   'issue.create': issueCreate,
   'issue.set_title': issueSetTitle,
   'issue.set_description': issueSetDescription,

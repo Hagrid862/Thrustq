@@ -86,10 +86,40 @@ async function dump(db: LocalDatabase): Promise<string> {
   return JSON.stringify([tables, await db.meta.toArray()]);
 }
 
-async function expectClient(device: Device, step: Extract<SyncVectorStep, { do: 'expect_client' }>): Promise<void> {
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/** The timestamps of the seed: they compare exactly. Any other timestamp in an expected row is "one the client wrote". */
+function seedTimestamps(vector: SyncVector): Set<string> {
+  const found = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (typeof value === 'string' && TIMESTAMP.test(value)) found.add(value);
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === 'object') Object.values(value).forEach(walk);
+  };
+  walk(vector.seed);
+  return found;
+}
+
+async function expectClient(
+  device: Device,
+  step: Extract<SyncVectorStep, { do: 'expect_client' }>,
+  timestamps: ReadonlySet<string>,
+): Promise<void> {
   for (const entity of syncEntities) {
     for (const expected of step.view?.[entity] ?? []) {
-      expect(device.store.row(entity, expected.id), `${entity} ${expected.id} in the view`).toMatchObject(expected);
+      // The README's rule for timestamps (comparing responses) holds for views too: a timestamp that is not in the
+      // seed stands for any valid one, such as the moment the person marked a marker as seen.
+      const exact: Record<string, unknown> = {};
+      const anyTime: string[] = [];
+      for (const [key, value] of Object.entries(expected)) {
+        if (typeof value === 'string' && TIMESTAMP.test(value) && !timestamps.has(value)) anyTime.push(key);
+        else exact[key] = value;
+      }
+      const row = device.store.row(entity, expected.id);
+      expect(row, `${entity} ${expected.id} in the view`).toMatchObject(exact);
+      for (const key of anyTime) {
+        expect((row as Record<string, unknown>)[key], `${entity} ${expected.id} ${key}`).toMatch(TIMESTAMP);
+      }
     }
     for (const absentId of step.absent?.[entity as SyncEntity] ?? []) {
       expect(device.store.row(entity, absentId), `${entity} ${absentId} in the view`).toBeUndefined();
@@ -111,6 +141,7 @@ async function expectClient(device: Device, step: Extract<SyncVectorStep, { do: 
 
 async function run(vector: SyncVector): Promise<number> {
   const clients = new Map<string, Device>();
+  const timestamps = seedTimestamps(vector);
   for (const actor of vector.clients) clients.set(actor, await openDevice(vector, actor));
   let checked = 0;
   for (const [index, step] of vector.steps.entries()) {
@@ -136,7 +167,7 @@ async function run(vector: SyncVector): Promise<number> {
       const name = step.mutation.name as MutationName;
       await device.engine.mutate(name, step.mutation.args as MutationArgs<typeof name>);
     } else {
-      await expectClient(device, step);
+      await expectClient(device, step, timestamps);
       checked++;
     }
   }

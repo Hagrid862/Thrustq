@@ -22,6 +22,7 @@ One module per domain area, each in its own folder under `src/`:
 | `jobs/`       | Background jobs (pg-boss in this process): `defineJob`, `Jobs.register` and `Jobs.enqueue(tx, …)`, and the scheduled cleanup. See [the setup guide](../../docs/guides/setup.md#background-jobs). |
 | `invitation/` | Invitations: `/api/invitations` for owners, the queued email and the sign-in rule. See [Invitations](#invitations).                                                                              |
 | `workspace/`  | `POST /api/workspaces`: creating a workspace with its first team. See [Workspaces](#workspaces).                                                                                                 |
+| `seed/`       | The seed command: a deterministic workspace with 1,000 issues for local development and the performance measurements. See [the setup guide](../../docs/guides/setup.md#seed-data).               |
 | `example/`    | A template route with a shared schema and the not-found rule. Delete it once real routes exist.                                                                                                  |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.

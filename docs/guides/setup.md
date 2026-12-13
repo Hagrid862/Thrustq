@@ -41,6 +41,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 | `pnpm test` | Vitest, all packages. The API tests need `DATABASE_URL` (see [Database](#database)) |
 | `pnpm --filter @thrustq/api migrate` | Apply the pending migrations to `DATABASE_URL` |
 | `pnpm --filter @thrustq/api db:generate` | Write a migration from changes to the Drizzle schema |
+| `pnpm --filter @thrustq/api seed` | Fill an empty local database with a workspace of 1,000 issues (see [Seed data](#seed-data)) |
 | `docker compose -f compose.smoke.yaml up -d --build --wait` | Build and start the production images |
 
 ## Conventions
@@ -143,6 +144,48 @@ describe.runIf(hasTestDatabase)('issues', () => {
 ```
 
 Factories in `apps/api/src/test/factories.ts` create valid rows with unique defaults. Tests in one file share its database, so don't count on an empty table. Without `DATABASE_URL`, the database tests are skipped locally and fail in CI.
+
+### Seed data
+
+`pnpm --filter @thrustq/api seed` ([#219](https://github.com/Hagrid862/Thrustq/issues/219)) fills an **empty** database with one workspace, `seed` ("Seed workspace"), for trying the app with real volume and for the [performance measurements](https://github.com/Hagrid862/Thrustq/issues/220). It builds the API (`nest build`) and runs `dist/seed/main.js`, so it needs `DATABASE_URL` and a migrated database:
+
+```bash
+set -a; source .env; set +a
+pnpm --filter @thrustq/api migrate
+pnpm --filter @thrustq/api seed
+```
+
+It takes under a second and prints who to sign in as. The people have the addresses `ada@seed.example.test` (the owner), `ben@`, `chloe@`, `dev@`, `eli@`, `fay@`, `gus@` and `hana@seed.example.test`. Sign in with one of them at <http://localhost:3000/sign-in>; with the default `MAIL_TRANSPORT=local` the code is in the API's log.
+
+What it writes, by default:
+
+| What | How many |
+| --- | --- |
+| People | 8: one owner, seven members |
+| Teams | 3: Web (5 people), Platform (5), Mobile (3) |
+| Projects | 11 in all: three are Triage projects; eight are public; `DS` and `INF` are private with half their team; `SEC` is private with the owner only (the three setups of success criterion 3) |
+| Labels | 12, in the five label colours |
+| Issues | 1,000, weighted over the projects (the largest, `APP` and `API`, get about 200 each), in all six statuses and five priorities, 70 % assigned, about 8 % sub-issues (one level), 15 % of the open ones with a due date |
+| Comments | about 1,200: half the issues have none, a few have a thread of 7 to 12 |
+| Activity | about 3,900 entries: `issue_created`, `label_added`, `status_changed` and `comment_created` |
+
+Every person, assignee and commenter can see the project the issue is in (the [permission rule](../architecture/data-model.md#the-permission-rule)). Aliases, the project counters (`next_issue_number`), assignment markers and the change log are written as an `issue.create` would leave them, so a pull from nothing returns the whole workspace a person may see, and a pull from a cursor returns the same rows as changes. Each row is written through the change writer in one transaction: a failed seed leaves nothing behind.
+
+Options (pass them after the command; pnpm needs no `--`):
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--issues <n>` | `1000` | How many issues, 0 to 100,000 |
+| `--seed <n>` | `1` | The seed of the random source. **The same options give the same workspace**, ids and dates included: nothing reads the clock or the machine. Another number gives other titles, assignees and threads |
+| `--reset` | off | Empties the database first (every workspace, person and row; pg-boss's schema stays). Only for `localhost`, `127.0.0.1` and `db`: any other host is refused |
+
+```bash
+pnpm --filter @thrustq/api seed --issues 5000 --seed 7 --reset
+```
+
+Guards: the command refuses to run when `NODE_ENV=production` or a Railway variable (`RAILWAY_ENVIRONMENT`, `RAILWAY_PROJECT_ID`, …) is set, and when the database already has a person or a workspace (an error that names `--reset`). The production image contains the file, but a deployed service refuses it for those two reasons. `nest build` empties `dist`, so don't run it while `pnpm dev` is running.
+
+The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random source in `src/common/random.ts`, and `seed.spec.ts` checks that it is deterministic, that nobody is given a project they can't see, and that a pull as the owner returns every row.
 
 ### Property-based sync tests
 

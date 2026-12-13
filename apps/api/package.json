@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "migrate": "node src/database/migrate.ts",
+    "seed": "nest build && node dist/seed/main.js",
     "db:generate": "pnpm --filter @thrustq/shared build && drizzle-kit generate"
   },
   "dependencies": {

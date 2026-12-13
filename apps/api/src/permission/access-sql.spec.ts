@@ -63,6 +63,8 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`) as the viewer who sees the public project only",
   'sync/handlers/saved-view.spec.ts':
     "names the leak fixture's people, and removes a project member to test a view of a lost project",
+  'seed/seed.ts': 'writes the seeded workspace, so it inserts the membership rows (no access decision)',
+  'seed/seed.spec.ts': "names the seed's membership rows as the entities a pull must return",
   'leak-suite/world.ts':
     'the leak suite world: creates the people and lists the membership rows it declares as who may receive what',
   'leak-suite/paths.ts': 'names the membership mutations (`team_member.add`, …) in the inventory of the leak suite',

@@ -1,6 +1,186 @@
 # Performance
 
-> Issues: [#139](https://github.com/Hagrid862/Thrustq/issues/139) (umbrella), [#221](https://github.com/Hagrid862/Thrustq/issues/221) (bundle budget). The criteria are 6 and 7 of the [MVP success criteria](../product/mvp-scope.md#success-criteria).
+> Issues: [#139](https://github.com/Hagrid862/Thrustq/issues/139) (umbrella), [#219](https://github.com/Hagrid862/Thrustq/issues/219) (seed), [#220](https://github.com/Hagrid862/Thrustq/issues/220) (measurements), [#221](https://github.com/Hagrid862/Thrustq/issues/221) (bundle budget). The criteria are 6 and 7 of the [MVP success criteria](../product/mvp-scope.md#success-criteria):
+>
+> - **6. Quick create:** from anywhere, `C` → type a title → `Enter` takes under 3 seconds, and the issue appears immediately.
+> - **7. Fast:** core actions feel instant (UI updates in under 100 ms, optimistic). Search returns results as you type. Measured with at least 1,000 issues across several projects.
+
+## Measured: success criteria 6 and 7
+
+Measured on 2026-12-13 with [`perf/measure.ts`](../../perf/measure.ts): Chromium 160 driven by Playwright against the **production build** (the `next build` output served as the Docker image serves it, the compiled API, the code of `dev` at commit `d1849cc`) and a database filled by the [seed](setup.md#seed-data): 1,000 issues in 11 projects, 1,226 comments, the owner signed in. All numbers are milliseconds unless a unit says otherwise. `n` is the number of samples, `p50` the median, `p95` the 95th percentile.
+
+**Result: both criteria hold, with a wide margin, on the machine below. No number came near its limit, so nothing had to be fixed for them.** What the numbers do not cover is listed under [What this does not show](#what-this-does-not-show).
+
+| Criterion | Limit | This machine (p95) | CPU 4x slower, 10 Mbit/s (p95) |
+| --- | --- | --- | --- |
+| 7. A change shows in the row (priority, status) | under 100 ms | 5 ms in the DOM, 14 ms to the next paint | 21 ms in the DOM, 40 ms to the next paint (worst of 24 samples: 73 ms) |
+| 7. Search as you type | "results as you type" | 6 ms from key to the last change of the page, 10 ms to the next paint | 12 ms, 21 ms |
+| 6. Quick create | under 3 s from `C` to the issue | 900 ms for the whole flow, 700 ms of it typing: the app's part is 17 ms (`C` to the dialog) + 6 ms (`Enter` to the issue in the list header) | 980 ms, the app's part 30 + 11 ms |
+| 7. First sync of 1,000 issues | none set | 495 ms from navigation to the first row, the pull itself 151 ms | 1,981 ms, the pull 565 ms |
+| 7. List and board scrolling | "feels instant" | no frame over 25 ms in 560 list and 325 board frames (display refresh 8 ms) | project list: 4.6 % of frames over 25 ms, none over 50 ms; team list and board: none over 25 ms |
+
+### How it was measured
+
+One browser, one signed-in owner who sees all 1,000 issues (the largest first sync), the app open on a project of 180 to 240 issues. The clock starts when the page's own `keydown` (or `click`) listener runs and stops at the first change of the DOM that shows the result (`DOM`), or at the first frame painted after it (`next paint`: a `requestAnimationFrame` followed by a message, the usual approximation of "on screen"). The browser's delivery of the key (about 1 ms) and the display's own refresh after the frame are not in the numbers. Every interaction takes the real keyboard path (`J`, `P`, `S`, `C`, `/`, `Enter`), through the real sync engine and local database, with the real server answering in the background.
+
+Two profiles from the same run:
+
+| Profile | What it is | Why |
+| --- | --- | --- |
+| `desktop` | The machine as it is (Apple M3 Ultra, 28 cores), loopback network | The reference, and the one a run is repeatable on |
+| `slow` | Chromium's CPU throttled 4 times, network 10 Mbit/s down, 5 Mbit/s up, 50 ms round trip | A stand-in for a mid-range laptop on a decent connection. It is an emulation: it slows the main thread, not the GPU, memory or storage |
+
+With only 5, 8 or 15 samples, the `p95` column is the largest sample (the 95th percentile of so few is the maximum), so read it as "the worst of n": the safe direction, but not a tail statistic. The 24, 30 and 142 sample rows are real percentiles.
+
+Scrolling is measured in a window with the real GPU, not headless: headless Chromium draws in software and dropped every third frame of a full-width list that the headed one draws without a miss, so headless numbers say more about the renderer than about the app. The frames are those of a `requestAnimationFrame` loop while a wheel is turned in 100 px steps every 16 ms (about 6,000 px a second, a hard flick), and the table says how far the page really moved.
+
+### Optimistic updates
+
+Priority and status of the selected row, changed with `P` or `S`, typing the name, `Enter` (flow F8). 24 samples each. "Row" is the moment the row shows the new value (for a status change: or leaves the window because its group changed).
+
+| What | Profile | n | p50 | p95 | max |
+| --- | --- | --- | --- | --- | --- |
+| Priority, `Enter` to the row | desktop | 24 | 4 | 5 | 5 |
+| Priority, `Enter` to the next paint | desktop | 24 | 12 | 14 | 14 |
+| Status, `Enter` to the row | desktop | 24 | 3 | 4 | 4 |
+| Status, `Enter` to the next paint | desktop | 24 | 10 | 14 | 22 |
+| Open a picker (`P`, `S`) to the next paint | desktop | 48 | 12 | 14 | 22 |
+| Priority, `Enter` to the row | slow | 24 | 14 | 21 | 23 |
+| Priority, `Enter` to the next paint | slow | 24 | 28 | 38 | 39 |
+| Status, `Enter` to the row | slow | 24 | 14 | 18 | 19 |
+| Status, `Enter` to the next paint | slow | 24 | 26 | 40 | 73 |
+| Open a picker to the next paint | slow | 48 | 31 | 38 | 65 |
+
+The change is applied to the local copy first and the server is told afterwards, so the time does not depend on the network: the `slow` network adds nothing here, only the slower CPU does.
+
+### Quick create (criterion 6)
+
+`C` from the project list, a 27-character title typed at 25 ms a key (0.7 s of typing, a brisk typist), `Enter`. Half of the 30 samples time the issue appearing in the project header's counter ("57/181"): the issue is in the local copy and the list. The other half time the toast "APP-201 created", which carries the number the server gave the issue and so waits for its answer.
+
+| What | Profile | n | p50 | p95 | max |
+| --- | --- | --- | --- | --- | --- |
+| `C` to the open dialog, next paint | desktop | 30 | 13 | 17 | 42 |
+| `Enter` to the issue in the header counter, DOM | desktop | 15 | 2 | 6 | 6 |
+| `Enter` to the next paint | desktop | 15 | 6 | 21 | 21 |
+| `Enter` to the toast with the server number | desktop | 15 | 80 | 342 | 342 |
+| Whole flow, from before `C` to the issue shown, typing included | desktop | 15 | 847 | 900 | 900 |
+| `C` to the open dialog, next paint | slow | 30 | 22 | 30 | 80 |
+| `Enter` to the issue in the header counter, DOM | slow | 15 | 6 | 11 | 11 |
+| `Enter` to the next paint | slow | 15 | 16 | 27 | 27 |
+| `Enter` to the toast with the server number | slow | 15 | 146 | 258 | 258 |
+| Whole flow, typing included | slow | 15 | 927 | 980 | 980 |
+
+The limit of 3 seconds is for a person, so typing is in it: the app's part is about 0.1 s at worst (the issue shows in the list within 6 to 11 ms; the confirmation toast needs the server's answer, 0.08 s on loopback and 0.15 s with 50 ms of round trip), and the rest is typing. So the criterion holds for any title that takes under about 2.8 s to type: at 100 ms a key (about 120 words a minute) that is 28 characters, at 150 ms a key 18. Typing time is the person's, not the app's.
+
+### Search as you type
+
+`/`, then six queries typed one key at a time with 90 ms between keys (`keyboard shortcuts`, `filter panel`, `sync indicator`, `APP-1`, `the board fails`, `migrate`), twice: 142 keystrokes over all 1,000 issues. The search runs in the local copy and scans every issue on each key (titles, IDs, old IDs, descriptions and comments, [`lib/issue/search.ts`](../../apps/web/lib/issue/search.ts)) and shows at most 20 results. The time runs from the key to the last change of the results list (the page quiet for 80 ms afterwards), so it also counts a render that happens in a later task than the input; a key that leaves the same results changes nothing but the box and counts as its input update. Every query ended with results.
+
+| What | Profile | n | p50 | p95 | max |
+| --- | --- | --- | --- | --- | --- |
+| `/` to the open search, next paint | desktop | 12 | 15 | 39 | 39 |
+| Keystroke to the last change, DOM | desktop | 142 | 5 | 6 | 10 |
+| Keystroke to the next paint | desktop | 142 | 7 | 10 | 12 |
+| `/` to the open search, next paint | slow | 12 | 15 | 59 | 59 |
+| Keystroke to the last change, DOM | slow | 142 | 9 | 12 | 20 |
+| Keystroke to the next paint | slow | 142 | 14 | 21 | 32 |
+
+### First sync
+
+A fresh browser profile (nothing on the device), the owner opens a project: the page loads, the engine pulls everything the person may see (1,000 issues, 1,226 comments, aliases, Activity, labels), writes it to IndexedDB and fills the store, and the first rows appear. 8 samples. "Warm" is a reload of the same page with the local copy filled.
+
+| What | Profile | n | p50 | p95 | max |
+| --- | --- | --- | --- | --- | --- |
+| Navigation to the first issue row | desktop | 8 | 452 | 495 | 495 |
+| Of it, the pull request (start to last byte) | desktop | 8 | 114 | 151 | 151 |
+| Reload with the local copy: to the first row | desktop | 8 | 256 | 271 | 271 |
+| Navigation to the first issue row | slow | 8 | 1,931 | 1,981 | 1,981 |
+| Of it, the pull request | slow | 8 | 549 | 565 | 565 |
+| Reload with the local copy: to the first row | slow | 8 | 719 | 747 | 747 |
+
+The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements; [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure).
+
+### Moving around
+
+With the local copy filled, a click or key to the new rows on screen. 8 samples each. These are not criteria, but they are what "instant" feels like day to day.
+
+| What | Profile | p50 | p95 |
+| --- | --- | --- | --- |
+| Another project from the sidebar, next paint | desktop | 42 | 66 |
+| The team list (all of a team's projects), next paint | desktop | 40 | 47 |
+| Open an issue (`Enter` on a row), next paint | desktop | 27 | 49 |
+| Another project from the sidebar, next paint | slow | 175 | 207 |
+| The team list, next paint | slow | 169 | 265 |
+| Open an issue, next paint | slow | 128 | 281 |
+
+### Scrolling
+
+The Web app project (180 to 240 issues) and the Web team list (about 410 issues in four projects) as lists, and the Web app board (the Backlog column, the tallest, has 60 to 80 cards). Both views are virtualized, so only a window is in the DOM (about 30 rows, 50 to 60 cards). Five runs of a flick down and up each. "Scrolled" is how far the page really moved in one flick: the project list is shorter than a flick, so it stops at its end.
+
+| What | Profile | frames | frame p50 | frame p95 | worst | over 25 ms | over 50 ms | long tasks | scrolled (px) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Project list | desktop | 280 | 7.0 | 14.2 | 16 | 0 | 0 | 0 | 4,050 of 6,000 (the end) |
+| Team list | desktop | 280 | 7.2 | 14.3 | 15 | 0 | 0 | 0 | 6,000 of 6,000 |
+| Board column, vertical | desktop | 185 | 6.9 | 8.0 | 9 | 0 | 0 | 0 | 4,000 of 4,000 |
+| Board, horizontal | desktop | 140 | 6.9 | 8.4 | 14 | 0 | 0 | 0 | 638 (the end of the board) |
+| Project list | slow | 280 | 13.9 | 21.5 | 36 | 13 (4.6 %) | 0 | 0 | 4,410 of 6,000 (the end) |
+| Team list | slow | 280 | 13.8 | 21.7 | 22 | 0 | 0 | 0 | 6,000 of 6,000 |
+| Board column, vertical | slow | 185 | 12.9 | 19.5 | 22 | 0 | 0 | 0 | 4,000 of 4,000 |
+| Board, horizontal | slow | 140 | 6.8 | 8.5 | 15 | 0 | 0 | 0 | 638 |
+
+The display refreshes at 120 Hz, so a frame is about 8 ms when nothing is late; on a 60 Hz display the same page sits at 16.7 ms. A frame over 25 ms here is three missed refreshes. At 4 times slower CPU the project list dropped 4.6 % of its frames (one in twenty) over 25 ms in this run, and 6 to 14 % in earlier runs of the same script; no frame took 50 ms and no long task (50 ms or more of the main thread) happened while scrolling. That is the one place the throttled profile shows a limit, and it is a scroll that is smooth but not perfect, not a stall: recorded here, not fixed.
+
+### What changed between two runs
+
+The same script ran on `dev` before and after #222 (security headers and the nonce CSP, which made every page rendered on demand). Nothing in the criteria moved, but loading did:
+
+| What | Before #222 (p50) | After (p50) |
+| --- | --- | --- |
+| Cold: navigation to the first row, this machine | 420 ms | 452 ms |
+| Cold, slow profile | 1,857 ms | 1,931 ms |
+| Warm reload, this machine | 213 ms | 256 ms |
+| Warm reload, slow profile | 534 ms | 719 ms |
+
+A warm reload is about 40 ms slower on this machine and 185 ms on the slow profile, and a cold load 30 to 75 ms: the HTML of a page is now built per request instead of served as a static shell (I did not check that this is the whole cause). It is within what the criteria allow and is not a defect; it is here so that the next change to loading can be compared with it.
+
+### What this does not show
+
+- **One machine.** An Apple M3 Ultra is far faster than most people's laptops, and the `slow` profile only emulates a slower main thread. A real mid-range laptop, an older phone, Safari and Firefox were not measured. Phone web (#206, #207) was not measured at all.
+- **Loopback.** The API, the database and the browser share one machine. A deployed app adds the network (the `slow` profile adds 50 ms of round trip and 10 Mbit/s to the first sync and the confirmation toast, nothing else waits for the network), and a database in another datacenter makes the pull slower. Measure again after the first deploy (#141).
+- **One workspace shape.** 1,000 issues in 11 projects, the owner seeing all of them. A person who sees a part pulls less. The largest single list is the team list of about 410 issues; nothing in the app shows all 1,000 in one list (My issues shows the person's own). Search is the one thing that works across all of them, and is measured so.
+- **Warm, signed in, on a project page.** Quick create is measured from the project list. From My issues, the board or an issue page it is the same dialog, but those starts were not timed.
+- **The numbers are from this script, not from the end-to-end suite.** `perf/measure.ts` was written for this issue. The Playwright suite in `apps/e2e` ([#213](https://github.com/Hagrid862/Thrustq/issues/213), #137) times nothing; a timing check added there should reuse `timeKey` from this script.
+- **Clocks.** The clock stops at the frame painted, not at the photons, and a key reaches the page about 1 ms after the browser got it.
+
+### Measure again
+
+The script needs a running stack on the production build and a seeded database; both profiles take about 10 minutes. From the repository root:
+
+```bash
+# 1. A local PostgreSQL, migrated, and seeded (see "Seed data" in setup.md).
+docker run -d --name thrustq-perf-pg -e POSTGRES_USER=thrustq -e POSTGRES_PASSWORD=thrustq -e POSTGRES_DB=thrustq -p 127.0.0.1:55300:5432 postgres:18-alpine
+export DATABASE_URL=postgres://thrustq:thrustq@127.0.0.1:55300/thrustq
+pnpm install && pnpm prepare:shared
+pnpm --filter @thrustq/api migrate
+
+# 2. The production builds. The web build bakes in where /api goes (API_URL).
+API_URL=http://127.0.0.1:3318 pnpm build
+node apps/api/dist/seed/main.js --reset
+
+# 3. The API (development mode only to allow the local mail transport) and the web app as the Docker image runs it.
+#    PUBLIC_APP_URL must equal the origin the browser opens.
+NODE_ENV=development PORT=3318 PUBLIC_APP_URL=http://localhost:3319 node apps/api/dist/main.js &
+cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+(cd apps/web/.next/standalone && PORT=3319 HOSTNAME=127.0.0.1 node apps/web/server.js) &
+
+# 4. The measurements. Their own dependencies (playwright-core, pg), outside the pnpm workspace.
+cd perf
+pnpm install --ignore-workspace
+npx playwright-core install chromium   # once per machine; a browser installed for `apps/e2e` is reused only if it is the same revision
+APP_URL=http://localhost:3319 OUT=/tmp/perf.md node measure.ts
+```
+
+Options (environment variables): `PROFILES=desktop` or `slow`; `ONLY=optimistic,search` runs some scenarios (`first-sync`, `optimistic`, `quick-create`, `search`, `navigation`, `list-scroll`, `board-scroll`); `RUNS=0.5` or `2` scales the number of samples; `SCROLL_HEADLESS=1` scrolls without opening a window; `OUT` writes the Markdown and a `.json` next to it. The script signs in by writing a session row for `ada@seed.example.test` into the database (`DATABASE_URL`), so it needs no email: **point it only at a local database.** Every run changes the data (quick create adds issues, the optimistic samples change statuses): run `node apps/api/dist/seed/main.js --reset` again before a run you want to compare. `pnpm typecheck` in `perf/` checks the script.
 
 ## Bundle budget
 

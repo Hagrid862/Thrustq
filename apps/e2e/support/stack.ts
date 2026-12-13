@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 
 /** The origin the browser opens. It must equal `PUBLIC_APP_URL` in `compose.e2e.yaml`: the API checks `Origin`. */
-export const appUrl = 'http://localhost:3200';
+export const appUrl = `http://localhost:${process.env.E2E_PORT ?? '3200'}`;
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 const composeFiles = ['-f', 'compose.smoke.yaml', '-f', 'compose.e2e.yaml'];

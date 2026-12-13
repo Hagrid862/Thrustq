@@ -3,6 +3,7 @@
 import {
   IconChevronDown,
   IconEdit,
+  IconFilter2,
   IconInbox,
   IconLock,
   IconLogout,
@@ -21,7 +22,7 @@ import { useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useInviteScope } from '../lib/invitation/scope';
 import { routes } from '../lib/routes';
-import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
+import { useSavedViews, useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
@@ -309,6 +310,37 @@ function TeamSection({
 }
 
 /**
+ * "Saved views" (F19, #129): the person's own views by name, each a link to its page with `icon/filter`. The section is
+ * hidden until a view exists, so a person who never saves one never sees it.
+ */
+function SavedViewsSection({ workspace, userId }: { workspace: string; userId: string }) {
+  const pathname = usePathname();
+  const heading = useId();
+  const views = useSavedViews(userId);
+  if (views.length === 0) return null;
+  return (
+    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-2">
+      <h2
+        id={heading}
+        className="flex h-sidebar-item items-center px-8 text-small-medium text-text-tertiary max-md:h-44"
+      >
+        Saved views
+      </h2>
+      <ul className="flex flex-col gap-2">
+        {views.map((view) => {
+          const href = routes.view(workspace, view.id);
+          return (
+            <li key={view.id} className="flex flex-col">
+              <SidebarItem icon={IconFilter2} label={view.name} href={href} selected={pathname === href} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
  * The Shell C sidebar (layout.md, "Shell C anatomy"): side padding 12, filling the box it is shown in. The dock
  * (`SidebarDock`, bare on `surface/bg`, 240 wide from 1280 px and 220 below) and the overlay or phone drawer
  * (`SidebarDrawer`) set its width. Top to bottom: the workspace menu and Create issue (in a 44 px row on the header
@@ -317,7 +349,7 @@ function TeamSection({
  *
  * It reads the person's teams, projects and role from the local copy (#91): a private project the person isn't in
  * and an archived project never appear. Create issue opens the create issue form (#105); Search is wired by its own
- * issue (#193); the My issues count and the Saved views section by theirs. Invite people opens the invite dialog (#98).
+ * issue (#193); the My issues count by its own. Invite people opens the invite dialog (#98).
  *
  * Keyboard (accessibility.md): every row is a link or a button in the tab order, in visual order, after the skip
  * link and before the header. The workspace menu opens with `Enter` or `Space` and moves with the arrows.
@@ -361,6 +393,8 @@ export function Sidebar({ workspace, className }: Props) {
           selected={isAt(pathname, routes.myIssues(workspace))}
         />
       </div>
+
+      {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
 
       <section aria-labelledby={teamsHeading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">

@@ -1,6 +1,7 @@
 'use client';
 
 import { IconEdit } from '@tabler/icons-react';
+import type { ReactNode } from 'react';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
@@ -15,6 +16,7 @@ export function ListActions({
   filters,
   onToggleFilters,
   panelOpen = false,
+  children,
 }: {
   projectId?: string;
   /** The page's filters: their count shows on the toggle, and the toggle looks selected while any is set. */
@@ -23,6 +25,8 @@ export function ListActions({
   onToggleFilters?: () => void;
   /** The filters panel is open: the toggle is pressed. */
   panelOpen?: boolean;
+  /** More buttons after Create issue: a saved view's menu (F19). */
+  children?: ReactNode;
 }) {
   const createIssue = useCreateIssue();
   return (
@@ -42,6 +46,7 @@ export function ListActions({
         className="max-md:size-44"
         onClick={() => createIssue.open({ projectId })}
       />
+      {children}
     </>
   );
 }

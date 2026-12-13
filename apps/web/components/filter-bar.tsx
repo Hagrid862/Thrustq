@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { type FilterChipModel, filterChips, UNASSIGNED_NAME } from '../lib/filters/chips';
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
@@ -51,6 +51,16 @@ type Props = {
    * and their text and the add chip are left out.
    */
   onOpenPanel?: () => void;
+  /**
+   * Buttons left of "Clear filters" (F19, #129): "Save view" on a page with filters, "Update view" on a saved view
+   * whose filters changed. Shown with the chips.
+   */
+  actions?: ReactNode;
+  /**
+   * Keeps the bar when no chip is left, for `actions` that still apply: a saved view whose filters were all cleared
+   * still offers "Update view". Without chips the bar has the actions only.
+   */
+  keepWithoutChips?: boolean;
 };
 
 /**
@@ -61,7 +71,7 @@ type Props = {
  *
  * Removing a chip moves focus to the next chip's ×, or the one before; with none left (the bar goes) to the page.
  */
-export function FilterBar({ state, onOpenPanel }: Props) {
+export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = false }: Props) {
   const chips = useFilterChips(state);
   const bar = useRef<HTMLUListElement>(null);
   /** The field to focus once the removed chip is gone: the neighbour of the one removed. */
@@ -78,7 +88,8 @@ export function FilterBar({ state, onOpenPanel }: Props) {
     button?.focus();
   }, [chips]);
 
-  if (chips.length === 0) return null;
+  const noChips = chips.length === 0;
+  if (noChips && !(keepWithoutChips && actions)) return null;
 
   const remove = (field: FilterChipModel['field']) => {
     const index = chips.findIndex((chip) => chip.field === field);
@@ -107,16 +118,19 @@ export function FilterBar({ state, onOpenPanel }: Props) {
         )}
       </ul>
       <span className="flex-1" />
-      <Button
-        variant="text"
-        size="small"
-        onClick={() => {
-          refocus.current = { field: null };
-          state.clear();
-        }}
-      >
-        Clear filters
-      </Button>
+      {actions}
+      {!noChips && (
+        <Button
+          variant="text"
+          size="small"
+          onClick={() => {
+            refocus.current = { field: null };
+            state.clear();
+          }}
+        >
+          Clear filters
+        </Button>
+      )}
     </div>
   );
 }

@@ -293,6 +293,7 @@ Section "15 mobile" (`23:44027`) on the Components page.
 - Narrow screens (**open**, [layout](layout.md#filters-panel)): an overlay with the scrim; values still apply at once and "Show N issues" closes it.
 - Every toolbar uses `filter/toggle`; there is no plain Filter button.
 - Saved views (Should, personal) list under "Saved views" in the sidebar with `icon/filter`.
+- As built (#129): "Save view" (a small text button in the bar) opens a popover, 280 wide, with one `field` (Name) and Cancel / Save view. A saved view's header shows only its name, with the usual toolbar and a "⋯" menu: Save as new view, then (behind a divider, danger) Delete view, which opens the destructive `dialog`. While the view's filters or layout differ from what is stored the bar shows "Update view" in the place of "Save view". Built without the Figma file (the plugin did not answer); check it against `23:51186` to `23:52493` when it can.
 
 ### Onboarding, members and settings (#29)
 

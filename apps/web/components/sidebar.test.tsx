@@ -107,6 +107,47 @@ describe('Sidebar', () => {
     expect(link.getAttribute('aria-current')).toBe('page');
   });
 
+  describe('saved views', () => {
+    const view = (viewId: string, name: string, userId = BEN) => ({
+      id: viewId,
+      user_id: userId,
+      workspace_id: WORKSPACE,
+      name,
+      scope: 'my_issues' as const,
+      project_id: null,
+      team_id: null,
+      filters: {},
+      layout: 'list' as const,
+      created_at: '2026-12-01T08:00:00.000Z',
+      updated_at: '2026-12-01T08:00:00.000Z',
+    });
+
+    it('has no section until a view exists', () => {
+      renderSidebar(BEN);
+      expect(screen.queryByRole('heading', { name: 'Saved views' })).toBeNull();
+    });
+
+    it('lists the person’s views by name under "Saved views", each linking to its page', () => {
+      const v2 = id('f2');
+      const store = sidebarStore({
+        saved_view: [view(id('f1'), 'Urgent bugs'), view(v2, 'Alpha'), view(id('f3'), 'Ana only', ANA)],
+      });
+      renderSidebar(BEN, store);
+      const section = screen.getByRole('region', { name: 'Saved views' });
+      expect(labels(section)).toEqual(['Alpha', 'Urgent bugs']);
+      expect(within(section).getByRole('link', { name: 'Alpha' }).getAttribute('href')).toBe(`/acme/views/${v2}`);
+      expect(screen.queryByRole('link', { name: 'Ana only' })).toBeNull();
+    });
+
+    it('marks the view being shown', () => {
+      const viewId = id('f1');
+      navigation.pathname = `/acme/views/${viewId}`;
+      renderSidebar(BEN, sidebarStore({ saved_view: [view(viewId, 'Urgent bugs')] }));
+      expect(screen.getByRole('link', { name: 'Urgent bugs' }).getAttribute('aria-current')).toBe('page');
+      expect(screen.getByRole('link', { name: 'My issues' }).getAttribute('aria-current')).toBeNull();
+    });
+  });
+
   describe('teams and projects', () => {
     it('lists the team with the projects the person can see, Triage first', () => {
       renderSidebar(BEN);

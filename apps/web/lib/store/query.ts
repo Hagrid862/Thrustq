@@ -293,6 +293,14 @@ export function selectTeamsOf(query: Query, userId: string): SyncRow<'team'>[] {
   return teams.sort(byName);
 }
 
+/** The person's own saved views by name (F19): the local copy only ever holds theirs, the filter is a second guard. */
+export function selectSavedViews(query: Query, userId: string): SyncRow<'saved_view'>[] {
+  return query
+    .rows('saved_view')
+    .filter((row) => row.user_id === userId)
+    .sort(byName);
+}
+
 /** Every team in the local copy by name: the person's own, and every other one when they own the workspace. */
 export function selectTeams(query: Query): SyncRow<'team'>[] {
   return [...query.rows('team')].sort(byName);

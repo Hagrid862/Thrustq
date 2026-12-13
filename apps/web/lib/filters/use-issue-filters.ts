@@ -11,9 +11,24 @@ import {
   type IssueFilters,
   isFiltering,
   parseFilters,
+  sameFilters,
   toggleFilterValue,
   writeFilters,
 } from './model';
+
+/**
+ * The address parameter that marks the filters of a saved view as the person's own edit (F19): without it a saved view
+ * shows its stored filters, with it the address's. It is what lets a view whose filters were all cleared stay cleared.
+ */
+export const EDITED_PARAM = 'edited';
+
+export type IssueFiltersOptions = {
+  /**
+   * The filters of a saved view. The page shows them until the person changes one; a change that comes back to them
+   * leaves the address plain again. Keep the object constant (a memo), it is read as a dependency.
+   */
+  defaults?: IssueFilters;
+};
 
 /** The filters of a page and the ways to change them: what the bar, the toggle and (#199) the panel share. */
 export type IssueFiltersState = {
@@ -34,6 +49,23 @@ export type IssueFiltersState = {
 };
 
 /**
+ * Takes a saved view's own parameters out of the address: the filters, the edited mark and the layout. After "Update
+ * view" the view's stored values are what the person sees, so the address goes back to the plain one.
+ */
+export function resetViewAddress(): void {
+  const { pathname, search, hash } = window.location;
+  const params = new URLSearchParams(search);
+  for (const name of [...FILTER_FIELDS, EDITED_PARAM, 'layout']) params.delete(name);
+  const text = params.toString();
+  window.history.replaceState(null, '', `${pathname}${text ? `?${text}` : ''}${hash}`);
+}
+
+function readFilters(params: URLSearchParams, fields: readonly FilterField[], defaults?: IssueFilters): IssueFilters {
+  if (defaults && !params.has(EDITED_PARAM)) return defaults;
+  return parseFilters(params, fields);
+}
+
+/**
  * The filters of the page in its address (#198, F11): `?status=todo,done&priority=urgent&label=<id>`. The address is the
  * state, so a reload, a shared link and the back button bring the same view; the view switch keeps it because the
  * list and the board are one page. A change rewrites the query with `history.replaceState`, which Next.js feeds to
@@ -43,20 +75,38 @@ export type IssueFiltersState = {
  * `fields` is the fields the page honours (a project's list has no project filter; My issues no assignee filter);
  * keep the array constant (a module constant), it is read as a dependency.
  */
-export function useIssueFilters(fields: readonly FilterField[] = FILTER_FIELDS): IssueFiltersState {
+export function useIssueFilters(
+  fields: readonly FilterField[] = FILTER_FIELDS,
+  { defaults }: IssueFiltersOptions = {},
+): IssueFiltersState {
   const search = useSearchParams();
   const query = search.toString();
   // `query` is `search` as text: the object itself is new with each navigation.
-  const filters = useMemo(() => parseFilters(new URLSearchParams(query), fields), [query, fields]);
+  const filters = useMemo(() => readFilters(new URLSearchParams(query), fields, defaults), [query, fields, defaults]);
 
-  const setFilters = useCallback((next: IssueFilters) => {
-    // Read the address now, not the render's: two changes in one tick (a toggle and a clear) must not lose one.
-    const { pathname, search: current, hash } = window.location;
-    const params = writeFilters(current, next);
-    const text = params.toString();
-    window.history.replaceState(null, '', `${pathname}${text ? `?${text}` : ''}${hash}`);
-  }, []);
-  const current = useCallback(() => parseFilters(new URLSearchParams(window.location.search), fields), [fields]);
+  const setFilters = useCallback(
+    (next: IssueFilters) => {
+      // Read the address now, not the render's: two changes in one tick (a toggle and a clear) must not lose one.
+      const { pathname, search: current, hash } = window.location;
+      const params = writeFilters(current, next);
+      if (defaults) {
+        // A saved view: the address carries the filters only while they differ from the view's.
+        params.delete(EDITED_PARAM);
+        if (sameFilters(next, defaults)) {
+          for (const field of FILTER_FIELDS) params.delete(field);
+        } else {
+          params.set(EDITED_PARAM, '1');
+        }
+      }
+      const text = params.toString();
+      window.history.replaceState(null, '', `${pathname}${text ? `?${text}` : ''}${hash}`);
+    },
+    [defaults],
+  );
+  const current = useCallback(
+    () => readFilters(new URLSearchParams(window.location.search), fields, defaults),
+    [fields, defaults],
+  );
 
   return useMemo(
     () => ({

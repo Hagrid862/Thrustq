@@ -15,6 +15,7 @@ An owner can download everything in their workspace as one JSON file, so their d
 | 401 `unauthorized` | Not signed in |
 | 403 `forbidden` | A current member who is not an owner. Nothing of the workspace is sent |
 | 404 `not_found` | Not a current member of the workspace (a former member, someone from another workspace), or no such workspace |
+| 429 `rate_limited`, with `Retry-After: 30` | This workspace is already being exported, or two exports are already running on the server. Try again shortly |
 
 Everything is in the one file; there is no per-issue Markdown export. The description and every comment are Markdown already, stored as written.
 
@@ -127,5 +128,5 @@ Descriptions are not copied into Activity: a `description_changed` entry has onl
 
 - The API streams the file. It writes the small lists, then reads the issues a project at a time in batches of 200 with their labels, comments and Activity, and sends each batch before reading the next. Memory is one batch, not the workspace, and the browser saves the stream to disk as it arrives. A 1,000-issue workspace is tested ([`workspace-export.spec.ts`](../../apps/api/src/workspace/workspace-export.spec.ts)).
 - The status line is sent before the end of the file. If the server fails halfway, it closes the connection without finishing, so the download fails in the browser instead of ending as a complete-looking file. A file that ends with `\n  ]\n}\n` is complete.
-- One long read holds one database connection for as long as the download takes. A client that disconnects stops it.
-- No rate limit: an owner can start as many exports as they like, each holding a connection while it runs.
+- One long read holds one database connection and a transaction for as long as the download takes, so exports are capped: one per workspace and two at a time on a server (`MAX_CONCURRENT_EXPORTS`), the rest get 429. The cap is per API process.
+- A client that disconnects stops its export. A client that stays connected but stops reading is cut off after 30 seconds without room in the connection (`EXPORT_DRAIN_TIMEOUT_MS`), and PostgreSQL ends the transaction after 60 seconds idle as a backstop. Either way the connection goes back to the pool and the download fails.

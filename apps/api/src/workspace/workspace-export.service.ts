@@ -5,7 +5,8 @@ import {
   WORKSPACE_EXPORT_VERSION,
   type WorkspaceExport,
 } from '@thrustq/shared';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { RateLimitedException } from '../common/errors.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
   activityEvent,
@@ -24,6 +25,19 @@ import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 
 /** How many issues are loaded, with their comments and Activity, and written at a time. */
 export const EXPORT_BATCH_SIZE = 200;
+
+/** Exports running at once in this process, so they can never take the whole connection pool (10). */
+export const MAX_CONCURRENT_EXPORTS = 2;
+
+/** What `Retry-After` says when an export is refused for being too many. */
+const RETRY_AFTER_SECONDS = 30;
+
+/**
+ * How long the export's transaction may sit between two queries before PostgreSQL ends it. A download waits on the
+ * client between batches (`EXPORT_DRAIN_TIMEOUT_MS` is shorter); this is the backstop for a connection that went away
+ * without a `close` event, so the pooled connection comes back anyway.
+ */
+const IDLE_IN_TRANSACTION_TIMEOUT = '60s';
 
 /** Where the export goes. The service never touches HTTP: the controller turns these into a response. */
 export interface ExportSink {
@@ -50,6 +64,9 @@ const iso = (date: Date) => date.toISOString();
  */
 @Injectable()
 export class WorkspaceExportService {
+  /** The workspaces being exported now: one export each, and `MAX_CONCURRENT_EXPORTS` in all. */
+  private readonly running = new Set<string>();
+
   constructor(
     private readonly database: Database,
     private readonly permissions: PermissionService,
@@ -57,8 +74,10 @@ export class WorkspaceExportService {
 
   /**
    * Writes the export of `workspaceId` to `sink`. Throws `NotFoundException` before anything is sent when the person
-   * is not a member and `ForbiddenException` when they are not an owner (D3). An error after `start` leaves a partial
-   * file: the caller must end the response abnormally so the download fails rather than looks complete.
+   * is not a member and `ForbiddenException` when they are not an owner (D3), and `RateLimitedException` (429) when
+   * this workspace is already being exported or `MAX_CONCURRENT_EXPORTS` are running: an export holds a pooled
+   * connection and a transaction for as long as the download takes. An error after `start` leaves a partial file: the
+   * caller must end the response abnormally so the download fails rather than looks complete.
    */
   async export(
     userId: string,
@@ -68,113 +87,132 @@ export class WorkspaceExportService {
   ): Promise<void> {
     const batchSize = options.batchSize ?? EXPORT_BATCH_SIZE;
     const actor: Actor = { userId, workspaceId };
-    await this.database.snapshot(async (tx) => {
-      await this.permissions.assertOwner(tx, actor);
-      const [workspaceRow] = await tx.select().from(workspace).where(eq(workspace.id, workspaceId));
-      if (!workspaceRow) throw new Error('The workspace of a current member does not exist');
-      const exportedAt = options.now ?? new Date();
-
-      const members = await this.permissions.listMembers(tx, workspaceId);
-      const teams = await tx
-        .select()
-        .from(team)
-        .where(and(eq(team.workspaceId, workspaceId), teamVisibleTo(userId, team.id)))
-        .orderBy(asc(team.createdAt), asc(team.id));
-      const projects = await tx
-        .select()
-        .from(project)
-        .where(and(eq(project.workspaceId, workspaceId), projectVisibleTo(userId, project.id)))
-        .orderBy(asc(project.prefix), asc(project.id));
-      const labels = await tx
-        .select()
-        .from(label)
-        .where(eq(label.workspaceId, workspaceId))
-        .orderBy(asc(label.createdAt), asc(label.id));
-      const teamMembers = await this.permissions.teamMemberIds(
-        tx,
-        teams.map((row) => row.id),
-      );
-      const projectMembers = await this.permissions.projectMemberIds(
-        tx,
-        projects.map((row) => row.id),
-      );
-
-      sink.start({ filename: `${workspaceRow.slug}-export-${exportedAt.toISOString().slice(0, 10)}.json` });
-      const { write } = sink;
-      const lines = (items: readonly unknown[]) => items.map((item) => `\n    ${JSON.stringify(item)}`).join(',');
-      await write(
-        [
-          '{',
-          `\n  "format": ${JSON.stringify(WORKSPACE_EXPORT_FORMAT)},`,
-          `\n  "version": ${WORKSPACE_EXPORT_VERSION},`,
-          `\n  "exportedAt": ${JSON.stringify(iso(exportedAt))},`,
-          `\n  "workspace": ${JSON.stringify({
-            id: workspaceRow.id,
-            name: workspaceRow.name,
-            slug: workspaceRow.slug,
-            createdAt: iso(workspaceRow.createdAt),
-          })},`,
-          `\n  "members": [${lines(
-            members.map((row) => ({
-              userId: row.userId,
-              email: row.email,
-              name: row.name,
-              role: row.role,
-              joinedAt: iso(row.joinedAt),
-              removedAt: row.removedAt ? iso(row.removedAt) : null,
-            })),
-          )}\n  ],`,
-          `\n  "teams": [${lines(
-            teams.map((row) => ({
-              id: row.id,
-              name: row.name,
-              defaultProjectId: row.defaultProjectId,
-              memberIds: teamMembers.get(row.id) ?? [],
-              createdAt: iso(row.createdAt),
-            })),
-          )}\n  ],`,
-          `\n  "projects": [${lines(
-            projects.map((row) => ({
-              id: row.id,
-              teamId: row.teamId,
-              name: row.name,
-              prefix: row.prefix,
-              access: row.access,
-              archivedAt: row.archivedAt ? iso(row.archivedAt) : null,
-              memberIds: projectMembers.get(row.id) ?? [],
-              createdAt: iso(row.createdAt),
-            })),
-          )}\n  ],`,
-          `\n  "labels": [${lines(
-            labels.map((row) => ({ id: row.id, name: row.name, color: row.color, createdAt: iso(row.createdAt) })),
-          )}\n  ],`,
-          '\n  "issues": [',
-        ].join(''),
-      );
-
-      // Prefixes of every project, for the IDs an issue had in another project (aliases, moves). Another project's
-      // prefix is visible to an owner, who sees them all.
-      const prefixes = new Map(projects.map((row) => [row.id, row.prefix]));
-      let first = true;
-      for (const { id: projectId } of projects) {
-        let after = 0;
-        for (;;) {
-          const rows = await tx
-            .select()
-            .from(issue)
-            .where(and(eq(issue.projectId, projectId), gt(issue.number, after)))
-            .orderBy(asc(issue.number))
-            .limit(batchSize);
-          if (rows.length === 0) break;
-          after = rows[rows.length - 1]?.number ?? after;
-          const items = await this.exportIssues(tx, rows, prefixes);
-          await write(`${first ? '' : ','}${lines(items)}`);
-          first = false;
-          if (rows.length < batchSize) break;
+    let claimed = false;
+    try {
+      await this.database.snapshot(async (tx) => {
+        await this.permissions.assertOwner(tx, actor);
+        // Claimed only after the check, so someone who may not export can't take a place from someone who may.
+        if (this.running.has(workspaceId) || this.running.size >= MAX_CONCURRENT_EXPORTS) {
+          throw new RateLimitedException(RETRY_AFTER_SECONDS);
         }
+        this.running.add(workspaceId);
+        claimed = true;
+        await tx.execute(
+          sql`set local idle_in_transaction_session_timeout = ${sql.raw(`'${IDLE_IN_TRANSACTION_TIMEOUT}'`)}`,
+        );
+        await this.write(tx, actor, sink, batchSize, options.now ?? new Date());
+      });
+    } finally {
+      if (claimed) this.running.delete(workspaceId);
+    }
+  }
+
+  /** The file itself: the small lists, then the issues in batches. Runs inside the export's snapshot. */
+  private async write(tx: Transaction, actor: Actor, sink: ExportSink, batchSize: number, exportedAt: Date) {
+    const { userId, workspaceId } = actor;
+    const [workspaceRow] = await tx.select().from(workspace).where(eq(workspace.id, workspaceId));
+    if (!workspaceRow) throw new Error('The workspace of a current member does not exist');
+
+    const members = await this.permissions.listMembers(tx, workspaceId);
+    const teams = await tx
+      .select()
+      .from(team)
+      .where(and(eq(team.workspaceId, workspaceId), teamVisibleTo(userId, team.id)))
+      .orderBy(asc(team.createdAt), asc(team.id));
+    const projects = await tx
+      .select()
+      .from(project)
+      .where(and(eq(project.workspaceId, workspaceId), projectVisibleTo(userId, project.id)))
+      .orderBy(asc(project.prefix), asc(project.id));
+    const labels = await tx
+      .select()
+      .from(label)
+      .where(eq(label.workspaceId, workspaceId))
+      .orderBy(asc(label.createdAt), asc(label.id));
+    const teamMembers = await this.permissions.teamMemberIds(
+      tx,
+      teams.map((row) => row.id),
+    );
+    const projectMembers = await this.permissions.projectMemberIds(
+      tx,
+      projects.map((row) => row.id),
+    );
+
+    sink.start({ filename: `${workspaceRow.slug}-export-${exportedAt.toISOString().slice(0, 10)}.json` });
+    const { write } = sink;
+    const lines = (items: readonly unknown[]) => items.map((item) => `\n    ${JSON.stringify(item)}`).join(',');
+    await write(
+      [
+        '{',
+        `\n  "format": ${JSON.stringify(WORKSPACE_EXPORT_FORMAT)},`,
+        `\n  "version": ${WORKSPACE_EXPORT_VERSION},`,
+        `\n  "exportedAt": ${JSON.stringify(iso(exportedAt))},`,
+        `\n  "workspace": ${JSON.stringify({
+          id: workspaceRow.id,
+          name: workspaceRow.name,
+          slug: workspaceRow.slug,
+          createdAt: iso(workspaceRow.createdAt),
+        })},`,
+        `\n  "members": [${lines(
+          members.map((row) => ({
+            userId: row.userId,
+            email: row.email,
+            name: row.name,
+            role: row.role,
+            joinedAt: iso(row.joinedAt),
+            removedAt: row.removedAt ? iso(row.removedAt) : null,
+          })),
+        )}\n  ],`,
+        `\n  "teams": [${lines(
+          teams.map((row) => ({
+            id: row.id,
+            name: row.name,
+            defaultProjectId: row.defaultProjectId,
+            memberIds: teamMembers.get(row.id) ?? [],
+            createdAt: iso(row.createdAt),
+          })),
+        )}\n  ],`,
+        `\n  "projects": [${lines(
+          projects.map((row) => ({
+            id: row.id,
+            teamId: row.teamId,
+            name: row.name,
+            prefix: row.prefix,
+            access: row.access,
+            archivedAt: row.archivedAt ? iso(row.archivedAt) : null,
+            memberIds: projectMembers.get(row.id) ?? [],
+            createdAt: iso(row.createdAt),
+          })),
+        )}\n  ],`,
+        `\n  "labels": [${lines(
+          labels.map((row) => ({ id: row.id, name: row.name, color: row.color, createdAt: iso(row.createdAt) })),
+        )}\n  ],`,
+        '\n  "issues": [',
+      ].join(''),
+    );
+
+    // Prefixes of every project, for the IDs an issue had in another project (aliases, moves). Another project's
+    // prefix is visible to an owner, who sees them all.
+    const prefixes = new Map(projects.map((row) => [row.id, row.prefix]));
+    let first = true;
+    for (const { id: projectId } of projects) {
+      let after = 0;
+      for (;;) {
+        const rows = await tx
+          .select()
+          .from(issue)
+          .where(and(eq(issue.projectId, projectId), gt(issue.number, after)))
+          .orderBy(asc(issue.number))
+          .limit(batchSize);
+        if (rows.length === 0) break;
+        after = rows[rows.length - 1]?.number ?? after;
+        const items = await this.exportIssues(tx, rows, prefixes);
+        await write(`${first ? '' : ','}${lines(items)}`);
+        first = false;
+        if (rows.length < batchSize) break;
       }
-      await write('\n  ]\n}\n');
-    });
+    }
+    await write('\n  ]\n}\n');
   }
 
   /** The issues of one batch, with their labels, previous IDs, comments and Activity read for the whole batch at once. */

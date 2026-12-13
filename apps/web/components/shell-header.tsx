@@ -13,7 +13,9 @@ type Props = {
    * the `h1` of the content card, so it is a `nav`, not a heading. Used instead of `title`.
    */
   breadcrumb?: ReactNode;
-  /** The page's toolbar on the right: view switch, Filter, More. */
+  /** The List | Board switch, right after the title (the prototypes draw it there, not with the actions). */
+  views?: ReactNode;
+  /** The page's toolbar on the right: Filter, Create issue. */
   actions?: ReactNode;
   className?: string;
 };
@@ -32,7 +34,7 @@ export const shellCard =
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
  * it is drawn as a plain card, so screen readers don't meet an empty banner.
  */
-export function ShellHeader({ title, breadcrumb, actions, className }: Props) {
+export function ShellHeader({ title, breadcrumb, views, actions, className }: Props) {
   const Root = title || breadcrumb || actions ? 'header' : 'div';
   return (
     <Root
@@ -43,10 +45,16 @@ export function ShellHeader({ title, breadcrumb, actions, className }: Props) {
       )}
     >
       <SidebarToggle />
-      <div className="min-w-0 flex-1">
-        {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
-        {title && <h1 className="truncate text-header-title text-text-primary max-md:-my-14 max-md:py-14">{title}</h1>}
-        {breadcrumb}
+      <div className="flex min-w-0 flex-1 items-center gap-12">
+        <div className="min-w-0">
+          {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
+          {title && (
+            <h1 className="truncate text-header-title text-text-primary max-md:-my-14 max-md:py-14">{title}</h1>
+          )}
+          {breadcrumb}
+        </div>
+        {views}
+        <span className="flex-1" />
       </div>
       {actions && <div className="flex shrink-0 items-center gap-8">{actions}</div>}
     </Root>

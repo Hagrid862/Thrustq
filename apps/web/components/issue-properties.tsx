@@ -71,7 +71,7 @@ export function IssueProperties({ issue, workspace, className }: Props) {
       <h2 id="issue-properties-heading" className="sr-only">
         Properties
       </h2>
-      <dl className="flex flex-col">
+      <dl className="flex flex-col gap-2">
         <Row name="Status">
           <StatusPicker
             issueId={issue.id}
@@ -121,7 +121,7 @@ export function IssueProperties({ issue, workspace, className }: Props) {
 }
 
 const rowClass = 'flex min-h-menu-item items-center gap-8 max-md:min-h-44';
-const nameClass = 'w-88 shrink-0 text-small text-text-tertiary';
+const nameClass = 'w-88 shrink-0 pl-8 text-small-medium text-text-tertiary';
 
 function Row({ name, children }: { name: string; children: ReactNode }) {
   return (

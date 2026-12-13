@@ -107,7 +107,7 @@ export function ProjectBoard({ projectId, workspace, filters }: Props) {
     >
       {/* The selected card's actions in the command menu, as the list does with its selected row; none while one is picked up. */}
       <IssueCommands issueId={lift === null ? selection.selectedId : null} workspace={workspace} />
-      <div ref={board} className="flex min-h-0 w-max min-w-full flex-1 gap-4">
+      <div ref={board} className="flex min-h-0 w-max min-w-full flex-1 gap-4 p-4">
         {groups.map((group) => (
           <BoardColumn
             key={group.status}

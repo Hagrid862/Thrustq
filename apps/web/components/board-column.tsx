@@ -231,7 +231,7 @@ export function BoardColumn({
       data-status={status}
       data-drop-target={targeted || undefined}
     >
-      <header className="flex h-32 shrink-0 items-center gap-8 px-4">
+      <header className="flex h-32 shrink-0 items-center gap-8 pl-8">
         <StatusIcon status={status} aria-hidden />
         <h2 id={headingId} aria-label={groupLabel(status, issueIds.length)} className="m-0 flex items-center gap-8">
           <span className="text-body-medium text-text-primary">{statusNames[status]}</span>

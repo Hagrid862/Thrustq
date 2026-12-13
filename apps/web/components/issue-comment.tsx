@@ -85,61 +85,65 @@ export function IssueComment({ comment, myId, open }: Props) {
   };
 
   return (
-    <article aria-label={`Comment by ${name}`} className="group/comment flex flex-col gap-8">
-      <header className="flex min-h-24 items-center gap-8">
-        {author && <Avatar name={author.name} userId={comment.author_id} size={20} />}
-        <span className="min-w-0 truncate text-body-medium text-text-primary">
-          {name}
-          {author?.former && <span className="text-text-tertiary"> (former member)</span>}
-        </span>
-        <time
-          dateTime={comment.created_at}
-          title={fullDate(comment.created_at)}
-          className="shrink-0 text-small text-text-tertiary"
-        >
-          {relativeTime(comment.created_at, new Date(now))}
-        </time>
-        {comment.edited_at && (
-          <span title={fullDate(comment.edited_at)} className="shrink-0 text-small text-text-tertiary">
-            edited
+    <article aria-label={`Comment by ${name}`} className="group/comment flex items-start gap-12 rounded-6 p-8">
+      <span className="flex h-20 shrink-0 items-center">
+        {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <header className="flex min-h-20 items-center gap-8">
+          <span className="min-w-0 truncate text-body-medium text-text-primary">
+            {name}
+            {author?.former && <span className="text-text-tertiary"> (former member)</span>}
           </span>
-        )}
-        {actions && !editing && (
-          <div className="ml-auto flex shrink-0 items-center gap-4 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 pointer-coarse:opacity-100">
-            <Button ref={editButton} variant="text" size="small" onClick={startEditing}>
-              Edit
-            </Button>
-            <Button variant="danger-text" size="small" onClick={() => setDeleting(true)}>
-              Delete
-            </Button>
+          <time
+            dateTime={comment.created_at}
+            title={fullDate(comment.created_at)}
+            className="shrink-0 text-small text-text-tertiary"
+          >
+            {relativeTime(comment.created_at, new Date(now))}
+          </time>
+          {comment.edited_at && (
+            <span title={fullDate(comment.edited_at)} className="shrink-0 text-small text-text-tertiary">
+              edited
+            </span>
+          )}
+          {actions && !editing && (
+            <div className="ml-auto flex shrink-0 items-center gap-4 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 pointer-coarse:opacity-100">
+              <Button ref={editButton} variant="text" size="small" onClick={startEditing}>
+                Edit
+              </Button>
+              <Button variant="danger-text" size="small" onClick={() => setDeleting(true)}>
+                Delete
+              </Button>
+            </div>
+          )}
+        </header>
+        {editing ? (
+          <div className="flex flex-col gap-8">
+            <MarkdownEditor
+              ref={field}
+              aria-label="Edit comment"
+              value={draft}
+              onChange={setDraft}
+              onSubmit={save}
+              previewToggle
+              headingLevel={3}
+            />
+            <div className="flex items-center gap-8">
+              <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
+                Save comment
+              </Button>
+              <Button variant="text" size="small" onClick={stopEditing}>
+                Cancel
+              </Button>
+            </div>
           </div>
+        ) : (
+          <Markdown headingLevel={3} className="text-reading text-text-primary">
+            {comment.body}
+          </Markdown>
         )}
-      </header>
-      {editing ? (
-        <div className="flex flex-col gap-8">
-          <MarkdownEditor
-            ref={field}
-            aria-label="Edit comment"
-            value={draft}
-            onChange={setDraft}
-            onSubmit={save}
-            previewToggle
-            headingLevel={3}
-          />
-          <div className="flex items-center gap-8">
-            <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
-              Save comment
-            </Button>
-            <Button variant="text" size="small" onClick={stopEditing}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Markdown headingLevel={3} className="text-reading text-text-primary">
-          {comment.body}
-        </Markdown>
-      )}
+      </div>
       {own && (
         <ConfirmDialog
           tone="danger"

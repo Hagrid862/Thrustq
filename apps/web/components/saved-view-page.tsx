@@ -28,7 +28,7 @@ import { IssueList } from './issue-list';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
-import { ProjectActions } from './project-header';
+import { ProjectActions, ProjectViews } from './project-header';
 import { SavedViewMenu } from './saved-view-menu';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -164,8 +164,6 @@ function SavedViewBody({
     view.scope === 'project' ? (
       <ProjectActions
         projectId={project?.id}
-        layout={layout}
-        onLayoutChange={setLayout}
         filters={filterState}
         onToggleFilters={panel.toggle}
         panelOpen={panel.open}
@@ -203,7 +201,11 @@ function SavedViewBody({
       }
     >
       {/* The header shows only the view's name (prototypes.md, "Filters and saved views"). */}
-      <ShellHeader title={view.name} actions={toolbar} />
+      <ShellHeader
+        title={view.name}
+        views={view.scope === 'project' ? <ProjectViews layout={layout} onLayoutChange={setLayout} /> : undefined}
+        actions={toolbar}
+      />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
         <ListStateBody
           // A board that nothing matches keeps its six columns, each saying "No issues" (F9).

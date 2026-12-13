@@ -15,7 +15,7 @@ type Common = {
   trailing?: ReactNode;
   /** The action's shortcut in the registry (`search`, "/"): a keycap after the label and `aria-keyshortcuts`. */
   shortcut?: ShortcutId;
-  /** One indent step (16 px): projects under their team. */
+  /** One indent step (16 px): projects under their team. The row, and so its highlight, starts 16 px in. */
   indent?: boolean;
   className?: string;
 };
@@ -74,7 +74,7 @@ export function SidebarItem({ icon, label, trailing, shortcut, indent, className
     selected
       ? 'bg-surface-selected text-text-primary outline-1 -outline-offset-1 outline-accent-focus outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2'
       : 'text-text-secondary hover:bg-surface-hover',
-    indent && 'pl-24',
+    indent && 'ml-16',
     className,
   );
   const content = (

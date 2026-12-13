@@ -83,6 +83,9 @@ describe('proxy', () => {
     const matches = (path: string) => new RegExp(`^${source}$`).test(path);
     expect(matches('/acme/project/ACM')).toBe(true);
     expect(matches('/sign-in/confirm')).toBe(true);
+    // A workspace whose address only starts with "api" is a page too.
+    expect(matches('/apiary/my-issues')).toBe(true);
+    expect(matches('/api-labs/x')).toBe(true);
     expect(matches('/api/health')).toBe(false);
     expect(matches('/_next/static/chunks/a.js')).toBe(false);
     expect(missing.map((header) => header.key)).toEqual(['next-router-prefetch', 'purpose']);

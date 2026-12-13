@@ -25,9 +25,14 @@ export function refusalFor(env: Readonly<Record<string, string | undefined>>): s
 
 /** Why `--reset` must not empty this database, or null when it may. */
 export function resetRefusalFor(databaseUrl: string): string | null {
-  const host = URL.parse(databaseUrl)?.hostname ?? '';
-  if (LOCAL_HOSTS.has(host)) return null;
-  return `Refusing --reset: ${host || 'this host'} is not a local database (localhost, 127.0.0.1 or db).`;
+  const url = URL.parse(databaseUrl);
+  // `pg` takes `?host=` over the host of the URL, so every host the URL names must be a local one.
+  const hosts = [url?.hostname ?? '', ...(url?.searchParams.getAll('host') ?? [])];
+  const host = hosts.find((name) => !LOCAL_HOSTS.has(name));
+  if (!url || host !== undefined) {
+    return `Refusing --reset: ${host || 'this host'} is not a local database (localhost, 127.0.0.1 or db).`;
+  }
+  return null;
 }
 
 function fail(message: string): never {
@@ -91,6 +96,8 @@ if (import.meta.main) {
     await main();
   } catch (error) {
     // The message names the failing statement, never the connection string.
-    fail(error instanceof Error ? error.message : String(error));
+    // Drizzle wraps a driver error: the cause says what failed (`connect ECONNREFUSED …`) and never holds the URL.
+    const cause = error instanceof Error && error.cause instanceof Error ? ` (${error.cause.message})` : '';
+    fail(`${error instanceof Error ? error.message : String(error)}${cause}`);
   }
 }

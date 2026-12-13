@@ -111,6 +111,9 @@ describe('where the seed may run', () => {
     expect(resetRefusalFor('postgres://u:p@db:5432/thrustq')).toBeNull();
     expect(resetRefusalFor('postgres://u:p@monorail.proxy.rlwy.net:5432/railway')).toMatch(/not a local database/);
     expect(resetRefusalFor('not a url')).toMatch(/not a local database/);
+    // `pg` lets `?host=` win over the host of the URL.
+    expect(resetRefusalFor('postgres://u:p@localhost/db?host=prod.example.com')).toMatch(/prod\.example\.com/);
+    expect(resetRefusalFor('postgres://u:p@localhost/db?host=127.0.0.1')).toBeNull();
   });
 });
 

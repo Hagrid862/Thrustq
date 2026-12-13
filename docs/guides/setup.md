@@ -163,7 +163,7 @@ What it writes, by default:
 | --- | --- |
 | People | 8: one owner, seven members |
 | Teams | 3: Web (5 people), Platform (5), Mobile (3) |
-| Projects | 11 in all: three are Triage projects; seven are public; `DS` and `INF` are private with half their team; `SEC` is private with the owner only (the three setups of success criterion 3) |
+| Projects | 11 in all: three are Triage projects; eight are public; `DS` and `INF` are private with half their team; `SEC` is private with the owner only (the three setups of success criterion 3) |
 | Labels | 12, in the five label colours |
 | Issues | 1,000, weighted over the projects (the largest, `APP` and `API`, get about 200 each), in all six statuses and five priorities, 70 % assigned, about 8 % sub-issues (one level), 15 % of the open ones with a due date |
 | Comments | about 1,200: half the issues have none, a few have a thread of 7 to 12 |

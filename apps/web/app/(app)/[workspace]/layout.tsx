@@ -6,6 +6,7 @@ import { WorkspaceCommands } from '../../../components/command-menu-navigation';
 import { CommandMenuProvider } from '../../../components/command-menu-provider';
 import { CreateIssueProvider } from '../../../components/create-issue-provider';
 import { Sidebar } from '../../../components/sidebar';
+import { SyncAnnouncer } from '../../../components/sync-announcer';
 import { isWorkspaceSlug } from '../../../lib/routes';
 import {
   parseSidebarCollapsed,
@@ -35,6 +36,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
     <SyncProvider key={workspace} workspace={workspace}>
       <CreateIssueProvider workspace={workspace}>
         <CommandMenuProvider>
+          <SyncAnnouncer />
           <WorkspaceCommands workspace={workspace} />
           <IssueJumpCommands workspace={workspace} />
           <AppShell

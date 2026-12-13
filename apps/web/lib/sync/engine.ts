@@ -285,6 +285,12 @@ export class SyncEngine {
   private pushAgain = false;
   private pullInFlight: Promise<PullOutcome> | null = null;
   private pullAgain = false;
+  /**
+   * Counts the moments the copy starts needing a pull (a connection change, a push that sent something, a failure).
+   * A pull clears `catchingUp` only if none came since it started: an in-flight pull can't hold what a push sent
+   * after its request left (known gap of #311).
+   */
+  private catchUpSeq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pullTimer: ReturnType<typeof setInterval> | null = null;
   private stopWaking: (() => void) | null = null;
@@ -434,13 +440,13 @@ export class SyncEngine {
     const online = this.environment.isOnline();
     if (!online) {
       this.cancelRetry();
-      this.status.update({ online, catchingUp: true });
+      this.status.update({ online, catchingUp: this.needCatchUp() });
       return;
     }
     // Back online: what failed while offline is not an error; the round the `online` wake-up runs decides.
     this.pushFailures = 0;
     this.pullFailures = 0;
-    this.status.update({ online, failing: false, catchingUp: true });
+    this.status.update({ online, failing: false, catchingUp: this.needCatchUp() });
   }
 
   /**
@@ -551,7 +557,12 @@ export class SyncEngine {
       return this.pullInFlight;
     }
     const epoch = this.connectionEpoch;
-    const run = this.withSyncLock(() => this.pullOnce())
+    let startedAt = this.catchUpSeq;
+    const run = this.withSyncLock(() => {
+      // Taken when the lock is held: a push that ended after this point is not in the pull's answer.
+      startedAt = this.catchUpSeq;
+      return this.pullOnce();
+    })
       .catch((error: unknown): PullOutcome => ({ status: 'failed', error, resets: 0 }))
       .finally(() => {
         this.pullInFlight = null;
@@ -564,7 +575,7 @@ export class SyncEngine {
     this.pullInFlight = run;
     void run.then(async (outcome) => {
       // First, before anything awaits: a `401` stops the loop before the round that ran this sends anything else.
-      this.pullEnded(outcome, epoch);
+      this.pullEnded(outcome, epoch, startedAt);
       await this.refreshPending();
       this.notify(this.options.onPull, outcome);
     });
@@ -626,7 +637,7 @@ export class SyncEngine {
       this.pushFailures = 0;
       // What the push sent shows in the copy only with the pull that follows: until it ends the copy is catching up, so
       // a row the push created (a new project) is not "missing" yet. `pullEnded` clears it.
-      if (sentSomething(outcome)) this.status.update({ catchingUp: true });
+      if (sentSomething(outcome)) this.status.update({ catchingUp: this.needCatchUp() });
       this.succeeded();
       return;
     }
@@ -637,10 +648,19 @@ export class SyncEngine {
     if (outcome.status === 'failed') this.failed('push', outcome.error, epoch);
   }
 
-  private pullEnded(outcome: PullOutcome, epoch: number): void {
+  /** The copy needs a pull from now on: a pull already in flight does not satisfy it. Returns `true` for `catchingUp`. */
+  private needCatchUp(): true {
+    this.catchUpSeq++;
+    return true;
+  }
+
+  private pullEnded(outcome: PullOutcome, epoch: number, startedAt: number): void {
     if (outcome.status === 'pulled') {
       this.pullFailures = 0;
-      this.status.update({ catchingUp: false, hasCopy: true });
+      // Only a pull that started after the last reason to catch up clears it; the pull that follows will.
+      this.status.update(
+        startedAt === this.catchUpSeq ? { catchingUp: false, hasCopy: true } : { hasCopy: true },
+      );
       this.succeeded();
       return;
     }
@@ -678,7 +698,7 @@ export class SyncEngine {
     }
     if (!this.environment.isOnline() || epoch !== this.connectionEpoch) return;
     if (error !== null) this.lastError = error;
-    this.status.update({ failing: true, catchingUp: true });
+    this.status.update({ failing: true, catchingUp: this.needCatchUp() });
     this.scheduleRetry(kind);
   }
 

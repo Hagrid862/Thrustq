@@ -63,10 +63,10 @@ export const sidebarRows = {
  * A store holding everything above, as if the server sent it all: more than Ben may see, so a test checks what the
  * sidebar leaves out, not only what the server filtered.
  */
-export function sidebarStore(): Store {
+export function sidebarStore(overrides: TableRows = {}): Store {
   const store = new Store();
   store.batch((tx) => {
-    tx.replaceConfirmed(sidebarRows);
+    tx.replaceConfirmed({ ...sidebarRows, ...overrides });
     tx.setStatus('ready');
   });
   return store;

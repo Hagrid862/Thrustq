@@ -31,6 +31,11 @@ export function isTeamId(value: string): boolean {
   return uuidPattern.test(value);
 }
 
+/** A saved view's address names it by its UUID too (F19). */
+export function isSavedViewId(value: string): boolean {
+  return uuidPattern.test(value);
+}
+
 /** A project prefix as it appears in addresses: the same capitals as in the issue ID. */
 export function isProjectPrefix(value: string): boolean {
   return PROJECT_PREFIX_PATTERN.test(value);
@@ -48,6 +53,8 @@ export const routes = {
   project: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}`,
   projectSettings: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/settings`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
+  /** A saved view (F19, #129): personal, so the address only opens for the person who made it. */
+  view: (workspace: string, viewId: string) => `/${segment(workspace)}/views/${segment(viewId)}`,
   /** Workspace settings: the name (#224). Members is its own page beside it (#95). */
   settings: (workspace: string) => `/${segment(workspace)}/settings`,
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
@@ -75,6 +82,7 @@ export const routePatterns: Record<RouteName, string> = {
   project: '/[workspace]/project/[prefix]',
   projectSettings: '/[workspace]/project/[prefix]/settings',
   issue: '/[workspace]/issue/[issue]',
+  view: '/[workspace]/views/[viewId]',
   settings: '/[workspace]/settings',
   members: '/[workspace]/settings/members',
 };

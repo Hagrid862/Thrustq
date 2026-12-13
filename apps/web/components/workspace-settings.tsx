@@ -2,9 +2,8 @@
 
 import { IconDownload } from '@tabler/icons-react';
 import { useId } from 'react';
-import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
-import { useCanEdit, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { startExport } from '../lib/workspace/export-workspace';
 import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspace';
@@ -101,10 +100,7 @@ function WorkspaceRenameForm({ name, rename }: { name: string; rename: typeof re
  * file is built by the server while it downloads, so the toast says it started, not that it is done.
  */
 function ExportData({ workspaceId, exportData }: { workspaceId: string; exportData: typeof startExport }) {
-  const sync = useSyncStatus();
-  const canEdit = useCanEdit();
-  const offline = sync.state === 'offline';
-  const unavailable = !canEdit || offline;
+  const { unavailable } = useConnectionGuard();
   const noteId = useId();
   const headingId = useId();
 
@@ -113,7 +109,7 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
       type="button"
       variant="secondary"
       icon={IconDownload}
-      aria-disabled={unavailable}
+      aria-disabled={unavailable !== undefined}
       aria-describedby={unavailable ? noteId : undefined}
       onClick={() => {
         if (unavailable) return;
@@ -137,10 +133,10 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
         </p>
       </div>
       <div className="flex items-center gap-12">
-        {unavailable ? <Tooltip label={NEEDS_CONNECTION_TEXT}>{button}</Tooltip> : button}
+        {unavailable ? <Tooltip label={unavailable}>{button}</Tooltip> : button}
         {unavailable && (
           <p id={noteId} className="m-0 text-small text-text-tertiary">
-            {NEEDS_CONNECTION_TEXT}
+            {unavailable}
           </p>
         )}
       </div>

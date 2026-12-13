@@ -10,7 +10,6 @@ import {
 import { useMemo } from 'react';
 import { ProjectBoard } from '../../../components/project-board';
 import { ShellContent } from '../../../components/shell-content';
-import { ToastViewport } from '../../../components/toast-viewport';
 import { StoreProvider } from '../../../lib/store/hooks';
 import { Store } from '../../../lib/store/store';
 import type { SyncEngine } from '../../../lib/sync';
@@ -192,7 +191,6 @@ export function BoardSpecimen({ count, refuse = false }: { count: number; refuse
             <ProjectBoard projectId={PROJECT} workspace="acme" />
           </ShellContent>
         </SyncEngineProvider>
-        <ToastViewport />
       </StoreProvider>
     </div>
   );

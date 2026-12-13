@@ -1,6 +1,15 @@
 'use client';
 
-import { IconCircleDashed, IconFlag, IconTag, IconUser, IconUserPlus } from '@tabler/icons-react';
+import {
+  IconCircleDashed,
+  IconCopy,
+  IconFlag,
+  IconLink,
+  IconSparkles,
+  IconTag,
+  IconUser,
+  IconUserPlus,
+} from '@tabler/icons-react';
 import {
   issuePrioritySchema,
   issueStatusSchema,
@@ -17,6 +26,7 @@ import type {
   CommandStep,
 } from '../lib/command-menu/commands';
 import { issueKey } from '../lib/issue/issue-key';
+import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { useIssue, useIssueLabels, useLabels, useProjectViewers, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
@@ -221,13 +231,38 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
 }
 
 /**
+ * Copy issue ID, Copy link and Copy prompt (F18, #127): they only read the local copy, so unlike the edits they are
+ * listed offline and while sync is stopped. Copy issue ID is left out until the server has numbered the issue.
+ */
+export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: string }): Command[] {
+  const command = (id: string, title: string, icon: Command['icon'], action: () => void): Command => ({
+    id: `issue-actions:${id}`,
+    title,
+    group: 'issue',
+    icon,
+    reference: displayId,
+    // No keywords: words like "link" or "key" are in issue titles, and Enter on them must open the issue, not copy.
+    run: (menu) => {
+      // Written at once, inside the key press or click: browsers allow the clipboard only while that gesture counts.
+      menu.close();
+      action();
+    },
+  });
+  return [
+    ...(copy.id === null ? [] : [command('copy-id', 'Copy issue ID', IconCopy, copy.copyId)]),
+    command('copy-link', 'Copy link', IconLink, copy.copyLink),
+    command('copy-prompt', 'Copy prompt', IconSparkles, copy.copyPrompt),
+  ];
+}
+
+/**
  * Lists the commands of one issue in the command menu while it is mounted (F12, #194): the open issue's page renders it
  * with its issue, a list with its keyboard-selected row (`null` while none is selected: then nothing is listed), and a
- * board will with its selected card (#192). It reads the local copy, so the lists are those of the issue's project, and
- * lists nothing while the person can't change anything (sync stopped, no copy yet), like the pickers it mirrors. Renders
+ * board will with its selected card (#192). It reads the local copy, so the lists are those of the issue's project. While
+ * the person can't change anything (sync stopped, no copy yet) it lists only the copy actions, like the pickers it mirrors. Renders
  * nothing. At most one is mounted at a time: a page has one issue in context.
  */
-export function IssueCommands({ issueId }: { issueId: string | null }) {
+export function IssueCommands({ issueId, workspace }: { issueId: string | null; workspace: string }) {
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const viewers = useProjectViewers(issue?.project_id ?? '');
@@ -236,22 +271,15 @@ export function IssueCommands({ issueId }: { issueId: string | null }) {
   const myId = useSyncIdentity()?.userId;
   const { canEdit, mutate } = useIssueMutation();
 
+  const copy = useIssueCopy(issueId, workspace);
+
   const source = useMemo<CommandSource | null>(() => {
-    if (!issue || !project || !canEdit) return null;
+    if (!issue || !project) return null;
+    const displayId = issueKey(project.prefix, issue);
     const send: Send = (name, args) => void mutate(name, args);
-    return {
-      id: 'issue-actions',
-      commands: issueCommands({
-        issue,
-        displayId: issueKey(project.prefix, issue),
-        myId,
-        viewers,
-        labels,
-        applied,
-        send,
-      }),
-    };
-  }, [issue, project, canEdit, mutate, myId, viewers, labels, applied]);
+    const edits = canEdit ? issueCommands({ issue, displayId, myId, viewers, labels, applied, send }) : [];
+    return { id: 'issue-actions', commands: [...edits, ...(copy ? copyCommands({ copy, displayId }) : [])] };
+  }, [issue, project, canEdit, mutate, myId, viewers, labels, applied, copy]);
 
   useRegisterCommands(source);
   return null;

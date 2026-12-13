@@ -1,47 +1,48 @@
 'use client';
 
-import { IconDots, IconLink, IconTag } from '@tabler/icons-react';
+import { IconCopy, IconDots, IconLink, IconSparkles } from '@tabler/icons-react';
 import { useState } from 'react';
-import { copyText } from '../lib/invitation/invite';
-import { toast } from '../lib/toast';
+import { useIssueCopy } from '../lib/issue/use-issue-copy';
+import { Button } from './button';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItem } from './menu';
 
 type Props = {
+  issueId: string;
   /** `WEB-42`, or `WEB-?` before the server has numbered the issue. */
   issueKey: string;
-  /** Whether the issue has its ID: only then can the ID be copied. */
-  numbered: boolean;
-  /** The absolute address of the issue, for Copy link. */
-  link: string;
+  /** The workspace slug, for the address Copy link gives. */
+  workspace: string;
 };
 
-async function copy(text: string, done: string) {
-  toast((await copyText(text)) ? done : 'Couldn’t copy. Copy it by hand.');
-}
-
 /**
- * The row above the title (components.md, "Issue view blocks"): the issue ID in `text/tertiary`, and the "⋯" menu with
- * Copy issue ID and Copy link. Each copy confirms with a polite toast. Copy prompt (F18) is its own issue and joins
- * this row and the menu there.
+ * The row above the title (components.md, "Issue view blocks"): the issue ID in `text/tertiary`, the secondary "Copy
+ * prompt" button and the "⋯" menu with Copy issue ID, Copy link and Copy prompt (F18, #127; the same three are in `⌘K`).
+ * Each copy confirms with a polite toast, and a blocked clipboard says so. They read the local copy, so they work
+ * offline; the ID can only be copied once the server has numbered the issue.
  */
-export function IssueHeaderRow({ issueKey, numbered, link }: Props) {
+export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const [open, setOpen] = useState(false);
+  const copy = useIssueCopy(issueId, workspace);
   const items: MenuItem[] = [
     {
       id: 'copy-id',
       label: 'Copy issue ID',
-      icon: IconTag,
-      disabled: !numbered,
+      icon: IconCopy,
+      disabled: copy?.id == null,
       disabledReason: 'The ID comes when the issue has synced',
-      onSelect: () => void copy(issueKey, 'Issue ID copied'),
+      onSelect: () => copy?.copyId(),
     },
-    { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => void copy(link, 'Link copied') },
+    { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => copy?.copyLink() },
+    { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
   ];
 
   return (
     <div className="flex h-28 items-center gap-8">
       <p className="flex-1 text-small text-text-tertiary">{issueKey}</p>
+      <Button variant="secondary" size="small" icon={IconSparkles} onClick={() => copy?.copyPrompt()}>
+        Copy prompt
+      </Button>
       <DropdownMenu
         label="Issue actions"
         open={open}

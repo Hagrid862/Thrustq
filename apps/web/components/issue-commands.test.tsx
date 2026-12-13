@@ -2,7 +2,8 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { COPY_BLOCKED_TEXT } from '../lib/issue/copy';
 import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, FEATURE, ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
@@ -10,9 +11,12 @@ import { ANA, BEN, SECURITY } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
 import { fakeEngine, type IDLE, optionTexts } from './issue-picker-testing';
+
+vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 const WEB_ISSUE = issueRows.issue[0] as SyncRow<'issue'>;
 const SECURITY_ISSUE = issueRows.issue[1] as SyncRow<'issue'>;
@@ -33,7 +37,7 @@ function setup({ store = issueStore(), userId = ANA, issueId = ISSUE, engine, st
       <SyncIdentityProvider value={{ userId, workspaceId: id('1') }}>
         <SyncEngineProvider value={engine === undefined ? fake.engine : engine}>
           <CommandMenuProvider>
-            <IssueCommands issueId={issueId} />
+            <IssueCommands issueId={issueId} workspace="acme" />
             <button type="button">Page</button>
           </CommandMenuProvider>
         </SyncEngineProvider>
@@ -52,7 +56,11 @@ const titles = () => optionTexts(screen.getByRole('listbox'));
 const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: 'Back' })?.textContent;
 
 describe('IssueCommands in the command menu', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.mocked(toast).mockClear();
+  });
 
   it('lists the issue actions of the selected issue with the keys of the shortcut table', async () => {
     const { user } = setup();
@@ -63,6 +71,9 @@ describe('IssueCommands in the command menu', () => {
       'WEB-42Assign to…',
       'WEB-42Assign to me',
       'WEB-42Add labels…',
+      'WEB-42Copy issue ID',
+      'WEB-42Copy link',
+      'WEB-42Copy prompt',
     ]);
     // The keys are the table's, not strings of the menu's own.
     expect(screen.getAllByRole('option').map((option) => option.getAttribute('aria-keyshortcuts'))).toEqual([
@@ -71,12 +82,15 @@ describe('IssueCommands in the command menu', () => {
       'A',
       'I',
       'L',
+      null,
+      null,
+      null,
     ]);
     expect(screen.getByRole('group', { name: 'Issue' })).toBeTruthy();
   });
 
-  it('lists nothing without an issue, for an issue the copy does not hold, or while the person cannot change anything', async () => {
-    for (const options of [{ issueId: null }, { issueId: 'missing' }, { engine: null }] satisfies Setup[]) {
+  it('lists nothing without an issue or for an issue the copy does not hold', async () => {
+    for (const options of [{ issueId: null }, { issueId: 'missing' }] satisfies Setup[]) {
       const { user } = setup(options);
       await open(user);
       expect(screen.queryAllByRole('option')).toEqual([]);
@@ -200,7 +214,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ store });
     await open(user);
     expect(titles().join(' ')).not.toContain('labels');
-    expect(titles()).toHaveLength(4);
+    expect(titles()).toHaveLength(7);
   });
 
   it('follows the issue in context: another issue gives its own ID and values', async () => {
@@ -216,7 +230,7 @@ describe('IssueCommands in the command menu', () => {
     await user.keyboard('status{Enter}');
     await user.keyboard('{Escape}');
     expect(chip()).toBeUndefined();
-    expect(titles()).toHaveLength(5);
+    expect(titles()).toHaveLength(8);
   });
 
   it('stops listing when the registering page goes away', async () => {
@@ -233,5 +247,88 @@ describe('IssueCommands in the command menu', () => {
     await open(again);
     expect(screen.queryAllByRole('option')).toEqual([]);
     expect(user).toBeTruthy();
+  });
+
+  describe('Copy issue ID, link and prompt (F18, #127)', () => {
+    const run = async (user: ReturnType<typeof userEvent.setup>, query: string) => {
+      await open(user);
+      await user.keyboard(`${query}{Enter}`);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+
+    it('finds the three copy commands for "copy", after the edits of the issue', async () => {
+      const { user } = setup();
+      await open(user);
+      await user.keyboard('copy');
+      expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy prompt']);
+    });
+
+    it('does not list the copy commands for words that are no part of their titles', async () => {
+      const { user } = setup();
+      await open(user);
+      // "link" is in the title, so Copy link answers; "url", "key" or "agent" are not, and Enter must not copy.
+      for (const word of ['url', 'key', 'agent', 'markdown', 'address']) {
+        await user.keyboard(word);
+        expect(screen.queryAllByRole('option').filter((option) => option.textContent?.includes('Copy'))).toEqual([]);
+        await user.keyboard('{Control>}a{/Control}{Backspace}');
+      }
+    });
+
+    it('copies the ID with its toast', async () => {
+      const { user } = setup();
+      await run(user, 'copy issue id');
+      expect(await navigator.clipboard.readText()).toBe('WEB-42');
+      expect(toast).toHaveBeenCalledWith('Issue ID copied');
+    });
+
+    it('copies the address of the issue', async () => {
+      const { user } = setup();
+      await run(user, 'copy link');
+      expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/WEB-42`);
+      expect(toast).toHaveBeenCalledWith('Link copied');
+    });
+
+    it('copies the prompt, built from the local copy', async () => {
+      const { user } = setup();
+      await run(user, 'copy prompt');
+      const copied = await navigator.clipboard.readText();
+      expect(copied).toContain('# WEB-42: Fix the login');
+      expect(copied).toContain(`- Link: ${window.location.origin}/acme/issue/WEB-42`);
+      expect(toast).toHaveBeenCalledWith('Prompt copied');
+    });
+
+    it('shows the blocked-clipboard warning when the browser refuses', async () => {
+      const { user } = setup();
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+      await run(user, 'copy link');
+      expect(toast).toHaveBeenCalledWith(COPY_BLOCKED_TEXT, { kind: 'rollback' });
+      expect(toast).not.toHaveBeenCalledWith('Link copied');
+    });
+
+    it('is listed while the person cannot change anything, and works offline from the local copy', async () => {
+      const { user, mutate } = setup({ engine: null });
+      await open(user);
+      expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy prompt']);
+      await user.keyboard('prompt{Enter}');
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Prompt copied'));
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('has no Copy issue ID for an issue the server has not numbered, and links it by its UUID', async () => {
+      const store = issueStore();
+      store.batch((tx) => {
+        tx.replaceConfirmed({
+          ...issueRows,
+          issue: issueRows.issue.map((row) => (row.id === ISSUE ? { ...row, number: 0 } : row)),
+        });
+      });
+      const { user } = setup({ store });
+      await open(user);
+      await user.keyboard('copy');
+      expect(titles()).toEqual(['WEB-?Copy link', 'WEB-?Copy prompt']);
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Link copied'));
+      expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/${ISSUE}`);
+    });
   });
 });

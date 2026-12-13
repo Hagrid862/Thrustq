@@ -40,6 +40,8 @@ const allowed: Record<string, string> = {
   'invitation/invitation-accept.spec.ts': 'checks the memberships accepting an invitation writes',
   'workspace/workspace.service.ts': "creating a workspace writes the owner's workspace and team memberships",
   'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',
+  'workspace/workspace-export.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`, …) as who may export, and demotes an owner",
   'sync/handlers/issue-create.spec.ts':
     "removes a project member to test the re-check of a queued create, and names the leak fixture's people",
   'sync/handlers/label.spec.ts': "names the leak fixture's people (`teamMember`, …) for who sees what",

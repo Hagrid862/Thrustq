@@ -36,6 +36,8 @@ type Setup = {
   answer?: MutationOutcome | Promise<MutationOutcome>;
   withEngine?: boolean;
   withIdentity?: boolean;
+  /** Stands in for the download of the export. */
+  exportData?: (workspaceId: string) => void;
 };
 
 function setup({
@@ -46,6 +48,7 @@ function setup({
   answer = applied,
   withEngine = true,
   withIdentity = true,
+  exportData = vi.fn(),
 }: Setup = {}) {
   const tracker = new SyncStatusTracker({ online, hasCopy, catchingUp: false });
   const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(answer) }));
@@ -64,12 +67,13 @@ function setup({
     </StoreProvider>
   );
   const user = userEvent.setup();
-  const view = render(wrap(<WorkspaceSettings />));
-  return { user, store, mutate, tracker, view, wrap };
+  const view = render(wrap(<WorkspaceSettings exportData={exportData} />));
+  return { user, store, mutate, tracker, view, wrap, exportData };
 }
 
 const nameField = () => screen.getByRole('textbox', { name: 'Workspace name' }) as HTMLInputElement;
 const save = () => screen.getByRole('button', { name: /^Sav/ });
+const exportButton = () => screen.getByRole('button', { name: 'Export data' });
 
 describe('WorkspaceSettings', () => {
   beforeEach(() => setViewportWidth(1440));
@@ -274,7 +278,7 @@ describe('WorkspaceSettings', () => {
       await user.type(nameField(), ' Labs');
       expect(save().getAttribute('aria-disabled')).toBe('true');
       expect(save().hasAttribute('disabled')).toBe(false);
-      const note = screen.getByText('Needs a connection', { selector: 'p' });
+      const note = within(save().closest('form') as HTMLElement).getByText('Needs a connection');
       expect(save().getAttribute('aria-describedby')).toBe(note.id);
       await user.click(save());
       expect(mutate).not.toHaveBeenCalled();
@@ -304,6 +308,43 @@ describe('WorkspaceSettings', () => {
       await user.type(nameField(), ' Labs{Enter}');
       expect(save().getAttribute('aria-disabled')).toBe('true');
       expect(mutate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('export', () => {
+    it('offers an owner a button that starts the download of this workspace and says so in a toast', async () => {
+      const { user, exportData } = setup();
+      expect(screen.getByRole('heading', { level: 2, name: 'Export data' })).toBeDefined();
+      expect(exportButton().getAttribute('aria-disabled')).toBe('false');
+      await user.click(exportButton());
+      expect(exportData).toHaveBeenCalledExactlyOnceWith(WORKSPACE);
+      expect(toast).toHaveBeenCalledWith('Export started. The file is saved when the download finishes.');
+    });
+
+    it('does not offer it to a member, who gets Not found', () => {
+      setup({ userId: BEN });
+      expect(screen.queryByRole('button', { name: 'Export data' })).toBeNull();
+    });
+
+    it('does nothing while offline, says why, and works again when the connection is back', async () => {
+      const { user, exportData, tracker } = setup({ online: false });
+      expect(exportButton().getAttribute('aria-disabled')).toBe('true');
+      expect(exportButton().getAttribute('aria-describedby')).toBeTruthy();
+      expect(screen.getByRole('main').textContent).toContain('Needs a connection');
+      await user.click(exportButton());
+      expect(exportData).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+      act(() => tracker.update({ online: true }));
+      expect(exportButton().getAttribute('aria-disabled')).toBe('false');
+      await user.click(exportButton());
+      expect(exportData).toHaveBeenCalledOnce();
+    });
+
+    it('is off while no engine is running (the copy is read-only until the session is confirmed)', async () => {
+      const { user, exportData } = setup({ withEngine: false });
+      expect(exportButton().getAttribute('aria-disabled')).toBe('true');
+      await user.click(exportButton());
+      expect(exportData).not.toHaveBeenCalled();
     });
   });
 

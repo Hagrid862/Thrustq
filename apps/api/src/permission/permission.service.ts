@@ -10,6 +10,7 @@ import {
   type Team,
   team,
   teamMember,
+  user,
   visibleProject,
   type WorkspaceMember,
   workspace,
@@ -269,4 +270,71 @@ export class PermissionService {
       .orderBy(team.id);
     return rows.map((row) => row.id);
   }
+
+  /**
+   * Everyone who has been in the workspace, former members too (`removedAt` set), in the order they joined. For the
+   * owner's export: issues, comments and Activity still name people who have left.
+   */
+  async listMembers(client: Client, workspaceId: string): Promise<WorkspaceMemberWithUser[]> {
+    if (!isUuid(workspaceId)) return [];
+    return client
+      .select({
+        userId: workspaceMember.userId,
+        email: user.email,
+        name: user.name,
+        role: workspaceMember.role,
+        joinedAt: workspaceMember.createdAt,
+        removedAt: workspaceMember.removedAt,
+      })
+      .from(workspaceMember)
+      .innerJoin(user, eq(user.id, workspaceMember.userId))
+      .where(eq(workspaceMember.workspaceId, workspaceId))
+      .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id));
+  }
+
+  /** The people in each of `teamIds`, by team, in id order. A team without members is left out. For the export. */
+  async teamMemberIds(client: Client, teamIds: readonly string[]): Promise<Map<string, string[]>> {
+    const rows =
+      teamIds.length === 0
+        ? []
+        : await client
+            .select({ teamId: teamMember.teamId, userId: teamMember.userId })
+            .from(teamMember)
+            .where(isAnyUuid(teamMember.teamId, teamIds))
+            .orderBy(teamMember.teamId, teamMember.userId);
+    return groupIds(rows, (row) => row.teamId);
+  }
+
+  /** The people listed on each of `projectIds` (a private project's members), by project. For the export. */
+  async projectMemberIds(client: Client, projectIds: readonly string[]): Promise<Map<string, string[]>> {
+    const rows =
+      projectIds.length === 0
+        ? []
+        : await client
+            .select({ projectId: projectMember.projectId, userId: projectMember.userId })
+            .from(projectMember)
+            .where(isAnyUuid(projectMember.projectId, projectIds))
+            .orderBy(projectMember.projectId, projectMember.userId);
+    return groupIds(rows, (row) => row.projectId);
+  }
+}
+
+/** A person of the workspace as `listMembers` gives them. */
+export interface WorkspaceMemberWithUser {
+  userId: string;
+  email: string;
+  name: string | null;
+  role: WorkspaceMember['role'];
+  joinedAt: Date;
+  removedAt: Date | null;
+}
+
+function groupIds<T extends { userId: string }>(rows: readonly T[], key: (row: T) => string): Map<string, string[]> {
+  const grouped = new Map<string, string[]>();
+  for (const row of rows) {
+    const list = grouped.get(key(row)) ?? [];
+    list.push(row.userId);
+    grouped.set(key(row), list);
+  }
+  return grouped;
 }

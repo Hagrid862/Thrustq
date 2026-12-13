@@ -14,6 +14,7 @@ import {
 import { type Query, selectMoveTargets, selectProjectViewers, selectSidebarTeams } from '../store';
 import type { MutationHandle } from '../sync';
 import { toast } from '../toast';
+import { issueKey } from './issue-key';
 
 export const NO_TEAM_NOTICE = "You're not in a team yet. Ask an owner to add you.";
 
@@ -75,11 +76,6 @@ export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create
     ...(draft.assigneeId === null ? {} : { assignee_id: draft.assigneeId }),
     ...(draft.labelIds.length === 0 ? {} : { label_ids: [...draft.labelIds] }),
   };
-}
-
-/** `WEB-43`, or `WEB-?` while the server hasn't given the number (an issue created offline). */
-export function issueKey(prefix: string, number: number): string {
-  return number > UNASSIGNED_ISSUE_NUMBER ? `${prefix}-${number}` : `${prefix}-?`;
 }
 
 /** The person's visible projects, in the order of the picker: by team, Triage first. */
@@ -162,14 +158,14 @@ export async function announceCreated(
   const outcome = await Promise.race([handle.settled, late]);
   clearTimeout(timer);
   if (outcome === 'late') {
-    toast(`${issueKey(prefix, UNASSIGNED_ISSUE_NUMBER)} created`, {
+    toast(`${issueKey(prefix, { number: UNASSIGNED_ISSUE_NUMBER })} created`, {
       action: { label: 'Open', onClick: () => open(null) },
     });
     return;
   }
   if (outcome.status !== 'applied') return;
   const number = typeof outcome.result.number === 'number' ? outcome.result.number : UNASSIGNED_ISSUE_NUMBER;
-  const key = issueKey(prefix, number);
+  const key = issueKey(prefix, { number });
   toast(`${key} created`, {
     action: { label: 'Open', onClick: () => open(number > UNASSIGNED_ISSUE_NUMBER ? key : null) },
   });

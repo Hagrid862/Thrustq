@@ -12,7 +12,6 @@ import {
   defaultProject,
   emptyDraft,
   hasContent,
-  issueKey,
   readLastProject,
   titleProblem,
   writeLastProject,
@@ -90,13 +89,6 @@ describe('createArgs', () => {
     expect(createArgs({ ...emptyDraft(WEB), title: 'A', description: ' \n ' }, issueId)).not.toHaveProperty(
       'description',
     );
-  });
-});
-
-describe('issueKey', () => {
-  it('shows ? until the server gives the number', () => {
-    expect(issueKey('WEB', 43)).toBe('WEB-43');
-    expect(issueKey('WEB', 0)).toBe('WEB-?');
   });
 });
 

@@ -12,14 +12,14 @@ import {
   scopeOfInvitation,
   troubleText,
 } from '../lib/invitation/invite';
-import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import { useRow } from '../lib/store';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useConnectionGuard } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { useCanInvite } from './invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 
 type Props = {
@@ -135,7 +135,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
  * the owner just invites again. Offline the last list stays and both actions say "Needs a connection".
  */
 export function PendingInvitations({ owner }: Props) {
-  const online = useCanInvite();
+  const { online } = useConnectionGuard();
   const version = useInvitationsVersion();
   const headingId = useId();
   const [state, setState] = useState<State>({ status: 'loading' });

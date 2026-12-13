@@ -22,14 +22,15 @@ import { cx } from '../lib/cx';
 import { useInviteScope } from '../lib/invitation/scope';
 import { routes } from '../lib/routes';
 import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
-import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
-import { CreateTeamDialog, NEEDS_CONNECTION, useCanCreate } from './create-team-dialog';
+import { CreateTeamDialog } from './create-team-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { InviteDialog, useCanInvite } from './invite-dialog';
+import { InviteDialog } from './invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
@@ -103,7 +104,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
 function CreateTeamButton({ workspace }: { workspace: string }) {
   const router = useRouter();
   const sidebar = useSidebar();
-  const canCreate = useCanCreate();
+  const { online: canCreate } = useConnectionGuard();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -113,7 +114,7 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
         ref={button}
         icon={IconPlus}
         label="Create team"
-        tooltip={canCreate ? undefined : NEEDS_CONNECTION}
+        tooltip={canCreate ? undefined : NEEDS_CONNECTION_TEXT}
         size="small"
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
@@ -141,7 +142,7 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
  * lives in it.
  */
 function InviteButton() {
-  const canInvite = useCanInvite();
+  const { online: canInvite } = useConnectionGuard();
   const scope = useInviteScope();
   const [open, setOpen] = useState(false);
   const row = useRef<HTMLButtonElement>(null);
@@ -151,7 +152,7 @@ function InviteButton() {
         ref={row}
         icon={IconUserPlus}
         label="Invite people"
-        unavailable={canInvite ? undefined : NEEDS_CONNECTION}
+        unavailable={canInvite ? undefined : NEEDS_CONNECTION_TEXT}
         onClick={() => setOpen(true)}
       />
       <InviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={row} />
@@ -167,7 +168,7 @@ function InviteButton() {
 function CreateProjectButton({ workspace, team }: { workspace: string; team: SyncRow<'team'> }) {
   const router = useRouter();
   const sidebar = useSidebar();
-  const canCreate = useCanCreate();
+  const { online: canCreate } = useConnectionGuard();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -177,7 +178,7 @@ function CreateProjectButton({ workspace, team }: { workspace: string; team: Syn
         ref={button}
         icon={IconPlus}
         label={`Create project in ${team.name}`}
-        tooltip={canCreate ? undefined : NEEDS_CONNECTION}
+        tooltip={canCreate ? undefined : NEEDS_CONNECTION_TEXT}
         size="small"
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"

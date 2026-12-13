@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { issueKey } from '../lib/issue/issue-key';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
-import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import {
   type MoveTargets,
   personLabel,
@@ -14,6 +14,7 @@ import {
   useStore,
   useUser,
 } from '../lib/store';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from './confirm-dialog';
@@ -69,7 +70,7 @@ export function ProjectPicker({ issueId, trigger, open, onOpenChange }: IssuePic
   }, [online, canEdit, target, issueId]);
 
   if (!issue || !project) return trigger;
-  const key = `${project.prefix}-${issue.number}`;
+  const key = issueKey(project.prefix, issue);
 
   const pick = (value: string | null) => {
     const picked = targets.flatMap(({ projects }) => projects).find((p) => p.id === value);

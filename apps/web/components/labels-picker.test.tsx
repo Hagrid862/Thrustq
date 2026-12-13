@@ -92,6 +92,16 @@ describe('LabelsPicker', () => {
     expect(fake.mutate).toHaveBeenCalledWith('issue.add_label', { issue_id: ISSUE, label_id: FEATURE });
   });
 
+  it('disables "Create label" on a sync error too, as the indicator shows it as offline', async () => {
+    const fake = fakeEngine(undefined, { ...OFFLINE, state: 'error' });
+    const { user } = renderPicker(picker, { engine: fake.engine });
+    await openWithKeyboard(user, 'Labels');
+    await user.keyboard('Brand new');
+    const row = screen.getByText('Create label “Brand new”').closest('[role="option"]');
+    expect(row?.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('Needs a connection')).toBeTruthy();
+  });
+
   it('says so when the name is taken, and does not put anything on the issue', async () => {
     const fake = fakeEngine((name) =>
       name === 'label.create'

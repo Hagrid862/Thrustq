@@ -1,11 +1,11 @@
 'use client';
 
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { failureText, NEEDS_CONNECTION_TEXT, soleOwnerId, type WorkspaceRole } from '../lib/members';
+import { failureText, soleOwnerId, type WorkspaceRole } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import { personLabel, useStoreStatus, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
 import type { MutationHandle } from '../lib/sync';
-import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { MemberRow } from './member-row';
 import { PendingInvitations } from './pending-invitations';
@@ -38,9 +38,10 @@ export function MembersPage() {
   const removalInFlight = useRef<string | null>(null);
 
   const owner = viewerRole === 'owner';
-  const online = engine !== null && sync.stopped === null && sync.state !== 'offline';
-  const offline = sync.state === 'offline';
-  const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
+  const guard = useConnectionGuard();
+  const { online } = guard;
+  const offline = !online && sync.stopped === null;
+  const unavailable = guard.unavailable ?? null;
   const soleOwner = soleOwnerId(people);
 
   // A change shows as made until the server's answer reaches the local copy.

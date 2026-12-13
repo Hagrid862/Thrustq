@@ -13,9 +13,6 @@ export const roleLabel: Record<WorkspaceRole, string> = { owner: 'Owner', member
 /** Shown where a role change or a removal would leave the workspace without an owner (D10). */
 export const LAST_OWNER_TEXT = 'A workspace needs at least one owner';
 
-/** Why an online action can't run now: there is no connection, or sync isn't running yet. */
-export const NEEDS_CONNECTION_TEXT = 'Needs a connection';
-
 /** The user ID of the only current owner, read from the synced rows; `null` with two or more (or none in the copy). */
 export function soleOwnerId(people: readonly Person[]): string | null {
   const owners = people.filter((person) => !person.former && person.membership.role === 'owner');

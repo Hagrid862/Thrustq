@@ -1,4 +1,5 @@
 export { BACKOFF_BASE_MS, BACKOFF_JITTER, BACKOFF_MAX_MS, backoffDelay } from './backoff';
+export { type ConnectionGuard, connectionGuard, NEEDS_CONNECTION_TEXT } from './connection-guard';
 export { type Anchor, anchorsOf, createdIds, findDangling } from './dangling';
 export {
   DEFAULT_PULL_INTERVAL,

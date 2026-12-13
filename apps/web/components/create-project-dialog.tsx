@@ -6,11 +6,11 @@ import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRe
 import { cx } from '../lib/cx';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
 import { personLabel, usePrefixHolder, useTeamMembers, useTeams } from '../lib/store';
-import { useSyncEngine } from '../lib/sync/provider';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { nameMessage, prefixMessage, proposePrefix, suggestPrefix } from '../lib/team/create-team';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { NEEDS_CONNECTION, useCanCreate } from './create-team-dialog';
 import { Field, useFieldControl } from './field';
 import { Icon } from './icon';
 import { levelThree, modalMotion, scrimClass } from './overlay';
@@ -157,7 +157,7 @@ function CreateProjectForm({
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
   const teams = useTeams();
-  const canCreate = useCanCreate();
+  const { online: canCreate } = useConnectionGuard();
   const noteId = useId();
   const [pickedTeam, setPickedTeam] = useState(initialTeamId);
   // The team asked for, else the first one: a team the person can't see (or none yet) never leaves the select empty.
@@ -276,7 +276,7 @@ function CreateProjectForm({
 
   const note = lostConnection
     ? "Connection lost. The project is created when you're back online."
-    : unavailable && NEEDS_CONNECTION;
+    : unavailable && NEEDS_CONNECTION_TEXT;
   const accessHintId = useId();
   const membersHintId = useId();
 

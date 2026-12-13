@@ -23,6 +23,7 @@ import { deleteLocalDatabase } from '../local-db';
 import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
 import { Store } from '../store/store';
+import { type ConnectionGuard, connectionGuard } from './connection-guard';
 import type { SyncEngine } from './engine';
 import { browserEnvironment, type SyncEnvironment } from './environment';
 import {
@@ -108,6 +109,16 @@ export function useCanEdit(): boolean {
   const engine = useSyncEngine();
   const { stopped } = useSyncStatus();
   return engine !== null && stopped === null;
+}
+
+/**
+ * The guard of every online-only action (`connection-guard.ts`): `online`, `canEdit` and the reason to show while an
+ * action can't run. The one place that decides, so no component compares `state` itself.
+ */
+export function useConnectionGuard(): ConnectionGuard {
+  const engine = useSyncEngine();
+  const { state, stopped } = useSyncStatus();
+  return useMemo(() => connectionGuard(engine !== null, { state, stopped }), [engine, state, stopped]);
 }
 
 /** Who `GET /api/auth/me` says is signed in, in this workspace; `null` when not this workspace. */

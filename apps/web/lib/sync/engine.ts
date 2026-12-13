@@ -32,6 +32,7 @@ import {
   uuid7Timestamp,
 } from '@thrustq/shared';
 import { ApiRequestError } from '../api/error';
+import { issueKey } from '../issue/issue-key';
 import {
   applyPullChanges,
   type DescriptionDraft,
@@ -908,7 +909,7 @@ export class SyncEngine {
     const issue = this.store.row('issue', issueId);
     const project = issue && this.store.row('project', issue.project_id);
     if (!issue || !project) return { id: issueId, key: null };
-    return { id: issueId, key: `${project.prefix}-${issue.number > 0 ? issue.number : '?'}` };
+    return { id: issueId, key: issueKey(project.prefix, issue) };
   }
 
   /**

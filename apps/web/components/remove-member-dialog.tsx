@@ -3,8 +3,9 @@
 import type { WorkspaceMemberRemovalImpact } from '@thrustq/shared';
 import { type RefObject, useEffect, useState } from 'react';
 import { api } from '../lib/api/client';
-import { NEEDS_CONNECTION_TEXT, removalImpactText } from '../lib/members';
+import { removalImpactText } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 

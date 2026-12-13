@@ -4,7 +4,7 @@ import type { MutationArgs, MutationName } from '@thrustq/shared';
 import { useCallback } from 'react';
 import { safeReportError } from '../report-error';
 import type { MutationHandle } from '../sync';
-import { useSyncEngine, useSyncStatus } from '../sync/provider';
+import { useConnectionGuard, useSyncEngine } from '../sync/provider';
 import { toast } from '../toast';
 
 /** What the issue pickers need from the sync engine. */
@@ -26,9 +26,7 @@ export type IssueMutation = {
 /** The engine and the connection, for a picker that changes an issue. */
 export function useIssueMutation(): IssueMutation {
   const engine = useSyncEngine();
-  const { stopped, state } = useSyncStatus();
-  const canEdit = engine !== null && stopped === null;
-  const online = canEdit && state !== 'offline';
+  const { canEdit, online } = useConnectionGuard();
 
   const mutate = useCallback(
     async <N extends MutationName>(name: N, args: MutationArgs<N>): Promise<MutationHandle | null> => {

@@ -10,6 +10,7 @@ import { Picker, type PickerItem, type PickerSection } from '../../../../compone
 import { PriorityIcon, priorityNames } from '../../../../components/priority-icon';
 import { StatusIcon, statusNames } from '../../../../components/status-icon';
 import { cx } from '../../../../lib/cx';
+import { NEEDS_CONNECTION_TEXT } from '../../../../lib/sync/connection-guard';
 import { Row, Specimen } from '../specimen';
 
 const statusOrder: IssueStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'];
@@ -90,7 +91,7 @@ function LabelsPicker({ offline = false }: { offline?: boolean }) {
           setItems((current) => [...current, { value: id, label: query, leading: labelDot('bg-label-green') }]);
           setValue((current) => [...current, id]);
         },
-        unavailable: offline ? 'Needs a connection' : undefined,
+        unavailable: offline ? NEEDS_CONNECTION_TEXT : undefined,
       }}
       trigger={<Button size="small">{offline ? 'Labels (offline)' : `Labels (${value.length})`}</Button>}
     />

@@ -1,16 +1,14 @@
 'use client';
 
 import { type FormEvent, useId, useRef, useState } from 'react';
-import { useCanEdit, useSyncEngine, useSyncStatus } from '../lib/sync/provider';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import type { RenameOutcome } from '../lib/workspace/rename-workspace';
 import { Button } from './button';
 import { Field } from './field';
 import { TextInput } from './text-input';
 import { Tooltip } from './tooltip';
-
-/** Why Save is off while there is no connection (components.md, offline states). */
-const NEEDS_CONNECTION = 'Needs a connection';
 
 type Props = {
   /** The visible label of the field ("Workspace name"). */
@@ -36,9 +34,8 @@ type Props = {
  */
 export function RenameForm({ label, hint, name, rename, message, renamedToast, autoComplete }: Props) {
   const engine = useSyncEngine();
-  const sync = useSyncStatus();
-  const canEdit = useCanEdit();
-  const offline = sync.state === 'offline';
+  const { canEdit, online: connected } = useConnectionGuard();
+  const offline = canEdit && !connected;
   const noteId = useId();
 
   /** What the person typed; `null` while they haven't, so the field follows the name in the local copy. */
@@ -58,7 +55,6 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
   const known = saved ? saved.name : name;
   const value = draft ?? known;
   const changed = value.trim() !== known;
-  const connected = canEdit && !offline;
   const inert = pending || !connected || !changed;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -106,10 +102,10 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
         />
       </Field>
       <div className="flex items-center gap-12">
-        {offline ? <Tooltip label={NEEDS_CONNECTION}>{save}</Tooltip> : save}
+        {offline ? <Tooltip label={NEEDS_CONNECTION_TEXT}>{save}</Tooltip> : save}
         {offline && (
           <p id={noteId} className="text-small text-text-tertiary">
-            {NEEDS_CONNECTION}
+            {NEEDS_CONNECTION_TEXT}
           </p>
         )}
       </div>

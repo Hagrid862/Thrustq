@@ -2,7 +2,6 @@
 
 import type { SyncRow } from '@thrustq/shared';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import {
   addableToProject,
   addProjectMember,
@@ -25,10 +24,9 @@ import {
   useWorkspaceRole,
 } from '../lib/store';
 import type { MutationOutcome } from '../lib/sync';
-import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from './confirm-dialog';
-import { useCanCreate } from './create-team-dialog';
 import { Field } from './field';
 import { MakePrivateDialog } from './make-private-dialog';
 import { RenameForm } from './rename-form';
@@ -88,7 +86,8 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
   const engine = useSyncEngine();
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
-  const online = useCanCreate();
+  const guard = useConnectionGuard();
+  const { online } = guard;
   const people = useWorkspaceMembers(workspaceId, { former: true });
   const team = useRow('team', project.team_id);
   const teamUsers = useTeamMembers(project.team_id);
@@ -111,7 +110,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
 
   const stopped = sync.stopped !== null;
   const offline = !online && !stopped;
-  const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
+  const unavailable = guard.unavailable ?? null;
   const isPrivate = project.access === 'private';
   const triage = team?.default_project_id === project.id;
   const teamName = team?.name ?? 'the team';

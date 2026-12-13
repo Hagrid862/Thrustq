@@ -186,6 +186,33 @@ describe('rejections and drops', () => {
     ]);
   });
 
+  it('tells a purge once: the next pull, and a change that is not about an issue, say nothing more or one thing', async () => {
+    const { db, engine, toasts } = await openTab(server, pulls);
+    await engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+    await engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Lost' });
+    pulls.answer(pull('2', [], { purge: { projects: [WEB] } }), pull('3', []), pull('4', []));
+
+    await engine.pull();
+    expect(toasts).toEqual(['Couldn’t save WEB-1: you no longer have access.']);
+
+    await engine.pull();
+    await engine.pull();
+    expect(await names(db)).toEqual([]);
+    expect(toasts).toHaveLength(1);
+  });
+
+  it('names a purged project change that is not about an issue in one notice without an ID', async () => {
+    const { db, engine, toasts } = await openTab(server, pulls);
+    await engine.mutate('project.rename', { project_id: WEB, name: 'Renamed' });
+    await engine.mutate('project.rename', { project_id: WEB, name: 'Renamed again' });
+    pulls.answer(pull('2', [], { purge: { projects: [WEB] } }));
+
+    await engine.pull();
+
+    expect(await names(db)).toEqual([]);
+    expect(toasts).toEqual(['Couldn’t save your change: you no longer have access.']);
+  });
+
   it('keeps entries whose rows survive a pull, and an applied entry even when its row is gone', async () => {
     const { db, engine, toasts } = await openTab(server, pulls);
     const applied = await engine.mutate('issue.set_title', { issue_id: OTHER, title: 'Done before' });

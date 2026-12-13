@@ -3,13 +3,15 @@
 import { IconEdit, IconLayoutKanban, IconList, IconLock } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
+import type { CommandSource } from '../lib/command-menu/commands';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import type { ProjectLayout } from '../lib/project/layout-preference';
 import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
 import { useProjectProgress } from '../lib/store';
 import { useNoBoard, usePhone } from '../lib/use-phone';
+import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
@@ -88,7 +90,9 @@ const NO_BOARD_VARIANT = '[@media(max-width:767px)_and_(pointer:coarse)]:hidden'
  * The List | Board switch of a project's header (layout.md, "Header contents"), drawn right after the breadcrumb. Hidden on
  * phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation), and phone web has no
  * board. A narrow window with a mouse, which is what a laptop at 200% or 400% zoom is (WCAG 1.4.4, 1.4.10), keeps the
- * switch, icons only below `md` so it fits the 48 px header, with the 44 px hit area every control gets there.
+ * switch, icons only below `md` so it fits the 48 px header, with the 44 px hit area every control gets there. `⌘K` offers
+ * the other layout as "Switch to board" or "Switch to list" (F9 step 4), so the switch needs no mouse; phone web has
+ * no board, so it offers nothing there.
  */
 export function ProjectViews({
   layout = 'list',
@@ -99,7 +103,30 @@ export function ProjectViews({
   onLayoutChange?: (layout: ProjectLayout) => void;
 }) {
   const narrow = usePhone();
-  if (useNoBoard()) return null;
+  const noBoard = useNoBoard();
+  const source = useMemo<CommandSource | null>(() => {
+    if (noBoard) return null;
+    const next: ProjectLayout = layout === 'board' ? 'list' : 'board';
+    return {
+      id: 'project-layout',
+      commands: [
+        {
+          id: 'project-layout:switch',
+          title: next === 'board' ? 'Switch to board' : 'Switch to list',
+          group: 'actions',
+          icon: next === 'board' ? IconLayoutKanban : IconList,
+          // Not found by the word "list" or "board" alone: they are in issue titles, and Enter on those must open the issue.
+          titleStartOnly: true,
+          run: (menu) => {
+            menu.close();
+            onLayoutChange(next);
+          },
+        },
+      ],
+    };
+  }, [noBoard, layout, onLayoutChange]);
+  useRegisterCommands(source);
+  if (noBoard) return null;
   return (
     <SegmentedControl
       label="View"

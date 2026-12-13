@@ -86,7 +86,7 @@ describe('issue actions in the command menu, by context', () => {
     const { user, mutate } = setup('issue');
     await open(user);
     // The issue's actions come first, then what every page has.
-    expect(titles().slice(0, 10)).toEqual([
+    expect(titles().slice(0, 11)).toEqual([
       'WEB-42Set status…',
       'WEB-42Set priority…',
       'WEB-42Assign to…',
@@ -96,10 +96,19 @@ describe('issue actions in the command menu, by context', () => {
       'WEB-42Copy issue ID',
       'WEB-42Copy link',
       'WEB-42Copy prompt',
+      'Comment',
       'Create issue',
     ]);
     await user.keyboard('assign to me{Enter}');
     expect(mutate).toHaveBeenCalledWith('issue.set_assignee', { issue_id: ISSUE, assignee_id: ANA });
+  });
+
+  it('has a Comment command that puts focus in the comment box, so a comment needs no mouse (F13)', async () => {
+    const { user } = setup('issue');
+    await open(user);
+    await user.keyboard('comm{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Add a comment' })));
+    expect(screen.queryByRole('dialog', { name: 'Command menu' })).toBeNull();
   });
 
   it('goes to My issues for "my" instead of assigning the open issue to you', async () => {

@@ -45,6 +45,7 @@ function Item({
   onRun: () => void;
 }) {
   const { aria } = useShortcutHint(command.shortcut);
+  const shownNote = command.disabledReason ?? command.description;
   return (
     // Options of an `aria-activedescendant` listbox are never focused themselves; focus stays in the input. A click
     // is for the pointer: the keyboard picks with `Enter` in the input.
@@ -54,12 +55,14 @@ function Item({
       role="option"
       id={id}
       aria-selected={active}
+      aria-disabled={command.disabledReason ? true : undefined}
       aria-keyshortcuts={aria}
       data-highlighted={active ? '' : undefined}
       // Keeps focus in the input.
       onMouseDown={(event) => event.preventDefault()}
       onPointerMove={onActivate}
       onClick={onRun}
+      data-disabled={command.disabledReason ? '' : undefined}
       className={commandItemClass}
     >
       {command.leading ? (
@@ -75,11 +78,11 @@ function Item({
         <span className="shrink-0 text-small text-text-tertiary tabular-nums">{command.reference}</span>
       )}
       <span className="min-w-0 truncate">{command.title}</span>
-      {command.description && (
-        <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">{command.description}</span>
-      )}
-      <span className={cx('flex shrink-0 items-center gap-4', !command.description && 'ml-auto')}>
-        {command.opensStep && <Icon aria-hidden as={IconChevronRight} className="text-text-tertiary" />}
+      {shownNote && <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">{shownNote}</span>}
+      <span className={cx('flex shrink-0 items-center gap-4', !shownNote && 'ml-auto')}>
+        {command.opensStep && !command.disabledReason && (
+          <Icon aria-hidden as={IconChevronRight} className="text-text-tertiary" />
+        )}
         {command.shortcut && <ShortcutKeys shortcut={command.shortcut} aria-hidden />}
       </span>
     </div>
@@ -141,6 +144,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
   };
 
   const run = (command: Command) => {
+    if (command.disabledReason) return;
     const menu: CommandRunContext = {
       close: () => onOpenChange(false),
       afterClose: (then) => {

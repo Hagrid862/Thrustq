@@ -86,12 +86,13 @@ describe('issue actions in the command menu, by context', () => {
     const { user, mutate } = setup('issue');
     await open(user);
     // The issue's actions come first, then what every page has.
-    expect(titles().slice(0, 9)).toEqual([
+    expect(titles().slice(0, 10)).toEqual([
       'WEB-42Set status…',
       'WEB-42Set priority…',
       'WEB-42Assign to…',
       'WEB-42Assign to me',
       'WEB-42Add labels…',
+      'WEB-42Move to project…',
       'WEB-42Copy issue ID',
       'WEB-42Copy link',
       'WEB-42Copy prompt',

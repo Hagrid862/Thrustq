@@ -1,11 +1,22 @@
 'use client';
 
-import { IconCopy, IconDots, IconLink, IconSparkles } from '@tabler/icons-react';
+import {
+  IconArrowsExchange,
+  IconCopy,
+  IconDots,
+  IconInbox,
+  IconLink,
+  IconSparkles,
+  IconSquareRounded,
+} from '@tabler/icons-react';
 import { useState } from 'react';
 import { useIssueCopy } from '../lib/issue/use-issue-copy';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { Button } from './button';
 import { IconButton } from './icon-button';
-import { DropdownMenu, type MenuItem } from './menu';
+import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
+import { useMoveIssue } from './move-issue-dialog';
+import { projectSections } from './project-picker';
 
 type Props = {
   issueId: string;
@@ -24,7 +35,36 @@ type Props = {
 export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const [open, setOpen] = useState(false);
   const copy = useIssueCopy(issueId, workspace);
-  const items: MenuItem[] = [
+  const { targets, canEdit, online, request, dialog } = useMoveIssue(issueId);
+  const defaults = new Set(targets.map(({ team }) => team.default_project_id));
+  const projectItems: MenuItem[] = projectSections(targets, online).flatMap(({ items }) =>
+    items.map((item) => ({
+      id: `move:${item.value}`,
+      label: item.label,
+      icon: defaults.has(item.value) ? IconInbox : IconSquareRounded,
+      onSelect: () => request(item.value),
+    })),
+  );
+  // Moving needs the server for the new number: offline it is disabled with the reason. Nowhere to go, no item.
+  const move: MenuItem[] =
+    projectItems.length > 0
+      ? [
+          {
+            id: 'move',
+            label: 'Move to project',
+            icon: IconArrowsExchange,
+            disabled: copy?.id == null || !canEdit || !online,
+            disabledReason:
+              copy?.id == null
+                ? 'The ID comes when the issue has synced'
+                : canEdit
+                  ? NEEDS_CONNECTION_TEXT
+                  : 'Sync stopped',
+            submenu: projectItems,
+          },
+        ]
+      : [];
+  const copyItems: MenuItem[] = [
     {
       id: 'copy-id',
       label: 'Copy issue ID',
@@ -36,6 +76,13 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
     { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => copy?.copyLink() },
     { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
   ];
+  const items: MenuItems =
+    move.length > 0
+      ? [
+          { id: 'move', items: move },
+          { id: 'copy', items: copyItems },
+        ]
+      : copyItems;
 
   return (
     <div className="flex h-28 items-center gap-8">
@@ -51,6 +98,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
         items={items}
         trigger={<IconButton icon={IconDots} label="More" />}
       />
+      {dialog}
     </div>
   );
 }

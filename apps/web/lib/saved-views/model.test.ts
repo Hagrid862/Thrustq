@@ -88,5 +88,8 @@ describe('viewNameMessage', () => {
     expect(viewNameMessage('Urgent bugs')).toBeUndefined();
     expect(viewNameMessage(` ${'x'.repeat(80)} `)).toBeUndefined();
     expect(viewNameMessage('x'.repeat(81))).toBe('Use 80 characters or fewer.');
+    // Counted in code points, as the server does: 80 emoji are fine, 81 are not.
+    expect(viewNameMessage('😀'.repeat(80))).toBeUndefined();
+    expect(viewNameMessage('😀'.repeat(81))).toBe('Use 80 characters or fewer.');
   });
 });

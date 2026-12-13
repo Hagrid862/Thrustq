@@ -1,0 +1,198 @@
+import type { MutationName } from '@thrustq/shared';
+import {
+  createProject,
+  createProjectMember,
+  createTeam,
+  createTeamMember,
+  createWorkspaceMember,
+} from '../test/factories.js';
+import { uuid7, type Viewer, type World } from './world.js';
+
+// The owner actions of the sync push (data-model.md, "Workspace, teams, projects, members: owners only"), one case
+// each. `owner-actions.spec.ts` sends every case as every kind of person: the owner's goes through, anyone else's is
+// refused and writes nothing. `paths.ts` classifies every registered mutation, and `coverage.spec.ts` fails when an
+// `owner` one has no case here.
+
+export interface OwnerCase {
+  readonly name: MutationName;
+  /**
+   * What someone who is not an owner sends: the arguments name rows of the world (a team, a private project, the
+   * owner), and a person making themselves an owner or a member names themselves.
+   */
+  readonly denied: (world: World, viewer: Viewer) => Record<string, unknown>;
+  /**
+   * Who can see the row `denied` names. They are refused with `forbidden`: they may see it, their role doesn't allow
+   * the change. Everyone else gets `not_found`, as if it didn't exist. A mutation that names no row is `forbidden` to
+   * every member.
+   */
+  readonly sees: (world: World) => readonly Viewer[];
+  /** What the owner sends: new rows made for it, so that applying it changes nothing the suite counts on. */
+  readonly allowed: (world: World) => Promise<Record<string, unknown>>;
+  /** Whether `denied` names a row of the workspace, so that the owner of another workspace gets `not_found` for it. */
+  readonly namesRow: boolean;
+}
+
+const currentMembers: readonly Viewer[] = ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'];
+const inTeamT: readonly Viewer[] = ['owner', 'teamMember', 'projectMember'];
+const inS: readonly Viewer[] = ['owner', 'projectMember'];
+
+let prefixes = 0;
+/** A prefix no other test of the file uses: ZA to ZZ, then more. */
+const prefix = () =>
+  `ZQ${String.fromCharCode(65 + (Math.floor(prefixes / 26) % 26))}${String.fromCharCode(65 + (prefixes++ % 26))}`;
+
+async function spareTeam(world: World) {
+  return createTeam(world.db, { workspaceId: world.workspaceId });
+}
+
+export const ownerCases: readonly OwnerCase[] = [
+  {
+    name: 'workspace.rename',
+    denied: () => ({ name: 'zq-hijacked workspace' }),
+    sees: () => currentMembers,
+    allowed: async () => ({ name: 'Leak suite workspace, renamed' }),
+    namesRow: false,
+  },
+  {
+    name: 'workspace_member.set_role',
+    // Someone making themselves an owner.
+    denied: (world, viewer) => ({ user_id: world.people[viewer], role: 'owner' }),
+    sees: () => currentMembers,
+    allowed: async (world) => ({
+      user_id: (await createWorkspaceMember(world.db, { workspaceId: world.workspaceId })).userId,
+      role: 'owner',
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'workspace_member.remove',
+    // Someone removing the owner.
+    denied: (world) => ({ user_id: world.people.owner }),
+    sees: () => currentMembers,
+    allowed: async (world) => ({
+      user_id: (await createWorkspaceMember(world.db, { workspaceId: world.workspaceId })).userId,
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'team.create',
+    denied: () => ({
+      id: uuid7(),
+      name: 'zq-hijacked team',
+      default_project: { id: uuid7(), prefix: prefix() },
+      member_ids: [],
+    }),
+    sees: () => currentMembers,
+    allowed: async () => ({
+      id: uuid7(),
+      name: 'Spare team',
+      default_project: { id: uuid7(), prefix: prefix() },
+      member_ids: [],
+    }),
+    namesRow: false,
+  },
+  {
+    name: 'team.rename',
+    denied: (world) => ({ team_id: world.ids.teamT, name: 'zq-hijacked team name' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, name: 'Spare team, renamed' }),
+    namesRow: true,
+  },
+  {
+    name: 'team_member.add',
+    // Someone adding themselves to a team.
+    denied: (world, viewer) => ({ team_id: world.ids.teamT, user_id: world.people[viewer] }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({
+      team_id: (await spareTeam(world)).id,
+      user_id: (await createWorkspaceMember(world.db, { workspaceId: world.workspaceId })).userId,
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'team_member.remove',
+    denied: (world) => ({ team_id: world.ids.teamT, user_id: world.people.projectMember }),
+    sees: () => inTeamT,
+    allowed: async (world) => {
+      const team = await spareTeam(world);
+      return { team_id: team.id, user_id: (await createTeamMember(world.db, { teamId: team.id })).userId };
+    },
+    namesRow: true,
+  },
+  {
+    name: 'project.create',
+    denied: (world) => ({
+      id: uuid7(),
+      team_id: world.ids.teamT,
+      name: 'zq-hijacked project',
+      prefix: prefix(),
+      access: 'public',
+    }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({
+      id: uuid7(),
+      team_id: (await spareTeam(world)).id,
+      name: 'Spare project',
+      prefix: prefix(),
+      access: 'public',
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'project.rename',
+    denied: (world) => ({ project_id: world.ids.projectS, name: 'zq-hijacked project name' }),
+    sees: () => inS,
+    allowed: async (world) => ({
+      project_id: (await createProject(world.db, { teamId: (await spareTeam(world)).id })).id,
+      name: 'Spare project, renamed',
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'project.set_access',
+    // Someone opening a private project to the whole team.
+    denied: (world) => ({ project_id: world.ids.projectS, access: 'public' }),
+    sees: () => inS,
+    allowed: async (world) => ({
+      project_id: (await createProject(world.db, { teamId: (await spareTeam(world)).id })).id,
+      access: 'private',
+      member_ids: [],
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'project.archive',
+    denied: (world) => ({ project_id: world.ids.projectS }),
+    sees: () => inS,
+    allowed: async (world) => ({
+      project_id: (await createProject(world.db, { teamId: (await spareTeam(world)).id })).id,
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'project_member.add',
+    // Someone adding themselves to a private project.
+    denied: (world, viewer) => ({ project_id: world.ids.projectS, user_id: world.people[viewer] }),
+    sees: () => inS,
+    allowed: async (world) => {
+      const team = await spareTeam(world);
+      const project = await createProject(world.db, { teamId: team.id, access: 'private' });
+      return {
+        project_id: project.id,
+        user_id: (await createTeamMember(world.db, { teamId: team.id })).userId,
+      };
+    },
+    namesRow: true,
+  },
+  {
+    name: 'project_member.remove',
+    denied: (world) => ({ project_id: world.ids.projectS, user_id: world.people.projectMember }),
+    sees: () => inS,
+    allowed: async (world) => {
+      const project = await createProject(world.db, { teamId: (await spareTeam(world)).id, access: 'private' });
+      const member = await createProjectMember(world.db, { projectId: project.id });
+      return { project_id: project.id, user_id: member.userId };
+    },
+    namesRow: true,
+  },
+];

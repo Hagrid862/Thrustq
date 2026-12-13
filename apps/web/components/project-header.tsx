@@ -81,23 +81,40 @@ function ProjectProgress({ projectId }: { projectId: string }) {
 }
 
 /**
- * The view header's toolbar (layout.md, "Header contents"): the List | Board switch, Filter and Create issue, which opens
- * the create issue form with this project chosen. The switch is hidden on phones: the `mobile/header` there holds Filter
- * and create only (components.md, Mobile navigation).
+ * The List | Board switch of a project's header (layout.md, "Header contents"), drawn right after the breadcrumb. Hidden on
+ * phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation).
+ */
+export function ProjectViews({
+  layout = 'list',
+  onLayoutChange = () => {},
+}: {
+  /** The layout shown, which the switch marks. */
+  layout?: ProjectLayout;
+  onLayoutChange?: (layout: ProjectLayout) => void;
+}) {
+  return (
+    <SegmentedControl
+      label="View"
+      options={views}
+      value={layout}
+      onValueChange={onLayoutChange}
+      className="max-md:hidden"
+    />
+  );
+}
+
+/**
+ * The view header's toolbar (layout.md, "Header contents"): Filter and Create issue, which opens the create issue form
+ * with this project chosen.
  */
 export function ProjectActions({
   projectId,
-  layout = 'list',
-  onLayoutChange = () => {},
   filters,
   onToggleFilters,
   panelOpen = false,
   children,
 }: {
   projectId?: string;
-  /** The layout shown, which the switch marks. */
-  layout?: ProjectLayout;
-  onLayoutChange?: (layout: ProjectLayout) => void;
   /** The page's filters: their count shows on the toggle, and the toggle looks selected while any is set. */
   filters?: Pick<IssueFiltersState, 'count'> & Partial<Pick<IssueFiltersState, 'active'>>;
   /** Opens and closes the filters panel (#199). Without it the toggle is drawn and can't be used. */
@@ -110,13 +127,6 @@ export function ProjectActions({
   const createIssue = useCreateIssue();
   return (
     <>
-      <SegmentedControl
-        label="View"
-        options={views}
-        value={layout}
-        onValueChange={onLayoutChange}
-        className="max-md:hidden"
-      />
       <FilterToggle
         disabled={!onToggleFilters}
         onClick={onToggleFilters}

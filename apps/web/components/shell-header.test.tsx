@@ -14,6 +14,21 @@ describe('ShellHeader', () => {
     expect(screen.getByRole('button', { name: 'Filter' })).toBeDefined();
   });
 
+  it('draws the views right after the title and before the actions', () => {
+    render(
+      <ShellHeader
+        title="WEB"
+        views={<div role="radiogroup" aria-label="View" />}
+        actions={<button type="button">Filter</button>}
+      />,
+    );
+    const heading = screen.getByRole('heading', { level: 1 });
+    const views = screen.getByRole('radiogroup', { name: 'View' });
+    const filter = screen.getByRole('button', { name: 'Filter' });
+    expect(heading.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(views.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('holds a breadcrumb as the banner, with no h1 (the issue title is the h1)', () => {
     render(<ShellHeader breadcrumb={<nav aria-label="Breadcrumb">Web / Triage</nav>} />);
     expect(screen.getByRole('banner')).toBeDefined();

@@ -45,9 +45,13 @@ export function IssueView({ workspace, issueRef }: Props) {
   return <IssuePage key={issue.id} workspace={workspace} issue={issue} />;
 }
 
-/** The page layout: the main column up to 760, the properties 280, 40 apart (layout.md); one column below 1024. */
+/**
+ * The page layout: the main column up to 760, then 20, the 1 px divider, 20 more and the 280 px properties column
+ * (layout.md); one column below 1024. The 301 px is the divider, its 20 px of padding and the 280. The card's 32 px
+ * side padding is outside the 1081 px page.
+ */
 const grid =
-  'mx-auto grid w-full max-w-[1080px] grid-cols-1 gap-x-40 gap-y-16 px-24 py-24 max-md:px-16 lg:grid-cols-[minmax(0,760px)_280px]';
+  'mx-auto grid w-full max-w-[1145px] grid-cols-1 gap-x-20 gap-y-16 px-32 py-24 max-md:gap-y-12 max-md:px-16 max-md:py-12 lg:grid-cols-[minmax(0,760px)_301px]';
 
 function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'issue'> }) {
   const project = useRow('project', issue.project_id);
@@ -97,7 +101,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           <IssueProperties
             issue={issue}
             workspace={workspace}
-            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-border-default lg:border-l lg:pl-24"
+            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-border-default lg:border-l lg:pl-20"
           />
           <div className="lg:col-start-1">
             <IssueDescription issue={issue} />

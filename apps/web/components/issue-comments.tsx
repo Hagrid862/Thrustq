@@ -24,12 +24,12 @@ export function IssueComments({ issue }: Props) {
   const archived = project?.archived_at != null;
 
   return (
-    <section aria-labelledby="issue-comments-heading" className="flex flex-col gap-16">
-      <h2 id="issue-comments-heading" className="text-section text-text-primary">
+    <section aria-labelledby="issue-comments-heading" className="flex flex-col gap-8">
+      <h2 id="issue-comments-heading" className="text-header-title text-text-primary">
         Activity
       </h2>
       {thread.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-16 p-0">
+        <ul className="m-0 flex list-none flex-col gap-8 p-0">
           {thread.map((item) => (
             <li key={`${item.type}:${item.id}`}>
               <ThreadEntry item={item} myId={myId} open={!archived} />

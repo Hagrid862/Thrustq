@@ -85,7 +85,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
       : copyItems;
 
   return (
-    <div className="flex h-28 items-center gap-8">
+    <div className="flex h-24 items-center gap-8">
       <p className="flex-1 text-small text-text-tertiary">{issueKey}</p>
       <Button variant="secondary" size="small" icon={IconSparkles} onClick={() => copy?.copyPrompt()}>
         Copy prompt
@@ -96,7 +96,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
         onOpenChange={setOpen}
         align="end"
         items={items}
-        trigger={<IconButton icon={IconDots} label="More" />}
+        trigger={<IconButton icon={IconDots} label="More" size="small" />}
       />
       {dialog}
     </div>

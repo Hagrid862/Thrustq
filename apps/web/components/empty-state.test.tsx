@@ -63,4 +63,11 @@ describe('EmptyState', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(container.querySelector('svg')).toBeNull();
   });
+
+  it('fills the content card, or what the filter bar leaves of it', () => {
+    const { container, rerender } = render(<EmptyState kind="project" />);
+    expect((container.firstChild as HTMLElement).className).toContain('min-h-full');
+    rerender(<EmptyState kind="no-results" />);
+    expect((container.firstChild as HTMLElement).className).toContain('min-h-[calc(100%-var(--size-filter-bar))]');
+  });
 });

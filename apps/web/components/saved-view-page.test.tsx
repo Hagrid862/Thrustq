@@ -210,6 +210,15 @@ describe('SavedViewPage', () => {
       });
     });
 
+    it('does not count the list a phone shows for a board view as a change, and never overwrites the board', async () => {
+      setViewportWidth(375);
+      const { user, mutate } = open({ view: projectView() });
+      expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
+      await user.click(screen.getByRole('button', { name: 'Update view' }));
+      expect(mutate).toHaveBeenCalledWith('saved_view.update', { saved_view_id: VIEW, filters: {}, layout: 'board' });
+    });
+
     it('opens Create issue in its project', async () => {
       const { user } = open({ view: projectView() });
       await user.click(

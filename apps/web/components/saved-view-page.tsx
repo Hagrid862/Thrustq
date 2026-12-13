@@ -105,7 +105,11 @@ function SavedViewBody({
   const filterState = useIssueFilters(fields, { defaults });
   const [selected, setLayout] = useViewLayout(view.layout);
   // Only a project has a board; a phone has none either (layout.md). What is saved is what is on screen.
-  const layout: SavedViewLayout = view.scope === 'project' && !phone ? selected : 'list';
+  const boardable = view.scope === 'project' && !phone;
+  const layout: SavedViewLayout = boardable ? selected : 'list';
+  // What is compared with the view and sent with Update view: where the board can't be shown (a phone, a team's list)
+  // the stored layout stands, so showing the list there is neither a change nor an overwrite of the board.
+  const savedLayout: SavedViewLayout = boardable ? selected : view.layout;
 
   const target = targetOf(view);
   const project = useRow('project', view.project_id);
@@ -135,9 +139,9 @@ function SavedViewBody({
 
   if (!target) return <ShellNotFound />;
 
-  const changed = isChanged(view, filterState.filters, layout);
+  const changed = isChanged(view, filterState.filters, savedLayout);
   const update = async () => {
-    if (await actions.update(view.id, { filters: filterState.filters, layout })) resetViewAddress();
+    if (await actions.update(view.id, { filters: filterState.filters, layout: savedLayout })) resetViewAddress();
   };
   const remove = async () => {
     // Leave first: the row is gone from the copy as soon as the mutation is made, and its page would say Not found.
@@ -152,7 +156,7 @@ function SavedViewBody({
       view={view}
       target={target}
       filters={filterState.filters}
-      layout={layout}
+      layout={savedLayout}
       onDelete={remove}
     />
   );

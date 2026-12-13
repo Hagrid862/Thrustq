@@ -4,6 +4,7 @@
  * name. No React and no store, so each is tested alone.
  */
 import {
+  codePointLength,
   NAME_MAX_LENGTH,
   type SavedViewFilters,
   type SavedViewLayout,
@@ -95,7 +96,8 @@ export function isChanged(
 
 /** What a view's name must be: 1 to 80 characters after trimming (data model). `undefined` when it is fine. */
 export function viewNameMessage(name: string): string | undefined {
-  const length = name.trim().length;
+  // Code points, like the server's name check: 80 emoji are 80, not 160.
+  const length = codePointLength(name.trim());
   if (length === 0) return 'Name the view.';
   if (length > NAME_MAX_LENGTH) return `Use ${NAME_MAX_LENGTH} characters or fewer.`;
   return undefined;

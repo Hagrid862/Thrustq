@@ -11,3 +11,7 @@ next-env.d.ts
 
 # Graphify output (rebuilt locally, see AGENTS.md)
 graphify-out/
+
+# Playwright output (apps/e2e)
+playwright-report/
+test-results/

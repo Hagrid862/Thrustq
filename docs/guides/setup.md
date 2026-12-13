@@ -42,6 +42,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 | `pnpm --filter @thrustq/api migrate` | Apply the pending migrations to `DATABASE_URL` |
 | `pnpm --filter @thrustq/api db:generate` | Write a migration from changes to the Drizzle schema |
 | `docker compose -f compose.smoke.yaml up -d --build --wait` | Build and start the production images |
+| `pnpm --filter @thrustq/e2e e2e` | The end-to-end tests: starts the production images, runs Playwright, stops them (needs Docker, see [End-to-end tests](#end-to-end-tests)) |
 
 ## Conventions
 
@@ -228,12 +229,48 @@ await this.database.transaction(async (tx) => {
 
 `NODE_ENV=test` defaults to `JOBS_RUNNER=off`, so the many test apps don't each run pg-boss and its connections. A test that enqueues or runs jobs sets `JOBS_RUNNER: 'on'` in its `loadConfig` call (see `src/jobs/jobs.spec.ts`), or drives a `JobRunner` directly on `database.openPool(2)` (`src/jobs/job-runner.spec.ts`). The test template database already has the `pgboss` schema. Closing the app stops the runner and waits until its connections have closed, so the harness can drop the database.
 
+## End-to-end tests
+
+`apps/e2e` (`@thrustq/e2e`, #213) runs [Playwright](https://playwright.dev/) in Chromium against the **production Docker images**, the ones CI's `images` job builds and Railway runs: Next.js `web`, NestJS `api`, PostgreSQL 18. Unit tests and the API tests stay with the code; this package holds the flows a person goes through, signed in as real people in real browsers ([user flows](../product/user-flows.md)).
+
+```bash
+pnpm install
+pnpm --filter @thrustq/e2e exec playwright install chromium   # once per machine
+pnpm --filter @thrustq/e2e e2e                                 # builds and starts the images, runs the tests, stops them
+```
+
+It needs Docker and nothing else running on port 3200 (the web app of the test stack). The first run builds the images (a few minutes); later runs use Docker's layer cache.
+
+| What | How |
+| --- | --- |
+| Keep the images running between runs | `E2E_KEEP_STACK=1 pnpm --filter @thrustq/e2e e2e`: the next run starts in seconds. Stop them with `docker compose -f compose.smoke.yaml -f compose.e2e.yaml down --volumes`. |
+| Use images you started yourself | `E2E_STACK=external`: the global setup and teardown do nothing. CI does this. |
+| One test, or a look at it | `pnpm --filter @thrustq/e2e e2e -g "wrong code"`, add `--headed` or `--ui`. |
+| A failed test | `playwright-report/` (open with `pnpm --filter @thrustq/e2e e2e:report`) and `test-results/` hold the trace, screenshot and error context of failed tests only. In CI they are the `playwright` artifact of the run. |
+
+**The test stack** is `compose.e2e.yaml` laid over `compose.smoke.yaml`: the same images, with these changes, each for a reason:
+
+- The API runs with `NODE_ENV=development` and `MAIL_TRANSPORT=local`. The image's `NODE_ENV=production` refuses the local transport, because it writes sign-in links and codes to the log. The tests need that: `support/mailbox.ts` reads the email a person would get from the API's log, with the link and the code.
+- `PUBLIC_APP_URL` is `http://localhost:3200`, the origin the browser opens, and the web app is published on that port. The API checks the `Origin` of every write against it.
+- The sign-in rate limits are raised, because every test signs in from the one address of `web`. The limits themselves are tested in the API.
+
+**Rules for the tests** (so they stay stable):
+
+- **Every test starts as a fresh install.** An automatic fixture (`support/fixtures.ts`) empties every table of the app's schema before each test, so the first address to sign in creates the workspace (D17). So the tests run one after the other (`workers: 1`), and each uses addresses of its own (`newAddress()`), which keeps its emails apart in the log.
+- **Wait for conditions, never for time.** No `waitForTimeout` and no sleeps: assert on what the person would see (`expect(...).toBeVisible()`, `toHaveURL`), and for what is not on the page, such as an email, poll with `expect.poll` (`mailbox.waitFor`). Retries are off: a test that needs a second try is flaky and should fail.
+- **Find things as a person (or a screen reader) does:** by role and name, then label, then text. No CSS selectors, no test ids.
+- A test that finds a real bug in the app fixes it in the same pull request, with a test of its own.
+- Helpers that need no browser (the log parser) have Vitest tests next to them and run with `pnpm test`.
+
+CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change is merged only after the suite passed three times in a row, to catch flakiness.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `dev` and `main`.
 
 - **check:** commit messages, lint, types, tests against a real PostgreSQL, build.
 - **images:** builds both Docker images, starts them with PostgreSQL, calls the API through the web app and checks that the API's job runner started.
+- **e2e:** builds the same images with `compose.e2e.yaml` and runs the Playwright tests of `apps/e2e` against them ([End-to-end tests](#end-to-end-tests)). It runs next to the other two, so it adds to the time of a pull request only when it is the slowest. Its time is recorded in the table in that section.
 
 ## Secrets
 

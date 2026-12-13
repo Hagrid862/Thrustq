@@ -1,0 +1,27 @@
+# Layered on compose.smoke.yaml: the same production images, set up for the Playwright end-to-end tests
+# (apps/e2e, docs/guides/setup.md#end-to-end-tests).
+#   docker compose -f compose.smoke.yaml -f compose.e2e.yaml up -d --build --wait
+name: thrustq-e2e
+services:
+  api:
+    environment:
+      # The image sets NODE_ENV=production, which refuses the local mail transport (the sign-in link and code would
+      # go to the log). The tests need exactly that: they read the email from the API's log. Nothing else in the API
+      # reads NODE_ENV except the log format.
+      NODE_ENV: development
+      MAIL_TRANSPORT: local
+      # Plain text in the log: the tests parse it.
+      NO_COLOR: "1"
+      # The origin the browser opens, which must match PUBLIC_APP_URL exactly (the API checks `Origin`).
+      PUBLIC_APP_URL: http://localhost:3200
+      # Every test signs in a few times from one address, in a few seconds. The limits are tested in the API.
+      SIGN_IN_EMAIL_INTERVAL_SECONDS: "0"
+      SIGN_IN_EMAIL_LIMIT: "1000"
+      SIGN_IN_IP_LIMIT: "1000"
+      SIGN_IN_CONFIRM_IP_LIMIT: "1000"
+      # Nothing in front of `web` writes X-Forwarded-For here, so the header is ignored.
+      TRUSTED_PROXY_HOPS: "0"
+  web:
+    # Not the smoke test's port, so both can run on one machine, and not 3000, which `pnpm dev` uses.
+    ports: !override
+      - "127.0.0.1:3200:3000"

@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ariaKeyShortcuts, defineShortcuts, type ShortcutId, shortcuts, shortcutText } from './definitions';
-import { formatChord } from './keys';
+import { shortcutRows, shortcutTableMarkdown } from './table';
 
 describe('the shortcut table', () => {
   it('fails when a key is defined twice in one scope', () => {
@@ -29,16 +29,64 @@ describe('the shortcut table', () => {
     ).toThrow('types a character');
   });
 
-  it('has every key of the README table', () => {
-    const readme = readFileSync(path.join(import.meta.dirname, '../../../../README.md'), 'utf8');
-    const section = readme.split('## Keyboard shortcuts')[1]?.split('## ')[0] ?? '';
-    const documented = section
-      .split('\n')
-      .filter((line) => line.startsWith('| `'))
-      .flatMap((line) => [...(line.split('|')[1] ?? '').matchAll(/`([^`]+)`/g)].map((match) => match[1]));
-    const defined = Object.values(shortcuts).flatMap(({ keys }) => keys.map((chord) => formatChord(chord, true)));
-    expect(documented.length).toBeGreaterThan(14);
-    expect(documented.filter((key) => !defined.includes(key as string))).toEqual([]);
+  it('has the README table the registry generates', () => {
+    const file = path.join(import.meta.dirname, '../../../../README.md');
+    const readme = readFileSync(file, 'utf8');
+    const heading = '## Keyboard shortcuts';
+    const start = readme.indexOf(heading);
+    expect(start, 'README has no "Keyboard shortcuts" section').toBeGreaterThan(-1);
+    const end = readme.indexOf('\n## ', start + heading.length);
+    const section = readme.slice(start, end === -1 ? undefined : end);
+    const tableLines = section.split('\n').filter((line) => line.startsWith('|'));
+    const expected = shortcutTableMarkdown();
+
+    if (process.env.UPDATE_SHORTCUT_README) {
+      writeFileSync(file, readme.replace(tableLines.join('\n'), expected));
+      return;
+    }
+
+    // Cells are compared trimmed, so padding by hand does not matter; keys, words and scopes do.
+    const cells = (lines: readonly string[]) =>
+      lines.map((line) =>
+        line
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim()),
+      );
+    expect(
+      cells(tableLines),
+      `The README table differs from the registry (lib/shortcuts/definitions.ts). Run\n  UPDATE_SHORTCUT_README=1 pnpm --filter @thrustq/web exec vitest run lib/shortcuts/definitions\nto rewrite it, or replace it with:\n\n${expected}\n`,
+    ).toEqual(cells(expected.split('\n')));
+  });
+
+  it('generates a row for every shortcut of the registry, with every one of its keys', () => {
+    const rows = shortcutRows();
+    expect(rows).toHaveLength(Object.keys(shortcuts).length);
+    // An entry with two keys shows both.
+    expect(rows.find(([, action, scope]) => action === 'Move down' && scope === 'In a list')?.[0]).toBe('`J` / `↓`');
+    // The default keys of the issue: C S P A L I, J K, Enter, Esc, ⌘Enter, Tab, ⌘\ and the board arrows.
+    const keys = new Set(rows.flatMap(([cell]) => [...(cell ?? '').matchAll(/`([^`]+)`/g)].map((match) => match[1])));
+    for (const key of [
+      'C',
+      'S',
+      'P',
+      'A',
+      'L',
+      'I',
+      'J',
+      'K',
+      'Enter',
+      'Esc',
+      '⌘Enter',
+      'Tab',
+      '⌘\\',
+      '←',
+      '↑',
+      '↓',
+      '→',
+    ]) {
+      expect(keys.has(key), `${key} is not in the registry`).toBe(true);
+    }
   });
 
   it('writes hints per platform', () => {

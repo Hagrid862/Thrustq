@@ -66,3 +66,37 @@ jobs:
       - name: Logs on failure
         if: failure()
         run: docker compose -f compose.smoke.yaml logs
+
+  # Playwright against the production images (apps/e2e, docs/guides/setup.md#end-to-end-tests). A job of its own, so
+  # it runs next to `check` and `images`.
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      # The images are built and started by the step below, so the global setup of the tests leaves them alone.
+      E2E_STACK: external
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        run: pnpm --filter @thrustq/e2e exec playwright install --with-deps chromium
+      - name: Build and start the production images
+        run: docker compose -f compose.smoke.yaml -f compose.e2e.yaml up -d --build --wait
+      - name: End-to-end tests
+        run: pnpm --filter @thrustq/e2e e2e
+      - name: Report and traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 7
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f compose.smoke.yaml -f compose.e2e.yaml logs

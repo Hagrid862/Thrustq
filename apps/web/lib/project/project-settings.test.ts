@@ -4,6 +4,7 @@ import {
   accessImpactText,
   addableToProject,
   addProjectMember,
+  archiveProject,
   nameList,
   projectFailureText,
   removalImpactText,
@@ -175,5 +176,27 @@ describe('projectFailureText', () => {
     );
     expect(projectFailureText(rejected('internal'), 'Ben', 'add')).toBe('Couldn’t add Ben to the project. Try again.');
     expect(projectFailureText(rejected('internal'), 'Ben', 'remove')).toBe('Couldn’t remove Ben. Try again.');
+    expect(projectFailureText({ status: 'dropped' }, 'Web', 'archive')).toBe('Couldn’t archive Web. Try again.');
+  });
+
+  it('says the Triage project can’t be archived, not that it is public', () => {
+    expect(projectFailureText(rejected('triage_project'), 'Web', 'archive')).toBe(
+      'The Triage project can’t be archived.',
+    );
+  });
+});
+
+describe('archiveProject', () => {
+  it('sends project.archive and returns the server’s answer', async () => {
+    const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(applied) }));
+    expect(await archiveProject({ mutate } as never, PROJECT)).toEqual(applied);
+    expect(mutate).toHaveBeenCalledExactlyOnceWith('project.archive', { project_id: PROJECT });
+  });
+
+  it('never throws: a failed send is dropped', async () => {
+    const mutate = vi.fn(async () => {
+      throw new Error('boom');
+    });
+    expect(await archiveProject({ mutate } as never, PROJECT)).toEqual({ status: 'dropped' });
   });
 });

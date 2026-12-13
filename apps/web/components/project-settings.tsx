@@ -1,11 +1,13 @@
 'use client';
 
 import type { SyncRow } from '@thrustq/shared';
+import { useParams, useRouter } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import {
   addableToProject,
   addProjectMember,
+  archiveProject,
   projectFailureText,
   removalImpactText,
   removeProjectMember,
@@ -13,6 +15,7 @@ import {
   renameProjectMessage,
   setProjectAccess,
 } from '../lib/project/project-settings';
+import { routes } from '../lib/routes';
 import {
   personLabel,
   useAssignedIssueCounter,
@@ -27,6 +30,7 @@ import {
 import type { MutationOutcome } from '../lib/sync';
 import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { useCanCreate } from './create-team-dialog';
 import { Field } from './field';
@@ -82,10 +86,13 @@ export function ProjectSettings({ prefix }: Props) {
 type Flow =
   | { kind: 'private' }
   | { kind: 'public' }
+  | { kind: 'archive' }
   | { kind: 'remove'; userId: string; assignedIssues: number; returnFocus: RefObject<HTMLElement | null> };
 
 function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; project: SyncRow<'project'> }) {
   const engine = useSyncEngine();
+  const router = useRouter();
+  const workspace = useParams<{ workspace?: string }>()?.workspace;
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
   const online = useCanCreate();
@@ -99,6 +106,8 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
   const inFlight = useRef(false);
   /** Over the access toggle: where focus returns to when a dialog it opened closes. */
   const accessGroup = useRef<HTMLDivElement>(null);
+  /** The Archive button: where focus returns to when its dialog is cancelled. */
+  const archiveButton = useRef<HTMLButtonElement>(null);
   const toggleFocus = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
@@ -114,6 +123,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
   const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
   const isPrivate = project.access === 'private';
   const triage = team?.default_project_id === project.id;
+  const archived = project.archived_at !== null;
   const teamName = team?.name ?? 'the team';
 
   const memberIds = useMemo(() => new Set(members.map((user) => user.id)), [members]);
@@ -158,7 +168,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
   const confirmed = async (
     send: () => Promise<MutationOutcome>,
     name: string,
-    action: 'access' | 'add' | 'remove',
+    action: 'access' | 'add' | 'remove' | 'archive',
     success: string,
   ) => {
     inFlight.current = true;
@@ -193,6 +203,18 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
       'access',
       `${project.name} is now public.`,
     );
+
+  // The project leaves the navigation with the pull that follows the push, and the person leaves its settings: to the
+  // team's list, the page that still lists the project's issues (archived projects' issues stay there).
+  const archive = async () => {
+    await confirmed(
+      () => (engine ? archiveProject(engine, project.id) : Promise.resolve({ status: 'dropped' })),
+      project.name,
+      'archive',
+      `${project.name} was archived.`,
+    );
+    if (workspace) router.push(routes.team(workspace, project.team_id));
+  };
 
   const add = async (userId: string) => {
     if (!engine) return;
@@ -325,6 +347,41 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             private.
           </p>
         )}
+
+        <section aria-labelledby="project-archive-heading" className="flex flex-col gap-8 px-24 pb-24">
+          <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
+            <h2 id="project-archive-heading" className="text-section text-text-primary">
+              Archive
+            </h2>
+          </div>
+          {archived ? (
+            <p className="px-12 text-body text-text-secondary">
+              This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
+            </p>
+          ) : triage ? (
+            <p className="px-12 text-body text-text-secondary">The Triage project can’t be archived.</p>
+          ) : (
+            <div className="flex flex-col items-start gap-8 px-12">
+              <div className="flex items-center gap-12">
+                <Button
+                  ref={archiveButton}
+                  aria-disabled={unavailable !== null ? true : undefined}
+                  onClick={() => setFlow({ kind: 'archive' })}
+                >
+                  Archive project
+                </Button>
+                {unavailable && (
+                  <Tooltip label={unavailable}>
+                    <p className="text-small text-text-tertiary">{unavailable}</p>
+                  </Tooltip>
+                )}
+              </div>
+              <p className="text-small text-text-tertiary">
+                Hides the project from navigation and makes it read-only. Only an owner can archive it.
+              </p>
+            </div>
+          )}
+        </section>
       </ShellContent>
 
       {flow?.kind === 'private' && (
@@ -352,6 +409,21 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
           }}
         >
           Everyone in {teamName} will see this project. Its member list goes away.
+        </ConfirmDialog>
+      )}
+      {flow?.kind === 'archive' && (
+        <ConfirmDialog
+          open
+          title={`Archive ${project.name}?`}
+          confirmLabel="Archive project"
+          unavailable={unavailable ?? undefined}
+          returnFocus={archiveButton}
+          onConfirm={archive}
+          onOpenChange={(open) => {
+            if (!open) setFlow(null);
+          }}
+        >
+          It’s hidden from navigation and becomes read-only. Issues keep their status.
         </ConfirmDialog>
       )}
       {removing && (

@@ -23,7 +23,7 @@ import { activityEvent, change, clientMutationResult, issue, project, workspaceM
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createIssue, createWorkspaceMember } from '../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../test/leak.js';
-import { mutationHandlers } from './handlers/index.js';
+import { mutationHandlers, notImplementedMutations } from './handlers/index.js';
 import type { MutationContext } from './mutation.js';
 
 // UUID v7 made from a counter, so every test gets fresh client and mutation IDs.
@@ -354,15 +354,13 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
 
     it('rejects an unknown name with unknown_mutation, and a name without a handler yet the same way', async () => {
       const userId = viewers().owner.actor.userId;
+      // Whichever registered mutation has no handler yet; none once every one is implemented, then only the first case runs.
+      const pending = notImplementedMutations[0];
       const results = await push(
         userId,
         body([
           { mutation_id: uuid7(), name: 'issue.set_status_v9', args: { issue_id: publicIssue().id, status: 'done' } },
-          {
-            mutation_id: uuid7(),
-            name: 'project.archive',
-            args: { project_id: uuid7() },
-          },
+          ...(pending ? [{ mutation_id: uuid7(), name: pending, args: { issue_id: uuid7() } }] : []),
         ]),
       );
       expect(results).toEqual([
@@ -371,11 +369,15 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
           code: 'unknown_mutation',
           message: 'Unknown mutation issue.set_status_v9',
         }),
-        expect.objectContaining({
-          status: 'rejected',
-          code: 'unknown_mutation',
-          message: 'Unknown mutation project.archive',
-        }),
+        ...(pending
+          ? [
+              expect.objectContaining({
+                status: 'rejected',
+                code: 'unknown_mutation',
+                message: `Unknown mutation ${pending}`,
+              }),
+            ]
+          : []),
       ]);
     });
 

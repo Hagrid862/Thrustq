@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { isAnyUuid, type Transaction } from '../../database/database.js';
 import {
   issue,
@@ -14,8 +14,8 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 import { lockVisibleTeam } from './checks.js';
 import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 
-// `project.create`, `project.rename` and `project.set_access` (data-model.md, "Named mutations": owners only, online).
-// No mutation changes a project's prefix (D15) or team (D12), or deletes a project; `project.spec.ts` fails when the
+// `project.create`, `project.rename`, `project.set_access` and `project.archive` (data-model.md, "Named mutations": owners only, online).
+// No mutation changes a project's prefix (D15) or team (D12), deletes a project or brings an archived one back; `project.spec.ts` fails when the
 // contract gains one.
 
 type InsertedProject = NewProject & { readonly id: string };
@@ -226,5 +226,45 @@ export const projectSetAccess: MutationHandler<'project.set_access'> = async (ar
   if (done.addedMemberIds.length > 0) await changes.upsert(tx, 'project_member', done.addedMemberIds);
   if (done.removedMembers.length > 0) await changes.delete(tx, 'project_member', [...done.removedMembers]);
   await writeLostAccessChanges(tx, lost);
+  return {};
+};
+
+/**
+ * `project.archive` (F20, Should): the project leaves the navigation and takes no more issue or comment mutations
+ * (`archived`, step 5 of the order of checks). Its issues stay as they are, and visible: archiving only stops writes
+ * (data-model.md, "Visibility views"), so My issues, search and the direct address keep working. Nothing here touches
+ * an issue, a member or an assignee.
+ *
+ * Checks: the project visible (step 3), the actor an owner (step 4), then `triage_project` (D21: quick create falls
+ * back to it). Archiving an archived project is a no-op: it keeps its first `archived_at` and writes no change. There
+ * is no mutation to bring it back (not designed, see the post-MVP list).
+ *
+ * Lock order: the project row (`for no key update`), as every change to a project, so a move into the project, or an
+ * issue mutation that has locked it, commits before the archive and the next one sees `archived`; then the change
+ * writer's counter.
+ */
+export const projectArchive: MutationHandler<'project.archive'> = async (
+  { project_id },
+  { tx, actor, permissions },
+) => {
+  // Locks only a row of this workspace; whether the person may see it is checked below.
+  await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.id, project_id), eq(project.workspaceId, actor.workspaceId)))
+    .for('no key update');
+  const current = await permissions.assertCanSeeProject(tx, actor, project_id);
+  await permissions.assertOwner(tx, actor);
+  const [owningTeam] = await tx
+    .select({ defaultProjectId: team.defaultProjectId })
+    .from(team)
+    .where(eq(team.id, current.teamId));
+  if (owningTeam?.defaultProjectId === project_id) {
+    throw new MutationRejection('triage_project', 'The Triage project can’t be archived');
+  }
+  if (current.archivedAt) return {};
+
+  await tx.update(project).set({ archivedAt: sql`now()` }).where(eq(project.id, project_id));
+  await changes.upsert(tx, 'project', project_id);
   return {};
 };

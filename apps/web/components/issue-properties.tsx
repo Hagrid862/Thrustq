@@ -33,8 +33,8 @@ type Props = {
 /**
  * The properties of the issue view (components.md, `issue/properties`): a description list of 32 px rows. Status,
  * Priority, Assignee and Labels are buttons that open their picker under the row, by mouse and by `S`, `P`, `A`, `L`
- * (and `I`, which assigns to you at once); Created by is plain text; Project shows where the issue is (moving is
- * #116); Due date is the browser's date input (the date picker isn't drawn, components.md).
+ * (and `I`, which assigns to you at once); Created by is plain text; Project shows where the issue is (moving it is in the
+ * command menu and the "⋯" menu, #116); Due date is the browser's date input (the date picker isn't drawn, components.md).
  *
  * Below 1024 px the list sits under the title in one column (the page's grid); on a phone the rows are 44 px for touch
  * (layout.md). A change to any value is announced politely, by you or by a pull (accessibility.md).
@@ -209,7 +209,7 @@ function CreatedBy({ creatorId }: { creatorId: string }) {
   );
 }
 
-/** Where the issue is. Moving it is #116, so the row is a link to the project, not a picker. */
+/** Where the issue is. Moving it is in the command menu and the "⋯" menu (#116); this row is a link to the project, not a picker. */
 function ProjectRow({ projectId, workspace }: { projectId: string; workspace: string }) {
   const project = useRow('project', projectId);
   return (

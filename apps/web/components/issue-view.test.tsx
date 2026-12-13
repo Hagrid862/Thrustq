@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +36,17 @@ function setup({ store = issueStore(), engine, userId = ANA, issueRef = 'WEB-42'
   return { user, store, mutate: fake.mutate };
 }
 
+/** WEB-42 moved to SITE-3: the alias rows of both IDs, the issue in its new project. */
+const movedRows = {
+  ...issueRows,
+  issue: [{ ...rows.issue(ISSUE, WEBSITE, 3), title: 'Fix the login' }],
+  issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 42), rows.alias(id('ab'), ISSUE, WEBSITE, 3)],
+};
+
+/** The browser is at `path` when the page opens, as after following a link. */
+const openAt = (path: string) => window.history.replaceState(null, '', path);
+const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
 const title = () => screen.getByRole('textbox', { name: 'Title' }) as HTMLTextAreaElement;
 const notFound = () => screen.queryByRole('heading', { level: 1, name: 'Not found' });
 
@@ -68,21 +79,11 @@ describe('IssueView', () => {
   });
 
   describe('address (#114)', () => {
-    /** WEB-42 moved to SITE-3: the alias rows of both IDs, the issue in its new project. */
-    const movedRows = {
-      ...issueRows,
-      issue: [{ ...rows.issue(ISSUE, WEBSITE, 3), title: 'Fix the login' }],
-      issue_alias: [rows.alias(id('aa'), ISSUE, WEB, 42), rows.alias(id('ab'), ISSUE, WEBSITE, 3)],
-    };
     const movedStore = () => {
       const store = issueStore();
       store.batch((tx) => tx.replaceConfirmed(movedRows));
       return store;
     };
-    /** The browser is at `path` when the page opens, as after following a link. */
-    const openAt = (path: string) => window.history.replaceState(null, '', path);
-    const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
-
     it('leaves the address of an issue opened by its current ID alone', () => {
       const replace = vi.spyOn(window.history, 'replaceState');
       openAt('/acme/issue/WEB-42');
@@ -431,6 +432,37 @@ describe('IssueView', () => {
       await user.click(await screen.findByRole('menuitem', { name: /Copy link/ }));
       expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/WEB-42`);
       expect(toast).toHaveBeenCalledWith('Link copied');
+    });
+
+    it('moves the issue to a project from the Move to project submenu, then shows the new ID and address (F14)', async () => {
+      openAt('/acme/issue/WEB-42');
+      const { user, store, mutate } = setup();
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      const move = await screen.findByRole('menuitem', { name: 'Move to project' });
+      move.focus();
+      await user.keyboard('{ArrowRight}');
+      const website = await screen.findByRole('menuitem', { name: 'Website' });
+      await waitFor(() => expect(document.activeElement).not.toBe(move));
+      expect(website).toBeTruthy();
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+      const dialog = await screen.findByRole('dialog', { name: 'Move WEB-42 to Website?' });
+      expect(mutate).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Move issue' }));
+      expect(mutate).toHaveBeenCalledWith('issue.move', { issue_id: ISSUE, project_id: WEBSITE });
+      // The server numbers it; the pull brings the row and the header and the address follow (#114).
+      expect(screen.getByText('WEB-42')).toBeDefined();
+      act(() => store.batch((tx) => tx.replaceConfirmed(movedRows)));
+      expect(screen.getByText('SITE-3')).toBeDefined();
+      expect(address()).toBe('/acme/issue/SITE-3');
+    });
+
+    it('has Move to project disabled offline with the reason', async () => {
+      const { user, mutate } = setup({ engine: fakeEngine(undefined, OFFLINE).engine });
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      const item = await screen.findByRole('menuitem', { name: 'Move to project' });
+      expect(item.getAttribute('aria-disabled')).toBe('true');
+      expect(item.getAttribute('aria-description')).toBe('Needs a connection');
+      expect(mutate).not.toHaveBeenCalled();
     });
   });
 });

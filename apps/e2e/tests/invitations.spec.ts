@@ -27,7 +27,12 @@ test('an owner invites someone who never used Thrustq to a project, and they see
   // The path, one entry per thing a person does. A longer path fails this test, and the names say which step grew.
   const steps = new Steps();
   await steps.step('owner: open Invite people', async () => openInviteDialog(page, 'Invite people to Roadmap'));
-  await steps.step('owner: type the address and send', async () => sendInvitations(page, [guest]));
+  const dialog = page.getByRole('dialog', { name: 'Invite people to Roadmap' });
+  await steps.step('owner: type the address', async () => dialog.getByLabel('Email addresses').fill(guest));
+  await steps.step('owner: press Send invitation', async () =>
+    dialog.getByRole('button', { name: 'Send invitation' }).click(),
+  );
+  await expect(dialog).toBeHidden();
   const invitation = invitationFrom(await mailbox.waitFor(guest, { subject: /invited you/ }));
 
   const them = person.page;

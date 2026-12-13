@@ -18,7 +18,7 @@ The world: a team with a public project (`OPEN`), a private project (`SECR`, mem
 | --- | --- |
 | The local copy | After a first sync nothing hidden is in the copy of any person, and every person holds their own rows (so an empty copy can't pass) |
 | List, board | The groups of every project and of the team, for every person; the rendered project page is Not found for someone outside a private project, the same as for a prefix that does not exist; the rendered board of the open project |
-| My issues | Own assigned issues only, the new-assignment count, the rendered page |
+| My issues | Own assigned issues only, the new-assignment count, the rendered page; the marker of a lost project is gone from the count and the "Mark all as seen" control |
 | Search, `⌘K` | `searchIssues` with probes by title, ID, old ID, description and comment text for every person; the rendered command menu for Ben (nothing) and Ana (the issue) |
 | Direct URL | The rendered issue page by ID and by UUID: Not found for Ben and for someone in no team, the issue for Ana |
 | Old-ID redirect | The old ID of an issue that left a private project, and of one that went into it: not found for Ben, followed for Ana |
@@ -29,7 +29,7 @@ The world: a team with a public project (`OPEN`), a private project (`SECR`, mem
 
 ## Not shipped
 
-Marked `it.todo` in `leak.test.tsx`, not skipped silently: saved views (#128: no web UI yet), marking assignments seen (#121: no handler or mutator yet), and a search route (there is none; search is local).
+Marked `it.todo` in `leak.test.tsx`, not skipped silently: saved views (#128: no web UI yet) and a search route (there is none; search is local). Assignment markers are shipped (#357, #358) and tested: the count and the dot of My issues, and that "Mark all as seen" can't see the marker of a lost project.
 
 ## Release checklist (#145)
 

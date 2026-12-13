@@ -480,6 +480,24 @@ describe('client leak suite: losing access and being removed', () => {
     expect(textOf(eve.store)).toBe('');
   });
 
+  it('the marker of a lost project: the count, the dot and "Mark all as seen" of My issues no longer see it', async () => {
+    const ana = await openClient(server, ANA);
+    expect(selectNewAssignmentCount(ana.query(), ANA)).toBe(1);
+    server.removeFromProject(SECRET, ANA);
+    expect((await ana.engine.pull()).status).toBe('pulled');
+    // The marker is gone from the copy, so nothing counts it and nothing can mark it.
+    expect([...ana.store.confirmed.assignment_marker.values()]).toEqual([]);
+    expect(selectNewAssignmentCount(ana.query(), ANA)).toBe(0);
+    renderIn(ana, <MyIssuesView workspace="acme" />);
+    await screen.findByRole('heading', { level: 1, name: 'My issues' });
+    expect(screen.queryByRole('button', { name: /mark all as seen/i })).toBeNull();
+    expectNothingHidden(
+      document.body.textContent ?? '',
+      { ...ana, person: BEN } as Client,
+      'My issues of Ana after the removal',
+    );
+  });
+
   it('a queued change to a private project is dropped with the purge, and never reaches the server', async () => {
     const ana = await openClient(server, ANA);
     const handle = await ana.engine.mutate('comment.create', {
@@ -504,9 +522,6 @@ describe('client leak suite: paths that are not shipped', () => {
   // web client does not have yet. When it ships, replace the todo with a test in the group above.
   it.todo(
     'saved views (#128, Should): the web client has no saved views yet; a view of a lost project must match no issue',
-  );
-  it.todo(
-    'assignment markers seen (#121): `assignment.mark_seen` has no server handler or client mutator yet; only the new-assignment count is read, and it is tested under My issues',
   );
   it.todo('search by the server: there is no search route; the web client searches its local copy only, tested above');
 });

@@ -16,6 +16,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `8-comments.json`             | Only the author edits; a delete wins over a later edit; a repeated delete is a no-op (#119)       |
 | `9-sub-issues.json`           | One level, one project: a cycle and another project are rejected, a move clears sub-issues (#202) |
 | `10-saved-views.json`         | Personal saved views: only the owner receives them, a view of a lost project keeps working (#128) |
+| `11-assignment-markers.json`  | The "new" marker: only the assignee gets it, seen once, gone with the assignment (#196)           |
 
 ## Format
 
@@ -69,7 +70,7 @@ The runner inserts the seed directly, without change log entries, then starts th
 
 - **Cursors** are opaque, so a vector names them (`"ana-1"`). A name in a response binds to the cursor the server actually answered; a request with that name sends the bound cursor. Several names may bind to the same cursor.
 - **Server values**: each ID listed in `server_values` stands for whatever ID the server made. It binds at its first appearance in a response; later appearances must be the same ID, and two listed IDs never bind to the same one.
-- **Timestamps** that appear in the seed compare exactly. Any other timestamp in an expected response stands for "a timestamp the server wrote" and matches any valid one.
+- **Timestamps** that appear in the seed compare exactly. Any other timestamp in an expected response stands for "a timestamp the server wrote" and matches any valid one. The same holds for the rows of an `expect_client` `view`, where it stands for a time the client wrote (the moment a marker was marked as seen).
 - `changes`, `purge` and `bootstrap` lists compare as sets: each `(entity, id)` appears at most once, and the spec's order is only for readability. `results` compare in order.
 - `message` and `requestId` are not compared; they are for logs. Of `details.issues`, only the `path`s are compared.
 

@@ -13,6 +13,7 @@ describe('the sync test vectors', () => {
     expect(files).toEqual([
       '1-first-sync.json',
       '10-saved-views.json',
+      '11-assignment-markers.json',
       '2-offline-change.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',

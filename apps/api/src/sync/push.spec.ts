@@ -355,7 +355,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
     it('rejects an unknown name with unknown_mutation, and a name without a handler yet the same way', async () => {
       const userId = viewers().owner.actor.userId;
       // Whichever registered mutation has no handler yet; none once every one is implemented, then only the first case runs.
-      const pending = notImplementedMutations[0];
+      const pending = (notImplementedMutations as readonly string[])[0];
       const results = await push(
         userId,
         body([

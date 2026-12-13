@@ -7,7 +7,8 @@ import { apiErrorSchema, SYNC_LIMITS } from '@thrustq/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { requestContext } from './common/request-context.js';
-import type { Config } from './config/config.js';
+import { securityHeaders } from './common/security-headers.js';
+import { CONFIG, type Config } from './config/config.js';
 import { syncSchemaComponents } from './sync/contract.js';
 
 /** The JSON body limit of every route outside `/api/sync/`: Express's default. */
@@ -27,7 +28,15 @@ function isSyncJson(incoming: IncomingMessage): boolean {
 export function configureApp(app: INestApplication) {
   // Every route is under /api: the web app forwards /api/* here, so there is no CORS.
   app.setGlobalPrefix('api');
+  // The framework's own fingerprint header says nothing the person needs.
+  (app as NestExpressApplication).disable('x-powered-by');
   app.use(requestContext);
+  // Before routing, so errors and 404s carry the headers too. HSTS only when the app is served over https.
+  app.use(
+    securityHeaders({
+      hsts: () => new URL(app.get<Pick<Config, 'PUBLIC_APP_URL'>>(CONFIG).PUBLIC_APP_URL).protocol === 'https:',
+    }),
+  );
   // Two JSON parsers, both registered before Nest's own, which they then replace. The first reads only the sync
   // routes, up to the protocol's limit (4 MB, sync-protocol.md "Push request"). The second reads every other route
   // with the default limit (100 kB), so the routes before sign-in don't parse large bodies; it skips a body the first

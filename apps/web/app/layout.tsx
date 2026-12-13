@@ -4,6 +4,10 @@ import '@fontsource-variable/inter/opsz.css';
 import './globals.css';
 import { ToastViewport } from '../components/toast-viewport';
 
+// Every page is rendered per request: the Content Security Policy has a fresh nonce for each one (proxy.ts), and Next.js
+// can only put it on the scripts it renders then. A prerendered page would be sent without nonces, and its scripts blocked.
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = { title: 'Thrustq' };
 export const viewport: Viewport = {
   colorScheme: 'dark light',

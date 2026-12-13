@@ -1,4 +1,5 @@
 import { IconAlertTriangle, IconCheck } from '@tabler/icons-react';
+import { useId } from 'react';
 import { cx } from '../lib/cx';
 import type { ToastAction, ToastKind } from '../lib/toast';
 import { Button } from './button';
@@ -18,6 +19,7 @@ type Props = {
  * `ToastViewport` does the position, timing and screen-reader announcement.
  */
 export function Toast({ text, kind = 'message', action, className }: Props) {
+  const textId = useId();
   return (
     <div
       className={cx(
@@ -30,9 +32,12 @@ export function Toast({ text, kind = 'message', action, className }: Props) {
         as={kind === 'rollback' ? IconAlertTriangle : IconCheck}
         className={cx('shrink-0', kind === 'rollback' ? 'text-danger-text' : 'text-text-secondary')}
       />
-      <p className="min-w-0 flex-1 wrap-break-word">{text}</p>
+      <p id={textId} className="min-w-0 flex-1 wrap-break-word">
+        {text}
+      </p>
       {action && (
-        <Button variant="text" size="small" onClick={action.onClick}>
+        // "Open" alone says nothing when several toasts are showing: the sentence is its description.
+        <Button variant="text" size="small" aria-describedby={textId} onClick={action.onClick}>
           {action.label}
         </Button>
       )}

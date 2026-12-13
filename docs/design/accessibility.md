@@ -52,7 +52,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 
 - Pattern: the filter input is `role="combobox"` with `aria-expanded` and `aria-controls`; the list is `role="listbox"`, items `role="option"` with `aria-selected` for the checked value. The labels picker adds `aria-multiselectable="true"`.
 - Focus stays in the filter input. The active item (moved with `↑` / `↓`, or the first match while typing; `J` / `K` type letters here, because focus is in the filter) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline, not by tint alone.
-- `Enter` picks. Status, priority and assignee close on pick; labels stay open and toggle the check. `Esc` closes and returns focus to the trigger. `Tab` doesn't leave the popover.
+- `Enter` picks. Status, priority and assignee close on pick; labels stay open and toggle the check. `Esc` closes and returns focus to the trigger; a picker opened on a list row or a board card returns it to the row or card, which announces its whole name with the new value. `Tab` doesn't leave the popover.
 - Checked is the check icon, not color. Disabled options use `aria-disabled="true"` and are skipped by the arrows ("Create label" while offline, with the line "Needs a connection").
 - "No results" is plain text in a polite live region.
 
@@ -170,7 +170,7 @@ In code, phone web gets the 44 px hit area from the `touch-target` utility (`app
 
 ## Testing checklist
 
-Run before a page or component is called done.
+Run before a page or component is called done. The screen-by-screen run, with its findings, is in the [accessibility checklist](accessibility-checklist.md); the automated part is axe in the [end-to-end tests](../guides/setup.md#end-to-end-tests) (`apps/e2e/tests/accessibility.spec.ts`, #217).
 
 - [ ] Every action reachable and usable with the keyboard only (success criterion 5); focus is always visible.
 - [ ] Focus order matches the visual order; dialogs trap and restore focus.

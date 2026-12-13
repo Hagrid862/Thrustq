@@ -32,4 +32,10 @@ describe('Toast', () => {
     await userEvent.setup().click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it('describes the action by the sentence, so "Open" says what it opens', () => {
+    render(<Toast text="WEB-43 created" action={{ label: 'Open', onClick: vi.fn() }} />);
+    const described = screen.getByRole('button', { name: 'Open' }).getAttribute('aria-describedby');
+    expect(document.getElementById(described ?? '')?.textContent).toBe('WEB-43 created');
+  });
 });

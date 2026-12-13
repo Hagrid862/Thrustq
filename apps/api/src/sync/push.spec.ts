@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -476,6 +477,21 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       expect(await titleOf(first.id)).toBe('One');
       expect(await titleOf(second.id)).toBe('Two');
     }, 20_000);
+
+    it('logs no parameter of a failed query: the text of an issue stays out of the log', async () => {
+      const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+      const target = await createIssue(database.db, { projectId: fixture.public.project.id, title: 'Steady' });
+      vi.spyOn(mutationHandlers, 'issue.set_title').mockImplementation(async () => {
+        throw new DrizzleQueryError('update "issue" set "title" = $1', ['Secret customer text'], new Error('deadlock'));
+      });
+      const results = await push(
+        viewers().teamMember.actor.userId,
+        body([setTitle(target.id, 'Secret customer text')]),
+      );
+      expect(results).toEqual([expect.objectContaining({ status: 'error' })]);
+      expect(logged).toHaveBeenCalled();
+      expect(JSON.stringify(logged.mock.calls)).not.toContain('Secret customer text');
+    });
 
     it('stops the batch at an unexpected failure: an error result, rolled back and not stored', async () => {
       vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});

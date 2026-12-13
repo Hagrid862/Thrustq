@@ -7,7 +7,7 @@ import {
   type PushRequest,
 } from '@thrustq/shared';
 import { and, eq, ne, sql } from 'drizzle-orm';
-import { toApiIssues } from '../common/errors.js';
+import { errorForLog, toApiIssues } from '../common/errors.js';
 import { Database, type Transaction } from '../database/database.js';
 import { clientMutationResult } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
@@ -75,7 +75,7 @@ export class PushService {
         this.logger.error({
           mutationId: mutation.mutation_id,
           name: mutation.name,
-          error: error instanceof Error ? error.stack : String(error),
+          error: errorForLog(error),
         });
         results.push({
           mutation_id: mutation.mutation_id,

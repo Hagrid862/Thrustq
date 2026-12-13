@@ -5,6 +5,7 @@ import { IssueJumpCommands } from '../../../components/command-menu-issues';
 import { WorkspaceCommands } from '../../../components/command-menu-navigation';
 import { CommandMenuProvider } from '../../../components/command-menu-provider';
 import { CreateIssueProvider } from '../../../components/create-issue-provider';
+import { OwnChangeAnnouncer } from '../../../components/own-change-announcer';
 import { Sidebar } from '../../../components/sidebar';
 import { SyncAnnouncer } from '../../../components/sync-announcer';
 import { isWorkspaceSlug } from '../../../lib/routes';
@@ -37,6 +38,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
       <CreateIssueProvider workspace={workspace}>
         <CommandMenuProvider>
           <SyncAnnouncer />
+          <OwnChangeAnnouncer />
           <WorkspaceCommands workspace={workspace} />
           <IssueJumpCommands workspace={workspace} />
           <AppShell

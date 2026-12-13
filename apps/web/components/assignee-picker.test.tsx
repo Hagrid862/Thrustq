@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { id } from '../lib/local-db/testing';
 import { ISSUE, SECURITY_ISSUE } from '../lib/store/issue-fixture';
 import { ANA, BEN, CAL } from '../lib/store/sidebar-fixture';
@@ -11,9 +12,13 @@ const picker = (issueId: string) => (
   <AssigneePicker issueId={issueId} trigger={<button type="button">Assignee</button>} />
 );
 const list = () => screen.getByRole('listbox', { name: 'Assign to' });
+const said = () => getAnnouncements().map((entry) => entry.text);
 
 describe('AssigneePicker', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    resetAnnouncements();
+  });
 
   it('lists "Assign to me" first, then Unassigned, then the people who can see the project, by name', async () => {
     const { user } = renderPicker(picker);
@@ -59,6 +64,22 @@ describe('AssigneePicker', () => {
     await openWithKeyboard(user, 'Assignee');
     await user.keyboard('unas{Enter}');
     expect(fake.mutate).toHaveBeenCalledWith('issue.set_assignee', { issue_id: ISSUE, assignee_id: null });
+  });
+
+  it('announces who the issue is assigned to', async () => {
+    const fake = fakeEngine();
+    const { user } = renderPicker(picker, { engine: fake.engine, issueId: SECURITY_ISSUE });
+    await openWithKeyboard(user, 'Assignee');
+    await user.keyboard('ana{Enter}');
+    expect(said()).toEqual(['Assigned to Ana']);
+  });
+
+  it('announces "Unassigned" when the assignee is taken off', async () => {
+    const fake = fakeEngine();
+    const { user } = renderPicker(picker, { engine: fake.engine });
+    await openWithKeyboard(user, 'Assignee');
+    await user.keyboard('unas{Enter}');
+    expect(said()).toEqual(['Unassigned']);
   });
 
   it('sends nothing when the current assignee is picked again', async () => {

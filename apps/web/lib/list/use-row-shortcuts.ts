@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { assigneeChangeText } from '../issue/change-announcement';
 import { useIssueMutation } from '../issue/use-issue-mutation';
 import { useShortcut } from '../shortcuts/hooks';
-import { useIssue, useProjectViewers } from '../store';
+import { personLabel, useIssue, useProjectViewers } from '../store';
 import { useSyncIdentity } from '../sync/provider';
 
 /** The pickers a row opens (F8): status `S`, priority `P`, assignee `A`, labels `L`. */
@@ -61,7 +62,12 @@ export function useRowShortcuts({
     'issue.assign-to-me',
     () => {
       if (!canAssignMe || !myId || !selectedId) return false;
-      void mutate('issue.set_assignee', { issue_id: selectedId, assignee_id: myId });
+      const me = viewers.find((user) => user.id === myId);
+      void mutate(
+        'issue.set_assignee',
+        { issue_id: selectedId, assignee_id: myId },
+        assigneeChangeText(me ? personLabel(me) : null),
+      );
     },
     { enabled: canAssignMe },
   );

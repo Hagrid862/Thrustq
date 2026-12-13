@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noteOwnChange, resetAnnouncements } from '../lib/announce';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
@@ -111,7 +112,10 @@ describe('IssueView', () => {
     vi.mocked(toast).mockClear();
     window.history.replaceState(null, '', '/');
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    resetAnnouncements();
+  });
 
   it('shows the header, the ID, the title and the description of the issue by its ID', () => {
     setup();
@@ -463,6 +467,13 @@ describe('IssueView', () => {
         expect(announced()).toBe('Status changed to Done');
         pull(store, { status: 'done', priority: 'urgent', assignee_id: null });
         expect(announced()).toBe('Priority changed to Urgent. Assignee changed to Unassigned');
+      });
+
+      it('leaves your own change to the shell announcer, so it is not said twice', () => {
+        const { store } = setup();
+        noteOwnChange(ISSUE);
+        pull(store, { status: 'done' });
+        expect(announced()).toBe('');
       });
     });
 

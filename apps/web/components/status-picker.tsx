@@ -1,6 +1,7 @@
 'use client';
 
 import { type IssueStatus, issueStatusSchema } from '@thrustq/shared';
+import { statusChangeText } from '../lib/issue/change-announcement';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { useIssue, WORKFLOW_STATUS_ORDER } from '../lib/store';
 import type { IssuePickerProps } from './issue-picker';
@@ -26,7 +27,11 @@ export function StatusPicker({ issueId, trigger, open, onOpenChange, returnFocus
   const pick = (value: string | null) => {
     const status = issueStatusSchema.safeParse(value);
     if (!status.success || status.data === issue.status) return;
-    void mutate('issue.set_status', { issue_id: issueId, status: status.data satisfies IssueStatus });
+    void mutate(
+      'issue.set_status',
+      { issue_id: issueId, status: status.data satisfies IssueStatus },
+      statusChangeText(status.data),
+    );
   };
 
   return (

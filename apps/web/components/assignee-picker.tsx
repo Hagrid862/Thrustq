@@ -3,6 +3,7 @@
 import { IconUser } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
+import { assigneeChangeText } from '../lib/issue/change-announcement';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { personLabel, useIssue, useProjectViewers } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
@@ -82,7 +83,12 @@ export function AssigneePicker({ issueId, trigger, open, onOpenChange, returnFoc
     if (value === null) return;
     const next = assigneeOfValue(value, myId);
     if (next === undefined || next === assigneeId) return;
-    void mutate('issue.set_assignee', { issue_id: issueId, assignee_id: next });
+    const person = next === null ? null : viewers.find((user) => user.id === next);
+    void mutate(
+      'issue.set_assignee',
+      { issue_id: issueId, assignee_id: next },
+      assigneeChangeText(person ? personLabel(person) : null),
+    );
   };
 
   return (

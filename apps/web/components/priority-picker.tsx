@@ -1,6 +1,7 @@
 'use client';
 
 import { issuePrioritySchema } from '@thrustq/shared';
+import { priorityChangeText } from '../lib/issue/change-announcement';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { useIssue } from '../lib/store';
 import type { IssuePickerProps } from './issue-picker';
@@ -26,7 +27,11 @@ export function PriorityPicker({ issueId, trigger, open, onOpenChange, returnFoc
   const pick = (value: string | null) => {
     const priority = issuePrioritySchema.safeParse(value);
     if (!priority.success || priority.data === issue.priority) return;
-    void mutate('issue.set_priority', { issue_id: issueId, priority: priority.data });
+    void mutate(
+      'issue.set_priority',
+      { issue_id: issueId, priority: priority.data },
+      priorityChangeText(priority.data),
+    );
   };
 
   return (

@@ -2,6 +2,7 @@
 
 import { labelColorSchema, nameSchema, type SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
+import { labelsChangeText } from '../lib/issue/change-announcement';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useIssue, useIssueLabels, useLabels } from '../lib/store';
@@ -40,9 +41,17 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
   if (!issue) return trigger;
 
   const change = (next: string[]) => {
-    for (const id of next) if (!value.includes(id)) void mutate('issue.add_label', { issue_id: issueId, label_id: id });
+    // One line for the whole change, said with the first mutation: the labels the issue has now.
+    let said = false;
+    const announcement = () => {
+      if (said) return undefined;
+      said = true;
+      return labelsChangeText(labels.filter((label) => next.includes(label.id)).map((label) => label.name));
+    };
+    for (const id of next)
+      if (!value.includes(id)) void mutate('issue.add_label', { issue_id: issueId, label_id: id }, announcement());
     for (const id of value)
-      if (!next.includes(id)) void mutate('issue.remove_label', { issue_id: issueId, label_id: id });
+      if (!next.includes(id)) void mutate('issue.remove_label', { issue_id: issueId, label_id: id }, announcement());
   };
 
   const create = async (name: string) => {
@@ -56,7 +65,8 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
     if (!handle) return;
     const outcome = await handle.settled;
     if (outcome.status === 'applied') {
-      void mutate('issue.add_label', { issue_id: issueId, label_id: id });
+      const names = [...applied.map((label) => label.name), valid.data];
+      void mutate('issue.add_label', { issue_id: issueId, label_id: id }, labelsChangeText(names));
     } else if (outcome.status === 'rejected' && outcome.code === 'label_name_taken') {
       toast(`A label named “${valid.data}” already exists.`);
     }

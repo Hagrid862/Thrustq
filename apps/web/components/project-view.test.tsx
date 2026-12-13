@@ -215,12 +215,33 @@ describe('ProjectView', () => {
 
     it('shows the list on a phone, which has no board, and keeps the choice for a larger window', async () => {
       window.localStorage.setItem(`thrustq:project-layout:${WEB}`, 'board');
-      setViewportWidth(390);
+      setViewportWidth(390, 'coarse');
       open('WEB');
       expect(board()).toHaveLength(0);
+      expect(screen.queryByRole('radiogroup', { name: 'View' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
       act(() => setViewportWidth(1440));
       expect(board()).toHaveLength(6);
+    });
+
+    it('keeps the board and the icon-only switch in a narrow window with a mouse, like a laptop at 200% zoom (#390)', async () => {
+      window.localStorage.setItem(`thrustq:project-layout:${WEB}`, 'board');
+      setViewportWidth(640);
+      const user = open('WEB');
+      expect(board()).toHaveLength(6);
+      const group = screen.getByRole('radiogroup', { name: 'View' });
+      expect(within(group).getByRole('radio', { name: 'Board' })).toBeTruthy();
+      // Icons only: the names are the radios', not visible text.
+      expect(group.textContent).toBe('');
+      await user.click(within(group).getByRole('radio', { name: 'List' }));
+      expect(board()).toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+    });
+
+    it('draws the labelled switch again at desktop width', () => {
+      setViewportWidth(1440);
+      open('WEB');
+      expect(screen.getByRole('radiogroup', { name: 'View' }).textContent).toBe('ListBoard');
     });
 
     it('shows the empty state of an empty project instead of six empty columns', () => {

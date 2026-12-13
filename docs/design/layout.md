@@ -69,7 +69,7 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 | **≥ 1280** | Shell C as above. Sidebar 240, resizable 200–320. Header card 44, content card, 8 px margins and gap. |
 | **1024–1279** | Same layout, sidebar 220 by default. |
 | **768–1023** | Sidebar hidden by default; opens as an overlay at **level 3**: `surface/overlay`, `border/strong` and the level-3 shadow. Cards get 8 px margins on all sides. |
-| **< 768 (phone)** | Full-bleed: no card radius or border, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows 44 for touch. **List only, no board.** Light edits only: status and comments (D-N3). |
+| **< 768 (phone)** | Full-bleed: no card radius or border, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows 44 for touch. **List only, no board** on a touch screen (`pointer: coarse`). A narrow window with a mouse or trackpad (`pointer: fine`), which is a laptop at 200 % or 400 % browser zoom (640 and 320 CSS px), is not a phone: it keeps the board and the List / Board switch, icons only (44 px hit area, like every control below 768). Light edits only: status and comments (D-N3). |
 | **Collapsed sidebar** (any width ≥ 768) | Width 0, peek on hover of the left 8 px, `⌘\` to toggle. |
 
 ## Navigation per platform

@@ -210,8 +210,15 @@ describe('SavedViewPage', () => {
       });
     });
 
+    it('keeps the board view in a narrow window with a mouse, like a laptop at 200% zoom (#390)', () => {
+      setViewportWidth(640);
+      open({ view: projectView() });
+      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull();
+    });
+
     it('does not count the list a phone shows for a board view as a change, and never overwrites the board', async () => {
-      setViewportWidth(375);
+      setViewportWidth(375, 'coarse');
       const { user, mutate } = open({ view: projectView() });
       expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));

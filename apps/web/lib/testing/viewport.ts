@@ -1,17 +1,21 @@
 /**
  * Tests only: jsdom has no `matchMedia`. `setViewportWidth` installs one that answers `(min-width: …px)` queries
- * for the given width and tells the listeners when the width changes, as a window resize would.
+ * for the given width, and `(pointer: fine | coarse)` for the given main pointer (a mouse by default, `'coarse'` for a
+ * touch screen), and tells the listeners when an answer changes, as a window resize would.
  */
 
+export type Pointer = 'fine' | 'coarse';
 type Listener = (event: MediaQueryListEvent) => void;
 
 const lists = new Set<{ query: string; listeners: Set<Listener> }>();
 let width = 1440;
+let pointer: Pointer = 'fine';
 
 function matches(query: string) {
   const min = /\(min-width:\s*(\d+)px\)/.exec(query);
   const max = /\(max-width:\s*(\d+)px\)/.exec(query);
-  return (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
+  const wanted = /\(pointer:\s*(fine|coarse)\)/.exec(query);
+  return (!min || width >= Number(min[1])) && (!max || width <= Number(max[1])) && (!wanted || pointer === wanted[1]);
 }
 
 function matchMedia(query: string): MediaQueryList {
@@ -32,9 +36,10 @@ function matchMedia(query: string): MediaQueryList {
 }
 
 /** Sets the window width the fake `matchMedia` answers for, and notifies the queries whose answer changed. */
-export function setViewportWidth(next: number) {
+export function setViewportWidth(next: number, nextPointer: Pointer = 'fine') {
   const before = new Map([...lists].map((entry) => [entry, matches(entry.query)]));
   width = next;
+  pointer = nextPointer;
   window.matchMedia = matchMedia;
   for (const entry of lists) {
     const now = matches(entry.query);

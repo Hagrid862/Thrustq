@@ -64,7 +64,7 @@ Display rule (glossary): keys are shown as keycaps, `⌘` on Apple platforms, `C
 | Quick create (F7) | `C`, title, `Enter`, under 3 s | "+" opens the same form | `C` or `⌘N`, same form | "+", title, Return | MVP web, later native |
 | Quick create from outside the app | — | — | Menu bar item (optional), Shortcuts | Widget, Control Center control, Shortcuts and Siri, share sheet | Later |
 | Inline editing (F8) | Keys or click on the cell | Light edits: status and comments (D-N3). Other fields work but aren't optimized. | Keys or click | Swipe actions, long press, tap in the issue view | MVP web, later native |
-| Board | Full board | **List only** (board needs width) | Full board | iPhone: one column at a time, swipe between. iPad: full board. | MVP web, later native |
+| Board | Full board | **List only** (board needs width). Not for a narrow window with a mouse, such as a laptop at 200 % zoom: it keeps the board, so zoom never takes a feature away (WCAG 1.4.4, 1.4.10). | Full board | iPhone: one column at a time, swipe between. iPad: full board. | MVP web, later native |
 
 ## Notifications
 

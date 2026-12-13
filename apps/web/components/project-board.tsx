@@ -14,6 +14,7 @@ import { BoardColumn } from './board-column';
 import { dragPlugins, dragSensors } from './board-drag';
 import { useKeyboardDrag } from './board-keyboard-drag';
 import { useCreateIssue } from './create-issue-provider';
+import { IssueCommands } from './issue-commands';
 
 type Props = {
   /** The project whose issues the board shows. */
@@ -104,6 +105,8 @@ export function ProjectBoard({ projectId, workspace, filters }: Props) {
         if (change) void mutate('issue.set_status', { issue_id: change.issueId, status: change.status });
       }}
     >
+      {/* The selected card's actions in the command menu, as the list does with its selected row; none while one is picked up. */}
+      <IssueCommands issueId={lift === null ? selection.selectedId : null} workspace={workspace} />
       <div ref={board} className="flex min-h-0 w-max min-w-full flex-1 gap-4">
         {groups.map((group) => (
           <BoardColumn

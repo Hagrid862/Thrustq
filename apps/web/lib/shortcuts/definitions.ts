@@ -85,7 +85,12 @@ export const shortcuts = defineShortcuts({
   'issue.assign-to-me': letter('issue', 'i', 'Assign to me'),
   'issue.add-labels': letter('issue', 'l', 'Add labels'),
 
-  submit: { scope: 'dialog', label: 'Submit', keys: [{ key: 'Enter', mod: true }], whileTyping: true },
+  submit: {
+    scope: 'dialog',
+    label: 'Submit (also posts a comment and saves a description)',
+    keys: [{ key: 'Enter', mod: true }],
+    whileTyping: true,
+  },
   'create-from-title': { scope: 'dialog', label: 'Create issue from quick create', keys: [{ key: 'Enter' }] },
   'add-details': {
     scope: 'dialog',

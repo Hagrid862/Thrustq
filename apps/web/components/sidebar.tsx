@@ -21,10 +21,17 @@ import { useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useInviteScope } from '../lib/invitation/scope';
 import { routes } from '../lib/routes';
-import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } from '../lib/store';
+import {
+  useNewAssignmentCount,
+  useSidebarProjects,
+  useSidebarTeams,
+  useWorkspace,
+  useWorkspaceRole,
+} from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
+import { CountBadge } from './count-badge';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTeamDialog } from './create-team-dialog';
@@ -328,6 +335,7 @@ export function Sidebar({ workspace, className }: Props) {
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
   const userId = identity?.userId ?? null;
+  const newAssignments = useNewAssignmentCount(userId ?? '');
   const row = useWorkspace(identity?.workspaceId ?? '');
   const role = useWorkspaceRole(userId);
   const teams = useSidebarTeams(userId);
@@ -359,6 +367,7 @@ export function Sidebar({ workspace, className }: Props) {
           label="My issues"
           href={routes.myIssues(workspace)}
           selected={isAt(pathname, routes.myIssues(workspace))}
+          trailing={<CountBadge count={newAssignments} label="new" />}
         />
       </div>
 

@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, pull, rows, upsert } from '../lib/local-db/testing';
-import { LOOSE, listStore } from '../lib/store/list-fixture';
+import { KEYS, LOGIN, LOOSE, listStore, OLD_TASK } from '../lib/store/list-fixture';
 import { ANA, BEN, CAL, sidebarRows } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { CommandMenuProvider } from './command-menu-provider';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { MyIssuesView } from './my-issues-view';
 
@@ -32,6 +33,13 @@ function open({
     </ListProviders>,
   );
   return Object.assign(userEvent.setup(), { engine });
+}
+
+/** Opens the command menu with ⌘K and waits for the focus to be in its input. */
+async function openMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.keyboard('{Control>}k{/Control}');
+  await screen.findByRole('dialog', { name: 'Command menu' });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 }
 
 const rowTitles = () =>
@@ -193,5 +201,130 @@ describe('MyIssuesView filters', () => {
     open({ store: listStore({ issue: [] }) });
     expect(screen.getByText('Nothing assigned to you.')).toBeTruthy();
     expect(screen.queryByText('No issues match these filters.')).toBeNull();
+  });
+});
+
+describe('new assignments (F16, D24)', () => {
+  const marker = (markerId: string, issueId: string, seen = false) => ({
+    ...rows.marker(markerId, issueId),
+    user_id: BEN,
+    assignment_seen_at: seen ? '2026-12-09T09:00:00.000Z' : null,
+  });
+  /** Ben has two new assignments (Fix the login, Rotate keys) and has seen the third (Wind it down). */
+  const withMarkers = () =>
+    listStore({
+      assignment_marker: [marker(id('e1'), LOGIN), marker(id('e2'), KEYS), marker(id('e3'), OLD_TASK, true)],
+    });
+  const dots = () => screen.queryAllByRole('img', { name: 'New assignment' });
+  const markAll = () => screen.queryByRole('button', { name: 'Mark all as seen' });
+
+  it('draws a dot on the rows of new assignments only, and says so in the row’s name', () => {
+    open({ store: withMarkers() });
+    expect(dots()).toHaveLength(2);
+    expect(within(rowFor('Fix the login')).getByRole('img', { name: 'New assignment' })).toBeTruthy();
+    expect(within(rowFor('Rotate keys')).getByRole('img', { name: 'New assignment' })).toBeTruthy();
+    expect(within(rowFor('Wind it down')).queryByRole('img', { name: 'New assignment' })).toBeNull();
+    expect(rowFor('Fix the login').getAttribute('aria-label')).toContain('new assignment');
+    expect(rowFor('Wind it down').getAttribute('aria-label')).not.toContain('new assignment');
+  });
+
+  it('draws no dot, and no button, when nothing is new', () => {
+    open();
+    expect(dots()).toHaveLength(0);
+    expect(markAll()).toBeNull();
+  });
+
+  it('draws no dot for a marker that is another person’s', () => {
+    open({
+      store: listStore({ assignment_marker: [{ ...marker(id('e4'), LOGIN), user_id: ANA }] }),
+    });
+    expect(dots()).toHaveLength(0);
+  });
+
+  it('has "Mark all as seen" left of Filter while something is new', () => {
+    open({ store: withMarkers() });
+    const header = screen.getByRole('banner');
+    const names = within(header)
+      .getAllByRole('button')
+      .map((button) => button.textContent || button.getAttribute('aria-label'));
+    expect(names.indexOf('Mark all as seen')).toBeGreaterThanOrEqual(0);
+    expect(names.indexOf('Mark all as seen')).toBeLessThan(names.findIndex((name) => name?.startsWith('Filter')));
+  });
+
+  it('queues one assignment.mark_all_seen, clears the dots and the button, says so and moves focus to the list', async () => {
+    const store = withMarkers();
+    const user = open({ store });
+    // What the sync engine's optimistic change does: every marker of the person seen at once.
+    (user.engine.mutate as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (name: string) => {
+      if (name === 'assignment.mark_all_seen') {
+        act(() =>
+          store.batch((tx) => {
+            for (const row of store.visible.assignment_marker.values()) {
+              tx.putConfirmed('assignment_marker', { ...row, assignment_seen_at: '2026-12-13T09:00:00.000Z' });
+            }
+          }),
+        );
+      }
+      return { mutationId: 'm1', settled: Promise.resolve({ status: 'applied', result: {} }) };
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Mark all as seen' }));
+
+    expect(user.engine.mutate).toHaveBeenCalledTimes(1);
+    expect(user.engine.mutate).toHaveBeenCalledWith('assignment.mark_all_seen', {});
+    expect(dots()).toHaveLength(0);
+    expect(markAll()).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('Marked all as seen');
+    await waitFor(() => expect(document.activeElement?.closest('[data-issue-id]')).not.toBeNull());
+  });
+
+  it('has no button while sync is stopped: nothing could be sent', () => {
+    open({ store: withMarkers(), status: { ...pulled, stopped: 'unauthorized' } as SyncStatus });
+    expect(dots()).toHaveLength(2);
+    expect(markAll()).toBeNull();
+  });
+
+  it('has the command in ⌘K only while something is new', async () => {
+    const store = withMarkers();
+    const engine = fakeEngine();
+    const user = userEvent.setup();
+    render(
+      <ListProviders store={store} userId={BEN} engine={engine}>
+        <CommandMenuProvider>
+          <MyIssuesView workspace="acme" />
+        </CommandMenuProvider>
+      </ListProviders>,
+    );
+    await openMenu(user);
+    await user.keyboard('mark all');
+    const option = await screen.findByRole('option', { name: /Mark all as seen/ });
+    await user.click(option);
+    expect(engine.mutate).toHaveBeenCalledWith('assignment.mark_all_seen', {});
+  });
+
+  it('is found by the start of its title only: words of other things plus Enter send nothing', async () => {
+    const engine = fakeEngine();
+    const user = userEvent.setup();
+    render(
+      <ListProviders store={withMarkers()} userId={BEN} engine={engine}>
+        <CommandMenuProvider>
+          <MyIssuesView workspace="acme" />
+        </CommandMenuProvider>
+      </ListProviders>,
+    );
+    for (const query of ['read', 'seen', 'all', 'assign', 'assignments', 'new']) {
+      await openMenu(user);
+      await user.keyboard(query);
+      expect(screen.queryByRole('option', { name: /Mark all as seen/ }), query).toBeNull();
+      await user.keyboard('{Enter}');
+      // Enter may have run another command (`new` finds Create issue) and closed the menu; else ⌘K closes it.
+      if (screen.queryByRole('dialog', { name: 'Command menu' })) await user.keyboard('{Control>}k{/Control}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Command menu' })).toBeNull());
+    }
+    expect(engine.mutate).not.toHaveBeenCalled();
+    // The start of the title finds it.
+    await openMenu(user);
+    await user.keyboard('mark');
+    expect(await screen.findByRole('option', { name: /Mark all as seen/ })).toBeTruthy();
   });
 });

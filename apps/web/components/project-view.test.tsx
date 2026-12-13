@@ -3,9 +3,9 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { id, WEB } from '../lib/local-db/testing';
+import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
-import { BUG, issueStore } from '../lib/store/issue-fixture';
+import { BUG, ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
 import { ANA, BEN, OPS, SECURITY, sidebarRows, TEAM, WEBSITE } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
@@ -72,6 +72,16 @@ describe('ProjectView', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it('draws no "new assignment" dot in a project’s list, even for the assignee: the dot is My issues’', () => {
+    const store = issueStore();
+    store.batch((tx) =>
+      tx.replaceConfirmed({ ...issueRows, assignment_marker: [{ ...rows.marker(id('e1'), ISSUE), user_id: BEN }] }),
+    );
+    open('WEB', { store });
+    expect(screen.getByRole('link', { name: 'Fix the login' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'New assignment' })).toBeNull();
   });
 
   describe('the header', () => {

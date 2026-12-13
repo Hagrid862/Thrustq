@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { id } from '../lib/local-db/testing';
+import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
@@ -105,6 +105,47 @@ describe('Sidebar', () => {
     const link = screen.getByRole('link', { name: 'My issues' });
     expect(link.getAttribute('href')).toBe('/acme/my-issues');
     expect(link.getAttribute('aria-current')).toBe('page');
+  });
+
+  describe('new assignments (F16, D24)', () => {
+    const marker = (markerId: string, issueId: string, userId: string, seen = false) => ({
+      ...rows.marker(markerId, issueId),
+      user_id: userId,
+      assignment_seen_at: seen ? '2026-12-09T09:00:00.000Z' : null,
+    });
+    const withMarkers = (...list: ReturnType<typeof marker>[]) => {
+      const store = sidebarStore();
+      store.batch((tx) => tx.replaceConfirmed({ ...sidebarRows, assignment_marker: list }));
+      return store;
+    };
+
+    it('shows the count of the person’s unseen markers next to My issues, named "My issues, 2 new"', () => {
+      renderSidebar(
+        BEN,
+        withMarkers(
+          marker(id('e1'), id('d1'), BEN),
+          marker(id('e2'), id('d2'), BEN),
+          marker(id('e3'), id('d3'), BEN, true),
+          marker(id('e4'), id('d4'), ANA),
+        ),
+      );
+      const link = screen.getByRole('link', { name: 'My issues, 2 new' });
+      expect(link.textContent).toBe('My issues2, 2 new');
+      expect(within(link).getByText('2').getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('shows nothing when everything is seen', () => {
+      renderSidebar(BEN, withMarkers(marker(id('e1'), id('d1'), BEN, true)));
+      expect(screen.getByRole('link', { name: 'My issues' }).textContent).toBe('My issues');
+    });
+
+    it('follows the store: the count goes when a marker is seen', () => {
+      const store = withMarkers(marker(id('e1'), id('d1'), BEN));
+      renderSidebar(BEN, store);
+      expect(screen.getByRole('link', { name: 'My issues, 1 new' })).toBeTruthy();
+      act(() => store.batch((tx) => tx.putConfirmed('assignment_marker', marker(id('e1'), id('d1'), BEN, true))));
+      expect(screen.getByRole('link', { name: 'My issues' })).toBeTruthy();
+    });
   });
 
   describe('teams and projects', () => {

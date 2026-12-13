@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { useMarkAllSeen } from '../lib/assignment/use-mark-seen';
 import type { FilterField } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
@@ -13,6 +14,7 @@ import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { IssueList } from './issue-list';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
+import { MarkAllSeenAnnouncement, MarkAllSeenButton, useMarkAllSeenCommand } from './mark-all-seen';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
@@ -25,7 +27,10 @@ const FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'p
  * assigned on another client appears with the next pull, and one the person lost access to (D9) leaves with it.
  *
  * Issues of an archived project stay: archiving only stops writes (data model), and the person still owns the work. The
- * server refuses their changes. The new-assignment dot is #121.
+ * server refuses their changes.
+ *
+ * A new assignment (F16, D24) has a dot on its row and counts in the sidebar. "Mark all as seen" is a text button left
+ * of Filter and a `⌘K` command, both only while something is unseen; opening an issue marks that one (the issue page).
  *
  * Nothing assigned says so, unless the person is in no team at all: then it says that, and why.
  */
@@ -40,6 +45,8 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   const panel = useFiltersPanel();
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const teams = useSidebarTeams(userId);
+  const markAll = useMarkAllSeen();
+  useMarkAllSeenCommand(markAll);
 
   const { kind } = myIssuesViewState({
     identified: identity !== null,
@@ -64,8 +71,16 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
     >
       <ShellHeader
         title="My issues"
-        actions={<ListActions filters={filterState} onToggleFilters={panel.toggle} panelOpen={panel.open} />}
+        actions={
+          <ListActions
+            filters={filterState}
+            onToggleFilters={panel.toggle}
+            panelOpen={panel.open}
+            leading={<MarkAllSeenButton markAll={markAll} />}
+          />
+        }
       />
+      <MarkAllSeenAnnouncement markAll={markAll} />
       <ShellContent>
         <ListStateBody
           state={kind}

@@ -121,7 +121,7 @@ export function Button({
       {...props}
       aria-keyshortcuts={keyShortcuts ?? (shortcut && ariaKeyShortcuts(shortcut))}
       className={cx(
-        'group',
+        'group touch-target',
         buttonBase,
         size === 'default' ? 'h-button gap-6 px-12' : 'h-button-sm gap-4 px-8',
         icon && (size === 'default' ? 'pl-8' : 'pl-6'),

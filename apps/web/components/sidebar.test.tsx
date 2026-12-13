@@ -11,6 +11,8 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { AppShell } from './app-shell';
+import { IssueJumpCommands } from './command-menu-issues';
+import { CommandMenuProvider } from './command-menu-provider';
 import { CreateIssueProvider } from './create-issue-provider';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -686,5 +688,34 @@ describe('Sidebar in the phone drawer', () => {
     await user.keyboard('Design{Enter}');
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/DES'));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sidebar' })).toBeNull());
+  });
+
+  it('opens the issue search from "Search issues…" and closes the drawer, as `/` does', async () => {
+    setViewportWidth(600);
+    const user = userEvent.setup();
+    render(
+      <Providers store={sidebarStore()} userId={BEN}>
+        <CommandMenuProvider>
+          <IssueJumpCommands workspace="acme" />
+          <AppShell sidebar={<Sidebar workspace="acme" />}>
+            <ShellHeader title="My issues" />
+            <ShellContent>List</ShellContent>
+          </AppShell>
+        </CommandMenuProvider>
+      </Providers>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' });
+    await user.click(within(drawer).getByRole('button', { name: /^Search issues…/ }));
+    const menu = await screen.findByRole('dialog', { name: 'Command menu' });
+    expect(within(menu).getByRole('combobox', { name: /Search issues/ })).toBeDefined();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sidebar' })).toBeNull());
+  });
+
+  it('does nothing from "Search issues…" without a command menu around it', async () => {
+    const user = userEvent.setup();
+    const { nav } = renderSidebar(BEN);
+    await user.click(within(nav).getByRole('button', { name: /^Search issues…/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

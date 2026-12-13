@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommandSource, CommandStep } from '../lib/command-menu/commands';
 import { CommandRegistry } from '../lib/command-menu/registry';
 import { useShortcut } from '../lib/shortcuts/hooks';
@@ -9,7 +9,16 @@ import { CommandMenu } from './command-menu';
 /** `step` opens the menu inside that step, with nothing to go back to: `Esc` closes it (the `/` search). */
 type OpenOptions = { step?: CommandStep };
 
-type CommandMenuControls = { open: (options?: OpenOptions) => void; close: () => void; registry: CommandRegistry };
+type CommandMenuControls = {
+  open: (options?: OpenOptions) => void;
+  close: () => void;
+  registry: CommandRegistry;
+  /**
+   * The "Search issues" step, once `IssueJumpCommands` has made it (`null` before, and without a copy to search). A ref,
+   * not state: it changes whenever the search's inputs do, and nothing needs to redraw for it.
+   */
+  searchStep: { current: CommandStep | null };
+};
 
 const CommandMenuContext = createContext<CommandMenuControls | null>(null);
 
@@ -18,6 +27,37 @@ export function useCommandMenu(): Pick<CommandMenuControls, 'open' | 'close'> {
   const controls = useContext(CommandMenuContext);
   if (!controls) throw new Error('useCommandMenu needs a CommandMenuProvider');
   return controls;
+}
+
+/**
+ * Opens the menu inside the "Search issues" step, as `/` does: for a button that has no keyboard to press `/` (the
+ * sidebar's "Search issues…" row, on phones too). `null` until the search is ready, and without a provider around it.
+ */
+export function useOpenIssueSearch(): (() => void) | null {
+  const controls = useContext(CommandMenuContext);
+  const searchStep = controls?.searchStep;
+  const open = controls?.open;
+  return useMemo(
+    () =>
+      searchStep && open
+        ? () => {
+            if (searchStep.current) open({ step: searchStep.current });
+          }
+        : null,
+    [searchStep, open],
+  );
+}
+
+/** Makes `step` the one `useOpenIssueSearch` opens, while the calling component is mounted. */
+export function useProvideIssueSearch(step: CommandStep | null) {
+  const searchStep = useContext(CommandMenuContext)?.searchStep;
+  useEffect(() => {
+    if (!searchStep || !step) return;
+    searchStep.current = step;
+    return () => {
+      if (searchStep.current === step) searchStep.current = null;
+    };
+  }, [searchStep, step]);
 }
 
 /**
@@ -45,6 +85,7 @@ export function useRegisterCommands(source: CommandSource | null) {
  */
 export function CommandMenuProvider({ children }: { children: ReactNode }) {
   const registry = useMemo(() => new CommandRegistry(), []);
+  const searchStep = useRef<CommandStep | null>(null);
   const [session, setSession] = useState<{ id: number; open: boolean; step?: CommandStep }>({ id: 0, open: false });
 
   const open = useCallback(
@@ -63,7 +104,7 @@ export function CommandMenuProvider({ children }: { children: ReactNode }) {
     },
   );
 
-  const controls = useMemo(() => ({ open, close, registry }), [open, close, registry]);
+  const controls = useMemo(() => ({ open, close, registry, searchStep }), [open, close, registry]);
 
   return (
     <CommandMenuContext.Provider value={controls}>

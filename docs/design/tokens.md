@@ -173,7 +173,8 @@ Ratios on panel / selected / bg.
 | Input | 32 | `size/input` |
 | Menu, picker and command-menu item (picker) | 32 | `size/menu-item` |
 | Command menu | input 48, items 36, width 640 | `size/command-input`, `size/command-item` (width has no variable) |
-| Chip / keycap / badge | 20 / 18 / 18 | — |
+| Label chip / keycap / badge | 20 / 18 / 18 | — |
+| Filter chip (filter bar) | 24 | — |
 | Filter bar (top row of the list card, when filters are set) | 36 | `size/filter-bar` |
 | Toast | min 40 high, 360 wide | — |
 | Icons | 16 (default), 14 (chips, status in rows), 20 (large buttons) | — |

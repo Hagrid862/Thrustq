@@ -6,9 +6,9 @@ import { Icon } from './icon';
 /** Figma `filter/chip` `Kind`. */
 export type FilterChipKind = 'filter' | 'add' | 'overflow';
 
-// 20 px, `surface/raised` with a decorative edge; hover fills with `surface/chip-hover` and a stronger edge.
+// 24 px (the filter bar's chips; `chip/label` is the 20 px one), `surface/raised` with a decorative edge; hover fills with `surface/chip-hover` and a stronger edge.
 const chip =
-  'inline-flex h-20 shrink-0 select-none items-center whitespace-nowrap rounded-6 border border-border-default bg-surface-raised text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
+  'inline-flex h-24 shrink-0 select-none items-center whitespace-nowrap rounded-6 border border-border-default bg-surface-raised text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
 
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'value'>;
 
@@ -92,15 +92,16 @@ export function FilterChip(props: Props) {
         className="touch-target h-full pr-4 pl-8 focus-visible:outline-none max-md:pr-12"
         {...rest}
       >
-        <span className="text-text-secondary">{field}</span>
-        <span className="text-text-tertiary">{operator}</span> <span className="text-text-primary">{value}</span>
+        <span className="font-normal text-text-secondary">{field}</span>
+        <span className="font-normal text-text-tertiary">{operator}</span>{' '}
+        <span className="text-text-primary">{value}</span>
       </button>
-      {/* 16 px to look at, 24 × 24 to hit (the `before` box), 44 × 44 on phones. */}
+      {/* A 24 px segment after a 1 px divider (the chip's `remove`), 44 × 44 to hit on phones. */}
       <button
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative mr-2 inline-flex size-16 items-center justify-center rounded-4 text-text-tertiary before:absolute before:-inset-4 hover:text-text-primary max-md:before:-inset-14"
+        className="relative inline-flex h-full w-24 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:inset-y-0 before:-right-1 before:left-0 hover:text-text-primary max-md:before:-inset-14"
       >
         <Icon as={IconX} size={14} />
       </button>

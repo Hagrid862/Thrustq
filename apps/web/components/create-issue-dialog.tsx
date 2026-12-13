@@ -287,7 +287,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
                 autoFocus
                 placeholder="Issue title"
                 autoComplete="off"
-                className="h-32 w-full bg-transparent text-section text-text-primary outline-none placeholder:text-text-tertiary"
+                className="h-20 w-full bg-transparent text-header-title text-text-primary outline-none placeholder:text-text-tertiary"
               />
               {expanded && (
                 <MarkdownEditor
@@ -413,12 +413,13 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
               )}
               <div className="ml-auto flex items-center gap-8">
                 {!expanded && (
-                  <Button variant="text" shortcut="add-details" onClick={expand}>
+                  <Button variant="text" size="small" shortcut="add-details" onClick={expand}>
                     Add details
                   </Button>
                 )}
                 <Button
                   variant="primary"
+                  size="small"
                   shortcut={expanded ? 'submit' : 'create-from-title'}
                   aria-disabled={inert ? true : undefined}
                   onClick={() => void submit()}

@@ -45,9 +45,9 @@ Each section on the page has a Dark card with the real component set, a Light ca
 - Shortcut hint (`Shortcut` on): plain `type/small` text after the label, `text/tertiary` (`text/secondary` when pressed).
 
 **`filter/chip` and `filter/bar`**
-- `Kind=filter`: reads "Status: Todo" (glossary): `Field` + `Operator` (":") + `Value`, then a × remove target (`icon/x`) with its own 24 × 24 hit area. `Kind=add`: the dashed "+ Filter" chip. `Kind=overflow`: the "+n" chip.
+- Chips are 24 px high (`radius/6`). `Kind=filter`: reads "Status: Todo" (glossary): `Field` (`type/small`, `text/secondary`) + `Operator` (":", `text/tertiary`) + `Value` (`type/small-medium`, `text/primary`), then a 24 px wide × segment (`icon/x`) after a 1 px `border/default` divider. `Kind=add`: the dashed "+ Filter" chip. `Kind=overflow`: the "+n" chip.
 - Hover: `surface/chip-hover` fill + `border/strong` edge. Default: `surface/raised` with a decorative `border/default` edge.
-- `filter/bar`: the 36 px row (`size/filter-bar`) at the top of the list (content) card, above the first group (#19). `filled`: chips, "+n", "+ Filter", a spacer, then "Clear filters" as a small text `button`. `empty`: only "+ Filter". Padding and gap bound to space tokens.
+- `filter/bar`: the 36 px row (`size/filter-bar`) at the top of the list (content) card, above the first group (#19). `filled`: chips, "+n", "+ Filter", a spacer, then "Clear filters" as a small text `button`. `empty`: only "+ Filter". Padding 12, gap 6.
 
 **`segmented/segment` and `segmented/control`**
 - Selected segment: `surface/segment-selected` fill, `text/primary` label. Selected + pressed uses `surface/selected`. Unselected: no fill, `text/tertiary` label; hover `surface/hover`.

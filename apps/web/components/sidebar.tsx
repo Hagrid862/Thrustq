@@ -125,7 +125,6 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
         icon={IconPlus}
         label="Create team"
         tooltip={canCreate ? undefined : NEEDS_CONNECTION_TEXT}
-        size="small"
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
         className="max-md:size-44"

@@ -63,4 +63,13 @@ describe('EmptyState', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(container.querySelector('svg')).toBeNull();
   });
+
+  it('fills the content card, or what the filter bar leaves of it', () => {
+    const { container, rerender } = render(<EmptyState kind="project" onCreateIssue={() => {}} />);
+    expect((container.firstChild as HTMLElement).className).toContain('min-h-full');
+    rerender(<EmptyState kind="no-results" onClearFilters={() => {}} />);
+    expect((container.firstChild as HTMLElement).className).toContain('min-h-[calc(100%-var(--size-filter-bar))]');
+    // The filter bar is 44 px on phones.
+    expect((container.firstChild as HTMLElement).className).toContain('max-md:min-h-[calc(100%-44px)]');
+  });
 });

@@ -32,8 +32,13 @@ export function ErrorPage(props: Props) {
   const { title, body } = copy[props.kind];
 
   return (
-    <div className={cx('mx-auto flex w-360 max-w-full flex-col items-center gap-16 p-48 text-center', props.className)}>
-      <div className="flex flex-col gap-8">
+    <div
+      className={cx(
+        'mx-auto flex w-full max-w-480 flex-col items-center gap-12 px-24 py-64 text-center',
+        props.className,
+      )}
+    >
+      <div className="flex flex-col gap-12">
         {title && <h1 className="text-section text-text-primary">{title}</h1>}
         <p className="text-reading text-text-secondary">{body}</p>
       </div>

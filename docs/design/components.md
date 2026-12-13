@@ -209,10 +209,11 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 | `sync/indicator` | `12:7064` | 3 | `State` (offline, syncing, synced) | — |
 
 **`empty/state`**
-- One short sentence (`type/reading`, `text/secondary`) and at most one action, centered, 360 wide, `space/48` padding. Text only: no icon, no illustration (owner decision). The action is a secondary `button` (the sidebar already carries the one primary action).
+- One short sentence (`type/reading`, `text/secondary`) and at most one action. It fills the content card (under the filter bar, what is left of it) and centers on both axes; padding 48 top and bottom, 24 sides, gap 16. Text only: no icon, no illustration (owner decision). The action is a secondary `button` (the sidebar already carries the one primary action).
 - `project`: "No issues yet." + Create issue `C`. `my-issues`: "Nothing assigned to you." (no action, owner decision) `no-results`: "No issues match these filters." + Clear filters. `no-team`: "You're not in a team yet. Ask an owner to add you." (no dead-end form). Board columns keep their own one-line "No issues" (#37).
 
 **`error/page`**
+- Layout: up to 480 wide, padding 64 top and bottom and 24 sides, 12 px between title, body and action. Not found sits at the top of the content card (not centered vertically); `app-error` is centered in the window.
 - The shared "Not found" page: title "Not found" (`type/section`), body "This page doesn't exist, or you don't have access to it.", action Go to My issues. The same page for a missing page and for no access, so private projects don't leak. Never "Access denied", "Forbidden" or "You don't have permission" (glossary).
 - `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). `app-error` (`15:10790`): the generic app error page, title "Something went wrong", body "Reload the page to try again.", action Reload (secondary); queued changes stay in the local queue. Calm and plain: no "Oops", no exclamation marks, no error codes.
 

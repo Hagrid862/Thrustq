@@ -36,4 +36,12 @@ describe('ErrorPage', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
   });
+
+  it('is a block up to 480 wide, padded 64 and 24, so the not-found sentence fits one line', () => {
+    const { container } = render(<ErrorPage kind="not-found" />);
+    const root = container.firstChild as HTMLElement;
+    expect(root.className).toContain('max-w-480');
+    expect(root.className).toContain('py-64');
+    expect(root.className).toContain('px-24');
+  });
 });

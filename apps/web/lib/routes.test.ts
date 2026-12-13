@@ -1,7 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { firstRunPath, isIssueRef, isProjectPrefix, isTeamId, isWorkspaceSlug, routePatterns, routes } from './routes';
+import {
+  firstRunPath,
+  isIssueRef,
+  isProjectPrefix,
+  isSavedViewId,
+  isTeamId,
+  isWorkspaceSlug,
+  routePatterns,
+  routes,
+} from './routes';
 
 const appDir = path.join(import.meta.dirname, '../app/(app)');
 
@@ -14,6 +23,7 @@ describe('routes', () => {
     expect(routes.project('acme', 'WEB')).toBe('/acme/project/WEB');
     expect(routes.projectSettings('acme', 'WEB')).toBe('/acme/project/WEB/settings');
     expect(routes.issue('acme', 'WEB-42')).toBe('/acme/issue/WEB-42');
+    expect(routes.view('acme', 'v1')).toBe('/acme/views/v1');
     expect(routes.settings('acme')).toBe('/acme/settings');
     expect(routes.members('acme')).toBe('/acme/settings/members');
   });
@@ -39,7 +49,7 @@ describe('routes', () => {
   });
 
   it('matches each builder to its pattern', () => {
-    const values = { workspace: 'acme', teamId: 't1', prefix: 'WEB', issue: 'WEB-42' };
+    const values = { workspace: 'acme', teamId: 't1', prefix: 'WEB', issue: 'WEB-42', viewId: 'v1' };
     const fill = (pattern: string) => pattern.replace(/\[(\w+)\]/g, (_, name: keyof typeof values) => values[name]);
     expect(routes.workspace('acme')).toBe(fill(routePatterns.workspace));
     expect(routes.myIssues('acme')).toBe(fill(routePatterns.myIssues));
@@ -48,6 +58,7 @@ describe('routes', () => {
     expect(routes.project('acme', 'WEB')).toBe(fill(routePatterns.project));
     expect(routes.projectSettings('acme', 'WEB')).toBe(fill(routePatterns.projectSettings));
     expect(routes.issue('acme', 'WEB-42')).toBe(fill(routePatterns.issue));
+    expect(routes.view('acme', 'v1')).toBe(fill(routePatterns.view));
     expect(routes.settings('acme')).toBe(fill(routePatterns.settings));
     expect(routes.members('acme')).toBe(fill(routePatterns.members));
   });
@@ -96,5 +107,12 @@ describe('isTeamId', () => {
     expect(isTeamId('0190f5c2-7a1b-7c3d-8e4f-0123456789ab')).toBe(true);
     expect(isTeamId('team')).toBe(false);
     expect(isTeamId('0190F5C2-7A1B-7C3D-8E4F-0123456789AB')).toBe(false);
+  });
+});
+
+describe('isSavedViewId', () => {
+  it('accepts a UUID only', () => {
+    expect(isSavedViewId('0190f5c2-7a1b-7c3d-8e4f-0123456789ab')).toBe(true);
+    expect(isSavedViewId('my-view')).toBe(false);
   });
 });

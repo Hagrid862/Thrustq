@@ -17,6 +17,7 @@ export function ListActions({
   onToggleFilters,
   panelOpen = false,
   leading,
+  children,
 }: {
   projectId?: string;
   /** The page's filters: their count shows on the toggle, and the toggle looks selected while any is set. */
@@ -27,6 +28,8 @@ export function ListActions({
   panelOpen?: boolean;
   /** Before Filter: the "Mark all as seen" button of My issues. */
   leading?: ReactNode;
+  /** More buttons after Create issue: a saved view's menu (F19). */
+  children?: ReactNode;
 }) {
   const createIssue = useCreateIssue();
   return (
@@ -47,6 +50,7 @@ export function ListActions({
         className="max-md:size-44"
         onClick={() => createIssue.open({ projectId })}
       />
+      {children}
     </>
   );
 }

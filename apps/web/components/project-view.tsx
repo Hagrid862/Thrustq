@@ -1,11 +1,12 @@
 'use client';
 
 import { type ReactNode, useMemo } from 'react';
-import type { FilterField, IssueFilters } from '../lib/filters/model';
+import type { IssueFilters } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { type ProjectLayout, useProjectLayout } from '../lib/project/layout-preference';
 import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
+import { PROJECT_FILTER_FIELDS } from '../lib/saved-views/model';
 import { useProjectByPrefix, useProjectIssueCount, useRow, useScopeMatchCount, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { usePhone } from '../lib/use-phone';
@@ -18,6 +19,7 @@ import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
 import { ProjectActions, ProjectBreadcrumb } from './project-header';
 import { ProjectIssueList } from './project-issue-list';
+import { SaveViewButton } from './save-view-button';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -74,9 +76,6 @@ type Props = {
   firstRun?: boolean;
 };
 
-/** A project's list has no project filter: every issue is in it. */
-const FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee'];
-
 /**
  * A project's view (F9, #189): the header card, and in the content card the issue list or the state that stands in
  * for it. `projectViewState` decides which; the rows are `ProjectIssueList` (#190) or, as a board, `ProjectBoard`
@@ -93,7 +92,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
   const project = useProjectByPrefix(prefix, identity?.userId);
   const issueCount = useProjectIssueCount(project?.id);
   const team = useRow('team', project?.team_id);
-  const filterState = useIssueFilters(FILTER_FIELDS);
+  const filterState = useIssueFilters(PROJECT_FILTER_FIELDS);
   const panel = useFiltersPanel();
   const scope = useMemo(() => ({ projectId: project?.id ?? '' }), [project?.id]);
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
@@ -155,7 +154,22 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
             workspace={workspace}
             onClearFilters={filterState.clear}
             filters={filterState.filters}
-            filterBar={<FilterBar state={filterState} onOpenPanel={panel.show} />}
+            filterBar={
+              <FilterBar
+                state={filterState}
+                onOpenPanel={panel.show}
+                actions={
+                  project && (
+                    <SaveViewButton
+                      workspace={workspace}
+                      target={{ scope: 'project', projectId: project.id }}
+                      filters={filterState.filters}
+                      layout={layout}
+                    />
+                  )
+                }
+              />
+            }
             layout={layout}
           />
         )}

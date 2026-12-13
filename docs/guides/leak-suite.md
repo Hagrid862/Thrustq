@@ -41,7 +41,7 @@ Every pull is checked against every row of the world, not only the ones a test i
 
 - the contract has a route that is not listed (a new read route can't ship without a leak test), or a listed route is gone;
 - a `read`, `owner`, `write` or `token` route has no test file, or that file doesn't name the route in a test title;
-- a mutation is in the registry and not classified, an owner mutation has no case in `owner-cases.ts`, or the `not_built` list differs from the handlers that are missing;
+- a mutation is in the registry and not classified, an owner mutation has no case in `owner-cases.ts`, or one still marked `not_built` has a handler now;
 - a synced entity has no scope (the compiler already stops this), or no row in the world (`pull-paths.spec.ts`): **a new pull scope or entity without a leak test fails**;
 - a route that looks like a read of an issue, comment, alias, Activity or search appears: those travel through pull.
 

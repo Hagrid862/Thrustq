@@ -51,7 +51,7 @@ export function IssueView({ workspace, issueRef }: Props) {
  * side padding is outside the 1081 px page.
  */
 const grid =
-  'mx-auto grid w-full max-w-[1145px] grid-cols-1 gap-x-20 gap-y-16 px-32 py-24 max-md:px-16 lg:grid-cols-[minmax(0,760px)_301px]';
+  'mx-auto grid w-full max-w-[1145px] grid-cols-1 gap-x-20 gap-y-16 px-32 py-24 max-md:gap-y-12 max-md:px-16 max-md:py-12 lg:grid-cols-[minmax(0,760px)_301px]';
 
 function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'issue'> }) {
   const project = useRow('project', issue.project_id);

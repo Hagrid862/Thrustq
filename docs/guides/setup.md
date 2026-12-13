@@ -218,7 +218,7 @@ pnpm --filter @thrustq/api seed --issues 5000 --seed 7 --reset
 
 Guards: the command refuses to run when `NODE_ENV=production` or a Railway variable (`RAILWAY_ENVIRONMENT`, `RAILWAY_PROJECT_ID`, …) is set, and when the database already has a person or a workspace (an error that names `--reset`). The production image contains the file, but a deployed service refuses it for those two reasons. `nest build` empties `dist`, so don't run it while `pnpm dev` is running.
 
-The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random source in `src/common/random.ts`, [Performance](performance.md#measured-success-criteria-6-and-7) says how it is used to measure the success criteria. `seed.spec.ts` checks that it is deterministic, that nobody is given a project they can't see, and that a pull as the owner returns every row.
+The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random source in `src/common/random.ts`; [Performance](performance.md#measured-success-criteria-6-and-7) says how it is used to measure the success criteria. `seed.spec.ts` checks that it is deterministic, that nobody is given a project they can't see, and that a pull as the owner returns every row.
 
 ### Property-based sync tests
 

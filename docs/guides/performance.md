@@ -30,6 +30,8 @@ Two profiles from the same run:
 | `desktop` | The machine as it is (Apple M3 Ultra, 28 cores), loopback network | The reference, and the one a run is repeatable on |
 | `slow` | Chromium's CPU throttled 4 times, network 10 Mbit/s down, 5 Mbit/s up, 50 ms round trip | A stand-in for a mid-range laptop on a decent connection. It is an emulation: it slows the main thread, not the GPU, memory or storage |
 
+With only 5, 8 or 15 samples, the `p95` column is the largest sample (the 95th percentile of so few is the maximum), so read it as "the worst of n": the safe direction, but not a tail statistic. The 24, 30 and 142 sample rows are real percentiles.
+
 Scrolling is measured in a window with the real GPU, not headless: headless Chromium draws in software and dropped every third frame of a full-width list that the headed one draws without a miss, so headless numbers say more about the renderer than about the app. The frames are those of a `requestAnimationFrame` loop while a wheel is turned in 100 px steps every 16 ms (about 6,000 px a second, a hard flick), and the table says how far the page really moved.
 
 ### Optimistic updates
@@ -174,6 +176,7 @@ cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
 # 4. The measurements. Their own dependencies (playwright-core, pg), outside the pnpm workspace.
 cd perf
 pnpm install --ignore-workspace
+npx playwright-core install chromium   # once per machine; a browser installed for `apps/e2e` is reused only if it is the same revision
 APP_URL=http://localhost:3319 OUT=/tmp/perf.md node measure.ts
 ```
 

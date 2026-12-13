@@ -101,7 +101,7 @@ export function FilterChip(props: Props) {
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative inline-flex h-full w-24 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:inset-y-0 before:-right-1 before:left-0 hover:text-text-primary max-md:before:-inset-14"
+        className="relative inline-flex h-full w-24 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:-inset-y-px before:-right-1 before:left-0 hover:text-text-primary max-md:before:-inset-14"
       >
         <Icon as={IconX} size={14} />
       </button>

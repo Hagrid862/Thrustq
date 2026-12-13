@@ -1,6 +1,6 @@
 'use client';
 
-import { hasIssueNumber, type SyncRow } from '@thrustq/shared';
+import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { issueKey } from '../lib/issue/issue-key';
 import { useCanonicalIssueAddress } from '../lib/issue/use-canonical-issue-address';
@@ -51,14 +51,11 @@ const grid =
 function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'issue'> }) {
   const project = useRow('project', issue.project_id);
   const team = useRow('team', project?.team_id);
-  const numbered = hasIssueNumber(issue);
   const key = project ? issueKey(project.prefix, issue) : 'Issue';
-  // The ID in the address when there is one; the UUID of an issue the server hasn't numbered yet.
-  const address = routes.issue(workspace, numbered && project ? key : issue.id);
 
   return (
     <>
-      <IssueCommands issueId={issue.id} />
+      <IssueCommands issueId={issue.id} workspace={workspace} />
       <ShellHeader
         breadcrumb={
           <nav aria-label="Breadcrumb">
@@ -91,11 +88,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
       <ShellContent>
         <div className={grid}>
           <div className="flex flex-col gap-16 lg:col-start-1">
-            <IssueHeaderRow
-              issueKey={key}
-              numbered={numbered}
-              link={typeof window === 'undefined' ? address : `${window.location.origin}${address}`}
-            />
+            <IssueHeaderRow issueId={issue.id} issueKey={key} workspace={workspace} />
             <IssueParentLink issue={issue} workspace={workspace} />
             <IssueTitle issueId={issue.id} title={issue.title} />
           </div>

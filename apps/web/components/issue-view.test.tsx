@@ -422,7 +422,7 @@ describe('IssueView', () => {
   });
 
   describe('"⋯" menu', () => {
-    it('is named More and has Copy issue ID and Copy link', async () => {
+    it('is named More and has Copy issue ID, Copy link and Copy prompt', async () => {
       const { user } = setup();
       await user.click(screen.getByRole('button', { name: 'More' }));
       await user.click(await screen.findByRole('menuitem', { name: /Copy issue ID/ }));
@@ -431,6 +431,46 @@ describe('IssueView', () => {
       await user.click(await screen.findByRole('menuitem', { name: /Copy link/ }));
       expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/WEB-42`);
       expect(toast).toHaveBeenCalledWith('Link copied');
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(await screen.findByRole('menuitem', { name: /Copy prompt/ }));
+      expect(await navigator.clipboard.readText()).toContain('# WEB-42: Fix the login');
+      expect(toast).toHaveBeenCalledWith('Prompt copied');
+    });
+
+    it('has a Copy prompt button in the header row', async () => {
+      const { user } = setup();
+      await user.click(screen.getByRole('button', { name: 'Copy prompt' }));
+      const prompt = await navigator.clipboard.readText();
+      expect(prompt).toContain('# WEB-42: Fix the login');
+      expect(prompt).toContain(`- Link: ${window.location.origin}/acme/issue/WEB-42`);
+      expect(toast).toHaveBeenCalledWith('Prompt copied');
+    });
+
+    it('works offline, from the local copy', async () => {
+      const { user } = setup({ engine: fakeEngine(undefined, OFFLINE).engine });
+      await user.click(screen.getByRole('button', { name: 'Copy prompt' }));
+      expect(toast).toHaveBeenCalledWith('Prompt copied');
+    });
+
+    it('says so when the browser blocks the clipboard, with the warning kind of toast', async () => {
+      const { user } = setup();
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+      await user.click(screen.getByRole('button', { name: 'Copy prompt' }));
+      expect(toast).toHaveBeenCalledWith('Couldn’t copy. Allow clipboard access and try again.', { kind: 'rollback' });
+      expect(toast).not.toHaveBeenCalledWith('Prompt copied');
+      vi.restoreAllMocks();
+    });
+
+    it('cannot copy the ID of an issue the server has not numbered, but can copy its link', async () => {
+      const store = issueStore();
+      store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [rows.issue(id('d9'), WEB, 0)] }));
+      const { user } = setup({ store, issueRef: id('d9') });
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      expect((await screen.findByRole('menuitem', { name: /Copy issue ID/ })).getAttribute('aria-disabled')).toBe(
+        'true',
+      );
+      await user.click(await screen.findByRole('menuitem', { name: /Copy link/ }));
+      expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/${id('d9')}`);
     });
   });
 });

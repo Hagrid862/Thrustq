@@ -165,7 +165,7 @@ export function IssueList({ scope, workspace, filters }: Props) {
   return (
     <div ref={ref}>
       {/* The keyboard-selected row is the issue the command menu acts on (F12, #194). */}
-      <IssueCommands issueId={selection.selectedId} />
+      <IssueCommands issueId={selection.selectedId} workspace={workspace} />
       {children}
     </div>
   );

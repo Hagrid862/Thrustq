@@ -1,0 +1,121 @@
+/**
+ * Copy prompt (F18, D26, #127): the Markdown an AI coding agent is given for one issue. Built only from the local copy
+ * and only from what the person copying can see (the permission rule): the issue's project, and for each related issue
+ * its own project, are checked with `canSeeProject`, so a parent or sub-issue in a private project the person isn't in is
+ * left out, never named, even if a stale row of it is still in the copy. The comments are the issue's own, so they are
+ * visible with it. The format is fixed in the MVP (a template is Later); a snapshot test pins it.
+ */
+import type { SyncRow } from '@thrustq/shared';
+import { priorityNames } from '../../components/priority-icon';
+import { statusNames } from '../../components/status-icon';
+import {
+  canSeeProject,
+  type Query,
+  selectCommentAuthor,
+  selectIssueLabels,
+  selectUser,
+  selectWorkspaceRole,
+} from '../store';
+import { issueKey } from './issue-key';
+
+type Related = { issue: SyncRow<'issue'>; key: string };
+
+/** `2026-12-12 10:00 UTC`: the same text for everyone, whatever their time zone. */
+function when(timestamp: string): string {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? timestamp : `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
+
+/** The text of a block, trimmed; empty text is "None" so a section never reads as cut off. */
+function text(value: string): string {
+  return value.trim() || '_None_';
+}
+
+/** Moves headings in user text down, so a description's `# Title` can't pose as a section of the prompt. */
+function quote(value: string): string {
+  return text(value)
+    .split('\n')
+    .map((line) => (/^#{1,6}\s/.test(line) ? `\\${line}` : line))
+    .join('\n');
+}
+
+/**
+ * The prompt for an issue, or `null` when there is nothing the person may copy: no such issue, no project in the copy,
+ * or a project they can't see. `link` is the absolute address of the issue.
+ */
+export function buildIssuePrompt(
+  query: Query,
+  { issueId, userId, link }: { issueId: string; userId: string; link: string },
+): string | null {
+  const issue = query.row('issue', issueId);
+  const project = issue && query.row('project', issue.project_id);
+  if (!issue || !project) return null;
+  const role = selectWorkspaceRole(query, userId);
+  if (!canSeeProject(query, project, userId, role)) return null;
+
+  /** An issue related to this one, only when its own project is one the person sees. */
+  const visible = (id: string): Related | null => {
+    const related = query.row('issue', id);
+    const relatedProject = related && query.row('project', related.project_id);
+    if (!related || !relatedProject || !canSeeProject(query, relatedProject, userId, role)) return null;
+    return { issue: related, key: issueKey(relatedProject.prefix, related) };
+  };
+
+  const key = issueKey(project.prefix, issue);
+  const assignee = issue.assignee_id ? selectUser(query, issue.assignee_id) : undefined;
+  const labels = selectIssueLabels(query, issue.id).map((label) => label.name);
+  const lines: string[] = [
+    `# ${key}: ${issue.title.trim() || 'Untitled'}`,
+    '',
+    `- ID: ${key}`,
+    `- Link: ${link}`,
+    `- Project: ${project.name} (${project.prefix})`,
+    `- Status: ${statusNames[issue.status]}`,
+    `- Priority: ${priorityNames[issue.priority]}`,
+    `- Assignee: ${assignee ? assignee.name?.trim() || assignee.email : 'Unassigned'}`,
+    `- Labels: ${labels.length > 0 ? labels.join(', ') : 'None'}`,
+    '',
+    '## Description',
+    '',
+    quote(issue.description),
+  ];
+
+  const parent = issue.parent_id ? visible(issue.parent_id) : null;
+  if (parent) {
+    lines.push(
+      '',
+      '## Parent issue',
+      '',
+      `${parent.key}: ${parent.issue.title.trim()} (${statusNames[parent.issue.status]})`,
+    );
+  }
+
+  const subIssues = query
+    .ids('issuesByParent', issue.id)
+    .map(visible)
+    .filter((related): related is Related => related !== null);
+  if (subIssues.length > 0) {
+    lines.push('', '## Sub-issues');
+    for (const sub of subIssues) {
+      lines.push(
+        '',
+        `### ${sub.key}: ${sub.issue.title.trim()}`,
+        '',
+        `Status: ${statusNames[sub.issue.status]}`,
+        '',
+        quote(sub.issue.description),
+      );
+    }
+  }
+
+  const comments = query.ids('commentsByIssue', issue.id).flatMap((id) => query.row('comment', id) ?? []);
+  if (comments.length > 0) {
+    lines.push('', '## Comments');
+    for (const comment of comments) {
+      const author = selectCommentAuthor(query, comment.author_id);
+      lines.push('', `### ${author?.name ?? 'Someone'}, ${when(comment.created_at)}`, '', quote(comment.body));
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+}

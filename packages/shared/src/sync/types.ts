@@ -42,6 +42,8 @@ export const bodySchema = lengthBetween(z.string(), 1, MARKDOWN_MAX_LENGTH).refi
 
 export const savedViewScopeSchema = z.enum(['project', 'team', 'my_issues']);
 export const savedViewLayoutSchema = z.enum(['list', 'board']);
+export type SavedViewScope = z.infer<typeof savedViewScopeSchema>;
+export type SavedViewLayout = z.infer<typeof savedViewLayoutSchema>;
 
 /** No value twice. */
 export function isUnique(values: readonly unknown[]): boolean {

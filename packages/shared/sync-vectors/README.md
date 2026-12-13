@@ -15,6 +15,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `7-concurrent-fields.json`    | Different fields both win; a stale description is rejected, nothing overwritten (#101)            |
 | `8-comments.json`             | Only the author edits; a delete wins over a later edit; a repeated delete is a no-op (#119)       |
 | `9-sub-issues.json`           | One level, one project: a cycle and another project are rejected, a move clears sub-issues (#202) |
+| `10-saved-views.json`         | Personal saved views: only the owner receives them, a view of a lost project keeps working (#128) |
 
 ## Format
 

@@ -89,6 +89,11 @@ export type Command = {
   idleOnly?: boolean;
   /** Shows the chevron of a command that continues in a step, which `run` returns. */
   opensStep?: boolean;
+  /**
+   * Why it can't run now ("Needs a connection"). The row stays in the list, in `text/disabled`, says the reason in
+   * place of its description and is `aria-disabled`; picking it does nothing and keeps the menu open.
+   */
+  disabledReason?: string;
   /** Runs when picked. Returning a step keeps the menu open and continues in it; otherwise close it with `close`. */
   // biome-ignore lint/suspicious/noConfusingVoidType: most commands return nothing, which `undefined` would not accept.
   run: (menu: CommandRunContext) => void | CommandStep;

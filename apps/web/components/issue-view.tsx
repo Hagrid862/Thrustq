@@ -92,6 +92,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
         <div className={grid}>
           <div className="flex flex-col gap-16 lg:col-start-1">
             <IssueHeaderRow
+              issueId={issue.id}
               issueKey={key}
               numbered={numbered}
               link={typeof window === 'undefined' ? address : `${window.location.origin}${address}`}

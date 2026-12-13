@@ -152,6 +152,23 @@ describe('CommandMenu', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('lists a command with a disabled reason as aria-disabled, says why, and does nothing when picked', async () => {
+    const run = vi.fn(({ close }) => close());
+    const { user } = setup({
+      id: 'a',
+      commands: [command('move', 'Move to project', { opensStep: true, disabledReason: 'Needs a connection', run })],
+    });
+    await open(user);
+    const row = options()[0] as HTMLElement;
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    expect(row.textContent).toContain('Needs a connection');
+    await user.keyboard('{Enter}');
+    await user.click(row);
+    expect(run).not.toHaveBeenCalled();
+    // The menu stays open.
+    expect(screen.getByRole('dialog', { name: 'Command menu' })).toBeTruthy();
+  });
+
   it('says "No results" in a polite live region, with no list', async () => {
     const { user } = setup(source);
     await open(user);

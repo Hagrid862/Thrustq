@@ -9,7 +9,7 @@ import { type ProjectViewState, projectViewState } from '../lib/project/view-sta
 import { PROJECT_FILTER_FIELDS } from '../lib/saved-views/model';
 import { useProjectByPrefix, useProjectIssueCount, useRow, useScopeMatchCount, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { usePhone } from '../lib/use-phone';
+import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
@@ -98,7 +98,8 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const [chosenLayout, setLayout] = useProjectLayout(project?.id);
   // Phones have no board (layout.md): the choice stays remembered for the larger window, the list shows meanwhile.
-  const layout = usePhone() ? 'list' : chosenLayout;
+  // A narrow window with a mouse (a laptop at 200% zoom) is not a phone and keeps it.
+  const layout = useNoBoard() ? 'list' : chosenLayout;
 
   const { kind } = projectViewState({
     identified: identity !== null,

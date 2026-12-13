@@ -19,7 +19,7 @@ import {
   useTeamOfPerson,
 } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { usePhone } from '../lib/use-phone';
+import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
@@ -97,15 +97,15 @@ function SavedViewBody({
   const identity = useSyncIdentity();
   const actions = useSavedViewActions();
   const panel = useFiltersPanel();
-  const phone = usePhone();
+  const noBoard = useNoBoard();
   const [leaving, setLeaving] = useState(false);
 
   const fields = filterFieldsOf(view.scope);
   const defaults = useMemo(() => fromStoredFilters(view.filters, fields), [view.filters, fields]);
   const filterState = useIssueFilters(fields, { defaults });
   const [selected, setLayout] = useViewLayout(view.layout);
-  // Only a project has a board; a phone has none either (layout.md). What is saved is what is on screen.
-  const boardable = view.scope === 'project' && !phone;
+  // Only a project has a board; phone web has none either (layout.md). What is saved is what is on screen.
+  const boardable = view.scope === 'project' && !noBoard;
   const layout: SavedViewLayout = boardable ? selected : 'list';
   // What is compared with the view and sent with Update view: where the board can't be shown (a phone, a team's list)
   // the stored layout stands, so showing the list there is neither a change nor an overwrite of the board.

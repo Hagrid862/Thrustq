@@ -9,6 +9,7 @@ import type { ProjectLayout } from '../lib/project/layout-preference';
 import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
 import { useProjectProgress } from '../lib/store';
+import { useNoBoard, usePhone } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
@@ -80,9 +81,14 @@ function ProjectProgress({ projectId }: { projectId: string }) {
   );
 }
 
+/** Phone web, drawn before any script runs: the same rule as `useNoBoard` (a touch screen below `md`). */
+const NO_BOARD_VARIANT = '[@media(max-width:767px)_and_(pointer:coarse)]:hidden';
+
 /**
  * The List | Board switch of a project's header (layout.md, "Header contents"), drawn right after the breadcrumb. Hidden on
- * phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation).
+ * phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation), and phone web has no
+ * board. A narrow window with a mouse, which is what a laptop at 200% or 400% zoom is (WCAG 1.4.4, 1.4.10), keeps the
+ * switch, icons only below `md` so it fits the 48 px header, with the 44 px hit area every control gets there.
  */
 export function ProjectViews({
   layout = 'list',
@@ -92,13 +98,16 @@ export function ProjectViews({
   layout?: ProjectLayout;
   onLayoutChange?: (layout: ProjectLayout) => void;
 }) {
+  const narrow = usePhone();
+  if (useNoBoard()) return null;
   return (
     <SegmentedControl
       label="View"
       options={views}
       value={layout}
       onValueChange={onLayoutChange}
-      className="max-md:hidden"
+      iconOnly={narrow}
+      className={NO_BOARD_VARIANT}
     />
   );
 }

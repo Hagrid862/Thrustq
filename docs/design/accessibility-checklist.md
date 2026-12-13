@@ -49,7 +49,7 @@ Columns: **Keys** = every action reachable with the keyboard alone, no trap; **F
 | Not found | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `h1` "Not found", link "Go to My issues". The document title was the address: fixed (F7) |
 | App error | ○ 8 | ○ | ○ | ○ | ○ | ○ | ○ | |
 | Offline states | ○ 9 | ○ | ○ | ○ | ○ | ○ | ○ | |
-| Narrow screen | — | ✓ | ✓ | ✓ | — | — | ✓ | List, My issues, issue view and settings at 390 px: no horizontal scroll, 44 px boxes. The List / Board switch is gone: F4 |
+| Narrow screen | — | ✓ | ✓ | ✓ | — | — | ✓ | List, My issues, issue view and settings at 390 px: no horizontal scroll, 44 px boxes. The List / Board switch is gone on a touch phone by design (list only, layout.md); with a mouse at this width it stays (F4, #390) |
 
 **Not walked, and why**
 
@@ -92,7 +92,7 @@ Columns: **Keys** = every action reachable with the keyboard alone, no trap; **F
 | # | Severity | Finding | Issue |
 | --- | --- | --- | --- |
 | F2 | Moderate | A change of status, priority, assignee or labels is not announced ("Status set to Done"). Focus stays on the row; only the board and the rollbacks speak. WCAG 4.1.3 | [#389](https://github.com/Hagrid862/Thrustq/issues/389) |
-| F4 | Moderate | Below 768 px (a phone, or a laptop at 200 % zoom) the List / Board switch is hidden, so the Board cannot be reached; `⌘K` does not open there either. WCAG 1.4.4, 1.4.10. Needs a layout decision | [#390](https://github.com/Hagrid862/Thrustq/issues/390) |
+| F4 | Moderate | Below 768 px (a phone, or a laptop at 200 % zoom) the List / Board switch was hidden, so the Board could not be reached. Fixed in #390: phone web (touch) stays list only by design; a narrow window with a mouse keeps the switch (icons only). `⌘K` still does not open on phone web. WCAG 1.4.4, 1.4.10 | [#390](https://github.com/Hagrid862/Thrustq/issues/390) |
 | F1 | Minor | Label in name (WCAG 2.5.3): the group header's count and the create dialog's shortcut hints are visible text outside the accessible name. The visible label is inside it. Axe's experimental rule is off for this, with a reason | [#391](https://github.com/Hagrid862/Thrustq/issues/391) |
 
 ## Run it again

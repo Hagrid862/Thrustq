@@ -256,7 +256,8 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
       group: 'issue',
       icon: IconArrowsExchange,
       reference: displayId,
-      keywords: ['project', 'transfer', 'team'],
+      // Enter on it opens a step: only `move…` finds it, never a word of an issue's title (`transfer`, `team`, `project`).
+      titleStartOnly: true,
       opensStep: true,
       // The new number comes from the server (ADR 0002): offline the row says so and does nothing.
       disabledReason: online ? undefined : NEEDS_CONNECTION_TEXT,

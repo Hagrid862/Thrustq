@@ -345,6 +345,20 @@ describe('IssueCommands in the command menu', () => {
       expect(titles()).toEqual(['Mobile', 'Ops', 'Security', 'Website']);
     });
 
+    it('is found by the start of its title only, so a word of an issue title keeps Enter for that issue', async () => {
+      const { user } = setup();
+      await open(user);
+      for (const word of ['transfer', 'team', 'project', 'proj']) {
+        await user.keyboard(word);
+        expect(
+          screen.queryAllByRole('option').filter((option) => option.textContent?.includes('Move to project')),
+        ).toEqual([]);
+        await user.keyboard('{Control>}a{/Control}{Backspace}');
+      }
+      await user.keyboard('mov');
+      expect(titles()).toContain('WEB-42Move to project…');
+    });
+
     it('filters by name or prefix and asks before moving, naming the new ID and the unassign notice', async () => {
       const { user, mutate } = setup();
       await open(user);

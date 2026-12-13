@@ -16,8 +16,8 @@ const dots: Record<LabelColor, string> = {
  * `dot/label`: the 8 px dot of a label, in the label's `label/*` color. Decorative: the name always goes with it.
  * `chip/label` draws a 6 px one.
  */
-export function LabelDot({ color, className }: { color: LabelColor; className?: string }) {
-  return <span aria-hidden className={cx('size-8 shrink-0 rounded-full', dots[color], className)} />;
+export function LabelDot({ color, className = 'size-8' }: { color: LabelColor; className?: string }) {
+  return <span aria-hidden className={cx('shrink-0 rounded-full', dots[color], className)} />;
 }
 
 type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color'> & {

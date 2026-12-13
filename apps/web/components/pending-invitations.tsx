@@ -92,11 +92,11 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
   ];
 
   return (
-    <li className="flex h-44 items-center gap-12 rounded-6 px-12 hover:bg-surface-hover">
+    <li className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
       {isEmail ? (
-        <Avatar name={label} userId={invitation.id} size={20} />
+        <Avatar name={label} userId={invitation.id} size={18} />
       ) : (
-        <span className="grid size-20 shrink-0 place-items-center rounded-full bg-surface-raised text-text-secondary">
+        <span className="grid size-18 shrink-0 place-items-center rounded-full bg-surface-raised text-text-secondary">
           <Icon as={IconLink} />
         </span>
       )}
@@ -163,7 +163,7 @@ export function PendingInvitations({ owner }: Props) {
 
   const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col px-4 pb-16">
+    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-16 pb-16">
       <h2 id={headingId} className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary">
         Pending invitations
       </h2>

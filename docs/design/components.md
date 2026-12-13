@@ -14,8 +14,8 @@
 | `icon/priority/*` (5): urgent, high, medium, low, none | — | 16 px, bars or the urgent square |
 | `icon/*` | — | Tabler outline paths, 16 px, 1.5 px stroke. 16 in frame `1:89`, the rest elsewhere on the same page (`icon/x` `3:1794` and the icons added in #34–#39 and on 2026-12-07). Mapping in [icons.md](icons.md) |
 | `avatar` (component set, `16:20504`) | Variant `Color` (`01`–`16`); `Initials` (text) | 18 px circle, `avatar/text` on `avatar/01`…`avatar/16` ([palette](tokens.md#avatar-palette)), initials `type/micro` (11). The color is assigned stably per user id. Shown at 16 px in `picker/item`, where the initials use `type/avatar-sm` (9) |
-| `chip/label` | `Label` (text) | Dot + name, `border/strong` edge, `type/small-medium` |
-| `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels |
+| `chip/label` | `Label` (text) | 20 px pill (`radius/full`), 6 px dot + name, `border/strong` edge, `type/small`, padding 6 left / 8 right |
+| `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels: 20 px pill, `type/small`, padding 6 |
 | `kbd` | `Key` (text) | Keycap: `type/micro`, `border/strong`, `radius/4` |
 | `badge/count` | `Count` (text) | The "new" marker count |
 | `sidebar/item` (component set, `2:1574`) | Variant `Selected` (`false` / `true`); `Label` (text), `Icon` (instance swap), `Badge` (bool), `Key` (bool) | 28 px. `Selected=true`: `surface/selected`, `text/primary` label, `accent/text` icon |
@@ -35,7 +35,7 @@ Each section on the page has a Dark card with the real component set, a Light ca
 | `segmented/control` | `3:2135` | 10 | `Segments` (2, 3) · `Active` (first, second, third) · `Style` (icon-label, icon-only) | — (built from nested `segmented/segment` instances) |
 
 **`button`**
-- Heights bound to `size/button` (28) and `size/button-sm` (24); icon-only width bound too; radius `radius/6`.
+- Heights bound to `size/button` (28) and `size/button-sm` (24); icon-only width bound too; radius `radius/6`. Padding 8 left / 10 right (small 6 / 8) and gap 6 (small 4), with or without the leading icon.
 - `Type=primary`: `accent/button` with `accent/on-button`; hover `accent/button-hover`, pressed `accent/button-pressed`.
 - `Type=icon-primary`: the same fills and states as primary, icon only (`accent/on-button` icon), 28 / 24 px square, all five states. Used for the sidebar Create issue button.
 - Secondary, text, icon-only: hover `surface/hover`, pressed `border/default`. Secondary has a `border/strong` edge.

@@ -12,7 +12,10 @@ const dots: Record<LabelColor, string> = {
   green: 'bg-label-green',
 };
 
-/** `dot/label`: the 8 px dot of a label, in the label's `label/*` color. Decorative: the name always goes with it. */
+/**
+ * `dot/label`: the 8 px dot of a label, in the label's `label/*` color. Decorative: the name always goes with it.
+ * `chip/label` draws a 6 px one.
+ */
 export function LabelDot({ color, className }: { color: LabelColor; className?: string }) {
   return <span aria-hidden className={cx('size-8 shrink-0 rounded-full', dots[color], className)} />;
 }
@@ -23,17 +26,17 @@ type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color'> & {
   children: ReactNode;
 };
 
-/** `chip/label` (components.md): 20 px, an 8 px dot and the name, `border/strong` edge. */
+/** `chip/label` (components.md): a 20 px pill, a 6 px dot and the name in `type/small`, `border/strong` edge. */
 export function LabelChip({ color, children, className, ...rest }: Props) {
   return (
     <span
       className={cx(
-        'inline-flex h-20 max-w-full shrink-0 items-center gap-6 rounded-6 border border-border-strong px-8 text-small-medium text-text-secondary',
+        'inline-flex h-20 max-w-full shrink-0 items-center gap-6 rounded-full border border-border-strong pr-8 pl-6 text-small text-text-secondary',
         className,
       )}
       {...rest}
     >
-      <LabelDot color={color} />
+      <LabelDot color={color} className="size-6" />
       <span className="truncate">{children}</span>
     </span>
   );

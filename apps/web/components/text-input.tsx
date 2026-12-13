@@ -22,7 +22,7 @@ export const textControlEdge =
 
 type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
   type?: TextInputType;
-  /** Figma `Leading icon`, 16 px in `text/tertiary`. Search always shows `icon/search`. */
+  /** Figma `Leading icon`, 16 px in `text/secondary`. Search always shows `icon/search`. */
   icon?: TablerIcon;
   /**
    * Figma `Shortcut`: the registry shortcut that focuses the input from anywhere (`search`, "/"), shown as a
@@ -56,7 +56,7 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
         className,
       )}
     >
-      {leading && <Icon as={leading} className="shrink-0 text-text-tertiary group-has-disabled:text-text-disabled" />}
+      {leading && <Icon as={leading} className="shrink-0 text-text-secondary group-has-disabled:text-text-disabled" />}
       <input
         type={type}
         placeholder={search ? (placeholder ?? 'Search issues…') : placeholder}

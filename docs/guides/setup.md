@@ -262,7 +262,17 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 - A test that finds a real bug in the app fixes it in the same pull request, with a test of its own.
 - Helpers that need no browser (the log parser) have Vitest tests next to them and run with `pnpm test`.
 
-CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change is merged only after the suite passed three times in a row, to catch flakiness.
+CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change to the suite is merged only after it passed three times in a row, to catch flakiness.
+
+**What it costs in CI** (recorded on 2026-12-13, #213, 4 tests; update the row when the suite grows a lot):
+
+| Job | Time | Of which |
+| --- | --- | --- |
+| `e2e` | about 2 min | install and browser 30 s, build and start the images 80 s, the tests 7 s |
+| `check` (for comparison) | about 3.5 min | tests 2.5 min |
+| `images` (for comparison) | about 1 min | |
+
+The jobs run side by side, so a pull request waits for `check`, the slowest, and the suite adds nothing to the wait for now. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each.
 
 ## CI
 
@@ -270,7 +280,7 @@ CI runs the suite in the `e2e` job, next to `check` and `images`, with traces ke
 
 - **check:** commit messages, lint, types, tests against a real PostgreSQL, build.
 - **images:** builds both Docker images, starts them with PostgreSQL, calls the API through the web app and checks that the API's job runner started.
-- **e2e:** builds the same images with `compose.e2e.yaml` and runs the Playwright tests of `apps/e2e` against them ([End-to-end tests](#end-to-end-tests)). It runs next to the other two, so it adds to the time of a pull request only when it is the slowest. Its time is recorded in the table in that section.
+- **e2e:** builds the same images with `compose.e2e.yaml` and runs the Playwright tests of `apps/e2e` against them ([End-to-end tests](#end-to-end-tests)). It runs next to the other two, so it adds to the time of a pull request only when it is the slowest. Its time is recorded in that section.
 
 ## Secrets
 

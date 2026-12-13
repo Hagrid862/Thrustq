@@ -55,6 +55,15 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`) as the viewer who sees the public project only",
   'sync/handlers/saved-view.spec.ts':
     "names the leak fixture's people, and removes a project member to test a view of a lost project",
+  'leak-suite/world.ts':
+    'the leak suite world: creates the people and lists the membership rows it declares as who may receive what',
+  'leak-suite/paths.ts': 'names the membership mutations (`team_member.add`, …) in the inventory of the leak suite',
+  'leak-suite/owner-cases.ts': 'the owner mutations of the leak suite, which add and remove members, and its people',
+  'leak-suite/pull-paths.spec.ts': "names the leak suite's people (`teamMember`, `projectMember`, …) as who pulls",
+  'leak-suite/rest-paths.spec.ts': "names the leak suite's people as who calls the routes",
+  'leak-suite/owner-actions.spec.ts': "names the leak suite's people as who sends the owner actions",
+  'leak-suite/access-loss.spec.ts':
+    "names the leak suite's people, and removes members through the real mutations to test losing access",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
 };
 

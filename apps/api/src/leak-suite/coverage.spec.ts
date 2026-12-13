@@ -1,0 +1,68 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { mutationRegistry, syncEntities } from '@thrustq/shared';
+import { describe, expect, it } from 'vitest';
+import { syncScopeOf } from '../sync/change-scope.js';
+import { notImplementedMutations } from '../sync/handlers/index.js';
+import { ownerCases } from './owner-cases.js';
+import { MUTATIONS, ROUTES } from './paths.js';
+
+// The guard of the leak suite (#211): it needs no database. A route of the contract, a mutation of the registry or a
+// synced entity that the suite doesn't know about fails here, so a new read path can't ship without somebody deciding
+// who may see it and where its leak test is.
+
+const contract = JSON.parse(readFileSync(new URL('../../openapi.json', import.meta.url), 'utf8')) as {
+  paths: Record<string, Record<string, unknown>>;
+};
+const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+const operations = Object.entries(contract.paths).flatMap(([path, item]) =>
+  Object.keys(item)
+    .filter((method) => METHODS.includes(method))
+    .map((method) => `${method.toUpperCase()} ${path}`),
+);
+
+const here = (file: string) => new URL(`./${file}`, import.meta.url);
+
+describe('leak suite: nothing that reads or changes workspace data is left out', () => {
+  it('knows every route of the OpenAPI contract, and no route that is gone', () => {
+    expect(Object.keys(ROUTES).sort()).toEqual([...operations].sort());
+  });
+
+  it('names a test file for every route that returns workspace data or changes it, and that file names the route', () => {
+    for (const [route, entry] of Object.entries(ROUTES)) {
+      if (['read', 'owner', 'write', 'token'].includes(entry.kind)) {
+        expect(entry.testedIn, `${route} is a ${entry.kind} route: say where its leak test is`).not.toBeNull();
+      }
+      if (!entry.testedIn) continue;
+      expect(existsSync(here(entry.testedIn)), `${route}: ${entry.testedIn} does not exist`).toBe(true);
+      expect(
+        readFileSync(here(entry.testedIn), 'utf8').includes(route),
+        `${entry.testedIn} must name "${route}" in the title of its tests`,
+      ).toBe(true);
+    }
+  });
+
+  it('knows every mutation of the registry, and the ones without a handler are the ones that say so', () => {
+    expect(Object.keys(MUTATIONS).sort()).toEqual([...mutationRegistry.names].sort());
+    const notBuilt = Object.entries(MUTATIONS)
+      .filter(([, kind]) => kind === 'not_built')
+      .map(([name]) => name);
+    expect(notBuilt.sort()).toEqual([...notImplementedMutations].sort());
+  });
+
+  it('has a case in the owner matrix for every owner mutation, and for nothing else', () => {
+    const owner = Object.entries(MUTATIONS)
+      .filter(([, kind]) => kind === 'owner')
+      .map(([name]) => name);
+    expect(ownerCases.map((ownerCase) => ownerCase.name).sort()).toEqual(owner.sort());
+  });
+
+  it('has a scope for every synced entity, so that pull filters it: a new entity fails here, and in the world of pull-paths.spec.ts', () => {
+    expect(Object.keys(syncScopeOf).sort()).toEqual([...syncEntities].sort());
+  });
+
+  it('has no route that returns an issue, comment, alias, Activity entry or search result: those travel through pull', () => {
+    const reads = Object.entries(ROUTES).filter(([, entry]) => entry.kind === 'read');
+    expect(reads.map(([route]) => route)).toEqual(['POST /api/sync/pull']);
+    expect(operations.filter((route) => /search|issue|comment|activity|alias/i.test(route))).toEqual([]);
+  });
+});

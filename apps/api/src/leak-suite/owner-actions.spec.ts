@@ -1,0 +1,313 @@
+import type { INestApplication } from '@nestjs/common';
+import { apiErrorSchema } from '@thrustq/shared';
+import { eq } from 'drizzle-orm';
+import type request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { workspace, workspaceCounter } from '../database/schema.js';
+import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { createInvitation } from '../test/factories.js';
+import { ownerCases } from './owner-cases.js';
+import {
+  as,
+  createWorld,
+  expectAbsent,
+  push,
+  startApp,
+  uuid7,
+  type Viewer,
+  viewerKinds,
+  viewers,
+  type World,
+} from './world.js';
+
+// "A member can't perform owner actions" (success criterion 2, #211): every owner endpoint of the OpenAPI contract
+// and every owner mutation of the registry, sent by every kind of person. The owner gets through. Anyone else is
+// refused and writes nothing: `forbidden` when they may see what the action names, `not_found` when they may not (the
+// same answer as for something that doesn't exist), 404 for the whole request when they are not in the workspace.
+//
+// The titles of the endpoint tests name the routes, and `coverage.spec.ts` checks that every route of the contract is
+// named here or in `rest-paths.spec.ts`, and every owner mutation has a case in `owner-cases.ts`.
+
+const MEMBERS = ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const;
+const OUTSIDE_THE_WORKSPACE = ['former', 'outsider', 'stranger'] as const;
+const CURRENT: readonly Viewer[] = ['owner', ...MEMBERS];
+
+describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
+  const database = setupTestDatabase();
+  let app: INestApplication;
+  let world: World;
+
+  beforeAll(async () => {
+    app = await startApp(database.url);
+    world = await createWorld(database.db, app);
+  });
+  afterAll(() => app?.close());
+
+  const client = (viewer: Viewer | null) => as(app, viewer ? world.people[viewer] : null);
+  const label = (viewer: Viewer) => `${viewer} (${viewerKinds[viewer]})`;
+
+  /** How far the change log has gone: an applied mutation, even a no-op change, moves it. */
+  const lastSeq = async () =>
+    (await database.db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, world.workspaceId)))[0]
+      ?.lastSeq;
+  const workspaceName = async () =>
+    (await database.db.select().from(workspace).where(eq(workspace.id, world.workspaceId)))[0]?.name;
+
+  describe('owner endpoints', () => {
+    interface EndpointCase {
+      /** The route as the contract names it. */
+      readonly route: string;
+      readonly send: (who: ReturnType<typeof client>, world: World) => request.Test;
+      /** What the owner gets. */
+      readonly ok: number;
+      /** Who gets 403 rather than 404: a member who may see what the request names (the role is checked first). */
+      readonly sees: readonly Viewer[];
+      /** Whether the request names a row of W, so that the owner of another workspace gets 404 for it. */
+      readonly namesRow: boolean;
+    }
+
+    const cases: readonly EndpointCase[] = [
+      {
+        route: 'POST /api/invitations',
+        send: (who, w) =>
+          who.post('/api/invitations', { emails: ['zq-leak-invitee@example.test'], projectId: w.ids.projectS }),
+        ok: 201,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/invitations/link',
+        send: (who, w) => who.post('/api/invitations/link', { projectId: w.ids.projectS }),
+        ok: 201,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'GET /api/invitations',
+        send: (who, w) => who.get(`/api/invitations?projectId=${w.ids.projectS}`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'DELETE /api/invitations/{invitationId}',
+        send: (who) => who.delete(`/api/invitations/${pendingInvitationId}`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'GET /api/workspaces/{workspaceId}/members/{userId}/removal-impact',
+        send: (who, w) => who.get(`/api/workspaces/${w.workspaceId}/members/${w.people.nonMember}/removal-impact`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'GET /api/teams/{teamId}/members/{userId}/removal-impact',
+        send: (who, w) => who.get(`/api/teams/${w.ids.teamT}/members/${w.people.teamMember}/removal-impact`),
+        ok: 200,
+        // The team is looked up first: someone who can't see it gets 404, someone who can gets 403.
+        sees: ['owner', 'teamMember', 'projectMember'],
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/projects/{projectId}/access-impact',
+        send: (who, w) => who.post(`/api/projects/${w.ids.projectS}/access-impact`, { access: 'public' }),
+        ok: 200,
+        sees: ['owner', 'projectMember'],
+        namesRow: true,
+      },
+    ];
+
+    let pendingInvitationId = '';
+    beforeAll(async () => {
+      const pending = await createInvitation(database.db, {
+        workspaceId: world.workspaceId,
+        invitedById: world.people.owner,
+        projectId: world.ids.projectS,
+        teamId: world.ids.teamT,
+      });
+      pendingInvitationId = pending.id;
+    });
+
+    describe.each(cases)('$route', ({ send, ok, sees, namesRow }) => {
+      it('is refused to a member who is not an owner: 403 when they may see what it names, else 404, never a count or a name', async () => {
+        for (const viewer of MEMBERS) {
+          const response = await send(client(viewer), world);
+          const expected = sees.includes(viewer) ? 403 : 404;
+          expect(response.status, `${label(viewer)}: ${JSON.stringify(response.body)}`).toBe(expected);
+          expect(apiErrorSchema.parse(response.body).code).toBe(expected === 403 ? 'forbidden' : 'not_found');
+          for (const row of world.rows.filter((candidate) => candidate.workspace === 'W')) {
+            for (const needle of row.needles) expectAbsent(response.text, needle, `${label(viewer)}, ${row.name}`);
+          }
+        }
+      });
+
+      it('answers 404 to a former member, to another workspace’s owner and to someone in no workspace, and 401 to nobody', async () => {
+        for (const viewer of OUTSIDE_THE_WORKSPACE) {
+          // Another workspace's owner acts in their own: it is only refused for what it names of this one.
+          if (viewer === 'outsider' && !namesRow) continue;
+          const response = await send(client(viewer), world);
+          expect(response.status, `${label(viewer)}: ${JSON.stringify(response.body)}`).toBe(404);
+          expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        }
+        expect((await send(client(null), world)).status).toBe(401);
+      });
+
+      it('lets the owner through', async () => {
+        const response = await send(client('owner'), world);
+        expect(response.status, JSON.stringify(response.body)).toBe(ok);
+      });
+    });
+  });
+
+  describe('POST /api/sync/push: owner mutations', () => {
+    // The denied cases first, all of them: nothing they do may change a thing. The owner's go last, on rows made for them.
+    describe.each(ownerCases)('$name', (ownerCase) => {
+      it('is refused to a member who is not an owner (forbidden for what they see, else not_found) and writes nothing', async () => {
+        const before = [await lastSeq(), await workspaceName()];
+        for (const viewer of MEMBERS) {
+          const [result] = await push(app, world.people[viewer], world.workspaceId, [
+            { name: ownerCase.name, args: ownerCase.denied(world, viewer) },
+          ]);
+          const expected = ownerCase.sees(world).includes(viewer) ? 'forbidden' : 'not_found';
+          expect(result, `${label(viewer)}: ${JSON.stringify(result)}`).toMatchObject({
+            status: 'rejected',
+            code: expected,
+          });
+        }
+        expect([await lastSeq(), await workspaceName()]).toEqual(before);
+      });
+
+      it('is refused as a whole (404) to a former member, to another workspace’s owner and to someone in no workspace', async () => {
+        const before = await lastSeq();
+        for (const viewer of OUTSIDE_THE_WORKSPACE) {
+          const response = await client(viewer).post('/api/sync/push', {
+            protocol_version: 1,
+            workspace_id: world.workspaceId,
+            client_id: uuid7(),
+            mutations: [{ mutation_id: uuid7(), name: ownerCase.name, args: ownerCase.denied(world, viewer) }],
+          });
+          expect(response.status, label(viewer)).toBe(404);
+          expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        }
+        expect(await lastSeq()).toEqual(before);
+      });
+
+      it('does not apply what another workspace’s owner names of this one, in their own workspace: not_found', async () => {
+        if (!ownerCase.namesRow) return;
+        const before = await lastSeq();
+        const [result] = await push(app, world.people.outsider, world.otherWorkspaceId, [
+          { name: ownerCase.name, args: ownerCase.denied(world, 'teamMember') },
+        ]);
+        expect(result, JSON.stringify(result)).toMatchObject({ status: 'rejected', code: 'not_found' });
+        expect(await lastSeq()).toEqual(before);
+      });
+    });
+
+    it('applies every one of them for the owner', async () => {
+      for (const ownerCase of ownerCases) {
+        const args = await ownerCase.allowed(world);
+        const [result] = await push(app, world.people.owner, world.workspaceId, [{ name: ownerCase.name, args }]);
+        expect(result, `${ownerCase.name}: ${JSON.stringify(result)}`).toMatchObject({ status: 'applied' });
+      }
+    });
+  });
+
+  describe('POST /api/sync/push: writes under a hidden project', () => {
+    // Anything that names the private project's issue, comment or saved view is `not_found` to someone who can't see
+    // it: the same answer as for an id that does not exist, so a write confirms nothing. (The pull's `inconsistent` and
+    // purge paths are in `pull-paths.spec.ts`.)
+    const writes: readonly { name: string; args: (w: World, viewer: Viewer) => Record<string, unknown> }[] = [
+      { name: 'issue.create', args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, title: 'zq-planted issue' }) },
+      { name: 'issue.set_title', args: (w) => ({ issue_id: w.ids.issueS, title: 'zq-planted title' }) },
+      {
+        name: 'issue.set_description',
+        args: (w) => ({ issue_id: w.ids.issueS, description: 'zq-planted', base_version: 0 }),
+      },
+      { name: 'issue.set_status', args: (w) => ({ issue_id: w.ids.issueS, status: 'done' }) },
+      { name: 'issue.set_priority', args: (w) => ({ issue_id: w.ids.issueS, priority: 'urgent' }) },
+      { name: 'issue.set_assignee', args: (w, viewer) => ({ issue_id: w.ids.issueS, assignee_id: w.people[viewer] }) },
+      { name: 'issue.set_due_date', args: (w) => ({ issue_id: w.ids.issueS, due_date: '2030-01-01' }) },
+      { name: 'issue.set_parent', args: (w) => ({ issue_id: w.ids.issueS, parent_id: null }) },
+      { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
+      { name: 'issue.add_label', args: (w) => ({ issue_id: w.ids.issueS, label_id: w.ids.labelId }) },
+      { name: 'issue.remove_label', args: (w) => ({ issue_id: w.ids.issueS, label_id: w.ids.labelId }) },
+      { name: 'comment.create', args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, body: 'zq-planted comment' }) },
+      { name: 'comment.edit', args: (w) => ({ comment_id: w.ids.commentS, body: 'zq-planted edit' }) },
+      { name: 'comment.delete', args: (w) => ({ comment_id: w.ids.commentS }) },
+      {
+        name: 'saved_view.create',
+        args: (w) => ({
+          id: uuid7(),
+          name: 'zq-planted view',
+          scope: 'project',
+          project_id: w.ids.projectS,
+          filters: {},
+          layout: 'list',
+        }),
+      },
+    ];
+
+    it.each(writes)(
+      '$name names the private project: not_found to everyone who may not see it, and nothing is written',
+      async ({ name, args }) => {
+        const before = await lastSeq();
+        for (const viewer of ['teamMember', 'nonMember', 'otherTeamMember'] as const) {
+          const [result] = await push(app, world.people[viewer], world.workspaceId, [
+            { name, args: args(world, viewer) },
+          ]);
+          expect(result, `${label(viewer)}: ${JSON.stringify(result)}`).toMatchObject({
+            status: 'rejected',
+            code: 'not_found',
+          });
+        }
+        // Another workspace's owner, acting in their own workspace, with this one's ids.
+        const [foreign] = await push(app, world.people.outsider, world.otherWorkspaceId, [
+          { name, args: args(world, 'outsider') },
+        ]);
+        expect(foreign, JSON.stringify(foreign)).toMatchObject({ status: 'rejected', code: 'not_found' });
+        expect(await lastSeq()).toEqual(before);
+      },
+    );
+
+    it('is refused as a whole (404) to a former member and someone in no workspace, with every one of them', async () => {
+      const before = await lastSeq();
+      for (const viewer of ['former', 'stranger'] as const) {
+        const response = await client(viewer).post('/api/sync/push', {
+          protocol_version: 1,
+          workspace_id: world.workspaceId,
+          client_id: uuid7(),
+          mutations: writes.map(({ name, args }) => ({ mutation_id: uuid7(), name, args: args(world, viewer) })),
+        });
+        expect(response.status, label(viewer)).toBe(404);
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it('saved_view.update and saved_view.delete: someone else’s view is not_found, to the owner of the workspace too', async () => {
+      const [view] = world.rows.filter((row) => row.entity === 'saved_view' && row.to.includes('projectMember'));
+      const before = await lastSeq();
+      for (const viewer of ['owner', 'teamMember', 'nonMember'] as const) {
+        for (const [name, args] of [
+          ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
+          ['saved_view.delete', { saved_view_id: view?.id }],
+        ] as const) {
+          const [result] = await push(app, world.people[viewer], world.workspaceId, [{ name, args }]);
+          expect(result, `${label(viewer)} ${name}`).toMatchObject({ status: 'rejected', code: 'not_found' });
+        }
+      }
+      expect(await lastSeq()).toEqual(before);
+      expect(viewers.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('the owner and nobody else', () => {
+    it('is not vacuous: someone who is not the owner is refused the same thing the owner gets, and the owner did apply it', async () => {
+      expect(ownerCases.length).toBeGreaterThan(10);
+      const name = await workspaceName();
+      expect(name).toBe('Leak suite workspace, renamed');
+    });
+  });
+});

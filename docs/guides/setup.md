@@ -338,7 +338,7 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 - **A path with a promise is counted:** `Steps` (`support/steps.ts`) records each thing a person does and the time since the start, and the test asserts both (the invitation of success criterion 4: at most 10 steps for owner and invited person together, under 2 minutes).
 - **Find things as a person (or a screen reader) does:** by role and name, then label, then text. No CSS selectors, no test ids.
 - A test that finds a real bug in the app fixes it in the same pull request, with a test of its own.
-- **Every screen a test visits is checked with axe** (#217, below).
+- **A new screen or state a spec reaches is checked with axe** (#217, below).
 - Helpers that need no browser (the log parser) have Vitest tests next to them and run with `pnpm test`.
 
 **Accessibility checks (axe).** `support/axe.ts` runs [axe-core](https://github.com/dequelabs/axe-core) (`@axe-core/playwright`) with the WCAG 2.0 to 2.2 A and AA rules on the screen as it is, once in the light mode and once in the dark mode (`page.emulateMedia({ colorScheme })`, the app follows `prefers-color-scheme`), and fails the test on any **serious or critical** finding. Minor and moderate ones are not failures; the [testing checklist](../design/accessibility.md#testing-checklist) reviews them. `tests/accessibility.spec.ts` walks the sign-in screens, the first run and the workspace (list, board, issue view, pickers, filters, command menu, create dialogs, settings, not found).

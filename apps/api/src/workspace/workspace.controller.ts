@@ -6,6 +6,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiProduces,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
@@ -19,6 +20,7 @@ import {
 import type { Response } from 'express';
 import { SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
+import { writeWithBackpressure } from './export-write.js';
 import { WorkspaceService } from './workspace.service.js';
 import { WorkspaceExportService } from './workspace-export.service.js';
 
@@ -66,6 +68,9 @@ export class WorkspaceController {
   @ApiUnauthorizedResponse({ description: 'Not signed in' })
   @ApiForbiddenResponse({ description: 'The person is a member of the workspace but not an owner (D3)' })
   @ApiNotFoundResponse({ description: 'No such workspace, or the person is not a current member of it' })
+  @ApiTooManyRequestsResponse({
+    description: 'This workspace is already being exported, or too many exports are running. See `Retry-After`',
+  })
   async export(
     @SignedIn() signedIn: RequestUser,
     @Param({ schema: workspaceExportParamsSchema }) params: WorkspaceExportParams,
@@ -76,25 +81,7 @@ export class WorkspaceController {
     response.once('close', () => {
       closed = true;
     });
-    const write = (chunk: string) =>
-      new Promise<void>((resolve, reject) => {
-        if (closed) return reject(new Error('The client closed the connection'));
-        if (response.write(chunk)) return resolve();
-        const done = () => {
-          response.off('drain', onDrain);
-          response.off('close', onClose);
-        };
-        const onDrain = () => {
-          done();
-          resolve();
-        };
-        const onClose = () => {
-          done();
-          reject(new Error('The client closed the connection'));
-        };
-        response.once('drain', onDrain);
-        response.once('close', onClose);
-      });
+    const write = writeWithBackpressure(response);
 
     try {
       await this.exports.export(signedIn.userId, params.workspaceId, {

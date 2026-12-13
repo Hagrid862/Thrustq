@@ -28,7 +28,7 @@ import {
   createWorkspaceMember,
 } from '../test/factories.js';
 import { createLeakFixture, leakMarkers } from '../test/leak.js';
-import { WorkspaceExportService } from './workspace-export.service.js';
+import { MAX_CONCURRENT_EXPORTS, WorkspaceExportService } from './workspace-export.service.js';
 
 // `GET /api/workspaces/{workspaceId}/export` (#133, docs/guides/workspace-export.md).
 
@@ -368,5 +368,80 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       }),
     ).rejects.toMatchObject({ status: 403 });
     expect(started).toBe(false);
+  });
+
+  describe('concurrent exports', () => {
+    /** An export that stays open until `release` is called, once it has sent its first piece. */
+    const held = async (service: WorkspaceExportService, workspaceId: string, userId: string) => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let reached: () => void = () => {};
+      const first = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      let sent = false;
+      const done = service.export(userId, workspaceId, {
+        start: () => {},
+        write: async () => {
+          if (!sent) {
+            sent = true;
+            reached();
+            await gate;
+          }
+        },
+      });
+      await first;
+      return { done, release };
+    };
+    const ownerOfNewWorkspace = () => createWorkspaceMember(database.db, { role: 'owner' });
+
+    it('refuses a further export of a workspace that is being exported, and the ones over the cap, with 429', async () => {
+      const service = app.get(WorkspaceExportService);
+      const people = await Promise.all(Array.from({ length: MAX_CONCURRENT_EXPORTS + 1 }, ownerOfNewWorkspace));
+      const running = [];
+      for (const person of people.slice(0, MAX_CONCURRENT_EXPORTS)) {
+        running.push(await held(service, person.workspaceId, person.userId));
+      }
+      const first = people[0] as (typeof people)[number];
+      const extra = people[MAX_CONCURRENT_EXPORTS] as (typeof people)[number];
+      const sink = { start: () => {}, write: async () => {} };
+
+      // The same workspace again, and another one while the cap is reached.
+      for (const person of [first, extra]) {
+        await expect(service.export(person.userId, person.workspaceId, sink)).rejects.toMatchObject({ status: 429 });
+      }
+      // Over HTTP it is the error body with `Retry-After`.
+      const answer = await download(extra.workspaceId, extra.userId);
+      expectError(answer, 429, 'rate_limited');
+      expect(answer.headers['retry-after']).toBe('30');
+
+      // Someone who may not export neither takes a place nor learns that none is left.
+      const member = await createWorkspaceMember(database.db, { workspaceId: first.workspaceId });
+      expectError(await download(first.workspaceId, member.userId), 403, 'forbidden');
+
+      // A place frees when an export ends, whichever way it ends.
+      running[0]?.release();
+      await running[0]?.done;
+      const afterwards = await download(extra.workspaceId, extra.userId);
+      expect(afterwards.status, afterwards.text.slice(0, 200)).toBe(200);
+      running[1]?.release();
+      await running[1]?.done;
+    });
+
+    it('frees its place when an export fails halfway', async () => {
+      const service = app.get(WorkspaceExportService);
+      const person = await ownerOfNewWorkspace();
+      await expect(
+        service.export(person.userId, person.workspaceId, {
+          start: () => {},
+          write: async () => {
+            throw new Error('The client stopped reading the export');
+          },
+        }),
+      ).rejects.toThrow('stopped reading');
+      expect((await download(person.workspaceId, person.userId)).status).toBe(200);
+    });
   });
 });

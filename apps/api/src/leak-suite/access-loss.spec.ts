@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { apiErrorSchema, currentUserSchema } from '@thrustq/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { notImplementedMutations } from '../sync/handlers/index.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createWorkspaceMember } from '../test/factories.js';
 import {
@@ -294,4 +295,28 @@ describe.runIf(hasTestDatabase)('leak suite: losing access, at once', () => {
     await push(app, world.people.owner, workspaceId, [{ name: 'workspace_member.remove', args: { user_id: member } }]);
     noticeOf(await as(app, member).post('/api/sync/push', body));
   });
+
+  it.runIf(!(notImplementedMutations as readonly string[]).includes('assignment.mark_all_seen'))(
+    'a marker goes with the access: after the removal the person has none to mark, and marking all writes nothing',
+    async () => {
+      const world = await fresh();
+      const { workspaceId } = world;
+      const member = world.people.projectMember;
+      const before = await pull(app, member, workspaceId, null);
+      expect(before.parsed?.changes.some((change) => change.entity === 'assignment_marker')).toBe(true);
+      await push(app, world.people.owner, workspaceId, [
+        { name: 'project_member.remove', args: { project_id: world.ids.projectS, user_id: member } },
+      ]);
+      const after = await pull(app, member, workspaceId, null);
+      expect(after.parsed?.changes.some((change) => change.entity === 'assignment_marker')).toBe(false);
+      const seq = JSON.stringify((await pull(app, member, workspaceId, null)).parsed?.cursor);
+      const [all] = await push(app, member, workspaceId, [{ name: 'assignment.mark_all_seen', args: {} }]);
+      expect(all).toMatchObject({ status: 'applied' });
+      expect(JSON.stringify((await pull(app, member, workspaceId, null)).parsed?.cursor)).toBe(seq);
+      const [one] = await push(app, member, workspaceId, [
+        { name: 'assignment.mark_seen', args: { issue_id: world.ids.issueS } },
+      ]);
+      expect(one).toMatchObject({ status: 'rejected', code: 'not_found' });
+    },
+  );
 });

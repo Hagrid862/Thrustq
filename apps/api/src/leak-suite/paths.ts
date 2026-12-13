@@ -56,7 +56,9 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
 /**
  * - `member`: any member who can see the project the mutation names (issues, comments, labels): a hidden project is
  *   `not_found`, tested in `owner-actions.spec.ts` ("writes under a hidden project").
- * - `own`: only the person's own rows (saved views, markers); another person's is `not_found`.
+ * - `own`: only the person's own rows (saved views, markers). Another person's saved view is `not_found`; another
+ *   person's marker is a no-op that writes nothing, so nobody learns whom an issue is assigned to. An issue they
+ *   can't see is `not_found` for `assignment.mark_seen`.
  * - `owner`: owners only, in the matrix of `owner-cases.ts`.
  * - `not_built`: registered, no handler yet (push answers `unknown_mutation`); it must be classified when it ships.
  */
@@ -78,8 +80,8 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'comment.edit': 'member',
   'comment.delete': 'member',
   'label.create': 'member',
-  'assignment.mark_seen': 'not_built',
-  'assignment.mark_all_seen': 'not_built',
+  'assignment.mark_seen': 'own',
+  'assignment.mark_all_seen': 'own',
   'saved_view.create': 'own',
   'saved_view.update': 'own',
   'saved_view.delete': 'own',

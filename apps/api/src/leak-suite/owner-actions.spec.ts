@@ -3,7 +3,8 @@ import { apiErrorSchema } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { workspace, workspaceCounter } from '../database/schema.js';
+import { assignmentMarker, workspace, workspaceCounter } from '../database/schema.js';
+import { notImplementedMutations } from '../sync/handlers/index.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation } from '../test/factories.js';
 import { ownerCases } from './owner-cases.js';
@@ -27,6 +28,9 @@ import {
 //
 // The titles of the endpoint tests name the routes, and `coverage.spec.ts` checks that every route of the contract is
 // named here or in `rest-paths.spec.ts`, and every owner mutation has a case in `owner-cases.ts`.
+
+/** Whether the mutation has a handler on the code under test: a leak test of a mutation that ships later waits for it. */
+const built = (name: string) => !(notImplementedMutations as readonly string[]).includes(name);
 
 const MEMBERS = ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const;
 const OUTSIDE_THE_WORKSPACE = ['former', 'outsider', 'stranger'] as const;
@@ -232,6 +236,9 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'issue.set_due_date', args: (w) => ({ issue_id: w.ids.issueS, due_date: '2030-01-01' }) },
       { name: 'issue.set_parent', args: (w) => ({ issue_id: w.ids.issueS, parent_id: null }) },
       { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
+      ...(built('assignment.mark_seen')
+        ? [{ name: 'assignment.mark_seen', args: (w: World) => ({ issue_id: w.ids.issueS }) }]
+        : []),
       { name: 'issue.add_label', args: (w) => ({ issue_id: w.ids.issueS, label_id: w.ids.labelId }) },
       { name: 'issue.remove_label', args: (w) => ({ issue_id: w.ids.issueS, label_id: w.ids.labelId }) },
       { name: 'comment.create', args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, body: 'zq-planted comment' }) },
@@ -285,6 +292,38 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       }
       expect(await lastSeq()).toEqual(before);
     });
+
+
+    it.runIf(built('assignment.mark_seen'))(
+      'assignment.mark_seen: someone else’s marker is a no-op that writes nothing, for someone who sees the issue too',
+      async () => {
+        const [assigned] = world.rows.filter((row) => row.entity === 'issue' && row.name === 'issue assigned-secret');
+        const before = await lastSeq();
+        for (const viewer of ['owner'] as const) {
+          const [result] = await push(app, world.people[viewer], world.workspaceId, [
+            { name: 'assignment.mark_seen', args: { issue_id: assigned?.id } },
+          ]);
+          expect(result, label(viewer)).toMatchObject({ status: 'applied' });
+        }
+        expect(await lastSeq()).toEqual(before);
+        const markers = await database.db.select().from(assignmentMarker);
+        expect(markers.filter((marker) => marker.issueId === assigned?.id).every((marker) => marker.assignmentSeenAt === null)).toBe(true);
+      },
+    );
+
+    it.runIf(built('assignment.mark_all_seen'))(
+      'assignment.mark_all_seen: names no row, and writes nothing for someone with no marker of their own',
+      async () => {
+        const before = await lastSeq();
+        for (const viewer of ['owner', 'nonMember', 'otherTeamMember'] as const) {
+          const [result] = await push(app, world.people[viewer], world.workspaceId, [
+            { name: 'assignment.mark_all_seen', args: {} },
+          ]);
+          expect(result, label(viewer)).toMatchObject({ status: 'applied' });
+        }
+        expect(await lastSeq()).toEqual(before);
+      },
+    );
 
     it('saved_view.update and saved_view.delete: someone else’s view is not_found, to the owner of the workspace too', async () => {
       const [view] = world.rows.filter((row) => row.entity === 'saved_view' && row.to.includes('projectMember'));

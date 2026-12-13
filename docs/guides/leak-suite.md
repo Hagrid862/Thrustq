@@ -55,5 +55,5 @@ Every pull is checked against every row of the world, not only the ones a test i
 ## What the suite does not cover
 
 - The web client. #212 covers it with two users through the real sync (list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity, comments, copied prompt). This suite covers what the server sends, which is all the client can ever show.
-- Paths that don't exist yet: there is no route that returns one issue, an alias, a comment, an Activity entry or search results, and no `assignment.mark_seen` handler (#121). The guard fails when a route of that kind appears.
+- Paths that don't exist yet: there is no route that returns one issue, an alias, a comment, an Activity entry or search results. The guard fails when a route of that kind appears. A mutation that is registered but has no handler is `not_built` in `paths.ts`; the guard fails when it gets one, so it must be classified then.
 - The cursor of a pull is the workspace's change counter, so it counts hidden changes too. It says how many, never what ([sync protocol](../architecture/sync-protocol.md), "Collapse").

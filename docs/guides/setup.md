@@ -342,15 +342,15 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 
 CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change to the suite is merged only after it passed three times in a row, to catch flakiness.
 
-**What it costs in CI** (recorded on 2026-12-13, #213, 4 tests; update the row when the suite grows a lot):
+**What it costs in CI** (recorded on 2026-12-13, #214, 14 tests; update the row when the suite grows a lot):
 
 | Job | Time | Of which |
 | --- | --- | --- |
-| `e2e` | about 2 min | install and browser 30 s, build and start the images 80 s, the tests 7 s |
+| `e2e` | about 2.5 to 3 min | install and browser 30 s, build and start the images 80 s, the tests 40 s |
 | `check` (for comparison) | about 3.5 min | tests 2.5 min |
 | `images` (for comparison) | about 1 min | |
 
-The jobs run side by side, so a pull request waits for `check`, the slowest, and the suite adds nothing to the wait for now. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each.
+The jobs run side by side, so a pull request waits for `check`, the slowest, and the suite adds nothing to the wait for now. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each (14 tests: 40 s).
 
 ## CI
 

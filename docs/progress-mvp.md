@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-13, second run for Nikodem (98 pull requests merged)
+> **Last updated:** 2026-12-13, all code and test issues of the MVP merged (125 pull requests merged)
 
 Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
 
@@ -129,13 +129,29 @@ Workflow: one branch and one pull request per issue into `dev`, merged by the or
 | 075.2 | #207 Phone web: issue view and bottom sheets | #367 | Attempt #363 closed. Keyboard avoidance not tested |
 | 078.1 | #211 Leak suite: server read paths | #362 | No leak found; `docs/guides/leak-suite.md` |
 | 078.2 | #212 Leak suite: client read paths | #372 | Attempt #364 closed. Scripted server, not the real API |
+| 082.1 | #219 Seed script: 1,000 issues | #374 | `pnpm --filter @thrustq/api seed`; refuses production and non-empty databases |
+| 082.3 | #221 JavaScript bundle size budget | #375 | `pnpm bundle-size`, budget about 10% above the build; in `pnpm check` and CI |
+| 082.2 | #220 Measure the performance success criteria | #393 (with #383) | Criteria 6 and 7 hold; numbers in `docs/guides/performance.md`. #383 made `filters-budget` stable. Measured only on the dev machine, not on a real laptop, phone, Safari or Firefox or a deployed stack |
+| 083.1 | #222 Security headers, CSP and cookie flags | #378 | Nonce CSP; `style-src-attr 'unsafe-inline'` accepted |
+| 083.2 | #223 Security review and dependency audit | #384 | `docs/guides/security-review-mvp.md`; nothing High or Critical. Open: first-user rule (D17), no absolute session end, no per-person limit on authenticated routes |
+| 079.1 | #213 Playwright harness on the production images | #377 | `apps/e2e`, CI job `e2e` |
+| 079.2 | #214 E2E: team, project and invitation flows | #388 | Success criteria 3 and 4 checked |
+| 080.1 | #215 E2E: two-person loop, keyboard only | #399 | Attempt #396 closed. Added the Comment and Switch to board / list commands |
+| 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker: reload while offline fails (known gap) |
+| 081.1 | #217 Automated axe checks in E2E | #394 | Experimental rule `label-content-name-mismatch` off (#391) |
+| 081.2 | #218 Manual accessibility checklist | #392 | `docs/design/accessibility-checklist.md`; no screen reader run |
+| — | #389 Announce own property changes | #395 | Found by #218 |
+| — | #390 Board switch in a narrow window with a mouse | #397 | Found by #218. Phone web stays list only (D-N3) |
+| 090 | #373 Compare the built screens with Figma | #386, #380, #381, #382, #385 | 52 differences found, 45 fixed; decisions listed in #373 |
 | — | #297 Graphify for AI agents | #298 | Code-only, offline. Instructions in `AGENTS.md`; `graphify-out/` is not committed; three soft Claude Code hooks in `.claude/settings.json`. Markdown docs are not in the graph |
 
 ## In progress
 
-Nothing. No open pull requests, no running worker. Next run waits for Nikodem's go.
+Nothing. All code and test issues of the MVP are merged; no open pull requests, no running worker.
 
-Not built yet (open issues): E2E and tests #213 to #216 (#137, #136), accessibility #217, #218, performance #219 to #221, security #222, #223, deploy and release #141 to #146, and the Nikodem steps below (#78 Resend). Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers must wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push).
+Left, all needing Nikodem: #78 Resend account, #141 deploy to Railway (merge `dev` into `main`, billing), then #142 production configuration and smoke test, #143 monitoring, #144 backups and restore drill, #145 release checklist, #146 acceptance and dogfooding. Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Open follow-ups: #391 (accessible name of group headers).
+
+Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push).
 
 Follow-ups collected from reviews:
 

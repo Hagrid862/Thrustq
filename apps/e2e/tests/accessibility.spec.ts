@@ -77,6 +77,7 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.getByRole('textbox', { name: 'Issue title' }).fill('Fix the launch pad');
   await page.getByRole('button', { name: 'Create issue' }).last().click();
   await expect(page.getByRole('link', { name: 'Fix the launch pad' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Toast: issue created');
 
   await page.getByRole('button', { name: 'Create issue' }).first().click();

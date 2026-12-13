@@ -49,7 +49,7 @@ type Props = Common &
  * on phones, where the sidebar is the drawer and rows are touch targets (layout.md, "Breakpoints (web)").
  */
 export const sidebarRow =
-  'flex h-sidebar-item min-w-0 max-md:h-44 items-center gap-8 rounded-6 pr-6 pl-8 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'flex h-sidebar-item min-w-0 max-md:h-44 items-center gap-8 rounded-6 pr-6 pl-8 text-body focus-visible:-outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
 /**
  * For the containers that show the sidebar at level 3 (peek, overlay, drawer): `surface/selected` is invisible on

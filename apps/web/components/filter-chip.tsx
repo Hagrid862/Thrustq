@@ -48,7 +48,11 @@ export function FilterChip(props: Props) {
     return (
       <button
         type={type}
-        className={cx(chip, 'gap-4 border-dashed pr-8 pl-6 text-text-secondary active:bg-surface-selected', className)}
+        className={cx(
+          chip,
+          'touch-target gap-4 border-dashed pr-8 pl-6 text-text-secondary active:bg-surface-selected',
+          className,
+        )}
         {...rest}
       >
         <Icon as={IconPlus} size={14} />
@@ -63,7 +67,7 @@ export function FilterChip(props: Props) {
       <button
         type={type}
         aria-label={`${count} more ${count === 1 ? 'filter' : 'filters'}`}
-        className={cx(chip, 'px-8 text-text-secondary active:bg-surface-selected', className)}
+        className={cx(chip, 'touch-target px-8 text-text-secondary active:bg-surface-selected', className)}
         {...rest}
       >
         +{count}
@@ -82,16 +86,21 @@ export function FilterChip(props: Props) {
         className,
       )}
     >
-      <button type={type} data-chip-body className="h-full pr-4 pl-8 focus-visible:outline-none" {...rest}>
+      <button
+        type={type}
+        data-chip-body
+        className="touch-target h-full pr-4 pl-8 focus-visible:outline-none max-md:pr-12"
+        {...rest}
+      >
         <span className="text-text-secondary">{field}</span>
         <span className="text-text-tertiary">{operator}</span> <span className="text-text-primary">{value}</span>
       </button>
-      {/* 16 px to look at, 24 × 24 to hit (the `before` box). */}
+      {/* 16 px to look at, 24 × 24 to hit (the `before` box), 44 × 44 on phones. */}
       <button
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative mr-2 inline-flex size-16 items-center justify-center rounded-4 text-text-tertiary before:absolute before:-inset-4 hover:text-text-primary"
+        className="relative mr-2 inline-flex size-16 items-center justify-center rounded-4 text-text-tertiary before:absolute before:-inset-4 hover:text-text-primary max-md:before:-inset-14"
       >
         <Icon as={IconX} size={14} />
       </button>

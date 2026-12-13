@@ -138,6 +138,8 @@ With `prefers-reduced-motion` (web) or Reduce Motion (native): every animation b
 | --- | --- |
 | iOS, iPadOS | **44 × 44 pt** hit area. Visual size can stay smaller (e.g. a 16 px icon in a 44 pt button). |
 | Phone web | Rows 44 high (layout rule); buttons get a 44 px hit area. |
+
+In code, phone web gets the 44 px hit area from the `touch-target` utility (`apps/web/app/globals.css`, below 768 px only): a transparent box centered on the control, so its visual size does not change. `Button` and `IconButton` have it; other small controls (row cells, filter chips, the breadcrumb's team link) add it or pad their own box. An ancestor with `overflow` shorter than 44 px clips the box. Check it in a browser at 390 px (the phone-width item of the checklist below): measure each control and its `::before`.
 | Desktop web, macOS | Dense sizes from the tokens (28 px controls, 36 px rows); keyboard is the primary input. |
 
 ## Screen readers

@@ -52,6 +52,7 @@ export function IconButton({
         aria-label={label}
         aria-keyshortcuts={keyShortcuts ?? (shortcut && ariaKeyShortcuts(shortcut))}
         className={cx(
+          'touch-target',
           buttonBase,
           size === 'default' ? 'size-button' : 'size-button-sm',
           inert ? tone.disabled : tone.enabled,

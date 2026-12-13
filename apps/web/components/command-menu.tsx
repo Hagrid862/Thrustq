@@ -292,7 +292,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
 
           <div
             aria-hidden
-            className="flex h-36 shrink-0 items-center gap-16 border-border-default border-t px-16 text-small text-text-tertiary"
+            className="flex h-36 shrink-0 items-center gap-16 border-border-default border-t px-16 text-small text-text-tertiary max-md:hidden"
           >
             <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
             <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>

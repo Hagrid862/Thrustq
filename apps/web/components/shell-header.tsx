@@ -44,7 +44,8 @@ export function ShellHeader({ title, breadcrumb, actions, className }: Props) {
     >
       <SidebarToggle />
       <div className="min-w-0 flex-1">
-        {title && <h1 className="truncate text-header-title text-text-primary">{title}</h1>}
+        {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
+        {title && <h1 className="truncate text-header-title text-text-primary max-md:-my-14 max-md:py-14">{title}</h1>}
         {breadcrumb}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-8">{actions}</div>}

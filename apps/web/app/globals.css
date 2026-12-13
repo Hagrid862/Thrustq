@@ -66,6 +66,28 @@
   }
 }
 
+/*
+ * Phone web (accessibility.md, "Touch targets"): a control keeps its visual size and gets a 44 × 44 hit area, drawn as a
+ * transparent box centered on it (its "::before"). The control gets "position: relative" unless it is already absolute,
+ * fixed or sticky. An ancestor with "overflow" that is shorter than 44 px clips the box, so give it room.
+ */
+@utility touch-target {
+  @media (width < 48rem) {
+    &:not(.absolute, .fixed, .sticky) {
+      position: relative;
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      translate: -50% -50%;
+    }
+  }
+}
+
 /* The 48 px grid of `border/default` lines behind `auth/brand-panel` and `auth/brand-hero` (decorative). */
 @utility auth-grid {
   background-image:

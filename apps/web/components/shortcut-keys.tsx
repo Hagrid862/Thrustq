@@ -1,5 +1,6 @@
 'use client';
 
+import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { Kbd } from './kbd';
@@ -13,7 +14,7 @@ type Props = Omit<Parameters<typeof Kbd>[0], 'children' | 'id'> & { shortcut: Sh
 export function ShortcutKeys({ shortcut, ...rest }: Props) {
   const { text, spoken } = useShortcutHint(shortcut);
   return (
-    <Kbd {...rest}>
+    <Kbd {...rest} className={cx('max-md:hidden', rest.className)}>
       {rest['aria-hidden'] || text === spoken ? (
         text
       ) : (

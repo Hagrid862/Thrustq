@@ -12,7 +12,7 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { Sidebar } from './sidebar';
-import { WorkspaceSettings } from './workspace-settings';
+import { EXPORT_COOLDOWN_MS, WorkspaceSettings } from './workspace-settings';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/acme/settings',
@@ -318,7 +318,25 @@ describe('WorkspaceSettings', () => {
       expect(exportButton().getAttribute('aria-disabled')).toBe('false');
       await user.click(exportButton());
       expect(exportData).toHaveBeenCalledExactlyOnceWith(WORKSPACE);
-      expect(toast).toHaveBeenCalledWith('Export started. The file is saved when the download finishes.');
+      expect(toast).toHaveBeenCalledWith('Export requested. Your browser saves the file when it is ready.');
+    });
+
+    it('stays off for a few seconds after a click, so a double click starts one export, then works again', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const { user, exportData } = setup();
+        await user.click(exportButton());
+        expect(exportButton().getAttribute('aria-disabled')).toBe('true');
+        await user.click(exportButton());
+        expect(exportData).toHaveBeenCalledOnce();
+        expect(toast).toHaveBeenCalledOnce();
+        await act(() => vi.advanceTimersByTimeAsync(EXPORT_COOLDOWN_MS));
+        expect(exportButton().getAttribute('aria-disabled')).toBe('false');
+        await user.click(exportButton());
+        expect(exportData).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('does not offer it to a member, who gets Not found', () => {

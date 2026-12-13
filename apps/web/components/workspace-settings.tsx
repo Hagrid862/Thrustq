@@ -1,7 +1,7 @@
 'use client';
 
 import { IconDownload } from '@tabler/icons-react';
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
@@ -16,6 +16,9 @@ import { ShellPlaceholder } from './shell-placeholder';
 import { Tooltip } from './tooltip';
 
 const TITLE = 'Settings';
+
+/** How long Export data stays off after a click. */
+export const EXPORT_COOLDOWN_MS = 5000;
 
 type Props = {
   /** For tests. */
@@ -101,6 +104,13 @@ function WorkspaceRenameForm({ name, rename }: { name: string; rename: typeof re
  */
 function ExportData({ workspaceId, exportData }: { workspaceId: string; exportData: typeof startExport }) {
   const { unavailable } = useConnectionGuard();
+  /** For a few seconds after a click: a second one would start a second export, which the server refuses (429). */
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (!started) return;
+    const timer = setTimeout(() => setStarted(false), EXPORT_COOLDOWN_MS);
+    return () => clearTimeout(timer);
+  }, [started]);
   const noteId = useId();
   const headingId = useId();
 
@@ -109,12 +119,13 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
       type="button"
       variant="secondary"
       icon={IconDownload}
-      aria-disabled={unavailable !== undefined}
+      aria-disabled={unavailable !== undefined || started}
       aria-describedby={unavailable ? noteId : undefined}
       onClick={() => {
-        if (unavailable) return;
+        if (unavailable || started) return;
         exportData(workspaceId);
-        toast('Export started. The file is saved when the download finishes.');
+        setStarted(true);
+        toast('Export requested. Your browser saves the file when it is ready.');
       }}
     >
       Export data

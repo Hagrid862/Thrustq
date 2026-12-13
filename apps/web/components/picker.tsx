@@ -1,6 +1,7 @@
 'use client';
 
 import { Combobox } from '@base-ui/react/combobox';
+import { Dialog } from '@base-ui/react/dialog';
 import { Popover } from '@base-ui/react/popover';
 import { IconCheck, IconPlus, IconSearch } from '@tabler/icons-react';
 import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
@@ -8,8 +9,9 @@ import { cx } from '../lib/cx';
 import { fold } from '../lib/fold';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
+import { usePhone } from '../lib/use-phone';
 import { Icon } from './icon';
-import { overlayItemClass, overlayMotion, overlaySurface } from './overlay';
+import { overlayItemClass, overlayMotion, overlaySurface, scrimClass, sheetMotion, sheetSurface } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 
 /** One option of a picker. */
@@ -211,6 +213,8 @@ export function Picker(props: PickerProps) {
   const statusId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const phone = usePhone();
 
   const [query, setQuery] = useState('');
   const [openState, setOpenState] = useState(false);
@@ -268,7 +272,7 @@ export function Picker(props: PickerProps) {
 
   const body = (
     <>
-      <div className="flex h-menu-item shrink-0 items-center gap-8 px-8">
+      <div className="flex h-menu-item shrink-0 items-center gap-8 px-8 max-md:h-44">
         <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
         <Combobox.Input
           ref={inputRef}
@@ -342,6 +346,39 @@ export function Picker(props: PickerProps) {
     </Combobox.Root>
   );
 
+  // Back on the button that opened it, also when a key opened it from somewhere else on the page.
+  const finalFocus = props.returnFocusTo ? () => props.returnFocusTo?.() ?? triggerRef.current : triggerRef;
+
+  // Phone web: a bottom sheet on the scrim, a modal dialog (focus trapped, `Esc` or a tap on the scrim closes it).
+  // Opened by touch it doesn't focus the filter, or the keyboard would cover the options; a key or a mouse still does.
+  if (phone) {
+    return (
+      <Dialog.Root
+        open={open}
+        onOpenChange={(next) => setOpen(next)}
+        onOpenChangeComplete={(next) => {
+          if (!next) setQuery('');
+        }}
+      >
+        <Dialog.Trigger ref={triggerRef} render={trigger} disabled={disabled} />
+        <Dialog.Portal>
+          <Dialog.Backdrop className={scrimClass} />
+          <Dialog.Popup
+            ref={popupRef}
+            aria-label={label}
+            // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
+            aria-modal="true"
+            initialFocus={(openType) => (openType === 'touch' ? popupRef.current : inputRef.current)}
+            finalFocus={finalFocus}
+            className={cx(sheetSurface, sheetMotion)}
+          >
+            {combobox}
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+
   return (
     <Popover.Root
       open={open}
@@ -357,9 +394,8 @@ export function Picker(props: PickerProps) {
           <Popover.Popup
             aria-label={label}
             initialFocus={inputRef}
-            // Back on the button that opened it, also when a key opened it from somewhere else on the page.
-            finalFocus={props.returnFocusTo ? () => props.returnFocusTo?.() ?? triggerRef.current : triggerRef}
-            className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4 max-md:w-[calc(100vw-16px)]')}
+            finalFocus={finalFocus}
+            className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4')}
           >
             {combobox}
           </Popover.Popup>

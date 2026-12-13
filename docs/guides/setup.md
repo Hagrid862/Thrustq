@@ -159,6 +159,17 @@ SYNC_PROPERTY_TRACE=1 …   # print every step of every run
 
 A seed gives the same plans in the same order. The one thing it cannot fix is the timing of a "burst", several people pushing at the same moment: which of two conflicting pushes wins can change the plans after it. Add `SYNC_PROPERTY_SEQUENTIAL=1` to send a burst's pushes one after the other (an exact replay); a failure that only comes back without it is a race. To cover a new mutation, add a maker to `apps/api/src/test/sync-plan.ts`; the last test of the file fails when a mutation with a handler is never applied by the default seeds.
 
+### Fault injection on the web sync engine
+
+`apps/web/lib/sync/faults.test.ts` ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#testing), #209) puts the real sync engine (with its local database, store and queue) behind a network that drops requests, loses responses, delivers a request twice, answers late and closes the tab in the middle of a push, in front of a small in-memory server (`model-server.ts`) that keeps the protocol's promises: change log, stored results per `(client_id, mutation_id)`, numbers from a counter, collapse, purge and bootstrap. After each fault the engine syncs over a good connection and the test compares both sides: the confirmed copy in IndexedDB, the one in the store and the view equal what the server holds and the person may see, the queue is empty, the cursor is the server's, and no mutation ran twice on the server.
+
+The named scenarios cover one fault each. The `chaos` test mixes all of them with the person's edits, other people's edits, access changes, a second tab without a lock and reloads, from a seed. CI runs seeds 1 to 40 with 80 steps; a failure prints the seed and the command that replays it:
+
+```bash
+SYNC_FAULT_SEED=7 SYNC_FAULT_STEPS=80 pnpm --filter @thrustq/web test lib/sync/faults.test.ts
+SYNC_FAULT_RUNS=300 SYNC_FAULT_STEPS=150 pnpm --filter @thrustq/web test lib/sync/faults.test.ts   # search longer
+```
+
 ## Background jobs
 
 [pg-boss](https://github.com/timgit/pg-boss) 12 (ADR 0003): a queue and cron schedules in the same PostgreSQL, no Redis. The worker runs **inside the API process** (`apps/api/src/jobs/`); there is no separate service.

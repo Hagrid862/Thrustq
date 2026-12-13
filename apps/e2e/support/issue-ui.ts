@@ -6,7 +6,8 @@ export const issueRow = (page: Page, id: string) =>
 
 /**
  * "Create issue" in the header (or `C` with `key`), a title and the button (F7). Answers the ID in the toast: a final one online, `ACM-?`
- * while offline (F17).
+ * while offline (F17). Call it once per page and test: the toasts of earlier calls are still on the page, and this reads the
+ * first one it finds.
  */
 export async function createIssue(page: Page, title: string, options: { key?: boolean } = {}): Promise<string> {
   const dialog = page.getByRole('dialog', { name: 'Create issue' });
@@ -22,7 +23,7 @@ export async function createIssue(page: Page, title: string, options: { key?: bo
   await dialog.getByRole('textbox', { name: 'Issue title' }).fill(title);
   await dialog.getByRole('button', { name: 'Create issue' }).click();
   await expect(dialog).toBeHidden();
-  const toast = page.getByText(/^[A-Z]+-[\d?]+ created$/).last();
+  const toast = page.getByText(/^[A-Z]+-[\d?]+ created$/).first();
   await expect(toast).toBeAttached();
   return ((await toast.textContent()) ?? '').replace(' created', '');
 }

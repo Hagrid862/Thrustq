@@ -3,12 +3,15 @@
 import { IconEdit, IconLayoutKanban, IconList, IconLock } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
+import type { CommandSource } from '../lib/command-menu/commands';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import type { ProjectLayout } from '../lib/project/layout-preference';
 import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
 import { useProjectProgress } from '../lib/store';
+import { usePhone } from '../lib/use-phone';
+import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
@@ -82,7 +85,8 @@ function ProjectProgress({ projectId }: { projectId: string }) {
 
 /**
  * The List | Board switch of a project's header (layout.md, "Header contents"), drawn right after the breadcrumb. Hidden on
- * phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation).
+ * phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation). `⌘K` offers the
+ * other layout as "Switch to board" or "Switch to list" (F9 step 4), so the switch needs no mouse.
  */
 export function ProjectViews({
   layout = 'list',
@@ -92,6 +96,31 @@ export function ProjectViews({
   layout?: ProjectLayout;
   onLayoutChange?: (layout: ProjectLayout) => void;
 }) {
+  const phone = usePhone();
+  const source = useMemo<CommandSource | null>(() => {
+    // Phones have no board (layout.md): nothing to switch to.
+    if (phone) return null;
+    const next: ProjectLayout = layout === 'board' ? 'list' : 'board';
+    return {
+      id: 'project-layout',
+      commands: [
+        {
+          id: 'project-layout:switch',
+          title: next === 'board' ? 'Switch to board' : 'Switch to list',
+          group: 'actions',
+          icon: next === 'board' ? IconLayoutKanban : IconList,
+          // Not found by the word "list" or "board" alone: they are in issue titles, and Enter on those must open the issue.
+          titleStartOnly: true,
+          run: (menu) => {
+            menu.close();
+            onLayoutChange(next);
+          },
+        },
+      ],
+    };
+  }, [phone, layout, onLayoutChange]);
+  useRegisterCommands(source);
+
   return (
     <SegmentedControl
       label="View"

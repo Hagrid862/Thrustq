@@ -263,6 +263,17 @@ describe('IssueCommands in the command menu', () => {
       expect(titles()).toEqual(['WEB-42Copy issue ID', 'WEB-42Copy link', 'WEB-42Copy prompt']);
     });
 
+    it('does not list the copy commands for words that are no part of their titles', async () => {
+      const { user } = setup();
+      await open(user);
+      // "link" is in the title, so Copy link answers; "url", "key" or "agent" are not, and Enter must not copy.
+      for (const word of ['url', 'key', 'agent', 'markdown', 'address']) {
+        await user.keyboard(word);
+        expect(screen.queryAllByRole('option').filter((option) => option.textContent?.includes('Copy'))).toEqual([]);
+        await user.keyboard('{Control>}a{/Control}{Backspace}');
+      }
+    });
+
     it('copies the ID with its toast', async () => {
       const { user } = setup();
       await run(user, 'copy issue id');

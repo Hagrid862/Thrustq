@@ -235,19 +235,13 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
  * listed offline and while sync is stopped. Copy issue ID is left out until the server has numbered the issue.
  */
 export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: string }): Command[] {
-  const command = (
-    id: string,
-    title: string,
-    icon: Command['icon'],
-    keywords: readonly string[],
-    action: () => void,
-  ): Command => ({
+  const command = (id: string, title: string, icon: Command['icon'], action: () => void): Command => ({
     id: `issue-actions:${id}`,
     title,
     group: 'issue',
     icon,
     reference: displayId,
-    keywords,
+    // No keywords: words like "link" or "key" are in issue titles, and Enter on them must open the issue, not copy.
     run: (menu) => {
       // Written at once, inside the key press or click: browsers allow the clipboard only while that gesture counts.
       menu.close();
@@ -255,9 +249,9 @@ export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: 
     },
   });
   return [
-    ...(copy.id === null ? [] : [command('copy-id', 'Copy issue ID', IconCopy, ['key', 'number'], copy.copyId)]),
-    command('copy-link', 'Copy link', IconLink, ['url', 'address'], copy.copyLink),
-    command('copy-prompt', 'Copy prompt', IconSparkles, ['ai', 'agent', 'markdown'], copy.copyPrompt),
+    ...(copy.id === null ? [] : [command('copy-id', 'Copy issue ID', IconCopy, copy.copyId)]),
+    command('copy-link', 'Copy link', IconLink, copy.copyLink),
+    command('copy-prompt', 'Copy prompt', IconSparkles, copy.copyPrompt),
   ];
 }
 

@@ -31,11 +31,14 @@ function text(value: string): string {
   return value.trim() || '_None_';
 }
 
-/** Moves headings in user text down, so a description's `# Title` can't pose as a section of the prompt. */
+/**
+ * Escapes headings in user text, so a description's `# Title` can't pose as a section of the prompt: CommonMark counts
+ * up to three leading spaces and a bare `#` as a heading too.
+ */
 function quote(value: string): string {
   return text(value)
     .split('\n')
-    .map((line) => (/^#{1,6}\s/.test(line) ? `\\${line}` : line))
+    .map((line) => (/^ {0,3}#{1,6}(\s|$)/.test(line) ? line.replace(/^( *)/, '$1\\') : line))
     .join('\n');
 }
 

@@ -2,7 +2,6 @@
 
 import { Button } from '../../../../components/button';
 import { Toast } from '../../../../components/toast';
-import { ToastViewport } from '../../../../components/toast-viewport';
 import { toast } from '../../../../lib/toast';
 import { Row, Specimen } from '../specimen';
 
@@ -31,8 +30,7 @@ export default function ToastSection() {
           Raise
         </Button>
       </Row>
-      {/* The app renders this once, in its shell. */}
-      <ToastViewport />
+      {/* The viewport is the root layout's, once for the whole app. */}
     </Specimen>
   );
 }

@@ -11,22 +11,17 @@ import {
   type SyncEntity,
   type SyncVector,
   type SyncVectorStep,
-  syncEntities,
   syncVectorSchema,
 } from '@thrustq/shared';
-import { and, eq, getTableColumns, inArray, max, type SQL, sql } from 'drizzle-orm';
-import type { PgTable } from 'drizzle-orm/pg-core';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
-import type { Db } from '../database/database.js';
-import { issueAlias, project, user, workspace } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createWorkspaceCounter } from './change-writer.js';
-import { syncTableOf } from './sync-rows.js';
+import { column, emptyDatabase, seedVector, tableOf, toWire } from '../test/vector-seed.js';
 
 // The shared vectors (packages/shared/sync-vectors/README.md) against the real endpoints. The server runner:
 // - seeds each vector into an empty database,
@@ -40,70 +35,6 @@ const vectors: SyncVector[] = readdirSync(vectorsDirectory)
   .filter((file) => file.endsWith('.json'))
   .sort()
   .map((file) => syncVectorSchema.parse(JSON.parse(readFileSync(join(vectorsDirectory, file), 'utf8'))));
-
-const tableOf = syncTableOf;
-
-const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
-const toSnake = (key: string) => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-
-type Columns = ReturnType<typeof getTableColumns<PgTable>>;
-const columnsOf = (entity: SyncEntity): Columns => getTableColumns(tableOf(entity));
-
-const column = (entity: SyncEntity, wireKey: string) => {
-  const found = columnsOf(entity)[toCamel(wireKey)];
-  if (!found) throw new Error(`${entity} has no column ${wireKey}`);
-  return found;
-};
-
-/** A wire row as the table's insert values: camelCase keys, timestamps as dates. */
-function fromWire(entity: SyncEntity, row: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(row).map(([key, value]) => [
-      toCamel(key),
-      column(entity, key).columnType === 'PgTimestamp' && typeof value === 'string' ? new Date(value) : value,
-    ]),
-  );
-}
-
-/** A table row in wire form: snake_case keys, timestamps as RFC 3339 with milliseconds. */
-function toWire(row: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(row).map(([key, value]) => [toSnake(key), value instanceof Date ? value.toISOString() : value]),
-  );
-}
-
-/** Seeds a vector as the README says ("Seeding"): directly, without changes, in one transaction. */
-async function seed(db: Db, vector: SyncVector): Promise<void> {
-  const createdAt = vector.seed.workspace?.[0]?.created_at;
-  await db.transaction(async (tx) => {
-    for (const entity of syncEntities) {
-      const rows = (vector.seed[entity] ?? []) as Record<string, unknown>[];
-      if (rows.length === 0) continue;
-      // The wire doesn't carry a user's timestamps: the workspace's `created_at`.
-      const values = rows.map((row) =>
-        fromWire(entity, entity === 'user' ? { created_at: createdAt, updated_at: createdAt, ...row } : row),
-      );
-      await tx.insert(tableOf(entity)).values(values as never);
-    }
-    for (const { id } of vector.seed.workspace ?? []) await createWorkspaceCounter(tx, id);
-    // `next_issue_number`: one more than the highest number of the project's aliases.
-    const highest = await tx
-      .select({ projectId: issueAlias.projectId, number: max(issueAlias.number) })
-      .from(issueAlias)
-      .groupBy(issueAlias.projectId);
-    for (const { projectId, number } of highest) {
-      await tx
-        .update(project)
-        .set({ nextIssueNumber: (number ?? 0) + 1, updatedAt: sql`${project.updatedAt}` })
-        .where(eq(project.id, projectId));
-    }
-  });
-}
-
-/** Empties every table: every row belongs to a workspace or a user, so the cascade reaches them all. */
-async function empty(db: Db): Promise<void> {
-  await db.execute(sql`truncate table ${workspace}, ${user} cascade`);
-}
 
 /**
  * A response as the README compares it ("Comparing responses"): without `message` and `requestId`, and of
@@ -237,8 +168,8 @@ describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /ap
   });
 
   it.each(vectors.map((vector) => [vector.name, vector] as const))('%s', async (_name, vector) => {
-    await empty(database.db);
-    await seed(database.db, vector);
+    await emptyDatabase(database.db);
+    await seedVector(database.db, vector);
     const timestamps = seedTimestamps(vector);
     const serverValues = new Set(vector.server_values ?? []);
     const bound: Bindings = { cursors: new Map(), values: new Map() };

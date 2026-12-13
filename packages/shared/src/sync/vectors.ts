@@ -112,6 +112,25 @@ export const syncVectorSchema = z.strictObject({
 export type SyncVector = z.infer<typeof syncVectorSchema>;
 
 /**
+ * The mutations the vectors apply: every name that has a `push` step whose result for it is `applied` (a rejection
+ * alone doesn't show the mutation working). The guard test compares it with the registry, so a new mutation without a
+ * vector fails the build.
+ */
+export function appliedMutations(vectors: readonly SyncVector[]): Set<string> {
+  const applied = new Set<string>();
+  for (const vector of vectors) {
+    for (const step of vector.steps) {
+      if (step.do !== 'push' || step.response.status !== 200 || step.response.body.type !== 'results') continue;
+      for (const [index, result] of step.response.body.results.entries()) {
+        const mutation = step.request.mutations[index];
+        if (mutation && result.status === 'applied') applied.add(mutation.name);
+      }
+    }
+  }
+  return applied;
+}
+
+/**
  * Checks what the schema can't: that the steps fit together. Returns the problems, empty when there are none.
  * Run by the unit tests on every vector, so a runner can trust a vector that is in the repository.
  */

@@ -4,19 +4,24 @@ Shared test cases for the [sync protocol](../../../docs/architecture/sync-protoc
 
 Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.ts`](../src/sync/vectors.ts), and `checkSyncVector` checks that its steps fit together. A unit test runs both on every file here. TypeScript code reads them as `@thrustq/shared/sync-vectors/<name>.json`.
 
-| File                          | Case                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| `1-first-sync.json`           | First sync: Ben gets the public project, never the private one (spike case 1)                     |
-| `2-offline-change.json`       | A queued change is applied once; sending it again changes nothing (spike case 2)                  |
-| `3-removed-from-private.json` | Removal purges rows, references and queued mutations (spike case 3)                               |
-| `4-moved-into-private.json`   | An issue moved into a private project disappears with its Activity (spike case 4)                 |
-| `5-concurrent-status.json`    | Concurrent status changes: the later one wins, both are in Activity (spike case 5)                |
-| `6-offline-create.json`       | Offline issue creation: `WEB-?` until the push numbers it, applied once (#100)                    |
-| `7-concurrent-fields.json`    | Different fields both win; a stale description is rejected, nothing overwritten (#101)            |
-| `8-comments.json`             | Only the author edits; a delete wins over a later edit; a repeated delete is a no-op (#119)       |
-| `9-sub-issues.json`           | One level, one project: a cycle and another project are rejected, a move clears sub-issues (#202) |
-| `10-saved-views.json`         | Personal saved views: only the owner receives them, a view of a lost project keeps working (#128) |
-| `11-assignment-markers.json`  | The "new" marker: only the assignee gets it, seen once, gone with the assignment (#196)           |
+| File                          | Case                                                                                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `1-first-sync.json`           | First sync: Ben gets the public project, never the private one (spike case 1)                                                                   |
+| `2-offline-change.json`       | A queued change is applied once; sending it again changes nothing (spike case 2)                                                                |
+| `3-removed-from-private.json` | Removal purges rows, references and queued mutations (spike case 3)                                                                             |
+| `4-moved-into-private.json`   | An issue moved into a private project disappears with its Activity (spike case 4)                                                               |
+| `5-concurrent-status.json`    | Concurrent status changes: the later one wins, both are in Activity (spike case 5)                                                              |
+| `6-offline-create.json`       | Offline issue creation: `WEB-?` until the push numbers it, applied once (#100)                                                                  |
+| `7-concurrent-fields.json`    | Different fields both win; a stale description is rejected, nothing overwritten (#101)                                                          |
+| `8-comments.json`             | Only the author edits; a delete wins over a later edit; a repeated delete is a no-op (#119)                                                     |
+| `9-sub-issues.json`           | One level, one project: a cycle and another project are rejected, a move clears sub-issues (#202)                                               |
+| `10-saved-views.json`         | Personal saved views: only the owner receives them, a view of a lost project keeps working (#128)                                               |
+| `11-assignment-markers.json`  | The "new" marker: only the assignee gets it, seen once, gone with the assignment (#196)                                                         |
+| `12-labels-and-titles.json`   | A new label needs a free name; add and remove label are no-ops when there is nothing to do; titles are stored trimmed (#102, #101)              |
+| `13-teams.json`               | An owner creates and renames teams and changes who is in them; a member may not; joining bootstraps, leaving purges (#90)                       |
+| `14-projects.json`            | Create, rename, archive, open and close projects, and who is in a private one; the Triage project stays public and open (#93, #204)             |
+| `15-workspace-members.json`   | Rename the workspace, roles and removals: the last owner stays, a removed person's assignments are cleared and their pull is refused (#95, #96) |
+| `16-comment-edit.json`        | The author edits a comment; the same text again changes nothing; nobody else may (#119)                                                         |
 
 ## Format
 
@@ -79,3 +84,20 @@ A client runner feeds the responses exactly as written. Client runners don't nee
 ## Adding a vector
 
 Write the file, run `pnpm --filter @thrustq/shared test`, and fix what `checkSyncVector` reports. Reuse the cast of the [spec examples](../../../docs/architecture/sync-protocol.md#conventions): IDs start with `01939000-0000-7000-8000-`, mutation IDs with `0193a000-`, and server-made IDs with `0193b000-`.
+
+## Coverage
+
+Every mutation of `mutationRegistry` has a vector in which it is **applied** (a rejection alone doesn't show it working). `appliedMutations` in [`src/sync/vectors.ts`](../src/sync/vectors.ts) lists them, and a unit test fails when a mutation of the registry is missing from it: a new mutation brings its vector, and the server and every client run it. Add the mutation to a vector that fits, or write a new one, in the same pull request.
+
+### Recording a vector
+
+A vector's answers are what the server says, so write the steps and let the real API fill in the answers with `apps/api/src/sync/record-vector.spec.ts`: give it the vector without the answers (`response: null`; no `held` in pull requests, which it fills in as the client's engine would send it; a pull names an earlier cursor as `<actor>-<n>`) and it writes the finished file:
+
+```bash
+RECORD_VECTOR_IN=steps.json RECORD_VECTOR_OUT=packages/shared/sync-vectors/17-name.json \
+  pnpm --filter @thrustq/api test src/sync/record-vector.spec.ts
+```
+
+It names the IDs the server makes (`server_values`) and the cursors, writes the time of rows the server made as one fixed time, and fills in the `id` of `expect_client` rows that name a server-made ID. Then **read every answer against [the protocol](../../../docs/architecture/sync-protocol.md) before keeping it**: a recorded answer is a claim about the protocol, not a snapshot of the code. Check it with `pnpm --filter @thrustq/shared test`, the API's `push-vectors.spec.ts` and the web client's `lib/sync/vectors.test.ts`.
+
+Two things a vector written for a client has to respect: the client queues the arguments **as the shared schema parses them** (a title is already trimmed), so the request of a client's push has to be the parsed one; show what the server does with untrimmed text from an actor that is not in `clients`. And a client sends every pending entry in one request, so a client's push step has to name all of its `act`s since its last push.

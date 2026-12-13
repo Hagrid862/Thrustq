@@ -26,13 +26,13 @@ export function AuthLayout({ panel, heroHeadline, footer, children }: Props) {
     <div className="flex min-h-dvh gap-8 bg-surface-bg p-8">
       <div className="flex min-w-0 flex-1 flex-col">
         <AuthBrandHero headline={heroHeadline} className="lg:hidden" />
-        <div className="hidden px-32 pt-24 lg:block">
+        <div className="hidden px-40 pt-32 lg:block">
           <BrandLockup />
         </div>
-        <main className="flex flex-1 justify-center px-8 py-32 lg:items-center lg:px-32">
+        <main className="flex flex-1 justify-center px-8 py-32 lg:items-center lg:px-40">
           <div className="w-360 max-w-full">{children}</div>
         </main>
-        <footer className="px-8 pb-16 text-center text-small text-text-tertiary lg:px-32 lg:pb-24 lg:text-left">
+        <footer className="px-8 pb-16 text-center text-small text-text-tertiary lg:px-40 lg:pb-32 lg:text-left">
           {footer}
         </footer>
       </div>

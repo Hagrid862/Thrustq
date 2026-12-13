@@ -82,8 +82,8 @@ export function MemberRow(props: Props) {
   ];
 
   return (
-    <li className="flex h-44 items-center gap-12 rounded-6 px-12 hover:bg-surface-hover">
-      <Avatar name={name} userId={person.user.id} size={20} />
+    <li className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
+      <Avatar name={name} userId={person.user.id} size={18} />
       <div className="flex min-w-0 flex-1 items-baseline gap-8">
         <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
         {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { ISSUE } from '../lib/store/issue-fixture';
 import { fakeEngine, openWithKeyboard, optionTexts, renderPicker } from './issue-picker-testing';
 import { PriorityPicker } from './priority-picker';
@@ -9,9 +10,13 @@ const picker = (issueId: string) => (
   <PriorityPicker issueId={issueId} trigger={<button type="button">Priority</button>} />
 );
 const list = () => screen.getByRole('listbox', { name: 'Change priority' });
+const said = () => getAnnouncements().map((entry) => entry.text);
 
 describe('PriorityPicker', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    resetAnnouncements();
+  });
 
   it('lists Urgent to No priority and checks the current one', async () => {
     const { user } = renderPicker(picker);
@@ -32,6 +37,14 @@ describe('PriorityPicker', () => {
     expect(fake.mutate).toHaveBeenCalledWith('issue.set_priority', { issue_id: ISSUE, priority: 'urgent' });
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Priority' }));
+  });
+
+  it('announces the accepted change politely', async () => {
+    const fake = fakeEngine();
+    const { user } = renderPicker(picker, { engine: fake.engine });
+    await openWithKeyboard(user, 'Priority');
+    await user.keyboard('high{Enter}');
+    expect(said()).toEqual(['Priority set to High']);
   });
 
   it('moves with the arrows and commits the highlighted priority', async () => {

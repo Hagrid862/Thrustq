@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { ISSUE } from '../lib/store/issue-fixture';
 import { fakeEngine, openWithKeyboard, optionTexts, renderPicker } from './issue-picker-testing';
 import { StatusPicker } from './status-picker';
 
 const picker = (issueId: string) => <StatusPicker issueId={issueId} trigger={<button type="button">Status</button>} />;
 const list = () => screen.getByRole('listbox', { name: 'Change status' });
+const said = () => getAnnouncements().map((entry) => entry.text);
 
 describe('StatusPicker', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    resetAnnouncements();
+  });
 
   it('lists the six statuses in workflow order and checks the current one', async () => {
     const { user } = renderPicker(picker);
@@ -32,6 +37,28 @@ describe('StatusPicker', () => {
     // It closes on a pick and gives focus back to its button.
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Status' }));
+  });
+
+  it('announces the accepted change politely', async () => {
+    const fake = fakeEngine();
+    const { user } = renderPicker(picker, { engine: fake.engine });
+    await openWithKeyboard(user, 'Status');
+    await user.keyboard('done{Enter}');
+    expect(said()).toEqual(['Status set to Done']);
+  });
+
+  it('announces nothing for a pick that changes nothing', async () => {
+    const fake = fakeEngine();
+    const { user } = renderPicker(picker, { engine: fake.engine });
+    await openWithKeyboard(user, 'Status');
+    await user.keyboard('todo{Enter}');
+    expect(said()).toEqual([]);
+  });
+
+  it('announces nothing when the change was not sent', async () => {
+    const { user } = renderPicker(picker, { engine: null });
+    await user.click(screen.getByRole('button', { name: 'Status' }));
+    expect(said()).toEqual([]);
   });
 
   it('moves with the arrows and commits the highlighted status', async () => {

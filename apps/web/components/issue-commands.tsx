@@ -29,10 +29,24 @@ import type {
   CommandSource,
   CommandStep,
 } from '../lib/command-menu/commands';
+import {
+  assigneeChangeText,
+  labelsChangeText,
+  priorityChangeText,
+  statusChangeText,
+} from '../lib/issue/change-announcement';
 import { issueKey } from '../lib/issue/issue-key';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
-import { type MoveTargets, useIssue, useIssueLabels, useLabels, useProjectViewers, useRow } from '../lib/store';
+import {
+  type MoveTargets,
+  personLabel,
+  useIssue,
+  useIssueLabels,
+  useLabels,
+  useProjectViewers,
+  useRow,
+} from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
@@ -45,7 +59,8 @@ import { priorityItems } from './priority-picker';
 import { projectSections } from './project-picker';
 import { statusItems } from './status-picker';
 
-type Send = <N extends MutationName>(name: N, args: MutationArgs<N>) => unknown;
+/** `announcement` is what a screen reader hears once the change is accepted (#389). */
+type Send = <N extends MutationName>(name: N, args: MutationArgs<N>, announcement?: string) => unknown;
 
 type Options = {
   issue: SyncRow<'issue'>;
@@ -131,7 +146,8 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
             (item) => item.value === issue.status,
             (item) => {
               const status = issueStatusSchema.safeParse(item.value);
-              if (status.success) send('issue.set_status', { issue_id: issue.id, status: status.data });
+              if (status.success)
+                send('issue.set_status', { issue_id: issue.id, status: status.data }, statusChangeText(status.data));
             },
           ),
         ),
@@ -156,7 +172,12 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
             (item) => item.value === issue.priority,
             (item) => {
               const priority = issuePrioritySchema.safeParse(item.value);
-              if (priority.success) send('issue.set_priority', { issue_id: issue.id, priority: priority.data });
+              if (priority.success)
+                send(
+                  'issue.set_priority',
+                  { issue_id: issue.id, priority: priority.data },
+                  priorityChangeText(priority.data),
+                );
             },
           ),
         ),
@@ -166,8 +187,13 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
   const assigneeId = issue.assignee_id;
   const assign = (value: string) => {
     const next = assigneeOfValue(value, myId);
-    if (next !== undefined && next !== assigneeId)
-      send('issue.set_assignee', { issue_id: issue.id, assignee_id: next });
+    if (next === undefined || next === assigneeId) return;
+    const person = next === null ? null : viewers.find((user) => user.id === next);
+    send(
+      'issue.set_assignee',
+      { issue_id: issue.id, assignee_id: next },
+      assigneeChangeText(person ? personLabel(person) : null),
+    );
   };
   const assignees = flatten(assigneeSections(viewers, myId, assigneeId)).filter((item) => !item.disabled);
   result.push({
@@ -206,7 +232,12 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
       titleStartOnly: true,
       run: (menu) => {
         menu.close();
-        send('issue.set_assignee', { issue_id: issue.id, assignee_id: myId });
+        const me = viewers.find((user) => user.id === myId);
+        send(
+          'issue.set_assignee',
+          { issue_id: issue.id, assignee_id: myId },
+          assigneeChangeText(me ? personLabel(me) : null),
+        );
       },
     });
   }
@@ -236,10 +267,14 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
             description: onIssue.has(item.value) ? 'On this issue' : undefined,
             run: (menu: CommandRunContext) => {
               menu.close();
-              send(onIssue.has(item.value) ? 'issue.remove_label' : 'issue.add_label', {
-                issue_id: issue.id,
-                label_id: item.value,
-              });
+              const names = labels
+                .filter((label) => onIssue.has(label.id) !== (label.id === item.value))
+                .map((label) => label.name);
+              send(
+                onIssue.has(item.value) ? 'issue.remove_label' : 'issue.add_label',
+                { issue_id: issue.id, label_id: item.value },
+                labelsChangeText(names),
+              );
             },
           })),
         ),
@@ -336,7 +371,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
   const source = useMemo<CommandSource | null>(() => {
     if (!issue || !project) return null;
     const displayId = issueKey(project.prefix, issue);
-    const send: Send = (name, args) => void mutate(name, args);
+    const send: Send = (name, args, announcement) => void mutate(name, args, announcement);
     const move = !hasIssueNumber(issue)
       ? undefined
       : { targets: moving.targets, online: moving.online, request: moving.request };

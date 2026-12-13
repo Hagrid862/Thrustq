@@ -2,6 +2,7 @@
 
 import type { MutationArgs, MutationName } from '@thrustq/shared';
 import { useCallback } from 'react';
+import { announce, noteOwnChange } from '../announce';
 import { safeReportError } from '../report-error';
 import type { MutationHandle } from '../sync';
 import { useConnectionGuard, useSyncEngine } from '../sync/provider';
@@ -19,8 +20,14 @@ export type IssueMutation = {
   /**
    * Sends a mutation. The optimistic change is in the store before it returns; a refusal later is rolled back with a
    * toast by the engine. Returns `null` when nothing was sent (sync isn't running, or the queue write failed: toast).
+   * `announcement` is what a screen reader hears once the change is accepted ("Status set to Done", #389), said in
+   * the shell's polite live region. Pass it only for the person's own change, never for a poll or a sync.
    */
-  mutate: <N extends MutationName>(name: N, args: MutationArgs<N>) => Promise<MutationHandle | null>;
+  mutate: <N extends MutationName>(
+    name: N,
+    args: MutationArgs<N>,
+    announcement?: string,
+  ) => Promise<MutationHandle | null>;
 };
 
 /** The engine and the connection, for a picker that changes an issue. */
@@ -29,10 +36,18 @@ export function useIssueMutation(): IssueMutation {
   const { canEdit, online } = useConnectionGuard();
 
   const mutate = useCallback(
-    async <N extends MutationName>(name: N, args: MutationArgs<N>): Promise<MutationHandle | null> => {
+    async <N extends MutationName>(
+      name: N,
+      args: MutationArgs<N>,
+      announcement?: string,
+    ): Promise<MutationHandle | null> => {
       if (!engine) return null;
       try {
-        return await engine.mutate(name, args);
+        // Before the change reaches the store, so the issue view's pull announcer knows this one is already said.
+        if (announcement && 'issue_id' in args && typeof args.issue_id === 'string') noteOwnChange(args.issue_id);
+        const handle = await engine.mutate(name, args);
+        if (announcement && handle) announce(announcement);
+        return handle;
       } catch (error) {
         safeReportError(error);
         toast('Couldn’t save your change.', { kind: 'rollback' });

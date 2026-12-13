@@ -4,7 +4,9 @@ import { IconCalendar, IconUser } from '@tabler/icons-react';
 import { dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { madeRecentChange } from '../lib/announce';
 import { cx } from '../lib/cx';
+import { assigneeChangeText } from '../lib/issue/change-announcement';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
 import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
@@ -56,7 +58,12 @@ export function IssueProperties({ issue, workspace, className }: Props) {
     'issue.assign-to-me',
     () => {
       if (!canAssignMe || !myId) return false;
-      void mutate('issue.set_assignee', { issue_id: issue.id, assignee_id: myId });
+      const me = viewers.find((user) => user.id === myId);
+      void mutate(
+        'issue.set_assignee',
+        { issue_id: issue.id, assignee_id: myId },
+        assigneeChangeText(me ? personLabel(me) : null),
+      );
     },
     { enabled: canAssignMe },
   );
@@ -270,8 +277,8 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
 
 /**
  * Says what changed, in a polite live region that is always mounted (accessibility.md: changes by others are announced).
- * Nothing is said for the first render, only for a value that differs from the one before, so a pull, a rollback and
- * your own change all read the same way: "Status changed to Done".
+ * Nothing is said for the first render, only for a value that differs from the one before, so a pull and a rollback read
+ * the same way: "Status changed to Done". Your own change is said by `announce` (#389), so it is not said twice here.
  */
 function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
   const assignee = useUser(issue.assignee_id);
@@ -291,7 +298,9 @@ function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
   useEffect(() => {
     const changed = Object.keys(values).filter((name) => values[name] !== previous.current[name]);
     previous.current = values;
-    if (changed.length > 0) setMessage(changed.map((name) => `${name} changed to ${values[name]}`).join('. '));
+    // Your own change is said by `announce` ('Status set to Done'): not again, in other words.
+    if (changed.length > 0 && !madeRecentChange(issue.id))
+      setMessage(changed.map((name) => `${name} changed to ${values[name]}`).join('. '));
   }, [key]);
 
   return (

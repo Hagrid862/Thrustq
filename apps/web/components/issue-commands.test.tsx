@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { COPY_BLOCKED_TEXT } from '../lib/issue/copy';
 import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
@@ -53,11 +54,13 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
 const titles = () => optionTexts(screen.getByRole('listbox'));
+const said = () => getAnnouncements().map((entry) => entry.text);
 const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: 'Back' })?.textContent;
 
 describe('IssueCommands in the command menu', () => {
   afterEach(() => {
     cleanup();
+    resetAnnouncements();
     vi.restoreAllMocks();
     vi.mocked(toast).mockClear();
   });
@@ -206,6 +209,30 @@ describe('IssueCommands in the command menu', () => {
     await again.user.keyboard('labels{Enter}bug{Enter}');
     expect(again.mutate).toHaveBeenCalledWith('issue.remove_label', { issue_id: ISSUE, label_id: BUG });
     expect(again.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces each accepted change politely, with the words of the pickers', async () => {
+    const { user } = setup();
+    await open(user);
+    await user.keyboard('status{Enter}prog{Enter}');
+    await waitFor(() => expect(said()).toEqual(['Status set to In Progress']));
+    await open(user);
+    await user.keyboard('priority{Enter}urgent{Enter}');
+    await waitFor(() => expect(said().at(-1)).toBe('Priority set to Urgent'));
+    await open(user);
+    await user.keyboard('assign to me{Enter}');
+    await waitFor(() => expect(said().at(-1)).toBe('Assigned to Ana'));
+    await open(user);
+    await user.keyboard('labels{Enter}feat{Enter}');
+    await waitFor(() => expect(said().at(-1)).toBe('Labels: Bug, Feature'));
+  });
+
+  it('announces nothing for a status the issue already has', async () => {
+    const { user } = setup();
+    await open(user);
+    await user.keyboard('status{Enter}todo{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(said()).toEqual([]);
   });
 
   it('does not list labels in a workspace that has none', async () => {

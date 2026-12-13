@@ -82,7 +82,10 @@ describe('ProjectView', () => {
     );
     open('WEB', { store });
     expect(screen.getByRole('link', { name: 'Fix the login' })).toBeTruthy();
-    expect(screen.queryByRole('img', { name: 'New assignment' })).toBeNull();
+    expect(document.querySelector('[data-new-assignment]')).toBeNull();
+    expect(screen.getByRole('group', { name: /Fix the login/ }).getAttribute('aria-label')).not.toContain(
+      'new assignment',
+    );
   });
 
   describe('the header', () => {

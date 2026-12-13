@@ -215,15 +215,20 @@ describe('new assignments (F16, D24)', () => {
     listStore({
       assignment_marker: [marker(id('e1'), LOGIN), marker(id('e2'), KEYS), marker(id('e3'), OLD_TASK, true)],
     });
-  const dots = () => screen.queryAllByRole('img', { name: 'New assignment' });
+  const dots = () => [...document.querySelectorAll('[data-new-assignment]')];
   const markAll = () => screen.queryByRole('button', { name: 'Mark all as seen' });
 
-  it('draws a dot on the rows of new assignments only, named for a screen reader', () => {
+  it('draws a dot on the rows of new assignments only, and says so in the row’s name', () => {
     open({ store: withMarkers() });
     expect(dots()).toHaveLength(2);
-    expect(within(rowFor('Fix the login')).getByRole('img', { name: 'New assignment' })).toBeTruthy();
-    expect(within(rowFor('Rotate keys')).getByRole('img', { name: 'New assignment' })).toBeTruthy();
-    expect(within(rowFor('Wind it down')).queryByRole('img', { name: 'New assignment' })).toBeNull();
+    for (const title of ['Fix the login', 'Rotate keys']) {
+      expect(rowFor(title).querySelector('[data-new-assignment]'), title).not.toBeNull();
+      expect(rowFor(title).getAttribute('aria-label'), title).toContain('new assignment');
+    }
+    expect(rowFor('Wind it down').querySelector('[data-new-assignment]')).toBeNull();
+    expect(rowFor('Wind it down').getAttribute('aria-label')).not.toContain('new assignment');
+    // The dot is decoration: the row's name carries "new assignment".
+    expect(screen.queryByRole('img', { name: 'New assignment' })).toBeNull();
   });
 
   it('draws no dot, and no button, when nothing is new', () => {

@@ -13,6 +13,7 @@ import {
   selectLabelByName,
   selectLabels,
   selectNewAssignmentCount,
+  selectNewAssignmentIssueIds,
   selectProjectsOf,
   selectSubIssueProgress,
   selectTeamsOf,
@@ -141,6 +142,8 @@ describe('selectors', () => {
     expect(run(store, (query) => selectHasNewAssignment(query, id('d1'), ANA))).toBe(true);
     expect(run(store, (query) => selectHasNewAssignment(query, id('d3'), ANA))).toBe(false);
     expect(run(store, (query) => selectHasNewAssignment(query, id('d1'), BEN))).toBe(false);
+    expect(run(store, (query) => selectNewAssignmentIssueIds(query, ANA))).toEqual([id('d1')]);
+    expect(run(store, (query) => selectNewAssignmentIssueIds(query, BEN))).toEqual([]);
   });
 
   it('gives an issue’s labels by name', () => {

@@ -1,0 +1,181 @@
+import type { Page } from '@playwright/test';
+import { expectNoSeriousAxeViolations, seriousAxeFindings } from '../support/axe';
+import { expect, newAddress, test } from '../support/fixtures';
+import { firstRun, requestSignInEmail } from '../support/flows';
+import { signInFrom } from '../support/mail-parse';
+import { mailbox } from '../support/mailbox';
+
+// Axe on every screen these tests visit, in both colour modes (#217). A screen is scanned when it is in the state a
+// person sees it in; `expectNoSeriousAxeViolations` fails on any serious or critical finding.
+
+/**
+ * Closes the open dialog with Escape and waits until it, and its scrim, are gone. Focus returns to the button that
+ * opened it, whose tooltip would cover the next one, so the focus is dropped too.
+ */
+async function closeDialog(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
+test('the sign-in screens have no serious or critical axe findings', async ({ page, browser }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Sign in: email');
+
+  const address = newAddress('ada');
+  await requestSignInEmail(page, address);
+  await expectNoSeriousAxeViolations(page, 'Sign in: check your email');
+
+  const { code } = signInFrom(await mailbox.waitFor(address));
+  await page.getByLabel('Sign-in code').fill(code === '000000' ? '111111' : '000000');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText("That code doesn't match.")).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Sign in: wrong code');
+
+  await page.getByLabel('Sign-in code').fill(code);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByLabel('Workspace name')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'First run: name the workspace');
+  await page.getByLabel('Workspace name').fill('Acme Rockets');
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await expect(page.getByText('No issues yet.')).toBeVisible();
+
+  // A stranger, now that the workspace exists: the invite-only answer.
+  const stranger = await (await browser.newContext()).newPage();
+  await stranger.goto('/sign-in');
+  await stranger.getByLabel('Email').fill(newAddress('stranger'));
+  await stranger.getByRole('button', { name: 'Continue' }).click();
+  await expect(stranger.getByRole('heading', { name: 'Thrustq is invite-only for now' })).toBeVisible();
+  await expectNoSeriousAxeViolations(stranger, 'Sign in: invite-only');
+  await stranger.context().close();
+});
+
+test('the page a sign-in link opens has no serious or critical axe findings', async ({ page }) => {
+  const address = newAddress('ada');
+  await page.goto('/sign-in');
+  await requestSignInEmail(page, address);
+  const { link } = signInFrom(await mailbox.waitFor(address));
+  await page.goto(link);
+  await expect(page.getByRole('heading', { name: 'Sign in to Thrustq' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Sign in: confirm the link');
+});
+
+test('the screens of a workspace have no serious or critical axe findings', async ({ page }) => {
+  test.setTimeout(120_000);
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  // The workspace is named by its slug until the first sync ends; creating anything before that is refused.
+  await expect(page.getByRole('button', { name: 'Acme Rockets' }).first()).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue list: empty project');
+
+  // Quick create, collapsed, then two issues.
+  await page.getByRole('button', { name: 'Create issue' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Create issue' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Create issue: collapsed');
+  await page.getByRole('button', { name: 'Add details' }).click();
+  await expectNoSeriousAxeViolations(page, 'Create issue: expanded');
+  await page.getByRole('textbox', { name: 'Issue title' }).fill('Fix the launch pad');
+  await page.getByRole('button', { name: 'Create issue' }).last().click();
+  await expect(page.getByRole('link', { name: 'Fix the launch pad' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Toast: issue created');
+
+  await page.getByRole('button', { name: 'Create issue' }).first().click();
+  await page.getByRole('textbox', { name: 'Issue title' }).fill('Order more fuel');
+  await page.getByRole('textbox', { name: 'Issue title' }).press('Control+Enter');
+  await expect(page.getByRole('link', { name: 'Order more fuel' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The list, with rows, and what opens from it.
+  await expectNoSeriousAxeViolations(page, 'Issue list');
+  await page
+    .getByRole('button', { name: /^Status: / })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog', { name: /status/i })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Picker: status');
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('button', { name: /^Assignee: / })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog', { name: /assign/i })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Picker: assignee');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Filters' })).toBeVisible();
+  await page.getByRole('complementary', { name: 'Filters' }).getByText('Backlog', { exact: true }).click();
+  await expectNoSeriousAxeViolations(page, 'Filters panel and chips');
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Command menu' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Command menu: root');
+  await page.getByRole('combobox').fill('zzzz-no-such-command');
+  await expectNoSeriousAxeViolations(page, 'Command menu: no results');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByText('Board', { exact: true }).click();
+  await expect(page.getByRole('group', { name: /Backlog/ })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Board');
+  await page.getByText('List', { exact: true }).click();
+
+  // The issue view, and what it holds.
+  await page.getByRole('link', { name: 'Fix the launch pad' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Activity' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue view');
+  await page.getByRole('textbox', { name: 'Add a comment' }).fill('Pad 39A needs a new coat of paint.');
+  await page.getByRole('button', { name: 'Comment' }).click();
+  await expect(page.getByRole('article').getByText('Pad 39A needs a new coat of paint.')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue view: with a comment');
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue menu');
+  await page.keyboard.press('Escape');
+
+  // My issues, the settings pages and the dialogs that open from the sidebar.
+  await page.goto('/acme-rockets/my-issues');
+  await expect(page.getByRole('heading', { level: 1, name: 'My issues' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'My issues: nothing assigned');
+  await page.goto('/acme-rockets/settings/members');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Workspace members');
+  await page.goto('/acme-rockets/settings');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Workspace settings');
+  await page.getByRole('link', { name: 'Project settings of Triage' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Project settings');
+  await page.getByRole('link', { name: 'Settings of Acme Rockets' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Team settings');
+
+  await page.getByRole('button', { name: 'Invite people' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Invite people');
+  await closeDialog(page);
+  await page.getByRole('button', { name: 'Create team' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Create team');
+  await closeDialog(page);
+  await page.getByRole('button', { name: 'Create project in Acme Rockets' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Create project');
+  await closeDialog(page);
+
+  await page.goto('/acme-rockets/project/NOPE');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Not found');
+});
+
+test('the scan fails on a serious finding', async ({ page }) => {
+  // The guard of the guard: a button with no name is critical, so a scan that finds nothing there is not scanning.
+  await page.setContent(
+    '<!doctype html><html lang="en"><title>Test</title><main><h1>Test</h1><button></button></main>',
+  );
+  const findings = await seriousAxeFindings(page, 'A button with no name');
+  expect(findings.join('\n')).toMatch(/\[critical\] button-name on "A button with no name" \(light\)/);
+  expect(findings.join('\n')).toMatch(/\[critical\] button-name on "A button with no name" \(dark\)/);
+});

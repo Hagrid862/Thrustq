@@ -95,12 +95,13 @@ export function FilterChip(props: Props) {
         <span className="text-text-secondary">{field}</span>
         <span className="text-text-tertiary">{operator}</span> <span className="text-text-primary">{value}</span>
       </button>
-      {/* 16 px to look at, 24 × 24 to hit (the `before` box), 44 × 44 on phones. */}
+      {/* 16 px to look at, a 24 × 24 button to hit (negative margins keep the chip's layout), 44 × 44 on phones (the
+          `before` box). The button itself is 24 px so a checker that ignores pseudo-elements (axe, target-size) sees it. */}
       <button
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative mr-2 inline-flex size-16 items-center justify-center rounded-4 text-text-tertiary before:absolute before:-inset-4 hover:text-text-primary max-md:before:-inset-14"
+        className="relative -my-4 -mr-2 -ml-4 inline-flex size-24 items-center justify-center rounded-4 text-text-tertiary hover:text-text-primary max-md:before:absolute max-md:before:-inset-10"
       >
         <Icon as={IconX} size={14} />
       </button>

@@ -362,7 +362,8 @@ export function Picker(props: PickerProps) {
       >
         <Dialog.Trigger ref={triggerRef} render={trigger} disabled={disabled} />
         <Dialog.Portal>
-          <Dialog.Backdrop className={scrimClass} />
+          {/* `forceRender`: inside another dialog (Create issue) Base UI draws no backdrop of a nested one, and a tap outside would not close the sheet. */}
+          <Dialog.Backdrop forceRender className={scrimClass} />
           <Dialog.Popup
             ref={popupRef}
             aria-label={label}

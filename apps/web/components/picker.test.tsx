@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import { Dialog } from '@base-ui/react/dialog';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -537,6 +539,28 @@ describe('Picker on a phone', () => {
     await openPicker(user, 'Status');
     await user.click(document.querySelector('[class*="bg-overlay-scrim"]') as HTMLElement);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('inside another dialog it has its own scrim: a tap there closes only the sheet', async () => {
+    setViewportWidth(390);
+    const user = userEvent.setup();
+    render(
+      <Dialog.Root open>
+        <Dialog.Portal>
+          <Dialog.Backdrop />
+          <Dialog.Popup aria-label="Create issue">
+            <Picker label="Change status" items={statuses} trigger={trigger} />
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Status' }));
+    await screen.findByRole('dialog', { name: 'Change status' });
+    const scrims = document.querySelectorAll('[class*="bg-overlay-scrim"]');
+    expect(scrims).toHaveLength(1);
+    await user.click(scrims[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change status' })).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Create issue' })).toBeTruthy();
   });
 
   it('stays a popover on a wide window', async () => {

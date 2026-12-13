@@ -16,3 +16,13 @@ export async function expectAfterPull(page: Page, assertion: () => Promise<void>
     await assertion();
   }).toPass({ intervals: [250, 500, 1000], timeout: 20_000 });
 }
+
+/**
+ * A pull whose answer has come: for the checks that something is NOT there yet, which would hold just as well if the
+ * pull had not happened. `pull` alone only asks for it.
+ */
+export async function pullAndWait(page: Page): Promise<void> {
+  const answered = page.waitForResponse((response) => response.url().includes('/api/sync/pull'));
+  await pull(page);
+  await answered;
+}

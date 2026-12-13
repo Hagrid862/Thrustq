@@ -2,7 +2,7 @@ import { blockSync, expectSynced, goOffline, goOnline, syncState } from '../supp
 import { expect, test } from '../support/fixtures';
 import { createIssue, issueRow, setIssueStatus, setStatus } from '../support/issue-ui';
 import { ownerAndMember } from '../support/members';
-import { expectAfterPull, pull } from '../support/pull';
+import { expectAfterPull, pull, pullAndWait } from '../support/pull';
 
 // F17 and success criterion 9: a dropped connection, a refresh and a closed tab lose no change. Ben works, Ada
 // looks at the same project in a browser of her own and sees his changes only once they have reached the server.
@@ -36,7 +36,7 @@ test('Ben works through a dropped connection and every change reaches Ada when i
   await expect(syncState(ben)).toContainText('Offline, changes will sync');
 
   // Nothing has reached the server: Ada, after a pull, sees none of it.
-  await pull(ada);
+  await pullAndWait(ada);
   await expect(issueRow(ada, 'ACM-1')).toHaveAccessibleName(/Backlog/);
   await expect(issueRow(ada, 'ACM-2')).toHaveCount(0);
 
@@ -83,7 +83,7 @@ test('a refresh loses no change: what the server has not got yet is still there,
   // A refresh while it waits: the change is still on the page, from the copy on this device.
   await ben.reload();
   await expect(issueRow(ben, 'ACM-1')).toHaveAccessibleName(/Todo/);
-  await pull(ada);
+  await pullAndWait(ada);
   await expect(issueRow(ada, 'ACM-1')).toHaveAccessibleName(/Backlog/);
 
   // The server is reachable again, and the change goes out from the new page.
@@ -115,7 +115,7 @@ test('a closed tab loses no change: the queue is there when the app is opened ag
   await tab.goto('/acme-rockets/project/ACM');
   await expect(issueRow(tab, 'ACM-1')).toHaveAccessibleName(/In Review/);
   await expect(issueRow(tab, 'ACM-?')).toHaveAccessibleName(/Write the release notes/);
-  await pull(ada);
+  await pullAndWait(ada);
   await expect(issueRow(ada, 'ACM-1')).toHaveAccessibleName(/Backlog/);
 
   // Reachable again: both go out, and Ada has them.

@@ -22,7 +22,7 @@ export async function createIssue(page: Page, title: string, options: { key?: bo
   await dialog.getByRole('textbox', { name: 'Issue title' }).fill(title);
   await dialog.getByRole('button', { name: 'Create issue' }).click();
   await expect(dialog).toBeHidden();
-  const toast = page.getByText(/^[A-Z]+-[\d?]+ created$/).first();
+  const toast = page.getByText(/^[A-Z]+-[\d?]+ created$/).last();
   await expect(toast).toBeAttached();
   return ((await toast.textContent()) ?? '').replace(' created', '');
 }

@@ -1,16 +1,20 @@
 'use client';
 
 import {
+  IconArrowsExchange,
   IconCircleDashed,
   IconCopy,
   IconFlag,
+  IconInbox,
   IconLink,
   IconSparkles,
+  IconSquareRounded,
   IconTag,
   IconUser,
   IconUserPlus,
 } from '@tabler/icons-react';
 import {
+  hasIssueNumber,
   issuePrioritySchema,
   issueStatusSchema,
   type MutationArgs,
@@ -28,13 +32,17 @@ import type {
 import { issueKey } from '../lib/issue/issue-key';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
-import { useIssue, useIssueLabels, useLabels, useProjectViewers, useRow } from '../lib/store';
+import { type MoveTargets, useIssue, useIssueLabels, useLabels, useProjectViewers, useRow } from '../lib/store';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useRegisterCommands } from './command-menu-provider';
+import { Icon } from './icon';
 import { labelItems } from './labels-picker';
+import { useMoveIssue } from './move-issue-dialog';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
+import { projectSections } from './project-picker';
 import { statusItems } from './status-picker';
 
 type Send = <N extends MutationName>(name: N, args: MutationArgs<N>) => unknown;
@@ -51,6 +59,17 @@ type Options = {
   labels: readonly SyncRow<'label'>[];
   applied: readonly SyncRow<'label'>[];
   send: Send;
+  /**
+   * Move to project (F14, #116): the projects the issue can go to, by team, whether the server is reachable (the new
+   * number comes from it, so the command is disabled offline) and what picking a project does (open the confirmation).
+   * Without targets, or without `move`, the command isn't listed: there is nowhere to move to.
+   */
+  move?: {
+    targets: readonly MoveTargets[];
+    online: boolean;
+    /** Called once the menu is gone, so the confirmation dialog doesn't start while the menu still holds focus. */
+    request: (projectId: string) => void;
+  };
 };
 
 const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
@@ -63,7 +82,7 @@ const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): Picke
  * "Assign to me" when it is already you or you can't see the project, labels when the workspace has none, and a row
  * that would do nothing (the picker's disabled row). Picking runs the same mutation as the picker, offline too, and closes.
  */
-export function issueCommands({ issue, displayId, myId, viewers, labels, applied, send }: Options): Command[] {
+export function issueCommands({ issue, displayId, myId, viewers, labels, applied, send, move }: Options): Command[] {
   const stepOf = (
     id: string,
     group: CommandGroupId,
@@ -227,6 +246,45 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
     });
   }
 
+  if (move && move.targets.length > 0) {
+    const { targets, online, request } = move;
+    // The picker's labels: a name two teams share gets the team's name.
+    const names = new Map(flatten(projectSections(targets, true)).map((item) => [item.value, item.label]));
+    result.push({
+      id: 'issue-actions:move',
+      title: 'Move to project…',
+      group: 'issue',
+      icon: IconArrowsExchange,
+      reference: displayId,
+      keywords: ['project', 'transfer', 'team'],
+      opensStep: true,
+      // The new number comes from the server (ADR 0002): offline the row says so and does nothing.
+      disabledReason: online ? undefined : NEEDS_CONNECTION_TEXT,
+      run: () =>
+        step(
+          'Move to project',
+          'Find a project…',
+          targets.flatMap(({ team, projects }) =>
+            projects.map((project) => ({
+              id: `issue-actions:move:${project.id}`,
+              title: names.get(project.id) ?? project.name,
+              group: 'projects' as const,
+              leading: (
+                <span aria-hidden>
+                  <Icon as={project.id === team.default_project_id ? IconInbox : IconSquareRounded} size={16} />
+                </span>
+              ),
+              keywords: [project.prefix, team.name],
+              run: (menu: CommandRunContext) => {
+                menu.close();
+                menu.afterClose(() => request(project.id));
+              },
+            })),
+          ),
+        ),
+    });
+  }
+
   return result;
 }
 
@@ -270,6 +328,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
   const applied = useIssueLabels(issueId ?? '');
   const myId = useSyncIdentity()?.userId;
   const { canEdit, mutate } = useIssueMutation();
+  const moving = useMoveIssue(issueId ?? '');
 
   const copy = useIssueCopy(issueId, workspace);
 
@@ -277,10 +336,26 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     if (!issue || !project) return null;
     const displayId = issueKey(project.prefix, issue);
     const send: Send = (name, args) => void mutate(name, args);
-    const edits = canEdit ? issueCommands({ issue, displayId, myId, viewers, labels, applied, send }) : [];
+    const move = !hasIssueNumber(issue)
+      ? undefined
+      : { targets: moving.targets, online: moving.online, request: moving.request };
+    const edits = canEdit ? issueCommands({ issue, displayId, myId, viewers, labels, applied, send, move }) : [];
     return { id: 'issue-actions', commands: [...edits, ...(copy ? copyCommands({ copy, displayId }) : [])] };
-  }, [issue, project, canEdit, mutate, myId, viewers, labels, applied, copy]);
+  }, [
+    issue,
+    project,
+    canEdit,
+    mutate,
+    myId,
+    viewers,
+    labels,
+    applied,
+    copy,
+    moving.targets,
+    moving.online,
+    moving.request,
+  ]);
 
   useRegisterCommands(source);
-  return null;
+  return moving.dialog;
 }

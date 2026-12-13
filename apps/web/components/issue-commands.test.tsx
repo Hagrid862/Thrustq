@@ -7,14 +7,14 @@ import { COPY_BLOCKED_TEXT } from '../lib/issue/copy';
 import { id } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, FEATURE, ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
-import { ANA, BEN, SECURITY } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, SECURITY, WEBSITE } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
-import { fakeEngine, type IDLE, optionTexts } from './issue-picker-testing';
+import { fakeEngine, type IDLE, OFFLINE, optionTexts } from './issue-picker-testing';
 
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
@@ -71,6 +71,7 @@ describe('IssueCommands in the command menu', () => {
       'WEB-42Assign to…',
       'WEB-42Assign to me',
       'WEB-42Add labels…',
+      'WEB-42Move to project…',
       'WEB-42Copy issue ID',
       'WEB-42Copy link',
       'WEB-42Copy prompt',
@@ -82,6 +83,7 @@ describe('IssueCommands in the command menu', () => {
       'A',
       'I',
       'L',
+      null,
       null,
       null,
       null,
@@ -214,7 +216,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ store });
     await open(user);
     expect(titles().join(' ')).not.toContain('labels');
-    expect(titles()).toHaveLength(7);
+    expect(titles()).toHaveLength(8);
   });
 
   it('follows the issue in context: another issue gives its own ID and values', async () => {
@@ -230,7 +232,7 @@ describe('IssueCommands in the command menu', () => {
     await user.keyboard('status{Enter}');
     await user.keyboard('{Escape}');
     expect(chip()).toBeUndefined();
-    expect(titles()).toHaveLength(8);
+    expect(titles()).toHaveLength(9);
   });
 
   it('stops listing when the registering page goes away', async () => {
@@ -329,6 +331,79 @@ describe('IssueCommands in the command menu', () => {
       await user.keyboard('{Enter}');
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Link copied'));
       expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/${ISSUE}`);
+    });
+  });
+
+  describe('Move to project (F14, #116)', () => {
+    it('lists the projects the person sees, except the issue’s own, grouped under Projects', async () => {
+      const { user } = setup();
+      await open(user);
+      await user.keyboard('move{Enter}');
+      expect(chip()).toBe('Move to project');
+      expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Find a project…');
+      expect(screen.getByRole('group', { name: 'Projects' })).toBeTruthy();
+      expect(titles()).toEqual(['Mobile', 'Ops', 'Security', 'Website']);
+    });
+
+    it('filters by name or prefix and asks before moving, naming the new ID and the unassign notice', async () => {
+      const { user, mutate } = setup();
+      await open(user);
+      await user.keyboard('move{Enter}site{Enter}');
+      expect(mutate).not.toHaveBeenCalled();
+      const dialog = await screen.findByRole('dialog', { name: 'Move WEB-42 to Website?' });
+      expect(dialog.textContent).toContain('WEB-42 will get a new ID in Website. Links to WEB-42 will keep working.');
+      // Ben, the assignee, sees Website.
+      expect(dialog.textContent).not.toContain('unassigned');
+      await user.click(within(dialog).getByRole('button', { name: 'Move issue' }));
+      expect(mutate).toHaveBeenCalledWith('issue.move', { issue_id: ISSUE, project_id: WEBSITE });
+    });
+
+    it('says before confirming that an assignee who cannot see the target will be unassigned', async () => {
+      const { user, mutate } = setup();
+      await open(user);
+      await user.keyboard('move{Enter}ops{Enter}');
+      const dialog = await screen.findByRole('dialog', { name: 'Move WEB-42 to Ops?' });
+      expect(dialog.textContent).toContain('Ben will be unassigned.');
+      expect(mutate).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('opens the confirmation after the menu is gone and gives focus back to the page', async () => {
+      const { user } = setup();
+      screen.getByRole('button', { name: 'Page' }).focus();
+      await open(user);
+      await user.keyboard('move{Enter}sec{Enter}');
+      const dialog = await screen.findByRole('dialog', { name: 'Move WEB-42 to Security?' });
+      expect(screen.queryByRole('dialog', { name: 'Command menu' })).toBeNull();
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Page' })));
+    });
+
+    it('is disabled offline with the message and does nothing', async () => {
+      const { user, mutate } = setup({ status: OFFLINE });
+      await open(user);
+      const row = screen.getByRole('option', { name: /Move to project/ });
+      expect(row.getAttribute('aria-disabled')).toBe('true');
+      expect(row.textContent).toContain('Needs a connection');
+      await user.keyboard('move{Enter}');
+      // Still the first level: no step opened, no dialog.
+      expect(chip()).toBeUndefined();
+      expect(screen.queryByRole('dialog', { name: /Move WEB-42/ })).toBeNull();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('is not listed for an issue the server has not numbered yet', async () => {
+      const store = issueStore();
+      store.batch((tx) => {
+        tx.replaceConfirmed({
+          ...issueRows,
+          issue: issueRows.issue.map((row) => (row.id === ISSUE ? { ...row, number: 0 } : row)),
+        });
+      });
+      const { user } = setup({ store });
+      await open(user);
+      expect(titles().join(' ')).not.toContain('Move to project');
     });
   });
 });

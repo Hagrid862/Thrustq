@@ -326,7 +326,7 @@ function SavedViewsSection({ workspace, userId }: { workspace: string; userId: s
       >
         Saved views
       </h2>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex max-h-[30vh] flex-col gap-2 overflow-y-auto">
         {views.map((view) => {
           const href = routes.view(workspace, view.id);
           return (

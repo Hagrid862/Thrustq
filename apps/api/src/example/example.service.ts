@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { CreateExample, Example } from '@thrustq/shared';
+
+/**
+ * The most examples `create` keeps. The route is open to every signed-in person and the map lives as long as the
+ * process, so without a cap one member could fill the API's memory (security review, #223).
+ */
+export const MAX_EXAMPLES = 1000;
 
 /** In memory until the database has tables. `visible: false` stands in for a private project the caller isn't in. */
 @Injectable()
@@ -25,6 +31,7 @@ export class ExampleService {
   }
 
   create(input: CreateExample): Example {
+    if (this.examples.size >= MAX_EXAMPLES) throw new ConflictException('There are too many examples');
     const example = { id: randomUUID(), ...input };
     this.examples.set(example.id, { ...example, visible: true });
     return example;

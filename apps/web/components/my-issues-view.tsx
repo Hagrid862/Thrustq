@@ -1,10 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import type { FilterField } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { myIssuesViewState } from '../lib/list/view-state';
+import { MY_ISSUES_FILTER_FIELDS } from '../lib/saved-views/model';
 import { useScopeIssueCount, useScopeMatchCount, useSidebarTeams, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { EmptyState } from './empty-state';
@@ -13,11 +13,9 @@ import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { IssueList } from './issue-list';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
+import { SaveViewButton } from './save-view-button';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-
-/** The assignee is always the person, so there is no assignee filter. */
-const FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'project'];
 
 /**
  * My issues (F10, #110), the start page: every issue assigned to the person across the projects they can see, grouped
@@ -36,7 +34,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   const userId = identity?.userId;
   const scope = useMemo(() => ({ assigneeId: userId ?? '' }), [userId]);
   const issueCount = useScopeIssueCount(scope);
-  const filterState = useIssueFilters(FILTER_FIELDS);
+  const filterState = useIssueFilters(MY_ISSUES_FILTER_FIELDS);
   const panel = useFiltersPanel();
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const teams = useSidebarTeams(userId);
@@ -72,7 +70,20 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
           list={<IssueList scope={scope} workspace={workspace} filters={filterState.filters} />}
           empty={<EmptyState kind={teams.length === 0 ? 'no-team' : 'my-issues'} />}
           onClearFilters={filterState.clear}
-          filterBar={<FilterBar state={filterState} onOpenPanel={panel.show} />}
+          filterBar={
+            <FilterBar
+              state={filterState}
+              onOpenPanel={panel.show}
+              actions={
+                <SaveViewButton
+                  workspace={workspace}
+                  target={{ scope: 'my_issues' }}
+                  filters={filterState.filters}
+                  layout="list"
+                />
+              }
+            />
+          }
         />
       </ShellContent>
     </FiltersLayout>

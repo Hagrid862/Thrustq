@@ -32,6 +32,7 @@ import {
   selectProjectMembers,
   selectProjectsOf,
   selectProjectViewers,
+  selectSavedViews,
   selectScopeIssueCount,
   selectScopeMatchCount,
   selectSidebarProjects,
@@ -210,6 +211,11 @@ export function usePrefixHolder(): (prefix: string) => string | undefined {
 /** The teams the sidebar lists for a person. */
 export function useSidebarTeams(userId: string | null | undefined): SyncRow<'team'>[] {
   return useQuery(`sidebar-teams:${userId}`, (query) => (userId ? selectSidebarTeams(query, userId) : []));
+}
+
+/** The person's saved views by name: the sidebar's "Saved views" (F19). */
+export function useSavedViews(userId: string | null | undefined): SyncRow<'saved_view'>[] {
+  return useQuery(`saved-views:${userId}`, (query) => (userId ? selectSavedViews(query, userId) : []));
 }
 
 /** A team's projects in the sidebar: visible to the person, not archived, Triage first. */

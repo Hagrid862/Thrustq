@@ -54,6 +54,7 @@ describe('EmptyState', () => {
   });
 
   it.each([
+    ['view-empty', 'No issues in this view.'],
     ['my-issues', 'Nothing assigned to you.'],
     ['no-team', "You're not in a team yet. Ask an owner to add you."],
   ] as const)('is only a sentence for %s', (kind, sentence) => {

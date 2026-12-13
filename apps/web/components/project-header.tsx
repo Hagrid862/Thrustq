@@ -3,6 +3,7 @@
 import { IconEdit, IconLayoutKanban, IconList, IconLock } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import type { ProjectLayout } from '../lib/project/layout-preference';
 import { routes } from '../lib/routes';
@@ -66,8 +67,9 @@ export function ProjectActions({
   filters,
   onToggleFilters,
   panelOpen = false,
+  children,
 }: {
-  projectId: string;
+  projectId?: string;
   /** The layout shown, which the switch marks. */
   layout?: ProjectLayout;
   onLayoutChange?: (layout: ProjectLayout) => void;
@@ -77,6 +79,8 @@ export function ProjectActions({
   onToggleFilters?: () => void;
   /** The filters panel is open: the toggle is pressed. */
   panelOpen?: boolean;
+  /** More buttons after Create issue: a saved view's menu (F19). */
+  children?: ReactNode;
 }) {
   const createIssue = useCreateIssue();
   return (
@@ -103,6 +107,7 @@ export function ProjectActions({
         className="max-md:size-44"
         onClick={() => createIssue.open({ projectId })}
       />
+      {children}
     </>
   );
 }

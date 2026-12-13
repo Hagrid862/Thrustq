@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FilterField } from './model';
-import { type IssueFiltersState, useIssueFilters } from './use-issue-filters';
+import { type IssueFiltersState, resetViewAddress, useIssueFilters } from './use-issue-filters';
 
 vi.mock('next/navigation', async () => (await import('../testing/search-params')).navigationMock());
 
@@ -118,5 +118,68 @@ describe('useIssueFilters', () => {
     const before = state.filters;
     rerender(<Probe />);
     expect(state.filters).toBe(before);
+  });
+});
+
+const viewDefaults = {
+  status: ['todo' as const],
+  priority: [],
+  label: [],
+  assignee: [],
+  project: [],
+};
+let viewState: IssueFiltersState;
+function ViewProbe() {
+  viewState = useIssueFilters(FIELDS, { defaults: viewDefaults });
+  return <output>{viewState.count}</output>;
+}
+
+describe('useIssueFilters on a saved view', () => {
+  beforeEach(() => go('/acme/views/v1'));
+  afterEach(cleanup);
+
+  it('shows the view’s stored filters on a plain address', () => {
+    render(<ViewProbe />);
+    expect(viewState.filters).toBe(viewDefaults);
+    expect(viewState.count).toBe(1);
+  });
+
+  it('ignores filter parameters until the address is marked as edited', () => {
+    go('/acme/views/v1?status=done');
+    render(<ViewProbe />);
+    expect(viewState.filters.status).toEqual(['todo']);
+  });
+
+  it('marks an edit in the address and shows it, also when every filter was cleared', () => {
+    render(<ViewProbe />);
+    act(() => viewState.toggle('priority', 'urgent'));
+    expect(address()).toBe('/acme/views/v1?status=todo&priority=urgent&edited=1');
+    expect(viewState.filters.priority).toEqual(['urgent']);
+    act(() => viewState.clear());
+    expect(address()).toBe('/acme/views/v1?edited=1');
+    expect(viewState.filters).toMatchObject({ status: [], priority: [] });
+    expect(viewState.active).toBe(false);
+  });
+
+  it('leaves the address plain again when the filters come back to the view’s', () => {
+    render(<ViewProbe />);
+    act(() => viewState.toggle('priority', 'urgent'));
+    act(() => viewState.toggle('priority', 'urgent'));
+    expect(address()).toBe('/acme/views/v1');
+    expect(viewState.filters.status).toEqual(['todo']);
+  });
+
+  it('keeps other parameters, such as the layout', () => {
+    go('/acme/views/v1?layout=board');
+    render(<ViewProbe />);
+    act(() => viewState.toggle('priority', 'urgent'));
+    expect(address()).toContain('layout=board');
+    expect(address()).toContain('edited=1');
+  });
+
+  it('is reset by resetViewAddress', () => {
+    go('/acme/views/v1?status=done&edited=1&layout=board&other=1');
+    resetViewAddress();
+    expect(address()).toBe('/acme/views/v1?other=1');
   });
 });

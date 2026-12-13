@@ -13,12 +13,15 @@ type Props = { className?: string } & (
   /** A page whose data isn't on this device and can't be fetched now (#189): offline, or sync failed. Not in Figma. */
   | { kind: 'offline' }
   | { kind: 'load-error'; onReload: () => void }
+  /** A saved view with no issue in it: its project was lost, or nothing matches yet (F19). No action. */
+  | { kind: 'view-empty' }
   | { kind: 'my-issues' | 'no-team' }
 );
 
 const sentences: Record<Props['kind'], string> = {
   project: 'No issues yet.',
   'first-run': 'No issues yet.',
+  'view-empty': 'No issues in this view.',
   'my-issues': 'Nothing assigned to you.',
   'no-results': 'No issues match these filters.',
   'no-team': "You're not in a team yet. Ask an owner to add you.",

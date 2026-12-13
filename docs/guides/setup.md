@@ -144,6 +144,17 @@ describe.runIf(hasTestDatabase)('issues', () => {
 
 Factories in `apps/api/src/test/factories.ts` create valid rows with unique defaults. Tests in one file share its database, so don't count on an empty table. Without `DATABASE_URL`, the database tests are skipped locally and fail in CI.
 
+### Fault injection on the web sync engine
+
+`apps/web/lib/sync/faults.test.ts` ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#testing), #209) puts the real sync engine (with its local database, store and queue) behind a network that drops requests, loses responses, delivers a request twice, answers late and closes the tab in the middle of a push, in front of a small in-memory server (`model-server.ts`) that keeps the protocol's promises: change log, stored results per `(client_id, mutation_id)`, numbers from a counter, collapse, purge and bootstrap. After each fault the engine syncs over a good connection and the test compares both sides: the confirmed copy in IndexedDB, the one in the store and the view equal what the server holds and the person may see, the queue is empty, the cursor is the server's, and no mutation ran twice on the server.
+
+The named scenarios cover one fault each. The `chaos` test mixes all of them with the person's edits, other people's edits, access changes, a second tab without a lock and reloads, from a seed. CI runs seeds 1 to 40 with 80 steps; a failure prints the seed and the command that replays it:
+
+```bash
+SYNC_FAULT_SEED=7 SYNC_FAULT_STEPS=80 pnpm --filter @thrustq/web test lib/sync/faults.test.ts
+SYNC_FAULT_RUNS=300 SYNC_FAULT_STEPS=150 pnpm --filter @thrustq/web test lib/sync/faults.test.ts   # search longer
+```
+
 ## Background jobs
 
 [pg-boss](https://github.com/timgit/pg-boss) 12 (ADR 0003): a queue and cron schedules in the same PostgreSQL, no Redis. The worker runs **inside the API process** (`apps/api/src/jobs/`); there is no separate service.

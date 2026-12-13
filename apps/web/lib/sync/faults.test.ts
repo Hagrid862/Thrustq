@@ -11,7 +11,7 @@
 // `SYNC_FAULT_TRACE=1` prints every step. CI runs the defaults, so its seeds are fixed.
 import type { PullRequest, PushRequest } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSyncState, type LocalDatabase, openLocalDatabase, readQueue, uuid7 } from '../local-db';
+import { getSyncState, type LocalDatabase, openLocalDatabase, readQueue, recordPushResults, uuid7 } from '../local-db';
 import { ANA, id, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { readConfirmedRows } from '../store/load';
 import { Store } from '../store/store';
@@ -381,6 +381,19 @@ describe('fault injection on the web sync engine', () => {
       expect(server.runs.size).toBe(2);
       await expectConverged(first, server, 'the first tab');
       await expectConverged(second, server, 'the second tab');
+    });
+
+    it('records a duplicated answer once: the entry keeps its first result and mark', async () => {
+      const tab = await syncedTab();
+      const { mutationId } = await tab.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+      const answer = { mutation_id: mutationId, status: 'applied', result: {} } as const;
+      const first = await recordPushResults(tab.db, [answer]);
+      const marked = await readQueue(tab.db);
+      const second = await recordPushResults(tab.db, [answer, answer]);
+      expect(first.applied).toHaveLength(1);
+      expect(second.applied, 'the same answer again changes nothing').toHaveLength(0);
+      expect(second.ignored).toEqual([mutationId, mutationId]);
+      expect(await readQueue(tab.db)).toEqual(marked);
     });
 
     it('answers the retry of a rejected mutation with the same rejection', async () => {

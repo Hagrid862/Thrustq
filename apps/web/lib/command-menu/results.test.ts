@@ -44,6 +44,17 @@ describe('matchRank for a command found by the start of its title only', () => {
   });
 });
 
+describe('matchRank for a command that needs several words (`minQueryWords`)', () => {
+  const markAll = command('mark-all', 'Mark all as seen', { titleStartOnly: true, minQueryWords: 2 });
+  it('is not found by its first word or a prefix of it, which are also the start of issue titles', () => {
+    for (const query of ['m', 'mark', 'marked', 'mark ']) expect(matchRank(markAll, query), query).toBeNull();
+  });
+  it('is found once the second word starts, and only by the start of its title', () => {
+    for (const query of ['mark a', 'mark all', 'Mark all as seen']) expect(matchRank(markAll, query), query).toBe(0);
+    for (const query of ['all', 'all as', 'mark r', 'seen']) expect(matchRank(markAll, query), query).toBeNull();
+  });
+});
+
 describe('resolveResults', () => {
   const sources = [
     source('a', [

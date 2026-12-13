@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+
+import { Dialog } from '@base-ui/react/dialog';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setViewportWidth } from '../lib/testing/viewport';
 import { Picker, type PickerItem, type PickerProps, type PickerSection } from './picker';
 
 const statuses: PickerItem[] = [
@@ -488,5 +491,82 @@ describe('Picker', () => {
     const { user } = renderPicker({ footnote: 'Needs a connection' });
     await openPicker(user, 'Status');
     expect(within(screen.getByRole('dialog')).getByText('Needs a connection')).toBeTruthy();
+  });
+});
+
+describe('Picker on a phone', () => {
+  afterEach(() => {
+    cleanup();
+    setViewportWidth(1440);
+  });
+
+  it('opens as a floating bottom sheet on the scrim: 8 px from the edges, radius 12, 44 px rows, no keycaps', async () => {
+    setViewportWidth(390);
+    const { user } = renderPicker({ items: people });
+    await openPicker(user, 'Status');
+    const sheet = screen.getByRole('dialog', { name: 'Change status' });
+    expect(sheet.getAttribute('aria-modal')).toBe('true');
+    for (const token of ['fixed', 'inset-x-8', 'bottom-8', 'rounded-12', 'bg-surface-overlay', 'shadow-overlay']) {
+      expect(sheet.classList.contains(token)).toBe(true);
+    }
+    expect(sheet.classList.contains('w-240')).toBe(false);
+    expect(document.querySelector('[class*="bg-overlay-scrim"]')).toBeTruthy();
+    const row = screen.getByRole('option', { name: /Unassigned/ });
+    expect(row.className).toContain('max-md:h-44');
+    // The keycap of "Assign to me" is there for a keyboard, and hidden with the CSS below 768 px.
+    expect(screen.getByRole('option', { name: /Assign to me/ }).querySelector('kbd')?.className).toContain(
+      'max-md:hidden',
+    );
+  });
+
+  it('picks with a tap, closes the sheet and returns focus to the trigger', async () => {
+    setViewportWidth(390);
+    const onValueChange = vi.fn();
+    const { user } = renderPicker({ onValueChange });
+    await openPicker(user, 'Status');
+    await user.click(screen.getByRole('option', { name: 'Todo' }));
+    expect(onValueChange).toHaveBeenCalledWith('todo');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Status' }));
+  });
+
+  it('closes with Esc or a tap on the scrim', async () => {
+    setViewportWidth(390);
+    const { user } = renderPicker();
+    await openPicker(user, 'Status');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await openPicker(user, 'Status');
+    await user.click(document.querySelector('[class*="bg-overlay-scrim"]') as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('inside another dialog it has its own scrim: a tap there closes only the sheet', async () => {
+    setViewportWidth(390);
+    const user = userEvent.setup();
+    render(
+      <Dialog.Root open>
+        <Dialog.Portal>
+          <Dialog.Backdrop />
+          <Dialog.Popup aria-label="Create issue">
+            <Picker label="Change status" items={statuses} trigger={trigger} />
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Status' }));
+    await screen.findByRole('dialog', { name: 'Change status' });
+    const scrims = document.querySelectorAll('[class*="bg-overlay-scrim"]');
+    expect(scrims).toHaveLength(1);
+    await user.click(scrims[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change status' })).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Create issue' })).toBeTruthy();
+  });
+
+  it('stays a popover on a wide window', async () => {
+    const { user } = renderPicker();
+    await openPicker(user, 'Status');
+    expect(screen.getByRole('dialog').classList.contains('w-240')).toBe(true);
+    expect(document.querySelector('[class*="bg-overlay-scrim"]')).toBeNull();
   });
 });

@@ -609,4 +609,101 @@ describe.runIf(hasTestDatabase)('project mutations', () => {
       }
     });
   });
+
+  describe('project.archive', () => {
+    const archive = (userId: string, projectId: string) => run(userId, 'project.archive', { project_id: projectId });
+    const pullAll = (userId: string) =>
+      request(app.getHttpServer())
+        .post('/api/sync/pull')
+        .set(TEST_USER_HEADER, userId)
+        .send({ protocol_version: 1, workspace_id: workspaceId(), cursor: null, held: { teams: [], projects: [] } });
+
+    it('sets archived_at with one change; archiving again is a no-op that keeps the first time', async () => {
+      const target = await createProject(database.db, { teamId: fixture.team.id });
+      expect(await archive(owner(), target.id)).toMatchObject({ status: 'applied', result: {} });
+      const archived = await projectRow(target.id);
+      expect(archived?.archivedAt).toBeInstanceOf(Date);
+      expect(archived).toMatchObject({
+        name: target.name,
+        prefix: target.prefix,
+        teamId: target.teamId,
+        access: target.access,
+      });
+      expect((await changesOf(target.id)).map(({ entity, op, projectId }) => ({ entity, op, projectId }))).toEqual([
+        { entity: 'project', op: 'upsert', projectId: target.id },
+      ]);
+      expect(await archive(owner(), target.id)).toMatchObject({ status: 'applied', result: {} });
+      expect(await changesOf(target.id)).toHaveLength(1);
+      expect((await projectRow(target.id))?.archivedAt).toEqual(archived?.archivedAt);
+    });
+
+    it('archives a private project too, and takes a project id only', async () => {
+      const target = await createProject(database.db, { teamId: fixture.team.id, access: 'private' });
+      const extra = await run(owner(), 'project.archive', { project_id: target.id, access: 'public' });
+      expect(extra).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+      expect((await projectRow(target.id))?.archivedAt).toBeNull();
+      expect(await archive(owner(), target.id)).toMatchObject({ status: 'applied' });
+      expect((await projectRow(target.id))?.archivedAt).not.toBeNull();
+    });
+
+    it('refuses the Triage project of a team with triage_project, and writes nothing', async () => {
+      const web = await createTeam(database.db, { workspaceId: workspaceId() });
+      const before = await changeCount();
+      expect(await archive(owner(), web.defaultProjectId)).toMatchObject({
+        status: 'rejected',
+        code: 'triage_project',
+      });
+      expect((await projectRow(web.defaultProjectId))?.archivedAt).toBeNull();
+      expect(await changeCount()).toBe(before);
+    });
+
+    it('is forbidden for a member who sees the project, not_found for who does not, 404 for a non-member', async () => {
+      const { public: open, private: closed } = fixture;
+      for (const userId of [teamMemberId(), projectMemberId()]) {
+        expect(await archive(userId, open.project.id)).toMatchObject({ status: 'rejected', code: 'forbidden' });
+      }
+      expect(await archive(projectMemberId(), closed.project.id)).toMatchObject({
+        status: 'rejected',
+        code: 'forbidden',
+      });
+      expect(await archive(teamMemberId(), closed.project.id)).toMatchObject({
+        status: 'rejected',
+        code: 'not_found',
+      });
+      const foreign = await createProject(database.db);
+      for (const projectId of [uuid7(), foreign.id]) {
+        expect(await archive(owner(), projectId)).toMatchObject({ status: 'rejected', code: 'not_found' });
+      }
+      for (const userId of [removedMember(), outsider()]) {
+        await push(userId, 'project.archive', { project_id: open.project.id }).expect(404);
+      }
+      for (const untouched of [open.project, closed.project, foreign]) {
+        expect((await projectRow(untouched.id))?.archivedAt).toBeNull();
+      }
+    });
+
+    it('freezes the issues, keeps them readable and pulled, and a move into the project is archived', async () => {
+      const target = await createProject(database.db, { teamId: fixture.team.id });
+      const inside = await createIssue(database.db, { projectId: target.id, creatorId: owner(), title: 'Stays' });
+      const outside = await createIssue(database.db, { projectId: fixture.public.project.id, creatorId: owner() });
+      expect(await archive(owner(), target.id)).toMatchObject({ status: 'applied' });
+
+      const edit = await run(owner(), 'issue.set_title', { issue_id: inside.id, title: 'Changed' });
+      expect(edit).toMatchObject({ status: 'rejected', code: 'archived' });
+      const comment = await run(owner(), 'comment.create', { id: uuid7(), issue_id: inside.id, body: 'Hi' });
+      expect(comment).toMatchObject({ status: 'rejected', code: 'archived' });
+      const moveIn = await run(owner(), 'issue.move', { issue_id: outside.id, project_id: target.id });
+      expect(moveIn).toMatchObject({ status: 'rejected', code: 'archived' });
+
+      // Still on pull for everyone who sees the project: the project row says archived, the issue is there.
+      const answer = pullResponseSchema.parse((await pullAll(teamMemberId()).expect(200)).body);
+      if (answer.type !== 'changes') throw new Error(`expected changes, got ${answer.type}`);
+      const rows = answer.changes.flatMap((entry) => (entry.op === 'upsert' ? [entry] : []));
+      const projectEntry = rows.find((entry) => entry.entity === 'project' && entry.id === target.id);
+      expect(projectEntry?.row).toMatchObject({ id: target.id, archived_at: expect.any(String) });
+      expect(rows.find((entry) => entry.entity === 'issue' && entry.id === inside.id)?.row).toMatchObject({
+        title: 'Stays',
+      });
+    });
+  });
 });

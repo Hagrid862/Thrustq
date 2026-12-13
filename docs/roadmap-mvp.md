@@ -935,6 +935,7 @@ Due date is a Should inside 044 and 049, kept as a separate mutation so it can b
 - [#56](https://github.com/Hagrid862/Thrustq/issues/56) API and webhooks (post-MVP)
 - [#57](https://github.com/Hagrid862/Thrustq/issues/57) Import from Linear / GitHub Issues / Jira (post-MVP)
 - [#41](https://github.com/Hagrid862/Thrustq/issues/41) Persist group collapse state per account ([design](architecture/group-collapse-state.md), shared rules in pull request #45)
+- Archived projects: a list of them and unarchiving (F20 does not design either; found in [#204](https://github.com/Hagrid862/Thrustq/issues/204), `project.archive` is one-way until then)
 
 ## Existing work this plan builds on
 

@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
-import { id, rows } from '../lib/local-db/testing';
+import { id, rows, TEAM } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, CAL, SECURITY, sidebarRows, WEBSITE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
@@ -15,10 +15,11 @@ import { toast } from '../lib/toast';
 import { AppShell } from './app-shell';
 import { ProjectSettings } from './project-settings';
 
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/acme/project/SITE/settings',
   useParams: () => ({ workspace: 'acme' }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
 }));
 vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
@@ -325,6 +326,67 @@ describe('ProjectSettings', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(mutate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('archiving', () => {
+    const archiveButton = () => screen.getByRole('button', { name: 'Archive project' });
+
+    beforeEach(() => push.mockClear());
+
+    it('asks first, then sends project.archive, says so and goes to the team list', async () => {
+      const { user, mutate } = setup();
+      await user.click(archiveButton());
+      const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
+      expect(dialog.textContent).toContain(
+        'It’s hidden from navigation and becomes read-only. Issues keep their status.',
+      );
+      expect(mutate).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Archive project' }));
+      expect(mutate).toHaveBeenCalledExactlyOnceWith('project.archive', { project_id: WEBSITE });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(toast).toHaveBeenCalledWith('Website was archived.');
+      expect(push).toHaveBeenCalledExactlyOnceWith(`/acme/team/${TEAM}`);
+    });
+
+    it('changes nothing when Cancel is pressed', async () => {
+      const { user, mutate } = setup();
+      await user.click(archiveButton());
+      const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mutate).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('stays on the page with a notice when the server refuses', async () => {
+      const { user } = setup({ answer: rejected('forbidden') });
+      await user.click(archiveButton());
+      const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Archive project' }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Only owners can change a project.'));
+      expect(screen.getByRole('dialog', { name: 'Archive Website?' })).toBeTruthy();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('is disabled offline with the message', async () => {
+      const { user, mutate } = setup({ online: false });
+      expect(archiveButton().getAttribute('aria-disabled')).toBe('true');
+      await user.click(archiveButton());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('is not offered for the Triage project, which says why', () => {
+      setup({ prefix: 'WEB' });
+      expect(screen.queryByRole('button', { name: 'Archive project' })).toBeNull();
+      expect(screen.getByText('The Triage project can’t be archived.')).toBeTruthy();
+    });
+
+    it('says an archived project is archived instead of offering it again', () => {
+      setup({ prefix: 'OLD' }); // the sidebar fixture's archived project
+      expect(screen.queryByRole('button', { name: 'Archive project' })).toBeNull();
+      expect(screen.getByText(/This project is archived/)).toBeTruthy();
     });
   });
 

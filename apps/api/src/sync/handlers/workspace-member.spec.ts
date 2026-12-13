@@ -606,6 +606,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
         'project.create': { ...project, access: 'public' },
         'project.rename': { project_id: w.secret.id, name: 'Renamed' },
         'project.set_access': { project_id: w.secret.id, access: 'public' },
+        'project.archive': { project_id: w.secret.id },
         'project_member.add': { project_id: w.secret.id, user_id: w.omar },
         'project_member.remove': { project_id: w.secret.id, user_id: w.ana },
       };

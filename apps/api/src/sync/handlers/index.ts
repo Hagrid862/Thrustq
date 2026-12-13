@@ -14,7 +14,7 @@ import {
 } from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { labelCreate } from './label.js';
-import { projectCreate, projectRename, projectSetAccess } from './project.js';
+import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
 import { workspaceRename } from './workspace.js';
@@ -31,7 +31,6 @@ export const notImplementedMutations = [
   'saved_view.create',
   'saved_view.update',
   'saved_view.delete',
-  'project.archive',
 ] as const satisfies readonly MutationName[];
 
 type NotImplemented = (typeof notImplementedMutations)[number];
@@ -56,6 +55,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,
+  'project.archive': projectArchive,
   'project_member.add': projectMemberAdd,
   'project_member.remove': projectMemberRemove,
   'workspace.rename': workspaceRename,

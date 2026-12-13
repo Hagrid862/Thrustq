@@ -13,7 +13,8 @@
     "format": "biome check --write .",
     "typecheck": "pnpm run prepare:shared && pnpm -r run typecheck && tsc -p .railway/tsconfig.json",
     "test": "pnpm run prepare:shared && pnpm -r run test",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "bundle-size": "pnpm --filter @thrustq/web bundle-size",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run bundle-size",
     "prepare:shared": "pnpm --filter @thrustq/shared build"
   },
   "devDependencies": {

@@ -35,7 +35,8 @@ The API starts without a database and reports `"database": "not-configured"`. In
 
 | Command | What it does |
 | --- | --- |
-| `pnpm check` | Everything CI runs on the code: lint, types, tests, build |
+| `pnpm check` | Everything CI runs on the code: lint, types, tests, build, bundle budget |
+| `pnpm bundle-size` | Compare the built JavaScript with `apps/web/bundle-budget.json` (run after `pnpm build`; see [Performance](performance.md#bundle-budget)) |
 | `pnpm lint` / `pnpm format` | Biome, check / fix |
 | `pnpm typecheck` | TypeScript, all packages and the Railway file |
 | `pnpm test` | Vitest, all packages. The API tests need `DATABASE_URL` (see [Database](#database)) |
@@ -275,7 +276,7 @@ await this.database.transaction(async (tx) => {
 
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `dev` and `main`.
 
-- **check:** commit messages, lint, types, tests against a real PostgreSQL, build.
+- **check:** commit messages, lint, types, tests against a real PostgreSQL, build, the [JavaScript bundle budget](performance.md#bundle-budget).
 - **images:** builds both Docker images, starts them with PostgreSQL, calls the API through the web app and checks that the API's job runner started.
 
 ## Secrets

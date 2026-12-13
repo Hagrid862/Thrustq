@@ -23,23 +23,21 @@ const row = 'flex h-sidebar-item min-w-0 items-center gap-8 px-8 text-small text
  * `error` (online, but the server can't be reached or sync stopped) shows the offline line: to the person it is the
  * same situation, their changes wait in the queue and sync later. No third text (glossary).
  *
- * Accessibility (accessibility.md, Sync status): one polite live region, always in the page so its first text is
- * heard, holds only the offline line: announced once when it appears. "Syncing…" sits outside it, so it is never
- * announced on a poll.
+ * Accessibility (accessibility.md, Sync status): this is the visual line, in the sidebar, which is `inert` when
+ * collapsed and hidden below 1024 px. It is not a live region: `SyncAnnouncer` in the shell says the offline line,
+ * once, wherever the sidebar is. "Syncing…" is never announced on a poll.
  */
 export function SyncIndicator({ state, className }: Props) {
   const offline = state === 'offline' || state === 'error';
   const syncing = state === 'syncing';
   return (
     <div className={cx('flex flex-col', className)} data-sync-state={state}>
-      <div role="status" aria-live="polite">
-        {offline && (
-          <p className={row}>
-            <Icon as={IconCloudOff} className="shrink-0" />
-            <span className="min-w-0 truncate">{OFFLINE_TEXT}</span>
-          </p>
-        )}
-      </div>
+      {offline && (
+        <p className={row}>
+          <Icon as={IconCloudOff} className="shrink-0" />
+          <span className="min-w-0 truncate">{OFFLINE_TEXT}</span>
+        </p>
+      )}
       {syncing && (
         <p className={row}>
           <Icon as={IconRefresh} className="shrink-0 motion-safe:animate-spin" />

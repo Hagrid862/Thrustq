@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SIDEBAR_COLLAPSED_COOKIE, SIDEBAR_WIDTH_COOKIE } from '../../../lib/sidebar-state';
 import { setViewportWidth } from '../../../lib/testing/viewport';
@@ -60,6 +60,25 @@ describe('workspace routes', () => {
     const panel = document.getElementById('sidebar-panel') as HTMLElement;
     expect(panel.hasAttribute('inert')).toBe(true);
     expect(panel.parentElement?.style.getPropertyValue('--sidebar-width')).toBe('280px');
+  });
+
+  it('announces offline from the shell while the sidebar is collapsed and inert', async () => {
+    jar.set(SIDEBAR_COLLAPSED_COOKIE, '1');
+    await renderLayout('acme', <WorkspaceNotFound />);
+    expect(document.getElementById('sidebar-panel')?.hasAttribute('inert')).toBe(true);
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    try {
+      const regions = screen
+        .getAllByRole('status')
+        .filter((region) => region.textContent === 'Offline, changes will sync');
+      expect(regions).toHaveLength(1);
+      expect(regions[0]?.closest('[inert]')).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    }
   });
 
   it('sends an unclaimed address to that Not found', () => {

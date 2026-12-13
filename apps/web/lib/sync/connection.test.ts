@@ -153,6 +153,40 @@ describe('connection state, retries and sign-in', () => {
     await until(() => engine.getStatus().state === 'idle');
   });
 
+  it('keeps syncing when a pull that left before the connection came back ends: only a later pull clears it', async () => {
+    const environment = manualEnvironment();
+    const pulls = pullEndpoint();
+    const release: (() => void)[] = [];
+    let hold = false;
+    const { engine } = await openTab({
+      environment,
+      send: server.send,
+      sendPull: async (request, signal) => {
+        if (hold) await new Promise<void>((resolve) => release.push(resolve));
+        return pulls.send(request, signal);
+      },
+    });
+    engine.start();
+    await until(() => engine.getStatus().state === 'idle');
+
+    hold = true;
+    void engine.pull();
+    await until(() => release.length === 1);
+    environment.goOffline();
+    environment.goOnline();
+    expect(engine.getStatus().state).toBe('syncing');
+
+    // The held pull was sent before the connection came back: its end must not clear `syncing`.
+    release[0]?.();
+    await until(() => release.length === 2);
+    expect(engine.getStatus().state).toBe('syncing');
+
+    // The pull the wake-up queued started after: it does.
+    hold = false;
+    release[1]?.();
+    await until(() => engine.getStatus().state === 'idle');
+  });
+
   it('shows error while the API can’t be reached online, and idle again after a success', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     const environment = manualEnvironment();

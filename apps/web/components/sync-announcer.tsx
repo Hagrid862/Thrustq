@@ -1,0 +1,21 @@
+'use client';
+
+import { useSyncStatus } from '../lib/sync/provider';
+import { OFFLINE_TEXT } from './sync-indicator';
+
+/**
+ * The screen reader side of the sync indicator (accessibility.md, Sync status; F17). One polite live region in the
+ * shell, always in the page: the sidebar's line is `inert` or `display: none` when the sidebar is collapsed or below
+ * 1024 px, and a live region there is not heard. "Offline, changes will sync" is announced once, when it appears;
+ * `error` is the same line to the person, so offline to error stays quiet. "Syncing…" and the synced state are never
+ * announced.
+ */
+export function SyncAnnouncer() {
+  const { state } = useSyncStatus();
+  const offline = state === 'offline' || state === 'error';
+  return (
+    <div role="status" aria-live="polite" className="sr-only">
+      {offline ? OFFLINE_TEXT : ''}
+    </div>
+  );
+}

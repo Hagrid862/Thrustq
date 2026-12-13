@@ -1,28 +1,37 @@
 'use client';
 
+import { IconDownload } from '@tabler/icons-react';
+import { useId } from 'react';
+import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
-import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useCanEdit, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { startExport } from '../lib/workspace/export-workspace';
 import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspace';
+import { Button } from './button';
 import { RenameForm } from './rename-form';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
+import { Tooltip } from './tooltip';
 
 const TITLE = 'Settings';
 
 type Props = {
   /** For tests. */
   rename?: typeof renameWorkspace;
+  /** For tests: starts the download of the export. */
+  exportData?: typeof startExport;
 };
 
 /**
- * Workspace settings (#224): the name, owners only. Reached from the workspace menu, whose Settings item only owners
+ * Workspace settings (#224, #133): the name and the export of the workspace's data, owners only. Reached from the workspace menu, whose Settings item only owners
  * see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
  * doesn't exist (D3), after the local copy has answered who they are. Until then, the skeleton: a missing role is not
  * yet "not an owner".
  */
-export function WorkspaceSettings({ rename = renameWorkspace }: Props) {
+export function WorkspaceSettings({ rename = renameWorkspace, exportData = startExport }: Props) {
   const identity = useSyncIdentity();
   const status = useStoreStatus();
   const sync = useSyncStatus();
@@ -30,11 +39,39 @@ export function WorkspaceSettings({ rename = renameWorkspace }: Props) {
   const workspace = useWorkspace(identity?.workspaceId ?? '');
 
   if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (role === 'owner') return <WorkspaceRenameForm name={workspace?.name ?? ''} rename={rename} />;
+  if (role === 'owner') {
+    return (
+      <WorkspaceSettingsPage
+        workspaceId={identity.workspaceId}
+        name={workspace?.name ?? ''}
+        rename={rename}
+        exportData={exportData}
+      />
+    );
+  }
   // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
   // then really missing). Before that pull the role may still be on its way.
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
   return <ShellPlaceholder title={TITLE} />;
+}
+
+type PageProps = {
+  workspaceId: string;
+  name: string;
+  rename: typeof renameWorkspace;
+  exportData: typeof startExport;
+};
+
+function WorkspaceSettingsPage({ workspaceId, name, rename, exportData }: PageProps) {
+  return (
+    <>
+      <ShellHeader title={TITLE} />
+      <ShellContent>
+        <WorkspaceRenameForm name={name} rename={rename} />
+        <ExportData workspaceId={workspaceId} exportData={exportData} />
+      </ShellContent>
+    </>
+  );
 }
 
 /**
@@ -45,19 +82,68 @@ export function WorkspaceSettings({ rename = renameWorkspace }: Props) {
 function WorkspaceRenameForm({ name, rename }: { name: string; rename: typeof renameWorkspace }) {
   const engine = useSyncEngine();
   return (
-    <>
-      <ShellHeader title={TITLE} />
-      <ShellContent>
-        <RenameForm
-          label="Workspace name"
-          hint="Shown in the sidebar and in invitations. The address and issue IDs stay the same."
-          name={name}
-          rename={(value) => (engine ? rename(engine, value) : Promise.resolve({ kind: 'failed' }))}
-          message={renameMessage}
-          renamedToast="Workspace renamed"
-          autoComplete="organization"
-        />
-      </ShellContent>
-    </>
+    <RenameForm
+      label="Workspace name"
+      hint="Shown in the sidebar and in invitations. The address and issue IDs stay the same."
+      name={name}
+      rename={(value) => (engine ? rename(engine, value) : Promise.resolve({ kind: 'failed' }))}
+      message={renameMessage}
+      renamedToast="Workspace renamed"
+      autoComplete="organization"
+    />
+  );
+}
+
+/**
+ * "Export data" (#133, not prototyped): downloads the whole workspace as one JSON file (the format is in
+ * docs/guides/workspace-export.md). It needs a connection, like the other things the server does for an owner: offline
+ * the button stays focusable but `aria-disabled`, with the reason in a tooltip and beside it, and does nothing. The
+ * file is built by the server while it downloads, so the toast says it started, not that it is done.
+ */
+function ExportData({ workspaceId, exportData }: { workspaceId: string; exportData: typeof startExport }) {
+  const sync = useSyncStatus();
+  const canEdit = useCanEdit();
+  const offline = sync.state === 'offline';
+  const unavailable = !canEdit || offline;
+  const noteId = useId();
+  const headingId = useId();
+
+  const button = (
+    <Button
+      type="button"
+      variant="secondary"
+      icon={IconDownload}
+      aria-disabled={unavailable}
+      aria-describedby={unavailable ? noteId : undefined}
+      onClick={() => {
+        if (unavailable) return;
+        exportData(workspaceId);
+        toast('Export started. The file is saved when the download finishes.');
+      }}
+    >
+      Export data
+    </Button>
+  );
+
+  return (
+    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-24 pt-8">
+      <div className="flex flex-col gap-4">
+        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+          Export data
+        </h2>
+        <p className="m-0 text-small text-text-secondary">
+          Download everything in the workspace as one JSON file: people, teams, projects, labels, and every issue with
+          its comments and Activity.
+        </p>
+      </div>
+      <div className="flex items-center gap-12">
+        {unavailable ? <Tooltip label={NEEDS_CONNECTION_TEXT}>{button}</Tooltip> : button}
+        {unavailable && (
+          <p id={noteId} className="m-0 text-small text-text-tertiary">
+            {NEEDS_CONNECTION_TEXT}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }

@@ -26,6 +26,7 @@ import {
   selectLabels,
   selectMoveTargets,
   selectNewAssignmentCount,
+  selectNewAssignmentIssueIds,
   selectPrefixHolder,
   selectProjectByPrefix,
   selectProjectIssueCount,
@@ -229,6 +230,11 @@ export function useSidebarProjects(teamId: string, userId: string | null | undef
 
 export function useNewAssignmentCount(userId: string): number {
   return useQuery(`new-count:${userId}`, (query) => selectNewAssignmentCount(query, userId));
+}
+
+/** The issues the person has a new assignment on: a list asks once, and tells each row (F16). */
+export function useNewAssignmentIssueIds(userId: string): string[] {
+  return useQuery(`new-issues:${userId}`, (query) => selectNewAssignmentIssueIds(query, userId));
 }
 
 export function useHasNewAssignment(issueId: string, userId: string): boolean {

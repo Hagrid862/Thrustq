@@ -570,6 +570,16 @@ export function selectNewAssignmentCount(query: Query, userId: string): number {
   return query.ids('unseenMarkersByUser', userId).length;
 }
 
+/** The issues a person has a new assignment on (an unseen marker), for the dots of a list: one read for all its rows. */
+export function selectNewAssignmentIssueIds(query: Query, userId: string): string[] {
+  const issueIds: string[] = [];
+  for (const id of query.ids('unseenMarkersByUser', userId)) {
+    const marker = query.row('assignment_marker', id);
+    if (marker) issueIds.push(marker.issue_id);
+  }
+  return issueIds.sort();
+}
+
 /** How many sub-issues an issue has and how many of them are Done: the "1/3" of the sub-issues block (components.md). */
 export function selectSubIssueProgress(query: Query, parentId: string): { done: number; total: number } {
   const ids = query.ids('issuesByParent', parentId);

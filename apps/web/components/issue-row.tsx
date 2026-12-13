@@ -20,6 +20,11 @@ type Props = {
   workspace: string;
   /** My issues (F10): the Project column replaces the assignee's, which is always you. */
   showProject?: boolean;
+  /**
+   * A new assignment (F16, D24): the 6 px dot in the left padding. The list asks the store once for all its rows, so a
+   * row doesn't. Part of the row's accessible name, which is what the keyboard selection reads: the dot is hidden.
+   */
+  isNew?: boolean;
   /** The keyboard selection's props for this row (`useSelection().itemProps`): the roving tab stop, the marks, focus. */
   item: SelectionItemProps;
   /** Which of this row's pickers is open, if any. Always `null` for a row that isn't the one the person is editing. */
@@ -35,7 +40,7 @@ type Props = {
  * labels and assignee are buttons above it that open their picker (F8, #109). It reads its own issue, so a change to
  * one issue re-renders one row.
  *
- * The row is the keyboard selection's item (accessibility.md): focusable on its own, with the one roving tab stop, so
+ * In My issues a new assignment (F16, D24) has a 6 px dot in the left padding. The row is the keyboard selection's item (accessibility.md): focusable on its own, with the one roving tab stop, so
  * a screen reader announces it as a whole; the link and the cells are out of the tab order and `Enter`, `S`, `P`, `A`, `L`
  * and `I` act on the row. Selected, it is `surface/selected` with a 1 px `accent/focus` inner outline, not the focus ring.
  */
@@ -43,6 +48,7 @@ export const IssueRow = memo(function IssueRow({
   issueId,
   workspace,
   showProject = false,
+  isNew = false,
   item,
   picker,
   onPicker,
@@ -65,6 +71,7 @@ export const IssueRow = memo(function IssueRow({
     statusNames[issue.status],
     priorityNames[issue.priority],
     assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
+    ...(isNew ? ['new assignment'] : []),
   ].join(', ');
 
   return (
@@ -81,6 +88,14 @@ export const IssueRow = memo(function IssueRow({
         'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
     >
+      {isNew && (
+        // `New` (components.md): 6 px, `accent/text`, centred in the 16 px left padding, before the priority.
+        <span
+          aria-hidden
+          data-new-assignment=""
+          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
+        />
+      )}
       <PriorityCell issue={issue} picker={cellPicker(picker, 'priority', change, row)} />
       <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
       <StatusCell issue={issue} picker={cellPicker(picker, 'status', change, row)} />

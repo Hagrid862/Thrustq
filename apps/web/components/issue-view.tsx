@@ -2,6 +2,7 @@
 
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
+import { useMarkSeenOnOpen } from '../lib/assignment/use-mark-seen';
 import { issueKey } from '../lib/issue/issue-key';
 import { useCanonicalIssueAddress } from '../lib/issue/use-canonical-issue-address';
 import { useIssuePage } from '../lib/issue/use-issue-page';
@@ -51,6 +52,7 @@ const grid =
 function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'issue'> }) {
   const project = useRow('project', issue.project_id);
   const team = useRow('team', project?.team_id);
+  useMarkSeenOnOpen(issue.id);
   const key = project ? issueKey(project.prefix, issue) : 'Issue';
 
   return (

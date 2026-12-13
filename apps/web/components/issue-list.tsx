@@ -14,7 +14,8 @@ import {
   listHeight,
   offsetAt,
 } from '../lib/list/windowing';
-import { type IssueScope, useIssueGroups, useRow } from '../lib/store';
+import { type IssueScope, useIssueGroups, useNewAssignmentIssueIds, useRow } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { useSelection } from '../lib/use-selection';
 import { useCreateIssue } from './create-issue-provider';
 import { IssueCommands } from './issue-commands';
@@ -76,6 +77,10 @@ export function IssueList({ scope, workspace, filters }: Props) {
   const mine = 'assigneeId' in scope;
   const filtered = filters !== undefined && isFiltering(filters);
   const groups = useIssueGroups(scope, undefined, filters);
+  // The dots of new assignments (F16): My issues only, asked once for the whole list.
+  const myId = useSyncIdentity()?.userId ?? '';
+  const newIssueIds = useNewAssignmentIssueIds(mine ? myId : '');
+  const isNew = useMemo(() => new Set(newIssueIds), [newIssueIds]);
   const createIssue = useCreateIssue();
   const team = useRow('team', 'teamId' in scope ? scope.teamId : null);
   // Where a "+" on a group header creates: the project, or a team's Triage. My issues has none: the form picks (F7).
@@ -151,6 +156,7 @@ export function IssueList({ scope, workspace, filters }: Props) {
             issueId={item.issueId}
             workspace={workspace}
             showProject={mine}
+            isNew={isNew.has(item.issueId)}
             item={selection.itemProps(item.issueId)}
             picker={openPicker?.issueId === item.issueId ? openPicker.picker : null}
             onPicker={onPicker}

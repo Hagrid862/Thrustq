@@ -80,6 +80,11 @@ export type Command = {
    * command that changes something on Enter, so a fragment like `me` meant for another command can't run it.
    */
   titleStartOnly?: boolean;
+  /**
+   * With `titleStartOnly`: found only once the query has this many words, so the first word alone (`mark`), which is
+   * also the start of an issue's title, can't run a command that is hard to undo on `Enter`.
+   */
+  minQueryWords?: number;
   /** Listed only once something is typed: the many teams and projects stay out of the empty menu. */
   searchOnly?: boolean;
   /**

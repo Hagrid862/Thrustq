@@ -7,6 +7,7 @@ export function newAddress(name: string): string {
   return `${name}-${randomUUID().slice(0, 8)}@e2e.test`;
 }
 
+// biome-ignore lint/suspicious/noConfusingVoidType: Playwright's type of a fixture that provides no value
 export const test = base.extend<{ freshInstall: void }>({
   // Every test starts with an empty database, as the first run of a new install.
   freshInstall: [

@@ -15,7 +15,7 @@ Sign in to Thrustq
 
 Open this link and press "Sign in":
 
-http://localhost:3200/sign-in/confirm#token=y9m9458bkg3O8-MSwAoib1oWd1fcs_qWP-4G5SSvVT8
+http://localhost:3200/sign-in/confirm#token=fake-token-for-the-unit-test
 
 Or type this code on the sign-in screen:
 
@@ -56,7 +56,7 @@ const [signInEmail, invitationEmail] = parseSentEmails(log) as [SentEmail, SentE
 describe('signInFrom', () => {
   it('takes the link and the code', () => {
     expect(signInFrom(signInEmail)).toEqual({
-      link: 'http://localhost:3200/sign-in/confirm#token=y9m9458bkg3O8-MSwAoib1oWd1fcs_qWP-4G5SSvVT8',
+      link: 'http://localhost:3200/sign-in/confirm#token=fake-token-for-the-unit-test',
       code: '836435',
     });
   });

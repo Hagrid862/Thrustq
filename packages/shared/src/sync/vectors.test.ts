@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkSyncVector, type SyncVector, syncVectorSchema } from './vectors.js';
+import { mutationRegistry } from './mutations.js';
+import { appliedMutations, checkSyncVector, type SyncVector, syncVectorSchema } from './vectors.js';
 
 const directory = new URL('../../sync-vectors/', import.meta.url);
 const files = readdirSync(directory)
@@ -14,6 +15,11 @@ describe('the sync test vectors', () => {
       '1-first-sync.json',
       '10-saved-views.json',
       '11-assignment-markers.json',
+      '12-labels-and-titles.json',
+      '13-teams.json',
+      '14-projects.json',
+      '15-workspace-members.json',
+      '16-comment-edit.json',
       '2-offline-change.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',
@@ -35,6 +41,42 @@ describe('the sync test vectors', () => {
     it('has steps that fit together', () => {
       expect(checkSyncVector(syncVectorSchema.parse(read(file)))).toEqual([]);
     });
+  });
+});
+
+describe('the vectors cover every mutation', () => {
+  const vectors = files.map((file) => syncVectorSchema.parse(read(file)));
+
+  it('has a vector that applies each mutation of the registry, so a new mutation needs one', () => {
+    const applied = appliedMutations(vectors);
+    expect(mutationRegistry.names.filter((name) => !applied.has(name))).toEqual([]);
+  });
+
+  it('applies only mutations the registry knows', () => {
+    const known = new Set<string>(mutationRegistry.names);
+    expect([...appliedMutations(vectors)].filter((name) => !known.has(name))).toEqual([]);
+  });
+
+  it('notices a mutation that loses its vector', () => {
+    const without = vectors.filter((vector) => vector.name !== '15-workspace-members');
+    const applied = appliedMutations(without);
+    const missing = mutationRegistry.names.filter((name) => !applied.has(name));
+    expect(missing).toEqual(expect.arrayContaining(['workspace.rename', 'workspace_member.remove']));
+  });
+
+  it('does not count a mutation that was only rejected', () => {
+    const vector = structuredClone(
+      vectors.find((candidate) => candidate.name === '12-labels-and-titles') as SyncVector,
+    );
+    for (const step of vector.steps) {
+      if (step.do !== 'push' || step.response.status !== 200 || step.response.body.type !== 'results') continue;
+      step.response.body.results = step.response.body.results.map((result) =>
+        result.status === 'applied'
+          ? { mutation_id: result.mutation_id, status: 'rejected' as const, code: 'not_found' as const, message: 'x' }
+          : result,
+      );
+    }
+    expect(appliedMutations([vector]).size).toBe(0);
   });
 });
 

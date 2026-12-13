@@ -12,7 +12,10 @@
  *   little (measured 1.0 to 1.8 times for 32 times the issues) and an accidental O(n^2) in the filter by a lot (an
  *   injected loop over every pair of a group's issues gave 4.4 and 6.9 times). The limit is `MAX_GROWTH`;
  * - a very generous absolute limit (`HANG_LIMIT_MS`) that only a hang or a pathological slowdown reaches.
- * The 100 ms of success criterion 7 is measured in a real browser (docs/guides/performance.md), not in jsdom.
+ * The 100 ms of success criterion 7 is for a real browser, not jsdom: nothing here checks it. It is measured by
+ * `perf/measure.ts` and recorded in docs/guides/performance.md (#220); until that is merged it is not checked anywhere.
+ * - the selector alone: `selectIssueGroups` over 250 and over 8,000 issues without rendering, which a page's fixed
+ *   cost cannot hide: linear work is about 34 times as long, O(n^2) about 1,000 times (`MAX_SELECTOR_GROWTH`);
  * The measured times are printed.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -23,6 +26,7 @@ import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { issueRows } from '../lib/store/issue-fixture';
+import { Query, selectIssueGroups } from '../lib/store/query';
 import { ANA, BEN } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { setViewportWidth } from '../lib/testing/viewport';
@@ -44,6 +48,8 @@ const PANEL_RUNS = 11;
  * for linear work; an injected O(n^2) gave 4.4 and above.
  */
 const MAX_GROWTH = 3.5;
+/** The selector alone, over `LARGE` against `SMALL` issues: linear is about 34 (32 times the data), O(n^2) about 1,000. */
+const MAX_SELECTOR_GROWTH = 120;
 /** Only a hang or a pathological slowdown reaches this, on any machine. */
 const HANG_LIMIT_MS = 2_000;
 /** The rows of the list in the DOM for 1,000 issues: a window, not the thousand. Measured: about 40. */
@@ -146,6 +152,32 @@ describe('a project list', () => {
     expect(growth).toBeLessThan(MAX_GROWTH);
     expect(times.large).toBeLessThan(HANG_LIMIT_MS);
   }, 60_000);
+});
+
+describe('the filter selector alone', () => {
+  const filters: IssueFilters = { ...EMPTY_FILTERS, status: ['todo', 'in_progress'], priority: ['urgent', 'high'] };
+  const CALLS = 20;
+
+  function selectorTime(s: Store): number {
+    const query = new Query(s);
+    const start = performance.now();
+    for (let call = 0; call < CALLS; call++) selectIssueGroups(query, { projectId: WEB }, undefined, filters);
+    return performance.now() - start;
+  }
+
+  it('grows linearly with the issues', () => {
+    const small = store(SMALL);
+    const large = store(LARGE);
+    selectorTime(large);
+    const times = fastestPair(RUNS, selectorTime, small, large);
+    const growth = times.large / Math.max(times.small, 0.01);
+    console.info(
+      `selectIssueGroups x${CALLS}, filtered, no rendering: ${SMALL} issues ${times.small.toFixed(2)} ms, ` +
+        `${LARGE} issues ${times.large.toFixed(1)} ms, growth ${growth.toFixed(0)}x for ${LARGE / SMALL}x the issues`,
+    );
+    expect(growth).toBeLessThan(MAX_SELECTOR_GROWTH);
+    expect(times.large).toBeLessThan(HANG_LIMIT_MS);
+  });
 });
 
 describe('the filters panel', () => {

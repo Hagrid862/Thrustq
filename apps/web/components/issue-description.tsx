@@ -154,7 +154,7 @@ export function IssueDescription({ issue }: Props) {
           <button
             type="button"
             onClick={start}
-            className="block w-full rounded-6 px-12 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover"
+            className="block w-full rounded-6 px-12 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
           >
             Add a description…
           </button>

@@ -53,7 +53,7 @@ export function SegmentedControl<Value extends string>({
           <label
             key={option.value}
             className={cx(
-              'inline-flex select-none items-center justify-center gap-6 rounded-4 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+              'touch-target inline-flex select-none items-center justify-center gap-6 rounded-4 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
               'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:-outline-offset-2 has-focus-visible:outline-solid',
               iconOnly ? 'aspect-square' : 'px-8',
               option.disabled

@@ -5,7 +5,11 @@ import './globals.css';
 import { ToastViewport } from '../components/toast-viewport';
 
 export const metadata: Metadata = { title: 'Thrustq' };
-export const viewport: Viewport = { colorScheme: 'dark light' };
+export const viewport: Viewport = {
+  colorScheme: 'dark light',
+  // Phones: the keyboard shrinks the layout, so the bottom sheets (pickers) stay above it, 8 px clear (components.md).
+  interactiveWidget: 'resizes-content',
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

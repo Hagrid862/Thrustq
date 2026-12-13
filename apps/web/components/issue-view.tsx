@@ -66,7 +66,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
                 <li className="flex min-w-0 items-center gap-4">
                   <Link
                     href={routes.team(workspace, team.id)}
-                    className="truncate rounded-4 px-4 hover:bg-surface-hover"
+                    className="truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
                   >
                     {team.name}
                   </Link>
@@ -77,7 +77,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
                 <li className="min-w-0">
                   <Link
                     href={routes.project(workspace, project.prefix)}
-                    className="truncate rounded-4 px-4 hover:bg-surface-hover"
+                    className="truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
                   >
                     {project.name}
                   </Link>

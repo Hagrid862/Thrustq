@@ -1,6 +1,6 @@
 /**
  * The project settings page's rules that need no React (F5, F15, F20, #182): renaming, changing the access, the
- * members of a private project, and what each confirm dialog says. The people come from the synced rows; the impact of
+ * members of a private project, archiving it (F20), and what each confirm dialog says. The people come from the synced rows; the impact of
  * going private from `POST /api/projects/{id}/access-impact`; the impact of removing a member is counted here, see
  * `removalImpactText`.
  */
@@ -71,6 +71,16 @@ export async function setProjectAccess(
         ? { project_id: projectId, access: 'private', member_ids: [...new Set(request.memberIds)] }
         : { project_id: projectId, access: 'public' },
     );
+    return await handle.settled;
+  } catch {
+    return { status: 'dropped' };
+  }
+}
+
+/** Sends `project.archive` (online, owners only). Never throws. */
+export async function archiveProject(engine: Engine, projectId: string): Promise<MutationOutcome> {
+  try {
+    const handle = await engine.mutate('project.archive', { project_id: projectId });
     return await handle.settled;
   } catch {
     return { status: 'dropped' };
@@ -156,7 +166,7 @@ export function removalImpactText(
   return `${name} will lose access to ${projectName}.${issues}`;
 }
 
-type Action = 'access' | 'add' | 'remove';
+type Action = 'access' | 'add' | 'remove' | 'archive';
 
 /**
  * What to tell the person when the server didn't apply their change. `null` for an applied one, and for one another
@@ -171,7 +181,7 @@ export function projectFailureText(outcome: MutationOutcome, name: string, actio
       case 'forbidden':
         return 'Only owners can change a project.';
       case 'triage_project':
-        return 'The Triage project is always public.';
+        return action === 'archive' ? 'The Triage project can’t be archived.' : 'The Triage project is always public.';
       case 'membership_invalid':
         if (action === 'access') return 'Someone you picked is no longer in the team. Check the list and try again.';
         if (action === 'add') return `${name} is no longer in the team, or the project is public now.`;
@@ -187,5 +197,7 @@ export function projectFailureText(outcome: MutationOutcome, name: string, actio
       return `Couldn’t add ${name} to the project. Try again.`;
     case 'remove':
       return `Couldn’t remove ${name}. Try again.`;
+    case 'archive':
+      return `Couldn’t archive ${name}. Try again.`;
   }
 }

@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, UnauthorizedException } from '@n
 import type { AcceptInvitationResult, InvitationDetails, InvitationLookupResult, WorkspaceRole } from '@thrustq/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { ipRateLimitSubject } from '../common/client-ip.js';
 import { RateLimitedException } from '../common/errors.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
 import {
@@ -120,7 +121,10 @@ export class InvitationAcceptService {
     token: string,
     context: { ip: string | undefined; userId: string | null },
   ): Promise<InvitationLookupResult> {
-    const limited = await this.rateLimiter.hit(INVITATION_LOOKUP_LIMIT, context.ip ?? 'unknown');
+    const limited = await this.rateLimiter.hit(
+      INVITATION_LOOKUP_LIMIT,
+      context.ip === undefined ? 'unknown' : ipRateLimitSubject(context.ip),
+    );
     if (!limited.allowed) throw new RateLimitedException(limited.retryAfterSeconds);
 
     const found = await findByToken(this.database.db, token);

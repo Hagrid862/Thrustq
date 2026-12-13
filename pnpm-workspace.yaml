@@ -6,3 +6,10 @@ allowBuilds:
   "@scarf/scarf": false
   # Its install script only checks the platform binary, which comes as an optional dependency.
   esbuild: false
+# Dev-tool dependencies with advisories (pnpm audit, #223). None is in the production images; each override is the
+# fixed release of the same package, so remove an override when its parent has moved on.
+overrides:
+  "@bundled-es-modules/glob>glob": "^14.0.6"
+  "@nestjs/cli>minimatch": "^11.0.10"
+  "glob@14>minimatch": "^11.0.10"
+  "@esbuild-kit/core-utils>esbuild": "^0.25.0"

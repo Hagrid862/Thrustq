@@ -38,7 +38,7 @@ export function ShellHeader({ title, breadcrumb, actions, className }: Props) {
     <Root
       className={cx(
         shellCard,
-        'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:h-48 max-md:gap-8 max-md:border-b max-md:px-2',
+        'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:h-48 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
         className,
       )}
     >
@@ -48,7 +48,7 @@ export function ShellHeader({ title, breadcrumb, actions, className }: Props) {
         {title && <h1 className="truncate text-header-title text-text-primary max-md:-my-14 max-md:py-14">{title}</h1>}
         {breadcrumb}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-12 max-md:gap-8">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-12 max-md:gap-4">{actions}</div>}
     </Root>
   );
 }

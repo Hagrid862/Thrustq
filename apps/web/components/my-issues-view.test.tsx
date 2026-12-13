@@ -218,14 +218,12 @@ describe('new assignments (F16, D24)', () => {
   const dots = () => screen.queryAllByRole('img', { name: 'New assignment' });
   const markAll = () => screen.queryByRole('button', { name: 'Mark all as seen' });
 
-  it('draws a dot on the rows of new assignments only, and says so in the row’s name', () => {
+  it('draws a dot on the rows of new assignments only, named for a screen reader', () => {
     open({ store: withMarkers() });
     expect(dots()).toHaveLength(2);
     expect(within(rowFor('Fix the login')).getByRole('img', { name: 'New assignment' })).toBeTruthy();
     expect(within(rowFor('Rotate keys')).getByRole('img', { name: 'New assignment' })).toBeTruthy();
     expect(within(rowFor('Wind it down')).queryByRole('img', { name: 'New assignment' })).toBeNull();
-    expect(rowFor('Fix the login').getAttribute('aria-label')).toContain('new assignment');
-    expect(rowFor('Wind it down').getAttribute('aria-label')).not.toContain('new assignment');
   });
 
   it('draws no dot, and no button, when nothing is new', () => {

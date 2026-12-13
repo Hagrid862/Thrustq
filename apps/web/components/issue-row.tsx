@@ -40,6 +40,24 @@ type Props = {
  * a screen reader announces it as a whole; the link and the cells are out of the tab order and `Enter`, `S`, `P`, `A`, `L`
  * and `I` act on the row. Selected, it is `surface/selected` with a 1 px `accent/focus` inner outline, not the focus ring.
  */
+/**
+ * `New` (components.md): the 6 px `accent/text` dot of a new assignment (F16, D24), centred in the 16 px left padding,
+ * before the priority; "New assignment" to a screen reader, read after the row's name as part of the row. Its own
+ * component, drawn only in My issues, so the lists of projects don't ask the store about markers for every row.
+ */
+function NewAssignmentDot({ issueId }: { issueId: string }) {
+  const userId = useSyncIdentity()?.userId ?? '';
+  const isNew = useHasNewAssignment(issueId, userId);
+  if (!isNew) return null;
+  return (
+    <span
+      role="img"
+      aria-label="New assignment"
+      className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
+    />
+  );
+}
+
 export const IssueRow = memo(function IssueRow({
   issueId,
   workspace,
@@ -51,9 +69,6 @@ export const IssueRow = memo(function IssueRow({
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
-  // The "new" marker (F16, D24) shows in My issues only: the dot is the person's own, and the lists of projects have none.
-  const myId = useSyncIdentity()?.userId ?? '';
-  const isNew = useHasNewAssignment(issueId, myId) && showProject;
   const change = useCallback((name: RowPicker, open: boolean) => onPicker(issueId, name, open), [issueId, onPicker]);
   // Closing a picker puts focus back on the row (not the cell), so `Enter` opens the issue and `J` / `K` go on.
   const row = useCallback(
@@ -69,7 +84,6 @@ export const IssueRow = memo(function IssueRow({
     statusNames[issue.status],
     priorityNames[issue.priority],
     assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
-    ...(isNew ? ['new assignment'] : []),
   ].join(', ');
 
   return (
@@ -86,15 +100,7 @@ export const IssueRow = memo(function IssueRow({
         'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
     >
-      {isNew && (
-        // `New` (components.md): 6 px, `accent/text`, centred in the 16 px left padding, before the priority.
-        <span
-          role="img"
-          aria-label="New assignment"
-          data-new-assignment=""
-          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
-        />
-      )}
+      {showProject && <NewAssignmentDot issueId={issueId} />}
       <PriorityCell issue={issue} picker={cellPicker(picker, 'priority', change, row)} />
       <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
       <StatusCell issue={issue} picker={cellPicker(picker, 'status', change, row)} />

@@ -30,6 +30,7 @@ import {
   selectProjectByPrefix,
   selectProjectIssueCount,
   selectProjectMembers,
+  selectProjectProgress,
   selectProjectsOf,
   selectProjectViewers,
   selectScopeIssueCount,
@@ -126,6 +127,13 @@ export function useProjectByPrefix(prefix: string, userId: string | null | undef
 /** How many issues a project holds, in every status. */
 export function useProjectIssueCount(projectId: string | null | undefined): number {
   return useQuery(`issue-count:${projectId}`, (query) => (projectId ? selectProjectIssueCount(query, projectId) : 0));
+}
+
+/** A project's progress: its issues in Done and its issues except the Canceled ones (`selectProjectProgress`). */
+export function useProjectProgress(projectId: string | null | undefined): { done: number; total: number } {
+  return useQuery(`project-progress:${projectId}`, (query) =>
+    projectId ? selectProjectProgress(query, projectId) : { done: 0, total: 0 },
+  );
 }
 
 /** How many issues a list scope (a project, a team or an assignee) holds, in every status. */

@@ -5,7 +5,9 @@ import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import type { ProjectLayout } from '../lib/project/layout-preference';
+import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
+import { useProjectProgress } from '../lib/store';
 import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
@@ -20,12 +22,13 @@ const views: readonly SegmentedOption<ProjectLayout>[] = [
 type BreadcrumbProps = {
   workspace: string;
   team: Pick<SyncRow<'team'>, 'id' | 'name'> | undefined;
-  project: Pick<SyncRow<'project'>, 'name' | 'access'>;
+  project: Pick<SyncRow<'project'>, 'id' | 'name' | 'access'>;
 };
 
 /**
- * "Team / Project" with a lock after a private project (layout.md, header contents). It is the page's `h1`: the team
- * links to its list, the project is the page itself. The lock is decorative; the sidebar reads "private" the same way.
+ * "Team / Project" with a lock after a private project and then the project's progress (layout.md, header contents).
+ * It is the page's `h1`: the team links to its list, the project is the page itself. The lock is decorative; the
+ * sidebar reads "private" the same way.
  */
 export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps) {
   return (
@@ -50,6 +53,25 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
           <span className="sr-only">, private</span>
         </>
       )}
+      <ProjectProgress projectId={project.id} />
+    </>
+  );
+}
+
+/**
+ * "3/7" after the project's name: issues done out of all of them but the Canceled ones (F20, #205). It reads the local
+ * copy, so it changes the moment an issue is finished, optimistically, and again if the server rejects the change.
+ * Nothing shows for a project with no issues to do: there is nothing to count yet. Screen readers get the sentence.
+ */
+function ProjectProgress({ projectId }: { projectId: string }) {
+  const progress = useProjectProgress(projectId);
+  if (progress.total === 0) return null;
+  return (
+    <>
+      <span aria-hidden className="ml-8 text-small text-text-tertiary tabular-nums">
+        {projectProgressText(progress)}
+      </span>
+      <span className="sr-only">, {projectProgressLabel(progress)}</span>
     </>
   );
 }

@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { SyncRow } from '@thrustq/shared';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { id, WEB } from '../lib/local-db/testing';
+import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, issueStore } from '../lib/store/issue-fixture';
 import { ANA, BEN, OPS, SECURITY, sidebarRows, TEAM, WEBSITE } from '../lib/store/sidebar-fixture';
-import type { Store } from '../lib/store/store';
+import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
@@ -78,14 +79,60 @@ describe('ProjectView', () => {
     it('names the team and the project in the page title, and links to the team', () => {
       open('WEB');
       const title = screen.getByRole('heading', { level: 1 });
-      expect(title.textContent).toBe('Web/Triage');
+      expect(title.textContent).toBe('Web/Triage0/1, 0 of 1 issue done');
       expect(within(title).getByRole('link', { name: 'Web' }).getAttribute('href')).toBe(`/acme/team/${id('b1')}`);
       expect(screen.getByRole('banner')).toBeTruthy();
     });
 
+    describe('progress', () => {
+      const withIssues = (statuses: SyncRow<'issue'>['status'][]) => {
+        const store = new Store();
+        store.batch((tx) => {
+          tx.replaceConfirmed({
+            ...sidebarRows,
+            issue: statuses.map((status, index) => ({
+              ...rows.issue(id(`d${index + 1}`), WEBSITE, index + 1),
+              status,
+            })),
+          });
+          tx.setStatus('ready');
+        });
+        return store;
+      };
+
+      it('shows done out of total after the name, and reads it as a sentence', () => {
+        open('SITE', { store: withIssues(['done', 'todo', 'in_progress', 'canceled']) });
+        const title = screen.getByRole('heading', { level: 1 });
+        expect(title.textContent).toBe('Web/Website1/3, 1 of 3 issues done');
+        expect(within(title).getByText('1/3').getAttribute('aria-hidden')).toBe('true');
+      });
+
+      it('changes the moment an issue is finished, and when one is canceled', async () => {
+        const store = withIssues(['todo', 'todo']);
+        open('SITE', { store });
+        expect(screen.getByText('0/2')).toBeTruthy();
+        act(() => {
+          store.batch((tx) => tx.putConfirmed('issue', { ...rows.issue(id('d1'), WEBSITE, 1), status: 'done' }));
+        });
+        expect(screen.getByText('1/2')).toBeTruthy();
+        act(() => {
+          store.batch((tx) => tx.putConfirmed('issue', { ...rows.issue(id('d2'), WEBSITE, 2), status: 'canceled' }));
+        });
+        expect(screen.getByText('1/1')).toBeTruthy();
+      });
+
+      it('shows nothing for a project with no issues to do', () => {
+        open('SITE', { store: withIssues([]) });
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Website');
+        cleanup();
+        open('SITE', { store: withIssues(['canceled']) });
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Website');
+      });
+    });
+
     it('marks a private project for screen readers', () => {
       open('SEC');
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Security, private');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Security, private0/1, 0 of 1 issue done');
     });
 
     it('has the List | Board switch on the list, and a Filter toggle that opens the panel', () => {
@@ -106,7 +153,7 @@ describe('ProjectView', () => {
 
     it('shows only the prefix while the project is loading', () => {
       open('WEB', { store: issueStore(), status: { ...pulled, hasCopy: false } });
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Triage');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Web/Triage0/1, 0 of 1 issue done');
       cleanup();
       open('ZZZ', { status: { ...pulled, state: 'syncing', hasCopy: false } });
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('ZZZ');

@@ -1,28 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useDocumentTitle } from '../lib/use-document-title';
 import { ErrorPage } from './error-page';
-
-/**
- * Names the document while mounted. Next renders the route's own `<title>` again after an error, so
- * setting the title once does not stick: this sets it again whenever `<head>` changes.
- */
-function useDocumentTitle(text: string) {
-  useEffect(() => {
-    const previous = document.title;
-    const claim = () => {
-      if (document.title !== text) document.title = text;
-    };
-    claim();
-    const observer = new MutationObserver(claim);
-    observer.observe(document.head, { subtree: true, childList: true, characterData: true });
-    return () => {
-      observer.disconnect();
-      // A new page may have named itself already.
-      if (document.title === text) document.title = previous;
-    };
-  }, [text]);
-}
 
 /**
  * "Something went wrong": the app error that replaces the whole window. Used by `app/error.tsx` and

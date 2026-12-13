@@ -16,6 +16,12 @@ describe('ShellNotFound', () => {
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Not found']);
   });
 
+  it('names the document Not found, whatever the route titled it', () => {
+    document.title = 'NOPE · Thrustq';
+    render(<ShellNotFound />);
+    expect(document.title).toBe('Not found');
+  });
+
   it('leads back to My issues of the same workspace', () => {
     render(<ShellNotFound />);
     expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/acme/my-issues');

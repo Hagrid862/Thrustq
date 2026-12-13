@@ -170,7 +170,7 @@ In code, phone web gets the 44 px hit area from the `touch-target` utility (`app
 
 ## Testing checklist
 
-Run before a page or component is called done. The screen-by-screen run, with its findings, is in the [accessibility checklist](accessibility-checklist.md); the automated part is axe in the [end-to-end tests](../guides/setup.md#end-to-end-tests).
+Run before a page or component is called done. The screen-by-screen run, with its findings, is in the [accessibility checklist](accessibility-checklist.md); the automated part is axe in the [end-to-end tests](../guides/setup.md#end-to-end-tests) (`apps/e2e/tests/accessibility.spec.ts`, #217).
 
 - [ ] Every action reachable and usable with the keyboard only (success criterion 5); focus is always visible.
 - [ ] Focus order matches the visual order; dialogs trap and restore focus.

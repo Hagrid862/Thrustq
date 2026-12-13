@@ -4,7 +4,7 @@
 >
 > **Run on 2026-12-13** against the production images (`compose.smoke.yaml` + `compose.e2e.yaml`, the stack of the [end-to-end tests](../guides/setup.md#end-to-end-tests)), in Chromium (Playwright), signed in as a real first user, at 1280 × 720 unless a row says otherwise. Keyboard, focus, names and motion were driven and read from the browser (`Tab`, key presses, `getComputedStyle`, `document.getAnimations()`, the accessibility tree snapshot); contrast is axe in both colour modes plus the token numbers of [accessibility.md](accessibility.md). **No screen reader was run** (no VoiceOver or NVDA): "name" means the accessible name and role in the accessibility tree, which is what a screen reader reads, not how it sounds. Do that run on a device before a release (the last item of the [testing checklist](accessibility.md#testing-checklist)).
 
-Automated checks ([#217](https://github.com/Hagrid862/Thrustq/issues/217), `apps/e2e/tests/accessibility.spec.ts`) run axe on most screens in CI, both modes, and fail on serious and critical findings. This list is what axe cannot say.
+Automated checks ([#217](https://github.com/Hagrid862/Thrustq/issues/217), added by pull request [#387](https://github.com/Hagrid862/Thrustq/pull/387): `apps/e2e/tests/accessibility.spec.ts`, which merges before this one) run axe on most screens in CI, both modes, and fail on serious and critical findings. This list is what axe cannot say.
 
 ## How to read the table
 
@@ -82,7 +82,7 @@ Columns: **Keys** = every action reachable with the keyboard alone, no trap; **F
 
 | # | Where | Finding | Fix |
 | --- | --- | --- | --- |
-| F5 | Filter chip | The remove "×" was a 16 px button with a 24 px pseudo-element box. WCAG 2.5.8 (target size), seen by axe | The button is 24 px, negative margins keep the layout (#387, #217) |
+| F5 | Filter chip | The remove "×" was a 16 px button with a 24 px pseudo-element box. WCAG 2.5.8 (target size), seen by axe | The button is 24 px, negative margins keep the layout. **In #387**, not yet in `dev` when this was written |
 | F6 | Toast with an action | The "Open" button of "ACM-2 created" had no context when several toasts show | `aria-describedby` points at the toast's sentence |
 | F3 | Row pickers | `Esc` in a row's picker returned focus to the row, not to the "Status" button as the Pickers section said. The row announces its whole name, which is the better landing in a list | The sentence now says so |
 | F7 | Not found inside the shell | The document title stayed the address ("NOPE · Thrustq"), not "Not found" as [accessibility.md](accessibility.md#empty-error-and-sync-states) says | `useDocumentTitle('Not found')` (shared with the app error page) |

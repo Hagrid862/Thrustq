@@ -520,6 +520,19 @@ export function selectProjectByPrefix(query: Query, prefix: string, userId: stri
   return canSeeProject(query, project, userId, selectWorkspaceRole(query, userId)) ? project : undefined;
 }
 
+/**
+ * A project's progress, done out of total (F20, #205): `done` is the issues in Done, `total` every issue except the
+ * Canceled ones. Canceled means "won't be done" and replaces deleting an issue (glossary), so a canceled issue is
+ * neither work done nor work left: it leaves both numbers, as a deleted one would. A project whose issues are all
+ * Canceled has `total` 0, and shows no progress. Sub-issues are issues of the project and count like the rest.
+ */
+export function selectProjectProgress(query: Query, projectId: string): { done: number; total: number } {
+  const count = (status: IssueStatus) => query.ids('issuesByProjectStatus', `${projectId}:${status}`).length;
+  let total = 0;
+  for (const status of LIST_STATUS_ORDER) if (status !== 'canceled') total += count(status);
+  return { done: count('done'), total };
+}
+
 /** How many issues a project holds, in every status: the list is empty or not (F9). */
 export function selectProjectIssueCount(query: Query, projectId: string): number {
   return LIST_STATUS_ORDER.reduce(

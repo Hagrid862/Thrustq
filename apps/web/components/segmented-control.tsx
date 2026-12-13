@@ -55,7 +55,8 @@ export function SegmentedControl<Value extends string>({
             className={cx(
               'touch-target inline-flex select-none items-center justify-center gap-6 rounded-4 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
               'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:-outline-offset-2 has-focus-visible:outline-solid',
-              iconOnly ? 'aspect-square' : 'px-8',
+              // Icon-only segments touch: the 44 px hit area keeps its height but not its width, or it covers the neighbour.
+              iconOnly ? 'aspect-square before:max-w-full' : 'px-8',
               option.disabled
                 ? 'text-text-disabled'
                 : checked

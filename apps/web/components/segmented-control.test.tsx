@@ -125,6 +125,13 @@ describe('SegmentedControl', () => {
     expect(segment('Board').querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('keeps the 44 px hit area of an icon-only segment inside its own width, so it never covers its neighbour', () => {
+    render(<Views iconOnly />);
+    const label = (name: string) => segment(name).closest('label') as HTMLElement;
+    expect(label('List').classList.contains('before:max-w-full')).toBe(true);
+    expect(label('Board').classList.contains('before:max-w-full')).toBe(true);
+  });
+
   it('draws the focus ring inside the segment', () => {
     render(<Views />);
     expect(segment('List').classList.contains('has-focus-visible:-outline-offset-2')).toBe(true);

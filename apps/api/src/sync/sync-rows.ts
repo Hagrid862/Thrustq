@@ -13,6 +13,7 @@ import {
   label,
   project,
   projectMember,
+  savedView,
   team,
   teamMember,
   user,
@@ -24,7 +25,7 @@ import {
 // the keys of the shared row schema of each entity, so a column that isn't on the wire (`project.next_issue_number`,
 // a user's sign-in data) is never read, let alone sent.
 
-/** The table of each synced entity. `saved_view` has no table yet (the saved views issue, #128). */
+/** The table of each synced entity. */
 export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   workspace,
   user,
@@ -41,6 +42,7 @@ export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   activity_event: activityEvent,
   activity_event_ref: activityEventRef,
   assignment_marker: assignmentMarker,
+  saved_view: savedView,
 };
 
 export function syncTableOf(entity: SyncEntity): PgTable {

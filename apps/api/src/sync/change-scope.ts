@@ -13,6 +13,7 @@ import {
   label,
   project,
   projectMember,
+  savedView,
   team,
   teamMember,
   user,
@@ -429,14 +430,13 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
     },
   },
   saved_view: {
-    // The `saved_view` table comes with the saved views issue. Written as SQL until then; the columns are the data
-    // model's.
-    async load(client, ids) {
-      const result = await client.execute<{ id: string; workspace_id: string; user_id: string }>(
-        sql`select id, workspace_id, user_id from saved_view where ${isAnyUuid(sql`id`, ids)}`,
-      );
-      return result.rows.map((row) => ({ id: row.id, workspaceId: row.workspace_id, userId: row.user_id }));
-    },
+    // User scope: `user_id` only. The view's own project or team is not a scope column, so a view of a project the
+    // person lost is still delivered and simply matches nothing (F19).
+    load: (client, ids) =>
+      client
+        .select({ id: savedView.id, workspaceId: savedView.workspaceId, userId: savedView.userId })
+        .from(savedView)
+        .where(inArray(savedView.id, byIds(ids))),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
   },
 };
@@ -529,9 +529,8 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
       projectId: issue.projectId,
       userId: assignmentMarker.userId,
     })} ${fromUnderIssue(assignmentMarker, assignmentMarker.issueId)}`,
-  // No table yet (#128): the data model's columns.
-  saved_view: () => sql`select id, workspace_id, null::uuid as project_id, null::uuid as ref_project_id,
-    null::uuid as team_id, user_id from saved_view`,
+  saved_view: () =>
+    sql`${scopeColumns(savedView.id, savedView.workspaceId, { userId: savedView.userId })} from ${savedView}`,
 };
 
 /**

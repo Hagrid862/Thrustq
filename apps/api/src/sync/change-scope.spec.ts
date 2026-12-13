@@ -24,6 +24,7 @@ import {
   createLabel,
   createProject,
   createProjectMember,
+  createSavedView,
   createTeam,
   createTeamMember,
   createWorkspace,
@@ -116,6 +117,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const moved = await createActivityEvent(db, { issueId: theIssue.id, actorId: owner.userId, kind: 'moved' });
       const fromRef = await createActivityEventRef(db, { activityEventId: moved.id, side: 'from' });
       const toRef = await createActivityEventRef(db, { activityEventId: moved.id, side: 'to' });
+      const view = await createSavedView(db, { userId: member.userId, workspaceId });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
       if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
       return {
@@ -135,6 +137,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         fromRef,
         toRef,
         marker,
+        view,
       };
     }
 
@@ -232,11 +235,10 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         );
       },
       saved_view: async () => {
-        // No `saved_view` table yet, so only the rule from the row's columns.
-        const row = { id: '01939000-0000-7000-8000-000000000001', workspaceId: f.workspaceId, userId: f.owner.userId };
-        expect(await changeTargetsOfRows(database.db, 'saved_view', [row])).toEqual([
-          { entityId: row.id, workspaceId: f.workspaceId, ...scope({ userId: f.owner.userId }) },
-        ]);
+        // The user scope only: the view's own project or team is not a scope column.
+        expect(await upserted('saved_view', f.view.id, f.workspaceId)).toMatchObject(
+          scope({ userId: f.member.userId }),
+        );
       },
     };
 
@@ -258,7 +260,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
     // TypeScript. Both must give every row the same scope (sync-protocol.md, step 8: "the server uses one function").
     it('gives every row the same scope in SQL as the change writer does', async () => {
       for (const entity of syncEntities) {
-        if (!syncTables[entity]) continue; // `saved_view`: no table yet (#128).
+        if (!syncTables[entity]) continue;
         const { rows } = await database.db.execute<{ id: string }>(
           sql`select distinct id from (${scopeQuery(entity)}) as scope where workspace_id = ${f.workspaceId}`,
         );
@@ -279,7 +281,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
     // change writer or read by the pull's scope query, has exactly the columns that scope sets.
     it('gives every row the columns of the scope its entity is registered in', async () => {
       for (const entity of syncEntities) {
-        if (!syncTables[entity]) continue; // `saved_view`: no table yet (#128); its rule is checked in `saved_view`.
+        if (!syncTables[entity]) continue;
         const { rows } = await database.db.execute<{ id: string }>(
           sql`select distinct id from (${scopeQuery(entity)}) as scope where workspace_id = ${f.workspaceId}`,
         );

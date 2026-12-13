@@ -19,8 +19,13 @@ import {
   type ProjectAccess,
   projectAccessSchema,
   rejectedResultSchema,
+  type SavedViewFilters,
+  type SavedViewLayout,
+  type SavedViewScope,
   type SyncChangeOp,
   type SyncEntity,
+  savedViewLayoutSchema,
+  savedViewScopeSchema,
   syncChangeOpSchema,
   syncEntities,
   WORKSPACE_SLUG_PATTERN,
@@ -524,6 +529,49 @@ export const assignmentMarker = pgTable(
   ],
 );
 
+/**
+ * A personal saved view (F19, Should). Visible only to its owner: the user scope of the sync. `project_id` and
+ * `team_id` have foreign keys, but the IDs inside `filters` have none: a view whose project or label the person can't
+ * see any more simply matches nothing. `project` and `team` rows are never deleted, so the keys never block.
+ */
+export const savedView = pgTable(
+  'saved_view',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    scope: text().$type<SavedViewScope>().notNull(),
+    /** Set only when `scope` is `project`. */
+    projectId: uuid().references(() => project.id, { onDelete: 'restrict' }),
+    /** Set only when `scope` is `team`. */
+    teamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
+    /** Validated by the shared `savedViewFiltersSchema` before it is written. */
+    filters: jsonb().$type<SavedViewFilters>().notNull(),
+    layout: text().$type<SavedViewLayout>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('saved_view_user_id_idx').on(t.userId),
+    check('saved_view_name_check', isName(t.name)),
+    check('saved_view_scope_check', isOneOf(t.scope, savedViewScopeSchema.options)),
+    check('saved_view_layout_check', isOneOf(t.layout, savedViewLayoutSchema.options)),
+    check('saved_view_filters_check', sql`jsonb_typeof(${t.filters}) = 'object'`),
+    // Exactly one of `project_id`, `team_id`, or neither, as the scope says.
+    check(
+      'saved_view_scope_target_check',
+      sql`(${t.scope} = 'project' and ${t.projectId} is not null and ${t.teamId} is null)
+        or (${t.scope} = 'team' and ${t.teamId} is not null and ${t.projectId} is null)
+        or (${t.scope} = 'my_issues' and ${t.projectId} is null and ${t.teamId} is null)`,
+    ),
+  ],
+);
+
 // Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
 // `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
 
@@ -796,6 +844,8 @@ export type ActivityEventRef = typeof activityEventRef.$inferSelect;
 export type NewActivityEventRef = typeof activityEventRef.$inferInsert;
 export type AssignmentMarker = typeof assignmentMarker.$inferSelect;
 export type NewAssignmentMarker = typeof assignmentMarker.$inferInsert;
+export type SavedView = typeof savedView.$inferSelect;
+export type NewSavedView = typeof savedView.$inferInsert;
 export type WorkspaceCounter = typeof workspaceCounter.$inferSelect;
 export type Change = typeof change.$inferSelect;
 export type NewChange = typeof change.$inferInsert;

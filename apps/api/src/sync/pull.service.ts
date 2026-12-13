@@ -60,7 +60,7 @@ const sameScope = (a: ChangeScope, b: ChangeScope) =>
  *
  * The cursor and its resets, the visibility of the person's scopes, `purge` and `bootstrap`, the incremental changes
  * filtered by what the person can see **now** with their collapse and current rows, the snapshot of the bootstrap, and
- * the merge of both (#155, #156). The snapshot covers every synced table; the `saved_view` table comes with #128.
+ * the merge of both (#155, #156). The snapshot covers every synced table.
  */
 @Injectable()
 export class PullService {
@@ -185,7 +185,6 @@ export class PullService {
 
     const snapshot: SyncChange[] = [];
     for (const entity of syncEntities) {
-      // #128: `saved_view` has no table yet, so no rows.
       if (!syncTables[entity]) continue;
       const ids = sql`select scope.id from (${scopeQuery(entity)}) as scope
         where scope.workspace_id = ${actor.workspaceId} and ${passes} and ${inBootstrap}`;

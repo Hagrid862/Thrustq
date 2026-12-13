@@ -51,6 +51,8 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one project or both",
   'sync/handlers/issue-set-parent.spec.ts':
     "names the leak fixture's people (`teamMember`) as the viewer who sees the public project only",
+  'sync/handlers/saved-view.spec.ts':
+    "names the leak fixture's people, and removes a project member to test a view of a lost project",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
 };
 

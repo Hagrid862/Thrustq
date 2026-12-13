@@ -31,6 +31,7 @@ import {
   type NewLabel,
   type NewProject,
   type NewProjectMember,
+  type NewSavedView,
   type NewTeam,
   type NewTeamMember,
   type NewUser,
@@ -40,6 +41,8 @@ import {
   type ProjectMember,
   project,
   projectMember,
+  type SavedView,
+  savedView,
   type Team,
   type TeamMember,
   team,
@@ -409,6 +412,19 @@ export async function createAssignmentMarker(
         userId,
         assignedAt,
       })
+      .returning(),
+  );
+}
+
+/** A "My issues" view of a person in a workspace, list layout, no filters. Pass `scope` and its target for another. */
+export async function createSavedView(
+  db: Client,
+  overrides: Partial<NewSavedView> & Pick<NewSavedView, 'userId' | 'workspaceId'>,
+): Promise<SavedView> {
+  return one(
+    await db
+      .insert(savedView)
+      .values({ name: `View ${nextSequence()}`, scope: 'my_issues', filters: {}, layout: 'list', ...overrides })
       .returning(),
   );
 }

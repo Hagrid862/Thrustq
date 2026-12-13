@@ -16,6 +16,7 @@ import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { labelCreate } from './label.js';
 import { projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
+import { savedViewCreate, savedViewDelete, savedViewUpdate } from './saved-view.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
 import { workspaceRename } from './workspace.js';
 import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
@@ -28,9 +29,6 @@ import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-membe
 export const notImplementedMutations = [
   'assignment.mark_seen',
   'assignment.mark_all_seen',
-  'saved_view.create',
-  'saved_view.update',
-  'saved_view.delete',
   'project.archive',
 ] as const satisfies readonly MutationName[];
 
@@ -53,6 +51,9 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'comment.edit': commentEdit,
   'comment.delete': commentDelete,
   'label.create': labelCreate,
+  'saved_view.create': savedViewCreate,
+  'saved_view.update': savedViewUpdate,
+  'saved_view.delete': savedViewDelete,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,

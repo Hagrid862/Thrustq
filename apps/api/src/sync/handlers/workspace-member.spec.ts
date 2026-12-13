@@ -585,6 +585,9 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'comment.edit',
       'comment.delete',
       'label.create',
+      'saved_view.create',
+      'saved_view.update',
+      'saved_view.delete',
     ];
 
     it('lists every implemented mutation as owner-only or open to members', async () => {

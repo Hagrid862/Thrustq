@@ -293,7 +293,6 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       expect(await lastSeq()).toEqual(before);
     });
 
-
     it.runIf(built('assignment.mark_seen'))(
       'assignment.mark_seen: someone else’s marker is a no-op that writes nothing, for someone who sees the issue too',
       async () => {
@@ -307,7 +306,11 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         }
         expect(await lastSeq()).toEqual(before);
         const markers = await database.db.select().from(assignmentMarker);
-        expect(markers.filter((marker) => marker.issueId === assigned?.id).every((marker) => marker.assignmentSeenAt === null)).toBe(true);
+        expect(
+          markers
+            .filter((marker) => marker.issueId === assigned?.id)
+            .every((marker) => marker.assignmentSeenAt === null),
+        ).toBe(true);
       },
     );
 

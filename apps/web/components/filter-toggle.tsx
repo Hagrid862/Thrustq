@@ -26,13 +26,16 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
       icon={IconFilter2}
       aria-pressed={pressed}
       {...{ [filtersToggleAttribute]: '' }}
-      className={cx(active && 'border-accent-focus! bg-surface-selected', className)}
+      className={cx('pr-8!', active && 'border-accent-focus! bg-surface-selected', className)}
       {...rest}
     >
       Filter
       {count > 0 && (
         <>
-          <span aria-hidden className="rounded-full bg-surface-raised px-4 text-small text-text-secondary">
+          <span
+            aria-hidden
+            className="inline-flex h-18 min-w-18 items-center justify-center rounded-full bg-surface-raised px-6 text-micro text-accent-text tabular-nums"
+          >
             {count}
           </span>
           <span className="sr-only">, {count} selected</span>

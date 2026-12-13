@@ -41,7 +41,9 @@ export function parseSidebarWidth(value: string | undefined) {
 }
 
 function writeCookie(name: string, value: string | null) {
-  const attributes = `; path=/; max-age=${value === null ? 0 : MAX_AGE}; samesite=lax`;
+  // Secure over https, so the browser never sends it in clear; a local http app can't keep a Secure cookie.
+  const secure = window.location.protocol === 'https:' ? '; secure' : '';
+  const attributes = `; path=/; max-age=${value === null ? 0 : MAX_AGE}; samesite=lax${secure}`;
   // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is missing in Firefox; this cookie is a plain UI preference.
   document.cookie = `${name}=${value ?? ''}${attributes}`;
 }

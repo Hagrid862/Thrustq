@@ -61,6 +61,21 @@ jobs:
         run: docker compose -f compose.smoke.yaml up -d --build --wait
       - name: The web app reaches the API and the database
         run: curl --fail --silent http://127.0.0.1:3100/api/health | grep '"database":"ok"'
+      - name: Web pages carry a nonce-based Content Security Policy and the security headers
+        run: |
+          curl --silent --head http://127.0.0.1:3100/sign-in | tr -d '\r' | tee web-headers.txt
+          grep -iE "^content-security-policy: .*script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'; " web-headers.txt
+          grep -iE "^content-security-policy: .*frame-ancestors 'none'" web-headers.txt
+          if grep -iE "^content-security-policy: .*script-src[^;]*unsafe-(inline|eval)" web-headers.txt; then exit 1; fi
+          grep -iE '^x-content-type-options: nosniff' web-headers.txt
+          grep -iE '^strict-transport-security: ' web-headers.txt
+          if grep -iE '^x-powered-by' web-headers.txt; then exit 1; fi
+      - name: API responses, forwarded by the web app, carry the security headers
+        run: |
+          curl --silent --head http://127.0.0.1:3100/api/health | tr -d '\r' | tee api-headers.txt
+          grep -iE "^content-security-policy: default-src 'none'" api-headers.txt
+          grep -iE '^x-content-type-options: nosniff' api-headers.txt
+          grep -iE '^cross-origin-resource-policy: same-origin' api-headers.txt
       - name: The API's job runner started
         run: docker compose -f compose.smoke.yaml logs api | grep 'Job runner started'
       - name: Logs on failure

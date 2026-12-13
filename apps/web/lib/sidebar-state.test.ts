@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clampSidebarWidth,
   parseSidebarCollapsed,
@@ -49,5 +49,19 @@ describe('sidebar state', () => {
     saveSidebarWidth(null);
     expect(cookie(SIDEBAR_COLLAPSED_COOKIE)).toBeUndefined();
     expect(cookie(SIDEBAR_WIDTH_COOKIE)).toBeUndefined();
+  });
+
+  it('writes the cookie SameSite=Lax, and Secure only on an https page', () => {
+    const written: string[] = [];
+    const spy = vi.spyOn(document, 'cookie', 'set').mockImplementation((value) => {
+      written.push(value);
+    });
+    saveSidebarWidth(260);
+    vi.stubGlobal('location', { protocol: 'https:' });
+    saveSidebarWidth(270);
+    vi.unstubAllGlobals();
+    spy.mockRestore();
+    expect(written[0]).toMatch(/samesite=lax$/);
+    expect(written[1]).toMatch(/samesite=lax; secure$/);
   });
 });

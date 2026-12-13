@@ -44,6 +44,14 @@ describe('SidebarItem', () => {
 
   it('indents projects under their team', () => {
     render(<SidebarItem label="Web" href="/acme/project/WEB" indent />);
-    expect(screen.getByRole('link').className).toContain('pl-24');
+    expect(screen.getByRole('link').className).toContain('ml-16');
+  });
+
+  it('outlines the selected item 1 px inside and keeps the 2 px inset ring for focus', () => {
+    render(<SidebarItem label="Web" href="/acme/project/WEB" selected />);
+    const className = screen.getByRole('link').className;
+    expect(className).toContain('-outline-offset-1');
+    expect(className).not.toMatch(/(^|\s)-outline-offset-2/);
+    expect(className).toContain('focus-visible:-outline-offset-2');
   });
 });

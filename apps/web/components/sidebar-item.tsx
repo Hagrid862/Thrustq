@@ -15,7 +15,7 @@ type Common = {
   trailing?: ReactNode;
   /** The action's shortcut in the registry (`search`, "/"): a keycap after the label and `aria-keyshortcuts`. */
   shortcut?: ShortcutId;
-  /** One indent step (16 px): projects under their team. */
+  /** One indent step (16 px): projects under their team. The row, and so its highlight, starts 16 px in. */
   indent?: boolean;
   className?: string;
 };
@@ -49,7 +49,7 @@ type Props = Common &
  * on phones, where the sidebar is the drawer and rows are touch targets (layout.md, "Breakpoints (web)").
  */
 export const sidebarRow =
-  'flex h-sidebar-item min-w-0 max-md:h-44 items-center gap-8 rounded-6 px-8 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'flex h-sidebar-item min-w-0 max-md:h-44 items-center gap-8 rounded-6 pr-6 pl-8 text-body focus-visible:-outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
 /**
  * For the containers that show the sidebar at level 3 (peek, overlay, drawer): `surface/selected` is invisible on
@@ -71,8 +71,10 @@ export function SidebarItem({ icon, label, trailing, shortcut, indent, className
   const selected = 'href' in target && target.selected;
   const classes = cx(
     sidebarRow,
-    selected ? 'bg-surface-selected text-text-primary' : 'text-text-secondary hover:bg-surface-hover',
-    indent && 'pl-24',
+    selected
+      ? 'bg-surface-selected text-text-primary outline-1 -outline-offset-1 outline-accent-focus outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2'
+      : 'text-text-secondary hover:bg-surface-hover',
+    indent && 'ml-16',
     className,
   );
   const content = (

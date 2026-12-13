@@ -133,7 +133,7 @@ export function SignInSent({
       />
       <div className="flex flex-col gap-8">
         {/* Pulled out by the text buttons' padding, so their labels line up with the column. */}
-        <div className="-ml-12 flex flex-wrap items-center gap-x-8 gap-y-4">
+        <div className="-ml-8 flex flex-wrap items-center gap-x-8 gap-y-4">
           <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-44">
             {resending ? 'Sending…' : waiting ? `Resend link in ${clock(wait)}` : 'Resend link'}
           </Button>

@@ -1,0 +1,132 @@
+# Export workspace data
+
+> Issue: [#133](https://github.com/Hagrid862/Thrustq/issues/133). Scope: [MVP scope](../product/mvp-scope.md) ("Export, owner only"). The rule it follows: [data model](../architecture/data-model.md#the-permission-rule) ("Export: owners see everything, through the same view").
+
+An owner can download everything in their workspace as one JSON file, so their data is never trapped. There is no import in the MVP.
+
+## How to get it
+
+- **In the app:** Settings (workspace menu, owners only) → **Export data**. The browser saves the file as `{workspace-slug}-export-{YYYY-MM-DD}.json`. It needs a connection.
+- **From a script:** `GET /api/workspaces/{workspaceId}/export` with the session cookie.
+
+| Answer | When |
+| --- | --- |
+| 200, `application/json`, `Content-Disposition: attachment`, `Cache-Control: no-store` | The person is a current owner of the workspace |
+| 401 `unauthorized` | Not signed in |
+| 403 `forbidden` | A current member who is not an owner. Nothing of the workspace is sent |
+| 404 `not_found` | Not a current member of the workspace (a former member, someone from another workspace), or no such workspace |
+| 429 `rate_limited`, with `Retry-After: 30` | This workspace is already being exported, or two exports are already running on the server. Try again shortly |
+
+Everything is in the one file; there is no per-issue Markdown export. The description and every comment are Markdown already, stored as written.
+
+## What is in the file
+
+Everything of the workspace, private projects and archived projects included (an owner sees all of them). The contents are one moment: the file is read in a single repeatable-read transaction, so it never mixes the state before and after a change made while it is being written.
+
+Not in the file: invitations, the "new" markers of assigned issues, sign-in and session data, and the sync change log. They are not workspace content.
+
+The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/export.ts`](../../packages/shared/src/export.ts); a file validates against it.
+
+```jsonc
+{
+  "format": "thrustq-workspace-export",
+  "version": 1,
+  "exportedAt": "2026-12-13T09:30:00.000Z",
+  "workspace": { "id": "…", "name": "Acme", "slug": "acme", "createdAt": "…" },
+  "members": [ /* … */ ],
+  "teams": [ /* … */ ],
+  "projects": [ /* … */ ],
+  "labels": [ /* … */ ],
+  "issues": [ /* … */ ]
+}
+```
+
+The file starts with the small lists and ends with `issues`, the large one. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+
+All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
+
+### `format`, `version`
+
+`format` is always `thrustq-workspace-export`. `version` is `1`. A later version that renames, removes or changes the meaning of a member bumps it; adding a member does not. Read the members you know and ignore the others.
+
+### `members`
+
+Everyone who has been in the workspace, in the order they joined, former members too, because issues, comments and Activity still name them.
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `userId` | uuid | What `assigneeId`, `creatorId`, `authorId` and `actorId` refer to |
+| `email` | string | |
+| `name` | string or null | |
+| `role` | `owner` or `member` | The role they have, or had when they left |
+| `joinedAt` | timestamp | |
+| `removedAt` | timestamp or null | Set for a former member |
+
+### `teams`
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `id`, `name`, `createdAt` | | |
+| `defaultProjectId` | uuid | The team's Triage project |
+| `memberIds` | uuid[] | Current members of the team (`userId`s) |
+
+### `projects`
+
+In the order of their prefixes.
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `id`, `name`, `createdAt` | | |
+| `teamId` | uuid | |
+| `prefix` | string | The start of its issue IDs: `WEB` in `WEB-42` |
+| `access` | `public` or `private` | |
+| `archivedAt` | timestamp or null | |
+| `memberIds` | uuid[] | The people listed on a private project. Empty for a public one, which everyone in its team sees |
+
+### `labels`
+
+Workspace-wide: `id`, `name`, `color` (`red`, `blue`, `purple`, `orange`, `green`), `createdAt`.
+
+### `issues`
+
+Grouped by project in the order of `projects`, then by number.
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid | Stable across moves between projects |
+| `identifier` | string | The current ID, `WEB-42` |
+| `projectId`, `number` | uuid, integer | The two parts of the ID |
+| `previousIdentifiers` | string[] | Every ID the issue had before a move. The current one is not repeated |
+| `title` | string | |
+| `description` | string | Markdown, empty when there is none |
+| `status` | string | `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `priority` | string | `urgent`, `high`, `medium`, `low`, `none` |
+| `assigneeId`, `creatorId` | uuid or null, uuid | `userId`s |
+| `parentId` | uuid or null | The parent issue's `id`, in the same project |
+| `dueDate` | `YYYY-MM-DD` or null | No time zone |
+| `labelIds` | uuid[] | |
+| `createdAt`, `updatedAt` | timestamp | |
+| `comments` | array | Oldest first, below |
+| `activity` | array | Oldest first, below |
+
+**`comments[]`:** `id`, `authorId`, `body` (Markdown), `createdAt`, `editedAt` (null when never edited). A deleted comment is gone; its Activity entry stays.
+
+**`activity[]`:** one entry per change, never edited.
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `id`, `createdAt` | | |
+| `actorId` | uuid | Who made the change. For an automatic unassignment, the person whose action caused it |
+| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted` |
+| `data` | object | Old and new values; the shape follows from `kind`, as in the [data model](../architecture/data-model.md#activity_event) (`{ "from": "todo", "to": "done" }`; `label_*` carry `label_id`) |
+| `commentId` | uuid or null | For the comment kinds. The comment may be deleted |
+| `moved` | object or null | For `moved`: `{ "from": { "projectId", "identifier" }, "to": { "projectId", "identifier" } }`, the issue's ID in each project |
+
+Descriptions are not copied into Activity: a `description_changed` entry has only the version number.
+
+## How it is built, and its limits
+
+- The API streams the file. It writes the small lists, then reads the issues a project at a time in batches of 200 with their labels, comments and Activity, and sends each batch before reading the next. Memory is one batch, not the workspace, and the browser saves the stream to disk as it arrives. A 1,000-issue workspace is tested ([`workspace-export.spec.ts`](../../apps/api/src/workspace/workspace-export.spec.ts)).
+- The status line is sent before the end of the file. If the server fails halfway, it closes the connection without finishing, so the download fails in the browser instead of ending as a complete-looking file. A file that ends with `\n  ]\n}\n` is complete.
+- One long read holds one database connection and a transaction for as long as the download takes, so exports are capped: one per workspace and two at a time on a server (`MAX_CONCURRENT_EXPORTS`), the rest get 429. The cap is per API process.
+- A client that disconnects stops its export. A client that stays connected but stops reading is cut off after 30 seconds without room in the connection (`EXPORT_DRAIN_TIMEOUT_MS`), and PostgreSQL ends the transaction after 60 seconds idle as a backstop. Either way the connection goes back to the pool and the download fails.

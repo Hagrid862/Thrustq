@@ -18,6 +18,7 @@ import { IssueView } from '../../components/issue-view';
 import { fakeEngine, ListProviders, pulled } from '../../components/list-view-testing';
 import { MyIssuesView } from '../../components/my-issues-view';
 import { ProjectView } from '../../components/project-view';
+import { SavedViewPage } from '../../components/saved-view-page';
 import { selectActivityLine, selectThread } from '../issue/activity';
 import { buildIssuePrompt } from '../issue/prompt';
 import { searchIssues } from '../issue/search';
@@ -52,6 +53,7 @@ import {
   T,
   textOf,
   useFreshIndexedDb,
+  VIEWS,
   W,
 } from './world';
 
@@ -422,6 +424,44 @@ describe('client leak suite: Activity, comments and the copied prompt', () => {
   });
 });
 
+describe('client leak suite: saved views', () => {
+  const viewPage = (client: Client, viewId: string) =>
+    renderIn(client, <SavedViewPage workspace="acme" viewId={viewId} />);
+  const notFound = () => screen.queryByRole('heading', { level: 1, name: 'Not found' });
+
+  it('a view is its owner’s only: nobody else holds it, and its address is Not found for everyone else, the owner of the workspace too', async () => {
+    for (const client of await everyone()) {
+      const holds = [...client.store.confirmed.saved_view.keys()];
+      const mine = client.person === ANA ? [VIEWS.anaSecret] : client.person === BEN ? [VIEWS.benTeam] : [];
+      expect(holds.sort(), NAME[client.person]).toEqual(mine);
+      expect(textOf(client.store).includes('zq-view-secret')).toBe(client.person === ANA);
+    }
+    for (const person of [BEN, CAL, OLGA]) {
+      cleanup();
+      viewPage(await openClient(server, person), VIEWS.anaSecret);
+      await waitFor(() => expect(notFound(), NAME[person]).not.toBeNull());
+      expect(document.body.textContent?.includes('zq-view-secret')).toBe(false);
+    }
+  });
+
+  it('a view of the private project lists its issues for its owner', async () => {
+    viewPage(await openClient(server, ANA), VIEWS.anaSecret);
+    expect(await screen.findByText('Secret zq-secret-title')).toBeTruthy();
+  });
+
+  it('a view of a lost project: the view stays, it lists no issue and names nothing of the project', async () => {
+    const ana = await openClient(server, ANA);
+    server.removeFromProject(SECRET, ANA);
+    expect((await ana.engine.pull()).status).toBe('pulled');
+    expect(ana.store.confirmed.saved_view.has(VIEWS.anaSecret)).toBe(true);
+    viewPage(ana, VIEWS.anaSecret);
+    await screen.findByText('View zq-view-secret');
+    const text = document.body.textContent ?? '';
+    for (const needle of IN_SECRET) expect(text.includes(needle), `"${needle}" on the page of the view`).toBe(false);
+    expect(screen.queryByText('Secret zq-secret-title')).toBeNull();
+  });
+});
+
 describe('client leak suite: losing access and being removed', () => {
   it('removed from the private project: the next pull purges its rows, and every read path comes back empty', async () => {
     const ana = await openClient(server, ANA);
@@ -520,8 +560,5 @@ describe('client leak suite: losing access and being removed', () => {
 describe('client leak suite: paths that are not shipped', () => {
   // Marked, not skipped silently (#212): each of these is a path of success criterion 2 or of the data model that the
   // web client does not have yet. When it ships, replace the todo with a test in the group above.
-  it.todo(
-    'saved views (#128, Should): the web client has no saved views yet; a view of a lost project must match no issue',
-  );
   it.todo('search by the server: there is no search route; the web client searches its local copy only, tested above');
 });

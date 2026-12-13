@@ -24,12 +24,13 @@ The world: a team with a public project (`OPEN`), a private project (`SECR`, mem
 | Old-ID redirect | The old ID of an issue that left a private project, and of one that went into it: not found for Ben, followed for Ana |
 | Activity, comments | Move entries read "moved the issue from another project" for Ben; no thread, comment or Activity text of a hidden issue |
 | Copied prompt | `buildIssuePrompt` is `null` for a hidden issue, has nothing hidden for a visible one, and builds nothing in the name of someone who may not see the project |
+| Saved views | A view is its owner's only: nobody else holds it, its address is Not found for the owner of the workspace too; a view of a lost project stays, lists no issue and names nothing of the project |
 | Losing access | Removed from the private project, from the team, a project made private: the next pull purges, and every path above comes back empty; a queued change to a lost project is dropped with a notice and never sent |
 | Removed, other workspace | A 404 `not_found` stops the engine once and says so; what the app then does (delete the database) leaves nothing; a member of another workspace asking for this one gets the same 404 |
 
 ## Not shipped
 
-Marked `it.todo` in `leak.test.tsx`, not skipped silently: saved views (#128: no web UI yet) and a search route (there is none; search is local). Assignment markers are shipped (#357, #358) and tested: the count and the dot of My issues, and that "Mark all as seen" can't see the marker of a lost project.
+Marked `it.todo` in `leak.test.tsx`, not skipped silently: a search route (there is none; search is local). Saved views (#129, #368) and assignment markers (#357, #358) are shipped and tested; for markers, the count and the dot of My issues, and that "Mark all as seen" can't see the marker of a lost project.
 
 ## Release checklist (#145)
 

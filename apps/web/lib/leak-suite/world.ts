@@ -67,6 +67,8 @@ export const ISSUES = {
   movedIn: nid(8), // was OPEN-4, now SECR-4
 } as const;
 
+export const VIEWS = { anaSecret: nid(95), benTeam: nid(96) } as const;
+
 /** A row of the world, and where it is: the scope columns the server filters by. */
 interface Entry {
   readonly entity: SyncEntity;
@@ -343,6 +345,23 @@ export function createWorld(): LeakServer {
   );
   server.add('issue_label', base.issueLabel(nid(92), ISSUES.secret), { project: SECRET });
   server.add('label', { id: id('f1'), workspace_id: W, name: 'Bug', color: 'red', created_at: at, updated_at: at });
+
+  // Saved views: personal, in the user scope. Ana's is a view of the private project, Ben's of the team.
+  const view = (viewId: string, userId: string, name: string, scope: 'project' | 'team', target: string) => ({
+    id: viewId,
+    user_id: userId,
+    workspace_id: W,
+    name,
+    scope,
+    project_id: scope === 'project' ? target : null,
+    team_id: scope === 'team' ? target : null,
+    filters: {},
+    layout: 'list' as const,
+    created_at: at,
+    updated_at: at,
+  });
+  server.add('saved_view', view(VIEWS.anaSecret, ANA, 'View zq-view-secret', 'project', SECRET), { user: ANA });
+  server.add('saved_view', view(VIEWS.benTeam, BEN, 'View zq-view-ben', 'team', T), { user: BEN });
 
   // Moves: an issue that left the private project for the open one, and one that went the other way. Its old ID is an
   // alias that names the other project (a reference scope), and its move entry has a reference per side.

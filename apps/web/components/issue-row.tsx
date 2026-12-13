@@ -8,7 +8,8 @@ import { issueKey } from '../lib/issue/issue-key';
 import { fullDate, listDate } from '../lib/list/format-date';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
-import { personLabel, useIssue, useRow, useUser } from '../lib/store';
+import { personLabel, useHasNewAssignment, useIssue, useRow, useUser } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { AssigneeCell, cellPicker, LabelsCell, PriorityCell, StatusCell } from './issue-row-cells';
 import { priorityNames } from './priority-icon';
@@ -35,7 +36,7 @@ type Props = {
  * labels and assignee are buttons above it that open their picker (F8, #109). It reads its own issue, so a change to
  * one issue re-renders one row.
  *
- * The row is the keyboard selection's item (accessibility.md): focusable on its own, with the one roving tab stop, so
+ * In My issues a new assignment (F16, D24) has a 6 px dot in the left padding. The row is the keyboard selection's item (accessibility.md): focusable on its own, with the one roving tab stop, so
  * a screen reader announces it as a whole; the link and the cells are out of the tab order and `Enter`, `S`, `P`, `A`, `L`
  * and `I` act on the row. Selected, it is `surface/selected` with a 1 px `accent/focus` inner outline, not the focus ring.
  */
@@ -50,6 +51,9 @@ export const IssueRow = memo(function IssueRow({
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
+  // The "new" marker (F16, D24) shows in My issues only: the dot is the person's own, and the lists of projects have none.
+  const myId = useSyncIdentity()?.userId ?? '';
+  const isNew = useHasNewAssignment(issueId, myId) && showProject;
   const change = useCallback((name: RowPicker, open: boolean) => onPicker(issueId, name, open), [issueId, onPicker]);
   // Closing a picker puts focus back on the row (not the cell), so `Enter` opens the issue and `J` / `K` go on.
   const row = useCallback(
@@ -65,6 +69,7 @@ export const IssueRow = memo(function IssueRow({
     statusNames[issue.status],
     priorityNames[issue.priority],
     assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
+    ...(isNew ? ['new assignment'] : []),
   ].join(', ');
 
   return (
@@ -81,6 +86,15 @@ export const IssueRow = memo(function IssueRow({
         'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
     >
+      {isNew && (
+        // `New` (components.md): 6 px, `accent/text`, centred in the 16 px left padding, before the priority.
+        <span
+          role="img"
+          aria-label="New assignment"
+          data-new-assignment=""
+          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
+        />
+      )}
       <PriorityCell issue={issue} picker={cellPicker(picker, 'priority', change, row)} />
       <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
       <StatusCell issue={issue} picker={cellPicker(picker, 'status', change, row)} />

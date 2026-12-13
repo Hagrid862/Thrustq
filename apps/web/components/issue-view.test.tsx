@@ -39,6 +39,62 @@ function setup({ store = issueStore(), engine, userId = ANA, issueRef = 'WEB-42'
 const title = () => screen.getByRole('textbox', { name: 'Title' }) as HTMLTextAreaElement;
 const notFound = () => screen.queryByRole('heading', { level: 1, name: 'Not found' });
 
+describe('IssueView: a new assignment (F16)', () => {
+  const withMarker = (userId: string, seen = false) => {
+    const store = issueStore();
+    store.batch((tx) =>
+      tx.replaceConfirmed({
+        ...issueRows,
+        assignment_marker: [
+          {
+            ...rows.marker(id('e1'), ISSUE),
+            user_id: userId,
+            assignment_seen_at: seen ? '2026-12-09T09:00:00.000Z' : null,
+          },
+        ],
+      }),
+    );
+    return store;
+  };
+  afterEach(cleanup);
+
+  it('queues assignment.mark_seen when the assignee opens the issue, once', () => {
+    const { mutate, store } = setup({ store: withMarker(BEN), userId: BEN });
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenCalledWith('assignment.mark_seen', { issue_id: ISSUE });
+    // A change of the issue while it is open doesn't ask again.
+    act(() =>
+      store.batch((tx) =>
+        tx.putConfirmed('issue', { ...(store.row('issue', ISSUE) as SyncRow<'issue'>), title: 'New title' }),
+      ),
+    );
+    expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('works offline: the mutation is queued', () => {
+    const fake = fakeEngine(undefined, OFFLINE);
+    setup({ store: withMarker(BEN), userId: BEN, engine: fake.engine });
+    expect(fake.mutate).toHaveBeenCalledWith('assignment.mark_seen', { issue_id: ISSUE });
+  });
+
+  it('does nothing for a marker that is seen, for another person’s marker, or when the issue has none', () => {
+    for (const [store, userId] of [
+      [withMarker(BEN, true), BEN],
+      [withMarker(BEN), ANA],
+      [issueStore(), BEN],
+    ] as const) {
+      const { mutate } = setup({ store, userId });
+      expect(mutate).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it('does nothing while there is no running engine (the copy is read-only until the person is confirmed)', () => {
+    const { mutate } = setup({ store: withMarker(BEN), userId: BEN, engine: null });
+    expect(mutate).not.toHaveBeenCalled();
+  });
+});
+
 describe('IssueView', () => {
   beforeEach(() => {
     vi.mocked(toast).mockClear();

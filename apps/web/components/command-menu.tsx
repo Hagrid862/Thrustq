@@ -212,7 +212,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           )}
         >
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>
-          <div className="flex h-command-input shrink-0 items-center gap-8 border-border-default border-b px-16">
+          <div className="flex h-command-input shrink-0 items-center gap-12 border-border-default border-b px-16">
             <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
             {step && canGoBack && (
               <button
@@ -264,7 +264,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
               <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
                 <div
                   id={labelId(group.id)}
-                  className="flex h-28 shrink-0 items-center px-8 text-small-medium text-text-tertiary"
+                  className="flex h-28 shrink-0 items-center px-8 pt-8 pb-4 text-small-medium text-text-tertiary"
                 >
                   {group.label}
                 </div>
@@ -292,7 +292,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
 
           <div
             aria-hidden
-            className="flex h-36 shrink-0 items-center gap-16 border-border-default border-t px-16 text-small text-text-tertiary max-md:hidden"
+            className="flex h-35 shrink-0 items-center gap-16 border-border-default border-t px-16 text-small text-text-tertiary max-md:hidden"
           >
             <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
             <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>

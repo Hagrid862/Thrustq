@@ -43,7 +43,7 @@ y 0  ┌──────────┬─────────────
 
 ## Filters panel
 
-Opened by the Filter toggle: a 240 px card to the right of the main column, same height, 8 px gap; header and content cards shrink. It is its own part of the layout, not page content, and slides in from the right in 200 ms (opacity only with reduced motion). 
+Opened by the Filter toggle: a 240 px card to the right of the main column, same height, 8 px gap; header and content cards shrink. It is its own part of the layout, not page content, and slides in from the right in 200 ms (opacity only with reduced motion). The card has 4 px padding and 1 px between its parts: a 36 px header ("Filters" in `type/header-title`, Clear filters at the right), 30 px section headers and 30 px options.
 
 | Width | Form of the filters panel |
 | --- | --- |

@@ -154,8 +154,8 @@ function PanelContent({
   const collapsed = useCollapsedSections();
   return (
     <>
-      <div className="flex h-header shrink-0 items-center gap-8 pr-8 pl-12 max-md:h-48">
-        <h2 className="m-0 min-w-0 flex-1 truncate text-body-medium text-text-primary">Filters</h2>
+      <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8 max-md:h-48">
+        <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
         {state.active && (
           <Button
             variant="text"
@@ -171,7 +171,7 @@ function PanelContent({
         )}
         {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-44" />}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 pt-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {sections.map(({ field, options }, index) => (
           <FilterSection
             key={field}
@@ -213,7 +213,7 @@ function PanelCard(props: Omit<PanelProps, 'open'>) {
       aria-label="Filters"
       className={cx(
         shellCard,
-        'flex w-240 shrink-0 flex-col overflow-hidden transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing) starting:translate-x-24 starting:opacity-0',
+        'flex w-240 shrink-0 flex-col overflow-hidden p-4 transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing) starting:translate-x-24 starting:opacity-0',
       )}
     >
       <PanelContent {...props} overlay={false} firstHeader={firstHeader} />
@@ -238,7 +238,7 @@ function PanelOverlay({ open, ...props }: PanelProps) {
           initialFocus={firstHeader}
           className={cx(
             levelThree,
-            'fixed top-8 right-8 bottom-8 z-50 flex w-300 flex-col overflow-hidden rounded-12 max-md:w-320 max-md:max-w-[calc(100%-16px)]',
+            'fixed top-8 right-8 bottom-8 z-50 flex w-300 flex-col overflow-hidden rounded-12 p-4 max-md:w-320 max-md:max-w-[calc(100%-16px)]',
             'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing)',
             'data-ending-style:translate-x-full data-ending-style:opacity-0 data-starting-style:translate-x-full data-starting-style:opacity-0',
           )}

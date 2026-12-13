@@ -3,6 +3,7 @@
 import { IconCheck, IconChevronDown } from '@tabler/icons-react';
 import { type ReactNode, type Ref, useId } from 'react';
 import { cx } from '../lib/cx';
+import { CountBadge } from './count-badge';
 import { Icon } from './icon';
 
 /** One checkable row of a section. */
@@ -50,14 +51,7 @@ export function FilterSection({ name, count, collapsed, onToggleCollapsed, optio
           className="flex h-30 w-full items-center gap-8 rounded-6 px-8 text-left text-body-medium text-text-primary outline-offset-0 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-44"
         >
           <span className="min-w-0 flex-1 truncate">{name}</span>
-          {collapsed && count > 0 && (
-            <>
-              <span aria-hidden className="rounded-full bg-surface-raised px-4 text-small text-text-secondary">
-                {count}
-              </span>
-              <span className="sr-only">, {count} selected</span>
-            </>
-          )}
+          {collapsed && <CountBadge count={count} label="selected" />}
           <Icon
             as={IconChevronDown}
             size={14}
@@ -74,7 +68,7 @@ export function FilterSection({ name, count, collapsed, onToggleCollapsed, optio
           {options.map((option) => (
             <label
               key={option.value}
-              className="flex h-32 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
+              className="flex h-30 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
             >
               <input
                 type="checkbox"

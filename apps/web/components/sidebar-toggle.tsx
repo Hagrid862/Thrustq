@@ -29,6 +29,7 @@ export function SidebarToggle() {
         aria-expanded={!collapsed}
         aria-controls={sidebarPanelId}
         onClick={() => setCollapsed(!collapsed)}
+        size="small"
         className="max-lg:hidden"
       />
       <IconButton
@@ -39,6 +40,7 @@ export function SidebarToggle() {
         aria-expanded={drawerOpen}
         aria-haspopup="dialog"
         onClick={() => setDrawerOpen(!drawerOpen)}
+        size="small"
         className="max-md:hidden lg:hidden"
       />
       <IconButton

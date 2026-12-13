@@ -40,7 +40,7 @@ export function ShellHeader({ title, breadcrumb, views, actions, className }: Pr
     <Root
       className={cx(
         shellCard,
-        'flex h-header shrink-0 items-center gap-8 px-8 max-md:h-48 max-md:border-b max-md:px-2',
+        'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:h-48 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
         className,
       )}
     >
@@ -56,7 +56,7 @@ export function ShellHeader({ title, breadcrumb, views, actions, className }: Pr
         {views}
         <span className="flex-1" />
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-8">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-12 max-md:gap-4">{actions}</div>}
     </Root>
   );
 }

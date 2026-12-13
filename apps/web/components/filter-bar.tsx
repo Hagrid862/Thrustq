@@ -98,8 +98,8 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
   };
 
   return (
-    <div className="sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-8 max-md:h-44 bg-surface-panel px-8">
-      <ul ref={bar} aria-label="Filters" className="flex min-w-0 items-center gap-8 overflow-x-auto max-md:h-44">
+    <div className="sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-6 max-md:h-44 bg-surface-panel px-12">
+      <ul ref={bar} aria-label="Filters" className="flex min-w-0 items-center gap-6 overflow-x-auto max-md:h-44">
         {chips.map((chip) => (
           <li key={chip.field} data-field={chip.field} className="flex">
             <FilterChip

@@ -1,0 +1,623 @@
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  type PullRequest,
+  type PullResponse,
+  type SyncEntity,
+  type SyncRow,
+  syncEntities,
+  syncRowSchemas,
+} from '@thrustq/shared';
+import { eq } from 'drizzle-orm';
+import type { Db } from '../database/database.js';
+import { project, workspaceCounter } from '../database/schema.js';
+import { syncTableOf } from '../sync/sync-rows.js';
+
+// What the property-based sync tests (`sync-properties.spec.ts`) compare the server against: the whole database read
+// into memory, an oracle of what each person may see written from the permission rule of data-model.md (not from the
+// SQL views the server uses), a model of the client's local copy, and one checker per invariant of ADR 0002, Testing.
+// Every checker returns a list of plain sentences; an empty list means the invariant holds.
+
+export type ChangesResponse = Extract<PullResponse, { type: 'changes' }>;
+type Row = Record<string, unknown>;
+
+/** Every synced row of the database in wire form, plus the two counters that are not on the wire. */
+export interface World {
+  readonly rows: { readonly [E in SyncEntity]: SyncRow<E>[] };
+  /** `project.next_issue_number` by project: not on the wire, but the numbering invariant needs it. */
+  readonly nextIssueNumber: ReadonlyMap<string, number>;
+  /** `workspace_counter.last_seq` of the workspace under test. */
+  readonly lastSeq: number;
+}
+
+const toCamel = (key: string) => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+
+/** A table row as the wire has it: the keys of the entity's shared row schema, timestamps as RFC 3339 strings. */
+function toWireRow(entity: SyncEntity, row: Row): Row {
+  return Object.fromEntries(
+    Object.keys(syncRowSchemas[entity].shape).map((key) => {
+      const value = row[toCamel(key)];
+      if (value === undefined) throw new Error(`${entity} has no column for ${key}`);
+      return [key, value instanceof Date ? value.toISOString() : value];
+    }),
+  );
+}
+
+export async function readWorld(db: Db, workspaceId: string): Promise<World> {
+  const rows = Object.fromEntries(
+    await Promise.all(
+      syncEntities.map(async (entity) => {
+        const found = (await db.select().from(syncTableOf(entity))) as Row[];
+        return [entity, found.map((row) => toWireRow(entity, row))] as const;
+      }),
+    ),
+  ) as unknown as World['rows'];
+  const [counter] = await db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, workspaceId));
+  const projects = await db.select({ id: project.id, next: project.nextIssueNumber }).from(project);
+  return {
+    rows,
+    nextIssueNumber: new Map(projects.map((row) => [row.id, row.next])),
+    lastSeq: counter?.lastSeq ?? 0,
+  };
+}
+
+const byId = <T extends { id: string }>(rows: readonly T[]) => new Map(rows.map((row) => [row.id, row]));
+
+/** Every row, sorted, plus (by default) the counters: equal strings mean equal databases. */
+export function fingerprint(world: World, withCounters = true): string {
+  const hash = createHash('sha1');
+  for (const entity of syncEntities) {
+    const sorted = [...world.rows[entity]].sort((a, b) => (a.id < b.id ? -1 : 1));
+    hash.update(`${entity}:${JSON.stringify(sorted)};`);
+  }
+  if (withCounters) {
+    hash.update(JSON.stringify([...world.nextIssueNumber].sort()));
+    hash.update(String(world.lastSeq));
+  }
+  return hash.digest('hex');
+}
+
+// --- The permission rule, from the base rows (data-model.md, "The permission rule") ---
+
+export function currentMembership(world: World, workspaceId: string, userId: string) {
+  return world.rows.workspace_member.find(
+    (member) => member.workspace_id === workspaceId && member.user_id === userId && member.removed_at === null,
+  );
+}
+
+/** The projects `userId` can see: owners all of them, others the public projects of their teams and the private ones they are in. */
+export function visibleProjectIds(world: World, workspaceId: string, userId: string): Set<string> {
+  const member = currentMembership(world, workspaceId, userId);
+  if (!member) return new Set();
+  const projects = world.rows.project.filter((row) => row.workspace_id === workspaceId);
+  if (member.role === 'owner') return new Set(projects.map((row) => row.id));
+  const teams = new Set(world.rows.team_member.filter((row) => row.user_id === userId).map((row) => row.team_id));
+  const inProjects = new Set(
+    world.rows.project_member.filter((row) => row.user_id === userId).map((row) => row.project_id),
+  );
+  return new Set(
+    projects
+      .filter((row) => teams.has(row.team_id) && (row.access === 'public' || inProjects.has(row.id)))
+      .map((row) => row.id),
+  );
+}
+
+/** The teams `userId` can see: owners all of them, others their own. */
+export function visibleTeamIds(world: World, workspaceId: string, userId: string): Set<string> {
+  const member = currentMembership(world, workspaceId, userId);
+  if (!member) return new Set();
+  const teams = world.rows.team.filter((row) => row.workspace_id === workspaceId);
+  if (member.role === 'owner') return new Set(teams.map((row) => row.id));
+  const own = new Set(world.rows.team_member.filter((row) => row.user_id === userId).map((row) => row.team_id));
+  return new Set(teams.filter((row) => own.has(row.id)).map((row) => row.id));
+}
+
+// --- The local copy ---
+
+export type CopyRows = Map<SyncEntity, Map<string, Row>>;
+
+const emptyRows = (): CopyRows => new Map(syncEntities.map((entity) => [entity, new Map()]));
+
+/** "Server state ∩ visible": the rows `userId` must hold after a pull, from the permission rule and the scopes of the data model. */
+export function expectedCopy(world: World, workspaceId: string, userId: string): CopyRows {
+  const out = emptyRows();
+  const add = (entity: SyncEntity, rows: readonly { id: string }[]) => {
+    const target = out.get(entity);
+    for (const row of rows) target?.set(row.id, row as Row);
+  };
+  if (!currentMembership(world, workspaceId, userId)) return out;
+  const { rows } = world;
+  const projects = visibleProjectIds(world, workspaceId, userId);
+  const teams = visibleTeamIds(world, workspaceId, userId);
+  const members = new Set(
+    rows.workspace_member.filter((row) => row.workspace_id === workspaceId).map((row) => row.user_id),
+  );
+
+  add(
+    'workspace',
+    rows.workspace.filter((row) => row.id === workspaceId),
+  );
+  add(
+    'user',
+    rows.user.filter((row) => members.has(row.id)),
+  );
+  add(
+    'workspace_member',
+    rows.workspace_member.filter((row) => row.workspace_id === workspaceId),
+  );
+  add(
+    'label',
+    rows.label.filter((row) => row.workspace_id === workspaceId),
+  );
+  add(
+    'team',
+    rows.team.filter((row) => teams.has(row.id)),
+  );
+  add(
+    'team_member',
+    rows.team_member.filter((row) => teams.has(row.team_id)),
+  );
+  add(
+    'project',
+    rows.project.filter((row) => projects.has(row.id)),
+  );
+  add(
+    'project_member',
+    rows.project_member.filter((row) => projects.has(row.project_id)),
+  );
+  const issues = byId(rows.issue.filter((row) => projects.has(row.project_id)));
+  add('issue', [...issues.values()]);
+  add(
+    'issue_alias',
+    rows.issue_alias.filter((row) => {
+      const issue = issues.get(row.issue_id);
+      return issue !== undefined && (row.project_id === issue.project_id || projects.has(row.project_id));
+    }),
+  );
+  add(
+    'issue_label',
+    rows.issue_label.filter((row) => issues.has(row.issue_id)),
+  );
+  add(
+    'comment',
+    rows.comment.filter((row) => issues.has(row.issue_id)),
+  );
+  const events = byId(rows.activity_event.filter((row) => issues.has(row.issue_id)));
+  add('activity_event', [...events.values()]);
+  add(
+    'activity_event_ref',
+    rows.activity_event_ref.filter((row) => events.has(row.activity_event_id) && projects.has(row.project_id)),
+  );
+  add(
+    'assignment_marker',
+    rows.assignment_marker.filter((row) => row.user_id === userId && issues.has(row.issue_id)),
+  );
+  add(
+    'saved_view',
+    rows.saved_view.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
+  );
+  return out;
+}
+
+/** The client's side of a pull (sync-protocol.md, "What the client does with a pull"): the confirmed copy, cursor and held sets. */
+export class LocalCopy {
+  cursor: string | null = null;
+  held = { teams: new Set<string>(), projects: new Set<string>() };
+  rows: CopyRows = emptyRows();
+
+  /** `strays`: ids the device holds by mistake (a project that never existed, one of another workspace). */
+  request(
+    workspaceId: string,
+    strays: { teams: string[]; projects: string[] } = { teams: [], projects: [] },
+  ): PullRequest {
+    const held = (own: ReadonlySet<string>, extra: readonly string[]) => [
+      ...new Set([...own, ...(this.cursor === null ? [] : extra)]),
+    ];
+    return {
+      protocol_version: 1,
+      workspace_id: workspaceId,
+      cursor: this.cursor,
+      held: { teams: held(this.held.teams, strays.teams), projects: held(this.held.projects, strays.projects) },
+    };
+  }
+
+  /** Deletes everything: a `reset`, or a person who is no longer in the workspace. */
+  clear(): void {
+    this.cursor = null;
+    this.held = { teams: new Set(), projects: new Set() };
+    this.rows = emptyRows();
+  }
+
+  apply(response: ChangesResponse): void {
+    this.purge(response.purge);
+    for (const change of response.changes) {
+      if (change.op === 'upsert') this.table(change.entity).set(change.id, change.row as Row);
+      else this.delete(change.entity, change.id);
+    }
+    this.cursor = response.cursor;
+    const held = (current: Set<string>, purged: readonly string[], added: readonly string[]) =>
+      new Set([...[...current].filter((id) => !purged.includes(id)), ...added]);
+    this.held = {
+      teams: held(this.held.teams, response.purge.teams, response.bootstrap.teams),
+      projects: held(this.held.projects, response.purge.projects, response.bootstrap.projects),
+    };
+  }
+
+  private table(entity: SyncEntity): Map<string, Row> {
+    const table = this.rows.get(entity);
+    if (!table) throw new Error(`no table for ${entity}`);
+    return table;
+  }
+
+  private purge(purge: ChangesResponse['purge']): void {
+    const projects = new Set(purge.projects);
+    const teams = new Set(purge.teams);
+    const issues = [...this.table('issue').values()].filter((row) => projects.has(row.project_id as string));
+    for (const row of issues) this.delete('issue', row.id as string);
+    this.removeWhere('project', (row) => projects.has(row.id as string));
+    this.removeWhere('project_member', (row) => projects.has(row.project_id as string));
+    // The references: every alias and every Activity reference that names a purged project, wherever its issue is.
+    this.removeWhere('activity_event_ref', (row) => projects.has(row.project_id as string));
+    this.removeWhere('issue_alias', (row) => projects.has(row.project_id as string));
+    this.removeWhere('team', (row) => teams.has(row.id as string));
+    this.removeWhere('team_member', (row) => teams.has(row.team_id as string));
+  }
+
+  private removeWhere(entity: SyncEntity, test: (row: Row) => boolean): void {
+    const table = this.table(entity);
+    for (const [id, row] of table) if (test(row)) table.delete(id);
+  }
+
+  /** A `delete` of an issue takes every row under it along. */
+  private delete(entity: SyncEntity, id: string): void {
+    if (entity === 'issue') {
+      const under = (row: Row) => row.issue_id === id;
+      const events = new Set(
+        [...this.table('activity_event').values()].filter(under).map((event) => event.id as string),
+      );
+      this.removeWhere('activity_event_ref', (row) => events.has(row.activity_event_id as string));
+      for (const child of ['issue_alias', 'issue_label', 'comment', 'activity_event', 'assignment_marker'] as const) {
+        this.removeWhere(child, under);
+      }
+    }
+    this.table(entity).delete(id);
+  }
+}
+
+const shown = (value: unknown) => JSON.stringify(value)?.slice(0, 160);
+
+/** What differs between the rows a person must hold and the rows they hold, at most `limit` sentences. */
+export function diffCopies(expected: CopyRows, actual: CopyRows, limit = 12): string[] {
+  const problems: string[] = [];
+  for (const entity of syncEntities) {
+    const want = expected.get(entity) ?? new Map<string, Row>();
+    const have = actual.get(entity) ?? new Map<string, Row>();
+    for (const [id, row] of want) {
+      const held = have.get(id);
+      if (!held) problems.push(`missing ${entity} ${id}: ${shown(row)}`);
+      else if (!isDeepStrictEqual(held, row)) {
+        const key = Object.keys(row).find((name) => !isDeepStrictEqual(held[name], row[name]));
+        problems.push(
+          `${entity} ${id} differs in ${key}: held ${shown(key && held[key])}, server ${shown(key && row[key])}`,
+        );
+      }
+    }
+    for (const [id, row] of have)
+      if (!want.has(id)) problems.push(`extra ${entity} ${id} (must not be held): ${shown(row)}`);
+  }
+  return problems.slice(0, limit);
+}
+
+// --- Invariant 1: no pulled row is outside the puller's visible projects ---
+
+/** Why a row of a pull's `changes` is not one the person may receive, or null. */
+function outOfScope(
+  world: World,
+  workspaceId: string,
+  userId: string,
+  seen: { projects: Set<string>; teams: Set<string> },
+  entity: SyncEntity,
+  row: Row,
+): string | null {
+  const issues = byId(world.rows.issue);
+  const events = byId(world.rows.activity_event);
+  const issueSeen = (issueId: unknown) => {
+    const issue = issues.get(issueId as string);
+    return issue !== undefined && seen.projects.has(issue.project_id);
+  };
+  switch (entity) {
+    case 'workspace':
+      return row.id === workspaceId ? null : 'another workspace';
+    case 'user':
+      return world.rows.workspace_member.some((m) => m.workspace_id === workspaceId && m.user_id === row.id)
+        ? null
+        : 'a person outside the workspace';
+    case 'workspace_member':
+    case 'label':
+      return row.workspace_id === workspaceId ? null : 'another workspace';
+    case 'team':
+      return seen.teams.has(row.id as string) ? null : 'a team the person cannot see';
+    case 'team_member':
+      return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+    case 'project':
+      return seen.projects.has(row.id as string) ? null : 'a project the person cannot see';
+    case 'project_member':
+      return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
+    case 'issue':
+      return seen.projects.has(row.project_id as string) ? null : 'a project the person cannot see';
+    case 'issue_alias':
+      return issueSeen(row.issue_id) && seen.projects.has(row.project_id as string)
+        ? null
+        : 'an issue or a project the person cannot see';
+    case 'issue_label':
+    case 'comment':
+    case 'activity_event':
+      return issueSeen(row.issue_id) ? null : 'an issue in a project the person cannot see';
+    case 'activity_event_ref': {
+      const event = events.get(row.activity_event_id as string);
+      return event && issueSeen(event.issue_id) && seen.projects.has(row.project_id as string)
+        ? null
+        : 'an issue or a project the person cannot see';
+    }
+    case 'assignment_marker':
+      return row.user_id === userId && issueSeen(row.issue_id)
+        ? null
+        : "someone else's marker, or one on an issue the person cannot see";
+    case 'saved_view':
+      return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's saved view";
+  }
+}
+
+const sameSet = (a: Iterable<string>, b: Iterable<string>) => {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...left].every((id) => right.has(id));
+};
+
+/**
+ * Invariant 1, and the rest of what a `changes` answer promises (sync-protocol.md, "What the server does on pull"):
+ * every upserted row is inside what the person sees now; `purge` is what they hold and no longer see, `bootstrap` what
+ * they see and don't hold; each row is sent once; the cursor is the workspace's last change.
+ */
+export function checkPullResponse(
+  world: World,
+  workspaceId: string,
+  userId: string,
+  request: PullRequest,
+  response: ChangesResponse,
+): string[] {
+  const problems: string[] = [];
+  const seen = {
+    projects: visibleProjectIds(world, workspaceId, userId),
+    teams: visibleTeamIds(world, workspaceId, userId),
+  };
+  const sent = new Set<string>();
+  for (const change of response.changes) {
+    const key = `${change.entity} ${change.id}`;
+    if (sent.has(key)) problems.push(`${key} is sent twice`);
+    sent.add(key);
+    if (change.op === 'upsert') {
+      const why = outOfScope(world, workspaceId, userId, seen, change.entity, change.row as Row);
+      if (why) problems.push(`LEAK: ${key} is an upsert of ${why}`);
+    }
+  }
+  const held = request.held;
+  const expectedPurge = {
+    projects: held.projects.filter((id) => !seen.projects.has(id)),
+    teams: held.teams.filter((id) => !seen.teams.has(id)),
+  };
+  if (!sameSet(response.purge.projects, expectedPurge.projects)) {
+    problems.push(`purge.projects is ${shown(response.purge.projects)}, expected ${shown(expectedPurge.projects)}`);
+  }
+  if (!sameSet(response.purge.teams, expectedPurge.teams)) {
+    problems.push(`purge.teams is ${shown(response.purge.teams)}, expected ${shown(expectedPurge.teams)}`);
+  }
+  const expectedBootstrap = {
+    projects: [...seen.projects].filter((id) => !held.projects.includes(id)),
+    teams: [...seen.teams].filter((id) => !held.teams.includes(id)),
+  };
+  if (!sameSet(response.bootstrap.projects, expectedBootstrap.projects)) {
+    problems.push(
+      `bootstrap.projects is ${shown(response.bootstrap.projects)}, expected ${shown(expectedBootstrap.projects)}`,
+    );
+  }
+  if (!sameSet(response.bootstrap.teams, expectedBootstrap.teams)) {
+    problems.push(`bootstrap.teams is ${shown(response.bootstrap.teams)}, expected ${shown(expectedBootstrap.teams)}`);
+  }
+  if (response.bootstrap.workspace !== (request.cursor === null)) {
+    problems.push(`bootstrap.workspace is ${response.bootstrap.workspace} for cursor ${shown(request.cursor)}`);
+  }
+  if (response.cursor !== String(world.lastSeq)) {
+    problems.push(`cursor is ${response.cursor}, the workspace's last change is ${world.lastSeq}`);
+  }
+  return problems;
+}
+
+// --- Invariant 4: issue numbers are unique per project and never reused ---
+
+/** Remembers every issue number ever seen, so a number given to a second issue (or taken back) is caught. */
+export class NumberLedger {
+  private readonly issueOf = new Map<string, string>();
+  private readonly highest = new Map<string, number>();
+  private readonly nextBefore = new Map<string, number>();
+
+  check(world: World): string[] {
+    const problems: string[] = [];
+    const aliases = new Map<string, string>();
+    for (const alias of world.rows.issue_alias) {
+      const key = `${alias.project_id}#${alias.number}`;
+      const other = aliases.get(key);
+      if (other !== undefined && other !== alias.issue_id)
+        problems.push(`${key} belongs to two issues: ${other}, ${alias.issue_id}`);
+      aliases.set(key, alias.issue_id);
+      const earlier = this.issueOf.get(key);
+      if (earlier !== undefined && earlier !== alias.issue_id) {
+        problems.push(`${key} was issue ${earlier} and is now issue ${alias.issue_id}: a number was reused`);
+      }
+      this.issueOf.set(key, alias.issue_id);
+      this.highest.set(alias.project_id, Math.max(this.highest.get(alias.project_id) ?? 0, alias.number));
+    }
+    for (const [key, issueId] of this.issueOf) {
+      if (!aliases.has(key)) problems.push(`${key} (issue ${issueId}) was given and is gone from issue_alias`);
+    }
+    for (const issue of world.rows.issue) {
+      if (aliases.get(`${issue.project_id}#${issue.number}`) !== issue.id) {
+        problems.push(`issue ${issue.id} is ${issue.project_id}#${issue.number} and has no alias for it`);
+      }
+    }
+    for (const [projectId, next] of world.nextIssueNumber) {
+      const highest = this.highest.get(projectId) ?? 0;
+      if (next <= highest) problems.push(`project ${projectId} counter is ${next}, but number ${highest} was given`);
+      const before = this.nextBefore.get(projectId);
+      if (before !== undefined && next < before)
+        problems.push(`project ${projectId} counter went back from ${before} to ${next}`);
+      this.nextBefore.set(projectId, next);
+    }
+    return problems;
+  }
+}
+
+// --- Invariant 5: every change has an Activity entry with its author ---
+
+/**
+ * What one push changed (`before` to `after`) and the Activity it has to leave: every issue created or changed
+ * has an entry of the matching kind, every comment created, edited or deleted one with its `comment_id`, and every new
+ * entry was written by one of `actorIds`, the people who pushed (also the automatic unassignments of D9). One person for
+ * a push of its own; several for pushes that ran at the same time, where the entries can't be told apart.
+ */
+export function checkActivity(before: World, after: World, actorIds: readonly string[]): string[] {
+  const problems: string[] = [];
+  const known = new Set(before.rows.activity_event.map((event) => event.id));
+  const fresh = after.rows.activity_event.filter((event) => !known.has(event.id));
+  for (const event of fresh) {
+    if (!actorIds.includes(event.actor_id)) {
+      problems.push(
+        `activity ${event.id} (${event.kind}) was written as ${event.actor_id}, not by a pusher (${actorIds.join(', ')})`,
+      );
+    }
+  }
+  const expect = (
+    issueId: string,
+    kind: string,
+    why: string,
+    match: (data: unknown, commentId: string | null) => boolean = () => true,
+  ) => {
+    const found = fresh.some(
+      (event) => event.issue_id === issueId && event.kind === kind && match(event.data, event.comment_id),
+    );
+    if (!found) problems.push(`${why}: no ${kind} Activity entry for issue ${issueId}`);
+  };
+
+  const issuesBefore = byId(before.rows.issue);
+  const labelsOf = (world: World) => {
+    const map = new Map<string, Set<string>>();
+    for (const row of world.rows.issue_label)
+      map.set(row.issue_id, (map.get(row.issue_id) ?? new Set()).add(row.label_id));
+    return map;
+  };
+  const labelsBefore = labelsOf(before);
+  const labelsAfter = labelsOf(after);
+  for (const issue of after.rows.issue) {
+    const old = issuesBefore.get(issue.id);
+    if (!old) {
+      expect(issue.id, 'issue_created', 'a new issue');
+      continue;
+    }
+    const changed = (field: keyof typeof issue, kind: string) => {
+      if (!isDeepStrictEqual(old[field], issue[field])) expect(issue.id, kind, `${field} changed`);
+    };
+    changed('title', 'title_changed');
+    changed('description_version', 'description_changed');
+    changed('status', 'status_changed');
+    changed('priority', 'priority_changed');
+    changed('assignee_id', 'assignee_changed');
+    changed('due_date', 'due_date_changed');
+    changed('parent_id', 'parent_changed');
+    changed('project_id', 'moved');
+    const was = labelsBefore.get(issue.id) ?? new Set<string>();
+    const is = labelsAfter.get(issue.id) ?? new Set<string>();
+    for (const labelId of is) {
+      if (!was.has(labelId))
+        expect(issue.id, 'label_added', `label ${labelId} added`, (data) => (data as Row)?.label_id === labelId);
+    }
+    for (const labelId of was) {
+      if (!is.has(labelId))
+        expect(issue.id, 'label_removed', `label ${labelId} removed`, (data) => (data as Row)?.label_id === labelId);
+    }
+  }
+  const commentsBefore = byId(before.rows.comment);
+  const commentsAfter = byId(after.rows.comment);
+  for (const comment of after.rows.comment) {
+    const old = commentsBefore.get(comment.id);
+    const about = (commentId: string | null) => commentId === comment.id;
+    if (!old) expect(comment.issue_id, 'comment_created', `comment ${comment.id} created`, (_, id) => about(id));
+    else if (old.body !== comment.body || old.edited_at !== comment.edited_at) {
+      expect(comment.issue_id, 'comment_edited', `comment ${comment.id} edited`, (_, id) => about(id));
+    }
+  }
+  for (const comment of before.rows.comment) {
+    if (!commentsAfter.has(comment.id)) {
+      expect(comment.issue_id, 'comment_deleted', `comment ${comment.id} deleted`, (_, id) => id === comment.id);
+    }
+  }
+  return problems;
+}
+
+// --- Rules that span tables (data-model.md), checked after every step ---
+
+export function checkRules(world: World, workspaceId: string): string[] {
+  const problems: string[] = [];
+  const { rows } = world;
+  const members = rows.workspace_member.filter((row) => row.workspace_id === workspaceId);
+  if (!members.some((row) => row.role === 'owner' && row.removed_at === null)) {
+    problems.push('the workspace has no current owner (D10)');
+  }
+  const current = new Set(members.filter((row) => row.removed_at === null).map((row) => row.user_id));
+  const projects = byId(rows.project);
+  const teamMembers = new Set(rows.team_member.map((row) => `${row.team_id}#${row.user_id}`));
+  for (const row of rows.team_member) {
+    const team = rows.team.find((candidate) => candidate.id === row.team_id);
+    if (team?.workspace_id === workspaceId && !current.has(row.user_id)) {
+      problems.push(`user ${row.user_id} is in team ${row.team_id} but not a current member of the workspace`);
+    }
+  }
+  for (const row of rows.project_member) {
+    const target = projects.get(row.project_id);
+    if (!target) continue;
+    if (target.access === 'public')
+      problems.push(`public project ${target.id} has a project_member row for ${row.user_id}`);
+    if (!teamMembers.has(`${target.team_id}#${row.user_id}`)) {
+      problems.push(`user ${row.user_id} is in project ${target.id} but not in its team`);
+    }
+  }
+  for (const team of rows.team.filter((row) => row.workspace_id === workspaceId)) {
+    const triage = projects.get(team.default_project_id);
+    if (!triage || triage.access !== 'public' || triage.archived_at !== null || triage.team_id !== team.id) {
+      problems.push(`the Triage project of team ${team.id} is not a public, unarchived project of the team (D21)`);
+    }
+  }
+  const issues = byId(rows.issue);
+  const markers = new Map(rows.assignment_marker.map((row) => [row.issue_id, row]));
+  for (const issue of rows.issue) {
+    const place = projects.get(issue.project_id);
+    if (place?.workspace_id !== workspaceId) continue;
+    if (issue.assignee_id !== null) {
+      if (!visibleProjectIds(world, workspaceId, issue.assignee_id).has(issue.project_id)) {
+        problems.push(`issue ${issue.id} is assigned to ${issue.assignee_id}, who cannot see its project (D9)`);
+      }
+      if (markers.get(issue.id)?.user_id !== issue.assignee_id) {
+        problems.push(
+          `issue ${issue.id} is assigned to ${issue.assignee_id}, but its marker is ${shown(markers.get(issue.id))}`,
+        );
+      }
+    } else if (markers.has(issue.id)) problems.push(`issue ${issue.id} has no assignee but has a marker`);
+    if (issue.parent_id !== null) {
+      const parent = issues.get(issue.parent_id);
+      if (!parent || parent.project_id !== issue.project_id)
+        problems.push(`issue ${issue.id}: its parent is missing or in another project`);
+      else if (parent.parent_id !== null)
+        problems.push(`issue ${issue.id}: its parent is a sub-issue (one level only)`);
+    }
+  }
+  return problems;
+}

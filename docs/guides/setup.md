@@ -314,25 +314,28 @@ pnpm --filter @thrustq/e2e exec playwright install chromium   # once per machine
 pnpm --filter @thrustq/e2e e2e                                 # builds and starts the images, runs the tests, stops them
 ```
 
-It needs Docker and nothing else running on port 3200 (the web app of the test stack). The first run builds the images (a few minutes); later runs use Docker's layer cache.
+It needs Docker and nothing else running on port 3200 (the web app of the test stack; `E2E_PORT` changes it). The first run builds the images (a few minutes); later runs use Docker's layer cache.
 
 | What | How |
 | --- | --- |
 | Keep the images running between runs | `E2E_KEEP_STACK=1 pnpm --filter @thrustq/e2e e2e`: the next run starts in seconds. Stop them with `docker compose -f compose.smoke.yaml -f compose.e2e.yaml down --volumes`. |
 | Use images you started yourself | `E2E_STACK=external`: the global setup and teardown do nothing. CI does this. |
+| Two checkouts on one machine | Each needs its own stack: `E2E_PORT=3214 COMPOSE_PROJECT_NAME=thrustq-e2e-214 pnpm --filter @thrustq/e2e e2e`. Without that, a run takes down the images of the other. Give the same two variables to every `docker compose` command you run by hand. |
 | One test, or a look at it | `pnpm --filter @thrustq/e2e e2e -g "wrong code"`, add `--headed` or `--ui`. |
 | A failed test | `playwright-report/` (open with `pnpm --filter @thrustq/e2e e2e:report`) and `test-results/` hold the trace, screenshot and error context of failed tests only. In CI they are the `playwright` artifact of the run. |
 
 **The test stack** is `compose.e2e.yaml` laid over `compose.smoke.yaml`: the same images, with these changes, each for a reason:
 
 - The API runs with `NODE_ENV=development` and `MAIL_TRANSPORT=local`. The image's `NODE_ENV=production` refuses the local transport, because it writes sign-in links and codes to the log. The tests need that: `support/mailbox.ts` reads the email a person would get from the API's log, with the link and the code.
-- `PUBLIC_APP_URL` is `http://localhost:3200`, the origin the browser opens, and the web app is published on that port. The API checks the `Origin` of every write against it.
+- `PUBLIC_APP_URL` is `http://localhost:3200` (`E2E_PORT`), the origin the browser opens, and the web app is published on that port. The API checks the `Origin` of every write against it.
 - The sign-in rate limits are raised, because every test signs in from the one address of `web`. The limits themselves are tested in the API.
 
 **Rules for the tests** (so they stay stable):
 
 - **Every test starts as a fresh install.** An automatic fixture (`support/fixtures.ts`) empties every table of the app's schema before each test, so the first address to sign in creates the workspace (D17). So the tests run one after the other (`workers: 1`), and each uses addresses of its own (`newAddress()`), which keeps its emails apart in the log.
 - **Wait for conditions, never for time.** No `waitForTimeout` and no sleeps: assert on what the person would see (`expect(...).toBeVisible()`, `toHaveURL`), and for what is not on the page, such as an email, poll with `expect.poll` (`mailbox.waitFor`). Retries are off: a test that needs a second try is flaky and should fail.
+- **Two people are two browser contexts** (`newPerson()` in `support/people.ts`): their own cookies, storage and local database. The second person sees a change after a pull, without a reload: the app pulls on focus, after each push and every 30 seconds, so `expectAfterPull()` (`support/pull.ts`) asks for a pull by sending the focus event and looks again until the assertion holds. It never waits out the 30 seconds.
+- **A path with a promise is counted:** `Steps` (`support/steps.ts`) records each thing a person does and the time since the start, and the test asserts both (the invitation of success criterion 4: at most 10 steps for owner and invited person together, under 2 minutes).
 - **Find things as a person (or a screen reader) does:** by role and name, then label, then text. No CSS selectors, no test ids.
 - A test that finds a real bug in the app fixes it in the same pull request, with a test of its own.
 - Helpers that need no browser (the log parser) have Vitest tests next to them and run with `pnpm test`.

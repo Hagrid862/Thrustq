@@ -44,36 +44,36 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 
 ## Keyboard shortcuts
 
-| Shortcut  | Action                         | Where                         |
-| --------- | ------------------------------ | ----------------------------- |
-| `⌘K`      | Open command menu              | Anywhere                      |
-| `C`       | Create issue                   | Anywhere                      |
-| `/`       | Search issues                  | Anywhere                      |
-| `⌘\`      | Toggle sidebar                 | Anywhere                      |
-| `Esc`     | Close / go back                | Anywhere                      |
-| `J` / `↓` | Move down                      | In a list                     |
-| `K` / `↑` | Move up                        | In a list                     |
-| `Enter`   | Open issue                     | In a list                     |
-| `↓` / `J` | Move down                      | On the board                  |
-| `↑` / `K` | Move up                        | On the board                  |
-| `←`       | Move left                      | On the board                  |
-| `→`       | Move right                     | On the board                  |
-| `Enter`   | Open issue                     | On the board                  |
-| `Space`   | Pick up or drop card           | On the board                  |
-| `S`       | Set status                     | On the selected or open issue |
-| `P`       | Set priority                   | On the selected or open issue |
-| `A`       | Assign to…                     | On the selected or open issue |
-| `I`       | Assign to me                   | On the selected or open issue |
-| `L`       | Add labels                     | On the selected or open issue |
-| `⌘Enter`  | Submit                         | In a dialog                   |
-| `Enter`   | Create issue from quick create | In a dialog                   |
-| `⇧Enter`  | Add details in quick create    | In a dialog                   |
-| `Tab`     | Switch project in quick create | In a dialog                   |
-| `⌘B`      | Bold                           | In the Markdown editor        |
-| `⌘I`      | Italic                         | In the Markdown editor        |
-| `⌘E`      | Code                           | In the Markdown editor        |
-| `⌘]`      | Indent                         | In the Markdown editor        |
-| `⌘[`      | Outdent                        | In the Markdown editor        |
+| Shortcut  | Action                                                | Where                         |
+| --------- | ----------------------------------------------------- | ----------------------------- |
+| `⌘K`      | Open command menu                                     | Anywhere                      |
+| `C`       | Create issue                                          | Anywhere                      |
+| `/`       | Search issues                                         | Anywhere                      |
+| `⌘\`      | Toggle sidebar                                        | Anywhere                      |
+| `Esc`     | Close / go back                                       | Anywhere                      |
+| `J` / `↓` | Move down                                             | In a list                     |
+| `K` / `↑` | Move up                                               | In a list                     |
+| `Enter`   | Open issue                                            | In a list                     |
+| `↓` / `J` | Move down                                             | On the board                  |
+| `↑` / `K` | Move up                                               | On the board                  |
+| `←`       | Move left                                             | On the board                  |
+| `→`       | Move right                                            | On the board                  |
+| `Enter`   | Open issue                                            | On the board                  |
+| `Space`   | Pick up or drop card                                  | On the board                  |
+| `S`       | Set status                                            | On the selected or open issue |
+| `P`       | Set priority                                          | On the selected or open issue |
+| `A`       | Assign to…                                            | On the selected or open issue |
+| `I`       | Assign to me                                          | On the selected or open issue |
+| `L`       | Add labels                                            | On the selected or open issue |
+| `⌘Enter`  | Submit (also posts a comment and saves a description) | In a dialog                   |
+| `Enter`   | Create issue from quick create                        | In a dialog                   |
+| `⇧Enter`  | Add details in quick create                           | In a dialog                   |
+| `Tab`     | Switch project in quick create                        | In a dialog                   |
+| `⌘B`      | Bold                                                  | In the Markdown editor        |
+| `⌘I`      | Italic                                                | In the Markdown editor        |
+| `⌘E`      | Code                                                  | In the Markdown editor        |
+| `⌘]`      | Indent                                                | In the Markdown editor        |
+| `⌘[`      | Outdent                                               | In the Markdown editor        |
 
 On Windows and Linux `⌘` is `Ctrl`. Single letters never fire while you type in a field. This table is generated from the shortcut registry (`apps/web/lib/shortcuts/definitions.ts`) and a test fails when they differ; `UPDATE_SHORTCUT_README=1 pnpm --filter @thrustq/web exec vitest run lib/shortcuts/definitions` rewrites it.
 

@@ -1,7 +1,6 @@
 'use client';
 
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import {
   personLabel,
@@ -12,7 +11,7 @@ import {
   useWorkspaceRole,
 } from '../lib/store';
 import type { MutationHandle } from '../lib/sync';
-import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { addablePeople, renameTeam, renameTeamMessage, teamFailureText } from '../lib/team/team-settings';
 import { toast } from '../lib/toast';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
@@ -69,9 +68,10 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
   const removalInFlight = useRef<string | null>(null);
 
   const stopped = sync.stopped !== null;
-  const offline = sync.state === 'offline';
-  const online = engine !== null && !stopped && !offline;
-  const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
+  const guard = useConnectionGuard();
+  const { online } = guard;
+  const offline = !online && !stopped;
+  const unavailable = guard.unavailable ?? null;
 
   const memberIds = useMemo(() => new Set(teamUsers.map((user) => user.id)), [teamUsers]);
   const members = useMemo(() => people.filter((person) => memberIds.has(person.user.id)), [people, memberIds]);

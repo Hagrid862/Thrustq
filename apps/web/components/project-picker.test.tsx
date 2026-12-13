@@ -112,6 +112,17 @@ describe('ProjectPicker', () => {
     expect(fake.mutate).not.toHaveBeenCalled();
   });
 
+  it('treats a sync error like offline: the indicator shows it, so the move waits too', async () => {
+    const fake = fakeEngine(undefined, { ...OFFLINE, state: 'error' });
+    const { user } = renderPicker(picker, { engine: fake.engine });
+    await openWithKeyboard(user, 'Project');
+    for (const option of within(list()).getAllByRole('option')) {
+      expect(option.getAttribute('aria-disabled')).toBe('true');
+    }
+    expect(screen.getByText('Needs a connection')).toBeTruthy();
+    expect(fake.mutate).not.toHaveBeenCalled();
+  });
+
   it('does not open while sync is not running', async () => {
     const { user } = renderPicker(picker, { engine: null });
     await user.click(screen.getByRole('button', { name: 'Project' }));

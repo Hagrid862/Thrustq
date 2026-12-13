@@ -29,6 +29,7 @@ import {
   useStore,
   useUser,
 } from '../lib/store';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
@@ -58,8 +59,6 @@ type Props = {
    */
   onOpenIssue: (key: string | null, issueId: string) => void;
 };
-
-const NEEDS_CONNECTION_TEXT = 'Needs a connection';
 
 /** The first word of the chip's accessible name, so a screen reader hears what each chip changes. */
 const chipName = (kind: string, value: string) => `${kind}: ${value}`;

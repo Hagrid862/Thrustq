@@ -7,6 +7,7 @@ import {
 } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { NEEDS_CONNECTION_TEXT } from '../sync/connection-guard';
 
 /**
  * The owner's side of invitations (F2, #98): what the Invite dialog and the pending list ask the API, and the words
@@ -128,7 +129,7 @@ export function troubleText(trouble: InviteTrouble, what: string): string {
       return `Too many invitations from this workspace. Try again ${wait}.`;
     }
     case 'offline':
-      return 'Needs a connection';
+      return NEEDS_CONNECTION_TEXT;
     case 'forbidden':
       return 'Only owners can invite people.';
     case 'not-found':

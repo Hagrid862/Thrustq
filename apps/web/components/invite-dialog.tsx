@@ -22,23 +22,16 @@ import {
   TOO_MANY_EMAILS_TEXT,
   troubleText,
 } from '../lib/invitation/invite';
-import { NEEDS_CONNECTION_TEXT } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import { useWorkspace, useWorkspaceMembers } from '../lib/store';
-import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
-
-/** Whether an invitation can be made now: they are plain online endpoints (invitations don't sync). */
-export function useCanInvite(): boolean {
-  const engine = useSyncEngine();
-  const { state, stopped } = useSyncStatus();
-  return engine !== null && stopped === null && state !== 'offline' && state !== 'error';
-}
 
 type Props = {
   open: boolean;
@@ -107,7 +100,7 @@ function InviteForm({
   const identity = useSyncIdentity();
   const workspace = useWorkspace(identity?.workspaceId ?? '');
   const people = useWorkspaceMembers(identity?.workspaceId ?? '');
-  const canInvite = useCanInvite();
+  const { online: canInvite } = useConnectionGuard();
   const noteId = useId();
   const [text, setText] = useState('');
   const [problems, setProblems] = useState<Line[]>([]);

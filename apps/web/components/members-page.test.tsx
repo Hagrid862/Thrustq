@@ -353,6 +353,16 @@ describe('MembersPage', () => {
       expect(api).not.toHaveBeenCalled();
     });
 
+    it('is unavailable on a sync error too, as the indicator shows it as offline', async () => {
+      const { user, mutate } = renderPage({ fake: fakeEngine(undefined, { ...IDLE, state: 'error' }) });
+      const dialog = await openDialog(user);
+      expect(within(dialog).getByText('Needs a connection')).toBeTruthy();
+      const confirm = within(dialog).getByRole('button', { name: 'Remove Ben' });
+      expect(confirm.getAttribute('aria-disabled')).toBe('true');
+      await user.click(confirm);
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
     it('closes with a notice, focus back on "⋯", when the connection drops after Confirm', async () => {
       const fake = fakeEngine(new Promise(() => {}) as never);
       const { user, mutate } = renderPage({ fake });

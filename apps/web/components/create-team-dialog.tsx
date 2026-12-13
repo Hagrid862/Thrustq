@@ -4,7 +4,8 @@ import { Dialog } from '@base-ui/react/dialog';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { usePrefixHolder } from '../lib/store';
-import { useSyncEngine, useSyncStatus } from '../lib/sync/provider';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import {
   type CreateTeamOutcome,
   createTeam,
@@ -17,19 +18,6 @@ import { Button } from './button';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { TextInput } from './text-input';
-
-/** Why Create is unavailable while there is no connection (user-flows.md F17, accessibility.md "Disabled actions"). */
-export const NEEDS_CONNECTION = 'Needs a connection';
-
-/**
- * Whether an owner's online mutation (`team.create`, `project.create`) can be sent now: they are online mutations
- * (sync-protocol.md), so they need a running engine and a connection. The indicator's `error` state counts as offline: to the person it is the same situation.
- */
-export function useCanCreate(): boolean {
-  const engine = useSyncEngine();
-  const { state, stopped } = useSyncStatus();
-  return engine !== null && stopped === null && state !== 'offline' && state !== 'error';
-}
 
 type Props = {
   open: boolean;
@@ -107,7 +95,7 @@ function CreateTeamForm({
 }) {
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
-  const canCreate = useCanCreate();
+  const { online: canCreate } = useConnectionGuard();
   const noteId = useId();
   const [name, setName] = useState('');
   const [prefix, setPrefix] = useState('');
@@ -207,7 +195,7 @@ function CreateTeamForm({
 
   const note = lostConnection
     ? "Connection lost. The team is created when you're back online."
-    : unavailable && NEEDS_CONNECTION;
+    : unavailable && NEEDS_CONNECTION_TEXT;
 
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">

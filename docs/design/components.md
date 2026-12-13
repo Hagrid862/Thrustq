@@ -218,7 +218,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 
 **`sync/indicator`**
 - Sidebar footer, 28 px (`size/sidebar-item`). Exactly two texts: "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion), `type/small`, `text/secondary`. `synced` renders nothing: no wording, no "Saved" badge, no modal.
-- **Offline states** (specimen row): actions that need a connection are disabled with the reason in a tooltip ("Needs a connection"); a new issue keeps the temporary ID `WEB-?` until it syncs. Searching, applying existing labels, editing, creating issues and comments keep working (ADR 0002).
+- **Offline states** (specimen row): actions that need a connection (the right column of the ADR 0002 offline table: the mutations marked `online: true`) all read one guard, `useConnectionGuard` in `lib/sync/connection-guard.ts`, which says "offline" for the offline line **and** for the error state, exactly as the indicator does, and gives the one text "Needs a connection". A source test fails when a screen decides on its own. They are disabled with the reason in a tooltip ("Needs a connection"); a new issue keeps the temporary ID `WEB-?` until it syncs. Searching, applying existing labels, editing, creating issues and comments keep working (ADR 0002).
 - Keyboard and ARIA: [accessibility.md](accessibility.md#empty-error-and-sync-states).
 
 ### Issue list (#19)

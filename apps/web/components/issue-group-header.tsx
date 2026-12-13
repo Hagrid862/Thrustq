@@ -34,7 +34,7 @@ export function IssueGroupHeader({ status, count, expanded, onToggle, onCreate }
           aria-expanded={expanded}
           aria-label={groupLabel(status, count)}
           onClick={onToggle}
-          className="flex h-32 w-full items-center gap-8 rounded-6 bg-surface-group-header px-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
+          className="flex h-32 max-md:h-44 w-full items-center gap-8 rounded-6 bg-surface-group-header px-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
         >
           <StatusIcon status={status} aria-hidden />
           <span className="text-body-medium text-text-primary">{statusNames[status]}</span>

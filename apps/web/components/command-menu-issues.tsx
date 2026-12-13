@@ -10,7 +10,7 @@ import { routes } from '../lib/routes';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { Query, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
-import { useCommandMenu, useRegisterCommands } from './command-menu-provider';
+import { useCommandMenu, useProvideIssueSearch, useRegisterCommands } from './command-menu-provider';
 import { StatusIcon } from './status-icon';
 
 /**
@@ -85,6 +85,8 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
   // `/` types a character, so it never fires inside a field: it can't be pressed in the open menu's input.
   useShortcut('search', () => searchStep && menu.open({ step: searchStep }), { enabled: searchStep !== null });
 
+  // The sidebar's "Search issues…" row opens the same step (phones have no `/`).
+  useProvideIssueSearch(searchStep);
   useRegisterCommands(source);
   return null;
 }

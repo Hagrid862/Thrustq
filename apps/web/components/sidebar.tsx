@@ -25,6 +25,7 @@ import { useSidebarProjects, useSidebarTeams, useWorkspace, useWorkspaceRole } f
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Avatar } from './avatar';
+import { useOpenIssueSearch } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTeamDialog } from './create-team-dialog';
@@ -182,7 +183,7 @@ function CreateProjectButton({ workspace, team }: { workspace: string; team: Syn
         size="small"
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
-        className="absolute top-1/2 right-28 -translate-y-1/2 max-md:h-44"
+        className="absolute top-1/2 right-28 -translate-y-1/2 max-md:right-44 max-md:size-44"
         onClick={() => setOpen(true)}
       />
       <CreateProjectDialog
@@ -226,7 +227,7 @@ function ProjectRow({
         indent
         href={href}
         selected={isAt(pathname, href)}
-        className={owner ? 'pr-32' : undefined}
+        className={owner ? 'pr-32 max-md:pr-44' : undefined}
         trailing={
           isPrivate ? (
             <>
@@ -242,7 +243,7 @@ function ProjectRow({
           href={settingsHref}
           aria-label={`Project settings of ${project.name}`}
           aria-current={pathname === settingsHref ? 'page' : undefined}
-          className="absolute top-0 right-4 grid h-full w-24 max-md:h-44 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
+          className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
         >
           <Icon as={IconSettings} />
         </Link>
@@ -274,7 +275,7 @@ function TeamSection({
           label={team.name}
           href={href}
           selected={pathname === href}
-          className={owner ? 'pr-56' : undefined}
+          className={owner ? 'pr-56 max-md:pr-88' : undefined}
         />
         {owner && <CreateProjectButton workspace={workspace} team={team} />}
         {owner && (
@@ -283,7 +284,7 @@ function TeamSection({
             href={settingsHref}
             aria-label={`Settings of ${team.name}`}
             aria-current={pathname === settingsHref ? 'page' : undefined}
-            className="absolute top-0 right-4 grid h-full w-24 max-md:h-44 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary"
+            className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44"
           >
             <Icon as={IconSettings} />
           </Link>
@@ -334,6 +335,7 @@ export function Sidebar({ workspace, className }: Props) {
   const owner = role === 'owner';
   const sidebar = useSidebar();
   const createIssue = useCreateIssue();
+  const openSearch = useOpenIssueSearch();
 
   return (
     <nav aria-label="Sidebar" className={cx('flex min-w-0 flex-1 flex-col gap-16 px-12', className)}>
@@ -353,7 +355,16 @@ export function Sidebar({ workspace, className }: Props) {
       </div>
 
       <div className="flex flex-col gap-2">
-        <SidebarItem icon={IconSearch} label="Search issues…" shortcut="search" />
+        <SidebarItem
+          icon={IconSearch}
+          label="Search issues…"
+          shortcut="search"
+          onClick={() => {
+            // The drawer closes first: it is a modal dialog, and the menu opens over the page, not inside it.
+            sidebar?.setDrawerOpen(false);
+            openSearch?.();
+          }}
+        />
         <SidebarItem
           icon={IconUserCircle}
           label="My issues"

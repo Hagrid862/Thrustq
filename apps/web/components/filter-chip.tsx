@@ -96,12 +96,12 @@ export function FilterChip(props: Props) {
         <span className="font-normal text-text-tertiary">{operator}</span>{' '}
         <span className="text-text-primary">{value}</span>
       </button>
-      {/* A 24 px segment after a 1 px divider (the chip's `remove`), 44 × 44 to hit on phones. */}
+      {/* A 24 × 24 segment after a 1 px divider (the chip's `remove`; the negative margin spans the chip's border, so the button itself is 24 px, which axe sees and a `::before` it does not), 44 × 44 to hit on phones. */}
       <button
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative inline-flex h-full w-24 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:-inset-y-px before:-right-1 before:left-0 hover:text-text-primary max-md:before:-inset-14"
+        className="relative -my-px inline-flex h-24 w-24 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:-inset-y-px before:-right-1 before:left-0 hover:text-text-primary max-md:before:-inset-14"
       >
         <Icon as={IconX} size={14} />
       </button>

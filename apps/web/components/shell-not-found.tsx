@@ -17,7 +17,7 @@ export function ShellNotFound() {
   return (
     <>
       <ShellHeader />
-      <ShellContent className="flex items-center justify-center">
+      <ShellContent>
         <ErrorPage kind="not-found" myIssuesHref={workspace ? routes.myIssues(workspace) : undefined} />
       </ShellContent>
     </>

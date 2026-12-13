@@ -36,7 +36,14 @@ const sentences: Record<Props['kind'], string> = {
  */
 export function EmptyState(props: Props) {
   return (
-    <div className={cx('mx-auto flex w-360 max-w-full flex-col items-center gap-16 p-48 text-center', props.className)}>
+    <div
+      className={cx(
+        // Fills the content card and centers on both axes; under the filter bar it fills what is left of it.
+        'mx-auto flex w-full flex-col items-center justify-center gap-16 px-24 py-48 text-center',
+        props.kind === 'no-results' ? 'min-h-[calc(100%-var(--size-filter-bar))]' : 'min-h-full',
+        props.className,
+      )}
+    >
       <p className="text-reading text-text-secondary">{sentences[props.kind]}</p>
       {props.kind === 'project' && (
         <Button shortcut="create-issue" onClick={props.onCreateIssue}>

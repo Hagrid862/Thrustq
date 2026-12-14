@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clientMutationResult, invitation, session, signInRequest } from '../database/schema.js';
+import { apiToken, clientMutationResult, invitation, session, signInRequest } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation, createUser, createWorkspace } from '../test/factories.js';
 import { CLEANUP_TARGETS, cleanUp, deleteInBatches } from './cleanup.js';
@@ -18,6 +18,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     // Each test starts from no rows of the cleaned tables (the file shares one database).
     await database.db.delete(signInRequest);
     await database.db.delete(session);
+    await database.db.delete(apiToken);
     await database.db.delete(clientMutationResult);
     await database.db.delete(invitation);
     userId = (await createUser(database.db)).id;
@@ -38,6 +39,18 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       expiresAt: expiresAt as never,
       revokedAt: revoked ? (sql`now()` as never) : null,
       userAgent: label,
+    });
+  const addApiToken = (
+    name: string,
+    overrides: { expiresAt?: ReturnType<typeof ago>; revokedAt?: ReturnType<typeof ago> },
+  ) =>
+    database.db.insert(apiToken).values({
+      userId,
+      name,
+      tokenHash: randomBytes(32),
+      scope: 'read',
+      expiresAt: (overrides.expiresAt ?? ahead('10 days')) as never,
+      revokedAt: (overrides.revokedAt ?? null) as never,
     });
   const addMutationResult = (name: string, createdAt: ReturnType<typeof ago>) =>
     database.db.insert(clientMutationResult).values({
@@ -64,6 +77,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       .map((row) => row.email)
       .sort(),
     sessions: (await database.db.select({ label: session.userAgent }).from(session)).map((row) => row.label).sort(),
+    apiTokens: (await database.db.select({ name: apiToken.name }).from(apiToken)).map((row) => row.name).sort(),
     mutationResults: (await database.db.select({ name: clientMutationResult.name }).from(clientMutationResult))
       .map((row) => row.name)
       .sort(),
@@ -79,6 +93,12 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     await addSession('live', ahead('29 days'));
     // data-model.md: a revoked session is deleted after its expiry, not when it is revoked.
     await addSession('live-revoked', ahead('29 days'), true);
+    // An API token stays 30 days after it expired or was revoked.
+    await addApiToken('expired-long-ago', { expiresAt: ago('31 days') });
+    await addApiToken('revoked-long-ago', { revokedAt: ago('31 days') });
+    await addApiToken('expired-recently', { expiresAt: ago('1 day') });
+    await addApiToken('revoked-recently', { revokedAt: ago('1 day') });
+    await addApiToken('live', {});
     await addInvitation('expired', { expiresAt: ago('1 minute') as never });
     await addInvitation('expired-revoked', { expiresAt: ago('1 day') as never, revokedAt: sql`now()` as never });
     await addInvitation('expired-accepted', { expiresAt: ago('1 day') as never, acceptedAt: sql`now()` as never });
@@ -90,12 +110,19 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
 
   it('removes only expired rows: past sign-in requests, sessions and unaccepted invitations, mutation results over 30 days old', async () => {
     await seed();
-    expect(await cleanUp(database.db)).toEqual({ signInRequests: 2, invitations: 2, sessions: 2, mutationResults: 1 });
+    expect(await cleanUp(database.db)).toEqual({
+      signInRequests: 2,
+      invitations: 2,
+      sessions: 2,
+      apiTokens: 2,
+      mutationResults: 1,
+    });
     expect(await remaining()).toEqual({
       // An accepted invitation stays, as the record of who joined, even past its expiry.
       invitations: ['expired-accepted@example.test', 'live-revoked@example.test', 'live@example.test'],
       signInRequests: ['live-used@example.test', 'live@example.test'],
       sessions: ['live', 'live-revoked'],
+      apiTokens: ['expired-recently', 'live', 'revoked-recently'],
       mutationResults: ['recent'],
     });
   });
@@ -108,11 +135,18 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       signInRequests: first.signInRequests + second.signInRequests,
       invitations: first.invitations + second.invitations,
       sessions: first.sessions + second.sessions,
+      apiTokens: first.apiTokens + second.apiTokens,
       mutationResults: first.mutationResults + second.mutationResults,
-    }).toEqual({ signInRequests: 2, invitations: 2, sessions: 2, mutationResults: 1 });
+    }).toEqual({ signInRequests: 2, invitations: 2, sessions: 2, apiTokens: 2, mutationResults: 1 });
     const after = await remaining();
 
-    expect(await cleanUp(database.db)).toEqual({ signInRequests: 0, invitations: 0, sessions: 0, mutationResults: 0 });
+    expect(await cleanUp(database.db)).toEqual({
+      signInRequests: 0,
+      invitations: 0,
+      sessions: 0,
+      apiTokens: 0,
+      mutationResults: 0,
+    });
     expect(await remaining()).toEqual(after);
   });
 

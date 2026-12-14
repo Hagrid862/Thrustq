@@ -361,7 +361,7 @@ describe('ProjectView', () => {
       open('WEB');
       const chips = within(filterBar() as HTMLElement);
       expect(chips.getByRole('button', { name: 'Label: Bug' })).toBeTruthy();
-      expect(chips.getByRole('button', { name: 'Assignee: Ben, Unassigned' })).toBeTruthy();
+      expect(chips.getByRole('button', { name: 'Assignee: Ben, No assignee' })).toBeTruthy();
     });
 
     it('has no project filter: a project’s list is one project', () => {

@@ -59,7 +59,7 @@ describe('FilterBar', () => {
 
   it('names the unassigned, a project and a person by their names', () => {
     open(`?assignee=none,${BEN}&project=${WEB}`);
-    expect(chip('Assignee: Unassigned, Ben')).toBeTruthy();
+    expect(chip('Assignee: No assignee, Ben')).toBeTruthy();
     expect(chip('Project: Triage')).toBeTruthy();
   });
 
@@ -123,5 +123,120 @@ describe('FilterBar', () => {
       await user.click(screen.getByRole('button', { name: 'Filter' }));
       expect(onOpenPanel).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+describe('FilterBar with "is not" and no value', () => {
+  beforeEach(() => window.history.replaceState(null, '', '/acme/my-issues'));
+  afterEach(cleanup);
+
+  it('puts the operator between the field and the value: "Label is not Bug"', () => {
+    open(`?f=label:nin:${BUG}&f=status:nin:done,canceled`);
+    expect(chip('Status is not Done, Canceled')).toBeTruthy();
+    expect(chip('Label is not Bug')).toBeTruthy();
+  });
+
+  it('names the issues with no label and with no assignee, and the opposite', () => {
+    open('?f=label:empty&f=assignee:set');
+    expect(chip('Label: No label')).toBeTruthy();
+    expect(chip('Assignee is not No assignee')).toBeTruthy();
+  });
+
+  it('removes an "is not" chip with its ×', async () => {
+    const user = open(`?f=label:nin:${BUG}&status=todo`);
+    await user.click(screen.getByRole('button', { name: 'Remove Label filter' }));
+    expect(window.location.search).toBe('?status=todo');
+  });
+});
+
+/**
+ * jsdom lays nothing out, so the line each chip is on is given: the chips after the first `fit` are on a second line,
+ * which is where a narrow bar wraps them.
+ */
+function wrapAfter(fit: number) {
+  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (!this.dataset.field) return 0;
+      return [...(this.parentElement?.children ?? [])].indexOf(this) >= fit ? 30 : 0;
+    },
+  });
+}
+
+describe('FilterBar when the chips do not fit', () => {
+  beforeEach(() => window.history.replaceState(null, '', '/acme/my-issues'));
+  afterEach(() => {
+    cleanup();
+    // biome-ignore lint/performance/noDelete: restores the prototype's own getter
+    delete (HTMLElement.prototype as { offsetTop?: number }).offsetTop;
+  });
+
+  const QUERY = `?status=todo&priority=low&label=${BUG}&assignee=${ANA}`;
+
+  it('shows what fits, and counts the rest on a "+n" chip that opens the panel', async () => {
+    wrapAfter(2);
+    const onOpenPanel = vi.fn();
+    const user = open(QUERY, onOpenPanel);
+    expect(chip('Status: Todo')).toBeTruthy();
+    expect(chip('Priority: Low')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Label: Bug' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Assignee: Ana' })).toBeNull();
+    const more = screen.getByRole('button', { name: '2 more filters' });
+    expect(more.textContent).toBe('+2');
+    await user.click(more);
+    expect(onOpenPanel).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the chips that are out of view out of the tab order and the accessibility tree', () => {
+    wrapAfter(1);
+    open(QUERY, vi.fn());
+    const hidden = [...document.querySelectorAll('li[data-field]')].filter((li) => li.hasAttribute('inert'));
+    expect(hidden.map((li) => li.getAttribute('data-field'))).toEqual(['priority', 'label', 'assignee']);
+    for (const li of hidden) expect(li.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Remove Priority filter' })).toBeNull();
+    expect(screen.getByRole('button', { name: '3 more filters' })).toBeTruthy();
+  });
+
+  it('says "1 more filter" for one', () => {
+    wrapAfter(3);
+    open(QUERY, vi.fn());
+    expect(screen.getByRole('button', { name: '1 more filter' })).toBeTruthy();
+  });
+
+  it('has no "+n" when everything fits', () => {
+    wrapAfter(4);
+    open(QUERY, vi.fn());
+    expect(screen.queryByRole('button', { name: /more filters?$/ })).toBeNull();
+  });
+
+  it('hides nothing without a panel for "+n" to open', () => {
+    wrapAfter(1);
+    open(QUERY);
+    expect(screen.queryByRole('button', { name: /more filters?$/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Assignee: Ana' })).toBeTruthy();
+  });
+
+  it('shows a chip again when the ones before it are removed', async () => {
+    wrapAfter(2);
+    const user = open(QUERY, vi.fn());
+    await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
+    expect(chip('Label: Bug')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1 more filter' })).toBeTruthy();
+  });
+
+  it('moves focus to a chip in view after a removal, never to one out of view', async () => {
+    wrapAfter(2);
+    const user = open(QUERY, vi.fn());
+    await user.click(screen.getByRole('button', { name: 'Remove Priority filter' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove Status filter' }));
+  });
+
+  it('moves focus to "+n" when the only chip in view is removed and others are out of view', async () => {
+    wrapAfter(1);
+    const user = open(QUERY, vi.fn());
+    await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
+    // Priority is in view now (the wrap is after one chip), and "+n" counts the rest.
+    expect(screen.getByRole('button', { name: '2 more filters' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '2 more filters' }));
   });
 });

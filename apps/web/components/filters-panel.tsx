@@ -1,12 +1,20 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconUser, IconX } from '@tabler/icons-react';
+import { IconTagOff, IconUser, IconX } from '@tabler/icons-react';
 import { issuePrioritySchema } from '@thrustq/shared';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
-import { FIELD_NAMES, UNASSIGNED_NAME } from '../lib/filters/chips';
-import { type FilterField, filterValues, NO_ASSIGNEE } from '../lib/filters/model';
+import { FIELD_NAMES, NO_ASSIGNEE_NAME, NO_LABEL_NAME } from '../lib/filters/chips';
+import {
+  type FilterField,
+  filterOperator,
+  filterValues,
+  NO_ASSIGNEE,
+  NO_LABEL,
+  type SectionOperator,
+} from '../lib/filters/model';
 import { useFilterOptions } from '../lib/filters/options';
 import { useCollapsedSections } from '../lib/filters/panel-sections';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
@@ -24,6 +32,7 @@ import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
 import { levelThree } from './overlay';
 import { PriorityIcon, priorityNames } from './priority-icon';
+import { SegmentedControl } from './segmented-control';
 import { shellCard } from './shell-header';
 import { StatusIcon, statusNames } from './status-icon';
 
@@ -62,7 +71,10 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
   const { filters, fields } = state;
 
   const known = (field: FilterField, value: string) =>
-    field === 'status' || field === 'priority' || (field === 'assignee' && value === NO_ASSIGNEE)
+    field === 'status' ||
+    field === 'priority' ||
+    (field === 'assignee' && value === NO_ASSIGNEE) ||
+    (field === 'label' && value === NO_LABEL)
       ? true
       : (options[field as 'label' | 'assignee' | 'project'] ?? []).some((option) => option.value === value);
   const missing = fields.flatMap((field) =>
@@ -99,6 +111,12 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
         }));
       case 'label':
         return [
+          {
+            value: NO_LABEL,
+            label: NO_LABEL_NAME,
+            leading: <Icon as={IconTagOff} />,
+            checked: checked('label', NO_LABEL),
+          },
           ...options.label.map((label) => ({
             value: label.value,
             label: label.name,
@@ -111,7 +129,7 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
         return [
           {
             value: NO_ASSIGNEE,
-            label: UNASSIGNED_NAME,
+            label: NO_ASSIGNEE_NAME,
             leading: <Icon as={IconUser} />,
             checked: checked('assignee', NO_ASSIGNEE),
           },
@@ -140,6 +158,21 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
     .map((field) => ({ field, options: build(field) }));
 }
 
+/**
+ * "No label" stands alone, so checking it unchecks the labels and the other way round: say so, because the checkboxes
+ * that change are not the one the person acted on.
+ */
+function announceNoLabel(current: readonly string[], value: string) {
+  if (current.includes(value)) return;
+  if (value === NO_LABEL && current.length > 0) announce(`${NO_LABEL_NAME} selected, labels cleared`);
+  else if (value !== NO_LABEL && current.includes(NO_LABEL)) announce(`${NO_LABEL_NAME} cleared`);
+}
+
+const MATCHES = [
+  { value: 'all', label: 'Match all' },
+  { value: 'any', label: 'Match any' },
+] as const;
+
 /** The header, the sections and (on the overlay) the way back: the inside of the card and of the overlay. */
 function PanelContent({
   state,
@@ -154,6 +187,10 @@ function PanelContent({
 }) {
   const sections = useSections({ state, scope });
   const collapsed = useCollapsedSections();
+  // A section with no value checked has no condition to say "is not", so the switch keeps it here until a value is.
+  const [chosen, setChosen] = useState<Partial<Record<FilterField, SectionOperator>>>({});
+  const operatorOf = (field: FilterField): SectionOperator =>
+    filterOperator(state.filters, field) ?? chosen[field] ?? 'is';
   return (
     <>
       <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8 max-md:h-48">
@@ -164,6 +201,7 @@ function PanelContent({
             size="small"
             onClick={() => {
               state.clear();
+              setChosen({});
               // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
               firstHeader.current?.focus();
             }}
@@ -172,6 +210,15 @@ function PanelContent({
           </Button>
         )}
         {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-44" />}
+      </div>
+      <div className="flex shrink-0 items-center gap-8 pr-8 pl-8 pb-4">
+        <SegmentedControl
+          label="Match"
+          options={MATCHES}
+          value={state.filters.match}
+          onValueChange={state.setMatch}
+          className="w-full"
+        />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {sections.map(({ field, options }, index) => (
@@ -183,7 +230,16 @@ function PanelContent({
             collapsed={collapsed.isCollapsed(field)}
             onToggleCollapsed={() => collapsed.toggle(field)}
             options={options}
-            onToggle={(value) => state.toggle(field, value)}
+            operator={operatorOf(field)}
+            onOperatorChange={(operator) => {
+              setChosen((was) => ({ ...was, [field]: operator }));
+              state.setOperator(field, operator);
+            }}
+            onToggle={(value) => {
+              if (field === 'label') announceNoLabel(filterValues(state.filters, field), value);
+              setChosen((was) => ({ ...was, [field]: operatorOf(field) }));
+              state.toggle(field, value, operatorOf(field));
+            }}
           />
         ))}
       </div>

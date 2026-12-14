@@ -10,7 +10,7 @@
 // passes without naming an issue. The check is a reminder, not a gate on the truth; the reviewer reads the body.
 
 const THRUSTQ_KEY = /(?<![A-Za-z0-9_-])[A-Z]{2,5}-[0-9]+(?![A-Za-z0-9_-])/;
-const GITHUB_REFERENCE = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of)\s+#[0-9]+\b/i;
+const GITHUB_REFERENCE = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\s+(?:[\w.-]+\/[\w.-]+)?#[0-9]+\b/i;
 const NO_ISSUE = /\bno issue\b/i;
 
 export type Verdict = { ok: true; found: string } | { ok: false };

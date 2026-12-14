@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   commentPageSchema,
   issueDetailSchema,
+  issueFilterSchema,
   issuePageSchema,
   issuePrioritySchema,
   issueRefSchema,
@@ -46,7 +47,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       title: 'List issues',
       description:
         'List issues you can see, newest changes first, with optional filters (all of them must match). Returns key, title, status, priority, assignee, labels, project, parent and a URL, no descriptions: use get_issue for the text. ' +
-        'Use assignee_id "me" for your own issues. Ids for team_id, project_id, label_id and assignee_id come from list_teams, list_projects, list_labels and list_members. A page is at most 50 issues; pass next_cursor as cursor for more.',
+        'Use assignee_id "me" for your own issues. For more than "all of these": filter takes {version: 2, match: "all" | "any", conditions: [{field, op, values}]} with field status, priority, label, assignee or project and op is_any_of, is_none_of, is_empty or is_not_empty (is_empty and is_not_empty have no values; null in assignee values is unassigned). It is joined with the other filters by AND. Examples: not Done: {version: 2, match: "all", conditions: [{field: "status", op: "is_none_of", values: ["done", "canceled"]}]}; no label or label Bug: {version: 2, match: "any", conditions: [{field: "label", op: "is_empty"}, {field: "label", op: "is_any_of", values: ["<Bug id>"]}]}. Ids for team_id, project_id, label_id and assignee_id come from list_teams, list_projects, list_labels and list_members. A page is at most 50 issues; pass next_cursor as cursor for more.',
       inputSchema: {
         team_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these teams'),
         project_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these projects'),
@@ -58,6 +59,11 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
           .optional()
           .describe('Assigned to these people; "me" is you, "none" is unassigned'),
         label_id: z.array(uuidSchema).max(20).optional().describe('Issues with any of these labels'),
+        filter: issueFilterSchema
+          .optional()
+          .describe(
+            'Filters v2: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty"',
+          ),
         parent: issueRef.optional().describe('Only the sub-issues of this issue (key or id)'),
         only_top_level: z.boolean().optional().describe('Only issues that are not sub-issues'),
         q: z
@@ -87,6 +93,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
         priority: csv(args.priority),
         assignee_id: csv(args.assignee_id),
         label_id: csv(args.label_id),
+        filter: args.filter ? JSON.stringify(args.filter) : undefined,
         parent_id: parentId,
         q: args.q,
         sort: args.sort,

@@ -78,7 +78,7 @@ Names are stable. Every answer is JSON between `<thrustq-data>` markers (see [Da
 
 | Tool | Needs | What it does |
 | --- | --- | --- |
-| `list_issues` | read | A page of issues with filters: `team_id`, `project_id`, `status`, `priority`, `assignee_id` (ids, `me`, `none`), `label_id`, `parent`, `only_top_level`, `q`, `sort`, `order`. Gives key, title, status, priority, assignee, labels, project, parent, due date and a URL; no descriptions. |
+| `list_issues` | read | A page of issues with filters: `team_id`, `project_id`, `status`, `priority`, `assignee_id` (ids, `me`, `none`), `label_id`, `parent`, `only_top_level`, `filter`, `q`, `sort`, `order`. `filter` is the [filters v2](api.md#filters-v2-the-filter-parameter) object, all or any of conditions with "is any of", "is none of", "is empty", "is not empty", as an object and not as text; it is joined with the other filters by AND ("my issues that are not Done": `assignee_id: ["me"]` and a `filter` with `status` `is_none_of` `["done", "canceled"]`). Gives key, title, status, priority, assignee, labels, project, parent, due date and a URL; no descriptions. |
 | `get_issue` | read | One issue: the above plus creator, the **full description**, its `description_version`, sub-issues and the first comments (oldest first). |
 | `list_comments` | read | The comments of an issue, a page at a time. |
 | `search_issues` | read | The command menu's search: key, then words in the title, description and comments, with a snippet for a text hit. |

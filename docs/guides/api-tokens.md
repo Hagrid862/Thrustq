@@ -46,7 +46,7 @@ Failed lookups are counted per client address (30 in 5 minutes) and per presente
 ## Revoke a leaked token
 
 1. Sign in to the web app, open **API tokens** and press **Revoke** next to the token, then confirm. It stops working on its next request. You don't need to know the secret: tokens are listed by name.
-2. If you don't know which one leaked, revoke them all and make new ones. Check **Last used** first: a token that shows a use you don't recognise was probably used by someone else.
+2. If you don't know which one leaked, revoke them all and make new ones. Check **Last used** first: a token that shows a use you don't recognise was probably used by someone else. A `Read and write` token could also have invited people, and that stays after the revoke: check **Members** and the pending invitations, and remove anyone you don't know.
 3. Also remove the secret from where it leaked (rewrite the history, rotate the chat, delete the log line). Revoking makes the secret useless, but it is still a secret that belonged to you.
 
 Revoking is final and immediate. There is no "undo".

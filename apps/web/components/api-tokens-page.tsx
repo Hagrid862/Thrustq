@@ -88,7 +88,7 @@ export function ApiTokensPage() {
             revoke it.
           </p>
           {fresh && <NewToken fresh={fresh} onDone={() => setFresh(null)} />}
-          <CreateForm onCreated={added} />
+          <CreateForm locked={fresh !== null} onCreated={added} />
           <TokenList state={state} onRetry={() => setAttempt((count) => count + 1)} onRevoked={removed} />
         </div>
       </ShellContent>
@@ -96,7 +96,7 @@ export function ApiTokensPage() {
   );
 }
 
-function CreateForm({ onCreated }: { onCreated: (made: Fresh) => void }) {
+function CreateForm({ locked, onCreated }: { locked: boolean; onCreated: (made: Fresh) => void }) {
   const headingId = useId();
   const [name, setName] = useState('');
   const [scope, setScope] = useState<ApiTokenScope>('read');
@@ -109,7 +109,8 @@ function CreateForm({ onCreated }: { onCreated: (made: Fresh) => void }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (running.current) return;
+    // A second token would replace the secret on the screen before it was copied.
+    if (running.current || locked) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError('Give the token a name, so you can tell it apart later.');
@@ -178,9 +179,12 @@ function CreateForm({ onCreated }: { onCreated: (made: Fresh) => void }) {
           />
         </div>
         <div className="flex items-center gap-12">
-          <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+          <Button type="submit" aria-disabled={busy || locked} aria-busy={busy || undefined}>
             Create token
           </Button>
+          {locked && !note && (
+            <p className="m-0 text-small text-text-tertiary">Press “I have copied it” before you make another token.</p>
+          )}
           {note && (
             <p role="status" className="m-0 text-small text-danger-text">
               {note}

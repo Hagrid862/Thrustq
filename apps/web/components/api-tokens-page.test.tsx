@@ -160,6 +160,24 @@ describe('ApiTokensPage', () => {
       expect((screen.getByRole('textbox', { name: 'Token' }) as HTMLInputElement).value).toBe(SECRET);
     });
 
+    it('makes no second token while a secret is on the screen, so an uncopied secret is never replaced', async () => {
+      const { user } = setup();
+      await loaded();
+      await user.type(nameField(), 'first');
+      await user.click(createButton());
+      await screen.findByRole('textbox', { name: 'Token' });
+      await user.type(nameField(), 'second');
+      expect(createButton().getAttribute('aria-disabled')).toBe('true');
+      expect(screen.getByText(/before you make another token/)).toBeDefined();
+      await user.click(createButton());
+      await user.type(nameField(), '{Enter}');
+      expect(apiMock.mock.calls.filter(([method]) => method === 'post')).toHaveLength(1);
+      // Once the person has it, the form works again.
+      await user.click(screen.getByRole('button', { name: 'I have copied it' }));
+      await user.click(createButton());
+      await waitFor(() => expect(apiMock.mock.calls.filter(([method]) => method === 'post')).toHaveLength(2));
+    });
+
     it('forgets the secret when the person says they have it', async () => {
       const { user } = setup();
       await loaded();

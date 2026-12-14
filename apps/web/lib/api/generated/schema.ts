@@ -2807,6 +2807,8 @@ export interface operations {
                 assignee_id?: string;
                 label_id?: string;
                 parent_id?: string | "none";
+                /** @description The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"project","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Joined with the other filters by AND. */
+                filter?: string;
                 q?: string;
                 sort?: "updated_at" | "created_at" | "priority" | "due_date";
                 order?: "asc" | "desc";

@@ -12,6 +12,7 @@ import {
   type IssueListQuery,
   type IssuePage,
   issuePrioritySchema,
+  parseIssueFilterParam,
 } from '@thrustq/shared';
 import { and, eq, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -27,6 +28,7 @@ import {
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo } from '../permission/visibility.js';
+import { issueFilterWhere } from './filter-sql.js';
 import { containing, foldedTexts, READ_TIMEOUT_MS } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
@@ -498,6 +500,13 @@ function filters(userId: string, workspaceId: string, query: IssueListQuery): SQ
     where.push(
       query.parent_id === 'none' ? sql`${issue.parentId} is null` : sql`${issue.parentId} = ${query.parent_id}`,
     );
+  }
+  if (query.filter) {
+    // The filters v2 model (#428). The schema has checked it already; it is read again here, not trusted twice.
+    const parsed = parseIssueFilterParam(query.filter);
+    if ('error' in parsed) throw new BadRequestException(parsed.error);
+    const clause = issueFilterWhere(parsed.filter);
+    if (clause) where.push(clause);
   }
   if (query.q) {
     // Every word is in the title or the description, folded as the search folds (accents and case don't count). The

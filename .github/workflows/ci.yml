@@ -34,8 +34,16 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Skipped only for the release pull request (dev into main from this repository).
+      # Every commit on dev was already linted in its own pull request before it was
+      # squash-merged, and the messages GitHub generates for a squash merge (footer and
+      # header length) can fail commitlint. Dev history cannot be rewritten.
       - name: Commit messages follow Conventional Commits
-        if: github.event_name == 'pull_request'
+        if: >-
+          github.event_name == 'pull_request'
+          && !(github.head_ref == 'dev'
+          && github.base_ref == 'main'
+          && github.event.pull_request.head.repo.full_name == github.repository)
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ApiToken } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +14,7 @@ vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 const apiMock = vi.mocked(api) as unknown as ReturnType<typeof vi.fn>;
-const SECRET = `tq_${'A'.repeat(43)}`;
+const SECRET = `tq_pat_${'A'.repeat(43)}`;
 const DAY = 86_400_000;
 
 const token = (overrides: Partial<ApiToken>): ApiToken => ({
@@ -27,29 +27,29 @@ const token = (overrides: Partial<ApiToken>): ApiToken => ({
   ...overrides,
 });
 
+type Options = { body?: Record<string, unknown>; path?: { tokenId: string }; headers?: Record<string, string> };
+
 /** The server's side: the tokens it holds, and what each call does. */
 function server(initial: ApiToken[] = []) {
   let tokens = [...initial];
-  apiMock.mockImplementation(
-    async (method: string, path: string, options?: { body?: Record<string, unknown>; path?: { tokenId: string } }) => {
-      if (method === 'get' && path === '/api/tokens') return { tokens };
-      if (method === 'post' && path === '/api/tokens') {
-        const made = token({
-          id: `0193f300-0000-7000-8000-00000000010${tokens.length}`,
-          name: String(options?.body?.name),
-          scope: options?.body?.scope as ApiToken['scope'],
-        });
-        tokens = [made, ...tokens];
-        return { token: made, secret: SECRET };
-      }
-      if (method === 'delete') {
-        const gone = tokens.find((entry) => entry.id === options?.path?.tokenId);
-        tokens = tokens.filter((entry) => entry !== gone);
-        return gone;
-      }
-      throw new Error(`unexpected ${method} ${path}`);
-    },
-  );
+  apiMock.mockImplementation(async (method: string, path: string, options?: Options) => {
+    if (method === 'get' && path === '/api/tokens') return { tokens };
+    if (method === 'post' && path === '/api/tokens') {
+      const made = token({
+        id: `0193f300-0000-7000-8000-00000000010${tokens.length}`,
+        name: String(options?.body?.name),
+        scope: options?.body?.scope as ApiToken['scope'],
+      });
+      tokens = [made, ...tokens];
+      return { token: made, secret: SECRET };
+    }
+    if (method === 'delete') {
+      const gone = tokens.find((entry) => entry.id === options?.path?.tokenId);
+      tokens = tokens.filter((entry) => entry !== gone);
+      return gone;
+    }
+    throw new Error(`unexpected ${method} ${path}`);
+  });
 }
 
 function setup(initial: ApiToken[] = [], writeText = vi.fn(async (_text: string) => undefined)) {
@@ -57,93 +57,155 @@ function setup(initial: ApiToken[] = [], writeText = vi.fn(async (_text: string)
   const user = userEvent.setup();
   // After `userEvent.setup()`, which installs a clipboard of its own.
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  render(<ApiTokensPage />);
-  return { user, writeText };
+  const view = render(<ApiTokensPage />);
+  return { user, writeText, view };
 }
 
 /** The first load is over, whether or not there are tokens. */
 const loaded = () => waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
-const list = () => screen.findByRole('list', { name: 'Your tokens' });
-const createButton = () => screen.getByRole('button', { name: 'Create token' });
-const nameField = () => screen.getByRole('textbox', { name: 'Name' });
+const table = () => screen.findByRole('table', { name: 'Your tokens' });
+const headerCreate = () => within(screen.getByRole('banner')).getByRole('button', { name: 'Create token' });
+const dialog = () => screen.findByRole('dialog');
+const posts = () => apiMock.mock.calls.filter(([method]) => method === 'post');
+
+async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+  await loaded();
+  await user.click(headerCreate());
+  return await dialog();
+}
+
+/** Makes a token named `name` through the dialog and waits for the secret. */
+async function create(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const box = await openDialog(user);
+  await user.type(within(box).getByRole('textbox', { name: 'Name' }), name);
+  await user.click(within(box).getByRole('button', { name: 'Create token' }));
+  await within(box).findByRole('textbox', { name: 'Token' });
+  return box;
+}
 
 describe('ApiTokensPage', () => {
-  beforeEach(() => {
-    setViewportWidth(1440);
-  });
+  beforeEach(() => setViewportWidth(1440));
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
   });
 
-  it('has the page title and says what a token is', async () => {
+  it('has the page title and the line that tokens act as you in every workspace', async () => {
     setup();
     expect(screen.getByRole('heading', { level: 1, name: 'API tokens' })).toBeDefined();
-    expect(screen.getByText(/Treat it like a password/)).toBeDefined();
-    expect(await screen.findByText('You have no tokens yet.')).toBeDefined();
+    expect(
+      screen.getByText('Tokens act as you, in every workspace you’re in. Treat them like a password.'),
+    ).toBeDefined();
+    await loaded();
   });
 
-  it('lists the tokens with their access, last use and expiry, and an expired one as expired', async () => {
-    setup([
-      token({
-        id: '0193f300-0000-7000-8000-000000000002',
-        name: 'Deploy script',
-        scope: 'read_write',
-        lastUsedAt: new Date().toISOString(),
-      }),
-      token({ name: 'Old', expiresAt: new Date(Date.now() - DAY).toISOString() }),
-    ]);
-    const rows = within(await list()).getAllByRole('listitem');
-    expect(rows[0]?.textContent).toContain('Deploy script');
-    expect(rows[0]?.textContent).toMatch(/Read and write · Last used .* · Expires /);
-    expect(rows[1]?.textContent).toMatch(/Read · Never used · Expired /);
+  describe('the empty state', () => {
+    it('says there are no tokens, offers Create token and a link to the guide', async () => {
+      const { user } = setup();
+      expect(
+        await screen.findByText(/No API tokens yet\. Create one to let a script or an AI agent use Thrustq as you\./),
+      ).toBeDefined();
+      const guide = screen.getByRole('link', { name: 'How tokens work' });
+      expect(guide.getAttribute('href')).toContain('docs/guides/api-tokens.md');
+      expect(guide.getAttribute('rel')).toContain('noopener');
+      const inList = screen
+        .getAllByRole('button', { name: 'Create token' })
+        .find((button) => !screen.getByRole('banner').contains(button));
+      await user.click(inList as HTMLElement);
+      expect(await dialog()).toBeDefined();
+    });
   });
 
-  it('shows no secret in the list', async () => {
-    setup([token({})]);
-    await list();
-    expect(document.body.textContent).not.toContain('tq_');
+  describe('the list', () => {
+    it('shows name, access, created, last used and expiry, and an expired token as Expired', async () => {
+      setup([
+        token({
+          id: '0193f300-0000-7000-8000-000000000002',
+          name: 'Deploy script',
+          scope: 'read_write',
+          lastUsedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+        }),
+        token({ name: 'Old', expiresAt: new Date(Date.now() - DAY).toISOString() }),
+      ]);
+      const rows = within(await table())
+        .getAllByRole('row')
+        .slice(1);
+      expect(
+        within(screen.getByRole('table'))
+          .getAllByRole('columnheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['Name', 'Access', 'Created', 'Last used', 'Expires', 'Actions']);
+      expect(rows[0]?.textContent).toContain('Deploy script');
+      expect(rows[0]?.textContent).toContain('Read and write');
+      expect(rows[0]?.textContent).toContain('3 hours ago');
+      expect(rows[1]?.textContent).toContain('Old');
+      expect(rows[1]?.textContent).toContain('Read only');
+      expect(rows[1]?.textContent).toContain('Never');
+      expect(rows[1]?.textContent).toContain('Expired');
+    });
+
+    it('shows no secret anywhere in it', async () => {
+      setup([token({})]);
+      await table();
+      expect(document.body.textContent).not.toContain('tq_pat_');
+    });
+
+    it('offers Try again when the list does not load', async () => {
+      const user = userEvent.setup();
+      server([token({})]);
+      apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 503, code: 'service_unavailable' }));
+      render(<ApiTokensPage />);
+      expect(await screen.findByText(/Couldn’t load your tokens/)).toBeDefined();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(within(await table()).getAllByRole('row')).toHaveLength(2);
+    });
   });
 
   describe('creating', () => {
     it('asks for a name before anything is sent', async () => {
       const { user } = setup();
-      await loaded();
-      await user.click(createButton());
-      expect(screen.getByText(/Give the token a name/)).toBeDefined();
-      expect(document.activeElement).toBe(nameField());
-      expect(apiMock).not.toHaveBeenCalledWith('post', '/api/tokens', expect.anything());
+      const box = await openDialog(user);
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
+      expect(within(box).getByText(/Give the token a name/)).toBeDefined();
+      expect(document.activeElement).toBe(within(box).getByRole('textbox', { name: 'Name' }));
+      expect(posts()).toHaveLength(0);
     });
 
-    it('sends the name, access and expiry, and shows the secret once with Copy', async () => {
+    it('defaults to Read only and 30 days, and sends the name, access and expiry chosen', async () => {
       const { user } = setup();
-      await loaded();
-      await user.type(nameField(), '  Claude on my laptop ');
-      await user.click(screen.getByRole('radio', { name: 'Read and write' }));
-      await user.click(screen.getByRole('radio', { name: '90 days' }));
-      await user.click(createButton());
-
+      const box = await openDialog(user);
+      expect((within(box).getByRole('radio', { name: 'Read only' }) as HTMLInputElement).checked).toBe(true);
+      expect((within(box).getByRole('radio', { name: '30 days' }) as HTMLInputElement).checked).toBe(true);
+      expect(
+        within(box)
+          .getAllByRole('radio')
+          .map((radio) => (radio as HTMLInputElement).value),
+      ).toEqual(['read', 'read_write', '7', '30', '90', '365']);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), '  Claude on my laptop ');
+      await user.click(within(box).getByRole('radio', { name: 'Read and write' }));
+      await user.click(within(box).getByRole('radio', { name: '365 days' }));
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
       expect(apiMock).toHaveBeenCalledWith('post', '/api/tokens', {
-        body: { name: 'Claude on my laptop', scope: 'read_write', expiresInDays: 90 },
+        body: { name: 'Claude on my laptop', scope: 'read_write', expiresInDays: 365 },
       });
-      const field = (await screen.findByRole('textbox', { name: 'Token' })) as HTMLInputElement;
+    });
+
+    it('reveals the secret in the same dialog, read-only, with the warning and Copy', async () => {
+      const { user } = setup();
+      const box = await create(user, 'CI');
+      const field = within(box).getByRole('textbox', { name: 'Token' }) as HTMLInputElement;
       expect(field.value).toBe(SECRET);
       expect(field.readOnly).toBe(true);
-      expect(screen.getByText(/the only time the token is shown/)).toBeDefined();
-      // The form is empty again and the token is in the list, without its secret.
-      expect((nameField() as HTMLInputElement).value).toBe('');
-      expect(within(await list()).getAllByRole('listitem')[0]?.textContent).toContain('Claude on my laptop');
-      expect(within(await list()).queryByText(SECRET)).toBeNull();
+      expect(within(box).getByText('Copy it now. You won’t be able to see it again.')).toBeDefined();
+      expect(within(box).queryByRole('button', { name: 'Cancel' })).toBeNull();
     });
 
-    it('copies the secret to the clipboard', async () => {
+    it('copies the secret to the clipboard and says Copied', async () => {
       const { user, writeText } = setup();
-      await loaded();
-      await user.type(nameField(), 'CI');
-      await user.click(createButton());
-      await user.click(await screen.findByRole('button', { name: 'Copy' }));
+      const box = await create(user, 'CI');
+      await user.click(within(box).getByRole('button', { name: 'Copy' }));
       await waitFor(() => expect(writeText).toHaveBeenCalledWith(SECRET));
-      expect(screen.getByRole('button', { name: 'Copied' })).toBeDefined();
+      expect(within(box).getByRole('button', { name: 'Copied' })).toBeDefined();
       expect(toast).toHaveBeenCalledWith('Token copied');
     });
 
@@ -152,107 +214,147 @@ describe('ApiTokensPage', () => {
         [],
         vi.fn(async () => Promise.reject(new Error('denied'))),
       );
-      await loaded();
-      await user.type(nameField(), 'CI');
-      await user.click(createButton());
-      await user.click(await screen.findByRole('button', { name: 'Copy' }));
-      expect(await screen.findByText(/Your browser blocked copying/)).toBeDefined();
-      expect((screen.getByRole('textbox', { name: 'Token' }) as HTMLInputElement).value).toBe(SECRET);
+      const box = await create(user, 'CI');
+      await user.click(within(box).getByRole('button', { name: 'Copy' }));
+      expect(await within(box).findByText(/Your browser blocked copying/)).toBeDefined();
+      expect((within(box).getByRole('textbox', { name: 'Token' }) as HTMLInputElement).value).toBe(SECRET);
     });
 
-    it('makes no second token while a secret is on the screen, so an uncopied secret is never replaced', async () => {
+    it('ignores Esc while the secret is shown, and closes only with Done', async () => {
       const { user } = setup();
-      await loaded();
-      await user.type(nameField(), 'first');
-      await user.click(createButton());
-      await screen.findByRole('textbox', { name: 'Token' });
-      await user.type(nameField(), 'second');
-      expect(createButton().getAttribute('aria-disabled')).toBe('true');
-      expect(screen.getByText(/before you make another token/)).toBeDefined();
-      await user.click(createButton());
-      await user.type(nameField(), '{Enter}');
-      expect(apiMock.mock.calls.filter(([method]) => method === 'post')).toHaveLength(1);
-      // Once the person has it, the form works again.
-      await user.click(screen.getByRole('button', { name: 'I have copied it' }));
-      await user.click(createButton());
-      await waitFor(() => expect(apiMock.mock.calls.filter(([method]) => method === 'post')).toHaveLength(2));
+      const box = await create(user, 'CI');
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('dialog')).toBe(box);
+      expect((within(box).getByRole('textbox', { name: 'Token' }) as HTMLInputElement).value).toBe(SECRET);
+      await user.click(within(box).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
-    it('forgets the secret when the person says they have it', async () => {
+    it('ignores a click on the backdrop while the secret is shown', async () => {
       const { user } = setup();
-      await loaded();
-      await user.type(nameField(), 'CI');
-      await user.click(createButton());
-      await user.click(await screen.findByRole('button', { name: 'I have copied it' }));
-      expect(screen.queryByRole('textbox', { name: 'Token' })).toBeNull();
+      const box = await create(user, 'CI');
+      const backdrop = document.body.querySelector('[role="presentation"]');
+      await user.click((backdrop ?? document.body) as HTMLElement);
+      expect(screen.getByRole('dialog')).toBe(box);
+    });
+
+    it('forgets the secret after Done: it is not on the page, after re-rendering or when the list is fetched again', async () => {
+      const { user, view } = setup();
+      const box = await create(user, 'CI');
+      await user.click(within(box).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(document.body.textContent).not.toContain(SECRET);
-      expect(within(await list()).getAllByRole('listitem')).toHaveLength(1);
+      view.rerender(<ApiTokensPage />);
+      expect(document.body.textContent).not.toContain(SECRET);
+      // The token is in the list, with no secret, and nothing in the dialog's place when it is opened again.
+      expect(within(await table()).getAllByRole('row')[1]?.textContent).toContain('CI');
+      await user.click(headerCreate());
+      const again = await dialog();
+      expect(within(again).queryByRole('textbox', { name: 'Token' })).toBeNull();
+      expect(document.body.textContent).not.toContain(SECRET);
     });
 
-    it('says when there were too many tokens made, and when there is no connection', async () => {
+    it('keeps the secret out of storage, the address and the page title', async () => {
       const { user } = setup();
-      await loaded();
-      await user.type(nameField(), 'CI');
+      await create(user, 'CI');
+      expect(JSON.stringify({ ...localStorage })).not.toContain('tq_pat_');
+      expect(JSON.stringify({ ...sessionStorage })).not.toContain('tq_pat_');
+      expect(window.location.href).not.toContain('tq_pat_');
+      expect(document.title).not.toContain('tq_pat_');
+    });
+
+    it('says when the limit of 20 active tokens is reached (409), and keeps what was typed', async () => {
+      const { user } = setup();
+      const box = await openDialog(user);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
+      apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 409, code: 'conflict' }));
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
+      expect(await within(box).findByText('You have 20 active tokens. Revoke one first.')).toBeDefined();
+      expect((within(box).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('CI');
+    });
+
+    it('says when too many tokens were made (429) with the wait, and when there is no connection', async () => {
+      const { user } = setup();
+      const box = await openDialog(user);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
       apiMock.mockRejectedValueOnce(
         new ApiRequestError('x', { status: 429, code: 'rate_limited', retryAfterSeconds: 600 }),
       );
-      await user.click(createButton());
-      expect(await screen.findByText('You made too many tokens. Try again in 10 minutes.')).toBeDefined();
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
+      expect(await within(box).findByText('You made too many tokens. Try again in 10 minutes.')).toBeDefined();
       apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 0, code: 'network_error' }));
-      await user.click(createButton());
-      expect(await screen.findByText('Needs a connection')).toBeDefined();
-      // What was typed stays.
-      expect((nameField() as HTMLInputElement).value).toBe('CI');
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
+      expect(await within(box).findByText('Needs a connection')).toBeDefined();
     });
   });
 
   describe('revoking', () => {
-    it('asks first, then revokes at once and drops the token from the list', async () => {
+    it('asks first, then calls DELETE, waits for the server and removes the row', async () => {
       const { user } = setup([token({})]);
-      await list();
+      await table();
       await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
-      const dialog = await screen.findByRole('alertdialog', { name: 'Revoke Claude on my laptop?' });
-      expect(dialog.textContent).toContain('stops working at once');
+      const confirm = await screen.findByRole('alertdialog', { name: 'Revoke “Claude on my laptop”?' });
+      expect(confirm.textContent).toContain('Anything using it stops working right away. This can’t be undone.');
       expect(apiMock).not.toHaveBeenCalledWith('delete', expect.anything(), expect.anything());
-      await user.click(within(dialog).getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Revoked Claude on my laptop'));
       expect(apiMock).toHaveBeenCalledWith('delete', '/api/tokens/{tokenId}', {
         path: { tokenId: '0193f300-0000-7000-8000-000000000001' },
       });
-      expect(await screen.findByText('You have no tokens yet.')).toBeDefined();
+      expect(await screen.findByText(/No API tokens yet/)).toBeDefined();
+    });
+
+    it('does not remove the row before the server answers', async () => {
+      const { user } = setup([token({})]);
+      await table();
+      let answer: (value: unknown) => void = () => {};
+      apiMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      const confirm = await screen.findByRole('alertdialog');
+      await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      expect(screen.queryByText(/No API tokens yet/)).toBeNull();
+      await act(async () => answer(token({})));
+      expect(await screen.findByText(/No API tokens yet/)).toBeDefined();
     });
 
     it('keeps the token and says so when the revoke fails', async () => {
       const { user } = setup([token({})]);
-      await list();
-      apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 500, code: 'service_unavailable' }));
+      await table();
+      apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 503, code: 'service_unavailable' }));
       await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
-      const dialog = await screen.findByRole('alertdialog');
-      await user.click(within(dialog).getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      const confirm = await screen.findByRole('alertdialog');
+      await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Couldn’t revoke Claude on my laptop. Try again.'));
       // The dialog stays open, so the person can try again or cancel.
       await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
-      expect(within(await list()).getAllByRole('listitem')).toHaveLength(1);
+      expect(within(await table()).getAllByRole('row')).toHaveLength(2);
     });
 
     it('does nothing when the person cancels', async () => {
       const { user } = setup([token({})]);
-      await list();
+      await table();
       await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
-      const dialog = await screen.findByRole('alertdialog');
-      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      const confirm = await screen.findByRole('alertdialog');
+      await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
       expect(apiMock).not.toHaveBeenCalledWith('delete', expect.anything(), expect.anything());
-      expect(within(await list()).getAllByRole('listitem')).toHaveLength(1);
+      expect(within(await table()).getAllByRole('row')).toHaveLength(2);
     });
   });
 
-  it('offers Try again when the list does not load', async () => {
-    const user = userEvent.setup();
-    server([token({})]);
-    apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 500, code: 'service_unavailable' }));
-    render(<ApiTokensPage />);
-    expect(await screen.findByText(/Couldn’t load your tokens/)).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(within(await list()).getAllByRole('listitem')).toHaveLength(1);
+  it('sends no request with an Authorization header: the web app uses the session cookie only', async () => {
+    const { user } = setup([token({})]);
+    await table();
+    const box = await create(user, 'CI');
+    await user.click(within(box).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getAllByRole('button', { name: 'Revoke Claude on my laptop' })[0] as HTMLElement);
+    const confirm = await screen.findByRole('alertdialog');
+    await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith('delete', expect.anything(), expect.anything()));
+    expect(apiMock.mock.calls.length).toBeGreaterThanOrEqual(3);
+    for (const [, , options] of apiMock.mock.calls as [string, string, Options | undefined][]) {
+      const names = Object.keys(options?.headers ?? {}).map((name) => name.toLowerCase());
+      expect(names).not.toContain('authorization');
+    }
   });
 });

@@ -383,21 +383,23 @@ Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is 
 
 #### `api_token`
 
-A personal access token (epic #403): a credential of its own for an agent, a script or the MCP server. The secret is `tq_` and 32 random bytes as base64url, shown once; only its SHA-256 is stored. Guide: [API tokens](../guides/api-tokens.md).
+A personal access token (epic #403, #404): a credential of its own for a script, an AI agent or the MCP server. The secret is `tq_pat_` and 32 random bytes as base64url (50 characters), shown once; only its SHA-256 is stored. **Not synced**, like `session`. Guide: [API tokens](../guides/api-tokens.md).
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
-| `name` | `text` | 1 to 80 characters |
-| `token_hash` | `bytea` | U. SHA-256 of the whole token, prefix included |
-| `scope` | `text` | `read` or `read_write` |
-| `expires_at` | `timestamptz` | Required, at most 365 days after `created_at` (the check allows 366) |
-| `last_used_at` | `timestamptz` | Null until first used. Written at most once a minute |
+| `name` | `text` | 1 to 80 characters (check) |
+| `token_hash` | `bytea` | U. SHA-256 of the whole token, prefix included; exactly 32 bytes (check) |
+| `scope` | `text` | `read` or `read_write` (check) |
+| `expires_at` | `timestamptz` | Required. After `created_at` and at most 366 days later (check; the API takes 1 to 365 days) |
+| `last_used_at` | `timestamptz` | Null until first used. Written at most once a minute per token |
 | `revoked_at` | `timestamptz` | Null |
 | `created_at` | `timestamptz` | |
 
-Indexes `(user_id)`, the unique `(token_hash)` and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. The cleanup job deletes tokens expired or revoked more than 30 days ago.
+Indexes `(user_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. A person has at most 20 valid tokens (the API refuses the 21st with `409`). The cleanup job deletes a token 30 days after it expired or was revoked.
+
+A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token is bound to the person, not to a workspace. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
 
 #### `rate_limit_counter`
 

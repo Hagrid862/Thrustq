@@ -66,7 +66,7 @@ Blocks: nothing. The Figwright plugin never connected while these screens were b
 
 ## #404 API tokens: compare the screen with Figma and try it on the live app
 
-Blocks: nothing. There is no Figma page for "API tokens" (the Figwright plugin was not connected either), so the page follows `docs/design`: the workspace menu has a new item **API tokens**, the page is `/{workspace}/settings/tokens`.
+Blocks: nothing. There is no Figma page for "API tokens" (the Figwright plugin was not connected either), so the page follows `docs/design`: the workspace menu has a new item **API tokens** (its own group, below Settings), the page is `/{workspace}/settings/tokens`.
 
 1. Decide whether the screen needs a design. If so, ask an agent for a Figma page, referencing #404. Otherwise nothing to do.
-2. After the first deploy with it (#141), make a token for yourself on the live app, call `GET /api/auth/me` with it (`curl -H 'Authorization: Bearer tq_…'`), check **Last used** in the list, then revoke it and check the call answers 401. This also confirms on the real edge that `TRUSTED_PROXY_HOPS` counts failed token lookups per your own address.
+2. After the first deploy with it (#141), make a token for yourself on the live app, call `GET /api/auth/me` with it (`curl -H 'Authorization: Bearer tq_pat_…'`), check **Last used** in the list, then revoke it and check the call answers 401. This also confirms on the real edge that `TRUSTED_PROXY_HOPS` counts failed token lookups per your own address.

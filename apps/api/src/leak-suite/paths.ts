@@ -8,7 +8,7 @@ import type { MutationName } from '@thrustq/shared';
 /**
  * - `public`: needs no session and returns nothing of a workspace (health, sign-in).
  * - `own`: the signed-in person's own data, never another person's or a workspace's (`/auth/me`, sign-out, create, the
- *   person's API tokens: `token-paths.spec.ts` sends them with a token too, and a token is refused on `/api/tokens`).
+ *   person's API tokens: `token-reach.spec.ts` sends them with a token too: only `GET /api/tokens/self` opens).
  * - `token`: the holder of a secret token, not a session (invitations).
  * - `read`: returns workspace data, filtered by the permission rule.
  * - `owner`: owners only (read or write).

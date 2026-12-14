@@ -841,7 +841,7 @@ export type IssueLabel = typeof issueLabel.$inferSelect;
 export type NewIssueLabel = typeof issueLabel.$inferInsert;
 export type Comment = typeof comment.$inferSelect;
 /**
- * A personal access token (epic #403): the secret `tq_<base64url>` is shown once at creation and only its SHA-256 is
+ * A personal access token (epic #403): the secret `tq_pat_<base64url>` is shown once at creation and only its SHA-256 is
  * stored, like a session. Valid while `revoked_at` is null and `expires_at` is in the future. `last_used_at` is written
  * at most once a minute. Server-only: it doesn't sync.
  */

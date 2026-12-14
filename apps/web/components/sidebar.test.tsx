@@ -402,7 +402,7 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'API tokens', 'Settings', 'Sign out']);
+      ).toEqual(['Members', 'Settings', 'API tokens', 'Sign out']);
     });
 
     it('offers a member no Settings', async () => {
@@ -486,7 +486,7 @@ describe('Sidebar', () => {
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
       expect(document.activeElement?.textContent).toBe('Members');
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('API tokens');
+      expect(document.activeElement?.textContent).toBe('Settings');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);

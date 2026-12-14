@@ -105,6 +105,8 @@ export const syncRowSchemas = {
     creator_id: uuidSchema,
     parent_id: uuidSchema.nullable(),
     due_date: dateSchema.nullable(),
+    /** The issue's cycle, in the team that owns its project (docs/product/cycles.md, P2). */
+    cycle_id: uuidSchema.nullable(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

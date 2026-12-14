@@ -136,6 +136,7 @@
         "creator_id": "01939000-0000-7000-8000-0000000000a0",
         "parent_id": null,
         "due_date": null,
+        "cycle_id": null,
         "created_at": "2026-12-02T08:00:00.000Z",
         "updated_at": "2026-12-02T08:00:00.000Z"
       },
@@ -152,6 +153,7 @@
         "creator_id": "01939000-0000-7000-8000-0000000000a0",
         "parent_id": null,
         "due_date": null,
+        "cycle_id": null,
         "created_at": "2026-12-02T08:00:00.000Z",
         "updated_at": "2026-12-02T08:00:00.000Z"
       },
@@ -168,6 +170,7 @@
         "creator_id": "01939000-0000-7000-8000-0000000000a0",
         "parent_id": null,
         "due_date": null,
+        "cycle_id": null,
         "created_at": "2026-12-02T08:00:00.000Z",
         "updated_at": "2026-12-02T08:00:00.000Z"
       }
@@ -430,6 +433,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -451,6 +455,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -472,6 +477,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -752,6 +758,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -773,6 +780,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -794,6 +802,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -984,6 +993,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-12T10:00:00.000Z"
               }
@@ -1035,6 +1045,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-12T10:00:00.000Z"
               }
@@ -1086,6 +1097,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-12T10:00:00.000Z"
               }
@@ -1157,6 +1169,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-12T10:00:00.000Z"
               }
@@ -1196,6 +1209,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-12T10:00:00.000Z"
               }
@@ -1235,6 +1249,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-12T10:00:00.000Z"
               }
@@ -1612,6 +1627,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-12T10:00:00.000Z"
               }
@@ -1869,6 +1885,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-12T10:00:00.000Z"
               }

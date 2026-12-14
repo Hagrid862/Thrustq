@@ -41,6 +41,7 @@ export const issueCreate = defineMutation({
     label_ids: uniqueList(uuidSchema).optional(),
     due_date: dateSchema.nullable().optional(),
     parent_id: uuidSchema.nullable().optional(),
+    cycle_id: uuidSchema.nullable().optional(),
   }),
   result: issueNumber,
   online: false,
@@ -105,6 +106,14 @@ export const issueSetDueDate = defineMutation({
 export const issueSetParent = defineMutation({
   name: 'issue.set_parent',
   args: issueField({ parent_id: uuidSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
+/** A cycle of the team that owns the issue's project, or `null` to take the issue out of its cycle (P2). */
+export const issueSetCycle = defineMutation({
+  name: 'issue.set_cycle',
+  args: issueField({ cycle_id: uuidSchema.nullable() }),
   result: empty,
   online: false,
 });
@@ -261,7 +270,7 @@ export const teamMemberRemove = defineMutation({
   online: true,
 });
 
-// Cycles (docs/product/cycles.md): owners only, online. Issues join cycles with `issue.set_cycle` (#421).
+// Cycles (docs/product/cycles.md): owners only, online. Issues join cycles with `issue.set_cycle`, any member who can see the issue, offline.
 
 /**
  * Turns cycles on or off for a team and sets their length and start day. A key left out keeps its value. Turning on
@@ -360,6 +369,7 @@ export const mutationRegistry = createMutationRegistry([
   issueRemoveLabel,
   issueSetDueDate,
   issueSetParent,
+  issueSetCycle,
   issueMove,
   commentCreate,
   commentEdit,

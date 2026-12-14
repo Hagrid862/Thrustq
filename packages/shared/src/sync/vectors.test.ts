@@ -22,6 +22,7 @@ describe('the sync test vectors', () => {
       '16-comment-edit.json',
       '17-saved-view-filters-v2.json',
       '18-cycles.json',
+      '19-issue-cycles.json',
       '2-offline-change.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',

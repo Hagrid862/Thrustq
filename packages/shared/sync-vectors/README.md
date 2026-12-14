@@ -24,6 +24,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `16-comment-edit.json`          | The author edits a comment; the same text again changes nothing; nobody else may (#119)                                                         |
 | `17-saved-view-filters-v2.json` | Saved view filters v2: match any or all and negation are stored as sent, an MVP view keeps its shape until it is updated (#420)                 |
 | `18-cycles.json`                | An owner turns cycles on, shortens the length and turns them off; a member may not; only the team gets the cycle rows (#419)                    |
+| `19-relations.json`             | Relations: stored once for both sides, no-ops, concurrent adds, removal, and a person who loses access to one side (#424)                       |
 
 ## Format
 

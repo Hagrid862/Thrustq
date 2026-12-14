@@ -65,6 +65,8 @@ export interface Report {
   issues: { created: number; skipped: number; failed: number };
   comments: { created: number; skipped: number; failed: number };
   labels: { created: number; existing: number; failed: number };
+  /** Labels added to issues an earlier run had made without them. */
+  labelsAttached: number;
   /** Issues made as the sub-issue of another. */
   subIssues: number;
   /** Links of GitHub that Thrustq has no place for: its numbers (see `buildPlan`). */
@@ -221,6 +223,7 @@ function newReport(context: Context): Report {
     issues: { created: 0, skipped: 0, failed: 0 },
     comments: { created: 0, skipped: 0, failed: 0 },
     labels: { created: 0, existing: 0, failed: 0 },
+    labelsAttached: 0,
     subIssues: 0,
     droppedLinks: context.plan.droppedLinks,
     byProject: new Map(),
@@ -284,6 +287,7 @@ export async function runImport(options: ImportOptions, deps: Deps): Promise<Rep
       if (already) {
         report.issues.skipped++;
         out(`skip     #${planned.number} is ${already.detail.key}`);
+        await attachLabels(context, planned, already.detail, labelIds, report, tracker);
         await importComments(context, planned, already.detail.id, already.comments, report, tracker);
         continue;
       }
@@ -415,6 +419,38 @@ async function ensureLabels(
     }
   }
   return ids;
+}
+
+/** Adds the labels an issue of an earlier run lacks (a label that failed to be made, then was). Never removes one. */
+async function attachLabels(
+  context: Context,
+  planned: PlannedIssue,
+  detail: IssueDetail,
+  labelIds: ReadonlyMap<string, string>,
+  report: Report,
+  tracker: Tracker,
+): Promise<void> {
+  const have = new Set(detail.labels.map((label) => label.id));
+  const missing = uniqueIds(
+    planned.labels.map((name) => labelIds.get(name.toLowerCase())).filter((id): id is string => id !== undefined),
+  ).filter((id) => !have.has(id));
+  for (const labelId of missing) {
+    if (context.options.dryRun) {
+      report.labelsAttached++;
+      continue;
+    }
+    try {
+      await context.deps.client.post(
+        `/api/issues/${detail.id}/labels`,
+        { label_id: labelId },
+        idempotencyKey(context.options.repo, `a${planned.number}-${labelId}`),
+      );
+      report.labelsAttached++;
+      tracker.ok();
+    } catch (error) {
+      tracker.fail('labels', `label of #${planned.number}`, error);
+    }
+  }
 }
 
 /** Adds the comments of an issue that Thrustq lacks, oldest first. `issueId` is null in a dry run of a new issue. */

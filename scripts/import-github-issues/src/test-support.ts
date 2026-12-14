@@ -87,6 +87,10 @@ export class FakeThrustq {
     this.requests.push({ method, path, key: headers.get('idempotency-key'), body });
     if (headers.get('authorization') !== `Bearer ${TOKEN}`)
       return json(401, { code: 'unauthorized', message: 'Unauthorized' });
+    const requestKey = headers.get('idempotency-key');
+    // The real rule (apps/api/src/issue-api/idempotency.ts): 1 to 128 printable ASCII characters, no space.
+    if (requestKey !== null && !/^[\x21-\x7e]{1,128}$/.test(requestKey))
+      return json(400, { code: 'validation_failed', message: 'Must be 1 to 128 printable characters' });
     const failure = this.failWhen(method, path, body);
     if (failure) return failure;
     return this.route(method, url, headers.get('idempotency-key'), body);
@@ -172,6 +176,14 @@ export class FakeThrustq {
       const answer = this.detail(stored);
       if (key) this.replays.set(key, answer);
       return json(201, answer);
+    }
+    const labelPath = /^\/api\/issues\/([^/]+)\/labels$/.exec(path);
+    if (method === 'POST' && labelPath) {
+      const target = this.issues.find((entry) => entry.id === labelPath[1]);
+      const label = this.labels.find((entry) => entry.id === (body as { label_id: string }).label_id);
+      if (!target || !label) return json(404, { code: 'not_found', message: 'Not found' });
+      if (!target.labels.some((entry) => entry.id === label.id)) target.labels.push(label);
+      return json(200, this.detail(target));
     }
     const issuePath = /^\/api\/issues\/([^/]+)(\/comments)?$/.exec(path);
     if (issuePath) {

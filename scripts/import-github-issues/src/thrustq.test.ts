@@ -52,6 +52,11 @@ describe('the address and the token', () => {
     expect(idempotencyKey('a/b', 'i1')).toBe(idempotencyKey('a/b', 'i1'));
     expect(idempotencyKey('a/b', 'i1')).not.toBe(idempotencyKey('a/c', 'i1'));
     expect(idempotencyKey('a/b', 'i1').length).toBeLessThanOrEqual(128);
+    // Any text gives a key the API accepts: printable ASCII, no space, at most 128 characters.
+    for (const item of ['l-good first issue', 'l-błąd', `l-${'x'.repeat(500)}`]) {
+      expect(idempotencyKey('a/b', item)).toMatch(/^[\x21-\x7e]{1,128}$/);
+    }
+    expect(idempotencyKey('a/b', 'l-a b')).not.toBe(idempotencyKey('a/b', 'l-a c'));
   });
 });
 

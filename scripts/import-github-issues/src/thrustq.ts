@@ -104,7 +104,11 @@ export function checkToken(token: string | undefined): string {
 
 /** A stable `Idempotency-Key` for something the import makes: the same repository and item always give the same key. */
 export function idempotencyKey(repo: string, item: string): string {
-  return `gh-import-${createHash('sha256').update(repo).digest('hex').slice(0, 12)}-${item}`;
+  // The API takes printable ASCII without spaces, 1 to 128 characters: a label name ("good first issue", "błąd") is hashed.
+  const part = /^[A-Za-z0-9_-]{1,64}$/.test(item)
+    ? item
+    : `h${createHash('sha256').update(item).digest('hex').slice(0, 24)}`;
+  return `gh-import-${createHash('sha256').update(repo).digest('hex').slice(0, 12)}-${part}`;
 }
 
 export class ThrustqClient {

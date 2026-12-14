@@ -92,10 +92,11 @@ GitHub nests issues as deep as it likes. Thrustq has one level: an issue is top-
 
 ## How it stays safe to repeat
 
-- **The header is the identity.** Before it writes, the script reads the issues of the workspace whose description starts with `Imported from GitHub #N · <url>` for this repository (the same `GET …/issues?q=` of the API), and skips those. It adds only the comments that are missing, found by their first line. So a run that stopped half way (a network error, a `429`, your laptop going to sleep) is finished by running it again, with no duplicate.
+- **The header is the identity.** Before it writes, the script reads the issues of the workspace whose description starts with `Imported from GitHub #N · <url>` for this repository (the same `GET …/issues?q=` of the API), and skips those. It adds only the comments that are missing, found by their first line, and the labels an imported issue lacks (it never removes a label). So a run that stopped half way (a network error, a `429`, your laptop going to sleep) is finished by running it again, with no duplicate.
 - **Every write has an `Idempotency-Key`** made from the repository and the GitHub number, so a retry of a write that the server did run answers with the first result instead of making a second issue ([retrying safely](api.md#retrying-safely-idempotency-key)).
 - **Pacing:** at most 50 writes a minute (the limit is 60 per token). A `429` waits for `Retry-After`; a network error or a `5xx` is retried up to 5 times with a growing wait. After 10 failures in a row, or a `401` or `403`, it stops and the report says why.
 - **Order:** a parent is made before its sub-issues, so `--limit N` never leaves a sub-issue without its parent.
+- **Keys are safe for any text:** a label name with a space or an accent (`good first issue`) is hashed into its `Idempotency-Key`, since the API accepts only printable ASCII without spaces.
 - **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
 
 ## Check the result

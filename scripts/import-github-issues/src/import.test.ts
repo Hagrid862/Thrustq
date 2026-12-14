@@ -192,6 +192,22 @@ describe('the import', () => {
     expect(fake.issues.every((entry) => entry.labels.some((entry2) => entry2.id === 'old'))).toBe(true);
   });
 
+  it('makes labels whose names the Idempotency-Key rule would refuse (spaces, accents), and repairs an issue made without one', async () => {
+    const { fake, deps } = setup();
+    const labels = [label('good first issue'), label('błąd')];
+    const first = await runImport(OPTIONS, deps(data([issue(1, { labels })])));
+    expect(first.labels).toMatchObject({ created: 2, failed: 0 });
+    expect(fake.issues[0]?.labels.map((entry) => entry.name).sort()).toEqual(['błąd', 'good first issue']);
+    // An earlier run whose label could not be made: the issue exists without it.
+    const stored = fake.issues[0];
+    if (stored) stored.labels = stored.labels.filter((entry) => entry.name !== 'błąd');
+    const again = await runImport(OPTIONS, deps(data([issue(1, { labels })])));
+    expect(again.issues).toMatchObject({ created: 0, skipped: 1 });
+    expect(again.labelsAttached).toBe(1);
+    expect(fake.issues[0]?.labels.map((entry) => entry.name).sort()).toEqual(['błąd', 'good first issue']);
+    expect((await runImport(OPTIONS, deps(data([issue(1, { labels })])))).labelsAttached).toBe(0);
+  });
+
   it('stops at a token that is refused, and says so without the token', async () => {
     const { fake, deps } = setup();
     fake.failWhen = (method, path) =>

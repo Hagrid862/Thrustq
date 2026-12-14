@@ -16,6 +16,11 @@ export function formatReport(report: Report): string[] {
     `Labels:   ${report.labels.created} ${would ? 'would be created' : 'created'}, ${report.labels.existing} already there, ${report.labels.failed} failed`,
     `Sub-issues among the new issues: ${report.subIssues}`,
   ];
+  if (report.labelsAttached > 0) {
+    lines.push(
+      `Labels ${would ? 'that would be added' : 'added'} to issues of an earlier run: ${report.labelsAttached}`,
+    );
+  }
   if (report.droppedLinks.length > 0) {
     lines.push(
       `Parent links GitHub has that Thrustq's one level cannot keep (the parent is in the description header): ${report.droppedLinks.length}`,

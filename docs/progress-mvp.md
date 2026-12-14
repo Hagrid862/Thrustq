@@ -188,7 +188,6 @@ Follow-ups collected from reviews:
 - Group open state in the list resets (selection inside an opened group is not restored after `Esc`).
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
 - F15 remove dialog for private projects has no impact endpoint and no issue yet.
-- Link paste in the Markdown editor: a URL with a literal backslash before a parenthesis keeps the backslash unescaped (rare).
 
 ## Blocked
 

@@ -121,7 +121,7 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await filters.getByText('Urgent', { exact: true }).click();
   await filters.getByRole('button', { name: 'Assignee' }).click();
   await filters.getByText('No assignee', { exact: true }).click();
-  await page.getByRole('button', { name: /^Filter, \d+ active$/ }).click();
+  await page.getByRole('banner').getByRole('button', { name: /^Filter/ }).click();
   await expect(filters).toHaveCount(0);
   const wide = page.viewportSize() ?? { width: 1280, height: 720 };
   await page.setViewportSize({ width: 760, height: wide.height });

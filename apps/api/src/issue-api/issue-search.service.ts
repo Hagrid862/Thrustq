@@ -61,6 +61,15 @@ interface Ranked {
  * word is only a `like` over the folded text, so the cost doesn't grow with the number of words.
  */
 function candidateIds(userId: string, workspaceId: string, needle: SearchNeedle): SQL {
+  const [only] = needle.words;
+  if (needle.words.length === 1 && only !== undefined && /^[a-z]{2,5}-[0-9]{1,9}$/.test(only)) {
+    // A whole key (`web-42`, or the start of one): it finds issues by key, or by the same letters in a title, and no text
+    // of any other kind can have it, so nothing is folded.
+    return sql`select ${issue.id} as id from ${issue} inner join ${project} on ${project.id} = ${issue.projectId}
+      where ${project.workspaceId} = ${workspaceId} and ${projectVisibleTo(userId, project.id)}
+        and (lower(${project.prefix} || '-' || ${issue.number}::text) like ${startingWith(only)} or lower(${issue.title}) like ${containing(only)})
+      order by ${issue.updatedAt} desc, ${issue.id} limit ${CANDIDATES}`;
+  }
   // Words of one letter only count in a title, and a text that has longer words ignores them (`searchNeedle`).
   const significant = needle.words.filter((word) => word.length >= MIN_TEXT_WORD);
   const words = [...new Set(significant.length > 0 ? significant : needle.words)];
@@ -79,7 +88,7 @@ function candidateIds(userId: string, workspaceId: string, needle: SearchNeedle)
     return sql`(${sql.join(any, sql` or `)})`;
   });
   const commentTexts = inComments
-    ? sql`, c as materialized (select ${comment.issueId} as issue_id, ${foldSql(comment.body)} as b from ${comment} where ${comment.issueId} in (select id from f))`
+    ? sql`, c as materialized (select ${comment.issueId} as issue_id, ${foldSql(sql`left(${comment.body}, ${DESCRIPTION_CHARS})`)} as b from ${comment} where ${comment.issueId} in (select id from f))`
     : sql`, c as materialized (select null::uuid as issue_id, null::text as b where false)`;
   return sql`with f as materialized (
       select ${issue.id} as id, ${foldSql(issue.title)} as t, ${foldedDescription(issue.description)} as d,
@@ -105,7 +114,7 @@ export class IssueSearch {
   ) {}
 
   search(userId: string, workspaceId: string, text: string, limit: number): Promise<SearchResult> {
-    return expensiveReads.run(() => this.searchNow(userId, workspaceId, text, limit));
+    return expensiveReads.run(userId, () => this.searchNow(userId, workspaceId, text, limit));
   }
 
   private searchNow(userId: string, workspaceId: string, text: string, limit: number): Promise<SearchResult> {

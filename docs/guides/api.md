@@ -39,7 +39,7 @@ Every error has the same body, `{ "code", "message", "requestId" }`, and `valida
 | `404` | `not_found` | It does not exist, **or you may not see it**: the same body, so an answer never confirms a private project, issue or person |
 | `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, an archived project |
 | `429` | `rate_limited` | More than 60 writes in a minute with one token, or more than 50 searches waiting for their turn. `Retry-After` says when |
-| `503` | `service_unavailable` | A search or a text filter took over 5 s and was cancelled: use fewer or longer words |
+| `503` | `service_unavailable` | A search or a text filter took over 5 s and was cancelled: the text is too much to search in that time |
 
 ## Read
 
@@ -109,7 +109,7 @@ curl -s "$TQ/api/issues/WEB-42/comments?limit=20&cursor=$COMMENTS_CURSOR" -H "Au
 
 ### Search
 
-`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. A hit from a text has a `match` with the snippet around the words. A search has at most 8 words (each is another scan of the visible texts, `400` over that), looks in the first 50,000 characters of a description, and is cancelled after 5 s (`503`, with the hint to use fewer or longer words). At most 3 searches (or lists with `q`) run at once per API process; the others wait without holding a database connection, and more than 50 waiting is `429`. The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
+`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. A hit from a text has a `match` with the snippet around the words. A search has at most 8 words (each is another scan of the visible texts, `400` over that), looks in the first 50,000 characters of a description, and is cancelled after 5 s (`503`). At most 3 searches (or lists with `q`) run at once per API process, and one person holds at most 3 places in that line; the others wait without holding a database connection, for at most 10 s, and more than 50 waiting is `429`. A search for a whole key (`web-42`) folds no text and is not slowed by the amount of it. The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
 
 ```bash
 curl -s "$TQ/api/workspaces/$WS/search?q=login%20redirect&limit=10" -H "Authorization: Bearer $TOKEN"

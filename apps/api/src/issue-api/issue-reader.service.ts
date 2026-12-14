@@ -117,7 +117,7 @@ export class IssueReader {
   list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
     // A text query scans every visible text: it takes a turn at the gate, the other lists don't.
     return query.q
-      ? expensiveReads.run(() => this.listNow(userId, workspaceId, query))
+      ? expensiveReads.run(userId, () => this.listNow(userId, workspaceId, query))
       : this.listNow(userId, workspaceId, query);
   }
 

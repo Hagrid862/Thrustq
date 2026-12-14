@@ -1,4 +1,4 @@
-// Measures the issue endpoints (#405, docs/guides/api.md#how-fast-it-is) over HTTP against a running API, as a member
+// Measures the issue endpoints (#405, and the filters v2 of #428, docs/guides/api.md#how-fast-it-is) over HTTP against a running API, as a member
 // who is NOT an owner: an owner skips the project-visibility filtering that costs the most. The database is filled by
 // `pnpm --filter @thrustq/api seed --issues 10000`.
 //
@@ -40,6 +40,14 @@ const { rows: sampleIssue } = await pool.query<{ id: string; key: string }>(
    order by i.id limit 1`,
   [workspaceId],
 );
+const { rows: someLabels } = await pool.query<{ id: string }>(
+  'select id from label where workspace_id = $1 order by name limit 3',
+  [workspaceId],
+);
+const { rows: someProjects } = await pool.query<{ id: string }>(
+  'select id from project where workspace_id = $1 order by prefix limit 3',
+  [workspaceId],
+);
 await pool.end();
 
 const headers = { Authorization: `Bearer ${secret}` };
@@ -57,10 +65,38 @@ function percentile(sorted: readonly number[], p: number): number {
 }
 
 const base = `/api/workspaces/${workspaceId}`;
+
+// Filters v2 (#428). The ids come from the seeded workspace, so the filters narrow real data.
+const condition = (value: Record<string, unknown>) => value;
+const filterOf = (match: string, conditions: Record<string, unknown>[]) => ({ version: 2, match, conditions });
+const filterParam = (filter: object) => `filter=${encodeURIComponent(JSON.stringify(filter))}`;
+const notDone = filterOf('all', [condition({ field: 'status', op: 'is_none_of', values: ['done', 'canceled'] })]);
+const noLabelOrLabel = filterOf('any', [
+  condition({ field: 'label', op: 'is_empty' }),
+  condition({ field: 'label', op: 'is_any_of', values: someLabels.slice(0, 1).map((row) => row.id) }),
+]);
+const anyOfThree = filterOf('any', [
+  condition({ field: 'priority', op: 'is_any_of', values: ['urgent'] }),
+  condition({ field: 'assignee', op: 'is_any_of', values: [null, userId] }),
+  condition({ field: 'label', op: 'is_not_empty' }),
+]);
+const allOfFour = filterOf('all', [
+  condition({ field: 'status', op: 'is_none_of', values: ['done', 'canceled'] }),
+  condition({ field: 'project', op: 'is_none_of', values: someProjects.slice(0, 1).map((row) => row.id) }),
+  condition({ field: 'label', op: 'is_none_of', values: someLabels.slice(0, 2).map((row) => row.id) }),
+  condition({ field: 'assignee', op: 'is_not_empty' }),
+]);
 const scenarios: [string, (round: number) => string][] = [
   ['list, first page (50)', () => `${base}/issues`],
   ['list, 100 per page', () => `${base}/issues?limit=100`],
   ['list, status + priority filter', () => `${base}/issues?status=todo,in_progress&priority=urgent,high&limit=50`],
+  ['list, filter v2: status none of done and canceled', () => `${base}/issues?${filterParam(notDone)}&limit=50`],
+  ['list, filter v2: no label or a label', () => `${base}/issues?${filterParam(noLabelOrLabel)}&limit=50`],
+  ['list, filter v2: any of three conditions', () => `${base}/issues?${filterParam(anyOfThree)}&limit=50`],
+  [
+    'list, filter v2: all of four conditions, sorted by priority',
+    () => `${base}/issues?${filterParam(allOfFour)}&sort=priority&limit=50`,
+  ],
   ['list, sort by priority', () => `${base}/issues?sort=priority&limit=50`],
   ['list, text query', () => `${base}/issues?q=${['fix', 'login', 'sync', 'board'][0]}&limit=50`],
   ['list, deep page (cursor of page 20)', () => `${base}/issues?limit=100&cursor=__CURSOR__`],

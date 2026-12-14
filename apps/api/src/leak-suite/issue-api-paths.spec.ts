@@ -141,6 +141,66 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
       }
     });
 
+    it('never lets a filter v2 reach a hidden issue: every condition, with the private project and its people named', async () => {
+      const hidden = world.ids.projectS;
+      const filters = (project: string) => [
+        { version: 2, match: 'all', conditions: [{ field: 'project', op: 'is_any_of', values: [project] }] },
+        { version: 2, match: 'all', conditions: [{ field: 'project', op: 'is_none_of', values: [project] }] },
+        {
+          version: 2,
+          match: 'any',
+          conditions: [
+            { field: 'project', op: 'is_any_of', values: [project] },
+            { field: 'label', op: 'is_empty' },
+          ],
+        },
+        {
+          version: 2,
+          match: 'any',
+          conditions: [
+            { field: 'status', op: 'is_not_empty' },
+            { field: 'assignee', op: 'is_empty' },
+          ],
+        },
+        {
+          version: 2,
+          match: 'all',
+          conditions: [{ field: 'assignee', op: 'is_any_of', values: [null, world.people.projectMember] }],
+        },
+        {
+          version: 2,
+          match: 'all',
+          conditions: [
+            { field: 'label', op: 'is_not_empty' },
+            { field: 'priority', op: 'is_none_of', values: ['none'] },
+          ],
+        },
+      ];
+      const query = (filter: unknown) => `filter=${encodeURIComponent(JSON.stringify(filter))}&limit=100`;
+      for (const viewer of CURRENT) {
+        const visible = new Set(
+          issueRows()
+            .filter((row) => row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        for (const [index, filter] of filters(hidden).entries()) {
+          const answer = await get(viewer, `${base()}/issues?${query(filter)}`);
+          expect(answer.status, `${label(viewer)} filter ${index}`).toBe(200);
+          const ids = (answer.body.items as { id: string }[]).map((item) => item.id);
+          expect(
+            ids.every((id) => visible.has(id)),
+            `${label(viewer)} filter ${index}`,
+          ).toBe(true);
+          expectNothingHidden(viewer, answer.text, `filter ${index}`);
+          // Naming the hidden project answers exactly as naming one that does not exist.
+          if (!['owner', 'projectMember'].includes(viewer) && index < 2) {
+            const missing = await get(viewer, `${base()}/issues?${query(filters(MISSING)[index])}`);
+            expect(answer.body, label(viewer)).toEqual(missing.body);
+          }
+        }
+      }
+    }, 30_000);
+
     it('never lets a text query, a sort or a cursor reach a hidden issue', async () => {
       for (const viewer of ['teamMember', 'nonMember', 'otherTeamMember'] as const) {
         for (const query of [

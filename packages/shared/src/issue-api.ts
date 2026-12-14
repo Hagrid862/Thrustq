@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { activityEventKindSchema, labelColorSchema } from './issue.js';
+import { type IssueFilter, issueFilterSchema } from './issue-filter.js';
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueStatusSchema } from './issue-status.js';
 import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
@@ -226,10 +227,46 @@ const searchText = z
     message: `Use at most ${ISSUE_API_QUERY_MAX_WORDS} words`,
   });
 
+/** The longest `filter` parameter, in characters of JSON: room for the 20 conditions with a few dozen ids each. */
+export const ISSUE_API_FILTER_MAX_LENGTH = 8000;
+
+/**
+ * The `filter` parameter as an `IssueFilter`: JSON text checked by the shared schema (#420, product rule P4), the one
+ * the web app's filter panel and saved views use. Anything else is a message that says what is wrong, for the 400.
+ */
+export function parseIssueFilterParam(text: string): { filter: IssueFilter } | { error: string } {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { error: 'Must be JSON: {"version":2,"match":"all","conditions":[…]}' };
+  }
+  const parsed = issueFilterSchema.safeParse(json);
+  if (parsed.success) return { filter: parsed.data };
+  const first = parsed.error.issues[0];
+  const where = first?.path.length ? ` at ${first.path.join('.')}` : '';
+  return { error: `Not a valid filter${where}: ${first?.message ?? 'invalid'}` };
+}
+
+const filterParam = z
+  .string()
+  .min(1)
+  .max(ISSUE_API_FILTER_MAX_LENGTH)
+  .superRefine((text, context) => {
+    const parsed = parseIssueFilterParam(text);
+    if ('error' in parsed) context.addIssue({ code: 'custom', message: parsed.error });
+  })
+  .describe(
+    'The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"project","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Joined with the other filters by AND.',
+  );
+
 export const issueSortSchema = z.enum(['updated_at', 'created_at', 'priority', 'due_date']);
 export type IssueSort = z.infer<typeof issueSortSchema>;
 
-/** `GET /api/workspaces/{workspaceId}/issues`. Every filter is optional; they all have to match. */
+/**
+ * `GET /api/workspaces/{workspaceId}/issues`. Every filter is optional; they all have to match: the simple parameters
+ * and the `filter` are joined with AND.
+ */
 export const issueListQuerySchema = z.strictObject({
   team_id: commaList(uuidSchema, 'ids').optional(),
   project_id: commaList(uuidSchema, 'ids').optional(),
@@ -241,6 +278,12 @@ export const issueListQuerySchema = z.strictObject({
   label_id: commaList(uuidSchema, 'ids').optional(),
   /** The sub-issues of one issue, or `none` for issues that are not sub-issues. */
   parent_id: z.union([uuidSchema, z.literal('none')]).optional(),
+  /**
+   * The filters v2 model as JSON text (`{"version":2,"match":"all","conditions":[…]}`, `IssueFilter`): all or any of its
+   * conditions, each one "is any of", "is none of", "is empty" or "is not empty". It narrows the issues further, like
+   * the parameters above.
+   */
+  filter: filterParam.optional(),
   /** Words in the title or the description; every word has to be in one of them. */
   q: searchText.optional(),
   sort: issueSortSchema.optional(),

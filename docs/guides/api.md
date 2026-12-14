@@ -92,9 +92,43 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `assignee_id` | Ids, `me`, or `none` for unassigned |
 | `label_id` | Issues with any of these labels |
 | `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
+| `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty" |
 | `q` | Up to 8 words that must all be in the title or the first 50,000 characters of the description (case and accents don't count) |
 | `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first, no date last); `order=asc\|desc` |
 | `limit`, `cursor` | Page size (1 to 100) and the cursor of the last answer |
+
+All the filters of the table are joined with AND, `filter` included: `assignee_id=me` with a `filter` is "mine, and also what the filter says".
+
+### Filters v2: the `filter` parameter
+
+`filter` is the same model as the web app's filter panel and saved views ([#420](https://github.com/Hagrid862/Thrustq/issues/420), roadmap rule P4), as JSON text in the query. The schema is `issueFilterSchema` in `packages/shared/src/issue-filter.ts`, and the API reads it with that schema, so what the web app can build is what the API accepts.
+
+```json
+{ "version": 2, "match": "all", "conditions": [ { "field": "status", "op": "is_none_of", "values": ["done"] } ] }
+```
+
+- `match` is `all` (every condition holds) or `any` (at least one does). No condition at all keeps every issue. There are no nested groups.
+- `field` is `status`, `priority`, `label`, `assignee` or `project`. `values` are statuses, priorities, label ids, user ids (`null` is "Unassigned") or project ids. `"me"` is **not** a value here (it is a shortcut of `assignee_id`): use `assignee_id=me` next to the filter, or the user's id from `GET …/members`.
+- `op` is `is_any_of`, `is_none_of` (both need at least one value, no repeats), `is_empty` or `is_not_empty` (no `values` key). `label` is empty when the issue has none. Status, priority and project are always set, so `is_empty` on them matches nothing and `is_not_empty` everything.
+- A project you may not see and an id that does not exist are alike: "is any of" matches nothing and "is none of" excludes nothing. Visibility is applied first, as for every list.
+- A filter that is not JSON, not this shape, has more than 20 conditions or is longer than 8,000 characters is `400` with what is wrong in `issues` (a URL past Node's 16 KB header limit never reaches the API: `431`). The old parameters keep working as they did.
+
+```bash
+# My issues that are not Done (nor Canceled), a filter next to assignee_id=me
+FILTER='{"version":2,"match":"all","conditions":[{"field":"status","op":"is_none_of","values":["done","canceled"]}]}'
+curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode "assignee_id=me" --data-urlencode "filter=$FILTER"
+
+# No label, or the label Bug
+FILTER='{"version":2,"match":"any","conditions":[{"field":"label","op":"is_empty"},{"field":"label","op":"is_any_of","values":["'$BUG_LABEL_ID'"]}]}'
+curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" --data-urlencode "filter=$FILTER"
+
+# Unassigned or assigned to Ada, urgent or high, newest first
+FILTER='{"version":2,"match":"all","conditions":[{"field":"assignee","op":"is_any_of","values":[null,"'$ADA'"]},{"field":"priority","op":"is_any_of","values":["urgent","high"]}]}'
+curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" --data-urlencode "filter=$FILTER"
+```
+
+The cursor of a page works under a filter as it does without one; send the same `filter` with the cursor.
 
 ```bash
 # Next page
@@ -192,19 +226,23 @@ Measured with [`perf/issue-api.ts`](../../perf/issue-api.ts) over HTTP, on a dat
 
 | Scenario | p50 ms | p95 ms |
 | --- | ---: | ---: |
-| list, first page (50) | 7.9 | 11.5 |
-| list, 100 per page | 12.2 | 16.0 |
-| list, status + priority filter | 8.7 | 11.6 |
-| list, sort by priority | 10.9 | 13.7 |
-| list, text query | 25.9 | 29.5 |
-| list, deep page (the cursor of page 20) | 10.3 | 17.3 |
-| search, a word of a title | 43.0 | 48.7 |
-| search, a key | 40.9 | 45.6 |
-| search, a word of a text | 36.3 | 52.9 |
-| one issue by key (comments and Activity) | 11.0 | 13.8 |
-| teams, projects, members, labels | 2.0 | 3.0 |
+| list, first page (50) | 15.8 | 18.6 |
+| list, 100 per page | 17.1 | 20.1 |
+| list, status + priority filter | 14.6 | 18.0 |
+| list, filter v2: status none of done and canceled | 16.1 | 19.1 |
+| list, filter v2: no label or a label | 16.9 | 19.6 |
+| list, filter v2: any of three conditions | 18.5 | 24.4 |
+| list, filter v2: all of four conditions, sorted by priority | 18.1 | 21.0 |
+| list, sort by priority | 17.5 | 20.2 |
+| list, text query | 32.5 | 36.4 |
+| list, deep page (the cursor of page 20) | 17.0 | 20.3 |
+| search, a word of a title | 55.9 | 62.1 |
+| search, a key | 18.1 | 21.5 |
+| search, a word of a text | 50.2 | 63.8 |
+| one issue by key (comments and Activity) | 16.4 | 18.2 |
+| teams, projects, members, labels | 6.3 | 7.8 |
 
-The worst p95 is 53 ms against the budget of 300 ms. These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
+The worst p95 is 64 ms against the budget of 300 ms, and the four [filters v2](#filters-v2-the-filter-parameter) scenarios (a negation, an empty-or-label `any`, three conditions under `any`, four under `all` with a sort) are 19 to 24 ms, no slower than the simple filters (#428). The table was measured again for #428 (100 requests per scenario, on a machine that was also in use, so every row is slower than the first measurement of #405, which had 8 to 53 ms; the rows are comparable with each other). These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
 
 `EXPLAIN (ANALYZE, BUFFERS)` of the exact statement the API sends for the first page of the list as that member (taken from the database log, `prepare` and `execute`): a nested loop of the 7 visible projects over `issue_project_id_status_idx`, 6,154 rows, a top-N heapsort for the 51 newest, **3.6 ms** execution, 2,144 buffers, all hits (the plan is in the pull request of #405). The same query for one project, the next page by keyset (`(updated_at, id) < cursor`), by assignee, and the sub-issues of an issue ran in 0.3, 1.7, 1.1 and 0.04 ms.
 
@@ -224,7 +262,7 @@ cd perf && pnpm install --ignore-workspace && API_URL=http://127.0.0.1:3399 node
 
 ## For developers
 
-- Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
+- Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `filter-sql.ts` (a filters v2 `filter` as SQL: the same meaning as `compileIssueFilter` in `packages/shared`, checked against it by `issue-filter.spec.ts` over fixed and random filters), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
 - A write is `PushService.push` with one mutation. `client_id` is a hash of the person's id, `mutation_id` a hash of the person, the key and the mutation's name, so a retry meets the stored result in `client_mutation_result` and no second write happens; a request without a key gets random ids.
 - Every route has `@AllowApiToken('read')` or `@AllowApiToken('read_write')` and an entry in `apps/api/src/leak-suite/paths.ts`; `token-reach.spec.ts` and `coverage.spec.ts` fail if a route is missing or disagrees.
 - `apps/api/src/issue-api/issue-api.spec.ts` has the contract tests of every route, the idempotency tests, the limits and the **parity test** that applies the same writes through this API and through `POST /api/sync/push` and compares the change rows, the Activity and the markers.

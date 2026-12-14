@@ -210,6 +210,41 @@ describe('read tools', () => {
     expect(fake.seen.filter((request) => path(request) === `${ws}/issues`)).toHaveLength(1);
   });
 
+  it('sends the filters v2 object as JSON next to the simple filters, and refuses one that is not a filter', async () => {
+    const { client, fake } = await start(
+      api('read', (request) =>
+        path(request) === `${ws}/issues` ? { body: { items: [], next_cursor: null } } : undefined,
+      ),
+    );
+    const filter = {
+      version: 2,
+      match: 'any',
+      conditions: [
+        { field: 'label', op: 'is_empty' },
+        { field: 'label', op: 'is_any_of', values: [ids.project] },
+        { field: 'assignee', op: 'is_any_of', values: [null] },
+      ],
+    };
+    const result = await client.callTool({ name: 'list_issues', arguments: { assignee_id: ['me'], filter } });
+    expect(result.isError).toBeFalsy();
+    const call = fake.seen.find((request) => path(request) === `${ws}/issues`) as Seen;
+    expect(query(call).assignee_id).toBe('me');
+    expect(JSON.parse(query(call).filter as string)).toEqual(filter);
+
+    for (const bad of [
+      { version: 1, match: 'all', conditions: [] },
+      { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: [] }] },
+      { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_empty', values: ['todo'] }] },
+    ]) {
+      const refused = await client.callTool({ name: 'list_issues', arguments: { filter: bad } });
+      expect(refused.isError, JSON.stringify(bad)).toBe(true);
+    }
+    expect(fake.seen.filter((request) => path(request) === `${ws}/issues`)).toHaveLength(1);
+    const listed = await client.listTools();
+    const tool = listed.tools.find((entry) => entry.name === 'list_issues');
+    expect(JSON.stringify(tool?.inputSchema)).toContain('is_none_of');
+  });
+
   it('reads one issue with its description, version and first comments', async () => {
     const { client, fake } = await start(
       api('read', (request) =>

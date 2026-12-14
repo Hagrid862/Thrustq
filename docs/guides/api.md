@@ -111,7 +111,7 @@ All the filters of the table are joined with AND, `filter` included: `assignee_i
 - `field` is `status`, `priority`, `label`, `assignee` or `project`. `values` are statuses, priorities, label ids, user ids (`null` is "Unassigned") or project ids. `"me"` is **not** a value here (it is a shortcut of `assignee_id`): use `assignee_id=me` next to the filter, or the user's id from `GET …/members`.
 - `op` is `is_any_of`, `is_none_of` (both need at least one value, no repeats), `is_empty` or `is_not_empty` (no `values` key). `label` is empty when the issue has none. Status, priority and project are always set, so `is_empty` on them matches nothing and `is_not_empty` everything.
 - A project you may not see and an id that does not exist are alike: "is any of" matches nothing and "is none of" excludes nothing. Visibility is applied first, as for every list.
-- A filter that is not JSON, not this shape, has more than 20 conditions or is longer than 8,000 characters is `400` with what is wrong in `issues`. The old parameters keep working as they did.
+- A filter that is not JSON, not this shape, has more than 20 conditions or is longer than 8,000 characters is `400` with what is wrong in `issues` (a URL past Node's 16 KB header limit never reaches the API: `431`). The old parameters keep working as they did.
 
 ```bash
 # My issues that are not Done (nor Canceled), a filter next to assignee_id=me

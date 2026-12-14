@@ -94,7 +94,7 @@ const scenarios: [string, (round: number) => string][] = [
   ['list, filter v2: no label or a label', () => `${base}/issues?${filterParam(noLabelOrLabel)}&limit=50`],
   ['list, filter v2: any of three conditions', () => `${base}/issues?${filterParam(anyOfThree)}&limit=50`],
   [
-    'list, filter v2: all of four conditions, sorted',
+    'list, filter v2: all of four conditions, sorted by priority',
     () => `${base}/issues?${filterParam(allOfFour)}&sort=priority&limit=50`,
   ],
   ['list, sort by priority', () => `${base}/issues?sort=priority&limit=50`],

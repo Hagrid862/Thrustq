@@ -1,0 +1,46 @@
+# Cycles
+
+> Epic [#147](https://github.com/Hagrid862/Thrustq/issues/147), first issue [#419](https://github.com/Hagrid862/Thrustq/issues/419). The rules are decisions P1 to P3 of the [post-MVP roadmap](../roadmap-post-mvp.md#cycles-147). The MVP scope had cycles as [Later](mvp-scope.md); they come after the MVP.
+
+A **cycle** is a stretch of whole weeks in which a team plans its work: its sprint. Cycles start and end on their own, and issues that are not finished move on to the next one. The word was reserved in the [glossary](glossary.md); it now means only this.
+
+## Rules
+
+- **A cycle belongs to one team (P1).** An owner turns cycles on per team in team settings, with a length of 1 to 4 weeks and the day a cycle starts on. Cycles are off by default. Thrustq keeps the current cycle and the next two.
+- **Numbers and names (P1).** Cycles are numbered per team from 1 ("Cycle 1", "Cycle 2", …) and the number never changes. A cycle may also have a name; without one it is shown as "Cycle {number}".
+- **Days, not times (P1).** A cycle has a first and a last day, whole days in UTC. The last day belongs to the cycle, so a 2-week cycle that starts on Monday 14 December ends on Sunday 27 December, and the next one starts on Monday 28 December. A person in another time zone sees the same dates.
+- **An issue is in at most one cycle (P2),** and only in a cycle of the team that owns its project. Any member who can see the issue sets it. Moving the issue to a project of another team clears its cycle, recorded in Activity. This comes with [#421](https://github.com/Hagrid862/Thrustq/issues/421); the first issue only lays the tables.
+- **Rollover (P3).** When a cycle ends, its issues that are not Done or Canceled move to the next cycle, by a background job ([#425](https://github.com/Hagrid862/Thrustq/issues/425)). Activity has a person on every entry, so the entry names the owner who last changed the team's cycle settings (`team.cycle_settings_by`). It has its own kind, `cycle_rollover`, and reads "Moved to Cycle 5 (rollover)", not as that owner's own change.
+- **Turning cycles off (P3)** keeps the current and the past cycles readable, and any upcoming cycle that already has issues. It removes the upcoming cycles that have no issues.
+
+## What the settings do
+
+Only an owner changes them, and only while online (`team.set_cycle_settings`). A setting left out keeps its value; setting everything to what it already is changes nothing.
+
+| Change | What happens |
+| --- | --- |
+| Turn on | The settings are stored, and Thrustq creates the **current cycle** and **the next two**. The current cycle starts on the latest start day on or before today and ends a full length after it (so a Wednesday that follows a Monday start day opens a cycle that began two days ago). If the last cycle that was kept ended after that start day, the new one starts the day after it instead and is shorter, so two cycles never overlap. Cycles that were kept from an earlier time are reused first and numbering goes on from the highest number. |
+| New length | Applies from the next cycle that has not started. The running cycle keeps its dates. The cycles that have not started keep their numbers and their issues and get new dates. |
+| New start day | Same rule. The next cycle that has not started begins on the first new start day after the running cycle ends, so a change can leave a few days between two cycles that belong to none. |
+| Turn off | Cycles that have not started and have no issue are removed. Everything else stays and stays readable. The length and the start day stay stored for the next time. |
+
+A cycle that has started is never changed by the settings, only by renaming it (`cycle.rename`, owners, online; `name: null` removes the name, an empty string is refused).
+
+## Who sees cycles
+
+Cycle rows are **team data**, delivered like the team itself ([sync scopes](../architecture/data-model.md#sync-scopes)): the members of the team and the owners of the workspace get them, nobody else. A person outside the team receives no cycle and no cycle name. The leak suite checks it.
+
+## Open points
+
+Decided in the first issue so that work could go on; Nikodem can change any of them:
+
+1. A change of the start day can leave **days between two cycles** that belong to no cycle. The alternative is to shorten or stretch the running cycle, which would change dates people already planned by.
+2. With no cycle running, the new current cycle starts on the **latest start day** on or before today, not on a fixed grid of cycles from the first one. A team that turns cycles on on a Friday with Monday starts opens a cycle that began four days ago.
+3. **Turning off keeps the current cycle**, not only the past ones: it is running, and its issues still belong to it.
+4. A new cycle takes **the highest existing number plus one**. A cycle that was removed before it started (turning off) leaves no trace, so its number can be used again by the next one. A cycle that started is never removed, so a number that was ever shown to a person as a running or past cycle stays with it.
+5. A cycle made **shorter than its length** because a kept cycle ended after the latest start day (see the table). The alternative is to start it on the next start day and leave today in no cycle.
+
+## Related
+
+- Data: [`cycle`, `team` columns and `issue.cycle_id`](../architecture/data-model.md#cycle).
+- Sync: [decision 47](../architecture/sync-protocol.md#decisions-made-here), vector `18-cycles`.

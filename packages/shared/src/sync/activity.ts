@@ -38,6 +38,8 @@ export const mutationActivityKinds = {
   'team.rename': [],
   'team_member.add': [],
   'team_member.remove': ['assignee_changed'],
+  'team.set_cycle_settings': [],
+  'cycle.rename': [],
   'project.create': [],
   'project.rename': [],
   'project.set_access': ['assignee_changed'],

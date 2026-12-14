@@ -359,7 +359,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    4,
+    6,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
@@ -452,6 +452,31 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
   ],
   [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
   [
+    2,
+    (p) => ({
+      name: 'team.set_cycle_settings',
+      args: {
+        team_id: p.rng.pick(p.teams()).id,
+        cycles_enabled: p.rng.chance(0.6),
+        cycle_length_weeks: p.rng.between(1, 4),
+        cycle_start_weekday: p.rng.between(0, 6),
+      },
+    }),
+  ],
+  [
+    1,
+    (p) => {
+      const teams = new Set(p.teams().map((row) => row.id));
+      const target = p.rng.maybePick(p.world.rows.cycle.filter((row) => teams.has(row.team_id)));
+      return target
+        ? {
+            name: 'cycle.rename',
+            args: { cycle_id: target.id, name: p.rng.chance(0.3) ? null : `Cycle ${p.rng.hex(3)}` },
+          }
+        : null;
+    },
+  ],
+  [
     3,
     (p) => {
       const team = p.rng.maybePick(p.teams());
@@ -519,6 +544,7 @@ const hostileMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [1, (p) => ({ name: 'team_member.add', args: { team_id: p.decoy.teamId, user_id: p.rng.pick(p.members) } })],
+  [1, (p) => ({ name: 'team.set_cycle_settings', args: { team_id: p.decoy.teamId, cycles_enabled: true } })],
   [1, (p) => ({ name: 'project_member.add', args: { project_id: p.decoy.projectId, user_id: p.decoy.ownerId } })],
   [1, (p) => ({ name: 'workspace_member.set_role', args: { user_id: p.decoy.ownerId, role: 'member' } })],
   [1, (p) => ({ name: 'workspace_member.remove', args: { user_id: p.decoy.ownerId } })],

@@ -145,6 +145,8 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'team.rename': 'owner',
   'team_member.add': 'owner',
   'team_member.remove': 'owner',
+  'team.set_cycle_settings': 'owner',
+  'cycle.rename': 'owner',
   'project.create': 'owner',
   'project.rename': 'owner',
   'project.set_access': 'owner',

@@ -1,6 +1,7 @@
 // Every named mutation of protocol version 1: arguments, result and the online-only flag
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
+import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueStatusSchema } from '../issue-status.js';
@@ -260,6 +261,41 @@ export const teamMemberRemove = defineMutation({
   online: true,
 });
 
+// Cycles (docs/product/cycles.md): owners only, online. Issues join cycles with `issue.set_cycle` (#421).
+
+/**
+ * Turns cycles on or off for a team and sets their length and start day. A key left out keeps its value. Turning on
+ * creates the current cycle and the next two; a new length or start day applies from the next cycle that has not
+ * started; turning off removes upcoming cycles that have no issues.
+ */
+export const teamSetCycleSettings = defineMutation({
+  name: 'team.set_cycle_settings',
+  args: z
+    .strictObject({
+      team_id: uuidSchema,
+      cycles_enabled: z.boolean().optional(),
+      cycle_length_weeks: cycleLengthWeeksSchema.optional(),
+      cycle_start_weekday: cycleStartWeekdaySchema.optional(),
+    })
+    .refine(
+      (args) =>
+        args.cycles_enabled !== undefined ||
+        args.cycle_length_weeks !== undefined ||
+        args.cycle_start_weekday !== undefined,
+      { message: 'Needs at least one of cycles_enabled, cycle_length_weeks, cycle_start_weekday' },
+    ),
+  result: empty,
+  online: true,
+});
+
+/** `name: null` removes the name: the cycle is then just "Cycle {number}". */
+export const cycleRename = defineMutation({
+  name: 'cycle.rename',
+  args: z.strictObject({ cycle_id: uuidSchema, name: syncNameSchema.nullable() }),
+  result: empty,
+  online: true,
+});
+
 const projectBase = { id: uuid7Schema, team_id: uuidSchema, name: syncNameSchema, prefix: projectPrefixSchema };
 
 /** `member_ids` only when `access` is `private`. */
@@ -341,6 +377,8 @@ export const mutationRegistry = createMutationRegistry([
   teamRename,
   teamMemberAdd,
   teamMemberRemove,
+  teamSetCycleSettings,
+  cycleRename,
   projectCreate,
   projectRename,
   projectSetAccess,

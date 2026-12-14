@@ -86,7 +86,7 @@ Owner decisions that this scope is built on. D1–D15 replace all former open qu
 | Moving a project to another team | Later _(D12)_ | Changes who can see it. Rare. |
 | Archiving projects | Should | Done projects shouldn't clutter navigation. |
 | Several workspaces per user, workspace switcher | Later _(D13)_ | One workspace per user covers a private, owner-first launch. Data model allows more. |
-| Cycles (sprints, rollover) | Later | Process feature. Rollover adds scheduled logic. Projects and statuses are enough to start. |
+| Cycles (sprints, rollover) | Later ([rules](cycles.md)) | Process feature. Rollover adds scheduled logic. Projects and statuses are enough to start. |
 | List view (project, team, My issues) | Must | Default way to browse. |
 | Board view (by status) | Must | Second core layout. Same data and filters as the list. |
 | My issues (assigned to me, across projects) | Must | The daily starting point for every member. |

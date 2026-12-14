@@ -61,7 +61,7 @@ describe('groups', () => {
   it('lists a header per status, active work first', () => {
     renderList(storeWith(issues));
     const names = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
-    expect(names).toEqual(['In Progress1', 'In Review1', 'Todo1', 'Backlog1', 'Done1', 'Canceled1']);
+    expect(names).toEqual(['In Progress 1', 'In Review 1', 'Todo 1', 'Backlog 1', 'Done 1', 'Canceled 1']);
   });
 
   it('opens every group but Done and Canceled', () => {
@@ -136,7 +136,7 @@ describe('groups', () => {
 
   it('keeps "+" out of the toggle button', () => {
     renderList(storeWith(issues));
-    const heading = screen.getByRole('heading', { name: 'In Progress1' });
+    const heading = screen.getByRole('heading', { name: 'In Progress 1' });
     expect(within(heading).queryByRole('button', { name: /Create/ })).toBeNull();
   });
 });

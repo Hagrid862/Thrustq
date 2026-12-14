@@ -41,6 +41,7 @@ export function IssueGroupHeader({ status, count, expanded, onToggle, onCreate }
         >
           <StatusIcon status={status} aria-hidden />
           <span className="text-body-medium text-text-primary">{statusNames[status]}</span>
+          {/* A space between the flex items is not drawn, but it is in the text content, which is "In Progress 0" (Label in Name). */}{' '}
           <span className="text-small text-text-tertiary tabular-nums">{count}</span>
           <Icon
             as={IconChevronDown}

@@ -9,9 +9,9 @@ describe('IssueGroupHeader', () => {
   it('names the toggle with its visible text first: "In Progress 0 issues" (Label in Name)', () => {
     render(<IssueGroupHeader status="in_progress" count={0} expanded onToggle={() => {}} />);
     const toggle = screen.getByRole('button', { name: 'In Progress 0 issues' });
-    // The visible words (the status, then the count) are the start of the name, in the order shown on screen.
-    const [status, count] = Array.from(toggle.querySelectorAll('span'), (span) => span.textContent);
-    expect(toggle.getAttribute('aria-label')?.startsWith(`${status} ${count}`)).toBe(true);
+    // The visible text (axe reads the text content) is the start of the name, words separated as on screen.
+    expect(toggle.textContent).toBe('In Progress 0');
+    expect(toggle.getAttribute('aria-label')?.startsWith(toggle.textContent ?? '')).toBe(true);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 

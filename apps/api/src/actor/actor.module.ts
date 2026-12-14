@@ -4,6 +4,7 @@ import { RateLimitModule } from '../rate-limit/rate-limit.module.js';
 import { ActorGuard } from './actor.guard.js';
 import { ActorResolver, SessionActorResolver } from './actor-resolver.js';
 import { OriginGuard } from './origin.guard.js';
+import { PersonLimiter } from './person-limiter.js';
 import { TokenActorResolver } from './token-actor-resolver.js';
 
 /**
@@ -13,7 +14,13 @@ import { TokenActorResolver } from './token-actor-resolver.js';
  */
 @Module({
   imports: [AuthModule, RateLimitModule],
-  providers: [TokenActorResolver, { provide: ActorResolver, useClass: SessionActorResolver }, ActorGuard, OriginGuard],
-  exports: [ActorResolver, TokenActorResolver, ActorGuard, OriginGuard],
+  providers: [
+    PersonLimiter,
+    TokenActorResolver,
+    { provide: ActorResolver, useClass: SessionActorResolver },
+    ActorGuard,
+    OriginGuard,
+  ],
+  exports: [PersonLimiter, ActorResolver, TokenActorResolver, ActorGuard, OriginGuard],
 })
 export class ActorModule {}

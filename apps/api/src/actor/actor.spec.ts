@@ -249,6 +249,49 @@ describe.runIf(hasTestDatabase)('sessions on the API', () => {
     expect(expires).toBeGreaterThan(Date.now() + 29 * 24 * 3600 * 1000);
   });
 
+  it('ends a session 90 days after it was created, however recently it was used', async () => {
+    const person = await createUser(database.db);
+    const { token } = await signIn(person.id);
+    // Used a minute ago and valid for 30 more days, but created 91 days ago.
+    await database.db
+      .update(session)
+      .set({
+        createdAt: sql`now() - interval '91 days'`,
+        lastUsedAt: sql`now() - interval '1 minute'`,
+        expiresAt: sql`now() + interval '30 days'`,
+      })
+      .where(eq(session.userId, person.id));
+    const response = await me(token);
+    expectUnauthorized(response);
+    expect(setCookies(response)).toEqual([]);
+    // The same 401 as for an expired session, and the session was not revived by the attempt.
+    const [row] = await database.db.select().from(session).where(eq(session.userId, person.id));
+    expect(row?.lastUsedAt.getTime()).toBeLessThan(Date.now() - 30_000);
+  });
+
+  it('keeps a session of 89 days, and never extends it past day 90', async () => {
+    const person = await createUser(database.db);
+    const { token } = await signIn(person.id);
+    await database.db
+      .update(session)
+      .set({
+        createdAt: sql`now() - interval '89 days'`,
+        lastUsedAt: sql`now() - interval '2 hours'`,
+        expiresAt: sql`now() + interval '1 day'`,
+      })
+      .where(eq(session.userId, person.id));
+    const response = await me(token).expect(200);
+    const [sent] = setCookies(response);
+    const expires = new Date(/Expires=([^;]+)/i.exec(sent ?? '')?.[1] ?? 0).getTime();
+    // About one more day, not 30: the end is 90 days after creation.
+    expect(expires).toBeGreaterThan(Date.now() + 23 * 3600 * 1000);
+    expect(expires).toBeLessThan(Date.now() + 25 * 3600 * 1000);
+    const [row] = await database.db.select().from(session).where(eq(session.userId, person.id));
+    const end = (row?.createdAt.getTime() ?? 0) + 90 * 24 * 3600 * 1000;
+    expect(row?.expiresAt.getTime()).toBeLessThanOrEqual(end + 1000);
+    // A session made today is still extended by the full 30 days (the test above this block).
+  });
+
   it('lets a signed-in person push from the app, and refuses a push from a foreign origin', async () => {
     const member = await createWorkspaceMember(database.db);
     const { token } = await signIn(member.userId);

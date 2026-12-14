@@ -24,7 +24,7 @@ Only an owner changes them, and only while online (`team.set_cycle_settings`). A
 | New start day | Same rule. The next cycle that has not started begins on the first new start day after the running cycle ends, so a change can leave a few days between two cycles that belong to none. |
 | Turn off | Cycles that have not started and have no issue are removed. Everything else stays and stays readable. The length and the start day stay stored for the next time. |
 
-A cycle that has started is never changed by the settings, only by renaming it (`cycle.rename`, owners, online; an empty name removes the name).
+A cycle that has started is never changed by the settings, only by renaming it (`cycle.rename`, owners, online; `name: null` removes the name, an empty string is refused).
 
 ## Who sees cycles
 

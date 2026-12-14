@@ -52,6 +52,7 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useRegisterCommands } from './command-menu-provider';
 import { Icon } from './icon';
+import { relationCommands, useRelationSteps } from './issue-relation-commands';
 import { labelItems } from './labels-picker';
 import { useMoveIssue } from './move-issue-dialog';
 import type { PickerItem, PickerSection } from './picker';
@@ -367,6 +368,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
   const moving = useMoveIssue(issueId ?? '');
 
   const copy = useIssueCopy(issueId, workspace);
+  const relationSteps = useRelationSteps(issueId);
 
   const source = useMemo<CommandSource | null>(() => {
     if (!issue || !project) return null;
@@ -375,7 +377,12 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     const move = !hasIssueNumber(issue)
       ? undefined
       : { targets: moving.targets, online: moving.online, request: moving.request };
-    const edits = canEdit ? issueCommands({ issue, displayId, myId, viewers, labels, applied, send, move }) : [];
+    const edits = canEdit
+      ? [
+          ...issueCommands({ issue, displayId, myId, viewers, labels, applied, send, move }),
+          ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
+        ]
+      : [];
     return { id: 'issue-actions', commands: [...edits, ...(copy ? copyCommands({ copy, displayId }) : [])] };
   }, [
     issue,
@@ -390,6 +397,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     moving.targets,
     moving.online,
     moving.request,
+    relationSteps,
   ]);
 
   useRegisterCommands(source);

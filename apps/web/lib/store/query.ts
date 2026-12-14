@@ -3,8 +3,11 @@
  * one of those topics changes, so a component re-renders only when its own data did.
  */
 import {
+  type IssueRelationSide,
   type IssueStatus,
+  issueRelationSide,
   issueStatusSchema,
+  otherIssueOfRelation,
   PROJECT_PREFIX_PATTERN,
   type SyncEntity,
   type SyncRow,
@@ -641,6 +644,71 @@ export function selectHasNewAssignment(query: Query, issueId: string, userId: st
     const marker = query.row('assignment_marker', id);
     return marker?.user_id === userId && marker.assignment_seen_at === null;
   });
+}
+
+/** One relation of an issue, read from its side: how this issue reads it, and the issue on the other end. */
+export type IssueRelationEntry = {
+  relation: SyncRow<'issue_relation'>;
+  side: IssueRelationSide;
+  /** The issue on the other end, with its project: one the person can see. */
+  issue: SyncRow<'issue'>;
+  project: SyncRow<'project'>;
+};
+
+/** Whether an issue is still open: not Done and not Canceled (the status that stops it blocking, P15). */
+export const isOpenStatus = (status: IssueStatus): boolean => status !== 'done' && status !== 'canceled';
+
+/**
+ * The relations of an issue that the person may read (P15: a relation shows only to people who can see both issues).
+ * The server sends only such rows, but the local copy can still hold an issue the person has lost sight of until the
+ * next pull, so each other end is checked here too: it must be in the copy and in a project the person can see.
+ * Oldest first, then by ID.
+ */
+export function selectIssueRelations(query: Query, issueId: string, userId: string): IssueRelationEntry[] {
+  const found: IssueRelationEntry[] = [];
+  const role = selectWorkspaceRole(query, userId);
+  const projects = new Map<string, SyncRow<'project'> | null>();
+  const seen = new Set<string>();
+  for (const index of ['relationsByIssue', 'relationsByRelated'] as const) {
+    for (const id of query.ids(index, issueId)) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const relation = query.row('issue_relation', id);
+      if (!relation) continue;
+      const side = issueRelationSide(relation, issueId);
+      const otherId = otherIssueOfRelation(relation, issueId);
+      if (side === null || otherId === null || otherId === issueId) continue;
+      const issue = query.row('issue', otherId);
+      if (!issue) continue;
+      if (!projects.has(issue.project_id)) {
+        const project = query.row('project', issue.project_id);
+        projects.set(issue.project_id, project && canSeeProject(query, project, userId, role) ? project : null);
+      }
+      const project = projects.get(issue.project_id);
+      if (project) found.push({ relation, side, issue, project });
+    }
+  }
+  return found.sort(
+    (a, b) => a.relation.created_at.localeCompare(b.relation.created_at) || a.relation.id.localeCompare(b.relation.id),
+  );
+}
+
+/** Whether an issue has an open blocker the person can see: the "blocked" icon on the list and the board. */
+export function selectIsBlocked(query: Query, issueId: string, userId: string): boolean {
+  const ids = query.ids('relationsByRelated', issueId);
+  if (ids.length === 0) return false;
+  let role: SyncRow<'workspace_member'>['role'] | null | undefined;
+  for (const id of ids) {
+    const relation = query.row('issue_relation', id);
+    if (relation?.type !== 'blocks') continue;
+    const blocker = query.row('issue', relation.issue_id);
+    if (!blocker || !isOpenStatus(blocker.status)) continue;
+    const project = query.row('project', blocker.project_id);
+    if (!project) continue;
+    if (role === undefined) role = selectWorkspaceRole(query, userId);
+    if (canSeeProject(query, project, userId, role)) return true;
+  }
+  return false;
 }
 
 /** An issue's labels, by name. */

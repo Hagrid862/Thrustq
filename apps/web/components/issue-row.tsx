@@ -8,8 +8,10 @@ import { issueKey } from '../lib/issue/issue-key';
 import { fullDate, listDate } from '../lib/list/format-date';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
-import { personLabel, useIssue, useRow, useUser } from '../lib/store';
+import { personLabel, useIsBlocked, useIssue, useRow, useUser } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
+import { BlockedMark } from './blocked-mark';
 import { AssigneeCell, cellPicker, LabelsCell, PriorityCell, StatusCell } from './issue-row-cells';
 import { priorityNames } from './priority-icon';
 import { statusNames } from './status-icon';
@@ -56,6 +58,7 @@ export const IssueRow = memo(function IssueRow({
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
+  const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
   const change = useCallback((name: RowPicker, open: boolean) => onPicker(issueId, name, open), [issueId, onPicker]);
   // Closing a picker puts focus back on the row (not the cell), so `Enter` opens the issue and `J` / `K` go on.
   const row = useCallback(
@@ -71,6 +74,7 @@ export const IssueRow = memo(function IssueRow({
     statusNames[issue.status],
     priorityNames[issue.priority],
     assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
+    ...(blocked ? ['blocked'] : []),
     ...(isNew ? ['new assignment'] : []),
   ].join(', ');
 
@@ -106,6 +110,7 @@ export const IssueRow = memo(function IssueRow({
       >
         {issue.title}
       </Link>
+      {blocked && <BlockedMark />}
       <LabelsCell issue={issue} picker={cellPicker(picker, 'labels', change, row)} />
       {showProject ? (
         <span className="w-72 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>

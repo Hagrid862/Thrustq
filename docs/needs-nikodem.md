@@ -155,3 +155,16 @@ Blocks: nothing in development. Until you set the switch date, GitHub Issues sta
 
 If the switch goes wrong (the MCP does not work, a token leaks), set the date line back to `not yet`: the agents go back to GitHub issues, which were never changed.
 
+## Post-MVP plan
+
+Blocks: nothing. The [post-MVP roadmap](roadmap-post-mvp.md) is planned so that every issue can be built by an agent. These are the parts only you can do, whenever you like:
+
+1. **Decide** and tell an agent, referencing the issue:
+   - The sign-in wording: Figma's or the build's ([#373](https://github.com/Hagrid862/Thrustq/issues/373)). The other #373 items are decided (roadmap decision P18).
+   - Archived projects: should their issues leave My issues and search, and should archived projects be listed and unarchived (#204)?
+   - The first-user rule (D17, finding 1 of the [security review](guides/security-review-mvp.md)).
+   - Whether deleting issues is wanted (today Canceled covers it).
+   - Whether web push is ever wanted. It would need VAPID keys you generate and keep; it is not planned (roadmap decision P11).
+2. **Look** at the new screens when they land. None has a Figma frame: inbox, notification settings, cycles, webhooks, relations, the bulk edit bar, the new filter controls. Draw them, or accept the build. The pixel comparison left in #373 needs the Figwright plugin open in Figma.
+3. **Run** the Linear ([#454](https://github.com/Hagrid862/Thrustq/issues/454)) and Jira ([#458](https://github.com/Hagrid862/Thrustq/issues/458)) importers against real accounts, with your own keys, only if you want that data in Thrustq. They are built and tested on recorded fixtures.
+4. **Production:** nothing new to set. Email notifications ([#445](https://github.com/Hagrid862/Thrustq/issues/445)) use the Resend setup of #78; webhook secrets ([#440](https://github.com/Hagrid862/Thrustq/issues/440)) are encrypted with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable means rotating every webhook secret.

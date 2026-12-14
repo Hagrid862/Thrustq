@@ -5,6 +5,7 @@ import {
   IconEdit,
   IconFilter2,
   IconInbox,
+  IconKey,
   IconLock,
   IconLogout,
   IconPlus,
@@ -59,7 +60,7 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Settings for an owner, then Sign out last behind
+ * The workspace menu (components.md, `menu` `workspace`): Members, API tokens (the person's own, #404), Settings for an owner, then Sign out last behind
  * a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
  * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
  */
@@ -77,6 +78,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
       id: 'pages',
       items: [
         { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
+        { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
         ...(owner
           ? [{ id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) }]
           : []),

@@ -18,6 +18,7 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]/views/[viewId]`            | A saved view (personal), by UUID             | #129             |
 | `/[workspace]/settings`                  | Workspace settings (name)                    | #224             |
 | `/[workspace]/settings/members`          | Members                                      | #95              |
+| `/[workspace]/settings/tokens`           | API tokens (the person's own)                | #404             |
 
 Outside the workspace: `/` ([start](#first-run): the person's My issues, or the first run), `/invite` ([accepting an invitation](#invitations), public), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/dev/*` (specimen pages, development only).
 

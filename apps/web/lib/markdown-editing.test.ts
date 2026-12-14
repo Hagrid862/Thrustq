@@ -133,7 +133,10 @@ describe('linkOnPaste', () => {
       ['docs', 'https://en.wikipedia.org/wiki/Foo_(bar)', '[docs](https://en.wikipedia.org/wiki/Foo_\\(bar\\))|'],
       ['docs', 'https://example.com/a(b', '[docs](https://example.com/a\\(b)|'],
       ['docs', 'http://[::1]:3000/a]b', '[docs](http://[::1\\]:3000/a\\]b)|'],
-      // Already escaped stays as it is; a backslash at the end would escape the closing `]`.
+      // A backslash in a pasted URL is literal, so it is escaped too, before a parenthesis or at the end.
+      ['docs', 'https://example.com/a\\(b)', '[docs](https://example.com/a\\\\\\(b\\))|'],
+      ['docs', 'https://example.com/a\\', '[docs](https://example.com/a\\\\)|'],
+      // Already escaped link text stays as it is; a backslash at the end would escape the closing `]`.
       ['a\\] b', 'https://example.com', '[a\\] b](https://example.com)|'],
       ['a\\', 'https://example.com', '[a\\\\](https://example.com)|'],
     ];

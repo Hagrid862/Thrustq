@@ -178,10 +178,12 @@ function escapeMarkdown(text: string, special: RegExp) {
 const escapeLinkText = (text: string) => escapeMarkdown(text, /(\\*)([[\]])/g);
 
 /**
- * Link destination: an unescaped `(` opens a nested pair that an escaped `)` does not close, so parentheses are
- * escaped in pairs, not just the closing one; `]` goes with them.
+ * Link destination: a pasted URL is literal text, not Markdown, so every backslash in it is escaped too (a `\(` in
+ * the URL would otherwise read as an escaped parenthesis and lose its backslash). An unescaped `(` opens a nested
+ * pair that an escaped `)` does not close, so parentheses are escaped in pairs, not just the closing one; `]` goes
+ * with them.
  */
-const escapeLinkUrl = (url: string) => escapeMarkdown(url, /(\\*)([()\]])/g);
+const escapeLinkUrl = (url: string) => url.replace(/[\\()\]]/g, '\\$&');
 
 const urlPattern = /^(https?:\/\/|mailto:)\S+$/i;
 

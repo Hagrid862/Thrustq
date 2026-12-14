@@ -327,6 +327,29 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
     });
   });
 
+  describe('POST /api/workspaces/{workspaceId}/labels', () => {
+    it('is 404 outside the workspace and 403 for a read token, and makes no label', async () => {
+      const before = await lastSeq();
+      for (const viewer of OUTSIDE) {
+        const response = await http()
+          .post(`${base()}/labels`)
+          .set(auth(viewer, 'read_write'))
+          .send({ name: 'zq-planted label', color: 'red' });
+        expect(response.status, label(viewer)).toBe(404);
+        expectNothingHidden(viewer, response.text, 'the label');
+      }
+      for (const viewer of viewers) {
+        const response = await http()
+          .post(`${base()}/labels`)
+          .set(auth(viewer, 'read'))
+          .send({ name: 'zq-planted label', color: 'red' });
+        expect(response.status, label(viewer)).toBe(403);
+        expect(apiErrorSchema.parse(response.body).message).toBe('This API token can only read');
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+  });
+
   describe('GET /api/workspaces/{workspaceId}/statuses', () => {
     it('gives the fixed statuses to a current member and is 404 outside the workspace', async () => {
       for (const viewer of CURRENT) {

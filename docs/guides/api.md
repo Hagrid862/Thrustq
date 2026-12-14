@@ -4,7 +4,7 @@
 
 Plain request-and-response endpoints to read and write issues, for a script, an AI agent or the MCP server. The web app does not use them: it keeps its local copy through [sync pull and push](../architecture/sync-protocol.md). Both go through the **same** rules. Every write here is one mutation of the [mutation registry](../architecture/sync-protocol.md#arguments-and-results) run by the push service, so the shared validation, the permission rule, the change log, the Activity entry and the "new" assignment marker are the web app's, not a copy of them. Every read goes through the sync pull's own visibility filter (`projectVisibleTo`).
 
-Not here, on purpose: archiving, deleting, moving an issue to another project or team, membership changes, webhooks, bulk endpoints, GraphQL.
+Not here, on purpose: renaming or deleting a label, creating projects or teams, archiving, deleting, moving an issue to another project or team, membership changes, webhooks, bulk endpoints, GraphQL.
 
 ## Call it
 
@@ -126,6 +126,7 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine |
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
 | `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as |
+| `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); any current member may make a label, as in the app |
 
 ```bash
 # Make an issue in a project, assigned, with a label

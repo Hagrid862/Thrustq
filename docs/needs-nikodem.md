@@ -78,3 +78,23 @@ Blocks: nothing. The endpoints work and are tested without it; this is the check
 1. In the web app open **API tokens** (workspace menu), make a **Read only** token that expires in 7 days, and copy it.
 2. Run the first two examples of [the issue API guide](guides/api.md) against your domain (`GET /api/auth/me`, then `GET /api/workspaces/$WS/issues?limit=3`) and check that the answers are your own issues.
 3. Make a **Read and write** token only when an agent needs it (#406), and keep it out of the repository.
+
+## #407 Run the GitHub import against production
+
+Blocks: planning in Thrustq (#403): the issues of this repository are not in the production workspace until you run it. Needs the deploy (#141) and the workspace.
+
+1. In the workspace, make the team and the three projects of `scripts/import-github-issues/mapping.json` (team `Thrustq`, projects `Backend`, `Frontend`, `Infra`), or edit the file to the names you have. Issues with none of the labels `backend`, `frontend`, `infra` go to the team's Triage project.
+2. In the web app open **API tokens**, make a **Read and write** token that expires in 7 days, and keep it out of the repository.
+3. Log in to the GitHub CLI (`gh auth status`), then from the repository root, with your own domain (the `web` one):
+
+   ```bash
+   export THRUSTQ_URL=https://<web domain>
+   read -rs THRUSTQ_TOKEN && export THRUSTQ_TOKEN
+   node scripts/import-github-issues/src/main.ts --dry-run      # counts must match `gh issue list --state all`
+   node scripts/import-github-issues/src/main.ts --limit 10     # a trial
+   node scripts/import-github-issues/src/main.ts                # the import, about 10 minutes
+   node scripts/import-github-issues/src/main.ts                # again: must say 0 created
+   node scripts/import-github-issues/src/main.ts --verify       # all match; check the 20 listed issues by hand
+   ```
+
+4. Revoke the token. Details and what to do when it stops half way: [the import guide](guides/import-github.md).

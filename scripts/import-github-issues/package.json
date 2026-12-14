@@ -1,0 +1,14 @@
+{
+  "name": "@thrustq/import-github-issues",
+  "private": true,
+  "type": "module",
+  "description": "One-off, idempotent import of the GitHub issues of this repository into Thrustq (#407). docs/guides/import-github.md",
+  "scripts": {
+    "import": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

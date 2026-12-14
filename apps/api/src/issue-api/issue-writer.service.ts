@@ -2,8 +2,10 @@ import { Injectable, InternalServerErrorException, NotFoundException } from '@ne
 import {
   type Comment,
   type CreateIssueBody,
+  type CreateLabelBody,
   ISSUE_API_WRITES_PER_MINUTE,
   type Issue,
+  type LabelRef,
   type MutationName,
   SYNC_PROTOCOL_VERSION,
   type UpdateIssueBody,
@@ -11,7 +13,7 @@ import {
 import { and, eq } from 'drizzle-orm';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { Database } from '../database/database.js';
-import { clientMutationResult } from '../database/schema.js';
+import { clientMutationResult, label } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { PushService } from '../sync/push.service.js';
@@ -101,6 +103,26 @@ export class IssueWriter {
     };
     const replayed = await this.run(user, workspaceId, ids, 'issue.create', 'issue.create', args);
     return { value: await this.reader.issueNow(user.userId, id, workspaceId), replayed };
+  }
+
+  /** `POST /api/workspaces/{workspaceId}/labels`: `label.create`. Any current member may make a label (D22). */
+  async createLabel(
+    user: RequestUser,
+    workspaceId: string,
+    body: CreateLabelBody,
+    key: string | undefined,
+  ): Promise<Written<LabelRef>> {
+    await this.limit(user);
+    await this.permissions.assertMember(this.database.db, { userId: user.userId, workspaceId });
+    const ids = new RequestIds(user.userId, key);
+    const id = ids.row('label');
+    const replayed = await this.run(user, workspaceId, ids, 'label.create', 'label.create', { id, ...body });
+    const [row] = await this.database.db
+      .select({ id: label.id, name: label.name, color: label.color })
+      .from(label)
+      .where(and(eq(label.id, id), eq(label.workspaceId, workspaceId)));
+    if (!row) throw new InternalServerErrorException('Something went wrong');
+    return { value: row, replayed };
   }
 
   /** `PATCH /api/issues/{idOrKey}`. */

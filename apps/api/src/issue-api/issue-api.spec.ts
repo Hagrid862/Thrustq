@@ -9,6 +9,7 @@ import {
   issuePageSchema,
   issueSchema,
   labelListSchema,
+  labelRefSchema,
   memberListSchema,
   projectListSchema,
   searchResultSchema,
@@ -564,12 +565,55 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     });
   });
 
+  describe('POST /api/workspaces/{workspaceId}/labels', () => {
+    it('makes a label that an issue can use, answers 201 and refuses a name that is used, ignoring case', async () => {
+      const made = await post(`${base()}/labels`, { name: '  Infra  ', color: 'green' });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const created = labelRefSchema.parse(made.body);
+      expect(created).toMatchObject({ name: 'Infra', color: 'green' });
+      expect(labelListSchema.parse((await get(`${base()}/labels`)).body).labels.map((entry) => entry.id)).toContain(
+        created.id,
+      );
+      const issue = await create({ title: 'Uses the new label', label_ids: [created.id] });
+      expect(issue.labels.map((entry) => entry.name)).toEqual(['Infra']);
+
+      const again = await post(`${base()}/labels`, { name: 'INFRA', color: 'red' });
+      expect(again.status).toBe(409);
+      expect(apiErrorSchema.parse(again.body).code).toBe('conflict');
+    });
+
+    it('is 400 for a colour or a name that is not valid, and 403 for a read token', async () => {
+      for (const body of [{ name: 'x', color: 'pink' }, { name: '', color: 'red' }, { name: 'x' }, { color: 'red' }]) {
+        const response = await post(`${base()}/labels`, body);
+        expect(response.status, JSON.stringify(body)).toBe(400);
+        expect(apiErrorSchema.parse(response.body).code).toBe('validation_failed');
+      }
+      const readOnly = await http()
+        .post(`${base()}/labels`)
+        .set(bearer('member', 'read'))
+        .send({ name: 'Nope', color: 'red' });
+      expect(readOnly.status).toBe(403);
+    });
+
+    it('gives a retried request with the same Idempotency-Key the first label, and makes one', async () => {
+      const key = { 'Idempotency-Key': 'label-retry-1' };
+      const first = await post(`${base()}/labels`, { name: 'Retried', color: 'blue' }, 'member', key);
+      const second = await post(`${base()}/labels`, { name: 'Retried', color: 'blue' }, 'member', key);
+      expect(first.status).toBe(201);
+      expect(second.status).toBe(201);
+      expect(second.headers['idempotent-replayed']).toBe('true');
+      expect(second.body.id).toBe(first.body.id);
+      const labels = labelListSchema.parse((await get(`${base()}/labels`)).body).labels;
+      expect(labels.filter((entry) => entry.name === 'Retried')).toHaveLength(1);
+    });
+  });
+
   describe('GET /api/workspaces/{workspaceId}/labels', () => {
     it('lists the labels by name', async () => {
-      expect(labelListSchema.parse((await get(`${base()}/labels`)).body).labels.map((entry) => entry.name)).toEqual([
-        'Bug',
-        'Docs',
-      ]);
+      // The tests above make labels of their own, so the two of the setup are among them.
+      const names = labelListSchema.parse((await get(`${base()}/labels`)).body).labels.map((entry) => entry.name);
+      expect(names).toEqual(expect.arrayContaining(['Bug', 'Docs']));
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
     });
   });
 

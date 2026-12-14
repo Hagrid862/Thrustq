@@ -104,6 +104,7 @@ describe('token reach, the static guard', () => {
         // The issue endpoints (#405): reads for any token, every write for a token made with `read_write`.
         'GET /api/workspaces/{workspaceId}/issues: read',
         'POST /api/workspaces/{workspaceId}/issues: read_write',
+        'POST /api/workspaces/{workspaceId}/labels: read_write',
         'GET /api/workspaces/{workspaceId}/teams: read',
         'GET /api/workspaces/{workspaceId}/projects: read',
         'GET /api/workspaces/{workspaceId}/members: read',

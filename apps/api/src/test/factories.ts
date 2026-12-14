@@ -16,10 +16,12 @@ import {
   type Issue,
   type IssueAlias,
   type IssueLabel,
+  type IssueRelation,
   invitation,
   issue,
   issueAlias,
   issueLabel,
+  issueRelation,
   type Label,
   label,
   type NewActivityEvent,
@@ -31,6 +33,7 @@ import {
   type NewIssue,
   type NewIssueAlias,
   type NewIssueLabel,
+  type NewIssueRelation,
   type NewLabel,
   type NewProject,
   type NewProjectMember,
@@ -354,6 +357,39 @@ export async function createIssueLabel(db: Client, overrides: Partial<NewIssueLa
     await db
       .insert(issueLabel)
       .values({ ...overrides, issueId, labelId })
+      .returning(),
+  );
+}
+
+/**
+ * A relation between two issues. Without `issueId` and `relatedIssueId`, between two new issues in the same workspace;
+ * with only one, to a new issue in that issue's workspace. A `related` pair is put in id order, as the handler does.
+ */
+export async function createIssueRelation(
+  db: Client,
+  overrides: Partial<NewIssueRelation> = {},
+): Promise<IssueRelation> {
+  const type = overrides.type ?? 'blocks';
+  let { issueId, relatedIssueId } = overrides;
+  const known = issueId ?? relatedIssueId;
+  const workspaceId = known
+    ? (await findProject(db, (await findIssue(db, known)).projectId)).workspaceId
+    : (await createWorkspace(db)).id;
+  const newIssue = async () => (await createIssue(db, { projectId: (await createProject(db, { workspaceId })).id })).id;
+  issueId ??= await newIssue();
+  relatedIssueId ??= await newIssue();
+  if (type === 'related' && issueId > relatedIssueId) [issueId, relatedIssueId] = [relatedIssueId, issueId];
+  return one(
+    await db
+      .insert(issueRelation)
+      .values({
+        workspaceId,
+        createdBy: (await createUser(db)).id,
+        ...overrides,
+        issueId,
+        relatedIssueId,
+        type,
+      })
       .returning(),
   );
 }

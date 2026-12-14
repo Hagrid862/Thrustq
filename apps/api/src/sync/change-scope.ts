@@ -1,6 +1,6 @@
 import type { SyncEntity } from '@thrustq/shared';
 import { eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
-import type { PgTable } from 'drizzle-orm/pg-core';
+import { alias, type PgTable } from 'drizzle-orm/pg-core';
 import { type Client, isAnyUuid } from '../database/database.js';
 import {
   activityEvent,
@@ -11,6 +11,7 @@ import {
   issue,
   issueAlias,
   issueLabel,
+  issueRelation,
   label,
   project,
   projectMember,
@@ -81,6 +82,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   issue: 'project',
   issue_alias: 'project',
   issue_label: 'project',
+  issue_relation: 'project',
   comment: 'project',
   activity_event: 'project',
   activity_event_ref: 'project',
@@ -130,6 +132,8 @@ export interface ScopeRows {
   /** `projectId` is the alias's project, not necessarily the issue's. */
   issue_alias: { id: string; issueId: string; projectId: string };
   issue_label: { id: string; issueId: string };
+  /** Project, with a reference: the project of `issueId`, and the project of `relatedIssueId` when it is another one. */
+  issue_relation: { id: string; issueId: string; relatedIssueId: string };
   comment: { id: string; issueId: string };
   activity_event: { id: string; issueId: string };
   /** `projectId` is the project the reference names. */
@@ -388,6 +392,29 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       });
     },
   },
+  // Project, with a reference when the other issue is in another project: a relation reaches only people who can see
+  // both. Both issues are read as they are now, so a move of either gives the row the scope of its new places.
+  issue_relation: {
+    load: (client, ids) =>
+      client
+        .select({ id: issueRelation.id, issueId: issueRelation.issueId, relatedIssueId: issueRelation.relatedIssueId })
+        .from(issueRelation)
+        .where(inArray(issueRelation.id, byIds(ids))),
+    async targets(client, rows) {
+      const issues = await issuesById(
+        client,
+        rows.flatMap((row) => [row.issueId, row.relatedIssueId]),
+      );
+      return rows.map((row) => {
+        const { workspaceId, projectId } = found(issues, row.issueId, 'issue');
+        const related = found(issues, row.relatedIssueId, 'issue');
+        return target(row.id, workspaceId, {
+          projectId,
+          refProjectId: related.projectId === projectId ? null : related.projectId,
+        });
+      });
+    },
+  },
   issue_label: underIssue((client, ids) =>
     client
       .select({ id: issueLabel.id, issueId: issueLabel.issueId })
@@ -511,6 +538,10 @@ const scopeColumns = (
 const fromUnderIssue = (table: PgTable, issueId: SQLWrapper) =>
   sql`from ${table} join ${issue} on ${issue.id} = ${issueId} join ${project} on ${project.id} = ${issue.projectId}`;
 
+/** The issue a relation points at, aliased because the relation's own issue is joined as `issue`. */
+const RELATED = 'related_issue';
+const relatedIssue = alias(issue, RELATED);
+
 const scopeQueries: { [E in SyncEntity]: () => SQL } = {
   workspace: () => sql`${scopeColumns(workspace.id, workspace.id)} from ${workspace}`,
   // One entry per workspace the person is or was a member of.
@@ -534,6 +565,11 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
     })} ${fromUnderIssue(issueAlias, issueAlias.issueId)}`,
   issue_label: () =>
     sql`${scopeColumns(issueLabel.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(issueLabel, issueLabel.issueId)}`,
+  issue_relation: () =>
+    sql`${scopeColumns(issueRelation.id, project.workspaceId, {
+      projectId: issue.projectId,
+      refProjectId: sql`nullif(${relatedIssue.projectId}, ${issue.projectId})`,
+    })} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
   comment: () =>
     sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(comment, comment.issueId)}`,
   activity_event: () =>

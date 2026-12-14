@@ -3944,7 +3944,9 @@
                                   "moved",
                                   "comment_created",
                                   "comment_edited",
-                                  "comment_deleted"
+                                  "comment_deleted",
+                                  "relation_added",
+                                  "relation_removed"
                                 ]
                               },
                               "actor": {
@@ -5115,7 +5117,9 @@
                               "moved",
                               "comment_created",
                               "comment_edited",
-                              "comment_deleted"
+                              "comment_deleted",
+                              "relation_added",
+                              "relation_removed"
                             ]
                           },
                           "actor": {
@@ -8411,6 +8415,7 @@
                             "issue",
                             "issue_alias",
                             "issue_label",
+                            "issue_relation",
                             "comment",
                             "activity_event",
                             "activity_event_ref",
@@ -9323,6 +9328,82 @@
                             "entity": {
                               "type": "string",
                               "enum": [
+                                "issue_relation"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "issue_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "related_issue_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "blocks",
+                                    "related",
+                                    "duplicate_of"
+                                  ]
+                                },
+                                "created_by": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "issue_id",
+                                "related_issue_id",
+                                "type",
+                                "created_by",
+                                "created_at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
                                 "comment"
                               ]
                             },
@@ -9435,7 +9516,9 @@
                                     "moved",
                                     "comment_created",
                                     "comment_edited",
-                                    "comment_deleted"
+                                    "comment_deleted",
+                                    "relation_added",
+                                    "relation_removed"
                                   ]
                                 },
                                 "data": {
@@ -9507,7 +9590,8 @@
                                   "type": "string",
                                   "enum": [
                                     "from",
-                                    "to"
+                                    "to",
+                                    "other"
                                   ]
                                 },
                                 "project_id": {
@@ -10760,6 +10844,70 @@
         "required": [
           "number"
         ],
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.issue_relation.add": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "related_issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "blocks",
+              "related",
+              "duplicate_of"
+            ]
+          }
+        },
+        "required": [
+          "issue_id",
+          "related_issue_id",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue_relation.add": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.issue_relation.remove": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "related_issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "blocks",
+              "related",
+              "duplicate_of"
+            ]
+          }
+        },
+        "required": [
+          "issue_id",
+          "related_issue_id",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue_relation.remove": {
+        "type": "object",
+        "properties": {},
         "additionalProperties": false
       },
       "SyncMutationArgs.comment.create": {

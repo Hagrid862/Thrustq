@@ -1,6 +1,7 @@
 // The optimistic mutators (sync-protocol.md, Optimistic changes): what a client shows for a queued mutation before
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
+import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
 import type { SyncEntity, SyncRow } from './rows.js';
 
@@ -68,6 +69,15 @@ export function optimisticIssueLabelId(mutationId: string, labelId: string): str
   return `${mutationId}:${labelId}`;
 }
 
+/**
+ * The local ID of an `issue_relation` row a mutation adds: the mutation's own id, which is a `uuid7` and so a valid row
+ * id, and one row per mutation. The pull brings the server's row (or none, when the relation was there already),
+ * which replaces it.
+ */
+export function optimisticIssueRelationId(mutationId: string): string {
+  return mutationId;
+}
+
 type IssueRow = SyncRow<'issue'>;
 type IssueField = 'title' | 'status' | 'priority' | 'assignee_id' | 'due_date' | 'parent_id';
 
@@ -115,6 +125,16 @@ function addLabel(view: SyncView, issueId: string, labelId: string, mutationId: 
     label_id: labelId,
     created_at: at,
   });
+}
+
+function relationRows(view: SyncView, key: IssueRelationKey): SyncRow<'issue_relation'>[] {
+  const found: SyncRow<'issue_relation'>[] = [];
+  for (const row of view.rows('issue_relation')) {
+    if (row.issue_id === key.issue_id && row.related_issue_id === key.related_issue_id && row.type === key.type) {
+      found.push(row);
+    }
+  }
+  return found;
 }
 
 /** Marks the person's unseen markers as seen. */
@@ -177,6 +197,23 @@ export const optimisticMutators: OptimisticMutators = {
   'issue.set_parent': (view, args, { at }) => {
     if (args.parent_id !== null && !canBeParent(view, args.issue_id, args.parent_id)) return;
     setIssueField(view, args.issue_id, 'parent_id', args.parent_id, at);
+  },
+  // A relation needs both issues in the view: one the person can't see is `not_found` on the server, and the dangling
+  // rule drops the entry.
+  'issue_relation.add': (view, args, { userId, workspaceId, mutationId, at }) => {
+    if (!view.get('issue', args.issue_id) || !view.get('issue', args.related_issue_id)) return;
+    const key = canonicalIssueRelation(args);
+    if (relationRows(view, key).length > 0) return;
+    view.put('issue_relation', {
+      id: optimisticIssueRelationId(mutationId),
+      workspace_id: workspaceId,
+      ...key,
+      created_by: userId,
+      created_at: at,
+    });
+  },
+  'issue_relation.remove': (view, args) => {
+    for (const row of relationRows(view, canonicalIssueRelation(args))) view.delete('issue_relation', row.id);
   },
   'comment.create': (view, args, { userId, at }) => {
     if (!view.get('issue', args.issue_id) || view.get('comment', args.id)) return;

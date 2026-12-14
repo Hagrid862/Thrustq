@@ -134,6 +134,21 @@ export const rows = {
     label_id: id('f1'),
     created_at: at,
   }),
+  /** `issueId` blocks (or, with another `type`, relates to) `relatedIssueId`. */
+  issueRelation: (
+    rowId: string,
+    issueId: string,
+    relatedIssueId: string,
+    type: SyncRow<'issue_relation'>['type'] = 'blocks',
+  ): SyncRow<'issue_relation'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    issue_id: issueId,
+    related_issue_id: relatedIssueId,
+    type,
+    created_by: ANA,
+    created_at: at,
+  }),
   comment: (commentId: string, issueId: string): SyncRow<'comment'> => ({
     id: commentId,
     issue_id: issueId,

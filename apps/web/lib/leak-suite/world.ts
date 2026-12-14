@@ -348,6 +348,14 @@ export function createWorld(): LeakServer {
     { user: BEN, project: OPEN },
   );
   server.add('issue_label', base.issueLabel(nid(92), ISSUES.secret), { project: SECRET });
+  // Relations (#424): one inside OPEN, and one from OPEN to the private project, which reaches only who sees both.
+  server.add('issue_relation', base.issueRelation(nid(93), ISSUES.open, ISSUES.mineOpen, 'related'), {
+    project: OPEN,
+  });
+  server.add('issue_relation', base.issueRelation(nid(94), ISSUES.open, ISSUES.secret), {
+    project: OPEN,
+    refProject: SECRET,
+  });
   server.add('label', { id: id('f1'), workspace_id: W, name: 'Bug', color: 'red', created_at: at, updated_at: at });
 
   // Saved views: personal, in the user scope. Ana's is a view of the private project, Ben's of the team.

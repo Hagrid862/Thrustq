@@ -17,6 +17,9 @@ export type ActivityNames = {
  */
 export type MoveEnd = { readonly project: string; readonly key: string };
 
+/** The other issue of a relation entry, as the viewer may read it: its key, or `null` when they hold no reference. */
+export type RelationEnd = MoveEnd;
+
 const SOMEONE = 'someone';
 
 const quoted = (value: unknown): string | null =>
@@ -70,6 +73,44 @@ function parent(data: SyncRow<'activity_event'>['data'], names: ActivityNames): 
   return fromKey && toKey ? `changed the parent issue from ${fromKey} to ${toKey}` : 'changed the parent issue';
 }
 
+/**
+ * A relation entry (P15). `type` is how this issue reads the relation. The other issue is named only when the viewer holds
+ * the reference for it, which the pull sends to people who can see both issues' projects.
+ */
+function relation(added: boolean, type: unknown, other: RelationEnd | null): string {
+  const key = other?.key ?? 'another issue';
+  if (added) {
+    switch (type) {
+      case 'blocks':
+        return `marked the issue as blocking ${key}`;
+      case 'blocked_by':
+        return `marked the issue as blocked by ${key}`;
+      case 'related':
+        return `related the issue to ${key}`;
+      case 'duplicate_of':
+        return `marked the issue as a duplicate of ${key}`;
+      case 'duplicated_by':
+        return `marked ${key} as a duplicate of the issue`;
+      default:
+        return 'added a relation';
+    }
+  }
+  switch (type) {
+    case 'blocks':
+      return `removed the relation “blocks ${key}”`;
+    case 'blocked_by':
+      return `removed the relation “blocked by ${key}”`;
+    case 'related':
+      return `removed the relation “related to ${key}”`;
+    case 'duplicate_of':
+      return `removed the relation “duplicate of ${key}”`;
+    case 'duplicated_by':
+      return `removed the relation “duplicated by ${key}”`;
+    default:
+      return 'removed a relation';
+  }
+}
+
 function moved(ends: { from: MoveEnd | null; to: MoveEnd | null }): string {
   const { from, to } = ends;
   const place = (end: MoveEnd | null) => (end ? `${end.project} (${end.key})` : 'another project');
@@ -86,7 +127,7 @@ function moved(ends: { from: MoveEnd | null; to: MoveEnd | null }): string {
 export function activityText(
   event: Pick<SyncRow<'activity_event'>, 'kind' | 'actor_id' | 'data'>,
   names: ActivityNames,
-  ends: { from: MoveEnd | null; to: MoveEnd | null } = { from: null, to: null },
+  ends: { from: MoveEnd | null; to: MoveEnd | null; other?: RelationEnd | null } = { from: null, to: null },
   now: Date = new Date(),
 ): string {
   const { data } = event;
@@ -124,6 +165,9 @@ export function activityText(
       return parent(data, names);
     case 'moved':
       return moved(ends);
+    case 'relation_added':
+    case 'relation_removed':
+      return relation(kind === 'relation_added', data.type, ends.other ?? null);
     case 'comment_created':
       return 'commented';
     case 'comment_edited':

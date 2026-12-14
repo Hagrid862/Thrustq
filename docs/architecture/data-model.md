@@ -55,11 +55,12 @@ erDiagram
   workspace ||--o{ label : has
   issue ||--o{ issue_label : has
   label ||--o{ issue_label : "applied as"
+  issue ||--o{ issue_relation : "blocks, related, duplicate of"
   issue ||--o{ comment : has
   user ||--o{ comment : writes
   issue ||--o{ activity_event : has
   user ||--o{ activity_event : "acts in"
-  activity_event ||--o{ activity_event_ref : "projects of a move"
+  activity_event ||--o{ activity_event_ref : "projects of a move, other issue of a relation"
   issue ||--o| assignment_marker : "new marker"
   user ||--o{ assignment_marker : sees
   user ||--o{ saved_view : saves
@@ -265,6 +266,22 @@ U `(workspace_id, lower(name))`. Creating a label is online-only (ADR 0002), so 
 
 U `(issue_id, label_id)`. Index `(label_id)`. Labels change by add and remove operations, never by replacing the set (ADR 0002). Adding a label that is there, or removing one that isn't, is a no-op that succeeds.
 
+#### `issue_relation`
+
+A relation between two issues (post-MVP, decision P15 of the [roadmap](../roadmap-post-mvp.md#decisions); glossary: [relation](../product/glossary.md)). One row per pair of issues and type. It is stored once for both sides: the other side reads it turned around.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the server (`uuidv7()`), never by a client |
+| `workspace_id` | `uuid` | FK `workspace`. Copied from the issues' project, for the change log |
+| `issue_id` | `uuid` | FK `issue`. The issue that **blocks**, or that **is a duplicate of**, `related_issue_id` |
+| `related_issue_id` | `uuid` | FK `issue` |
+| `type` | `text` | `blocks`, `related`, `duplicate_of`. Check |
+| `created_by` | `uuid` | FK `user` |
+| `created_at` | `timestamptz` | |
+
+U `(issue_id, related_issue_id, type)`. Index `(related_issue_id)`. Checks: `issue_id <> related_issue_id` (an issue is not related to itself), and for `related` `issue_id < related_issue_id`: a related pair has no direction, so it is put in id order and `A related B` and `B related A` are one row. `blocks` and `duplicate_of` keep their direction, and the opposite direction is another row. The other side reads `blocks` as "blocked by" and `duplicate_of` as "duplicated by". Issues are in any project or team of the workspace; a person receives the row only when they can see **both** issues ([sync scopes](#sync-scopes)). The ids of the issues never change, so a move keeps the relations. Nothing deletes an issue, so the foreign keys restrict. `issue_relation.add` and `issue_relation.remove` write and delete the rows, each with an Activity entry on both issues.
+
 #### `comment`
 
 | Column | Type | Notes |
@@ -304,20 +321,21 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `label_added`, `label_removed` | `{ label_id }` |
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
 | `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
+| `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
 | `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |
 
 #### `activity_event_ref`
 
-The projects named by a `moved` entry, stored apart so each viewer gets only the ones they can see ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). Without a ref, the UI shows "Moved from another project".
+The projects named by a `moved` entry, and the other issue of a `relation_added` or `relation_removed` entry, stored apart so each viewer gets only the ones they can see ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). Without a ref, the UI shows "Moved from another project" and "another issue".
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `activity_event_id` | `uuid` | FK `activity_event` |
-| `side` | `text` | `from`, `to` |
+| `side` | `text` | `from`, `to` for a move; `other` for a relation: the other issue |
 | `project_id` | `uuid` | FK `project` |
-| `number` | `integer` | The issue's number in that project |
+| `number` | `integer` | The issue's number in that project (for `other`, the other issue's number when the entry was written) |
 
 U `(activity_event_id, side)`. Index `(project_id)`.
 
@@ -542,6 +560,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Comment | Row deleted. `activity_event.comment_id` keeps the ID |
 | Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
 | Issue label | Row deleted by `issue.remove_label` |
+| Issue relation | Row deleted by `issue_relation.remove` |
 | Assignment marker | Deleted on unassign |
 | Saved view | Row deleted |
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
@@ -661,17 +680,17 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label` | Every current member |
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
-| **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move) | People who can see both the issue's project and the named project |
+| **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers) | `saved_view`; `assignment_marker` (with the issue's project) | Only that person. A marker also needs its issue visible |
 
 Not synced: `sign_in_request`, `session`, `api_token`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
 
 Rules for the change writer, so the scopes stay right:
 
-- **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order.
+- **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order. The issue's relations, on either end, are written again too, because their scope names the issue's project; a client that no longer sees both ends drops them with the issue's `delete` (a relation is held only while both of its issues are).
 - **A `user` row change** is written once to every workspace where the person is a current or former member.
 - **Gaining access** (joined a team, added to a project, a project made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` and `issue_alias` rows of visible issues that name the new project, which the client didn't have before.
-- **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` and `issue_alias` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)).
+- **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` and `issue_alias` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). A relation goes with the issues of the project: the client deletes every `issue_relation` that names one of the deleted issues on either end.
 
 ## Named mutations
 
@@ -692,6 +711,8 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
 | `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level: `invalid_parent` for a parent in another project, the issue itself, a sub-issue, or an issue that has sub-issues (so no cycle). `parent_changed` with `{ from, to }`. No-op for the parent it has |
 | `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). Moving into the project it is in answers its number and writes nothing |
+| `issue_relation.add` | `issue_id`, `related_issue_id`, `type` | yes | Post-MVP (P15). Needs **both** issues visible (`not_found` for either, as for an issue that does not exist) and neither project archived. `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the order does not matter. An issue is not related to itself (`validation_failed`). A relation that exists is a no-op. `relation_added` on both issues, with a ref to the other |
+| `issue_relation.remove` | `issue_id`, `related_issue_id`, `type` | yes | Same arguments and checks. A relation that is not there is a no-op. `relation_removed` on both issues |
 | `comment.create` | `id`, `issue_id`, `body` | yes | |
 | `comment.edit` | `comment_id`, `body` | yes | Author only. Rejected if deleted |
 | `comment.delete` | `comment_id` | yes | Author only |
@@ -746,12 +767,12 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 
 These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
-- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then the workspace row when owner counts matter, then `workspace_counter` last. The change writer takes `workspace_counter` just before inserting changes and holds it to commit. A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
+- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then the workspace row when owner counts matter, then `workspace_counter` last. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` just before inserting changes and holds it to commit. A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
 - **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
 - **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
-- **Archived projects** accept no issue or comment mutations, and can't be a move target.
+- **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
 - **One workspace per person (D13, D19).** Not a database constraint, so several workspaces stay possible later. Creating a workspace and accepting an invitation refuse when the person is a current member of another workspace.
 - **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views and markers are not issue data and have none.
 

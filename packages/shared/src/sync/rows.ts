@@ -1,6 +1,7 @@
 // Rows on the wire (docs/architecture/sync-protocol.md#rows-on-the-wire): every synced table, every column sent.
 // Response schemas: unknown keys are dropped, so a newer server's extra columns don't break an older client.
 import { z } from 'zod';
+import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueStatusSchema } from '../issue-status.js';
@@ -64,10 +65,28 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     default_project_id: uuidSchema,
+    /** Cycles (docs/product/cycles.md): off until an owner turns them on in team settings. */
+    cycles_enabled: z.boolean(),
+    cycle_length_weeks: cycleLengthWeeksSchema,
+    /** 0 is Sunday … 6 Saturday. */
+    cycle_start_weekday: cycleStartWeekdaySchema,
+    /** The owner who last changed the cycle settings, `null` before the first change. */
+    cycle_settings_by: uuidSchema.nullable(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
   team_member: z.object({ id, team_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  /** `starts_on` and `ends_on` are whole days in UTC; the end day belongs to the cycle. */
+  cycle: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema,
+    number: z.int().positive(),
+    name: z.string().nullable(),
+    starts_on: dateSchema,
+    ends_on: dateSchema,
+    created_at: timestampSchema,
+  }),
   /** Not `next_issue_number`. */
   project: z.object({
     id,

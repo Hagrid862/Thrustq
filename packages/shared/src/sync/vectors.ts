@@ -12,7 +12,7 @@ import {
 } from './messages.js';
 import { mutationRegistry } from './mutations.js';
 import { type SyncEntity, syncEntities, syncEntitySchema, syncRowSchemas } from './rows.js';
-import { uuid7Schema, uuidSchema } from './types.js';
+import { dateSchema, uuid7Schema, uuidSchema } from './types.js';
 
 const actorName = z.string().regex(/^[a-z][a-z0-9_]*$/);
 
@@ -105,6 +105,11 @@ export const syncVectorSchema = z.strictObject({
   clients: z.array(actorName),
   /** The server's rows before the first step, in wire form. Seeded directly, without change log entries. */
   seed: seedSchema,
+  /**
+   * The day the server runner pretends it is (`YYYY-MM-DD`, UTC). Only a vector whose answers depend on the date needs
+   * it (cycles); client runners ignore it, because they replay the answers as written.
+   */
+  today: dateSchema.optional(),
   /** IDs in responses that the server makes. A runner binds each to the actual ID at its first appearance. */
   server_values: z.array(uuidSchema).optional(),
   steps: z.array(syncVectorStepSchema).min(1),

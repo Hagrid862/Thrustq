@@ -20,9 +20,9 @@ import {
 // Success criterion 2, the server's half (#211): the read paths that have a route of their own, as every kind of
 // person. Pull is in `pull-paths.spec.ts`. The titles name the routes, and `coverage.spec.ts` checks that.
 //
-// There is no route that returns one issue, an alias, a comment, an Activity entry or search results: they all travel
-// through pull (the web client resolves a URL, an old ID and a search against its local copy). That is a path of this
-// suite too: `coverage.spec.ts` fails when a route appears that the inventory in `paths.ts` doesn't know.
+// The routes that return issues, comments, Activity or search results as JSON (#405) are in
+// `issue-api-paths.spec.ts`; the web client still resolves a URL, an old ID and a search against its local copy, from
+// pull. `coverage.spec.ts` fails when a route appears that the inventory in `paths.ts` doesn't know.
 
 /** What the owner of W alone may read in the export: the rows of the world that the owner may receive. */
 const exportedByOwner = (row: TrackedRow) =>

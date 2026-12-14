@@ -109,7 +109,7 @@ export class AuthController {
    * one. `401` without a valid session, whatever the reason (none, unknown, expired or revoked).
    */
   @Get('me')
-  // One of the two routes an API token reaches in #404 (the other is `GET /api/tokens/self`).
+  // One of the routes an API token reaches: with `GET /api/tokens/self` the two of #404, before the issue endpoints (#405).
   @AllowApiToken('read')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: currentUserSchema })

@@ -63,9 +63,31 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
     expect(Object.keys(syncScopeOf).sort()).toEqual([...syncEntities].sort());
   });
 
-  it('has no route that returns an issue, comment, alias, Activity entry or search result: those travel through pull', () => {
-    const reads = Object.entries(ROUTES).filter(([, entry]) => entry.kind === 'read');
-    expect(reads.map(([route]) => route)).toEqual(['POST /api/sync/pull']);
-    expect(operations.filter((route) => /search|issue|comment|activity|alias/i.test(route))).toEqual([]);
+  it('returns an issue, comment, alias, Activity entry or search result from no route that is not listed here', () => {
+    // Pull carries them to the web app; these are the routes that answer with them as plain JSON (#405). A new route
+    // that returns workspace data fails this until somebody adds it, here and in `paths.ts`.
+    const issueRoutes = operations.filter((route) => /search|issue|comment|activity|alias/i.test(route));
+    expect(issueRoutes.sort()).toEqual(
+      [
+        'DELETE /api/issues/{idOrKey}/labels/{labelId}',
+        'GET /api/issues/{idOrKey}',
+        'GET /api/issues/{idOrKey}/activity',
+        'GET /api/issues/{idOrKey}/comments',
+        'GET /api/workspaces/{workspaceId}/issues',
+        'GET /api/workspaces/{workspaceId}/search',
+        'PATCH /api/issues/{idOrKey}',
+        'POST /api/issues/{idOrKey}/comments',
+        'POST /api/issues/{idOrKey}/labels',
+        'POST /api/workspaces/{workspaceId}/issues',
+      ].sort(),
+    );
+    const reads = Object.entries(ROUTES)
+      .filter(([, entry]) => entry.kind === 'read')
+      .map(([route]) => route);
+    expect(reads).toContain('POST /api/sync/pull');
+    // Every one of them is tested as people with and without access to the private project, in one file.
+    for (const route of [...issueRoutes, ...reads.filter((route) => route.startsWith('GET /api/workspaces/'))]) {
+      expect(ROUTES[route]?.testedIn, route).toBe('issue-api-paths.spec.ts');
+    }
   });
 });

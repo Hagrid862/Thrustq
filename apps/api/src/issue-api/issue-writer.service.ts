@@ -1,0 +1,237 @@
+import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import {
+  type Comment,
+  type CreateIssueBody,
+  ISSUE_API_WRITES_PER_MINUTE,
+  type Issue,
+  type MutationName,
+  SYNC_PROTOCOL_VERSION,
+  type UpdateIssueBody,
+} from '@thrustq/shared';
+import { and, eq } from 'drizzle-orm';
+import type { RequestUser } from '../actor/actor-resolver.js';
+import { Database } from '../database/database.js';
+import { clientMutationResult } from '../database/schema.js';
+import { type Actor, PermissionService } from '../permission/permission.service.js';
+import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
+import { PushService } from '../sync/push.service.js';
+import { apiClientId, RequestIds } from './idempotency.js';
+import { IssueReader } from './issue-reader.service.js';
+import { rejectionToError } from './rejections.js';
+
+/** What every write answers: the value, and whether it is the stored answer of an earlier request with the same key. */
+export interface Written<T> {
+  readonly value: T;
+  readonly replayed: boolean;
+}
+
+/** Writes one API token may make: per token, over every write route (#405: "per-token rate limit for writes"). */
+export const API_WRITE_LIMIT: RateLimit = {
+  name: 'api_write:token',
+  limit: ISSUE_API_WRITES_PER_MINUTE,
+  windowSeconds: 60,
+};
+
+/**
+ * `PATCH /api/issues/{idOrKey}`: the fields of the body, in this order, each the one mutation of the registry that
+ * sets it. `args` is what the mutation takes besides `issue_id`.
+ */
+const FIELDS: readonly {
+  readonly field: keyof UpdateIssueBody;
+  readonly name: MutationName;
+  readonly args: (body: UpdateIssueBody) => Record<string, unknown>;
+}[] = [
+  { field: 'title', name: 'issue.set_title', args: (b) => ({ title: b.title }) },
+  {
+    field: 'description',
+    name: 'issue.set_description',
+    args: (b) => ({ description: b.description, base_version: b.description_version }),
+  },
+  { field: 'status', name: 'issue.set_status', args: (b) => ({ status: b.status }) },
+  { field: 'priority', name: 'issue.set_priority', args: (b) => ({ priority: b.priority }) },
+  { field: 'assignee_id', name: 'issue.set_assignee', args: (b) => ({ assignee_id: b.assignee_id }) },
+  { field: 'due_date', name: 'issue.set_due_date', args: (b) => ({ due_date: b.due_date }) },
+  { field: 'parent_id', name: 'issue.set_parent', args: (b) => ({ parent_id: b.parent_id }) },
+];
+
+/**
+ * The writes of the issue endpoints (#405). Every one is a mutation of the registry run by `PushService`, the same code
+ * the web app's pushes run: shared validation, the permission rule, visibility, the change log, Activity and the
+ * "new" marker are the mutation's, never repeated here. This only turns a request into mutations and a rejection into
+ * an HTTP error.
+ *
+ * One mutation per transaction and per call, never several handlers in one transaction (the change log's counter lock
+ * and the handlers' lock order are written for one). So a `PATCH` of several fields is applied field by field and stops
+ * at the first rejection: the fields before it stay changed, and the answer says which one failed.
+ */
+@Injectable()
+export class IssueWriter {
+  constructor(
+    private readonly database: Database,
+    private readonly permissions: PermissionService,
+    private readonly pushes: PushService,
+    private readonly limiter: RateLimiter,
+    private readonly reader: IssueReader,
+  ) {}
+
+  /** `POST /api/workspaces/{workspaceId}/issues`: `issue.create`. */
+  async create(
+    user: RequestUser,
+    workspaceId: string,
+    body: CreateIssueBody,
+    key: string | undefined,
+  ): Promise<Written<Issue>> {
+    await this.limit(user);
+    const actor: Actor = { userId: user.userId, workspaceId };
+    await this.permissions.assertMember(this.database.db, actor);
+    const projectId = await this.projectFor(actor, body);
+    const ids = new RequestIds(user.userId, key);
+    const id = ids.row('issue');
+    const args = {
+      id,
+      project_id: projectId,
+      title: body.title,
+      description: body.description,
+      status: body.status,
+      priority: body.priority,
+      assignee_id: body.assignee_id,
+      label_ids: body.label_ids,
+      due_date: body.due_date,
+      parent_id: body.parent_id,
+    };
+    const replayed = await this.run(user, workspaceId, ids, 'issue.create', 'issue.create', args);
+    return { value: await this.reader.issueNow(user.userId, id, workspaceId), replayed };
+  }
+
+  /** `PATCH /api/issues/{idOrKey}`. */
+  async update(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    body: UpdateIssueBody,
+    key: string | undefined,
+  ): Promise<Written<Issue>> {
+    await this.limit(user);
+    const found = await this.reader.locate(user.userId, reference, workspaceId);
+    const ids = new RequestIds(user.userId, key);
+    let replayed = true;
+    for (const { field, name, args } of FIELDS) {
+      if (body[field] === undefined) continue;
+      const again = await this.run(user, found.workspaceId, ids, name, name, { issue_id: found.id, ...args(body) });
+      replayed = replayed && again;
+    }
+    return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
+  }
+
+  /** `POST /api/issues/{idOrKey}/labels`: `issue.add_label`. */
+  async addLabel(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    labelId: string,
+    key: string | undefined,
+  ): Promise<Written<Issue>> {
+    return this.label(user, reference, workspaceId, labelId, key, 'issue.add_label');
+  }
+
+  /** `DELETE /api/issues/{idOrKey}/labels/{labelId}`: `issue.remove_label`. */
+  async removeLabel(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    labelId: string,
+    key: string | undefined,
+  ): Promise<Written<Issue>> {
+    return this.label(user, reference, workspaceId, labelId, key, 'issue.remove_label');
+  }
+
+  /** `POST /api/issues/{idOrKey}/comments`: `comment.create`. */
+  async comment(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    text: string,
+    key: string | undefined,
+  ): Promise<Written<Comment>> {
+    await this.limit(user);
+    const found = await this.reader.locate(user.userId, reference, workspaceId);
+    const ids = new RequestIds(user.userId, key);
+    const id = ids.row('comment');
+    const replayed = await this.run(user, found.workspaceId, ids, 'comment.create', 'comment.create', {
+      id,
+      issue_id: found.id,
+      body: text,
+    });
+    return { value: await this.reader.commentNow(user.userId, found.workspaceId, id), replayed };
+  }
+
+  private async label(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    labelId: string,
+    key: string | undefined,
+    name: 'issue.add_label' | 'issue.remove_label',
+  ): Promise<Written<Issue>> {
+    await this.limit(user);
+    const found = await this.reader.locate(user.userId, reference, workspaceId);
+    const ids = new RequestIds(user.userId, key);
+    const replayed = await this.run(user, found.workspaceId, ids, name, name, {
+      issue_id: found.id,
+      label_id: labelId,
+    });
+    return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
+  }
+
+  /**
+   * The project of a new issue: the one named, the Triage project of the team named, or the parent's project. Each is
+   * looked up as the caller (`findVisible…`), so a project, team or issue they can't see is a 404 as if it were missing.
+   */
+  private async projectFor(actor: Actor, body: CreateIssueBody): Promise<string> {
+    const client = this.database.db;
+    if (body.project_id !== undefined) return body.project_id;
+    if (body.team_id !== undefined) {
+      const team = await this.permissions.findVisibleTeam(client, actor, body.team_id);
+      if (!team) throw new NotFoundException();
+      return team.defaultProjectId;
+    }
+    const parent = body.parent_id ? await this.permissions.findVisibleIssue(client, actor, body.parent_id) : null;
+    if (!parent) throw new NotFoundException();
+    return parent.projectId;
+  }
+
+  /** The write limit of a token. A session (the browser) is not counted: its writes go through push. */
+  private async limit(user: RequestUser): Promise<void> {
+    if (user.credential?.kind === 'api_token') await this.limiter.enforce(API_WRITE_LIMIT, user.credential.id);
+  }
+
+  /**
+   * Runs one mutation through the push service and answers whether its result was already stored (a retry). The ids
+   * come from the key and the mutation's name, not from its arguments: a key names one request, and sending it again
+   * with other arguments gets the first request's answer, not a second change.
+   */
+  private async run(
+    user: RequestUser,
+    workspaceId: string,
+    ids: RequestIds,
+    part: string,
+    name: MutationName,
+    args: Record<string, unknown>,
+  ): Promise<boolean> {
+    const clientId = apiClientId(user.userId);
+    const mutationId = ids.mutation(part);
+    const [stored] = await this.database.db
+      .select({ mutationId: clientMutationResult.mutationId })
+      .from(clientMutationResult)
+      .where(and(eq(clientMutationResult.clientId, clientId), eq(clientMutationResult.mutationId, mutationId)));
+    const [entry] = await this.pushes.push(user.userId, {
+      protocol_version: SYNC_PROTOCOL_VERSION,
+      workspace_id: workspaceId,
+      client_id: clientId,
+      mutations: [{ mutation_id: mutationId, name, args }],
+    });
+    if (!entry || entry.status === 'error') throw new InternalServerErrorException('Something went wrong');
+    if (entry.status === 'rejected') throw rejectionToError(entry);
+    return stored !== undefined;
+  }
+}

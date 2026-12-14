@@ -2,6 +2,7 @@ import {
   type ArgumentsHost,
   BadRequestException,
   Catch,
+  ConflictException,
   type ExceptionFilter,
   HttpException,
   HttpStatus,
@@ -20,6 +21,16 @@ import type { Response } from 'express';
 export class RateLimitedException extends HttpException {
   constructor(readonly retryAfterSeconds: number) {
     super('Too many requests. Wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
+  }
+}
+
+/**
+ * 409: the description changed since the version the client wrote against (`issue.set_description`, ADR 0002). The body
+ * carries the current version, so a client reads the issue again and merges instead of parsing the message.
+ */
+export class DescriptionConflictException extends ConflictException {
+  constructor(readonly currentVersion: number) {
+    super('The description changed since it was loaded');
   }
 }
 
@@ -123,6 +134,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
       };
     }
     const status = exception.getStatus();
+    if (exception instanceof DescriptionConflictException) {
+      return {
+        status,
+        body: { code: 'conflict', message: exception.message, current_version: exception.currentVersion },
+      };
+    }
     // The body parser's limit (sync-protocol.md, "Request errors": over 4 MB is `400 bad_request`).
     if (status === HttpStatus.PAYLOAD_TOO_LARGE) {
       return {

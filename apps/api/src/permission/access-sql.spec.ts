@@ -71,6 +71,8 @@ const allowed: Record<string, string> = {
   'leak-suite/owner-cases.ts': 'the owner mutations of the leak suite, which add and remove members, and its people',
   'leak-suite/pull-paths.spec.ts': "names the leak suite's people (`teamMember`, `projectMember`, …) as who pulls",
   'leak-suite/rest-paths.spec.ts': "names the leak suite's people as who calls the routes",
+  'leak-suite/issue-api-paths.spec.ts':
+    "names the leak suite's people (`teamMember`, `projectMember`, …) as the owners of the API tokens that call the issue routes",
   'leak-suite/token-reach.spec.ts':
     "names the leak suite's people as the owners of the API tokens that call the routes",
   'leak-suite/owner-actions.spec.ts': "names the leak suite's people as who sends the owner actions",

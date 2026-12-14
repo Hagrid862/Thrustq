@@ -6,9 +6,9 @@ import { FilterChip } from '../../../../components/filter-chip';
 import { Row, Specimen } from '../specimen';
 
 const initial = [
-  { field: 'Status', value: 'Todo, In Progress' },
-  { field: 'Priority', value: 'Urgent' },
-  { field: 'Label', value: 'Bug' },
+  { field: 'Status', operator: ':', value: 'Todo, In Progress' },
+  { field: 'Priority', operator: ':', value: 'Urgent' },
+  { field: 'Label', operator: 'is not', value: 'Bug' },
 ];
 
 export default function FilterChipSection() {
@@ -17,10 +17,11 @@ export default function FilterChipSection() {
   return (
     <Specimen title="Filter chip">
       <Row label="filter">
-        {filters.map(({ field, value }) => (
+        {filters.map(({ field, operator, value }) => (
           <FilterChip
             key={field}
             field={field}
+            operator={operator}
             value={value}
             onRemove={() => setFilters((current) => current.filter((filter) => filter.field !== field))}
           />

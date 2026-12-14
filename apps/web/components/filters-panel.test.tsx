@@ -36,7 +36,8 @@ function open(view: 'team' | 'project' | 'mine', { userId = BEN, teamId = TEAM }
 }
 
 const toggle = () => within(screen.getByRole('banner')).getByRole('button', { name: /^Filter/ });
-const bar = () => within(screen.getByRole('list', { name: 'Filters' }));
+// The bar: the list of chips and what sits beside it, "+n" and "+ Filter".
+const bar = () => within(screen.getByRole('list', { name: 'Filters' }).parentElement as HTMLElement);
 const panel = () => screen.getByRole('complementary', { name: 'Filters' });
 const header = (name: string) => within(panel()).getByRole('button', { name });
 const rowTitles = () =>
@@ -99,6 +100,7 @@ describe('the filters panel beside the list', () => {
     ]);
     const label = within(screen.getByRole('group', { name: 'Label' }));
     expect(label.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
+      'No label',
       'Bug',
       'Docs',
       'Feature',
@@ -162,15 +164,15 @@ describe('the filters panel beside the list', () => {
     expect(header('Label').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('offers Unassigned and the people who can see the team’s projects', async () => {
+  it('offers No assignee and the people who can see the team’s projects', async () => {
     const user = open('team');
     await user.click(toggle());
     await user.click(header('Assignee'));
     const group = within(screen.getByRole('group', { name: 'Assignee' }));
-    expect(group.getAllByRole('checkbox')[0]).toBe(group.getByRole('checkbox', { name: 'Unassigned' }));
+    expect(group.getAllByRole('checkbox')[0]).toBe(group.getByRole('checkbox', { name: 'No assignee' }));
     expect(group.getByRole('checkbox', { name: 'Ben' })).toBeTruthy();
     expect(group.getByRole('checkbox', { name: 'Ana' })).toBeTruthy();
-    await user.click(group.getByRole('checkbox', { name: 'Unassigned' }));
+    await user.click(group.getByRole('checkbox', { name: 'No assignee' }));
     expect(window.location.search).toBe('?assignee=none');
     expect(rowTitles()).toEqual(['Pick a font']);
   });
@@ -189,12 +191,23 @@ describe('the filters panel beside the list', () => {
     await user.click(toggle());
     expect(document.activeElement).toBe(header('Status'));
     const order: string[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 9; i++) {
       await user.tab();
       const el = document.activeElement as HTMLElement;
       order.push(el.textContent || (el as HTMLInputElement).labels?.[0]?.textContent || '');
     }
-    expect(order).toEqual(['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled', 'Priority', 'Label']);
+    // Each open section starts with its "is" / "is not" switch, which is one stop (the arrow keys move inside it).
+    expect(order).toEqual([
+      'is',
+      'Backlog',
+      'Todo',
+      'In Progress',
+      'In Review',
+      'Done',
+      'Canceled',
+      'Priority',
+      'Label',
+    ]);
   });
 
   it('clears every filter with "Clear filters", which shows only while one is set', async () => {

@@ -3,8 +3,10 @@
 import { IconCheck, IconChevronDown } from '@tabler/icons-react';
 import { type ReactNode, type Ref, useId } from 'react';
 import { cx } from '../lib/cx';
+import type { SectionOperator } from '../lib/filters/model';
 import { CountBadge } from './count-badge';
 import { Icon } from './icon';
+import { SegmentedControl } from './segmented-control';
 
 /** One checkable row of a section. */
 export type FilterSectionOption = {
@@ -25,19 +27,38 @@ type Props = {
   options: readonly FilterSectionOption[];
   /** A value was checked or unchecked. */
   onToggle: (value: string) => void;
+  /** The "is" / "is not" switch of the open section, and what it is set to. Without it the section has no switch. */
+  operator?: SectionOperator;
+  onOperatorChange?: (operator: SectionOperator) => void;
   /** The header button, so the panel can move focus to the first one. */
   headerRef?: Ref<HTMLButtonElement>;
 };
+
+const OPERATORS = [
+  { value: 'is', label: 'is' },
+  { value: 'is_not', label: 'is not' },
+] as const;
 
 /**
  * `filter/section` (components.md, #24): the collapsible category of the filters panel. A 30 px header (`radius/6`,
  * `type/body-medium`): name, the `badge/count` of selected values (only above zero and only while collapsed, where the
  * checkmarks aren't in view) and a chevron, down when open, right when collapsed. The header is a button with
  * `aria-expanded` (`Enter` or `Space`); the options are checkboxes (`Space`), `picker/item` rows with a checkmark,
- * which apply at once. `Tab` goes through the headers and the open options (accessibility.md, filters panel).
+ * which apply at once. Under the header an "is" / "is not" switch (`segmented/control`, no Figma frame yet) says whether
+ * the checked values are wanted or not. `Tab` goes through the headers and the open options (accessibility.md, filters panel).
  * Rows are 44 px on phones.
  */
-export function FilterSection({ name, count, collapsed, onToggleCollapsed, options, onToggle, headerRef }: Props) {
+export function FilterSection({
+  name,
+  count,
+  collapsed,
+  onToggleCollapsed,
+  options,
+  onToggle,
+  operator,
+  onOperatorChange,
+  headerRef,
+}: Props) {
   const bodyId = useId();
   return (
     <section className="flex flex-col">
@@ -65,6 +86,16 @@ export function FilterSection({ name, count, collapsed, onToggleCollapsed, optio
       {!collapsed && (
         <fieldset id={bodyId} className="m-0 flex min-w-0 flex-col border-0 p-0 pb-4">
           <legend className="sr-only">{name}</legend>
+          {operator && onOperatorChange && (
+            // "is" or "is not" for the values below: native radios, so the arrow keys move and choose.
+            <SegmentedControl
+              label={`${name}: is or is not`}
+              options={OPERATORS}
+              value={operator}
+              onValueChange={onOperatorChange}
+              className="mx-8 mt-2 mb-4 self-start"
+            />
+          )}
           {options.map((option) => (
             <label
               key={option.value}

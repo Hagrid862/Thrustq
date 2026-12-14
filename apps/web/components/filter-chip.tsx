@@ -16,6 +16,7 @@ type FilterProps = ButtonProps & {
   kind?: 'filter';
   /** "Status". */
   field: string;
+  /** ":" in "Status: Todo", or words: "is not" in "Label is not Bug". */
   operator?: string;
   /** "Todo", or several: "Todo, In Progress". */
   value: string;
@@ -66,7 +67,8 @@ export function FilterChip(props: Props) {
     return (
       <button
         type={type}
-        aria-label={`${count} more ${count === 1 ? 'filter' : 'filters'}`}
+        // The name starts with the visible text, "+2" (WCAG 2.5.3).
+        aria-label={`+${count} more ${count === 1 ? 'filter' : 'filters'}`}
         className={cx(chip, 'touch-target px-8 text-text-secondary active:bg-surface-selected', className)}
         {...rest}
       >
@@ -93,6 +95,8 @@ export function FilterChip(props: Props) {
         {...rest}
       >
         <span className="font-normal text-text-secondary">{field}</span>
+        {/* ":" hugs the field; a word needs the spaces, or the name reads "Labelis notBug". */}
+        {operator !== ':' && ' '}
         <span className="font-normal text-text-tertiary">{operator}</span>{' '}
         <span className="text-text-primary">{value}</span>
       </button>

@@ -5,15 +5,19 @@ import {
   EMPTY_FILTERS,
   type FilterableIssue,
   filterCount,
+  filterOperator,
   filtersFromFields,
   filtersKey,
   filterValues,
   isFiltering,
   matchesFilters,
   NO_ASSIGNEE,
+  NO_LABEL,
   parseFilters,
   restrictFilters,
   sameFilters,
+  setFilterMatch,
+  setFilterOperator,
   setFilterValues,
   toggleFilterValue,
   writeFilters,
@@ -144,14 +148,28 @@ describe('the v2 filters', () => {
     expect(new Set(keys).size).toBe(3);
   });
 
-  it('shows the panel the is-any-of values of a field, and Unassigned as none', () => {
+  it('shows the panel the values of a field’s first condition, and Unassigned as none', () => {
     const filters = v2(
       'all',
       { field: 'assignee', op: 'is_any_of', values: [null, ANA] },
       { field: 'status', op: 'is_none_of', values: ['done'] },
+      { field: 'project', op: 'is_empty' },
     );
     expect(filterValues(filters, 'assignee')).toEqual([NO_ASSIGNEE, ANA]);
-    expect(filterValues(filters, 'status')).toEqual([]);
+    expect(filterOperator(filters, 'assignee')).toBe('is');
+    expect(filterValues(filters, 'status')).toEqual(['done']);
+    expect(filterOperator(filters, 'status')).toBe('is_not');
+    // A project is always set: "is empty" has no row to check, so it keeps its chip and the panel shows nothing.
+    expect(filterValues(filters, 'project')).toEqual([]);
+    expect(filterOperator(filters, 'project')).toBeUndefined();
+  });
+
+  it('reads "is empty" of a label or an assignee as the none row, "is not empty" as not none', () => {
+    const filters = v2('all', { field: 'label', op: 'is_empty' }, { field: 'assignee', op: 'is_not_empty' });
+    expect(filterValues(filters, 'label')).toEqual([NO_LABEL]);
+    expect(filterOperator(filters, 'label')).toBe('is');
+    expect(filterValues(filters, 'assignee')).toEqual([NO_ASSIGNEE]);
+    expect(filterOperator(filters, 'assignee')).toBe('is_not');
   });
 });
 
@@ -322,13 +340,19 @@ describe('changing filters', () => {
     expect(label.conditions.map((condition) => condition.field)).toEqual(['status', 'priority', 'label', 'project']);
   });
 
-  it('leaves the conditions of other operators alone when the panel changes a field', () => {
+  it('leaves the field’s other conditions alone when the panel changes its section', () => {
+    // A link can carry two conditions of one field. The panel edits the first, "is any of", and the other keeps its chip.
     const none: IssueFilterCondition = { field: 'status', op: 'is_none_of', values: ['done'] };
-    const next = toggleFilterValue(v2('all', none), 'status', 'todo');
+    const any: IssueFilterCondition = { field: 'status', op: 'is_any_of', values: ['backlog'] };
+    const next = toggleFilterValue(v2('all', any, none), 'status', 'todo');
     expect(next.conditions).toContainEqual(none);
-    expect(filterValues(next, 'status')).toEqual(['todo']);
-    expect(filterValues(toggleFilterValue(next, 'status', 'todo'), 'status')).toEqual([]);
-    expect(toggleFilterValue(next, 'status', 'todo').conditions).toEqual([none]);
+    expect(filterValues(next, 'status')).toEqual(['backlog', 'todo']);
+    expect(
+      filterValues(toggleFilterValue(toggleFilterValue(next, 'status', 'todo'), 'status', 'backlog'), 'status'),
+    ).toEqual(['done']);
+    expect(toggleFilterValue(toggleFilterValue(next, 'status', 'todo'), 'status', 'backlog').conditions).toEqual([
+      none,
+    ]);
   });
 
   it('empties one field, every condition of it', () => {
@@ -354,6 +378,96 @@ describe('changing filters', () => {
       { field: 'label', op: 'is_empty' },
     );
     expect(clearFilterField(filters, 'label').match).toBe('any');
-    expect(clearFilterField(clearFilterField(filters, 'label'), 'priority').match).toBe('all');
+    // With one condition left `any` and `all` filter the same, and the switch stays where the person put it.
+    expect(clearFilterField(clearFilterField(filters, 'label'), 'priority').match).toBe('any');
+    expect(filtersKey(clearFilterField(clearFilterField(filters, 'label'), 'priority'))).toBe(
+      filtersKey(filtersFromFields({ status: ['todo'] })),
+    );
+  });
+});
+
+describe('"is not" and "No label" in the panel', () => {
+  it('keeps the operator of a section when a value is toggled', () => {
+    const notDone = setFilterValues(EMPTY_FILTERS, 'status', ['done'], 'is_not');
+    expect(notDone.conditions).toEqual([{ field: 'status', op: 'is_none_of', values: ['done'] }]);
+    const more = toggleFilterValue(notDone, 'status', 'canceled');
+    expect(more.conditions).toEqual([{ field: 'status', op: 'is_none_of', values: ['done', 'canceled'] }]);
+    // An "is any of" in "is not" mode is a new section: the operator argument is what it starts as.
+    expect(toggleFilterValue(EMPTY_FILTERS, 'status', 'todo', 'is_not').conditions).toEqual([
+      { field: 'status', op: 'is_none_of', values: ['todo'] },
+    ]);
+  });
+
+  it('turns a section to "is not" and back, keeping its values', () => {
+    const is = filtersFromFields({ label: [BUG, UI] });
+    const not = setFilterOperator(is, 'label', 'is_not');
+    expect(not.conditions).toEqual([{ field: 'label', op: 'is_none_of', values: [BUG, UI] }]);
+    expect(setFilterOperator(not, 'label', 'is')).toEqual(is);
+    expect(setFilterOperator(is, 'label', 'is')).toBe(is);
+  });
+
+  it('has nothing to turn while a section has no value', () => {
+    expect(setFilterOperator(EMPTY_FILTERS, 'status', 'is_not')).toBe(EMPTY_FILTERS);
+  });
+
+  it('turns "Unassigned" to "is not": an issue with an assignee', () => {
+    const not = setFilterOperator(filtersFromFields({ assignee: [NO_ASSIGNEE] }), 'assignee', 'is_not');
+    expect(not.conditions).toEqual([{ field: 'assignee', op: 'is_none_of', values: [null] }]);
+    expect(matchesFilters(issue({ assignee_id: ANA }), not, noLabels)).toBe(true);
+    expect(matchesFilters(issue({ assignee_id: null }), not, noLabels)).toBe(false);
+  });
+
+  it('makes "No label" the condition is empty, "is not No label" is not empty', () => {
+    const none = toggleFilterValue(EMPTY_FILTERS, 'label', NO_LABEL);
+    expect(none.conditions).toEqual([{ field: 'label', op: 'is_empty' }]);
+    expect(filterValues(none, 'label')).toEqual([NO_LABEL]);
+    expect(matchesFilters(issue(), none, () => [])).toBe(true);
+    expect(matchesFilters(issue(), none, () => [BUG])).toBe(false);
+    const not = setFilterOperator(none, 'label', 'is_not');
+    expect(not.conditions).toEqual([{ field: 'label', op: 'is_not_empty' }]);
+    expect(matchesFilters(issue(), not, () => [BUG])).toBe(true);
+    expect(setFilterOperator(not, 'label', 'is')).toEqual(none);
+  });
+
+  it('keeps "No label" apart from the labels: checking one unchecks the other', () => {
+    const labels = filtersFromFields({ label: [BUG, UI] });
+    expect(filterValues(toggleFilterValue(labels, 'label', NO_LABEL), 'label')).toEqual([NO_LABEL]);
+    const none = toggleFilterValue(EMPTY_FILTERS, 'label', NO_LABEL);
+    expect(filterValues(toggleFilterValue(none, 'label', BUG), 'label')).toEqual([BUG]);
+    expect(toggleFilterValue(none, 'label', NO_LABEL)).toEqual(EMPTY_FILTERS);
+  });
+
+  it('chooses "match any" or "match all" and keeps it with fewer than two conditions', () => {
+    const any = setFilterMatch(EMPTY_FILTERS, 'any');
+    expect(any.match).toBe('any');
+    expect(toggleFilterValue(any, 'status', 'todo').match).toBe('any');
+    expect(setFilterMatch(any, 'any')).toBe(any);
+    expect(setFilterMatch(any, 'all')).toEqual(EMPTY_FILTERS);
+  });
+
+  it('writes and reads every new control from the address', () => {
+    let filters = setFilterMatch(EMPTY_FILTERS, 'any');
+    filters = toggleFilterValue(filters, 'status', 'done', 'is_not');
+    filters = toggleFilterValue(filters, 'label', NO_LABEL);
+    filters = toggleFilterValue(filters, 'assignee', NO_ASSIGNEE, 'is_not');
+    filters = toggleFilterValue(filters, 'priority', 'urgent');
+    const query = writeFilters('', filters);
+    expect(query.get('match')).toBe('any');
+    expect(query.get('priority')).toBe('urgent');
+    expect(query.getAll('f')).toEqual(['status:nin:done', 'label:empty', 'assignee:nin:none']);
+    const back = parseFilters(new URLSearchParams(query.toString()));
+    expect(back).toEqual(filters);
+    expect(filterOperator(back, 'status')).toBe('is_not');
+    expect(filterValues(back, 'label')).toEqual([NO_LABEL]);
+    expect(filterOperator(back, 'assignee')).toBe('is_not');
+  });
+
+  it('writes the match of a filter with one condition, and reads it back', () => {
+    const filters = setFilterMatch(filtersFromFields({ status: ['todo'] }), 'any');
+    const query = writeFilters('', filters).toString();
+    expect(query).toBe('status=todo&match=any');
+    expect(parseFilters(params(query)).match).toBe('any');
+    expect(writeFilters('', setFilterMatch(EMPTY_FILTERS, 'any')).toString()).toBe('match=any');
+    expect(parseFilters(params('match=any')).match).toBe('any');
   });
 });

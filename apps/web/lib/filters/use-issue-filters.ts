@@ -12,7 +12,10 @@ import {
   type IssueFilters,
   isFiltering,
   parseFilters,
+  type SectionOperator,
   sameFilters,
+  setFilterMatch,
+  setFilterOperator,
   toggleFilterValue,
   writeFilters,
 } from './model';
@@ -41,8 +44,15 @@ export type IssueFiltersState = {
   /** How many values are selected: the number on the Filter toggle. */
   count: number;
   setFilters: (next: IssueFilters) => void;
-  /** Adds the value to its field, or removes it when it is selected already (a checkmark in the panel). */
-  toggle: (field: FilterField, value: string) => void;
+  /**
+   * Adds the value to its field, or removes it when it is selected already (a checkmark in the panel). `operator` is
+   * what a new condition of the field is, "is" unless the panel's "is not" is on; an existing condition keeps its own.
+   */
+  toggle: (field: FilterField, value: string, operator?: SectionOperator) => void;
+  /** Turns a field's section to "is" or "is not", keeping its values. Nothing to turn while it has none. */
+  setOperator: (field: FilterField, operator: SectionOperator) => void;
+  /** "Match all" or "Match any": whether every condition has to hold or one is enough. */
+  setMatch: (match: 'all' | 'any') => void;
   /** Empties one field: the × on its chip. */
   clearField: (field: FilterField) => void;
   /** Empties every field: "Clear filters". */
@@ -93,7 +103,8 @@ export function useIssueFilters(
       if (defaults) {
         // A saved view: the address carries the filters only while they differ from the view's.
         params.delete(EDITED_PARAM);
-        if (sameFilters(next, defaults)) {
+        // `match` is compared too: it makes no difference with one condition, but the switch must stay where it was put.
+        if (sameFilters(next, defaults) && next.match === defaults.match) {
           for (const name of FILTER_PARAMS) params.delete(name);
         } else {
           params.set(EDITED_PARAM, '1');
@@ -116,7 +127,9 @@ export function useIssueFilters(
       active: isFiltering(filters),
       count: filterCount(filters),
       setFilters,
-      toggle: (field, value) => setFilters(toggleFilterValue(current(), field, value)),
+      toggle: (field, value, operator) => setFilters(toggleFilterValue(current(), field, value, operator)),
+      setOperator: (field, operator) => setFilters(setFilterOperator(current(), field, operator)),
+      setMatch: (match) => setFilters(setFilterMatch(current(), match)),
       clearField: (field) => setFilters(clearFilterField(current(), field)),
       clear: () => setFilters(EMPTY_FILTERS),
     }),

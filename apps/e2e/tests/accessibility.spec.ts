@@ -107,7 +107,31 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(page.getByRole('complementary', { name: 'Filters' })).toBeVisible();
   await page.getByRole('complementary', { name: 'Filters' }).getByText('Backlog', { exact: true }).click();
   await expectNoSeriousAxeViolations(page, 'Filters panel and chips');
-  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  // Filters v2 (#422): any or all, "is not", "No label", and the chips that read them.
+  const filters = page.getByRole('complementary', { name: 'Filters' });
+  await filters.getByText('Match any', { exact: true }).click();
+  await filters.getByText('is not', { exact: true }).first().click();
+  await filters.getByText('No label', { exact: true }).click();
+  await expect(
+    page.getByRole('list', { name: 'Filters' }).getByRole('button', { name: /^Status is not / }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Filters panel: any, is not and No label');
+  // The "+n" chip: four chips in a window too narrow for them.
+  await filters.getByRole('button', { name: 'Priority' }).click();
+  await filters.getByText('Urgent', { exact: true }).click();
+  await filters.getByRole('button', { name: 'Assignee' }).click();
+  await filters.getByText('No assignee', { exact: true }).click();
+  await page
+    .getByRole('banner')
+    .getByRole('button', { name: /^Filter/ })
+    .click();
+  await expect(filters).toHaveCount(0);
+  const wide = page.viewportSize() ?? { width: 1280, height: 720 };
+  await page.setViewportSize({ width: 760, height: wide.height });
+  await expect(page.getByRole('button', { name: /^\+\d+ more filters?$/ })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Filter bar: chips and "+n"');
+  await page.setViewportSize(wide);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
 
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('dialog', { name: 'Command menu' })).toBeVisible();

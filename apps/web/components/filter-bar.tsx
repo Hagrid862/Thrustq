@@ -1,8 +1,10 @@
 'use client';
 
 import { type ReactNode, useEffect, useRef } from 'react';
-import { type FilterChipModel, filterChips, UNASSIGNED_NAME } from '../lib/filters/chips';
+import { cx } from '../lib/cx';
+import { type FilterChipModel, filterChips, NO_ASSIGNEE_NAME } from '../lib/filters/chips';
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
+import { useChipOverflow } from '../lib/filters/use-chip-overflow';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import { personLabel, type Query, useQuery } from '../lib/store';
 import { contentId } from './app-shell';
@@ -24,7 +26,7 @@ export function filterValueName(query: Query, field: FilterField, value: string)
     case 'label':
       return query.row('label', value)?.name;
     case 'assignee': {
-      if (value === NO_ASSIGNEE) return UNASSIGNED_NAME;
+      if (value === NO_ASSIGNEE) return NO_ASSIGNEE_NAME;
       const user = query.row('user', value);
       return user && personLabel(user);
     }
@@ -69,13 +71,23 @@ type Props = {
  * and "Clear filters". The chips stay when the panel is closed. It sticks to the top and the left of the card, so the
  * board's sideways scroll and the list's scroll leave it in view.
  *
- * Removing a chip moves focus to the next chip's ×, or the one before; with none left (the bar goes) to the page.
+ * The chips take one line. When they don't fit, the last ones are left out of view (and out of the tab order and the
+ * accessibility tree) and a "+n" chip says how many; it opens the panel, which lists everything that is set (#422).
+ * Without a panel to open (`onOpenPanel`) nothing is hidden: the chips scroll sideways instead.
+ *
+ * Removing a chip moves focus to the next chip's ×, or the one before; with none left but "+n" to it; with none left
+ * (the bar goes) to the page.
  */
 export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = false }: Props) {
   const chips = useFilterChips(state);
   const bar = useRef<HTMLUListElement>(null);
-  /** The field to focus once the removed chip is gone: the neighbour of the one removed. */
-  const refocus = useRef<{ field: string | null } | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const measured = useChipOverflow(bar, [chips, onOpenPanel === undefined]);
+  // Nothing is hidden when there is no panel for "+n" to open.
+  const hidden = onOpenPanel ? Math.min(measured, chips.length) : 0;
+  const shown = chips.length - hidden;
+  /** What to focus once the removed chip is gone: a chip's ×, the "+n" chip, or (no field) the page. */
+  const refocus = useRef<{ field: string | null; overflow?: boolean } | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the chips change, which is when a removal lands
   useEffect(() => {
@@ -84,7 +96,9 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
     refocus.current = null;
     const button = target.field
       ? bar.current?.querySelector<HTMLElement>(`[data-field="${target.field}"] button[aria-label^="Remove"]`)
-      : document.getElementById(contentId);
+      : target.overflow
+        ? more.current
+        : document.getElementById(contentId);
     button?.focus();
   }, [chips]);
 
@@ -93,30 +107,55 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
 
   const remove = (field: FilterChipModel['field']) => {
     const index = chips.findIndex((chip) => chip.field === field);
-    refocus.current = { field: (chips[index + 1] ?? chips[index - 1])?.field ?? null };
+    // A neighbour that is out of view can't take focus: the one before, then "+n".
+    const next = index + 1 < shown ? chips[index + 1] : undefined;
+    const neighbour = next ?? chips[index - 1];
+    refocus.current = neighbour
+      ? { field: neighbour.field }
+      : hidden > 0 && chips.length > 1
+        ? { field: null, overflow: true }
+        : { field: null };
     state.clearField(field);
   };
 
   return (
     <div className="sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-6 max-md:h-44 bg-surface-panel px-12">
-      <ul ref={bar} aria-label="Filters" className="flex min-w-0 items-center gap-6 overflow-x-auto max-md:h-44">
-        {chips.map((chip) => (
-          <li key={chip.field} data-field={chip.field} className="flex">
-            <FilterChip
-              field={chip.name}
-              value={chip.value}
-              onClick={onOpenPanel}
-              disabled={!onOpenPanel}
-              onRemove={() => remove(chip.field)}
-            />
-          </li>
-        ))}
-        {onOpenPanel && (
-          <li className="flex">
-            <FilterChip kind="add" onClick={onOpenPanel} />
-          </li>
+      <ul
+        ref={bar}
+        aria-label="Filters"
+        className={cx(
+          'flex min-w-0 items-center gap-6',
+          // One line, the rest wrapped out of sight and counted; or all in one line that scrolls.
+          // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 10 px down.
+          onOpenPanel
+            ? 'h-24 flex-wrap overflow-hidden max-md:h-44 max-md:content-start max-md:pt-10'
+            : 'overflow-x-auto max-md:h-44',
         )}
+      >
+        {chips.map((chip, index) => {
+          const out = index >= shown;
+          return (
+            <li
+              key={chip.field}
+              data-field={chip.field}
+              // Out of view, so out of the tab order and the screen reader's list too.
+              {...(out ? { inert: true, 'aria-hidden': true } : {})}
+              className={cx('flex', out && 'invisible')}
+            >
+              <FilterChip
+                field={chip.name}
+                operator={chip.operator}
+                value={chip.value}
+                onClick={onOpenPanel}
+                disabled={!onOpenPanel}
+                onRemove={() => remove(chip.field)}
+              />
+            </li>
+          );
+        })}
       </ul>
+      {hidden > 0 && <FilterChip ref={more} kind="overflow" count={hidden} onClick={onOpenPanel} />}
+      {onOpenPanel && <FilterChip kind="add" onClick={onOpenPanel} />}
       <span className="flex-1" />
       {actions}
       {!noChips && (

@@ -19,6 +19,12 @@ describe('FilterChip', () => {
     expect(remove.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('spaces a word operator from the field and the value: "Label is not Bug"', () => {
+    render(<FilterChip field="Label" operator="is not" value="Bug" onRemove={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Label is not Bug' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Label filter' })).toBeTruthy();
+  });
+
   it('reaches both buttons with Tab and removes with Enter or Space', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
@@ -68,7 +74,7 @@ describe('FilterChip', () => {
         <FilterChip kind="overflow" count={2} />
       </>,
     );
-    expect(screen.getByRole('button', { name: '1 more filter' }).textContent).toBe('+1');
-    expect(screen.getByRole('button', { name: '2 more filters' }).textContent).toBe('+2');
+    expect(screen.getByRole('button', { name: '+1 more filter' }).textContent).toBe('+1');
+    expect(screen.getByRole('button', { name: '+2 more filters' }).textContent).toBe('+2');
   });
 });

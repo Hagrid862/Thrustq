@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type FilterField, filtersFromFields, filterValues } from './model';
+import { type FilterField, filterOperator, filtersFromFields, filterValues, NO_LABEL } from './model';
 import { type IssueFiltersState, resetViewAddress, useIssueFilters } from './use-issue-filters';
 
 vi.mock('next/navigation', async () => (await import('../testing/search-params')).navigationMock());
@@ -151,6 +151,47 @@ function ViewProbe() {
   return <output>{viewState.count}</output>;
 }
 
+describe('useIssueFilters: match, "is not" and "No label"', () => {
+  beforeEach(() => go('/acme/project/WEB'));
+  afterEach(cleanup);
+
+  it('writes the match, the operator and "No label" into the address, and reads them back', () => {
+    render(<Probe />);
+    act(() => state.setMatch('any'));
+    expect(address()).toBe('/acme/project/WEB?match=any');
+    act(() => state.toggle('status', 'done', 'is_not'));
+    act(() => state.toggle('label', NO_LABEL));
+    act(() => state.toggle('priority', 'urgent'));
+    expect(decodeURIComponent(address())).toBe(
+      '/acme/project/WEB?f=status:nin:done&priority=urgent&f=label:empty&match=any',
+    );
+    expect(state.filters.match).toBe('any');
+    cleanup();
+    render(<Probe />);
+    expect(filterOperator(state.filters, 'status')).toBe('is_not');
+    expect(filterValues(state.filters, 'label')).toEqual([NO_LABEL]);
+    expect(state.filters.match).toBe('any');
+    expect(state.count).toBe(3);
+  });
+
+  it('turns a section to "is not" and back', () => {
+    go(`/acme/project/WEB?label=${BUG}`);
+    render(<Probe />);
+    act(() => state.setOperator('label', 'is_not'));
+    expect(decodeURIComponent(address())).toBe(`/acme/project/WEB?f=label:nin:${BUG}`);
+    act(() => state.setOperator('label', 'is'));
+    expect(address()).toBe(`/acme/project/WEB?label=${BUG}`);
+  });
+
+  it('puts "Match all" back with "Clear filters"', () => {
+    go('/acme/project/WEB?match=any&status=todo');
+    render(<Probe />);
+    act(() => state.clear());
+    expect(address()).toBe('/acme/project/WEB');
+    expect(state.filters.match).toBe('all');
+  });
+});
+
 describe('useIssueFilters on a saved view', () => {
   beforeEach(() => go('/acme/views/v1'));
   afterEach(cleanup);
@@ -184,6 +225,15 @@ describe('useIssueFilters on a saved view', () => {
     act(() => viewState.toggle('priority', 'urgent'));
     expect(address()).toBe('/acme/views/v1');
     expect(filterValues(viewState.filters, 'status')).toEqual(['todo']);
+  });
+
+  it('lets "Match any" be chosen on a view with one condition, though it filters the same', () => {
+    render(<ViewProbe />);
+    act(() => viewState.setMatch('any'));
+    expect(address()).toBe('/acme/views/v1?status=todo&match=any&edited=1');
+    expect(viewState.filters.match).toBe('any');
+    act(() => viewState.setMatch('all'));
+    expect(address()).toBe('/acme/views/v1');
   });
 
   it('keeps other parameters, such as the layout', () => {

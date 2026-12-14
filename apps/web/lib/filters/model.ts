@@ -37,6 +37,15 @@ export type FilterField = IssueFilterField;
 /** The value of the assignee filter that matches the issues nobody is assigned to (the stored one is `null`). */
 export const NO_ASSIGNEE = 'none';
 
+/**
+ * The value of the label filter that matches the issues with no label. Stored as the condition `is_empty` (labels are
+ * IDs, there is no `null` among them), and `is_not_empty` under "is not".
+ */
+export const NO_LABEL = 'none';
+
+/** The "is" and "is not" switch of a panel section: `is_any_of` and `is_none_of` in the stored filter. */
+export type SectionOperator = 'is' | 'is_not';
+
 /** The filters of a page. `match` and `conditions` as in `@thrustq/shared`. */
 export type IssueFilters = IssueFilter;
 
@@ -123,12 +132,16 @@ const OPERATOR_ORDER: readonly IssueFilterOperator[] = ['is_any_of', 'is_none_of
  * The filters in canonical form: normalized, and the conditions in the panel's field order, with the "is any of" of a
  * field before its other conditions (equal ones keep their order). That is the order the URL writes and reads them in,
  * so a filter and its address are the same filter.
+ *
+ * `match` is kept as it is, also with fewer than two conditions where it makes no difference (`normalizeIssueFilter`
+ * would reset it): the "Match any" switch of the panel is set before the second condition is, and must still be on
+ * when that one arrives. Comparing filters (`filtersKey`) and storing them (`toStoredFilters`) normalize it.
  */
 function filterOf(match: 'all' | 'any', conditions: IssueFilterCondition[]): IssueFilters {
   const normal = normalizeIssueFilter({ version: ISSUE_FILTER_VERSION, match, conditions });
   const rank = (condition: IssueFilterCondition) =>
     FILTER_FIELDS.indexOf(condition.field) * OPERATOR_ORDER.length + OPERATOR_ORDER.indexOf(condition.op);
-  return { ...normal, conditions: [...normal.conditions].sort((a, b) => rank(a) - rank(b)) };
+  return { ...normal, match, conditions: [...normal.conditions].sort((a, b) => rank(a) - rank(b)) };
 }
 
 /**
@@ -270,44 +283,130 @@ export function writeFilters(base: URLSearchParams | string, filters: IssueFilte
   return params;
 }
 
-/** The index of the condition the panel edits for a field: the first `is_any_of`, the MVP's only kind. */
-function panelConditionIndex(filters: IssueFilters, field: FilterField): number {
-  return filters.conditions.findIndex((condition) => condition.field === field && condition.op === 'is_any_of');
+/** Whether the field has a "none" row in the panel, and so reads `is_empty` and `is_not_empty` as that value. */
+const hasNoneValue = (field: FilterField) => field === 'label' || field === 'assignee';
+const noneValue = (field: FilterField) => (field === 'label' ? NO_LABEL : NO_ASSIGNEE);
+
+/** What a condition is in the panel's terms, or `undefined` for one the panel shows no checkmarks for. */
+function sectionOf(
+  condition: IssueFilterCondition,
+): { operator: SectionOperator; values: readonly string[] } | undefined {
+  switch (condition.op) {
+    case 'is_any_of':
+      return { operator: 'is', values: conditionValues(condition) };
+    case 'is_none_of':
+      return { operator: 'is_not', values: conditionValues(condition) };
+    case 'is_empty':
+      return hasNoneValue(condition.field) ? { operator: 'is', values: [noneValue(condition.field)] } : undefined;
+    case 'is_not_empty':
+      return hasNoneValue(condition.field) ? { operator: 'is_not', values: [noneValue(condition.field)] } : undefined;
+  }
 }
 
 /**
- * The values the panel shows as checked for a field: those of its first `is any of` condition. Other conditions of the
- * field ("is not", "is empty") have chips and no checkmarks.
+ * The index of the condition the panel edits for a field: the first one it can show, which is "is any of" (the MVP's
+ * only kind), then "is none of", and for the label and the assignee "is empty" and "is not empty", the "No label" and
+ * "No assignee" rows. The panel makes at most one condition per field; a link may carry more, and the others keep
+ * their chips.
+ */
+function panelConditionIndex(filters: IssueFilters, field: FilterField): number {
+  return filters.conditions.findIndex((condition) => condition.field === field && sectionOf(condition) !== undefined);
+}
+
+/** The values the panel shows as checked for a field, and whether they are "is" or "is not". */
+function panelSection(
+  filters: IssueFilters,
+  field: FilterField,
+): { operator: SectionOperator; values: readonly string[] } | undefined {
+  const condition = filters.conditions[panelConditionIndex(filters, field)];
+  return condition && sectionOf(condition);
+}
+
+/**
+ * The values the panel shows as checked for a field: those of its first condition that has rows. Other conditions of
+ * the field ("is empty" on a status, a second "is any of") have chips and no checkmarks.
  */
 export function filterValues(filters: IssueFilters, field: FilterField): readonly string[] {
-  const index = panelConditionIndex(filters, field);
-  const condition = filters.conditions[index];
-  return condition ? conditionValues(condition) : [];
+  return panelSection(filters, field)?.values ?? [];
 }
 
-/** The filters with `value` added to a field, or removed when it is there already (a checkmark in the panel). */
-export function toggleFilterValue(filters: IssueFilters, field: FilterField, value: string): IssueFilters {
-  const current = filterValues(filters, field);
-  const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
-  return setFilterValues(filters, field, next);
+/** Whether the panel shows the field as "is" or "is not": `undefined` when it has no condition to show. */
+export function filterOperator(filters: IssueFilters, field: FilterField): SectionOperator | undefined {
+  return panelSection(filters, field)?.operator;
 }
 
 /**
- * The filters with the `is any of` condition of one field replaced (added when the field had none, removed when `next`
- * is empty). Values are put in canonical order and repeats dropped; conditions with other operators
- * stay as they are.
+ * The filters with `value` added to a field, or removed when it is there already (a checkmark in the panel). `operator`
+ * is what a new condition is: the one it has keeps its own.
+ *
+ * "No label" stands alone: checking it unchecks the labels, and checking a label unchecks it. A condition can't be "has
+ * label A or has no label" and still mean the same under "match any" and "match all", so the panel doesn't make one.
  */
-export function setFilterValues(filters: IssueFilters, field: FilterField, next: readonly string[]): IssueFilters {
+export function toggleFilterValue(
+  filters: IssueFilters,
+  field: FilterField,
+  value: string,
+  operator: SectionOperator = 'is',
+): IssueFilters {
+  const current = filterValues(filters, field);
+  const kind = filterOperator(filters, field) ?? operator;
+  let next: readonly string[];
+  if (field === 'label' && value === NO_LABEL) {
+    next = current.includes(NO_LABEL) ? [] : [NO_LABEL];
+  } else {
+    const labels = field === 'label' ? current.filter((v) => v !== NO_LABEL) : current;
+    next = labels.includes(value) ? labels.filter((v) => v !== value) : [...labels, value];
+  }
+  return setFilterValues(filters, field, next, kind);
+}
+
+/** The stored condition of a section: `undefined` for no values (the field filters nothing). */
+function sectionCondition(
+  field: FilterField,
+  operator: SectionOperator,
+  values: readonly string[],
+): IssueFilterCondition | undefined {
+  if (values.length === 0) return undefined;
+  if (field === 'label' && values.includes(NO_LABEL)) {
+    return makeCondition(field, operator === 'is' ? 'is_empty' : 'is_not_empty', []);
+  }
+  return makeCondition(field, operator === 'is' ? 'is_any_of' : 'is_none_of', values);
+}
+
+/**
+ * The filters with the condition of one field's section replaced (added when the field had none, removed when `next`
+ * is empty), as "is" (`operator`, "is any of") or "is not" ("is none of"). Values are put in canonical order and
+ * repeats dropped; the field's other conditions stay as they are.
+ */
+export function setFilterValues(
+  filters: IssueFilters,
+  field: FilterField,
+  next: readonly string[],
+  operator: SectionOperator = 'is',
+): IssueFilters {
   const index = panelConditionIndex(filters, field);
   const conditions = [...filters.conditions];
-  if (next.length === 0) {
+  const condition = sectionCondition(field, operator, next);
+  if (!condition) {
     if (index >= 0) conditions.splice(index, 1);
   } else if (index >= 0) {
-    conditions[index] = makeCondition(field, 'is_any_of', next);
+    conditions[index] = condition;
   } else {
-    conditions.push(makeCondition(field, 'is_any_of', next));
+    conditions.push(condition);
   }
   return filterOf(filters.match, conditions);
+}
+
+/** The filters with a field's section turned to "is" or "is not", keeping its values. Nothing to turn without values. */
+export function setFilterOperator(filters: IssueFilters, field: FilterField, operator: SectionOperator): IssueFilters {
+  const values = filterValues(filters, field);
+  if (values.length === 0 || filterOperator(filters, field) === operator) return filters;
+  return setFilterValues(filters, field, values, operator);
+}
+
+/** The filters with "Match all" or "Match any" chosen. */
+export function setFilterMatch(filters: IssueFilters, match: 'all' | 'any'): IssueFilters {
+  return filters.match === match ? filters : filterOf(match, filters.conditions);
 }
 
 /** The filters with every condition of one field removed: the × on its chip. */

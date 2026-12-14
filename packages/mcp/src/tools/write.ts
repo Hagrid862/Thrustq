@@ -32,7 +32,7 @@ const idempotencyKey = z
   .string()
   .min(1)
   .max(IDEMPOTENCY_KEY_MAX_LENGTH)
-  .regex(/^[\x20-\x7e]+$/, 'Printable characters only')
+  .regex(/^[\x21-\x7e]+$/, 'Printable characters without spaces')
   .optional()
   .describe(
     'Send the same key again to retry this call safely after a timeout: nothing is done twice. Make a new key for a different call',

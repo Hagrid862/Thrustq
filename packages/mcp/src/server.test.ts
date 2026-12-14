@@ -372,6 +372,17 @@ describe('read tools', () => {
 describe('write tools', () => {
   const written = (fake: { seen: Seen[] }) => fake.seen.filter((request) => request.method !== 'GET');
 
+  it('refuses an idempotency key with a space before any request is sent', async () => {
+    const { client, fake } = await start(api('read_write'));
+    const result = await client.callTool({
+      name: 'add_comment',
+      arguments: { issue: 'WEB-42', body: 'Hi', idempotency_key: 'a b' },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/without spaces/);
+    expect(written(fake)).toHaveLength(0);
+  });
+
   it('creates an issue in a team’s Triage project, with an idempotency key, as the shared schema allows', async () => {
     const { client, fake } = await start(
       api('read_write', (request) =>

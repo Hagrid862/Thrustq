@@ -18,6 +18,7 @@ import {
   createActivityEvent,
   createActivityEventRef,
   createComment,
+  createCycle,
   createIssue,
   createIssueAlias,
   createIssueLabel,
@@ -100,6 +101,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const owner = await createWorkspaceMember(db, { workspaceId, role: 'owner' });
       const team = await createTeam(db, { workspaceId });
       const member = await createTeamMember(db, { teamId: team.id });
+      const theCycle = await createCycle(db, { teamId: team.id });
       const project = await createProject(db, { teamId: team.id, access: 'private' });
       const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
       const theIssue = await createIssue(db, {
@@ -125,6 +127,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         owner,
         team,
         member,
+        cycle: theCycle,
         project,
         projectMember,
         issue: theIssue,
@@ -181,6 +184,9 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       },
       team_member: async () => {
         expect(await upserted('team_member', f.member.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
+      cycle: async () => {
+        expect(await upserted('cycle', f.cycle.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
       },
       project: async () => {
         expect(await upserted('project', f.project.id, f.workspaceId)).toMatchObject(
@@ -298,7 +304,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
     it('registers the data model scopes', () => {
       const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
       expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label']);
-      expect(byScope('team')).toEqual(['team', 'team_member']);
+      expect(byScope('team')).toEqual(['team', 'team_member', 'cycle']);
       expect(byScope('user')).toEqual(['assignment_marker', 'saved_view']);
       expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
     });

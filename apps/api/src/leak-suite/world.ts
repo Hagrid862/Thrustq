@@ -29,6 +29,7 @@ import {
 import { changes } from '../sync/change-writer.js';
 import {
   createComment,
+  createCycle,
   createIssue,
   createIssueLabel,
   createLabel,
@@ -133,6 +134,8 @@ export interface World {
   readonly ids: {
     readonly teamT: string;
     readonly teamB: string;
+    /** The cycle of team T. */
+    readonly cycleT: string;
     readonly projectP: string;
     readonly projectS: string;
     readonly projectA: string;
@@ -356,6 +359,11 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     .where(inArray(teamMember.teamId, [teamT.id, teamB.id]))) {
     track('team_member', row.id, `member of team ${row.teamId}`, row.teamId === teamT.id ? inP : inB);
   }
+  // Cycles (#419) are in the team scope too: a cycle's name is the text a leak would show.
+  const cycleOfT = await createCycle(db, { teamId: teamT.id, name: 'Cycle zq-cycle-t' });
+  const cycleOfB = await createCycle(db, { teamId: teamB.id, name: 'Cycle zq-cycle-b' });
+  track('cycle', cycleOfT.id, 'cycle of team T', inP, { needles: [cycleOfT.name ?? ''] });
+  track('cycle', cycleOfB.id, 'cycle of team B', inB, { needles: [cycleOfB.name ?? ''] });
 
   // Project scope: the projects, their members and the families of their issues.
   track('project', projectP.id, 'project P', inP, { needles: [projectP.name, projectP.prefix], projects: ['P'] });
@@ -561,6 +569,7 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     ids: {
       teamT: teamT.id,
       teamB: teamB.id,
+      cycleT: cycleOfT.id,
       projectP: projectP.id,
       projectS: projectS.id,
       projectA: projectA.id,

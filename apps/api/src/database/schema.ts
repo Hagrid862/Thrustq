@@ -7,6 +7,10 @@ import {
   activityEventRefSideSchema,
   apiTokenScopeSchema,
   appliedResultSchema,
+  CYCLE_DEFAULT_LENGTH_WEEKS,
+  CYCLE_DEFAULT_START_WEEKDAY,
+  CYCLE_LENGTH_WEEKS_MAX,
+  CYCLE_LENGTH_WEEKS_MIN,
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
@@ -39,6 +43,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   check,
   customType,
   date,
@@ -168,11 +173,23 @@ export const team = pgTable(
       .references(() => workspace.id, { onDelete: 'restrict' }),
     name: text().notNull(),
     defaultProjectId: uuid().notNull(),
+    /** Cycles (docs/product/cycles.md, P1). Off until an owner turns them on: `team.set_cycle_settings`. */
+    cyclesEnabled: boolean().notNull().default(false),
+    cycleLengthWeeks: smallint().notNull().default(CYCLE_DEFAULT_LENGTH_WEEKS),
+    /** 0 is Sunday … 6 Saturday, as `extract(dow …)`. */
+    cycleStartWeekday: smallint().notNull().default(CYCLE_DEFAULT_START_WEEKDAY),
+    /** The owner who last changed the cycle settings: the person named by a rollover's Activity entry (P3). */
+    cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('team_default_project_id_unique').on(t.defaultProjectId),
+    check(
+      'team_cycle_length_weeks_check',
+      sql`${t.cycleLengthWeeks} between ${number(CYCLE_LENGTH_WEEKS_MIN)} and ${number(CYCLE_LENGTH_WEEKS_MAX)}`,
+    ),
+    check('team_cycle_start_weekday_check', sql`${t.cycleStartWeekday} between 0 and 6`),
     // The target of the composite foreign key that keeps a project in its team's workspace.
     unique('team_id_workspace_id_unique').on(t.id, t.workspaceId),
     // The Triage project belongs to this team. Deferred in the migration.
@@ -201,6 +218,42 @@ export const teamMember = pgTable(
   (t) => [
     unique('team_member_team_id_user_id_unique').on(t.teamId, t.userId),
     index('team_member_user_id_idx').on(t.userId),
+  ],
+);
+
+/**
+ * A team's cycle (docs/product/cycles.md, P1). `number` counts per team from 1 and never changes, so "Cycle 5" stays
+ * Cycle 5 when the dates of a cycle that has not started are laid out again. `starts_on` and `ends_on` are whole days in
+ * UTC and `ends_on` belongs to the cycle. Rows are created and removed only by the cycle service; issues join a cycle
+ * with `issue.cycle_id` (#421).
+ */
+export const cycle = pgTable(
+  'cycle',
+  {
+    id: id(),
+    /** Copied from the team, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    teamId: uuid().notNull(),
+    number: integer().notNull(),
+    /** Optional. Without one a cycle is shown as "Cycle {number}". */
+    name: text(),
+    startsOn: date({ mode: 'string' }).notNull(),
+    endsOn: date({ mode: 'string' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('cycle_team_id_number_unique').on(t.teamId, t.number),
+    // The team, in the same workspace as the cycle.
+    foreignKey({
+      name: 'cycle_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('restrict'),
+    index('cycle_team_id_starts_on_idx').on(t.teamId, t.startsOn),
+    check('cycle_name_check', isName(t.name)),
+    check('cycle_dates_check', sql`${t.endsOn} >= ${t.startsOn}`),
   ],
 );
 
@@ -354,11 +407,17 @@ export const issue = pgTable(
     parentId: uuid(),
     /** `YYYY-MM-DD`, without a time zone. */
     dueDate: date({ mode: 'string' }),
+    /**
+     * The issue's cycle, in the team that owns its project (P2). Set from #421 on; not on the wire until then.
+     * Restrict: a cycle with issues is never deleted.
+     */
+    cycleId: uuid().references(() => cycle.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('issue_project_id_number_unique').on(t.projectId, t.number),
+    index('issue_cycle_id_idx').on(t.cycleId).where(sql`${t.cycleId} is not null`),
     // The target of the parent foreign key.
     unique('issue_id_project_id_unique').on(t.id, t.projectId),
     foreignKey({
@@ -826,6 +885,8 @@ export type NewWorkspaceMember = typeof workspaceMember.$inferInsert;
 export type Team = typeof team.$inferSelect;
 export type NewTeam = typeof team.$inferInsert;
 export type TeamMember = typeof teamMember.$inferSelect;
+export type Cycle = typeof cycle.$inferSelect;
+export type NewCycle = typeof cycle.$inferInsert;
 export type NewTeamMember = typeof teamMember.$inferInsert;
 export type Project = typeof project.$inferSelect;
 export type NewProject = typeof project.$inferInsert;

@@ -49,3 +49,23 @@ export function otherIssueOfRelation(relation: IssueRelationKey, issueId: string
   if (relation.issue_id === issueId) return relation.related_issue_id;
   return relation.related_issue_id === issueId ? relation.issue_id : null;
 }
+
+/**
+ * The columns of a relation as `issue_relation.add` and `.remove` take them, for `issueId` reading it as `side`: "A
+ * blocked by B" is "B blocks A", "A duplicated by B" is "B is a duplicate of A". The API and the MCP take a relation
+ * from the side of the issue they are looking at, so this is the one place that turns it around.
+ */
+export function issueRelationKeyFromSide(side: IssueRelationSide, issueId: string, otherId: string): IssueRelationKey {
+  switch (side) {
+    case 'blocks':
+      return { issue_id: issueId, related_issue_id: otherId, type: 'blocks' };
+    case 'blocked_by':
+      return { issue_id: otherId, related_issue_id: issueId, type: 'blocks' };
+    case 'duplicate_of':
+      return { issue_id: issueId, related_issue_id: otherId, type: 'duplicate_of' };
+    case 'duplicated_by':
+      return { issue_id: otherId, related_issue_id: issueId, type: 'duplicate_of' };
+    case 'related':
+      return canonicalIssueRelation({ issue_id: issueId, related_issue_id: otherId, type: 'related' });
+  }
+}

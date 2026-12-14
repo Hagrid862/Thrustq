@@ -37,7 +37,7 @@ Every error has the same body, `{ "code", "message", "requestId" }`, and `valida
 | `401` | `unauthorized` | No token, or a malformed, unknown, revoked or expired one: one answer for all |
 | `403` | `forbidden` | The token is `read` and the route writes ("This API token can only read") |
 | `404` | `not_found` | It does not exist, **or you may not see it**: the same body, so an answer never confirms a private project, issue or person |
-| `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, an archived project |
+| `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, an archived project (also for a relation, on either issue) |
 | `429` | `rate_limited` | More than 60 writes in a minute with one token, more than 3 searches (or lists with `q`) from one person in flight, more than 50 searches waiting for their turn, or a search that waited more than 10 s. `Retry-After` says when |
 | `503` | `service_unavailable` | A search or a text filter took over 5 s and was cancelled: the text is too much to search in that time |
 
@@ -48,7 +48,7 @@ All need a token of either scope.
 | Route | Answers |
 | --- | --- |
 | `GET /api/workspaces/{workspaceId}/issues` | A page of issues you may see. Filters below |
-| `GET /api/issues/{idOrKey}` | One issue with its description, sub-issues, and the first page of its comments and Activity |
+| `GET /api/issues/{idOrKey}` | One issue with its description, sub-issues, [relations](#relations), and the first page of its comments and Activity |
 | `GET /api/issues/{idOrKey}/comments` | The comments, oldest first, paged |
 | `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see |
 | `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own) |
@@ -159,6 +159,8 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_parent` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null` and `parent_id: null` clear |
 | `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine |
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
+| `POST /api/issues/{idOrKey}/relations` | `issue_relation.add` | `{ "type", "related_issue" }`, answers the issue with its [relations](#relations). Adding one that exists is fine |
+| `DELETE /api/issues/{idOrKey}/relations/{relationId}` | `issue_relation.remove` | The `id` the issue lists the relation with. Answers the issue. A relation that is not on this issue is `404` |
 | `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as |
 | `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); any current member may make a label, as in the app |
 
@@ -193,6 +195,31 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer 
 - An assignee must be a current member who can see the project (`409` otherwise). Assigning someone else makes the "new" marker for them, as in the app; assigning yourself does not.
 - Writing to an issue or comment in a project you may not see is `404`, whatever the body.
 
+### Relations
+
+Issue relations ([#430](https://github.com/Hagrid862/Thrustq/issues/430), roadmap rule P15): **blocks**, **related** and **duplicate of**, between any two issues of one workspace, whatever their projects and teams. Every answer that has an issue (`GET /api/issues/{idOrKey}`, and each write) has `relations`, oldest first, at most 100:
+
+```json
+"relations": [
+  { "id": "019d…", "type": "blocked_by", "issue": { "id": "019b…", "key": "WEB-7", "title": "Add the schema", "status": "todo" } }
+]
+```
+
+- The list is cut at 100, oldest first, and nothing marks a cut: an issue with more relations has some the API cannot show, and their ids cannot be found here (remove them in the web app). The MCP's `remove_relation` fails, and does not say "not there", when the list is full and the relation is not in it.
+- `type` is how **this** issue reads the relation: `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue reads it turned around. The relation is stored once for both sides, and `id` is the same from either end.
+- **Only a relation to an issue you can see is listed.** A relation to an issue in a project you may not see is not in the answer, and nothing counts it: the visibility rule is the sync pull's, so the API shows the relations the web app would hold.
+- `POST /api/issues/{idOrKey}/relations` takes `{ "type": "<side>", "related_issue": "WEB-7" }` from the side of the issue in the path: `"blocked_by"` means WEB-7 blocks this issue. `related_issue` is a key (any key it ever had) or an id, in the same workspace. An issue related to itself is `400`; an issue you can't see, either one, is `404`; a project that is archived, on either issue, is `409`. A `related` pair reads the same from both ends, so sending it from either end is one relation.
+- "Mark as duplicate of" in the web app also cancels the issue (P15). Here `duplicate_of` only adds the relation: send `PATCH` with `{"status":"canceled"}` too if you want that.
+- Both writes are offline mutations of the sync protocol and leave what the web app's do: the `issue_relation` change (carrying the other issue's project when it differs) and one Activity entry on **each** issue, which the [parity test](../../apps/api/src/issue-api/issue-api.spec.ts) pins. They take an `Idempotency-Key`. A retried `DELETE` with the same key gets the first answer, though the relation is gone by then.
+
+```bash
+# WEB-42 is blocked by WEB-7
+curl -s -X POST "$TQ/api/issues/WEB-42/relations" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"type":"blocked_by","related_issue":"WEB-7"}'
+# Remove it, with the id from the issue's relations
+curl -s -X DELETE "$TQ/api/issues/WEB-42/relations/$RELATION_ID" -H "Authorization: Bearer $TOKEN"
+```
+
 ### Retrying safely: `Idempotency-Key`
 
 Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a write. It becomes the mutation's `client_mutation_id`: the server stores the result of every `(client, mutation)` for 30 days, so **the same key sent again gets the first answer and changes nothing** (the answer then has `Idempotent-Replayed: true`). A rejection is replayed too. Use it for every write a script or an agent may repeat after a timeout.
@@ -207,7 +234,7 @@ Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a wr
 
 - **Writes:** 60 a minute per token, over every write route (`429` with `Retry-After`). Reads are not rate limited, except that the expensive ones (search, `q`) share three slots per process (see Search); the same token's failed lookups count as for any route ([API tokens](api-tokens.md#what-401-403-and-429-mean)).
 - **Body size:** the write routes take up to **1 MB** of JSON (a description or a comment is at most 100,000 characters, which is more than 100 kB once it is escaped); every other route keeps 100 kB. Over the limit is `400`.
-- A list page is at most 100 items, a create names at most 100 labels, and an issue answers at most 100 sub-issues (read more with `parent_id=` on the list).
+- A list page is at most 100 items, a create names at most 100 labels, and an issue answers at most 100 sub-issues (read more with `parent_id=` on the list) and 100 relations.
 
 ## Who sees what
 

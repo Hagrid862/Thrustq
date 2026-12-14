@@ -25,7 +25,9 @@ Everything of the workspace, private projects and archived projects included (an
 
 Not in the file: invitations, the "new" markers of assigned issues, sign-in and session data, and the sync change log. They are not workspace content.
 
-Not in the file yet: relations between issues (the `issue_relation` rows; they arrive with [#430](https://github.com/Hagrid862/Thrustq/issues/430)), and cycles (the team's cycle settings, the `cycle` rows and each issue's `cycle_id`). Issues can be in a cycle since [#421](https://github.com/Hagrid862/Thrustq/issues/421); the file still leaves it out, and an issue's `cycle_changed` Activity entries carry cycle ids that the file cannot resolve. They arrive as a new `version` of the format (open point 9 of [cycles](../product/cycles.md#open-points)).
+Not in the file yet: cycles (the team's cycle settings, the `cycle` rows and each issue's `cycle_id`). Issues can be in a cycle since [#421](https://github.com/Hagrid862/Thrustq/issues/421); the file still leaves it out, and an issue's `cycle_changed` Activity entries carry cycle ids that the file cannot resolve. They arrive as a new `version` of the format (open point 9 of [cycles](../product/cycles.md#open-points)).
+
+Relations between issues are in the file ([#430](https://github.com/Hagrid862/Thrustq/issues/430), roadmap rule P15): the `relations` list at the end. It is a new member, so `version` stays `1`: a reader that knows version 1 ignores it, as the format promises.
 
 The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/export.ts`](../../packages/shared/src/export.ts); a file validates against it.
 
@@ -39,11 +41,12 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
   "teams": [ /* … */ ],
   "projects": [ /* … */ ],
   "labels": [ /* … */ ],
-  "issues": [ /* … */ ]
+  "issues": [ /* … */ ],
+  "relations": [ /* … */ ]
 }
 ```
 
-The file starts with the small lists and ends with `issues`, the large one. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+The file starts with the small lists and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
 
 All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
 
@@ -119,16 +122,31 @@ Grouped by project in the order of `projects`, then by number.
 | --- | --- | --- |
 | `id`, `createdAt` | | |
 | `actorId` | uuid | Who made the change. For an automatic unassignment, the person whose action caused it |
-| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted` |
+| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `relation_added`, `relation_removed` |
 | `data` | object | Old and new values; the shape follows from `kind`, as in the [data model](../architecture/data-model.md#activity_event) (`{ "from": "todo", "to": "done" }`; `label_*` carry `label_id`) |
 | `commentId` | uuid or null | For the comment kinds. The comment may be deleted |
+| `relatedIssue` | object or null | For `relation_added` and `relation_removed`: `{ "projectId", "identifier" }`, the issue at the other end and its ID then. `data` says only how this issue read the relation, so this is what names the other issue, also after the relation was removed. `null` for the other kinds |
 | `moved` | object or null | For `moved`: `{ "from": { "projectId", "identifier" }, "to": { "projectId", "identifier" } }`, the issue's ID in each project |
+
+A relation shows in the Activity of **both** its issues as `relation_added` or `relation_removed`, with `data` `{ "type": … }` as that issue reads the relation (`blocks`, `blocked_by`, `related`, `duplicate_of`, `duplicated_by`); the other issue is not in `data`: it is `relatedIssue` of the entry (and, while the relation exists, in `relations`).
 
 Descriptions are not copied into Activity: a `description_changed` entry has only the version number.
 
+### `relations`
+
+One element for each relation, once for both of its issues, after `issues`, in the order of their `id`. An owner sees every issue, so every relation of the workspace is here; the export reads both ends through the same visibility filter as the issues.
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid | The relation's own id |
+| `issueId`, `relatedIssueId` | uuid | The `id`s of two entries of `issues`. For `blocks`, `issueId` blocks `relatedIssueId` (which reads "blocked by"); for `duplicate_of`, `issueId` is a duplicate of `relatedIssueId` (which reads "duplicated by"). A `related` pair has no direction and is stored in id order |
+| `type` | string | `blocks`, `related`, `duplicate_of` |
+| `createdBy` | uuid | A `userId` |
+| `createdAt` | timestamp | |
+
 ## How it is built, and its limits
 
-- The API streams the file. It writes the small lists, then reads the issues a project at a time in batches of 200 with their labels, comments and Activity, and sends each batch before reading the next. Memory is one batch, not the workspace, and the browser saves the stream to disk as it arrives. A 1,000-issue workspace is tested ([`workspace-export.spec.ts`](../../apps/api/src/workspace/workspace-export.spec.ts)).
+- The API streams the file. It writes the small lists, then reads the issues a project at a time in batches of 200 with their labels, comments and Activity, then the relations in batches of 200 by id, and sends each batch before reading the next. Memory is one batch, not the workspace, and the browser saves the stream to disk as it arrives. A 1,000-issue workspace is tested ([`workspace-export.spec.ts`](../../apps/api/src/workspace/workspace-export.spec.ts)).
 - The status line is sent before the end of the file. If the server fails halfway, it closes the connection without finishing, so the download fails in the browser instead of ending as a complete-looking file. A file that ends with `\n  ]\n}\n` is complete.
 - One long read holds one database connection and a transaction for as long as the download takes, so exports are capped: one per workspace and two at a time on a server (`MAX_CONCURRENT_EXPORTS`), the rest get 429. The cap is per API process.
 - A client that disconnects stops its export. A client that stays connected but stops reading is cut off after 30 seconds without room in the connection (`EXPORT_DRAIN_TIMEOUT_MS`), and PostgreSQL ends the transaction after 60 seconds idle as a backstop. Either way the connection goes back to the pool and the download fails.

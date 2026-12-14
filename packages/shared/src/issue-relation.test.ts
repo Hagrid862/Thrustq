@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalIssueRelation, issueRelationSide, otherIssueOfRelation } from './issue-relation.js';
+import {
+  canonicalIssueRelation,
+  issueRelationKeyFromSide,
+  issueRelationSide,
+  issueRelationSideSchema,
+  otherIssueOfRelation,
+} from './issue-relation.js';
 
 const LOW = '01939000-0000-7000-8000-0000000000d1';
 const HIGH = '01939000-0000-7000-8000-0000000000d2';
@@ -43,5 +49,54 @@ describe('issue relations', () => {
     expect(otherIssueOfRelation(relation, 'someone-else')).toBeNull();
     expect(otherIssueOfRelation(relation, LOW)).toBe(HIGH);
     expect(otherIssueOfRelation(relation, HIGH)).toBe(LOW);
+  });
+
+  it('turns a side into the stored columns, so that the issue reads the relation as it was given', () => {
+    expect(issueRelationKeyFromSide('blocks', LOW, HIGH)).toEqual({
+      issue_id: LOW,
+      related_issue_id: HIGH,
+      type: 'blocks',
+    });
+    expect(issueRelationKeyFromSide('blocked_by', LOW, HIGH)).toEqual({
+      issue_id: HIGH,
+      related_issue_id: LOW,
+      type: 'blocks',
+    });
+    expect(issueRelationKeyFromSide('duplicate_of', HIGH, LOW)).toEqual({
+      issue_id: HIGH,
+      related_issue_id: LOW,
+      type: 'duplicate_of',
+    });
+    expect(issueRelationKeyFromSide('duplicated_by', HIGH, LOW)).toEqual({
+      issue_id: LOW,
+      related_issue_id: HIGH,
+      type: 'duplicate_of',
+    });
+    // A related pair is in id order whichever end names it.
+    for (const [own, other] of [
+      [LOW, HIGH],
+      [HIGH, LOW],
+    ] as const) {
+      expect(issueRelationKeyFromSide('related', own, other)).toEqual({
+        issue_id: LOW,
+        related_issue_id: HIGH,
+        type: 'related',
+      });
+    }
+  });
+
+  it('round-trips every side: the issue that asked reads back what it said, the other reads it turned around', () => {
+    const turned = {
+      blocks: 'blocked_by',
+      blocked_by: 'blocks',
+      related: 'related',
+      duplicate_of: 'duplicated_by',
+      duplicated_by: 'duplicate_of',
+    } as const;
+    for (const side of issueRelationSideSchema.options) {
+      const key = issueRelationKeyFromSide(side, HIGH, LOW);
+      expect(issueRelationSide(key, HIGH), side).toBe(side);
+      expect(issueRelationSide(key, LOW), side).toBe(turned[side]);
+    }
   });
 });

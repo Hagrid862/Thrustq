@@ -60,6 +60,13 @@ function store(
         issue(SECRET_SUB, SECURITY, 9, { title: 'Secret sub-issue', parent_id: ISSUE, description: 'Hidden.' }),
       ],
       issue_label: [{ ...rows.issueLabel(id('f1'), ISSUE), label_id: BUG }],
+      // Four relations of WEB-42: two to issues Cal sees, two to ones in the private Security project.
+      issue_relation: [
+        rows.issueRelation(id('a1'), PARENT, ISSUE),
+        rows.issueRelation(id('a2'), ISSUE, SUB_DONE, 'related'),
+        rows.issueRelation(id('a3'), ISSUE, SECRET_PARENT),
+        rows.issueRelation(id('a4'), SECRET_SUB, ISSUE, 'duplicate_of'),
+      ],
       comment: [
         comment(id('c1'), ANA, 'Can you reproduce it?', '2026-12-10T09:30:00.000Z'),
         comment(id('c2'), BEN, 'Yes, with throttling on.', '2026-12-10T10:05:00.000Z'),
@@ -118,6 +125,13 @@ describe('buildIssuePrompt (F18, D26)', () => {
 
       Hidden.
 
+      ## Relations
+
+      - Blocks: SEC-8: Rotate the signing keys (Todo)
+      - Blocked by: WEB-40: Reliable sign-in (In Progress)
+      - Related to: WEB-43: Log the failure (Done)
+      - Duplicated by: SEC-9: Secret sub-issue (Todo)
+
       ## Comments
 
       ### Ana, 2026-12-10 09:30 UTC
@@ -138,6 +152,38 @@ describe('buildIssuePrompt (F18, D26)', () => {
     expect(text).toContain('SITE-3: Show a retry message');
     expect(text).toContain('WEB-43: Log the failure');
     for (const hidden of ['SEC-9', 'Secret sub-issue', 'Hidden.', 'Security']) expect(text).not.toContain(hidden);
+  });
+
+  it('lists the relations as the issue reads them, and never one to an issue the person cannot see', () => {
+    // Ben sees Security: all four relations, in the order of the sides, each named as WEB-42 reads it.
+    const ben = prompt(BEN) as string;
+    expect(ben).toContain(
+      [
+        '## Relations',
+        '',
+        '- Blocks: SEC-8: Rotate the signing keys (Todo)',
+        '- Blocked by: WEB-40: Reliable sign-in (In Progress)',
+        '- Related to: WEB-43: Log the failure (Done)',
+        '- Duplicated by: SEC-9: Secret sub-issue (Todo)',
+      ].join('\n'),
+    );
+    // Cal does not: the two relations to Security are not there, and nothing counts them.
+    const cal = prompt(CAL) as string;
+    expect(cal).toContain(
+      [
+        '## Relations',
+        '',
+        '- Blocked by: WEB-40: Reliable sign-in (In Progress)',
+        '- Related to: WEB-43: Log the failure (Done)',
+        '',
+        '## Comments',
+      ].join('\n'),
+    );
+    for (const hidden of ['SEC-8', 'Rotate the signing keys', 'Duplicated by', 'Blocks:']) {
+      expect(cal).not.toContain(hidden);
+    }
+    // An issue with no visible relation has no section at all.
+    expect(prompt(CAL, SUB_OPEN)).not.toContain('## Relations');
   });
 
   it('leaves out a parent in a project the person cannot see, without naming it', () => {

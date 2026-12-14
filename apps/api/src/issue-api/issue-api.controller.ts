@@ -27,8 +27,10 @@ import {
 import {
   type ActivityPage,
   type AddIssueLabelBody,
+  type AddIssueRelationBody,
   activityPageSchema,
   addIssueLabelBodySchema,
+  addIssueRelationBodySchema,
   type Comment,
   type CommentPage,
   type CreateCommentBody,
@@ -48,6 +50,7 @@ import {
   type IssuePage,
   type IssuePageQuery,
   type IssueRefParams,
+  type IssueRelationParams,
   type IssueWriteQuery,
   issueDetailSchema,
   issueGetQuerySchema,
@@ -56,6 +59,7 @@ import {
   issuePageQuerySchema,
   issuePageSchema,
   issueRefParamsSchema,
+  issueRelationParamsSchema,
   issueSchema,
   issueWriteQuerySchema,
   type LabelRef,
@@ -284,6 +288,57 @@ export class IssueApiController {
     return reply(
       response,
       await this.writer.removeLabel(user, params.idOrKey, query.workspace_id, params.labelId, keyOf(key)),
+    );
+  }
+
+  /**
+   * Adds a relation (`issue_relation.add`) from the side of this issue: `blocks`, `blocked_by`, `related`,
+   * `duplicate_of` or `duplicated_by`. Adding one that exists is fine. Answers the issue with its relations.
+   */
+  @Post('issues/:idOrKey/relations')
+  @AllowApiToken('read_write')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @idempotencyHeader
+  @ApiOkResponse({ standardSchema: issueSchema })
+  @ApiBadRequestResponse({ description: 'The body is not valid, or an issue is related to itself' })
+  @ApiForbiddenResponse({ description: 'The API token can only read' })
+  @ApiNotFoundResponse({ description: 'Either issue is not found, or not one the caller may see: both answer alike' })
+  @ApiConflictResponse({ description: 'The project of either issue is archived' })
+  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  async addRelation(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: issueRefParamsSchema }) params: IssueRefParams,
+    @Query({ schema: issueWriteQuerySchema }) query: IssueWriteQuery,
+    @Body({ schema: addIssueRelationBodySchema }) body: AddIssueRelationBody,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Issue> {
+    return reply(response, await this.writer.addRelation(user, params.idOrKey, query.workspace_id, body, keyOf(key)));
+  }
+
+  /**
+   * Removes a relation (`issue_relation.remove`) by the `id` the issue lists it with. Answers the issue with its
+   * remaining relations.
+   */
+  @Delete('issues/:idOrKey/relations/:relationId')
+  @AllowApiToken('read_write')
+  @Header('Cache-Control', 'no-store')
+  @idempotencyHeader
+  @ApiOkResponse({ standardSchema: issueSchema })
+  @ApiForbiddenResponse({ description: 'The API token can only read' })
+  @ApiConflictResponse({ description: 'The project of either issue is archived' })
+  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  async removeRelation(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: issueRelationParamsSchema }) params: IssueRelationParams,
+    @Query({ schema: issueWriteQuerySchema }) query: IssueWriteQuery,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Issue> {
+    return reply(
+      response,
+      await this.writer.removeRelation(user, params.idOrKey, query.workspace_id, params.relationId, keyOf(key)),
     );
   }
 

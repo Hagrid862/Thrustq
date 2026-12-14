@@ -417,7 +417,16 @@ describe('client leak suite: Activity, comments and the copied prompt', () => {
       expect(prompt, 'a visible issue').not.toBeNull();
       expectNothingHidden(prompt ?? '', ben, 'the prompt');
     }
+    // The open issue has a relation to a private issue (#430): Ben's prompt lists the one he sees both ends of, and the
+    // one to the private issue is nowhere in it. Ana, who sees both, reads both.
+    const benOpen = buildIssuePrompt(ben.query(), { issueId: ISSUES.open, userId: BEN, link }) ?? '';
+    expect(benOpen).toContain('## Relations');
+    expect(benOpen).toContain('- Related to: ');
+    expect(benOpen).not.toContain('- Blocks: ');
     const ana = await openClient(server, ANA);
+    const anaOpen = buildIssuePrompt(ana.query(), { issueId: ISSUES.open, userId: ANA, link }) ?? '';
+    expect(anaOpen).toContain('- Blocks: ');
+    expect(anaOpen).toContain('zq-secret-title');
     expect(buildIssuePrompt(ana.query(), { issueId: ISSUES.secret, userId: ANA, link })).toContain('zq-secret-title');
     // The same copy, asked in the name of someone who may not see the project, builds nothing.
     expect(buildIssuePrompt(ana.query(), { issueId: ISSUES.secret, userId: BEN, link })).toBeNull();

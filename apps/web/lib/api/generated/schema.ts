@@ -369,6 +369,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{idOrKey}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IssueApiController_addRelation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{idOrKey}/relations/{relationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["IssueApiController_removeRelation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/teams": {
         parameters: {
             query?: never;
@@ -3087,6 +3119,20 @@ export interface operations {
                             /** Format: date-time */
                             updated_at: string;
                         }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            };
+                        }[];
                     };
                 };
             };
@@ -3428,6 +3474,20 @@ export interface operations {
                             /** Format: date-time */
                             updated_at: string;
                         }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            };
+                        }[];
                         comments: {
                             items: {
                                 /** Format: uuid */
@@ -3645,6 +3705,20 @@ export interface operations {
                             created_at: string;
                             /** Format: date-time */
                             updated_at: string;
+                        }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            };
                         }[];
                     };
                 };
@@ -4093,6 +4167,20 @@ export interface operations {
                             /** Format: date-time */
                             updated_at: string;
                         }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            };
+                        }[];
                     };
                 };
             };
@@ -4270,6 +4358,20 @@ export interface operations {
                             /** Format: date-time */
                             updated_at: string;
                         }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            };
+                        }[];
                     };
                 };
             };
@@ -4293,6 +4395,404 @@ export interface operations {
             };
             /** @description Not found, or not something the caller may see: both answer alike */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token. `Retry-After` says when. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueApiController_addRelation: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                    related_issue: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        number: number;
+                        /** Format: uuid */
+                        workspace_id: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /** @enum {string} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        assignee: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        labels: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "red" | "blue" | "purple" | "orange" | "green";
+                        }[];
+                        project: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            prefix: string;
+                            /** Format: uuid */
+                            team_id: string;
+                            archived: boolean;
+                        };
+                        parent: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                        } | null;
+                        /** Format: date */
+                        due_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        creator: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        description: string;
+                        description_version: number;
+                        sub_issues: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description The body is not valid, or an issue is related to itself */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Either issue is not found, or not one the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The project of either issue is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token. `Retry-After` says when. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    IssueApiController_removeRelation: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: {
+                /** @description Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                idOrKey: string;
+                relationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        number: number;
+                        /** Format: uuid */
+                        workspace_id: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                        /** @enum {string} */
+                        priority: "urgent" | "high" | "medium" | "low" | "none";
+                        assignee: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        } | null;
+                        labels: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "red" | "blue" | "purple" | "orange" | "green";
+                        }[];
+                        project: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            prefix: string;
+                            /** Format: uuid */
+                            team_id: string;
+                            archived: boolean;
+                        };
+                        parent: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                        } | null;
+                        /** Format: date */
+                        due_date: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        creator: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        };
+                        description: string;
+                        description_version: number;
+                        sub_issues: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            number: number;
+                            /** Format: uuid */
+                            workspace_id: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                            assignee: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            } | null;
+                            labels: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                            }[];
+                            project: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                prefix: string;
+                                /** Format: uuid */
+                                team_id: string;
+                                archived: boolean;
+                            };
+                            parent: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                            } | null;
+                            /** Format: date */
+                            due_date: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        relations: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            type: "blocks" | "blocked_by" | "related" | "duplicate_of" | "duplicated_by";
+                            issue: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The project of either issue is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

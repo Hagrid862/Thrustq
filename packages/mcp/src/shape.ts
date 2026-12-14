@@ -31,6 +31,11 @@ export function describeIssue(issue: Issue, links: Links) {
     description: issue.description,
     description_version: issue.description_version,
     sub_issues: issue.sub_issues.map((sub) => ({ key: sub.key, title: sub.title, status: sub.status })),
+    // How this issue reads each relation (`blocked_by`, `duplicate_of`, …), only to issues the token's person can see.
+    relations: issue.relations.map((relation) => ({
+      type: relation.type,
+      issue: { key: relation.issue.key, title: relation.issue.title, status: relation.issue.status },
+    })),
   };
 }
 

@@ -118,6 +118,8 @@ describe('token reach, the static guard', () => {
         'POST /api/issues/{idOrKey}/labels: read_write',
         'DELETE /api/issues/{idOrKey}/labels/{labelId}: read_write',
         'POST /api/issues/{idOrKey}/comments: read_write',
+        'POST /api/issues/{idOrKey}/relations: read_write',
+        'DELETE /api/issues/{idOrKey}/relations/{relationId}: read_write',
       ].sort(),
     );
   });

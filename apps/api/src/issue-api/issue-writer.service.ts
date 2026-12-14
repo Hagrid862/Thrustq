@@ -1,10 +1,12 @@
 import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import {
+  type AddIssueRelationBody,
   type Comment,
   type CreateIssueBody,
   type CreateLabelBody,
   ISSUE_API_WRITES_PER_MINUTE,
   type Issue,
+  issueRelationKeyFromSide,
   type LabelRef,
   type MutationName,
   SYNC_PROTOCOL_VERSION,
@@ -187,6 +189,53 @@ export class IssueWriter {
     return { value: await this.reader.commentNow(user.userId, found.workspaceId, id), replayed };
   }
 
+  /**
+   * `POST /api/issues/{idOrKey}/relations`: `issue_relation.add`. The other issue is looked up as the caller, so one they
+   * can't see is a 404 like one that does not exist, and it must be in the same workspace.
+   */
+  async addRelation(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    body: AddIssueRelationBody,
+    key: string | undefined,
+  ): Promise<Written<Issue>> {
+    await this.limit(user);
+    const found = await this.reader.locate(user.userId, reference, workspaceId);
+    const other = await this.reader.locate(user.userId, body.related_issue, found.workspaceId);
+    const ids = new RequestIds(user.userId, key);
+    const replayed = await this.run(user, found.workspaceId, ids, 'issue_relation.add', 'issue_relation.add', {
+      ...issueRelationKeyFromSide(body.type, found.id, other.id),
+    });
+    return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
+  }
+
+  /**
+   * `DELETE /api/issues/{idOrKey}/relations/{relationId}`: `issue_relation.remove`. A relation that is not on this
+   * issue, or whose other issue the caller can't see, is a 404. A retry with the key of a delete that went through
+   * gets its stored answer: the relation is gone by then, so it is not looked up again.
+   */
+  async removeRelation(
+    user: RequestUser,
+    reference: string,
+    workspaceId: string | undefined,
+    relationId: string,
+    key: string | undefined,
+  ): Promise<Written<Issue>> {
+    await this.limit(user);
+    const found = await this.reader.locate(user.userId, reference, workspaceId);
+    const ids = new RequestIds(user.userId, key);
+    const part = 'issue_relation.remove';
+    let args: Record<string, unknown> = {};
+    if (!(await this.wasRun(user, ids, part))) {
+      const relation = await this.reader.relationOf(user.userId, found, relationId);
+      if (!relation) throw new NotFoundException();
+      args = { ...relation };
+    }
+    const replayed = await this.run(user, found.workspaceId, ids, part, 'issue_relation.remove', args);
+    return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
+  }
+
   private async label(
     user: RequestUser,
     reference: string,
@@ -242,10 +291,7 @@ export class IssueWriter {
   ): Promise<boolean> {
     const clientId = apiClientId(user.userId);
     const mutationId = ids.mutation(part);
-    const [stored] = await this.database.db
-      .select({ mutationId: clientMutationResult.mutationId })
-      .from(clientMutationResult)
-      .where(and(eq(clientMutationResult.clientId, clientId), eq(clientMutationResult.mutationId, mutationId)));
+    const stored = await this.wasRun(user, ids, part);
     const [entry] = await this.pushes.push(user.userId, {
       protocol_version: SYNC_PROTOCOL_VERSION,
       workspace_id: workspaceId,
@@ -254,6 +300,20 @@ export class IssueWriter {
     });
     if (!entry || entry.status === 'error') throw new InternalServerErrorException('Something went wrong');
     if (entry.status === 'rejected') throw rejectionToError(entry);
+    return stored;
+  }
+
+  /** Whether this request's mutation `part` has a stored result already: the request is a retry. */
+  private async wasRun(user: RequestUser, ids: RequestIds, part: string): Promise<boolean> {
+    const [stored] = await this.database.db
+      .select({ mutationId: clientMutationResult.mutationId })
+      .from(clientMutationResult)
+      .where(
+        and(
+          eq(clientMutationResult.clientId, apiClientId(user.userId)),
+          eq(clientMutationResult.mutationId, ids.mutation(part)),
+        ),
+      );
     return stored !== undefined;
   }
 }

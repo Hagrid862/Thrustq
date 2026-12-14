@@ -28,7 +28,15 @@ const READ_TOOLS = [
   'list_teams',
   'search_issues',
 ];
-const WRITE_TOOLS = ['add_comment', 'assign_issue', 'create_issue', 'set_issue_status', 'update_issue'];
+const WRITE_TOOLS = [
+  'add_comment',
+  'add_relation',
+  'assign_issue',
+  'create_issue',
+  'remove_relation',
+  'set_issue_status',
+  'update_issue',
+];
 
 const ws = `/api/workspaces/${ids.workspace}`;
 const path = (request: Seen) => request.path.split('?')[0];
@@ -278,6 +286,32 @@ describe('read tools', () => {
     });
   });
 
+  it('shows the relations of an issue as the issue reads them, without ids it can not use', async () => {
+    const { client } = await start(
+      api('read', (request) =>
+        path(request) === '/api/issues/WEB-42'
+          ? {
+              body: {
+                ...issueFull({
+                  relations: [
+                    {
+                      id: ids.relation,
+                      type: 'blocked_by',
+                      issue: { id: ids.other, key: 'WEB-7', title: 'Schema', status: 'todo' },
+                    },
+                  ],
+                }),
+                comments: { items: [], next_cursor: null },
+                activity: { items: [], next_cursor: null },
+              },
+            }
+          : undefined,
+      ),
+    );
+    const data = dataOf(await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } }));
+    expect(data.relations).toEqual([{ type: 'blocked_by', issue: { key: 'WEB-7', title: 'Schema', status: 'todo' } }]);
+  });
+
   it('turns a 404 into a sentence that says what to do', async () => {
     const { client } = await start(api('read'));
     const result = await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-999' } });
@@ -517,6 +551,126 @@ describe('write tools', () => {
     expect(dataOf(result)).toMatchObject({ issue: 'WEB-42', comment: { body: 'Fixed in the next release.' } });
   });
 
+  it('adds a relation from the side of the issue, as the shared schema allows', async () => {
+    const related = {
+      id: ids.relation,
+      type: 'blocked_by',
+      issue: { id: ids.other, key: 'WEB-7', title: 'Schema', status: 'todo' },
+    };
+    const { client, fake } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST' ? { body: issueFull({ relations: [related] }) } : undefined,
+      ),
+    );
+    const result = await client.callTool({
+      name: 'add_relation',
+      arguments: { issue: 'WEB-42', type: 'blocked_by', related_issue: 'WEB-7' },
+    });
+    expect(written(fake).map((request) => [request.method, request.path, request.body])).toEqual([
+      [
+        'POST',
+        `/api/issues/WEB-42/relations?workspace_id=${ids.workspace}`,
+        { type: 'blocked_by', related_issue: 'WEB-7' },
+      ],
+    ]);
+    expect(dataOf(result).relations).toEqual([
+      { type: 'blocked_by', issue: { key: 'WEB-7', title: 'Schema', status: 'todo' } },
+    ]);
+    const bad = await client.callTool({
+      name: 'add_relation',
+      arguments: { issue: 'WEB-42', type: 'depends_on', related_issue: 'WEB-7' },
+    });
+    expect(bad.isError).toBe(true);
+    expect(written(fake)).toHaveLength(1);
+  });
+
+  it('removes a relation named by its type and the other issue, and changes nothing when it is not there', async () => {
+    const entry = (type: string) => ({
+      id: ids.relation,
+      type,
+      issue: { id: ids.other, key: 'WEB-7', title: 'Schema', status: 'todo' },
+    });
+    let remaining = [entry('blocks'), entry('related')];
+    const { client, fake } = await start(
+      api('read_write', (request) => {
+        if (request.method === 'DELETE') {
+          remaining = [entry('related')];
+          return { body: issueFull({ relations: remaining }) };
+        }
+        if (path(request) === '/api/issues/WEB-7')
+          return {
+            body: {
+              ...issueFull({ id: ids.other, key: 'WEB-7' }),
+              comments: { items: [], next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          };
+        if (path(request) === '/api/issues/WEB-42') {
+          return {
+            body: {
+              ...issueFull({ relations: remaining }),
+              comments: { items: [], next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          };
+        }
+        return undefined;
+      }),
+    );
+    const removed = await client.callTool({
+      name: 'remove_relation',
+      arguments: { issue: 'WEB-42', type: 'blocks', related_issue: 'WEB-7' },
+    });
+    expect(dataOf(removed)).toMatchObject({ removed: true, relations: [{ type: 'related' }] });
+    expect(written(fake).map((request) => [request.method, request.path])).toEqual([
+      ['DELETE', `/api/issues/WEB-42/relations/${ids.relation}?workspace_id=${ids.workspace}`],
+    ]);
+    const again = await client.callTool({
+      name: 'remove_relation',
+      arguments: { issue: 'WEB-42', type: 'blocks', related_issue: 'WEB-7' },
+    });
+    expect(dataOf(again)).toMatchObject({ removed: false, relations: [{ type: 'related' }] });
+    expect(written(fake)).toHaveLength(1);
+  });
+
+  it('does not say a relation is gone when the issue has more relations than the API lists', async () => {
+    const full = Array.from({ length: 100 }, (_, index) => ({
+      id: `019b0000-0000-7000-8000-${String(index + 100).padStart(12, '0')}`,
+      type: 'related',
+      issue: { id: ids.label, key: `WEB-${index + 100}`, title: `Other ${index}`, status: 'todo' },
+    }));
+    const { client, fake } = await start(
+      api('read_write', (request) => {
+        if (path(request) === '/api/issues/WEB-7') {
+          return {
+            body: {
+              ...issueFull({ id: ids.other }),
+              comments: { items: [], next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          };
+        }
+        if (path(request) === '/api/issues/WEB-42') {
+          return {
+            body: {
+              ...issueFull({ relations: full }),
+              comments: { items: [], next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          };
+        }
+        return undefined;
+      }),
+    );
+    const result = await client.callTool({
+      name: 'remove_relation',
+      arguments: { issue: 'WEB-42', type: 'blocks', related_issue: 'WEB-7' },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/more relations than the API lists/);
+    expect(written(fake)).toHaveLength(0);
+  });
+
   it('updates fields, then labels, and says what was applied when one step fails', async () => {
     const { client, fake } = await start(
       api('read_write', (request) => {
@@ -643,6 +797,8 @@ describe('the token never leaves', () => {
       { name: 'set_issue_status', arguments: { issue: 'WEB-42', status: 'done' } },
       { name: 'assign_issue', arguments: { issue: 'WEB-42', assignee_id: null } },
       { name: 'add_comment', arguments: { issue: 'WEB-42', body: 'hi' } },
+      { name: 'add_relation', arguments: { issue: 'WEB-42', type: 'blocks', related_issue: 'WEB-7' } },
+      { name: 'remove_relation', arguments: { issue: 'WEB-42', type: 'blocks', related_issue: 'WEB-7' } },
       { name: 'create_issue', arguments: { title: CANARY } },
       { name: 'no_such_tool', arguments: { token: CANARY } },
     ];

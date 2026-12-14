@@ -1,5 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  type AddIssueRelationBody,
+  addIssueRelationBodySchema,
   bodySchema,
   type CreateIssueBody,
   commentSchema,
@@ -7,8 +9,11 @@ import {
   createIssueBodySchema,
   dateSchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
+  ISSUE_API_RELATIONS_MAX,
+  issueDetailSchema,
   issuePrioritySchema,
   issueRefSchema,
+  issueRelationSideSchema,
   issueSchema,
   issueStatusSchema,
   textSchema,
@@ -252,6 +257,78 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         idempotencyKey: args.idempotency_key,
       });
       return { issue: args.issue, comment: describeComment(comment) };
+    },
+  );
+
+  const relationType = issueRelationSideSchema.describe(
+    'How the issue reads the relation: blocks (it blocks the other), blocked_by (the other blocks it), related, duplicate_of (it is a duplicate of the other) or duplicated_by (the other is a duplicate of it)',
+  );
+
+  defineTool(
+    server,
+    setup,
+    'add_relation',
+    {
+      title: 'Relate two issues',
+      description:
+        'Relate an issue to another one: it blocks it, is blocked by it, is related to it, is a duplicate of it, or is duplicated by it. Both issues must be ones you can see, in the same workspace and in projects that are not archived. ' +
+        'Adding a relation that already exists changes nothing. Marking a duplicate does not cancel it: use set_issue_status for that. Answers the issue with all its relations.',
+      inputSchema: {
+        issue: issueRef,
+        type: relationType,
+        related_issue: issueRef.describe('The other issue, key such as WEB-7 or id'),
+      },
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async (args) => {
+      const links = await ctx.links();
+      const body = checked<AddIssueRelationBody>(addIssueRelationBodySchema, {
+        type: args.type,
+        related_issue: args.related_issue,
+      });
+      const route = await ctx.issueRoute(args.issue, '/relations');
+      const issue = await ctx.api.send('POST', route.path, issueSchema, { body, query: route.query });
+      return describeIssue(issue, links);
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'remove_relation',
+    {
+      title: 'Remove a relation',
+      description:
+        'Remove the relation of one kind between two issues, named the way add_relation names it (issue, type as that issue reads it, related_issue). ' +
+        'If there is no such relation nothing changes and the answer says removed: false. Answers the issue with its remaining relations.',
+      inputSchema: {
+        issue: issueRef,
+        type: relationType,
+        related_issue: issueRef.describe('The other issue, key such as WEB-7 or id'),
+      },
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async (args) => {
+      const links = await ctx.links();
+      const route = await ctx.issueRoute(args.issue);
+      const otherId = await resolveIssueId(ctx, args.related_issue);
+      const current = await ctx.api.get(route.path, issueDetailSchema, {
+        ...route.query,
+        comments_limit: 1,
+        activity_limit: 1,
+      });
+      const relation = current.relations.find((entry) => entry.type === args.type && entry.issue.id === otherId);
+      if (!relation && current.relations.length >= ISSUE_API_RELATIONS_MAX) {
+        // The API lists at most this many (oldest first): a relation that is not in a full list may still exist.
+        throw new ThrustqError(
+          'This issue has more relations than the API lists, so this one cannot be found. Remove it in the Thrustq web app.',
+        );
+      }
+      if (!relation) return { ...describeIssue(current, links), removed: false };
+      const issue = await ctx.api.send('DELETE', `${route.path}/relations/${relation.id}`, issueSchema, {
+        query: route.query,
+      });
+      return { ...describeIssue(issue, links), removed: true };
     },
   );
 }

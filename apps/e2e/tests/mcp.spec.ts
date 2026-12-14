@@ -16,7 +16,15 @@ const READ_TOOLS = [
   'list_teams',
   'search_issues',
 ];
-const WRITE_TOOLS = ['add_comment', 'assign_issue', 'create_issue', 'set_issue_status', 'update_issue'];
+const WRITE_TOOLS = [
+  'add_comment',
+  'add_relation',
+  'assign_issue',
+  'create_issue',
+  'remove_relation',
+  'set_issue_status',
+  'update_issue',
+];
 
 test('an agent creates, comments, moves and reads back an issue through the MCP server', async ({ page }) => {
   await firstRun(page, newAddress('ada'), 'Acme Rockets');

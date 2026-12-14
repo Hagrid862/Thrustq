@@ -296,6 +296,8 @@ describe('MarkdownEditor', () => {
         ['docs', 'https://en.wikipedia.org/wiki/Foo_(bar)', 'https://en.wikipedia.org/wiki/Foo_(bar)'],
         ['docs', 'https://example.com/a(b', 'https://example.com/a(b'],
         ['docs', 'https://example.com/a)b', 'https://example.com/a)b'],
+        ['docs', 'https://example.com/a\\(b)', 'https://example.com/a\\(b)'],
+        ['docs', 'https://example.com/a\\', 'https://example.com/a\\'],
         ['a [b] c', 'https://example.com/x', 'https://example.com/x'],
         ['a] b', 'http://[::1]:3000/a]b', 'http://[::1]:3000/a]b'],
       ];

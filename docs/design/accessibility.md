@@ -38,7 +38,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 ## Buttons
 
 - **Icon-only buttons** (More, Create issue, sidebar toggle) always have an `aria-label` with the action ("More", "Create issue") **and** a tooltip that adds the shortcut ("Create issue `C`").
-- The visible shortcut hint on a labeled button is decorative for screen readers; expose the shortcut with `aria-keyshortcuts` instead.
+- The visible shortcut hint on a labeled button is decorative for screen readers; expose the shortcut with `aria-keyshortcuts` instead. It is drawn by a pseudo-element (`ShortcutHint`, `content: attr(data-shortcut-hint) / ""`), so it is not text content and the visible label is the start of the name (Label in Name, WCAG 2.5.3).
 - Disabled buttons use `disabled` (or `aria-disabled` when they must stay focusable to explain why).
 
 ## Inputs and fields
@@ -101,7 +101,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 
 ## Issue list
 
-- **Group headers** are headings that contain a button with `aria-expanded` (name: status and count, "Done, 8 issues"). `Enter` or `Space` toggles. The chevron is decorative; the state is announced by `aria-expanded`, and shown by the chevron's direction, not by color.
+- **Group headers** are headings that contain a button with `aria-expanded` (name: status and count, "Done 8 issues"). `Enter` or `Space` toggles. The chevron is decorative; the state is announced by `aria-expanded`, and shown by the chevron's direction, not by color.
 - **Mark all as seen** is a normal button in the header, in the tab order only while it exists. After it runs, a polite live region says "Marked all as seen", and focus moves to the list so it isn't lost with the button.
 - **Avatars** have the person's name as accessible name; the color is never the only difference between two people.
 - **Contrast (#29 auth redesign, by script, both modes, 2026-12-07):** 22 pairs, no failures. Titles `text/primary` on `surface/bg` 16.84 / 16.50; body `text/secondary` 8.37 / 6.01; footer `text/tertiary` on `surface/bg` 6.24 / 4.86; panel headline, body and shortcut labels on `surface/panel` ≥ 5.27; "New" chip `accent/text` on `surface/selected` 9.15 / 4.84; email and workspace cards on `surface/overlay` ≥ 5.03; invitation details on `surface/raised` ≥ 5.27; workspace initial on `avatar/07` 7.54; email error `danger/text` on the page 6.60 / 5.11. Non-text: `brand/mark` on the page 9.70 / 5.11, its lines 9.51 / 5.55, input edge on the page 4.10 / 3.05, focus ring 9.70 / 3.50. The grid lines and glow are decorative. Phone inputs and buttons are 44 px.

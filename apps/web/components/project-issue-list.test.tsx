@@ -66,25 +66,25 @@ describe('groups', () => {
 
   it('opens every group but Done and Canceled', () => {
     renderList(storeWith(issues));
-    expect(screen.getByRole('button', { name: 'In Progress, 1 issue' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Backlog, 1 issue' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Done, 1 issue' }).getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByRole('button', { name: 'Canceled, 1 issue' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'In Progress 1 issue' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Backlog 1 issue' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Done 1 issue' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Canceled 1 issue' }).getAttribute('aria-expanded')).toBe('false');
     expect(rowTitles()).toEqual(['Task 3', 'Task 6', 'Task 4', 'Task 1']);
   });
 
   it('opens and closes a group from its header', async () => {
     const user = renderList(storeWith(issues));
-    await user.click(screen.getByRole('button', { name: 'Done, 1 issue' }));
-    expect(screen.getByRole('button', { name: 'Done, 1 issue' }).getAttribute('aria-expanded')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Done 1 issue' }));
+    expect(screen.getByRole('button', { name: 'Done 1 issue' }).getAttribute('aria-expanded')).toBe('true');
     expect(rowTitles()).toContain('Task 2');
-    await user.click(screen.getByRole('button', { name: 'In Progress, 1 issue' }));
+    await user.click(screen.getByRole('button', { name: 'In Progress 1 issue' }));
     expect(rowTitles()).not.toContain('Task 3');
   });
 
   it('toggles with the keyboard', async () => {
     const user = renderList(storeWith(issues));
-    screen.getByRole('button', { name: 'Canceled, 1 issue' }).focus();
+    screen.getByRole('button', { name: 'Canceled 1 issue' }).focus();
     await user.keyboard('{Enter}');
     expect(rowTitles()).toContain('Task 5');
     await user.keyboard(' ');
@@ -94,16 +94,16 @@ describe('groups', () => {
   it('starts collapsed again on a new visit (nothing is remembered)', async () => {
     const store = storeWith(issues);
     const user = renderList(store);
-    await user.click(screen.getByRole('button', { name: 'Done, 1 issue' }));
+    await user.click(screen.getByRole('button', { name: 'Done 1 issue' }));
     cleanup();
     renderList(store);
-    expect(screen.getByRole('button', { name: 'Done, 1 issue' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Done 1 issue' }).getAttribute('aria-expanded')).toBe('false');
   });
 
   it('counts a single issue as "1 issue" and several as "n issues"', () => {
     renderList(storeWith([issue(1, 'todo'), issue(2, 'todo')]));
-    expect(screen.getByRole('button', { name: 'Todo, 2 issues' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Done, 0 issues' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Todo 2 issues' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Done 0 issues' })).toBeTruthy();
   });
 
   it('keeps empty groups unless the list is filtered', () => {
@@ -125,7 +125,7 @@ describe('groups', () => {
     expect(screen.getByRole('link', { name: /Task 1/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Task 3/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Task 2/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
   });
 
   it('opens the create issue form with the group status from its "+"', async () => {
@@ -206,12 +206,12 @@ describe('rows', () => {
   it('moves an issue to its new group when its status changes', () => {
     const store = storeWith([issue(1, 'todo')]);
     renderList(store);
-    expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
     act(() => {
       store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [issue(1, 'in_progress')], issue_label: [] }));
     });
-    expect(screen.getByRole('button', { name: 'In Progress, 1 issue' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Todo, 0 issues' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'In Progress 1 issue' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Todo 0 issues' })).toBeTruthy();
   });
 });
 
@@ -232,7 +232,7 @@ describe('virtualization', () => {
 
   it('still tells how many issues each group holds', () => {
     renderList(storeWith(many));
-    expect(screen.getByRole('button', { name: 'In Progress, 200 issues' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'In Progress 200 issues' })).toBeTruthy();
   });
 
   it('keeps the height of the rows it does not draw, so the scrollbar is the whole list', () => {

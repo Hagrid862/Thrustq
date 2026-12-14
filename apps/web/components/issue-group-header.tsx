@@ -14,9 +14,12 @@ type Props = {
   onCreate?: () => void;
 };
 
-/** "Done, 8 issues": the header button's name (accessibility.md, "Issue list"). */
+/**
+ * "Done 8 issues": the header button's name (accessibility.md, "Issue list"). It starts with the visible text ("Done 8"),
+ * so a person who says the visible words is understood (WCAG 2.5.3, Label in Name).
+ */
 export function groupLabel(status: IssueStatus, count: number): string {
-  return `${statusNames[status]}, ${count} ${count === 1 ? 'issue' : 'issues'}`;
+  return `${statusNames[status]} ${count} ${count === 1 ? 'issue' : 'issues'}`;
 }
 
 /**

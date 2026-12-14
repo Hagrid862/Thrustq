@@ -59,26 +59,26 @@ describe('columns', () => {
     renderBoard(storeWith([issue(1, 'todo')]));
     const names = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.getAttribute('aria-label'));
     expect(names).toEqual([
-      'Backlog, 0 issues',
-      'Todo, 1 issue',
-      'In Progress, 0 issues',
-      'In Review, 0 issues',
-      'Done, 0 issues',
-      'Canceled, 0 issues',
+      'Backlog 0 issues',
+      'Todo 1 issue',
+      'In Progress 0 issues',
+      'In Review 0 issues',
+      'Done 0 issues',
+      'Canceled 0 issues',
     ]);
   });
 
   it('keeps every column, with "No issues" in the empty ones', () => {
     renderBoard(storeWith([issue(1, 'todo')]));
     expect(screen.getAllByRole('group')).toHaveLength(6);
-    expect(within(column('Backlog, 0 issues')).getByText('No issues')).toBeTruthy();
-    expect(within(column('Todo, 1 issue')).queryByText('No issues')).toBeNull();
+    expect(within(column('Backlog 0 issues')).getByText('No issues')).toBeTruthy();
+    expect(within(column('Todo 1 issue')).queryByText('No issues')).toBeNull();
   });
 
   it('shows Done and Canceled open, with their cards', () => {
     renderBoard(storeWith([issue(1, 'done'), issue(2, 'canceled')]));
-    expect(titlesIn('Done, 1 issue')).toEqual(['Task 1']);
-    expect(titlesIn('Canceled, 1 issue')).toEqual(['Task 2']);
+    expect(titlesIn('Done 1 issue')).toEqual(['Task 1']);
+    expect(titlesIn('Canceled 1 issue')).toEqual(['Task 2']);
   });
 
   it('sorts a column by priority, then newest', () => {
@@ -92,12 +92,12 @@ describe('columns', () => {
         issue(4, 'todo', { ...p('medium'), created_at: at(4) }),
       ]),
     );
-    expect(titlesIn('Todo, 4 issues')).toEqual(['Task 2', 'Task 4', 'Task 3', 'Task 1']);
+    expect(titlesIn('Todo 4 issues')).toEqual(['Task 2', 'Task 4', 'Task 3', 'Task 1']);
   });
 
   it('opens the create issue form with the column status from its "+"', async () => {
     const user = renderBoard(storeWith([issue(1, 'todo')]));
-    await user.click(within(column('In Review, 0 issues')).getByRole('button', { name: 'Create In Review issue' }));
+    await user.click(within(column('In Review 0 issues')).getByRole('button', { name: 'Create In Review issue' }));
     expect(createIssue.open).toHaveBeenCalledWith({ projectId: WEB, status: 'in_review' });
   });
 
@@ -107,13 +107,13 @@ describe('columns', () => {
     act(() => {
       store.batch((tx) => tx.replaceConfirmed({ ...issueRows, issue: [issue(1, 'in_progress')], issue_label: [] }));
     });
-    expect(titlesIn('In Progress, 1 issue')).toEqual(['Task 1']);
-    expect(within(column('Todo, 0 issues')).getByText('No issues')).toBeTruthy();
+    expect(titlesIn('In Progress 1 issue')).toEqual(['Task 1']);
+    expect(within(column('Todo 0 issues')).getByText('No issues')).toBeTruthy();
   });
 
   it('marks each column for a drop target and each card for a drag handle to find (#191)', () => {
     renderBoard(storeWith([issue(1, 'todo')]));
-    expect(column('Todo, 1 issue').getAttribute('data-status')).toBe('todo');
+    expect(column('Todo 1 issue').getAttribute('data-status')).toBe('todo');
     expect(document.querySelector(`[data-issue-id="${issueId(1)}"]`)).not.toBeNull();
   });
 });
@@ -121,7 +121,7 @@ describe('columns', () => {
 describe('cards', () => {
   it('links to the issue and shows priority, ID, title and assignee', () => {
     renderBoard(storeWith(issueRows.issue));
-    const link = within(column('Todo, 1 issue')).getByRole('link', { name: 'Fix the login' });
+    const link = within(column('Todo 1 issue')).getByRole('link', { name: 'Fix the login' });
     expect(link.getAttribute('href')).toBe('/acme/issue/WEB-42');
     const card = link.parentElement as HTMLElement;
     expect(within(card).getByText('WEB-42')).toBeTruthy();
@@ -212,21 +212,21 @@ describe('virtualization', () => {
       created_at: new Date(Date.UTC(2026, 11, 1) + index * 1000).toISOString(),
     }),
   );
-  const drawn = () => titlesIn('Todo, 1000 issues');
+  const drawn = () => titlesIn('Todo 1000 issues');
 
   it('draws only the cards near the viewport', () => {
     renderBoard(storeWith(many));
     expect(drawn().length).toBeGreaterThan(5);
     expect(drawn().length).toBeLessThan(40);
     // The count in the header and the set size still say how many there are.
-    const first = within(column('Todo, 1000 issues')).getAllByRole('listitem')[0] as HTMLElement;
+    const first = within(column('Todo 1000 issues')).getAllByRole('listitem')[0] as HTMLElement;
     expect(first.getAttribute('aria-setsize')).toBe('1000');
     expect(first.getAttribute('aria-posinset')).toBe('1');
   });
 
   it('keeps the height of the cards it does not draw, so the scrollbar is the whole column', () => {
     renderBoard(storeWith(many));
-    const list = column('Todo, 1000 issues').querySelector('ul') as HTMLElement;
+    const list = column('Todo 1000 issues').querySelector('ul') as HTMLElement;
     const spacers = [...list.children].filter((child) => child.getAttribute('aria-hidden') === 'true');
     const bottom = Number.parseInt((spacers.at(-1) as HTMLElement).style.height, 10);
     expect(bottom).toBeGreaterThan(100_000);
@@ -235,7 +235,7 @@ describe('virtualization', () => {
   it('draws the cards that scroll into view and drops the ones that left', () => {
     renderBoard(storeWith(many));
     expect(drawn()[0]).toBe('Task 1000');
-    const list = column('Todo, 1000 issues').querySelector('ul') as HTMLElement;
+    const list = column('Todo 1000 issues').querySelector('ul') as HTMLElement;
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue({ top: -50_000 } as DOMRect);
     act(() => {
       window.dispatchEvent(new Event('scroll'));
@@ -247,7 +247,7 @@ describe('virtualization', () => {
 
   it('draws the other columns on their own, so one long column does not cost them', () => {
     renderBoard(storeWith([...many, issue(2000, 'in_progress')]));
-    expect(titlesIn('In Progress, 1 issue')).toEqual(['Task 2000']);
+    expect(titlesIn('In Progress 1 issue')).toEqual(['Task 2000']);
   });
 });
 
@@ -263,7 +263,7 @@ describe('dragging a card (#192)', () => {
       </StoreProvider>,
     );
   }
-  const slot = () => within(column('Todo, 1 issue')).getByRole('listitem');
+  const slot = () => within(column('Todo 1 issue')).getByRole('listitem');
 
   it('makes each card a draggable issue that stays a plain list item, the selection’s tab stop', async () => {
     renderEditable(storeWith([issue(1, 'todo')]));

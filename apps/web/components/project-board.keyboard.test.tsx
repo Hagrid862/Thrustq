@@ -243,8 +243,8 @@ describe('the board by keyboard', () => {
     await user.keyboard('{ArrowDown}s');
     await screen.findByRole('listbox', { name: /change status/i });
     await user.click(await screen.findByRole('option', { name: /In Review/ }));
-    await waitFor(() => expect(titlesIn('In Review, 1 issue')).toEqual(['Task 1']));
-    expect(titlesIn('Todo, 1 issue')).toEqual(['Task 2']);
+    await waitFor(() => expect(titlesIn('In Review 1 issue')).toEqual(['Task 1']));
+    expect(titlesIn('Todo 1 issue')).toEqual(['Task 2']);
     expect(selectedTitle()).toBe('Task 1');
     await waitFor(() => expect(focusedTitle()).toBe('Task 1'));
     // The arrows go on from there.
@@ -300,7 +300,7 @@ describe('the board by keyboard', () => {
         });
       });
     });
-    expect(titlesIn('In Review, 1 issue')).toEqual(['Task 2']);
+    expect(titlesIn('In Review 1 issue')).toEqual(['Task 2']);
     expect(selectedTitle()).toBe('Task 2');
     expect(focusedTitle()).toBe('Task 2');
     await user.keyboard('{ArrowLeft}');
@@ -332,8 +332,8 @@ describe('the board by keyboard', () => {
     await user.keyboard('s');
     await screen.findByRole('listbox', { name: /change status/i });
     await user.click(await screen.findByRole('option', { name: /In Progress/ }));
-    await waitFor(() => expect(titlesIn('In Progress, 1 issue')).toEqual(['Task 1']));
-    await waitFor(() => expect(titlesIn('Todo, 2 issues')).toEqual(['Task 1', 'Task 2']));
+    await waitFor(() => expect(titlesIn('In Progress 1 issue')).toEqual(['Task 1']));
+    await waitFor(() => expect(titlesIn('Todo 2 issues')).toEqual(['Task 1', 'Task 2']));
     const toasts = getToasts().filter((toast) => toast.kind === 'rollback');
     expect(toasts.map((toast) => toast.text)).toEqual(['Couldn’t save WEB-1: you no longer have access.']);
     // The card has no highlight beyond its selection, and it is still the selected one.
@@ -357,18 +357,18 @@ describe('the keyboard drag', () => {
     // The drop target is the column's tint and the insertion line, as with the pointer; nothing is saved yet.
     expect(column('In Progress').getAttribute('data-drop-target')).toBe('true');
     expect(column('In Progress').querySelector('[data-insertion-line]')).not.toBeNull();
-    expect(column('Todo, 2 issues').getAttribute('data-drop-target')).toBeNull();
+    expect(column('Todo 2 issues').getAttribute('data-drop-target')).toBeNull();
     expect(server.runs.size).toBe(0);
     await user.keyboard('{ArrowRight}{ArrowLeft}{ArrowRight}');
     expect(said()).toBe('Over In Review.');
     await user.keyboard(' ');
     expect(said()).toBe('Moved WEB-1 to In Review.');
-    await waitFor(() => expect(titlesIn('In Review, 1 issue')).toEqual(['Task 1']));
-    expect(titlesIn('Todo, 1 issue')).toEqual(['Task 2']);
+    await waitFor(() => expect(titlesIn('In Review 1 issue')).toEqual(['Task 1']));
+    expect(titlesIn('Todo 1 issue')).toEqual(['Task 2']);
     await expect.poll(() => server.runs.size).toBe(1);
     expect(selectedTitle()).toBe('Task 1');
     await waitFor(() => expect(focusedTitle()).toBe('Task 1'));
-    expect(column('In Review, 1 issue').getAttribute('data-drop-target')).toBeNull();
+    expect(column('In Review 1 issue').getAttribute('data-drop-target')).toBeNull();
   });
 
   it('can reach every status from every other, so every drag has a keyboard equivalent', async () => {
@@ -393,7 +393,7 @@ describe('the keyboard drag', () => {
     await user.keyboard('{Escape}');
     expect(said()).toBe('Move canceled. WEB-1 stays in Todo.');
     expect(column('In Review').getAttribute('data-drop-target')).toBeNull();
-    expect(titlesIn('Todo, 2 issues')).toEqual(['Task 1', 'Task 2']);
+    expect(titlesIn('Todo 2 issues')).toEqual(['Task 1', 'Task 2']);
     expect(server.runs.size).toBe(0);
     expect(navigate.push).not.toHaveBeenCalled();
     // Nothing is held any more: the arrows move the selection again.
@@ -416,7 +416,7 @@ describe('the keyboard drag', () => {
     expect(said()).toMatch(/^A card sits in its column by priority, then newest/);
     await user.keyboard('{ArrowUp}j');
     expect(selectedTitle()).toBe('Task 1');
-    expect(column('Backlog, 1 issue').getAttribute('data-drop-target')).toBeNull();
+    expect(column('Backlog 1 issue').getAttribute('data-drop-target')).toBeNull();
   });
 
   it('leaves S P A L I, Enter and the selection alone while a card is up', async () => {
@@ -462,7 +462,7 @@ describe('the keyboard drag', () => {
       return send(request, signal);
     };
     await user.keyboard('{ArrowDown} {ArrowRight} ');
-    await waitFor(() => expect(titlesIn('Todo, 1 issue')).toEqual(['Task 1']));
+    await waitFor(() => expect(titlesIn('Todo 1 issue')).toEqual(['Task 1']));
     await waitFor(() => expect(getToasts().filter((toast) => toast.kind === 'rollback')).toHaveLength(1));
     expect(getToasts()[0]?.text).toBe('Couldn’t save WEB-1: you no longer have access.');
     expect(selectedTitle()).toBe('Task 1');
@@ -490,7 +490,7 @@ describe('a column longer than the slice that is drawn', () => {
     await user.keyboard('{ArrowDown}jj');
     expect(selectedTitle()).toBe('Task 3');
     const node = cardOf(3);
-    scrollColumn('Todo, 300 issues', 6000);
+    scrollColumn('Todo 300 issues', 6000);
     expect(screen.queryByRole('listitem', { name: /^WEB-55: / })).not.toBeNull();
     expect(screen.queryByRole('listitem', { name: /^WEB-4: / })).toBeNull();
     // Still there, still focused, and the same node: it was not drawn again.

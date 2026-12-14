@@ -51,6 +51,24 @@ describe('CreateIssueDialog', () => {
     vi.clearAllMocks();
   });
 
+  it('names the Priority, Assignee and Labels chips from their visible label, with the shortcut hint outside the text (Label in Name)', async () => {
+    const { user } = setup();
+    await user.click(within(dialog()).getByRole('button', { name: /^Add details/ }));
+    for (const [name, shortcut, hint] of [
+      ['Priority: No priority', 'P', 'P'],
+      ['Assignee: Unassigned', 'A', 'A'],
+      ['Labels: none', 'L', 'L'],
+    ] as const) {
+      const button = chip(name);
+      expect(button.getAttribute('aria-keyshortcuts')).toBe(shortcut);
+      expect(button.querySelector('[data-shortcut-hint]')?.getAttribute('data-shortcut-hint')).toBe(hint);
+      // The visible text is the label alone: the hint is not text content, so the name can start with it.
+      const visible = (button.textContent ?? '').trim();
+      expect(visible).not.toBe('');
+      expect(name.toLowerCase()).toContain(visible.toLowerCase());
+    }
+  });
+
   it('opens collapsed: a modal with the title focused, the project chip, Add details and a disabled Create', () => {
     setup();
     expect(dialog().getAttribute('aria-modal')).toBe('true');

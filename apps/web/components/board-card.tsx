@@ -10,9 +10,11 @@ import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
-import { personLabel, useIssue, useIssueLabels, useUser } from '../lib/store';
+import { personLabel, useIsBlocked, useIssue, useIssueLabels, useUser } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
+import { BlockedMark } from './blocked-mark';
 import { CardDetail } from './card-detail';
 import { cellPicker } from './issue-row-cells';
 import { LabelChip } from './label-chip';
@@ -138,6 +140,7 @@ export const BoardCard = memo(function BoardCard({
   const card = useRef<HTMLDivElement>(null);
   const issue = useIssue(issueId);
   const assignee = useUser(issue?.assignee_id);
+  const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
   if (!issue) return null;
   const key = issueKey(prefix, issue);
 
@@ -164,6 +167,7 @@ export const BoardCard = memo(function BoardCard({
         <div className="flex h-18 items-center gap-8">
           <PriorityIcon priority={issue.priority} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate text-small text-text-tertiary tabular-nums">{key}</span>
+          {blocked && <BlockedMark />}
           {assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} />}
         </div>
         <Link

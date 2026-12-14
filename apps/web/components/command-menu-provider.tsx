@@ -48,6 +48,15 @@ export function useOpenIssueSearch(): (() => void) | null {
   );
 }
 
+/**
+ * Opens the menu inside a given step, as `/` does for the search: for a menu item or a button that continues in the
+ * command menu (the issue menu's "Mark as blocked by…"). `null` without a provider around it.
+ */
+export function useOpenCommandStep(): ((step: CommandStep) => void) | null {
+  const open = useContext(CommandMenuContext)?.open;
+  return useMemo(() => (open ? (step: CommandStep) => open({ step }) : null), [open]);
+}
+
 /** Makes `step` the one `useOpenIssueSearch` opens, while the calling component is mounted. */
 export function useProvideIssueSearch(step: CommandStep | null) {
   const searchStep = useContext(CommandMenuContext)?.searchStep;

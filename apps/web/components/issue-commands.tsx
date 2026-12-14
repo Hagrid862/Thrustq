@@ -55,6 +55,7 @@ import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCycleChoices } from './cycle-picker';
 import { Icon } from './icon';
+import { relationCommands, useRelationSteps } from './issue-relation-commands';
 import { labelItems } from './labels-picker';
 import { useMoveIssue } from './move-issue-dialog';
 import type { PickerItem, PickerSection } from './picker';
@@ -438,6 +439,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
   const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
 
   const copy = useIssueCopy(issueId, workspace);
+  const relationSteps = useRelationSteps(issueId);
 
   const source = useMemo<CommandSource | null>(() => {
     if (!issue || !project) return null;
@@ -447,7 +449,10 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
       ? undefined
       : { targets: moving.targets, online: moving.online, request: moving.request };
     const edits = canEdit
-      ? issueCommands({ issue, displayId, myId, viewers, labels, applied, send, cycleChoices: choices, move })
+      ? [
+          ...issueCommands({ issue, displayId, myId, viewers, labels, applied, send, cycleChoices: choices, move }),
+          ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
+        ]
       : [];
     return { id: 'issue-actions', commands: [...edits, ...(copy ? copyCommands({ copy, displayId }) : [])] };
   }, [
@@ -464,6 +469,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     moving.targets,
     moving.online,
     moving.request,
+    relationSteps,
   ]);
 
   useRegisterCommands(source);

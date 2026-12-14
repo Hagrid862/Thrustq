@@ -6,15 +6,19 @@ import {
   type CommentPage,
   fold,
   ISSUE_API_PAGE_DEFAULT,
+  ISSUE_API_RELATIONS_MAX,
   ISSUE_API_SUB_ISSUES_MAX,
   type Issue,
   type IssueDetail,
   type IssueListQuery,
   type IssuePage,
+  type IssueRelationEntry,
+  type IssueRelationKey,
   issuePrioritySchema,
+  issueRelationSide,
   parseIssueFilterParam,
 } from '@thrustq/shared';
-import { and, eq, type SQL, sql } from 'drizzle-orm';
+import { and, eq, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
@@ -24,6 +28,7 @@ import {
   issue,
   issueAlias,
   issueLabel,
+  issueRelation,
   project,
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
@@ -275,7 +280,7 @@ export class IssueReader {
   ): Promise<IssueDetail> {
     return this.database.snapshot(async (tx) => {
       const found = await this.resolve(tx, userId, reference, query.workspace_id);
-      const issueData = await this.issueIn(tx, found);
+      const issueData = await this.issueIn(tx, userId, found);
       return {
         ...issueData,
         comments: await this.commentPage(tx, found, { limit: query.comments_limit }),
@@ -288,7 +293,7 @@ export class IssueReader {
   issueNow(userId: string, id: string, workspaceId: string): Promise<Issue> {
     return this.database.snapshot(async (tx) => {
       const found = await this.resolve(tx, userId, id, workspaceId);
-      return this.issueIn(tx, found);
+      return this.issueIn(tx, userId, found);
     });
   }
 
@@ -316,7 +321,19 @@ export class IssueReader {
     });
   }
 
-  private async issueIn(tx: Transaction, found: ResolvedIssue): Promise<Issue> {
+  /**
+   * The relation `relationId` of the issue `found`, as the arguments of `issue_relation.remove`, or `null` when there is
+   * no such relation on it or the issue at its other end is one the caller can't see: both answer alike, so an id says
+   * nothing about an issue they can't see.
+   */
+  relationOf(userId: string, found: ResolvedIssue, relationId: string): Promise<IssueRelationKey | null> {
+    return this.database.snapshot(async (tx) => {
+      const [row] = await relationRows(tx, userId, found, eq(issueRelation.id, relationId));
+      return row ? { issue_id: row.issueId, related_issue_id: row.relatedIssueId, type: row.type } : null;
+    });
+  }
+
+  private async issueIn(tx: Transaction, userId: string, found: ResolvedIssue): Promise<Issue> {
     const [summary] = await summaries(tx, found.workspaceId, [found.id]);
     const [row] = await tx
       .select({ description: issue.description, version: issue.descriptionVersion, creatorId: issue.creatorId })
@@ -341,6 +358,7 @@ export class IssueReader {
         found.workspaceId,
         children.map((child) => child.id),
       ),
+      relations: await relationEntries(tx, userId, found),
     };
   }
 
@@ -468,6 +486,66 @@ export class IssueReader {
           : null,
     };
   }
+}
+
+const otherIssue = alias(issue, 'other_issue');
+const otherProject = alias(project, 'other_project');
+
+/**
+ * The relations of an issue to issues the caller can see, oldest first, with the issue at the other end. A relation
+ * to an issue in a project the caller can't see is not read at all (`projectVisibleTo`, the pull's filter), so no
+ * answer holds its id, key, title or status, nor a count that would tell it is there.
+ */
+function relationRows(tx: Transaction, userId: string, found: ResolvedIssue, extra?: SQL) {
+  return tx
+    .select({
+      id: issueRelation.id,
+      issueId: issueRelation.issueId,
+      relatedIssueId: issueRelation.relatedIssueId,
+      type: issueRelation.type,
+      otherId: otherIssue.id,
+      number: otherIssue.number,
+      title: otherIssue.title,
+      status: otherIssue.status,
+      prefix: otherProject.prefix,
+    })
+    .from(issueRelation)
+    .innerJoin(
+      otherIssue,
+      eq(
+        otherIssue.id,
+        sql`case when ${issueRelation.issueId} = ${found.id} then ${issueRelation.relatedIssueId} else ${issueRelation.issueId} end`,
+      ),
+    )
+    .innerJoin(otherProject, eq(otherProject.id, otherIssue.projectId))
+    .where(
+      and(
+        or(eq(issueRelation.issueId, found.id), eq(issueRelation.relatedIssueId, found.id)),
+        eq(otherProject.workspaceId, found.workspaceId),
+        projectVisibleTo(userId, otherProject.id),
+        extra,
+      ),
+    )
+    .orderBy(issueRelation.createdAt, issueRelation.id)
+    .limit(ISSUE_API_RELATIONS_MAX);
+}
+
+async function relationEntries(tx: Transaction, userId: string, found: ResolvedIssue): Promise<IssueRelationEntry[]> {
+  const rows = await relationRows(tx, userId, found);
+  return rows.flatMap((row) => {
+    const type = issueRelationSide(
+      { issue_id: row.issueId, related_issue_id: row.relatedIssueId, type: row.type },
+      found.id,
+    );
+    if (type === null) return [];
+    return [
+      {
+        id: row.id,
+        type,
+        issue: { id: row.otherId, key: keyOf(row.prefix, row.number), title: row.title, status: row.status },
+      },
+    ];
+  });
 }
 
 /** Rows after the cursor in `(column, id)` order, ascending. */

@@ -4,7 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { issue, issueAlias, project, rateLimitCounter, workspaceCounter } from '../database/schema.js';
+import { issue, issueAlias, issueRelation, project, rateLimitCounter, workspaceCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createWorld,
@@ -253,7 +253,48 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
           expect({ ...hidden.body, requestId: '' }).toEqual({ ...missing.body, requestId: '' });
         }
       }
-    });
+    }, 30_000);
+
+    it('lists the relations of an issue only to issues the person sees too: the same relations the pull sends, none to a hidden issue, and no count of them', async () => {
+      const relations = await database.db.select().from(issueRelation);
+      const tracked = new Map(
+        rowsOfW()
+          .filter((row) => row.entity === 'issue_relation')
+          .map((row) => [row.id, row]),
+      );
+      expect(relations.length, 'the world has relations').toBeGreaterThan(4);
+      let seen = 0;
+      for (const viewer of CURRENT) {
+        for (const row of issueRows().filter((candidate) => candidate.to.includes(viewer))) {
+          const response = await get(viewer, `/api/issues/${row.id}`);
+          expect(response.status, `${label(viewer)} on ${row.name}`).toBe(200);
+          const listed = (response.body.relations as { id: string }[]).map((entry) => entry.id).sort();
+          const expected = relations
+            .filter(
+              (relation) =>
+                (relation.issueId === row.id || relation.relatedIssueId === row.id) &&
+                tracked.get(relation.id)?.to.includes(viewer),
+            )
+            .map((relation) => relation.id)
+            .sort();
+          expect(listed, `${label(viewer)} on ${row.name}`).toEqual(expected);
+          seen += listed.length;
+          expectNothingHidden(viewer, response.text, `the relations of ${row.name}`);
+        }
+      }
+      expect(seen).toBeGreaterThan(4);
+      // The team member sees the open issue's relation within P and not the one to the private issue S, in any form.
+      const open = await get('teamMember', `/api/issues/${world.ids.issueP}`);
+      const keysOfOpen = (open.body.relations as { issue: { key: string } }[]).map((entry) => entry.issue.key);
+      expect(keysOfOpen).not.toContain(keys.get(world.ids.issueS)?.key);
+      expect(keysOfOpen.length).toBeGreaterThan(0);
+      const asProjectMember = await get('projectMember', `/api/issues/${world.ids.issueP}`);
+      const keysForMember = (asProjectMember.body.relations as { issue: { key: string } }[]).map(
+        (entry) => entry.issue.key,
+      );
+      expect(keysForMember).toContain(keys.get(world.ids.issueS)?.key);
+      expect(keysForMember.length).toBeGreaterThan(keysOfOpen.length);
+    }, 30_000);
 
     it('answers a key the issue had in the private project S only to someone who sees S, and to nobody else after it moved out', async () => {
       const keyBefore = keys.get(world.ids.issueSToP);
@@ -515,6 +556,12 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
 
   // Every other write names the secret issue S or one of its parts: 404 for a person who can't see it, whatever the
   // token, and the data does not change. (A read token is refused with 403 first, in each route below.)
+  /** The relation of the open issue P to the secret issue S, which only people who see both may know. */
+  const relationToS = () => {
+    const found = rowsOfW().find((row) => row.name === 'relation between P and the secret S');
+    if (!found) throw new Error('the world has no relation between P and S');
+    return found.id;
+  };
   const writes: readonly { route: string; send: (viewer: Viewer, scope: ApiTokenScope) => request.Test }[] = [
     {
       route: 'PATCH /api/issues/{idOrKey}',
@@ -536,6 +583,20 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
       route: 'DELETE /api/issues/{idOrKey}/labels/{labelId}',
       send: (viewer, scope) =>
         http().delete(`/api/issues/${world.ids.issueS}/labels/${world.ids.labelId}`).set(auth(viewer, scope)),
+    },
+    {
+      // From the open issue P to the private issue S, and the other way round: neither end is one the person may see.
+      route: 'POST /api/issues/{idOrKey}/relations',
+      send: (viewer, scope) =>
+        http()
+          .post(`/api/issues/${world.ids.issueS}/relations`)
+          .set(auth(viewer, scope))
+          .send({ type: 'blocks', related_issue: world.ids.issueP }),
+    },
+    {
+      route: 'DELETE /api/issues/{idOrKey}/relations/{relationId}',
+      send: (viewer, scope) =>
+        http().delete(`/api/issues/${world.ids.issueP}/relations/${relationToS()}`).set(auth(viewer, scope)),
     },
     {
       route: 'POST /api/issues/{idOrKey}/comments',
@@ -568,6 +629,32 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
       }
       expect(await lastSeq()).toEqual(before);
     });
+  });
+
+  it('answers a relation to a hidden issue, a relation that does not exist and a relation of another issue alike, and the other end of a new relation likewise', async () => {
+    const before = await lastSeq();
+    for (const viewer of ['teamMember', 'nonMember'] as const) {
+      const send = (path: string) => http().delete(path).set(auth(viewer, 'read_write'));
+      const hidden = await send(`/api/issues/${world.ids.issueP}/relations/${relationToS()}`);
+      const missing = await send(`/api/issues/${world.ids.issueP}/relations/${MISSING}`);
+      expect(hidden.status, label(viewer)).toBe(404);
+      expect({ ...hidden.body, requestId: '' }).toEqual({ ...missing.body, requestId: '' });
+      // Adding a relation from an issue they see to a hidden one, by id and by key, answers as to one that is not there.
+      const noOne = await http()
+        .post(`/api/issues/${world.ids.issueP}/relations`)
+        .set(auth(viewer, 'read_write'))
+        .send({ type: 'related', related_issue: MISSING });
+      for (const related of [world.ids.issueS, keys.get(world.ids.issueS)?.key as string]) {
+        const toHidden = await http()
+          .post(`/api/issues/${world.ids.issueP}/relations`)
+          .set(auth(viewer, 'read_write'))
+          .send({ type: 'related', related_issue: related });
+        expect(toHidden.status, label(viewer)).toBe(404);
+        expect({ ...toHidden.body, requestId: '' }).toEqual({ ...noOne.body, requestId: '' });
+        expectNothingHidden(viewer, toHidden.text, 'a relation to a hidden issue');
+      }
+    }
+    expect(await lastSeq()).toEqual(before);
   });
 
   it('lets no write carry a person to an assignee, a parent or a label that they could not have set through the app', async () => {

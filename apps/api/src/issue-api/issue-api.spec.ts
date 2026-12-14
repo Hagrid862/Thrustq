@@ -5,6 +5,8 @@ import {
   apiErrorSchema,
   commentPageSchema,
   commentSchema,
+  type Issue,
+  type IssueRelationEntry,
   issueDetailSchema,
   issuePageSchema,
   issueSchema,
@@ -20,7 +22,14 @@ import { and, asc, count, eq, gt } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { activityEvent, assignmentMarker, change, clientMutationResult, rateLimitCounter } from '../database/schema.js';
+import {
+  activityEvent,
+  assignmentMarker,
+  change,
+  clientMutationResult,
+  project,
+  rateLimitCounter,
+} from '../database/schema.js';
 import { as, startApp, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
@@ -481,6 +490,196 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     });
   });
 
+  describe('POST /api/issues/{idOrKey}/relations', () => {
+    const relationsOf = async (issueId: string, who = 'member') => {
+      const response = await get(`/api/issues/${issueId}`, who);
+      expect(response.status).toBe(200);
+      return issueDetailSchema.parse(response.body).relations;
+    };
+    const entry = (relations: readonly IssueRelationEntry[], type: string, key: string) =>
+      relations.find((relation) => relation.type === type && relation.issue.key === key);
+
+    it('adds a relation from the side of the issue in the path, which the other issue reads turned around', async () => {
+      const a = await create({ title: 'Relation A' });
+      const b = await create({ title: 'Relation B' });
+      const c = await create({ title: 'Relation C', project_id: triageId });
+      const added = await post(`/api/issues/${a.key}/relations`, { type: 'blocks', related_issue: b.key });
+      expect(added.status, JSON.stringify(added.body)).toBe(200);
+      const answered = issueSchema.parse(added.body);
+      expect(answered.relations).toEqual([
+        {
+          id: expect.any(String),
+          type: 'blocks',
+          issue: { id: b.id, key: b.key, title: 'Relation B', status: b.status },
+        },
+      ]);
+      expect(entry(await relationsOf(b.key), 'blocked_by', a.key)).toBeDefined();
+      // The other sides, by id and by key, across projects of the team.
+      expect((await post(`/api/issues/${a.id}/relations`, { type: 'blocked_by', related_issue: c.id })).status).toBe(
+        200,
+      );
+      expect(
+        (await post(`/api/issues/${a.id}/relations`, { type: 'duplicated_by', related_issue: c.key })).status,
+      ).toBe(200);
+      expect((await post(`/api/issues/${b.id}/relations`, { type: 'related', related_issue: c.key })).status).toBe(200);
+      const ofA = await relationsOf(a.key);
+      expect(entry(ofA, 'blocked_by', c.key)).toBeDefined();
+      expect(entry(ofA, 'duplicated_by', c.key)).toBeDefined();
+      const ofC = await relationsOf(c.key);
+      expect(entry(ofC, 'blocks', a.key)).toBeDefined();
+      expect(entry(ofC, 'duplicate_of', a.key)).toBeDefined();
+      expect(entry(ofC, 'related', b.key)).toBeDefined();
+      // A related pair reads the same from both ends, whichever end sent it.
+      expect(entry(await relationsOf(b.key), 'related', c.key)).toBeDefined();
+      const flipped = await post(`/api/issues/${c.key}/relations`, { type: 'related', related_issue: b.key });
+      expect(flipped.status).toBe(200);
+      expect((await relationsOf(c.key)).filter((relation) => relation.type === 'related')).toHaveLength(1);
+    });
+
+    it('does nothing the second time, writes an Activity entry on each issue the first time, and answers the same', async () => {
+      const a = await create({ title: 'Once A' });
+      const b = await create({ title: 'Once B' });
+      const before = await maxSeq();
+      const first = await post(`/api/issues/${a.key}/relations`, { type: 'duplicate_of', related_issue: b.key });
+      const afterFirst = await maxSeq();
+      expect(afterFirst).toBeGreaterThan(before);
+      const again = await post(`/api/issues/${a.key}/relations`, { type: 'duplicate_of', related_issue: b.key });
+      expect(again.status).toBe(200);
+      expect(again.body.relations).toEqual(first.body.relations);
+      expect(await maxSeq()).toBe(afterFirst);
+      for (const [id, type] of [
+        [a.id, 'duplicate_of'],
+        [b.id, 'duplicated_by'],
+      ] as const) {
+        const page = activityPageSchema.parse((await get(`/api/issues/${id}/activity`)).body);
+        expect(page.items.filter((item) => item.kind === 'relation_added').map((item) => item.data)).toEqual([
+          { type },
+        ]);
+      }
+    });
+
+    it('is 400 for a relation to itself, a type that does not exist or a body with more in it, and 404 for an issue that is not there', async () => {
+      const a = await create({ title: 'Bad A' });
+      expect((await post(`/api/issues/${a.key}/relations`, { type: 'blocks', related_issue: a.key })).status).toBe(400);
+      expect((await post(`/api/issues/${a.key}/relations`, { type: 'blocks', related_issue: a.id })).status).toBe(400);
+      expect(
+        (await post(`/api/issues/${a.key}/relations`, { type: 'depends_on', related_issue: 'API-1' })).status,
+      ).toBe(400);
+      expect(
+        (await post(`/api/issues/${a.key}/relations`, { type: 'blocks', related_issue: 'API-1', extra: 1 })).status,
+      ).toBe(400);
+      expect((await post(`/api/issues/${a.key}/relations`, { type: 'blocks' })).status).toBe(400);
+      expect((await post(`/api/issues/${a.key}/relations`, { type: 'blocks', related_issue: MISSING_ID })).status).toBe(
+        404,
+      );
+      expect((await post(`/api/issues/${MISSING_ID}/relations`, { type: 'blocks', related_issue: a.key })).status).toBe(
+        404,
+      );
+      expect(await relationsOf(a.key)).toEqual([]);
+    });
+
+    it('is 409 when the project of either issue is archived, and writes nothing', async () => {
+      const closing = await createProject(database.db, { teamId, prefix: 'ARC', name: 'Closing project' });
+      const a = await create({ title: 'Open side' });
+      const b = await create({ title: 'Closing side', project_id: closing.id });
+      await database.db.update(project).set({ archivedAt: new Date() }).where(eq(project.id, closing.id));
+      const before = await maxSeq();
+      for (const [from, to] of [
+        [a.key, b.key],
+        [b.key, a.key],
+      ]) {
+        const response = await post(`/api/issues/${from}/relations`, { type: 'related', related_issue: to });
+        expect(response.status, `${from} to ${to}`).toBe(409);
+      }
+      expect(await maxSeq()).toBe(before);
+      // The other tests list the projects of the team: this one is open again for them.
+      await database.db.update(project).set({ archivedAt: null }).where(eq(project.id, closing.id));
+    });
+
+    it('takes an Idempotency-Key: the same key again gets the first answer and changes nothing', async () => {
+      const a = await create({ title: 'Key A' });
+      const b = await create({ title: 'Key B' });
+      const headers = { 'Idempotency-Key': 'relation-key-1' };
+      const first = await post(
+        `/api/issues/${a.key}/relations`,
+        { type: 'blocks', related_issue: b.key },
+        'member',
+        headers,
+      );
+      expect(first.headers['idempotent-replayed']).toBeUndefined();
+      const after = await maxSeq();
+      const second = await post(
+        `/api/issues/${a.key}/relations`,
+        { type: 'blocks', related_issue: b.key },
+        'member',
+        headers,
+      );
+      expect(second.status).toBe(200);
+      expect(second.headers['idempotent-replayed']).toBe('true');
+      expect(second.body.relations).toEqual(first.body.relations);
+      expect(await maxSeq()).toBe(after);
+    });
+  });
+
+  describe('DELETE /api/issues/{idOrKey}/relations/{relationId}', () => {
+    const del = (path: string, who = 'member', headers: Record<string, string> = {}) =>
+      http().delete(path).set(bearer(who)).set(headers);
+
+    it('removes the relation from either of its issues, writes an Activity entry on each, and answers the issue', async () => {
+      const a = await create({ title: 'Remove A' });
+      const b = await create({ title: 'Remove B' });
+      const added = issueSchema.parse(
+        (await post(`/api/issues/${a.key}/relations`, { type: 'blocks', related_issue: b.key })).body,
+      );
+      const relation = added.relations[0] as IssueRelationEntry;
+      // From the other side: the same id.
+      const removed = await del(`/api/issues/${b.key}/relations/${relation.id}`);
+      expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+      expect(issueSchema.parse(removed.body).relations).toEqual([]);
+      expect(issueDetailSchema.parse((await get(`/api/issues/${a.key}`)).body).relations).toEqual([]);
+      for (const id of [a.id, b.id]) {
+        const page = activityPageSchema.parse((await get(`/api/issues/${id}/activity`)).body);
+        expect(page.items.map((item) => item.kind).filter((kind) => kind.startsWith('relation_'))).toEqual([
+          'relation_added',
+          'relation_removed',
+        ]);
+      }
+    });
+
+    it('is 404 for a relation that is not on this issue, and for one that is gone', async () => {
+      const a = await create({ title: 'Gone A' });
+      const b = await create({ title: 'Gone B' });
+      const c = await create({ title: 'Gone C' });
+      const added = issueSchema.parse(
+        (await post(`/api/issues/${a.key}/relations`, { type: 'related', related_issue: b.key })).body,
+      );
+      const id = (added.relations[0] as IssueRelationEntry).id;
+      expect((await del(`/api/issues/${c.key}/relations/${id}`)).status).toBe(404);
+      expect((await del(`/api/issues/${a.key}/relations/${MISSING_ID}`)).status).toBe(404);
+      expect((await del(`/api/issues/${a.key}/relations/not-an-id`)).status).toBe(400);
+      expect((await del(`/api/issues/${a.key}/relations/${id}`)).status).toBe(200);
+      expect((await del(`/api/issues/${a.key}/relations/${id}`)).status).toBe(404);
+    });
+
+    it('answers a retry with the same Idempotency-Key as the first delete, though the relation is gone', async () => {
+      const a = await create({ title: 'Retry A' });
+      const b = await create({ title: 'Retry B' });
+      const added = issueSchema.parse(
+        (await post(`/api/issues/${a.key}/relations`, { type: 'blocks', related_issue: b.key })).body,
+      );
+      const id = (added.relations[0] as IssueRelationEntry).id;
+      const headers = { 'Idempotency-Key': 'relation-delete-1' };
+      const first = await del(`/api/issues/${a.key}/relations/${id}`, 'member', headers);
+      expect(first.status).toBe(200);
+      const after = await maxSeq();
+      const second = await del(`/api/issues/${a.key}/relations/${id}`, 'member', headers);
+      expect(second.status).toBe(200);
+      expect(second.headers['idempotent-replayed']).toBe('true');
+      expect(second.body.relations).toEqual([]);
+      expect(await maxSeq()).toBe(after);
+    });
+  });
+
   describe('POST /api/issues/{idOrKey}/comments', () => {
     it('adds a comment by the person the token acts as, and writes its Activity', async () => {
       const issue = await create({ title: 'Commented' });
@@ -880,6 +1079,49 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(fromApi.activity.map((entry) => entry.kind)).toContain('comment_created');
     });
 
+    it('leave the same change rows and Activity when two issues are related and the relation is removed', async () => {
+      // One issue in the project and one in the team's Triage project, so the change carries a reference project.
+      const apiIssues = [
+        await create({ title: 'Parity A' }),
+        await create({ title: 'Parity B', project_id: triageId }),
+      ];
+      const webIssues = [
+        await create({ title: 'Parity A' }),
+        await create({ title: 'Parity B', project_id: triageId }),
+      ];
+      const [apiA, apiB] = apiIssues as [Issue, Issue];
+      const [webA, webB] = webIssues as [Issue, Issue];
+      const api = await trace(async () => {
+        const added = await post(`/api/issues/${apiA.id}/relations`, { type: 'blocked_by', related_issue: apiB.id });
+        expect(added.status).toBe(200);
+        const id = (added.body.relations[0] as IssueRelationEntry).id;
+        expect((await http().delete(`/api/issues/${apiA.id}/relations/${id}`).set(bearer('member'))).status).toBe(200);
+      });
+      const web = await trace(async () => {
+        // "A blocked by B" is "B blocks A": the API turns the side around, the web app sends the stored direction.
+        const response = await as(app, member).post('/api/sync/push', {
+          protocol_version: 1,
+          workspace_id: workspaceId,
+          client_id: uuid7(),
+          mutations: ['issue_relation.add', 'issue_relation.remove'].map((name) => ({
+            mutation_id: uuid7(),
+            name,
+            args: { issue_id: webB.id, related_issue_id: webA.id, type: 'blocks' },
+          })),
+        });
+        for (const result of response.body.results) expect(result.status, JSON.stringify(result)).toBe('applied');
+      });
+      expect(api.map(scope)).toEqual(web.map(scope));
+      expect(api.some((row) => row.entity === 'issue_relation' && row.op === 'upsert')).toBe(true);
+      expect(api.some((row) => row.entity === 'issue_relation' && row.op === 'delete')).toBe(true);
+      expect(api.some((row) => row.entity === 'issue_relation' && row.refProjectId !== null)).toBe(true);
+      expect(await leftBy(apiA.id)).toEqual(await leftBy(webA.id));
+      expect(await leftBy(apiB.id)).toEqual(await leftBy(webB.id));
+      expect((await leftBy(apiA.id)).activity.map((entry) => entry.kind)).toEqual(
+        expect.arrayContaining(['relation_added', 'relation_removed']),
+      );
+    });
+
     it('leave the same rows when an issue is created, with an assignee who gets the marker', async () => {
       let viaApiId = '';
       const api = await trace(async () => {
@@ -934,6 +1176,8 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         http().post(`/api/issues/${issue.id}/labels`).set(read).send({ label_id: labelId }),
         http().delete(`/api/issues/${issue.id}/labels/${labelId}`).set(read),
         http().post(`/api/issues/${issue.id}/comments`).set(read).send({ body: 'x' }),
+        http().post(`/api/issues/${issue.id}/relations`).set(read).send({ type: 'related', related_issue: issue.id }),
+        http().delete(`/api/issues/${issue.id}/relations/${MISSING_ID}`).set(read),
       ]) {
         const response = await call;
         expect(response.status).toBe(403);

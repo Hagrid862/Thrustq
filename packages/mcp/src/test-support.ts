@@ -17,6 +17,7 @@ export const ids = {
   other: '019b0000-0000-7000-8000-000000000006',
   label: '019b0000-0000-7000-8000-000000000007',
   comment: '019b0000-0000-7000-8000-000000000008',
+  relation: '019b0000-0000-7000-8000-000000000009',
 };
 
 export const at = '2026-12-14T09:00:00.000Z';
@@ -48,6 +49,7 @@ export function issueFull(overrides: Record<string, unknown> = {}) {
     description: 'Steps to reproduce',
     description_version: 3,
     sub_issues: [],
+    relations: [],
     ...overrides,
   };
 }

@@ -75,6 +75,8 @@ describe('the issue endpoints in the OpenAPI contract', () => {
     ['patch', '/api/issues/{idOrKey}', '200', true],
     ['post', '/api/issues/{idOrKey}/labels', '200', true],
     ['delete', '/api/issues/{idOrKey}/labels/{labelId}', '200', false],
+    ['post', '/api/issues/{idOrKey}/relations', '200', true],
+    ['delete', '/api/issues/{idOrKey}/relations/{relationId}', '200', false],
     ['post', '/api/issues/{idOrKey}/comments', '201', true],
   ];
 

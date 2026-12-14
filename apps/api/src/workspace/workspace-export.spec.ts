@@ -21,6 +21,7 @@ import {
   createComment,
   createIssue,
   createIssueLabel,
+  createIssueRelation,
   createLabel,
   createProject,
   createTeam,
@@ -231,6 +232,62 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       from: { projectId: from.id, identifier: 'OLDP-7' },
       to: { projectId: home.id, identifier: moved?.identifier },
     });
+  });
+
+  it('lists each relation once, in batches, with its type and both issues, and none of another workspace', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId, userId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    const open = await createProject(database.db, { teamId: team.id, workspaceId });
+    const secret = await createProject(database.db, { teamId: team.id, workspaceId, access: 'private' });
+    const ids: string[] = [];
+    for (const home of [open, open, open, secret, secret]) {
+      ids.push((await createIssue(database.db, { projectId: home.id, creatorId: userId })).id);
+    }
+    const [a, b, c, d, e] = ids as [string, string, string, string, string];
+    const relate = (issueId: string, relatedIssueId: string, type: 'blocks' | 'related' | 'duplicate_of') =>
+      createIssueRelation(database.db, { issueId, relatedIssueId, type, createdBy: userId });
+    const made = [
+      await relate(a, b, 'blocks'),
+      await relate(b, c, 'duplicate_of'),
+      await relate(c, d, 'related'),
+      await relate(e, a, 'blocks'),
+      await relate(d, e, 'blocks'),
+    ];
+    // Another workspace's relation is not in this file.
+    const foreign = await createIssueRelation(database.db, {});
+
+    const answer = await download(workspaceId, userId);
+    expect(answer.status, answer.text).toBe(200);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.relations.map((row) => row.id).sort()).toEqual(made.map((row) => row.id).sort());
+    expect(file.relations.find((row) => row.id === made[1]?.id)).toEqual({
+      id: made[1]?.id,
+      issueId: b,
+      relatedIssueId: c,
+      type: 'duplicate_of',
+      createdBy: userId,
+      createdAt: made[1]?.createdAt.toISOString(),
+    });
+    const issueIds = new Set(file.issues.map((row) => row.id));
+    expect(file.relations.every((row) => issueIds.has(row.issueId) && issueIds.has(row.relatedIssueId))).toBe(true);
+    expect(answer.text).not.toContain(foreign.id);
+    // The file still ends as the guide says, and the relations come after the issues, read in batches of two.
+    expect(answer.text.endsWith('\n  ]\n}\n')).toBe(true);
+    expect(answer.text.indexOf('"relations"')).toBeGreaterThan(answer.text.indexOf('"issues"'));
+    const chunks: string[] = [];
+    await app
+      .get(WorkspaceExportService)
+      .export(
+        userId,
+        workspaceId,
+        { start: () => {}, write: async (chunk) => void chunks.push(chunk) },
+        { batchSize: 2 },
+      );
+    expect(workspaceExportSchema.parse(JSON.parse(chunks.join(''))).relations.map((row) => row.id)).toEqual(
+      file.relations.map((row) => row.id),
+    );
+    expect(chunks.filter((chunk) => chunk.includes('"relatedIssueId"'))).toHaveLength(3);
   });
 
   it('exports a workspace of 1,000 issues as valid JSON, in batches', async () => {

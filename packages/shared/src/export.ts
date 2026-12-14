@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from './issue.js';
 import { issuePrioritySchema } from './issue-priority.js';
+import { issueRelationTypeSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
 import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
 
@@ -111,6 +112,19 @@ export const exportedIssueSchema = z.object({
   activity: z.array(exportedActivitySchema),
 });
 
+/**
+ * A relation between two issues (P15), once: `issueId` blocks, or is a duplicate of, `relatedIssueId`; a `related` pair
+ * is in id order. Both are `id`s of `issues` of this file.
+ */
+export const exportedRelationSchema = z.object({
+  id: z.uuid(),
+  issueId: z.uuid(),
+  relatedIssueId: z.uuid(),
+  type: issueRelationTypeSchema,
+  createdBy: z.uuid(),
+  createdAt: timestamp,
+});
+
 /** The whole file. */
 export const workspaceExportSchema = z.object({
   format: z.literal(WORKSPACE_EXPORT_FORMAT),
@@ -122,6 +136,8 @@ export const workspaceExportSchema = z.object({
   projects: z.array(exportedProjectSchema),
   labels: z.array(exportedLabelSchema),
   issues: z.array(exportedIssueSchema),
+  /** After `issues`, the one list that can be as long. */
+  relations: z.array(exportedRelationSchema),
 });
 
 export type WorkspaceExport = z.infer<typeof workspaceExportSchema>;

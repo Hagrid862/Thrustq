@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { activityEventKindSchema, labelColorSchema } from './issue.js';
 import { type IssueFilter, issueFilterSchema } from './issue-filter.js';
 import { issuePrioritySchema } from './issue-priority.js';
+import { issueRelationSideSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
 import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
 import {
@@ -25,6 +26,8 @@ export const ISSUE_API_PAGE_MAX = 100;
 export const ISSUE_API_PAGE_DEFAULT = 50;
 /** The most sub-issues one issue answers with. A parent with more is read through the list, `parent_id=…`. */
 export const ISSUE_API_SUB_ISSUES_MAX = 100;
+/** The most relations one issue answers with (the oldest first). */
+export const ISSUE_API_RELATIONS_MAX = 100;
 /** The longest search text. */
 export const ISSUE_API_QUERY_MAX_LENGTH = 200;
 /** The longest `Idempotency-Key`. */
@@ -47,6 +50,9 @@ export type IssueRefParams = z.infer<typeof issueRefParamsSchema>;
 
 export const issueLabelParamsSchema = z.object({ idOrKey: issueRefSchema, labelId: z.uuid() });
 export type IssueLabelParams = z.infer<typeof issueLabelParamsSchema>;
+
+export const issueRelationParamsSchema = z.object({ idOrKey: issueRefSchema, relationId: z.uuid() });
+export type IssueRelationParams = z.infer<typeof issueRelationParamsSchema>;
 
 // Responses.
 
@@ -87,6 +93,19 @@ export const issueSummarySchema = z.object({
 });
 export type IssueSummary = z.infer<typeof issueSummarySchema>;
 
+/**
+ * A relation as the issue that is asked about reads it (P15): `type` is how **this** issue sees it (`blocks`,
+ * `blocked_by`, `related`, `duplicate_of`, `duplicated_by`) and `issue` is the other one. Only a relation to an issue
+ * the caller can see is ever listed: nothing names an issue they can't.
+ */
+export const issueRelationEntrySchema = z.object({
+  /** The id of the relation, for `DELETE /api/issues/{idOrKey}/relations/{relationId}`. */
+  id: z.uuid(),
+  type: issueRelationSideSchema,
+  issue: z.object({ id: z.uuid(), key: z.string(), title: z.string(), status: issueStatusSchema }),
+});
+export type IssueRelationEntry = z.infer<typeof issueRelationEntrySchema>;
+
 /** One issue with its text: the answer of every write, and the start of the answer of `GET /api/issues/{idOrKey}`. */
 export const issueSchema = issueSummarySchema.extend({
   creator: personRefSchema,
@@ -95,6 +114,8 @@ export const issueSchema = issueSummarySchema.extend({
   description_version: z.int().nonnegative(),
   /** At most `ISSUE_API_SUB_ISSUES_MAX`, by number. */
   sub_issues: z.array(issueSummarySchema),
+  /** At most `ISSUE_API_RELATIONS_MAX`, oldest first, only to issues the caller can see. */
+  relations: z.array(issueRelationEntrySchema),
 });
 export type Issue = z.infer<typeof issueSchema>;
 
@@ -387,6 +408,17 @@ export type CreateCommentBody = z.infer<typeof createCommentBodySchema>;
 /** `POST /api/issues/{idOrKey}/labels` is `issue.add_label`. */
 export const addIssueLabelBodySchema = z.strictObject({ label_id: uuidSchema });
 export type AddIssueLabelBody = z.infer<typeof addIssueLabelBodySchema>;
+
+/**
+ * `POST /api/issues/{idOrKey}/relations` is `issue_relation.add`, from the side of the issue in the path: `type`
+ * `blocked_by` with `related_issue` `WEB-7` means WEB-7 blocks this issue. `related_issue` is a key or an id. Adding a
+ * relation that exists is fine.
+ */
+export const addIssueRelationBodySchema = z.strictObject({
+  type: issueRelationSideSchema,
+  related_issue: issueRefSchema,
+});
+export type AddIssueRelationBody = z.infer<typeof addIssueRelationBodySchema>;
 
 /** `POST /api/workspaces/{workspaceId}/labels` is `label.create`. A name used already, ignoring case, is a `409`. */
 export const createLabelBodySchema = z.strictObject({ name: syncNameSchema, color: labelColorSchema });

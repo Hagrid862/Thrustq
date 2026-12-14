@@ -6,6 +6,7 @@ import {
   type WorkspaceExport,
 } from '@thrustq/shared';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { RateLimitedException } from '../common/errors.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
@@ -15,6 +16,7 @@ import {
   issue,
   issueAlias,
   issueLabel,
+  issueRelation,
   label,
   project,
   team,
@@ -212,7 +214,57 @@ export class WorkspaceExportService {
         if (rows.length < batchSize) break;
       }
     }
+    await write('\n  ],\n  "relations": [');
+    await this.writeRelations(tx, actor, write, batchSize);
     await write('\n  ]\n}\n');
+  }
+
+  /**
+   * The relations (P15) in batches by id, each once for both of its issues. Both ends go through the same view as the
+   * issues do (`projectVisibleTo`): for an owner that is every relation of the workspace, and a view that saw less
+   * would never export a relation to an issue it does not export.
+   */
+  private async writeRelations(
+    tx: Transaction,
+    { userId, workspaceId }: Actor,
+    write: ExportSink['write'],
+    batchSize: number,
+  ): Promise<void> {
+    const first = alias(issue, 'relation_first');
+    const second = alias(issue, 'relation_second');
+    let after: string | null = null;
+    let wrote = false;
+    for (;;) {
+      const rows: (typeof issueRelation.$inferSelect)[] = await tx
+        .select({ relation: issueRelation })
+        .from(issueRelation)
+        .innerJoin(first, eq(first.id, issueRelation.issueId))
+        .innerJoin(second, eq(second.id, issueRelation.relatedIssueId))
+        .where(
+          and(
+            eq(issueRelation.workspaceId, workspaceId),
+            projectVisibleTo(userId, first.projectId),
+            projectVisibleTo(userId, second.projectId),
+            after === null ? undefined : gt(issueRelation.id, after),
+          ),
+        )
+        .orderBy(asc(issueRelation.id))
+        .limit(batchSize)
+        .then((found) => found.map((row) => row.relation));
+      if (rows.length === 0) break;
+      after = rows[rows.length - 1]?.id ?? after;
+      const items = rows.map((row) => ({
+        id: row.id,
+        issueId: row.issueId,
+        relatedIssueId: row.relatedIssueId,
+        type: row.type,
+        createdBy: row.createdBy,
+        createdAt: iso(row.createdAt),
+      }));
+      await write(`${wrote ? ',' : ''}${items.map((item) => `\n    ${JSON.stringify(item)}`).join(',')}`);
+      wrote = true;
+      if (rows.length < batchSize) break;
+    }
   }
 
   /** The issues of one batch, with their labels, previous IDs, comments and Activity read for the whole batch at once. */

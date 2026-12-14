@@ -101,6 +101,16 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'write',
     testedIn: 'issue-api-paths.spec.ts',
   },
+  'POST /api/issues/{idOrKey}/relations': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'DELETE /api/issues/{idOrKey}/relations/{relationId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
   'POST /api/issues/{idOrKey}/comments': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/examples/{id}': { reach: 'cookie', kind: 'scaffold', testedIn: null },
   'POST /api/examples': { reach: 'cookie', kind: 'scaffold', testedIn: null },

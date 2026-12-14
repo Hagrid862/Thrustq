@@ -70,6 +70,7 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
     expect(issueRoutes.sort()).toEqual(
       [
         'DELETE /api/issues/{idOrKey}/labels/{labelId}',
+        'DELETE /api/issues/{idOrKey}/relations/{relationId}',
         'GET /api/issues/{idOrKey}',
         'GET /api/issues/{idOrKey}/activity',
         'GET /api/issues/{idOrKey}/comments',
@@ -78,6 +79,7 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
         'PATCH /api/issues/{idOrKey}',
         'POST /api/issues/{idOrKey}/comments',
         'POST /api/issues/{idOrKey}/labels',
+        'POST /api/issues/{idOrKey}/relations',
         'POST /api/workspaces/{workspaceId}/issues',
       ].sort(),
     );

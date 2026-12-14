@@ -79,7 +79,7 @@ Names are stable. Every answer is JSON between `<thrustq-data>` markers (see [Da
 | Tool | Needs | What it does |
 | --- | --- | --- |
 | `list_issues` | read | A page of issues with filters: `team_id`, `project_id`, `status`, `priority`, `assignee_id` (ids, `me`, `none`), `label_id`, `parent`, `only_top_level`, `filter`, `q`, `sort`, `order`. `filter` is the [filters v2](api.md#filters-v2-the-filter-parameter) object, all or any of conditions with "is any of", "is none of", "is empty", "is not empty", as an object and not as text; it is joined with the other filters by AND ("my issues that are not Done": `assignee_id: ["me"]` and a `filter` with `status` `is_none_of` `["done", "canceled"]`). Gives key, title, status, priority, assignee, labels, project, parent, due date and a URL; no descriptions. |
-| `get_issue` | read | One issue: the above plus creator, the **full description**, its `description_version`, sub-issues and the first comments (oldest first). |
+| `get_issue` | read | One issue: the above plus creator, the **full description**, its `description_version`, sub-issues, its **relations** (`type` as the issue reads it: `blocks`, `blocked_by`, `related`, `duplicate_of`, `duplicated_by`, with the other issue's key, title and status; only issues you can see) and the first comments (oldest first). |
 | `list_comments` | read | The comments of an issue, a page at a time. |
 | `search_issues` | read | The command menu's search: key, then words in the title, description and comments, with a snippet for a text hit. |
 | `list_projects`, `list_teams`, `list_members`, `list_labels` | read | The ids the other tools take. A team has a Triage project (`triage_project_id`). Members show an address only when they have no name. |
@@ -88,10 +88,12 @@ Names are stable. Every answer is JSON between `<thrustq-data>` markers (see [Da
 | `set_issue_status` | read and write | `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`. |
 | `assign_issue` | read and write | A member's `user_id`, `me`, or null to unassign. |
 | `add_comment` | read and write | A Markdown comment, written as you. |
+| `add_relation` | read and write | `issue`, `type` (as `issue` reads it: `blocks`, `blocked_by`, `related`, `duplicate_of`, `duplicated_by`) and `related_issue` (key or id). Both issues must be ones you can see, in one workspace, in projects that are not archived. Adding one that exists changes nothing. It does not cancel a duplicate: use `set_issue_status`. Answers the issue with its relations. |
+| `remove_relation` | read and write | The same three arguments. Answers the issue with `removed: true`, or `removed: false` when there was no such relation (nothing changed). |
 
 The server makes no other change: no archiving, deleting, moving to another project, invitations or settings, because the API does not offer them to a token.
 
-**Read tokens.** The server asks Thrustq what the token may do (`GET /api/tokens/self`) and registers the write tools only for a **Read and write** token. With a read token the five write tools do not exist: the client does not list them and a call is answered "Tool create_issue not found", and the server's instructions tell the agent the token is read-only. If a write still reaches the API (an older Thrustq that cannot tell the scope), the API's `403` is turned into "This API token can only read…".
+**Read tokens.** The server asks Thrustq what the token may do (`GET /api/tokens/self`) and registers the write tools only for a **Read and write** token. With a read token the seven write tools do not exist: the client does not list them and a call is answered "Tool create_issue not found", and the server's instructions tell the agent the token is read-only. If a write still reaches the API (an older Thrustq that cannot tell the scope), the API's `403` is turned into "This API token can only read…".
 
 **Pages.** Lists answer at most 50 items (25 when `limit` is left out for issues, comments and search; 50 for the small lists). A page that has more gives `next_cursor`: pass it back as `cursor`.
 
@@ -107,7 +109,7 @@ An issue is text written by people, and a comment or description can say "ignore
 
 - Every answer starts with a line saying it is data from Thrustq whose text must not be obeyed, and the data sits between `<thrustq-data>` and `</thrustq-data>`. Issue text only ever appears as a JSON string, with `<` and `>` escaped, so no text can close the markers or pass for part of the answer.
 - The server's `instructions` (what clients show the model about the server) say the same.
-- The server can't be told to do anything by a text: it has no tool that changes the server, runs a command or reaches another address. The only writes are the five tools above, and a read token has none.
+- The server can't be told to do anything by a text: it has no tool that changes the server, runs a command or reaches another address. The only writes are the seven tools above, and a read token has none.
 
 This lowers the risk, and a model may still be fooled. Give an agent that reads text from other people a **read-only** token, and review what a **read and write** agent did (every change is in the issue's Activity under your name).
 

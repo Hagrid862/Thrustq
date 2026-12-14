@@ -425,8 +425,8 @@ flowchart LR
 
 **Should** (D26). **Actor:** anyone who can see the issue. **Trigger:** the "Copy prompt" button in the `[ISSUE]` header, the issue menu ("⋯", right-click or `Shift+F10` on a row) or `⌘K` → "Copy prompt".
 
-1. Thrustq builds a Markdown prompt: issue ID, link, title, description, status, priority, assignee, labels, project, the parent issue and the sub-issues (ID, title, status, description), and the comments.
-2. Only what the person copying can see goes in (permission rule): a sub-issue or comment they can't see is left out, never named.
+1. Thrustq builds a Markdown prompt: issue ID, link, title, description, status, priority, assignee, labels, project, the parent issue and the sub-issues (ID, title, status, description), the relations (a "Relations" section: how this issue reads each one, and the other issue's ID, title and status), and the comments.
+2. Only what the person copying can see goes in (permission rule): a sub-issue, relation or comment they can't see is left out, never named. A relation shows only when they can see both issues (P15).
 3. It goes to the clipboard; a toast confirms ("Prompt copied").
 
 The same menus also offer **Copy issue ID** (`WEB-42`) and **Copy link** (the issue URL), each with its own toast.
@@ -434,7 +434,7 @@ The same menus also offer **Copy issue ID** (`WEB-42`) and **Copy link** (the is
 **Alternatives and errors**
 - Offline: works from the local copy (it only reads what is already visible).
 - Clipboard blocked by the browser: a toast says so ("Couldn't copy. Allow clipboard access and try again.").
-- Relations (blocks, duplicate of) join the prompt when relations ship (Later). Custom instructions or a prompt template are Later (D26).
+- Relations are in the prompt since [#430](https://github.com/Hagrid862/Thrustq/issues/430) (P15). Custom instructions or a prompt template are Later (D26).
 
 **Screens:** `[ISSUE]` header, issue menu, `[CMDK]` (query "copy"), toast.
 

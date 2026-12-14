@@ -279,9 +279,27 @@ describe('the URL', () => {
     );
   });
 
-  it('restricts filters to fields too', () => {
-    const filters = v2('any', { field: 'project', op: 'is_empty' }, { field: 'label', op: 'is_empty' });
-    expect(restrictFilters(filters, ['label'])).toEqual(v2('all', { field: 'label', op: 'is_empty' }));
+  it('keeps every condition under match any, where dropping one would narrow the result', () => {
+    const query = `status=done&assignee=${ANA}&match=any`;
+    const filters = parseFilters(params(query), ['status', 'priority', 'label']);
+    expect(filters).toEqual(
+      v2(
+        'any',
+        { field: 'status', op: 'is_any_of', values: ['done'] },
+        { field: 'assignee', op: 'is_any_of', values: [ANA] },
+      ),
+    );
+    // My Todo issue is Ana's, so it stays, as on a page that has the assignee filter.
+    expect(matchesFilters(issue({ status: 'todo' }), filters, noLabels)).toBe(true);
+  });
+
+  it('restricts match all filters to fields, and leaves match any alone', () => {
+    const conditions: IssueFilterCondition[] = [
+      { field: 'project', op: 'is_empty' },
+      { field: 'label', op: 'is_empty' },
+    ];
+    expect(restrictFilters(v2('all', ...conditions), ['label'])).toEqual(v2('all', { field: 'label', op: 'is_empty' }));
+    expect(restrictFilters(v2('any', ...conditions), ['label'])).toEqual(v2('any', ...[...conditions].reverse()));
   });
 });
 

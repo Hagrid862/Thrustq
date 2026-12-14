@@ -146,10 +146,17 @@ export function filtersFromFields(
   return filterOf(match, conditions);
 }
 
-/** The filters with the conditions of the fields this page doesn't honour left out, in canonical form. */
+/**
+ * The filters with the conditions of the fields this page doesn't honour left out, in canonical form. Only under
+ * `match: all`: there a condition the page can't show would hide issues behind a chip that isn't there, and leaving it
+ * out only widens the result. Under `any` an extra condition can only add issues, and dropping one would narrow the
+ * result (`status is Done` or `assignee is me` on a page with no assignee filter must still keep my Todo issue), so all
+ * conditions stay.
+ */
 export function restrictFilters(filters: IssueFilters, fields: readonly FilterField[]): IssueFilters {
+  if (filters.match === 'any') return filterOf('any', filters.conditions);
   return filterOf(
-    filters.match,
+    'all',
     filters.conditions.filter((condition) => fields.includes(condition.field)),
   );
 }

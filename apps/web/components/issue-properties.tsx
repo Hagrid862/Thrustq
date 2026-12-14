@@ -1,11 +1,12 @@
 'use client';
 
-import { IconCalendar, IconUser } from '@tabler/icons-react';
-import { dateSchema, type SyncRow } from '@thrustq/shared';
+import { IconCalendar, IconRefresh, IconUser } from '@tabler/icons-react';
+import { cycleLabel, dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { madeRecentChange } from '../lib/announce';
 import { cx } from '../lib/cx';
+import { cycleRange } from '../lib/cycle/cycles';
 import { assigneeChangeText } from '../lib/issue/change-announcement';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
@@ -15,6 +16,7 @@ import { personLabel, useIssueLabels, useProjectViewers, useRow, useUser } from 
 import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
+import { CyclePicker, useCycleChoices } from './cycle-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelChip } from './label-chip';
@@ -24,7 +26,7 @@ import { PriorityPicker } from './priority-picker';
 import { StatusIcon, statusNames } from './status-icon';
 import { StatusPicker } from './status-picker';
 
-type PickerName = 'status' | 'priority' | 'assignee' | 'labels';
+type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'cycle';
 
 type Props = {
   issue: SyncRow<'issue'>;
@@ -36,7 +38,8 @@ type Props = {
  * The properties of the issue view (components.md, `issue/properties`): a description list of 32 px rows. Status,
  * Priority, Assignee and Labels are buttons that open their picker under the row, by mouse and by `S`, `P`, `A`, `L`
  * (and `I`, which assigns to you at once); Created by is plain text; Project shows where the issue is (moving it is in the
- * command menu and the "⋯" menu, #116); Due date is the browser's date input (the date picker isn't drawn, components.md).
+ * command menu and the "⋯" menu, #116); Cycle is a button with its picker (#426), there while the team has cycles on or the
+ * issue is in one (no key: the command menu has "Add to cycle…"); Due date is the browser's date input (the date picker isn't drawn, components.md).
  *
  * Below 1024 px the list sits under the title in one column (the page's grid); on a phone the rows are 44 px for touch
  * (layout.md). A change to any value is announced politely, by you or by a pull (accessibility.md).
@@ -120,6 +123,7 @@ export function IssueProperties({ issue, workspace, className }: Props) {
           <LabelsPicker issueId={issue.id} {...picker('labels')} trigger={<LabelsButton issueId={issue.id} />} />
         </Row>
         <ProjectRow projectId={issue.project_id} workspace={workspace} />
+        <CycleRow issue={issue} {...picker('cycle')} />
         <DueDate issueId={issue.id} value={issue.due_date} />
       </dl>
       <ChangeAnnouncer issue={issue} />
@@ -147,7 +151,8 @@ type ValueButtonProps = {
   /** What the value says, for the button's name: "Status: In Progress". */
   text: string;
   muted?: boolean;
-  shortcut: ShortcutId;
+  /** The key that opens the picker, when it has one. */
+  shortcut?: ShortcutId;
   children: ReactNode;
 };
 
@@ -161,7 +166,7 @@ function ValueButton({ name, text, muted, shortcut, children, ...rest }: ValueBu
       type="button"
       aria-label={`${name}: ${text}`}
       aria-haspopup="dialog"
-      aria-keyshortcuts={ariaKeyShortcuts(shortcut)}
+      aria-keyshortcuts={shortcut ? ariaKeyShortcuts(shortcut) : undefined}
       className={cx(valueClass, muted ? 'text-text-tertiary' : 'text-text-primary')}
       {...rest}
     >
@@ -198,6 +203,32 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
         </span>
       )}
     </ValueButton>
+  );
+}
+
+/**
+ * The cycle of the issue (#426, P2): a picker button, there while the issue's team has cycles on or the issue is in one
+ * (a team that turned them off leaves its issues in their cycle, and the person can still take one out). The text is
+ * the cycle's name or "Cycle 5" with its dates.
+ */
+function CycleRow({ issue, ...picker }: { issue: SyncRow<'issue'> } & Pick<IssuePickerProps, 'open' | 'onOpenChange'>) {
+  const { enabled, cycles, today } = useCycleChoices(issue.project_id, issue.cycle_id);
+  const cycle = issue.cycle_id ? cycles.find((entry) => entry.id === issue.cycle_id) : undefined;
+  if (!enabled && !issue.cycle_id) return null;
+  const text = cycle ? cycleLabel(cycle) : 'No cycle';
+  return (
+    <Row name="Cycle">
+      <CyclePicker
+        issueId={issue.id}
+        {...picker}
+        trigger={
+          <ValueButton name="Cycle" text={cycle ? `${text}, ${cycleRange(cycle, today)}` : text} muted={!cycle}>
+            <Icon as={IconRefresh} className="shrink-0 text-text-secondary" />
+            <span className="truncate">{text}</span>
+          </ValueButton>
+        }
+      />
+    </Row>
   );
 }
 
@@ -283,12 +314,14 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
 function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
   const assignee = useUser(issue.assignee_id);
   const labels = useIssueLabels(issue.id);
+  const cycle = useRow('cycle', issue.cycle_id);
   const values: Record<string, string> = {
     Status: statusNames[issue.status],
     Priority: priorityNames[issue.priority],
     Assignee: assignee ? personLabel(assignee) : 'Unassigned',
     Labels: labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', '),
     'Due date': issue.due_date ?? 'No due date',
+    Cycle: cycle ? cycleLabel(cycle) : 'No cycle',
   };
   const key = JSON.stringify(values);
   const previous = useRef(values);

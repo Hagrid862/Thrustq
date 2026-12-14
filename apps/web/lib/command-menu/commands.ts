@@ -24,6 +24,7 @@ export const commandGroups = {
   priority: { label: 'Priority' },
   assignee: { label: 'Assignee' },
   labels: { label: 'Labels' },
+  cycles: { label: 'Cycles' },
 } as const;
 
 export type CommandGroupId = keyof typeof commandGroups;

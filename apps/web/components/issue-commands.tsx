@@ -7,6 +7,7 @@ import {
   IconFlag,
   IconInbox,
   IconLink,
+  IconRefresh,
   IconSparkles,
   IconSquareRounded,
   IconTag,
@@ -29,6 +30,7 @@ import type {
   CommandSource,
   CommandStep,
 } from '../lib/command-menu/commands';
+import { cycleChangeText, cycleOptionLabel, cycleRange, cycleStage } from '../lib/cycle/cycles';
 import {
   assigneeChangeText,
   labelsChangeText,
@@ -51,6 +53,7 @@ import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useRegisterCommands } from './command-menu-provider';
+import { useCycleChoices } from './cycle-picker';
 import { Icon } from './icon';
 import { relationCommands, useRelationSteps } from './issue-relation-commands';
 import { labelItems } from './labels-picker';
@@ -76,6 +79,11 @@ type Options = {
   applied: readonly SyncRow<'label'>[];
   send: Send;
   /**
+   * The cycles the issue can be put in and "today" in UTC (#426, `useCycleChoices`). Without cycles there is nothing
+   * to add the issue to; "Remove from cycle" is listed whenever the issue is in one.
+   */
+  cycleChoices?: { cycles: readonly SyncRow<'cycle'>[]; today: string };
+  /**
    * Move to project (F14, #116): the projects the issue can go to, by team, whether the server is reachable (the new
    * number comes from it, so the command is disabled offline) and what picking a project does (open the confirmation).
    * Without targets, or without `move`, the command isn't listed: there is nowhere to move to.
@@ -98,7 +106,17 @@ const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): Picke
  * "Assign to me" when it is already you or you can't see the project, labels when the workspace has none, and a row
  * that would do nothing (the picker's disabled row). Picking runs the same mutation as the picker, offline too, and closes.
  */
-export function issueCommands({ issue, displayId, myId, viewers, labels, applied, send, move }: Options): Command[] {
+export function issueCommands({
+  issue,
+  displayId,
+  myId,
+  viewers,
+  labels,
+  applied,
+  send,
+  cycleChoices,
+  move,
+}: Options): Command[] {
   const stepOf = (
     id: string,
     group: CommandGroupId,
@@ -282,6 +300,58 @@ export function issueCommands({ issue, displayId, myId, viewers, labels, applied
     });
   }
 
+  if (cycleChoices) {
+    const { cycles, today } = cycleChoices;
+    // An issue is in at most one cycle (P2): the rows are the cycles it isn't in, so every pick changes something.
+    const others = cycles.filter((cycle) => cycle.id !== issue.cycle_id);
+    if (others.length > 0) {
+      result.push({
+        id: 'issue-actions:add-to-cycle',
+        title: 'Add to cycle…',
+        group: 'issue',
+        icon: IconRefresh,
+        reference: displayId,
+        keywords: ['sprint', 'cycle'],
+        opensStep: true,
+        run: () =>
+          step(
+            'Add to cycle',
+            'Find a cycle…',
+            others.map((cycle) => ({
+              id: `issue-actions:cycle:${cycle.id}`,
+              title: cycleOptionLabel(cycle, today),
+              group: 'cycles' as const,
+              leading: (
+                <span aria-hidden>
+                  <Icon as={IconRefresh} size={16} />
+                </span>
+              ),
+              keywords: [cycleStage(cycle, today), cycleRange(cycle, today)],
+              run: (menu: CommandRunContext) => {
+                menu.close();
+                send('issue.set_cycle', { issue_id: issue.id, cycle_id: cycle.id }, cycleChangeText(cycle));
+              },
+            })),
+          ),
+      });
+    }
+    if (issue.cycle_id !== null) {
+      result.push({
+        id: 'issue-actions:remove-from-cycle',
+        title: 'Remove from cycle',
+        group: 'issue',
+        icon: IconRefresh,
+        reference: displayId,
+        // It acts on Enter: only `remove…` finds it, never a word of an issue's title (`cycle`, `sprint`).
+        titleStartOnly: true,
+        run: (menu) => {
+          menu.close();
+          send('issue.set_cycle', { issue_id: issue.id, cycle_id: null }, cycleChangeText(null));
+        },
+      });
+    }
+  }
+
   if (move && move.targets.length > 0) {
     const { targets, online, request } = move;
     // The picker's labels: a name two teams share gets the team's name.
@@ -366,6 +436,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
   const myId = useSyncIdentity()?.userId;
   const { canEdit, mutate } = useIssueMutation();
   const moving = useMoveIssue(issueId ?? '');
+  const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
 
   const copy = useIssueCopy(issueId, workspace);
   const relationSteps = useRelationSteps(issueId);
@@ -379,7 +450,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
       : { targets: moving.targets, online: moving.online, request: moving.request };
     const edits = canEdit
       ? [
-          ...issueCommands({ issue, displayId, myId, viewers, labels, applied, send, move }),
+          ...issueCommands({ issue, displayId, myId, viewers, labels, applied, send, cycleChoices: choices, move }),
           ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
         ]
       : [];
@@ -393,6 +464,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     viewers,
     labels,
     applied,
+    choices,
     copy,
     moving.targets,
     moving.online,

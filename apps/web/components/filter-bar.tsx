@@ -126,7 +126,10 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
         className={cx(
           'flex min-w-0 items-center gap-6',
           // One line, the rest wrapped out of sight and counted; or all in one line that scrolls.
-          onOpenPanel ? 'h-24 flex-wrap overflow-hidden max-md:h-44' : 'overflow-x-auto max-md:h-44',
+          // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 10 px down.
+          onOpenPanel
+            ? 'h-24 flex-wrap overflow-hidden max-md:h-44 max-md:content-start max-md:pt-10'
+            : 'overflow-x-auto max-md:h-44',
         )}
       >
         {chips.map((chip, index) => {

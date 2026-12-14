@@ -22,6 +22,7 @@ import {
   assignmentMarker,
   comment,
   issueAlias,
+  issueRelation,
   projectMember,
   teamMember,
   workspaceMember,
@@ -32,6 +33,7 @@ import {
   createCycle,
   createIssue,
   createIssueLabel,
+  createIssueRelation,
   createLabel,
   createProject,
   createProjectMember,
@@ -465,6 +467,34 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   const sToP = await family(projectS, 'S', inS, 'moves-out-of-secret');
   const pToS = await family(projectP, 'P', inP, 'moves-into-secret');
 
+  // Relations (#424, P15): a relation reaches only people who can see both of its issues.
+  const relate = async (
+    from: { id: string },
+    to: { id: string },
+    type: 'blocks' | 'related',
+    viewers: readonly Viewer[],
+    projects: readonly ProjectLabel[],
+    name: string,
+  ) => {
+    const relation = await createIssueRelation(db, { issueId: from.id, relatedIssueId: to.id, type });
+    track('issue_relation', relation.id, name, viewers, { projects });
+    return relation;
+  };
+  // Both in P: everyone who sees P. P and S: who sees both. P and B (another team): only the owner sees both.
+  await relate(open.issue, assignedOpen.issue, 'related', inP, ['P'], 'relation within P');
+  await relate(open.issue, secret.issue, 'blocks', inS, ['P', 'S'], 'relation between P and the secret S');
+  await relate(bee.issue, open.issue, 'blocks', ['owner'], ['B', 'P'], 'relation between B and P');
+  // The two issues that move keep their relations: S to P ends inside P, P to S ends across P and S.
+  const relationOfSToP = await relate(
+    sToP.issue,
+    open.issue,
+    'blocks',
+    inS,
+    ['S', 'P'],
+    'relation of the issue S to P',
+  );
+  const relationOfPToS = await relate(open.issue, pToS.issue, 'blocks', inP, ['P'], 'relation of the issue P to S');
+
   // The rows were written without changes: log them, as their mutations would have. The moves come after, as they are.
   const entities = new Map<SyncEntity, string[]>();
   for (const row of rows) entities.set(row.entity, [...(entities.get(row.entity) ?? []), row.id]);
@@ -530,6 +560,47 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       });
     }
   }
+
+  // A relation made by the real mutation: its row, and an Activity entry on each issue with a reference to the other
+  // issue. The entries are in the project of their own issue, the references need both projects.
+  const [made] = await push(app, owner.userId, workspaceId, [
+    {
+      name: 'issue_relation.add',
+      args: { issue_id: secret.issue.id, related_issue_id: open.issue.id, type: 'duplicate_of' },
+    },
+  ]);
+  expect(made, JSON.stringify(made)).toMatchObject({ status: 'applied' });
+  const [madeRelation] = await db
+    .select()
+    .from(issueRelation)
+    .where(and(eq(issueRelation.issueId, secret.issue.id), eq(issueRelation.relatedIssueId, open.issue.id)));
+  if (!madeRelation) throw new Error('the relation was not written');
+  track('issue_relation', madeRelation.id, 'relation made by issue_relation.add', inS, { projects: ['S', 'P'] });
+  for (const [issueId, to, own] of [
+    [open.issue.id, inP, 'P'],
+    [secret.issue.id, inS, 'S'],
+  ] as const) {
+    const entries = await db
+      .select()
+      .from(activityEvent)
+      .where(and(eq(activityEvent.issueId, issueId), eq(activityEvent.kind, 'relation_added')));
+    expect(entries, `one relation_added entry on the issue in ${own}`).toHaveLength(1);
+    for (const entry of entries) {
+      track('activity_event', entry.id, `relation_added entry on the issue in ${own}`, to, { projects: [own] });
+      for (const ref of await db
+        .select()
+        .from(activityEventRef)
+        .where(eq(activityEventRef.activityEventId, entry.id))) {
+        track('activity_event_ref', ref.id, `reference to the other issue of the entry in ${own}`, inS, {
+          projects: ['P', 'S'],
+        });
+      }
+    }
+  }
+
+  // Relations move with their issues (the ids do not change): the scope follows the issues' projects now.
+  retarget('issue_relation', relationOfSToP.id, inP, inS, ['P']);
+  retarget('issue_relation', relationOfPToS.id, inS, inP, ['P', 'S']);
 
   // The other workspace: the outsider's own home, with rows named so that none can pass for W's.
   const otherTeam = await createTeam(db, { workspaceId: otherWorkspaceId, name: 'Team zq-foreign-team' });

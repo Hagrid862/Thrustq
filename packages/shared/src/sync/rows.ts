@@ -5,6 +5,7 @@ import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
+import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
@@ -118,6 +119,19 @@ export const syncRowSchemas = {
     created_at: timestampSchema,
   }),
   issue_label: z.object({ id, issue_id: uuidSchema, label_id: uuidSchema, created_at: timestampSchema }),
+  /**
+   * A relation between two issues (P15): `issue_id` blocks, or is a duplicate of, `related_issue_id`; `related` is
+   * stored once, in id order. Delivered only to people who can see both issues.
+   */
+  issue_relation: z.object({
+    id,
+    workspace_id: uuidSchema,
+    issue_id: uuidSchema,
+    related_issue_id: uuidSchema,
+    type: issueRelationTypeSchema,
+    created_by: uuidSchema,
+    created_at: timestampSchema,
+  }),
   comment: z.object({
     id,
     issue_id: uuidSchema,

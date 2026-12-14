@@ -20,6 +20,7 @@ import { Store } from './store';
 
 const ISSUE_WEB = id('d1');
 const ISSUE_SEC = id('d2');
+const ISSUE_WEB_TWO = id('d4');
 
 const firstSync = pull(
   '1042',
@@ -47,6 +48,13 @@ const firstSync = pull(
   ],
   { bootstrap: { workspace: true, teams: [TEAM], projects: [WEB, SEC] } },
 );
+
+/** WEB-1 blocks SEC-1 (across both projects), and WEB-1 is related to WEB-2 (inside WEB). */
+const relations = pull('1043', [
+  upsert('issue_relation', rows.issueRelation(id('de'), ISSUE_WEB, ISSUE_SEC)),
+  upsert('issue', rows.issue(ISSUE_WEB_TWO, WEB, 2)),
+  upsert('issue_relation', rows.issueRelation(id('df'), ISSUE_WEB, ISSUE_WEB_TWO, 'related')),
+]);
 
 /** Every row on disk, per entity, sorted by ID. */
 async function onDisk(db: LocalDatabase) {
@@ -110,6 +118,15 @@ describe('applyPull', () => {
       ),
     );
     expect(store.unique('issueByNumber', `${WEB}:2`)).toBe(ISSUE_SEC);
+  });
+
+  it('takes the relations of an issue along, on either end, and of a lost project, in memory as on disk', async () => {
+    await both(relations);
+    expect(store.rows('issue_relation')).toHaveLength(2);
+    await both(pull('1057', [remove('issue', ISSUE_SEC)]));
+    expect(store.rows('issue_relation').map((row) => row.id)).toEqual([id('df')]);
+    await both(pull('1058', [], { purge: { projects: [WEB] } }));
+    expect(store.rows('issue_relation')).toHaveLength(0);
   });
 
   it('takes the rows under an issue along with its delete', async () => {

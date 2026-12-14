@@ -16,6 +16,7 @@ import {
   issueSetTitle,
 } from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
+import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { labelCreate } from './label.js';
 import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
@@ -49,6 +50,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.move': issueMove,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,
+  'issue_relation.add': issueRelationAdd,
+  'issue_relation.remove': issueRelationRemove,
   'comment.create': commentCreate,
   'comment.edit': commentEdit,
   'comment.delete': commentDelete,

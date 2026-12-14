@@ -25,7 +25,7 @@ Everything of the workspace, private projects and archived projects included (an
 
 Not in the file: invitations, the "new" markers of assigned issues, sign-in and session data, and the sync change log. They are not workspace content.
 
-Not in the file yet: cycles (the team's cycle settings, the `cycle` rows and each issue's `cycle_id`). Issues can be in a cycle since [#421](https://github.com/Hagrid862/Thrustq/issues/421); the file still leaves it out, and an issue's `cycle_changed` Activity entries carry cycle ids that the file cannot resolve. They arrive as a new `version` of the format (open point 9 of [cycles](../product/cycles.md#open-points)).
+Not in the file yet: relations between issues (the `issue_relation` rows; they arrive with [#430](https://github.com/Hagrid862/Thrustq/issues/430)), and cycles (the team's cycle settings, the `cycle` rows and each issue's `cycle_id`). Issues can be in a cycle since [#421](https://github.com/Hagrid862/Thrustq/issues/421); the file still leaves it out, and an issue's `cycle_changed` Activity entries carry cycle ids that the file cannot resolve. They arrive as a new `version` of the format (open point 9 of [cycles](../product/cycles.md#open-points)).
 
 The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/export.ts`](../../packages/shared/src/export.ts); a file validates against it.
 

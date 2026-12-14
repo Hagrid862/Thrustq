@@ -1,7 +1,7 @@
 {
   "format": 1,
   "protocol_version": 1,
-  "name": "19-issue-cycles",
+  "name": "20-issue-cycles",
   "title": "Issue cycles: set, concurrent set, clear, a cycle of another team is refused, a move to another team clears it for both teams",
   "source": "Cycles, P2 (#421)",
   "actors": {

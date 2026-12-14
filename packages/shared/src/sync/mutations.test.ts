@@ -21,7 +21,7 @@ describe('the mutation registry', () => {
 
   it('has the named mutations of the data model, with the online ones marked', () => {
     const online = mutationRegistry.definitions.filter((definition) => definition.online).map((d) => d.name);
-    expect(mutationRegistry.names).toHaveLength(36);
+    expect(mutationRegistry.names).toHaveLength(38);
     expect(online).toEqual([
       'issue.move',
       'label.create',
@@ -82,6 +82,19 @@ describe('mutation arguments', () => {
     expect(valid('issue.set_parent', { issue_id: id('d1'), parent_id: null })).toBe(true);
     expect(valid('issue.set_status', { issue_id: id('d1'), status: null })).toBe(false);
     expect(valid('issue.create', { id: id('d4'), project_id: id('c1'), title: 'A', description: null })).toBe(false);
+  });
+
+  it('name a relation by two different issues and a known type, and refuse a relation of an issue to itself', () => {
+    const base = { issue_id: id('d1'), related_issue_id: id('d2'), type: 'blocks' };
+    for (const name of ['issue_relation.add', 'issue_relation.remove'] as const) {
+      expect(valid(name, base)).toBe(true);
+      expect(valid(name, { ...base, type: 'related' })).toBe(true);
+      expect(valid(name, { ...base, type: 'duplicate_of' })).toBe(true);
+      expect(valid(name, { ...base, type: 'parent' })).toBe(false);
+      expect(valid(name, { ...base, related_issue_id: id('d1') })).toBe(false);
+      // The row's id is the server's, never an argument.
+      expect(valid(name, { ...base, id: id('e2') })).toBe(false);
+    }
   });
 
   it('tie saved view scopes to project_id and team_id', () => {

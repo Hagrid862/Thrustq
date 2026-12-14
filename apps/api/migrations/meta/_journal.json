@@ -124,8 +124,15 @@
     {
       "idx": 17,
       "version": "7",
-      "when": 1797281150448,
-      "tag": "0017_add-cycle-changed-activity",
+      "when": 1797282109811,
+      "tag": "0017_add-issue-relations",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797284588405,
+      "tag": "0018_add-cycle-changed-activity",
       "breakpoints": true
     }
   ]

@@ -178,6 +178,33 @@ describe('selectActivityLine', () => {
     });
   });
 
+  describe('a relation entry', () => {
+    const added = event('e1', 'relation_added', 1, { type: 'blocks' });
+    const other = (projectId: string, number: number): SyncRow<'activity_event_ref'> => ({
+      ...rows.eventRef(id('r1'), id('e1'), projectId),
+      side: 'other',
+      number,
+    });
+
+    it('names the other issue by the reference the pull sent, and not at all without one', () => {
+      const withRef = query({ activity_event: [added], activity_event_ref: [other(WEB, 7)] });
+      expect(selectActivityLine(withRef, id('e1'))?.text).toBe('marked the issue as blocking WEB-7');
+      const without = query({ activity_event: [added], activity_event_ref: [] });
+      expect(selectActivityLine(without, id('e1'))?.text).toBe('marked the issue as blocking another issue');
+    });
+
+    it('does not read the other issue from a reference whose project is not in the copy', () => {
+      const q = query({
+        project: sidebarRows.project.filter((project) => project.id !== SECURITY),
+        activity_event: [added],
+        activity_event_ref: [other(SECURITY, 3)],
+      });
+      const text = selectActivityLine(q, id('e1'))?.text;
+      expect(text).toBe('marked the issue as blocking another issue');
+      expect(text).not.toMatch(/SEC/);
+    });
+  });
+
   it('names no project in any other kind of entry', () => {
     const q = query({
       activity_event: [

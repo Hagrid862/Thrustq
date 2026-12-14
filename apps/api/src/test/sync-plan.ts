@@ -111,6 +111,7 @@ type Maker = (p: Planner, userId: string) => Omit<Planned, 'userId'> | null;
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
+const RELATION_TYPES = ['blocks', 'related', 'duplicate_of'] as const;
 const COLORS = ['red', 'blue', 'purple', 'orange', 'green'] as const;
 const LABEL_NAMES = ['bug', 'Bug', 'feature', 'chore', 'Docs', 'docs'] as const;
 
@@ -270,6 +271,47 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       return { parent_id: parent?.id ?? null };
     }),
   ],
+  // Relations (#424): add between two issues (a person can see both nine times in ten), remove an existing one (mostly).
+  [
+    4,
+    (p, userId) => {
+      const first = p.issueFor(userId);
+      const second = p.issueFor(userId);
+      if (!first || !second) return null;
+      // Sometimes the same issue twice: refused as `validation_failed`.
+      return {
+        name: 'issue_relation.add',
+        args: { issue_id: first.id, related_issue_id: second.id, type: p.rng.pick(RELATION_TYPES) },
+      };
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const existing = p.world.rows.issue_relation;
+      const row = p.rng.maybePick(existing);
+      if (row && p.rng.chance(0.85)) {
+        // Either order for `related`: both name the one row.
+        const swap = row.type === 'related' && p.rng.chance(0.5);
+        return {
+          name: 'issue_relation.remove',
+          args: {
+            issue_id: swap ? row.related_issue_id : row.issue_id,
+            related_issue_id: swap ? row.issue_id : row.related_issue_id,
+            type: row.type,
+          },
+        };
+      }
+      const first = p.issueFor(userId);
+      const second = p.issueFor(userId);
+      return first && second
+        ? {
+            name: 'issue_relation.remove',
+            args: { issue_id: first.id, related_issue_id: second.id, type: p.rng.pick(RELATION_TYPES) },
+          }
+        : null;
+    },
+  ],
   [
     4,
     field('issue.set_cycle', (p, issueId) => {
@@ -358,7 +400,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    3,
+    5,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
@@ -478,7 +520,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     }),
   ],
   [
-    1,
+    3,
     (p) => {
       const teams = new Set(p.teams().map((row) => row.id));
       const target = p.rng.maybePick(p.world.rows.cycle.filter((row) => teams.has(row.team_id)));

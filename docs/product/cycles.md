@@ -51,4 +51,4 @@ Decided in [#421](https://github.com/Hagrid862/Thrustq/issues/421), where P2 say
 ## Related
 
 - Data: [`cycle`, `team` columns and `issue.cycle_id`](../architecture/data-model.md#cycle).
-- Sync: decisions [47](../architecture/sync-protocol.md#decisions-made-here) and 48, vectors `18-cycles` and `19-issue-cycles`.
+- Sync: decisions [47](../architecture/sync-protocol.md#decisions-made-here) and 49, vectors `18-cycles` and `20-issue-cycles`.

@@ -182,6 +182,11 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'issue_label',
     rows.issue_label.filter((row) => issues.has(row.issue_id)),
   );
+  // A relation is received only by people who can see both of its issues.
+  add(
+    'issue_relation',
+    rows.issue_relation.filter((row) => issues.has(row.issue_id) && issues.has(row.related_issue_id)),
+  );
   add(
     'comment',
     rows.comment.filter((row) => issues.has(row.issue_id)),
@@ -284,6 +289,8 @@ export class LocalCopy {
       for (const child of ['issue_alias', 'issue_label', 'comment', 'activity_event', 'assignment_marker'] as const) {
         this.removeWhere(child, under);
       }
+      // Either end: a relation is held only while both issues are.
+      this.removeWhere('issue_relation', (row) => row.issue_id === id || row.related_issue_id === id);
     }
     this.table(entity).delete(id);
   }
@@ -356,6 +363,10 @@ function outOfScope(
       return issueSeen(row.issue_id) && seen.projects.has(row.project_id as string)
         ? null
         : 'an issue or a project the person cannot see';
+    case 'issue_relation':
+      return issueSeen(row.issue_id) && issueSeen(row.related_issue_id)
+        ? null
+        : 'an issue in a project the person cannot see';
     case 'issue_label':
     case 'comment':
     case 'activity_event':
@@ -550,6 +561,21 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
     for (const labelId of was) {
       if (!is.has(labelId))
         expect(issue.id, 'label_removed', `label ${labelId} removed`, (data) => (data as Row)?.label_id === labelId);
+    }
+  }
+  // A relation added or removed has an entry on both of its issues (#424, P15).
+  const relationsBefore = byId(before.rows.issue_relation);
+  const relationsAfter = byId(after.rows.issue_relation);
+  for (const [id, row] of relationsAfter) {
+    if (relationsBefore.has(id)) continue;
+    for (const issueId of [row.issue_id, row.related_issue_id]) {
+      expect(issueId as string, 'relation_added', `relation ${id} added`);
+    }
+  }
+  for (const [id, row] of relationsBefore) {
+    if (relationsAfter.has(id)) continue;
+    for (const issueId of [row.issue_id, row.related_issue_id]) {
+      expect(issueId as string, 'relation_removed', `relation ${id} removed`);
     }
   }
   const commentsBefore = byId(before.rows.comment);

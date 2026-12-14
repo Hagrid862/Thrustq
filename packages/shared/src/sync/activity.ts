@@ -23,6 +23,8 @@ export const mutationActivityKinds = {
   'issue.set_parent': ['parent_changed'],
   'issue.set_cycle': ['cycle_changed'],
   'issue.move': ['parent_changed', 'cycle_changed', 'moved', 'assignee_changed'],
+  'issue_relation.add': ['relation_added'],
+  'issue_relation.remove': ['relation_removed'],
   'comment.create': ['comment_created'],
   'comment.edit': ['comment_edited'],
   'comment.delete': ['comment_deleted'],

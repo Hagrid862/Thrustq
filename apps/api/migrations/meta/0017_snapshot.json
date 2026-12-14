@@ -1,5 +1,5 @@
 {
-  "id": "07c1e166-26bc-4b88-84b8-e0b884a42176",
+  "id": "66455684-f9d8-4c98-8538-2d545657f79b",
   "prevId": "ca1f1585-399e-4e8a-8f7e-1edd68e0214b",
   "version": "7",
   "dialect": "postgresql",
@@ -126,7 +126,7 @@
       "checkConstraints": {
         "activity_event_kind_check": {
           "name": "activity_event_kind_check",
-          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'moved', 'comment_created', 'comment_edited', 'comment_deleted')"
+          "value": "\"activity_event\".\"kind\" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'moved', 'comment_created', 'comment_edited', 'comment_deleted', 'relation_added', 'relation_removed')"
         }
       },
       "isRLSEnabled": false
@@ -227,7 +227,7 @@
       "checkConstraints": {
         "activity_event_ref_side_check": {
           "name": "activity_event_ref_side_check",
-          "value": "\"activity_event_ref\".\"side\" in ('from', 'to')"
+          "value": "\"activity_event_ref\".\"side\" in ('from', 'to', 'other')"
         }
       },
       "isRLSEnabled": false
@@ -567,7 +567,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'issue', 'issue_alias', 'issue_label', 'comment', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -1634,6 +1634,155 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.issue_relation": {
+      "name": "issue_relation",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_id": {
+          "name": "issue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "related_issue_id": {
+          "name": "related_issue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "issue_relation_related_issue_id_idx": {
+          "name": "issue_relation_related_issue_id_idx",
+          "columns": [
+            {
+              "expression": "related_issue_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "issue_relation_workspace_id_workspace_id_fk": {
+          "name": "issue_relation_workspace_id_workspace_id_fk",
+          "tableFrom": "issue_relation",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "issue_relation_issue_id_issue_id_fk": {
+          "name": "issue_relation_issue_id_issue_id_fk",
+          "tableFrom": "issue_relation",
+          "tableTo": "issue",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "issue_relation_related_issue_id_issue_id_fk": {
+          "name": "issue_relation_related_issue_id_issue_id_fk",
+          "tableFrom": "issue_relation",
+          "tableTo": "issue",
+          "columnsFrom": [
+            "related_issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "issue_relation_created_by_user_id_fk": {
+          "name": "issue_relation_created_by_user_id_fk",
+          "tableFrom": "issue_relation",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "issue_relation_issue_id_related_issue_id_type_unique": {
+          "name": "issue_relation_issue_id_related_issue_id_type_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "issue_id",
+            "related_issue_id",
+            "type"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "issue_relation_type_check": {
+          "name": "issue_relation_type_check",
+          "value": "\"issue_relation\".\"type\" in ('blocks', 'related', 'duplicate_of')"
+        },
+        "issue_relation_distinct_check": {
+          "name": "issue_relation_distinct_check",
+          "value": "\"issue_relation\".\"issue_id\" <> \"issue_relation\".\"related_issue_id\""
+        },
+        "issue_relation_related_order_check": {
+          "name": "issue_relation_related_order_check",
+          "value": "\"issue_relation\".\"type\" <> 'related' or \"issue_relation\".\"issue_id\" < \"issue_relation\".\"related_issue_id\""
+        }
+      },
       "isRLSEnabled": false
     },
     "public.label": {

@@ -153,7 +153,9 @@ export type IssueScope =
   | { projectId: string }
   /** `viewerId`: leave out the team's projects that person can't see, even if the copy holds them (like the sidebar). */
   | { teamId: string; viewerId?: string }
-  | { assigneeId: string };
+  | { assigneeId: string }
+  /** The issues in one cycle, whichever project of its team they are in. */
+  | { cycleId: string };
 
 /** A list group or a board column: issue IDs by priority, then newest. */
 export type IssueGroup = { status: IssueStatus; issueIds: readonly string[] };
@@ -237,6 +239,12 @@ function unfilteredGroups(query: Query, scope: IssueScope, order: readonly Issue
     return order.map((status) => ({
       status,
       issueIds: query.ids('issuesByAssigneeStatus', `${scope.assigneeId}:${status}`),
+    }));
+  }
+  if ('cycleId' in scope) {
+    return order.map((status) => ({
+      status,
+      issueIds: query.ids('issuesByCycleStatus', `${scope.cycleId}:${status}`),
     }));
   }
   const projects = teamProjectIds(query, scope);
@@ -560,6 +568,9 @@ export function selectScopeIssueCount(query: Query, scope: IssueScope): number {
   if ('assigneeId' in scope) {
     return keys(scope.assigneeId).reduce((sum, key) => sum + query.ids('issuesByAssigneeStatus', key).length, 0);
   }
+  if ('cycleId' in scope) {
+    return keys(scope.cycleId).reduce((sum, key) => sum + query.ids('issuesByCycleStatus', key).length, 0);
+  }
   return teamProjectIds(query, scope).reduce(
     (sum, projectId) => sum + keys(projectId).reduce((n, key) => n + query.ids('issuesByProjectStatus', key).length, 0),
     0,
@@ -595,6 +606,33 @@ export function selectSubIssueProgress(query: Query, parentId: string): { done: 
   let done = 0;
   for (const id of ids) if (query.row('issue', id)?.status === 'done') done += 1;
   return { done, total: ids.length };
+}
+
+/** A team's cycles, the earliest first (the picker lists them, the cycle pages tell current from upcoming). */
+export function selectCyclesOf(query: Query, teamId: string): SyncRow<'cycle'>[] {
+  const cycles: SyncRow<'cycle'>[] = [];
+  for (const id of query.ids('cyclesByTeam', teamId)) {
+    const cycle = query.row('cycle', id);
+    if (cycle) cycles.push(cycle);
+  }
+  return cycles;
+}
+
+/** The cycle an issue is in, when the local copy holds it (always, for a cycle of a team the person can see). */
+export function selectIssueCycle(query: Query, issueId: string): SyncRow<'cycle'> | undefined {
+  const cycleId = query.row('issue', issueId)?.cycle_id;
+  return cycleId ? query.row('cycle', cycleId) : undefined;
+}
+
+/**
+ * A cycle's progress: its issues in Done and its issues except the Canceled ones, the rule of a project's progress
+ * (`selectProjectProgress`). Counts index entries only.
+ */
+export function selectCycleProgress(query: Query, cycleId: string): { done: number; total: number } {
+  const count = (status: IssueStatus) => query.ids('issuesByCycleStatus', `${cycleId}:${status}`).length;
+  const done = count('done');
+  const total = LIST_STATUS_ORDER.reduce((sum, status) => (status === 'canceled' ? sum : sum + count(status)), 0);
+  return { done, total };
 }
 
 /** Whether an issue carries the "new" marker for a person: the dot on its row in My issues. */

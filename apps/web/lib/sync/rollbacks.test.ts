@@ -20,6 +20,9 @@ describe('rollback notices', () => {
     expect(rollbackNotices([rejected('forbidden')])).toEqual(['Couldn’t save WEB-42: you can’t change this.']);
     expect(rollbackNotices([rejected('archived')])).toEqual(['Couldn’t save WEB-42: this project is archived.']);
     expect(rollbackNotices([rejected('comment_deleted')])).toEqual(['Couldn’t save WEB-42: this comment was deleted.']);
+    expect(rollbackNotices([rejected('invalid_cycle')])).toEqual([
+      'Couldn’t save WEB-42: that cycle belongs to another team.',
+    ]);
     expect(rollbackNotices([rejected('id_conflict')])).toEqual(['Couldn’t save WEB-42.']);
   });
 

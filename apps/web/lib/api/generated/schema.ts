@@ -759,6 +759,7 @@ export interface components {
                     parent_id: string | null;
                     /** Format: date */
                     due_date: string | null;
+                    cycle_id: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -818,7 +819,7 @@ export interface components {
                     issue_id: string;
                     actor_id: string;
                     /** @enum {string} */
-                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
+                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
                     data: {
                         [key: string]: unknown;
                     };
@@ -984,7 +985,7 @@ export interface components {
                 /** @enum {string} */
                 status: "rejected";
                 /** @enum {string} */
-                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
+                code: "unknown_mutation" | "validation_failed" | "not_found" | "forbidden" | "archived" | "description_conflict" | "comment_deleted" | "assignee_no_access" | "id_conflict" | "invalid_parent" | "invalid_cycle" | "label_name_taken" | "prefix_taken" | "last_owner" | "triage_project" | "membership_invalid";
                 message: string;
                 details?: {
                     issues?: {
@@ -1020,6 +1021,7 @@ export interface components {
             /** Format: date */
             due_date?: string | null;
             parent_id?: string | null;
+            cycle_id?: string | null;
         };
         "SyncMutationResult.issue.create": {
             number: number;
@@ -1075,6 +1077,11 @@ export interface components {
             parent_id: string | null;
         };
         "SyncMutationResult.issue.set_parent": Record<string, never>;
+        "SyncMutationArgs.issue.set_cycle": {
+            issue_id: string;
+            cycle_id: string | null;
+        };
+        "SyncMutationResult.issue.set_cycle": Record<string, never>;
         "SyncMutationArgs.issue.move": {
             issue_id: string;
             project_id: string;
@@ -3412,7 +3419,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 /** @enum {string} */
-                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
+                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
                                 actor: {
                                     /** Format: uuid */
                                     id: string;
@@ -3879,7 +3886,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
+                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
                             actor: {
                                 /** Format: uuid */
                                 id: string;

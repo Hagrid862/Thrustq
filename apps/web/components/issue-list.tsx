@@ -39,6 +39,7 @@ const PHONE_ROW_HEIGHT = 44;
 /** The selection is remembered per list, so `Esc` from an issue brings its list back with the same row (F9). */
 function selectionKey(scope: IssueScope): string {
   if ('projectId' in scope) return `project:${scope.projectId}`;
+  if ('cycleId' in scope) return `cycle:${scope.cycleId}`;
   return 'teamId' in scope ? `team:${scope.teamId}` : `assignee:${scope.assigneeId}`;
 }
 

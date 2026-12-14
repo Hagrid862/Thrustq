@@ -118,6 +118,7 @@ export const rows = {
     creator_id: ANA,
     parent_id: null,
     due_date: null,
+    cycle_id: null,
     created_at: at,
     updated_at: at,
   }),

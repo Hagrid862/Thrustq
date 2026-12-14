@@ -9,6 +9,8 @@ export type ActivityNames = {
   label(labelId: string): string | null;
   /** The ID people read (`WEB-3`) of an issue. */
   issueKey(issueId: string): string | null;
+  /** What people read for a cycle (`Cycle 5`, or its name). `null` for a cycle the viewer's copy doesn't hold. */
+  cycle(cycleId: string): string | null;
 };
 
 /**
@@ -70,6 +72,18 @@ function parent(data: SyncRow<'activity_event'>['data'], names: ActivityNames): 
   return fromKey && toKey ? `changed the parent issue from ${fromKey} to ${toKey}` : 'changed the parent issue';
 }
 
+function cycleChange(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
+  // A move to another team's project clears the cycle with an entry that names none (`reason: 'moved'`).
+  if (data.reason === 'moved') return 'removed the issue from its cycle (moved to another team)';
+  const from = asId(data.from);
+  const to = asId(data.to);
+  const fromName = from ? names.cycle(from) : null;
+  const toName = to ? names.cycle(to) : null;
+  if (to === null) return fromName ? `removed the issue from ${fromName}` : 'removed the issue from its cycle';
+  if (from === null) return toName ? `added the issue to ${toName}` : 'added the issue to a cycle';
+  return fromName && toName ? `moved the issue from ${fromName} to ${toName}` : 'changed the cycle';
+}
+
 function moved(ends: { from: MoveEnd | null; to: MoveEnd | null }): string {
   const { from, to } = ends;
   const place = (end: MoveEnd | null) => (end ? `${end.project} (${end.key})` : 'another project');
@@ -122,6 +136,8 @@ export function activityText(
     }
     case 'parent_changed':
       return parent(data, names);
+    case 'cycle_changed':
+      return cycleChange(data, names);
     case 'moved':
       return moved(ends);
     case 'comment_created':

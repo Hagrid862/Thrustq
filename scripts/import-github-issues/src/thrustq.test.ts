@@ -61,9 +61,9 @@ describe('the client', () => {
     await made.get('/api/auth/me');
     await made.post('/api/x', { a: 1 }, 'key-1');
     const [first, second] = calls;
-    expect((first?.init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
+    expect((first?.init.headers as Record<string, string> | undefined)?.Authorization).toBe(`Bearer ${TOKEN}`);
     expect(first?.url).not.toContain(TOKEN);
-    expect((second?.init.headers as Record<string, string>)['Idempotency-Key']).toBe('key-1');
+    expect((second?.init.headers as Record<string, string> | undefined)?.['Idempotency-Key']).toBe('key-1');
     expect(second?.init.body).toBe('{"a":1}');
   });
 

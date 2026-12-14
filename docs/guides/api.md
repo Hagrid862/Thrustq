@@ -205,6 +205,7 @@ Issue relations ([#430](https://github.com/Hagrid862/Thrustq/issues/430), roadma
 ]
 ```
 
+- The list is cut at 100, oldest first, and nothing marks a cut: an issue with more relations has some the API cannot show, and their ids cannot be found here (remove them in the web app). The MCP's `remove_relation` fails, and does not say "not there", when the list is full and the relation is not in it.
 - `type` is how **this** issue reads the relation: `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue reads it turned around. The relation is stored once for both sides, and `id` is the same from either end.
 - **Only a relation to an issue you can see is listed.** A relation to an issue in a project you may not see is not in the answer, and nothing counts it: the visibility rule is the sync pull's, so the API shows the relations the web app would hold.
 - `POST /api/issues/{idOrKey}/relations` takes `{ "type": "<side>", "related_issue": "WEB-7" }` from the side of the issue in the path: `"blocked_by"` means WEB-7 blocks this issue. `related_issue` is a key (any key it ever had) or an id, in the same workspace. An issue related to itself is `400`; an issue you can't see, either one, is `404`; a project that is archived, on either issue, is `409`. A `related` pair reads the same from both ends, so sending it from either end is one relation.

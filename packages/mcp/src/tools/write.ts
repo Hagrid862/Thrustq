@@ -9,6 +9,7 @@ import {
   createIssueBodySchema,
   dateSchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
+  ISSUE_API_RELATIONS_MAX,
   issueDetailSchema,
   issuePrioritySchema,
   issueRefSchema,
@@ -317,6 +318,12 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         activity_limit: 1,
       });
       const relation = current.relations.find((entry) => entry.type === args.type && entry.issue.id === otherId);
+      if (!relation && current.relations.length >= ISSUE_API_RELATIONS_MAX) {
+        // The API lists at most this many (oldest first): a relation that is not in a full list may still exist.
+        throw new ThrustqError(
+          'This issue has more relations than the API lists, so this one cannot be found. Remove it in the Thrustq web app.',
+        );
+      }
       if (!relation) return { ...describeIssue(current, links), removed: false };
       const issue = await ctx.api.send('DELETE', `${route.path}/relations/${relation.id}`, issueSchema, {
         query: route.query,

@@ -633,6 +633,44 @@ describe('write tools', () => {
     expect(written(fake)).toHaveLength(1);
   });
 
+  it('does not say a relation is gone when the issue has more relations than the API lists', async () => {
+    const full = Array.from({ length: 100 }, (_, index) => ({
+      id: `019b0000-0000-7000-8000-${String(index + 100).padStart(12, '0')}`,
+      type: 'related',
+      issue: { id: ids.label, key: `WEB-${index + 100}`, title: `Other ${index}`, status: 'todo' },
+    }));
+    const { client, fake } = await start(
+      api('read_write', (request) => {
+        if (path(request) === '/api/issues/WEB-7') {
+          return {
+            body: {
+              ...issueFull({ id: ids.other }),
+              comments: { items: [], next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          };
+        }
+        if (path(request) === '/api/issues/WEB-42') {
+          return {
+            body: {
+              ...issueFull({ relations: full }),
+              comments: { items: [], next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          };
+        }
+        return undefined;
+      }),
+    );
+    const result = await client.callTool({
+      name: 'remove_relation',
+      arguments: { issue: 'WEB-42', type: 'blocks', related_issue: 'WEB-7' },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/more relations than the API lists/);
+    expect(written(fake)).toHaveLength(0);
+  });
+
   it('updates fields, then labels, and says what was applied when one step fails', async () => {
     const { client, fake } = await start(
       api('read_write', (request) => {

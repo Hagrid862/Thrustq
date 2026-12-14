@@ -15,6 +15,7 @@ const ANCHORS = [
   ['comment_id', 'comment'],
   ['project_id', 'project'],
   ['team_id', 'team'],
+  ['cycle_id', 'cycle'],
   ['saved_view_id', 'saved_view'],
   ['parent_id', 'issue'],
 ] as const satisfies readonly (readonly [string, SyncEntity])[];

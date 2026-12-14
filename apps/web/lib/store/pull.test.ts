@@ -27,6 +27,7 @@ const firstSync = pull(
     upsert('workspace', rows.workspace()),
     upsert('team', rows.team()),
     upsert('team_member', rows.teamMember(id('b3'))),
+    upsert('cycle', rows.cycle(id('b4'), 1)),
     upsert('project', rows.project(WEB, 'WEB')),
     upsert('project', rows.project(SEC, 'SEC')),
     upsert('project_member', rows.projectMember(id('c5'), SEC)),
@@ -92,7 +93,7 @@ describe('applyPull', () => {
     expect(store.groupIds('issuesByProjectStatus', `${SEC}:todo`)).toEqual([]);
   });
 
-  it('purges a lost team with its members', async () => {
+  it('purges a lost team with its members and cycles', async () => {
     await both(pull('1057', [], { purge: { teams: [TEAM], projects: [WEB, SEC] } }));
     expect(store.rows('workspace')).toHaveLength(1);
     expect(store.rows('team')).toHaveLength(0);

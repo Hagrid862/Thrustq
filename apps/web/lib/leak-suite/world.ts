@@ -278,6 +278,10 @@ export function createWorld(): LeakServer {
     server.add('team_member', { ...base.teamMember(nid(60 + teamMember++), T), user_id: person }, { team: T });
   }
 
+  // Cycles (#419) are in the team scope: only the team's members and the owners receive them.
+  server.add('cycle', { ...base.cycle(nid(70), 1, T), name: 'Zq cycle of the team' }, { team: T });
+  server.add('cycle', { ...base.cycle(nid(71), 1, T2), name: 'Zq cycle of the other team' }, { team: T2 });
+
   const project = (
     projectId: string,
     prefix: string,

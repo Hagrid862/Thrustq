@@ -585,7 +585,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -662,6 +662,10 @@ export interface components {
                     workspace_id: string;
                     name: string;
                     default_project_id: string;
+                    cycles_enabled: boolean;
+                    cycle_length_weeks: number;
+                    cycle_start_weekday: number;
+                    cycle_settings_by: string | null;
                     /** Format: date-time */
                     created_at: string;
                     /** Format: date-time */
@@ -677,6 +681,25 @@ export interface components {
                     id: string;
                     team_id: string;
                     user_id: string;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "cycle";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    team_id: string;
+                    number: number;
+                    name: string | null;
+                    /** Format: date */
+                    starts_on: string;
+                    /** Format: date */
+                    ends_on: string;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -1434,6 +1457,18 @@ export interface components {
             user_id: string;
         };
         "SyncMutationResult.team_member.remove": Record<string, never>;
+        "SyncMutationArgs.team.set_cycle_settings": {
+            team_id: string;
+            cycles_enabled?: boolean;
+            cycle_length_weeks?: number;
+            cycle_start_weekday?: number;
+        };
+        "SyncMutationResult.team.set_cycle_settings": Record<string, never>;
+        "SyncMutationArgs.cycle.rename": {
+            cycle_id: string;
+            name: string | null;
+        };
+        "SyncMutationResult.cycle.rename": Record<string, never>;
         "SyncMutationArgs.project.create": {
             id: string;
             team_id: string;

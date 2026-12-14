@@ -66,6 +66,7 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
   }
   if (teams.length > 0) {
     await db.team_member.where('team_id').anyOf(teams).delete();
+    await db.cycle.where('team_id').anyOf(teams).delete();
     await db.team.bulkDelete(teams);
   }
 }

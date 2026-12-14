@@ -18,6 +18,7 @@ const firstSync = pull(
     upsert('workspace', rows.workspace()),
     upsert('team', rows.team()),
     upsert('team_member', rows.teamMember(id('b3'))),
+    upsert('cycle', rows.cycle(id('b4'), 1)),
     upsert('project', rows.project(WEB, 'WEB')),
     upsert('project', rows.project(SEC, 'SEC')),
     upsert('project_member', rows.projectMember(id('c5'), SEC)),
@@ -71,6 +72,7 @@ describe('applyPullChanges', () => {
       workspace: [WORKSPACE],
       team: [TEAM],
       team_member: [id('b3')],
+      cycle: [id('b4')],
       project: [WEB],
       issue: [ISSUE_WEB],
       issue_alias: [id('d5')],
@@ -80,7 +82,7 @@ describe('applyPullChanges', () => {
     expect((await getSyncState(db)).held).toEqual({ teams: [TEAM], projects: [WEB] });
   });
 
-  it('purges a lost team with its members', async () => {
+  it('purges a lost team with its members and cycles', async () => {
     await applyPullChanges(db, firstSync, { resultMarkAtSend: 0 });
     await applyPullChanges(db, pull('1057', [], { purge: { teams: [TEAM], projects: [WEB, SEC] } }), {
       resultMarkAtSend: 0,

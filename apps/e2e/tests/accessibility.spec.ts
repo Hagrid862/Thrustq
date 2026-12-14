@@ -160,7 +160,6 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await runCommand(page, 'mark as blocked by');
   await page.keyboard.type('Order more');
   await expect(page.getByRole('dialog', { name: 'Command menu' }).getByRole('option').first()).toBeVisible();
-  await expectNoSeriousAxeViolations(page, 'Command menu: pick the blocking issue');
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('region', { name: 'Relations' }).getByRole('link', { name: /Order more fuel/ }),

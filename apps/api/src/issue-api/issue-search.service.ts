@@ -29,6 +29,7 @@ import {
 } from './fold-sql.js';
 import { IssueReader } from './issue-reader.service.js';
 import { keyOf, summaries } from './issue-views.js';
+import { expensiveReads } from './read-gate.js';
 
 /**
  * How many issues the database hands to the ranking. The ranking is the web command menu's (`@thrustq/shared`,
@@ -54,28 +55,39 @@ interface Ranked {
   readonly movedFrom: string | null;
 }
 
-/** The SQL half of the search: a superset of the issues the shared ranking can match. */
-function couldMatch(needle: SearchNeedle): SQL {
+/**
+ * The SQL half of the search: ids of a superset of the issues the shared ranking can match, newest-updated first. The
+ * titles, the searched part of the descriptions and the comments are folded once (`f` and `c`, materialized), and each
+ * word is only a `like` over the folded text, so the cost doesn't grow with the number of words.
+ */
+function candidateIds(userId: string, workspaceId: string, needle: SearchNeedle): SQL {
   // Words of one letter only count in a title, and a text that has longer words ignores them (`searchNeedle`).
   const significant = needle.words.filter((word) => word.length >= MIN_TEXT_WORD);
   const words = [...new Set(significant.length > 0 ? significant : needle.words)];
-  const key = sql`lower(${project.prefix} || '-' || ${issue.number}::text)`;
+  const inComments = words.some((word) => word.length >= MIN_TEXT_WORD);
   const conditions = words.map((word) => {
-    const any: SQL[] = [sql`${foldSql(issue.title)} like ${containing(word)}`];
+    const any: SQL[] = [sql`f.t like ${containing(word)}`];
     if (word.length >= MIN_TEXT_WORD) {
-      any.push(sql`${foldedDescription(issue.description)} like ${containing(word)}`);
-      any.push(
-        sql`exists (select 1 from ${comment} where ${comment.issueId} = ${issue.id} and ${foldSql(comment.body)} like ${containing(word)})`,
-      );
+      any.push(sql`f.d like ${containing(word)}`);
+      any.push(sql`f.id in (select c.issue_id from c where c.b like ${containing(word)})`);
     }
     // A word that reads as an ID (`web-4`, `42`) also matches the start of the issue's key or number.
     if (isIdLike(word)) {
-      any.push(sql`${key} like ${startingWith(word)}`);
-      any.push(sql`${issue.number}::text like ${startingWith(word)}`);
+      any.push(sql`f.k like ${startingWith(word)}`);
+      any.push(sql`f.n like ${startingWith(word)}`);
     }
     return sql`(${sql.join(any, sql` or `)})`;
   });
-  return sql`(${sql.join(conditions, sql` and `)})`;
+  const commentTexts = inComments
+    ? sql`, c as materialized (select ${comment.issueId} as issue_id, ${foldSql(comment.body)} as b from ${comment} where ${comment.issueId} in (select id from f))`
+    : sql`, c as materialized (select null::uuid as issue_id, null::text as b where false)`;
+  return sql`with f as materialized (
+      select ${issue.id} as id, ${foldSql(issue.title)} as t, ${foldedDescription(issue.description)} as d,
+        lower(${project.prefix} || '-' || ${issue.number}::text) as k, ${issue.number}::text as n, ${issue.updatedAt} as updated_at
+      from ${issue} inner join ${project} on ${project.id} = ${issue.projectId}
+      where ${project.workspaceId} = ${workspaceId} and ${projectVisibleTo(userId, project.id)})
+    ${commentTexts}
+    select f.id from f where ${sql.join(conditions, sql` and `)} order by f.updated_at desc, f.id limit ${CANDIDATES}`;
 }
 
 /**
@@ -93,6 +105,10 @@ export class IssueSearch {
   ) {}
 
   search(userId: string, workspaceId: string, text: string, limit: number): Promise<SearchResult> {
+    return expensiveReads.run(() => this.searchNow(userId, workspaceId, text, limit));
+  }
+
+  private searchNow(userId: string, workspaceId: string, text: string, limit: number): Promise<SearchResult> {
     const actor: Actor = { userId, workspaceId };
     return this.database.snapshot(async (tx) => {
       await tx.execute(sql`select set_config('statement_timeout', ${String(READ_TIMEOUT_MS)}, true)`);
@@ -140,6 +156,7 @@ export class IssueSearch {
     workspaceId: string,
     needle: SearchNeedle,
   ): Promise<Candidate[]> {
+    const { rows: found } = await tx.execute<{ id: string }>(candidateIds(userId, workspaceId, needle));
     const rows = await tx
       .select({
         id: issue.id,
@@ -151,9 +168,13 @@ export class IssueSearch {
       })
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
-      .where(and(eq(project.workspaceId, workspaceId), projectVisibleTo(userId, project.id), couldMatch(needle)))
-      .orderBy(desc(issue.updatedAt), issue.id)
-      .limit(CANDIDATES);
+      .where(
+        isAnyUuid(
+          issue.id,
+          found.map((row) => row.id),
+        ),
+      )
+      .orderBy(desc(issue.updatedAt), issue.id);
     return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
   }
 

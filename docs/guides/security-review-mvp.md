@@ -79,7 +79,7 @@ The first routes that return workspace data to a token ([guide](api.md)). What w
 - **People.** An answer names a person by id and name, never an address, and gives no name for someone who has left the workspace. Addresses are only in `members`, current members only.
 - **Writes.** `read` is `403` before anything is looked up. Idempotency keys belong to the person (the client id is a hash of the user id), so a key can't reach another person's stored result. An assignee must be a current member who sees the project (`assignee_no_access` is a `409`). Writes are 60 a minute per token (`api_write:token`), bodies 1 MB on the write routes only, a page 100.
 - **Cursors** hold a sort key and an id only; the filter runs again on every page, so a cursor made for one person gives another nothing more.
-- **Search** folds with `translate` and `lower` over the same visible issues; the text is bound as parameters (a `%`, `_` or `\` is escaped, never a pattern).
+- **Search** folds with `translate` and `lower` over the same visible issues, once per text (not per word), with at most 8 words, 3 at a time per process (`ReadGate`), a 5 s statement timeout answered `503`; the text is bound as parameters (a `%`, `_` or `\` is escaped, never a pattern).
 - **Open points.** A `PATCH` of several fields is not atomic (documented): a `read_write` token that is interrupted can leave the first fields changed. The idempotency key names one request and doesn't compare arguments: the same fields with other values replay the first, and an extra field in a `PATCH` is applied as a new mutation; a retry answers the issue as it is now. A write-limited token can still read.
 
 ## Next

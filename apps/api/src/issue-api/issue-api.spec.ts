@@ -620,6 +620,32 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     });
   });
 
+  describe('the search of the text', () => {
+    it('looks at the first 50,000 characters of a description, in the list and the search alike, and at eight words', async () => {
+      const far = await create({ title: 'Far word', description: `${'x '.repeat(27_500)}zebrafish` });
+      const near = await create({ title: 'Near word', description: `zebrafish ${'x '.repeat(27_500)}` });
+      const list = (await get(`${base()}/issues?q=zebrafish&limit=100`)).body.items.map(
+        (entry: { id: string }) => entry.id,
+      );
+      const found = (await get(`${base()}/search?q=zebrafish`)).body.items.map(
+        (hit: { issue: { id: string } }) => hit.issue.id,
+      );
+      expect(list).toEqual([near.id]);
+      expect(found).toEqual([near.id]);
+      expect(list).not.toContain(far.id);
+      const eight = await get(`${base()}/search?q=${encodeURIComponent('zebrafish near word x x2 x3 x4 x5')}`);
+      expect(eight.status).toBe(200);
+    });
+
+    it('finds the same issues however many times a word is repeated', async () => {
+      const once = await get(`${base()}/issues?q=needle&limit=100`);
+      const many = await get(`${base()}/issues?q=needle+needle+needle&limit=100`);
+      expect(many.body.items.map((entry: { id: string }) => entry.id)).toEqual(
+        once.body.items.map((entry: { id: string }) => entry.id),
+      );
+    });
+  });
+
   describe('Idempotency-Key', () => {
     it('gives a retried create the first answer and creates nothing more', async () => {
       const key = 'retry-create-1';

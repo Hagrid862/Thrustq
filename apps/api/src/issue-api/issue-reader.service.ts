@@ -27,8 +27,9 @@ import {
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo } from '../permission/visibility.js';
-import { containing, foldedDescription, foldSql, READ_TIMEOUT_MS } from './fold-sql.js';
+import { containing, foldedTexts, READ_TIMEOUT_MS } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
+import { expensiveReads } from './read-gate.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `WEB-42`: the project's prefix and a number that fits the column. */
@@ -114,6 +115,13 @@ export class IssueReader {
 
   /** `GET /api/workspaces/{workspaceId}/issues`. 404 when the caller is not a current member of the workspace. */
   list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
+    // A text query scans every visible text: it takes a turn at the gate, the other lists don't.
+    return query.q
+      ? expensiveReads.run(() => this.listNow(userId, workspaceId, query))
+      : this.listNow(userId, workspaceId, query);
+  }
+
+  private listNow(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
     const actor: Actor = { userId, workspaceId };
     return this.database.snapshot(async (tx) => {
       await tx.execute(sql`select set_config('statement_timeout', ${String(READ_TIMEOUT_MS)}, true)`);
@@ -124,7 +132,7 @@ export class IssueReader {
       const where = [
         eq(project.workspaceId, workspaceId),
         projectVisibleTo(userId, project.id),
-        ...filters(userId, query),
+        ...filters(userId, workspaceId, query),
       ];
       if (query.cursor !== undefined) {
         const cursor = decodeCursor(query.cursor, ['updated_at', 'created_at', 'priority', 'due_date']);
@@ -466,7 +474,7 @@ function afterCursor(column: SQL | { name: string }, idColumn: SQL | { name: str
 }
 
 /** The filters of the list query, besides the workspace and the visible projects. */
-function filters(userId: string, query: IssueListQuery): SQL[] {
+function filters(userId: string, workspaceId: string, query: IssueListQuery): SQL[] {
   const list = (value: string) => value.split(',');
   const where: SQL[] = [];
   if (query.team_id) where.push(isAnyUuid(project.teamId, list(query.team_id)));
@@ -492,13 +500,13 @@ function filters(userId: string, query: IssueListQuery): SQL[] {
     );
   }
   if (query.q) {
-    // Every word is in the title or the description, folded as the search folds (accents and case don't count).
-    for (const word of new Set(fold(query.q).trim().split(/\s+/))) {
-      const pattern = containing(word);
-      where.push(
-        sql`(${foldSql(issue.title)} like ${pattern} or ${foldedDescription(issue.description)} like ${pattern})`,
-      );
-    }
+    // Every word is in the title or the description, folded as the search folds (accents and case don't count). The
+    // texts are folded once for all the words (`foldedTexts`).
+    const words = [...new Set(fold(query.q).trim().split(/\s+/))];
+    const each = words.map((word) => sql`(f.t like ${containing(word)} or f.d like ${containing(word)})`);
+    where.push(
+      sql`${issue.id} in (select f.id from ${foldedTexts(userId, workspaceId)} as f where ${sql.join(each, sql` and `)})`,
+    );
   }
   return where;
 }

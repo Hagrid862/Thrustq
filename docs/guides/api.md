@@ -38,7 +38,8 @@ Every error has the same body, `{ "code", "message", "requestId" }`, and `valida
 | `403` | `forbidden` | The token is `read` and the route writes ("This API token can only read") |
 | `404` | `not_found` | It does not exist, **or you may not see it**: the same body, so an answer never confirms a private project, issue or person |
 | `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, an archived project |
-| `429` | `rate_limited` | More than 60 writes in a minute with one token. `Retry-After` says when |
+| `429` | `rate_limited` | More than 60 writes in a minute with one token, or more than 50 searches waiting for their turn. `Retry-After` says when |
+| `503` | `service_unavailable` | A search or a text filter took over 5 s and was cancelled: use fewer or longer words |
 
 ## Read
 
@@ -108,7 +109,7 @@ curl -s "$TQ/api/issues/WEB-42/comments?limit=20&cursor=$COMMENTS_CURSOR" -H "Au
 
 ### Search
 
-`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. A hit from a text has a `match` with the snippet around the words. A search has at most 8 words (each is another scan of the visible texts, `400` over that), looks in the first 50,000 characters of a description, and is cancelled after 10 s. The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
+`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. A hit from a text has a `match` with the snippet around the words. A search has at most 8 words (each is another scan of the visible texts, `400` over that), looks in the first 50,000 characters of a description, and is cancelled after 5 s (`503`, with the hint to use fewer or longer words). At most 3 searches (or lists with `q`) run at once per API process; the others wait without holding a database connection, and more than 50 waiting is `429`. The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
 
 ```bash
 curl -s "$TQ/api/workspaces/$WS/search?q=login%20redirect&limit=10" -H "Authorization: Bearer $TOKEN"
@@ -169,7 +170,7 @@ Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a wr
 
 ### Limits
 
-- **Writes:** 60 a minute per token, over every write route (`429` with `Retry-After`). Reads are not limited; the same token's failed lookups count as for any route ([API tokens](api-tokens.md#what-401-403-and-429-mean)).
+- **Writes:** 60 a minute per token, over every write route (`429` with `Retry-After`). Reads are not rate limited, except that the expensive ones (search, `q`) share three slots per process (see Search); the same token's failed lookups count as for any route ([API tokens](api-tokens.md#what-401-403-and-429-mean)).
 - **Body size:** the write routes take up to **1 MB** of JSON (a description or a comment is at most 100,000 characters, which is more than 100 kB once it is escaped); every other route keeps 100 kB. Over the limit is `400`.
 - A list page is at most 100 items, a create names at most 100 labels, and an issue answers at most 100 sub-issues (read more with `parent_id=` on the list).
 
@@ -186,27 +187,29 @@ The leak suite proves it per route, as every kind of person of its world and wit
 
 ## How fast it is
 
-Measured with [`perf/issue-api.ts`](../../perf/issue-api.ts) over HTTP, on a database filled by `pnpm --filter @thrustq/api seed --issues 10000` (10,000 issues, 12,851 comments, 11 projects, 40,007 Activity entries), as a **member who is not an owner** (Ben: 7 of the 11 projects, 6,154 issues; an owner skips the visibility filtering, so a member is the slower case). The API was the compiled build on the same machine as PostgreSQL 18, 150 requests per scenario after 20 warm-up requests, one at a time.
+Measured with [`perf/issue-api.ts`](../../perf/issue-api.ts) over HTTP, on a database filled by `pnpm --filter @thrustq/api seed --issues 10000` (10,000 issues, 12,851 comments, 11 projects, 40,007 Activity entries), as a **member who is not an owner** (Ben: 7 of the 11 projects, 6,154 issues; an owner skips the visibility filtering, so a member is the slower case). The API was the compiled build on the same machine as PostgreSQL 18, 100 requests per scenario after 20 warm-up requests, one at a time.
 
 | Scenario | p50 ms | p95 ms |
 | --- | ---: | ---: |
-| list, first page (50) | 8.8 | 11.5 |
-| list, 100 per page | 11.3 | 14.5 |
-| list, status + priority filter | 8.3 | 12.5 |
-| list, sort by priority | 11.5 | 14.7 |
-| list, text query | 18.7 | 21.6 |
-| list, deep page (the cursor of page 20) | 11.3 | 14.9 |
-| search, a word of a title | 30.9 | 36.9 |
-| search, a key | 33.4 | 38.7 |
-| search, a word of a text | 25.5 | 42.2 |
-| one issue by key (comments and Activity) | 11.3 | 14.9 |
-| teams, projects, members, labels | 2.2 | 3.6 |
+| list, first page (50) | 7.9 | 11.5 |
+| list, 100 per page | 12.2 | 16.0 |
+| list, status + priority filter | 8.7 | 11.6 |
+| list, sort by priority | 10.9 | 13.7 |
+| list, text query | 25.9 | 29.5 |
+| list, deep page (the cursor of page 20) | 10.3 | 17.3 |
+| search, a word of a title | 43.0 | 48.7 |
+| search, a key | 40.9 | 45.6 |
+| search, a word of a text | 36.3 | 52.9 |
+| one issue by key (comments and Activity) | 11.0 | 13.8 |
+| teams, projects, members, labels | 2.0 | 3.0 |
 
-The worst p95 is 42 ms against the budget of 300 ms. These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
+The worst p95 is 53 ms against the budget of 300 ms. These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
 
 `EXPLAIN (ANALYZE, BUFFERS)` of the exact statement the API sends for the first page of the list as that member (taken from the database log, `prepare` and `execute`): a nested loop of the 7 visible projects over `issue_project_id_status_idx`, 6,154 rows, a top-N heapsort for the 51 newest, **3.6 ms** execution, 2,144 buffers, all hits (the plan is in the pull request of #405). The same query for one project, the next page by keyset (`(updated_at, id) < cursor`), by assignee, and the sub-issues of an issue ran in 0.3, 1.7, 1.1 and 0.04 ms.
 
 **No index was added, on purpose.** Every filter and join of the new queries already has one: `issue_project_id_status_idx`, `issue_assignee_id_idx`, `issue_parent_id_idx`, `issue_label_label_id_idx` and the unique `(issue_id, label_id)`, `issue_alias_project_id_number_unique` (the key lookup), `comment_issue_id_created_at_idx`, `activity_event_issue_id_created_at_idx`, `activity_event_ref_project_id_idx`. The one candidate was `issue (project_id, updated_at desc, id desc)`. It turns the one-project list from 0.28 ms into 0.10 ms and the whole-workspace list from 2.8 ms into 1.9 ms, and costs every issue edit its heap-only update (`updated_at` changes on every write), on the path the sync push uses. That is the wrong trade at 10,000 issues; revisit it with a workspace of 100,000.
+
+**Text with accents costs more, and the numbers above don't show it.** The seed is short ASCII text. On a database where 3,000 of the 10,000 issues had a 3,300-character Polish description (10 MB of non-ASCII text) a search or a list with `q` took about 1.6 s, whatever the number of words (the texts are folded once, in a materialized subquery, not once per word). That is why these two paths are gated, cancelled at 5 s and limited to 8 words. A workspace of that kind needs a trigram or full-text index, which is a follow-up and not in this issue.
 
 One thing was fixed by measuring: the first search took 0.8 to 1 s, because the accent folding (`translate` over a table of 300 letters) ran on every title, description and comment. It now runs only on a text that has a character outside ASCII (`fold-sql.ts`), which is about ten times faster and gives the same candidates.
 

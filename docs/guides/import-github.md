@@ -70,6 +70,10 @@ Imported from GitHub #42 · https://github.com/Hagrid862/Thrustq/issues/42
 (the body of the GitHub issue, unchanged)
 ```
 
+### Open work moves with it
+
+Planning moves to Thrustq on a date Nikodem sets ([#408](https://github.com/Hagrid862/Thrustq/issues/408), [how work is tracked](setup.md#how-work-is-tracked)). The work that is still open on GitHub, the deploy follow-ups #142 to #146, the decisions in #373 and the follow-up #391, is **imported by this script like every other issue**, as Todo (the dry run prints `would    #142 todo (sub-issue of #55)`, `would    #373 todo`, and so on). No separate step moves it, and nothing is closed or edited on GitHub by the import. After the run, find an issue by its GitHub number with `search_issues` (MCP) or the search of the web app: `Imported from GitHub #373` (look at the number in the header of the hit: the search matches words, so check it is the one you want). The header link goes back to the GitHub issue, which stays readable.
+
 ### One level of sub-issues
 
 GitHub nests issues as deep as it likes. Thrustq has one level: an issue is top-level or the sub-issue of a top-level issue, in the same project. So an issue that has sub-issues of its own stays **top-level**, and its parent is only named in its header (`GitHub parents: #12 › #3`, nearest first). Every other link is kept: the native sub-issue link of GitHub, or a `Part of #N` line at the start of a body when there is none. The dry run and the report say how many links could not be kept (`Parent links GitHub has that Thrustq's one level cannot keep`).

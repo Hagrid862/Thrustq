@@ -1,0 +1,34 @@
+name: Pull request body
+
+# A pull request says which issue it is for (#408): a Thrustq key such as WEB-42, a GitHub reference (Closes #123,
+# Fixes #123, Part of #123) or the words "No issue". Its own workflow, so editing the body re-runs only this small check,
+# not the build and the tests. docs/guides/setup.md#pull-request-check
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-body-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  names-an-issue:
+    # Not for the release pull request (dev into main from this repository): it is a list of merged pull requests.
+    if: >-
+      !(github.head_ref == 'dev'
+      && github.base_ref == 'main'
+      && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: The body names an issue
+        env:
+          # Through the environment, never pasted into the command: the body is text from whoever opened the pull request.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-pr-body/src/main.ts

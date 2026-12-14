@@ -1,0 +1,14 @@
+{
+  "name": "@thrustq/check-pr-body",
+  "private": true,
+  "type": "module",
+  "description": "CI check: a pull request names its issue (a Thrustq key, a GitHub reference or `No issue`) (#408). docs/guides/setup.md#pull-request-check",
+  "scripts": {
+    "check": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

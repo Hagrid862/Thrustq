@@ -402,7 +402,7 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Settings', 'Sign out']);
+      ).toEqual(['Members', 'Settings', 'API tokens', 'Sign out']);
     });
 
     it('offers a member no Settings', async () => {
@@ -411,13 +411,19 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Sign out']);
+      ).toEqual(['Members', 'API tokens', 'Sign out']);
     });
 
     it('opens the members page', async () => {
       const { user, menu } = await open(BEN);
       await user.click(within(menu).getByRole('menuitem', { name: 'Members' }));
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/members');
+    });
+
+    it('opens the API tokens page for a member, who has no Settings', async () => {
+      const { user, menu } = await open(BEN);
+      await user.click(within(menu).getByRole('menuitem', { name: 'API tokens' }));
+      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/tokens');
     });
 
     it('opens the settings page for an owner', async () => {

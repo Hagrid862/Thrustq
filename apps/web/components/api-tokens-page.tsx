@@ -1,0 +1,450 @@
+'use client';
+
+import { Dialog } from '@base-ui/react/dialog';
+import { IconCheck, IconCopy } from '@tabler/icons-react';
+import type { ApiToken, ApiTokenScope } from '@thrustq/shared';
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  createToken,
+  dateText,
+  EXPIRY_CHOICES,
+  type ExpiryValue,
+  expiresText,
+  isExpired,
+  lastUsedText,
+  listTokens,
+  revokeToken,
+  SCOPE_CHOICES,
+  scopeLabel,
+  troubleText,
+} from '../lib/api-token/tokens';
+import { cx } from '../lib/cx';
+import { copyText } from '../lib/invitation/invite';
+import { toast } from '../lib/toast';
+import { Button } from './button';
+import { ConfirmDialog } from './confirm-dialog';
+import { Field } from './field';
+import { levelThree, modalMotion, scrimClass } from './overlay';
+import { SegmentedControl } from './segmented-control';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { TextInput } from './text-input';
+
+type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; tokens: ApiToken[] };
+
+const TITLE = 'API tokens';
+
+/** The guide, for the empty state: the file in the repository, which is where the docs live. */
+const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/api-tokens.md';
+
+/**
+ * The "API tokens" page (#404, no Figma frame: built from `docs/design` with the parts of the members page): the
+ * person's own personal access tokens, for a script or an AI agent. Not the workspace's and not owners-only, so any
+ * member sees it. A token acts as its owner in every workspace they are in, and never has more access than they do.
+ *
+ * "Create token" opens a dialog: name, access (Read only, or Read and write) and expiry (7 to 365 days, 30 chosen). The
+ * dialog then shows the secret once, with Copy, and only "Done" closes that step: `Esc` and the scrim do nothing, so
+ * a stray key can't lose it. The secret lives in the dialog's state and nowhere else (not the list, not storage, not
+ * the address) and is gone when it closes. The list shows each token's access, creation, last use and expiry, with
+ * Revoke behind a confirmation; revoking waits for the server. Tokens are plain endpoints, so all of it needs a
+ * connection.
+ */
+export function ApiTokensPage() {
+  const [state, setState] = useState<State>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // `attempt` re-runs it after "Try again".
+    void attempt;
+    listTokens(controller.signal).then((answer) => {
+      if (controller.signal.aborted) return;
+      setState((current) =>
+        answer.ok
+          ? { status: 'ready', tokens: answer.value }
+          : current.status === 'ready'
+            ? current
+            : { status: 'failed' },
+      );
+    });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const added = (token: ApiToken) =>
+    setState((current) => ({
+      status: 'ready',
+      tokens: [token, ...(current.status === 'ready' ? current.tokens : [])],
+    }));
+  const removed = (id: string) =>
+    setState((current) =>
+      current.status === 'ready'
+        ? { status: 'ready', tokens: current.tokens.filter((token) => token.id !== id) }
+        : current,
+    );
+  const open = (event?: { currentTarget: HTMLElement }) => {
+    opener.current = event?.currentTarget ?? null;
+    setCreating(true);
+  };
+
+  return (
+    <>
+      <ShellHeader
+        title={TITLE}
+        actions={
+          <Button type="button" onClick={open}>
+            Create token
+          </Button>
+        }
+      />
+      <ShellContent>
+        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
+          <p className="m-0 max-w-560 text-reading text-text-secondary">
+            Tokens act as you, in every workspace you’re in. Treat them like a password.
+          </p>
+          <TokenList
+            state={state}
+            onRetry={() => setAttempt((count) => count + 1)}
+            onRevoked={removed}
+            onCreate={open}
+          />
+        </div>
+      </ShellContent>
+      <CreateTokenDialog open={creating} onOpenChange={setCreating} onCreated={added} returnFocus={opener} />
+    </>
+  );
+}
+
+type DialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: (token: ApiToken) => void;
+  returnFocus: RefObject<HTMLElement | null>;
+};
+
+/** `Esc` and the scrim are ignored while the secret is shown: only "Done" closes it. */
+function CreateTokenDialog({ open, onOpenChange, onCreated, returnFocus }: DialogProps) {
+  const revealing = useRef(false);
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && revealing.current) {
+          details.cancel();
+          return;
+        }
+        onOpenChange(next);
+      }}
+      disablePointerDismissal
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className={scrimClass} />
+        <Dialog.Popup
+          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
+          aria-modal="true"
+          finalFocus={returnFocus}
+          className={cx(
+            levelThree,
+            modalMotion,
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+          )}
+        >
+          <CreateTokenSteps revealing={revealing} onClose={() => onOpenChange(false)} onCreated={onCreated} />
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+type Fresh = { token: ApiToken; secret: string };
+
+function CreateTokenSteps({
+  revealing,
+  onClose,
+  onCreated,
+}: {
+  revealing: RefObject<boolean>;
+  onClose: () => void;
+  onCreated: (token: ApiToken) => void;
+}) {
+  // The only place the secret is kept. Unmounting the dialog drops it.
+  const [fresh, setFresh] = useState<Fresh | null>(null);
+  useEffect(() => {
+    revealing.current = fresh !== null;
+    return () => {
+      revealing.current = false;
+    };
+  }, [fresh, revealing]);
+  if (fresh) return <Reveal fresh={fresh} onDone={onClose} />;
+  return (
+    <CreateForm
+      onCancel={onClose}
+      onCreated={(made) => {
+        onCreated(made.token);
+        setFresh(made);
+      }}
+    />
+  );
+}
+
+function CreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (made: Fresh) => void }) {
+  const [name, setName] = useState('');
+  const [scope, setScope] = useState<ApiTokenScope>('read');
+  const [expiry, setExpiry] = useState<ExpiryValue>('30');
+  const [error, setError] = useState<string | undefined>();
+  const [note, setNote] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const nameField = useRef<HTMLInputElement>(null);
+  const running = useRef(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (running.current) return;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError('Give the token a name, so you can tell it apart later.');
+      nameField.current?.focus();
+      return;
+    }
+    running.current = true;
+    setBusy(true);
+    setError(undefined);
+    setNote(undefined);
+    const days = EXPIRY_CHOICES.find((choice) => choice.value === expiry)?.days ?? 30;
+    const answer = await createToken({ name: trimmed, scope, expiresInDays: days });
+    running.current = false;
+    setBusy(false);
+    if (!answer.ok) {
+      setNote(troubleText(answer.trouble, 'make the token'));
+      return;
+    }
+    onCreated({ token: answer.value.token, secret: answer.value.secret });
+  };
+
+  const hint = SCOPE_CHOICES.find((choice) => choice.value === scope)?.hint;
+  return (
+    <form noValidate onSubmit={(event) => void submit(event)} aria-busy={busy || undefined} className="flex flex-col">
+      <Dialog.Title className="text-section text-text-primary">Create token</Dialog.Title>
+      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+        A token lets a script or an AI agent use Thrustq as you.
+      </Dialog.Description>
+      <div className="mt-16 flex flex-col gap-16">
+        <Field label="Name" error={error} hint="What it is for, for example “Claude on my laptop”.">
+          <TextInput
+            ref={nameField}
+            value={name}
+            maxLength={80}
+            autoComplete="off"
+            autoFocus
+            readOnly={busy}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(undefined);
+            }}
+          />
+        </Field>
+        <div className="flex flex-col gap-6">
+          <span className="text-small-medium text-text-secondary">Access</span>
+          <SegmentedControl
+            label="Access"
+            options={SCOPE_CHOICES.map(({ value, label }) => ({ value, label }))}
+            value={scope}
+            onValueChange={setScope}
+            className="self-start"
+          />
+          <p className="m-0 text-small text-text-tertiary">{hint}</p>
+        </div>
+        <div className="flex flex-col gap-6">
+          <span className="text-small-medium text-text-secondary">Expires in</span>
+          <SegmentedControl
+            label="Expires in"
+            options={EXPIRY_CHOICES.map(({ value, label }) => ({ value, label }))}
+            value={expiry}
+            onValueChange={setExpiry}
+            className="self-start"
+          />
+        </div>
+      </div>
+      {note && (
+        <p role="alert" className="mt-16 mb-0 text-small text-danger-text">
+          {note}
+        </p>
+      )}
+      <div className="mt-24 flex items-center justify-end gap-8">
+        <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+          Create token
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The secret, once. A browser that refuses the clipboard leaves the field selected to copy by hand. */
+function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+  const [refused, setRefused] = useState(false);
+
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+
+  const copy = async () => {
+    const ok = await copyText(fresh.secret);
+    setCopied(ok);
+    setRefused(!ok);
+    if (ok) toast('Token copied');
+    else field.current?.select();
+  };
+
+  return (
+    <div className="flex flex-col">
+      <Dialog.Title className="text-section text-text-primary">Copy “{fresh.token.name}” now</Dialog.Title>
+      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+        Copy it now. You won’t be able to see it again.
+      </Dialog.Description>
+      <div className="mt-16 flex items-center gap-8">
+        <input
+          ref={field}
+          readOnly
+          aria-label="Token"
+          value={fresh.secret}
+          spellCheck={false}
+          autoComplete="off"
+          onFocus={(event) => event.currentTarget.select()}
+          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+        />
+        <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+      </div>
+      {refused && (
+        <p role="status" className="mt-8 mb-0 text-small text-text-secondary">
+          Your browser blocked copying. Copy the token above by hand.
+        </p>
+      )}
+      <div className="mt-24 flex justify-end">
+        <Button type="button" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function TokenList({
+  state,
+  onRetry,
+  onRevoked,
+  onCreate,
+}: {
+  state: State;
+  onRetry: () => void;
+  onRevoked: (id: string) => void;
+  onCreate: () => void;
+}) {
+  if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
+  if (state.status === 'failed') {
+    return (
+      <p className="m-0 py-8 text-small text-text-secondary">
+        Couldn’t load your tokens.{' '}
+        <Button variant="text" size="small" onClick={onRetry}>
+          Try again
+        </Button>
+      </p>
+    );
+  }
+  if (state.tokens.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-12 py-8">
+        <p className="m-0 max-w-480 text-reading text-text-secondary">
+          No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
+        </p>
+        <div className="flex items-center gap-12">
+          <Button type="button" onClick={onCreate}>
+            Create token
+          </Button>
+          <a
+            href={GUIDE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          >
+            How tokens work
+          </a>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table aria-label="Your tokens" className="w-full border-collapse text-left">
+        <thead>
+          <tr className="text-small-medium text-text-tertiary">
+            {['Name', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
+              <th key={heading} scope="col" className="px-12 pb-4 font-normal">
+                {heading}
+              </th>
+            ))}
+            <th scope="col" className="px-12 pb-4">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {state.tokens.map((token) => (
+            <TokenRow key={token.id} token={token} onRevoked={() => onRevoked(token.id)} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void }) {
+  const expired = isExpired(token);
+
+  const revoke = async () => {
+    const answer = await revokeToken(token.id);
+    if (!answer.ok) {
+      toast(troubleText(answer.trouble, `revoke ${token.name}`));
+      throw new Error('revoke failed');
+    }
+    toast(`Revoked ${token.name}`);
+    onRevoked();
+  };
+
+  return (
+    <tr className="text-body text-text-primary hover:bg-surface-hover">
+      <th scope="row" className="max-w-240 truncate rounded-l-6 px-12 py-8 font-normal">
+        {token.name}
+      </th>
+      <td className="px-12 py-8 text-text-secondary">{scopeLabel(token.scope)}</td>
+      <td className="px-12 py-8 text-text-secondary">{dateText(token.createdAt)}</td>
+      <td className="px-12 py-8 text-text-secondary">{lastUsedText(token.lastUsedAt)}</td>
+      <td className={cx('px-12 py-8', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
+        {expiresText(token.expiresAt)}
+      </td>
+      <td className="rounded-r-6 px-8 py-4 text-right">
+        <ConfirmDialog
+          tone="danger"
+          title={`Revoke “${token.name}”?`}
+          confirmLabel={`Revoke ${token.name}`}
+          onConfirm={revoke}
+          trigger={
+            <Button variant="danger-text" size="small" aria-label={`Revoke ${token.name}`}>
+              Revoke
+            </Button>
+          }
+        >
+          Anything using it stops working right away. This can’t be undone.
+        </ConfirmDialog>
+      </td>
+    </tr>
+  );
+}

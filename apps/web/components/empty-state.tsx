@@ -1,0 +1,67 @@
+import { cx } from '../lib/cx';
+import { Button } from './button';
+
+/** Each Figma `empty/state` `Kind`, with the handler of its one action where it has one. */
+type Props = { className?: string } & (
+  | { kind: 'project'; onCreateIssue: () => void }
+  /**
+   * The Triage project right after the workspace was created. Create project (#181) shows only with a handler: it is
+   * for owners, so whoever can't create a project never sees the button. Create issue comes with #105.
+   */
+  | { kind: 'first-run'; onCreateIssue?: () => void; onCreateProject?: () => void }
+  | { kind: 'no-results'; onClearFilters: () => void }
+  /** A page whose data isn't on this device and can't be fetched now (#189): offline, or sync failed. Not in Figma. */
+  | { kind: 'offline' }
+  | { kind: 'load-error'; onReload: () => void }
+  /** A saved view with no issue in it: its project was lost, or nothing matches yet (F19). No action. */
+  | { kind: 'view-empty' }
+  | { kind: 'my-issues' | 'no-team' }
+);
+
+const sentences: Record<Props['kind'], string> = {
+  project: 'No issues yet.',
+  'first-run': 'No issues yet.',
+  'view-empty': 'No issues in this view.',
+  'my-issues': 'Nothing assigned to you.',
+  'no-results': 'No issues match these filters.',
+  'no-team': "You're not in a team yet. Ask an owner to add you.",
+  offline: "You're offline. This opens when you're back online.",
+  'load-error': "This couldn't be loaded.",
+};
+
+/**
+ * `empty/state` (components.md, #39): one sentence and at most one secondary action, centered. No icon,
+ * no illustration. A board column has its own "No issues" line instead. The first run (F1 step 7) is the one
+ * exception to "one action": it hints at Create issue and Create project (prototypes.md, #29, point 3).
+ */
+export function EmptyState(props: Props) {
+  return (
+    <div
+      className={cx(
+        // Fills the content card and centers on both axes; under the filter bar it fills what is left of it.
+        'mx-auto flex w-full flex-col items-center justify-center gap-16 px-24 py-48 text-center',
+        props.kind === 'no-results'
+          ? 'min-h-[calc(100%-var(--size-filter-bar))] max-md:min-h-[calc(100%-44px)]'
+          : 'min-h-full',
+        props.className,
+      )}
+    >
+      <p className="text-reading text-text-secondary">{sentences[props.kind]}</p>
+      {props.kind === 'project' && (
+        <Button shortcut="create-issue" onClick={props.onCreateIssue}>
+          Create issue
+        </Button>
+      )}
+      {props.kind === 'first-run' && (
+        <div className="flex flex-wrap justify-center gap-8">
+          <Button shortcut="create-issue" onClick={props.onCreateIssue}>
+            Create issue
+          </Button>
+          {props.onCreateProject && <Button onClick={props.onCreateProject}>Create project</Button>}
+        </div>
+      )}
+      {props.kind === 'no-results' && <Button onClick={props.onClearFilters}>Clear filters</Button>}
+      {props.kind === 'load-error' && <Button onClick={props.onReload}>Reload</Button>}
+    </div>
+  );
+}

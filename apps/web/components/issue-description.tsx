@@ -1,0 +1,184 @@
+'use client';
+
+import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useDescriptionDraft } from '../lib/issue/use-description-draft';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { safeReportError } from '../lib/report-error';
+import { useSyncEngine } from '../lib/sync/provider';
+import { IssueDescriptionConflict } from './issue-description-conflict';
+import { Markdown } from './markdown';
+import { MarkdownEditor } from './markdown-editor';
+
+type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'description' | 'description_version'> };
+
+/**
+ * What one stay in the field knows about the saves it made: the version the text was written against (the issue's
+ * `description_version` when the person started, and one more for each save of theirs, which the server counts the
+ * same way) and the text last handed over, so the same text is not sent twice. The base is **not** read again from the
+ * store while typing: a pull may bring someone else's version meanwhile, and a save against it would silently replace
+ * their text. Against the version the person started from, the server refuses such a save and the text becomes a draft.
+ */
+type Session = { base: number; saved: string };
+
+/**
+ * The description (components.md, `issue/description`; F9, F17): the Markdown body in `type/reading`, or the
+ * placeholder "Add a description…" when it is empty. Click it (or Tab to "Edit description") and it becomes the
+ * multi-line Markdown editor with no buttons and no helper line.
+ *
+ * It saves when focus leaves the field, on `⌘Enter`, after a second without typing, and when the page hides or goes:
+ * `issue.set_description` with the version the text was written against, silently, also offline. `Esc` leaves the
+ * field and keeps the text. Typing is never interrupted: the field holds its own text, and what a pull brings (the
+ * issue's new description, a rolled-back save) shows only when the person is not in it.
+ *
+ * When the server refuses a save because someone else changed the description meanwhile, the text is kept as a draft
+ * (`IssueDescriptionConflict`: Compare, Use mine, Discard). While a draft exists the field edits the draft and nothing
+ * is sent, so a later save can never replace the other person's text.
+ *
+ * A region with its own heading, so the headings inside the Markdown start at `h3`.
+ */
+export function IssueDescription({ issue }: Props) {
+  const { canEdit, mutate } = useIssueMutation();
+  const engine = useSyncEngine();
+  const draft = useDescriptionDraft(issue.id);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const field = useRef<HTMLTextAreaElement>(null);
+  const session = useRef<Session>({ base: issue.description_version, saved: issue.description });
+  /** The newest state the handlers below read: they run from timers and listeners that outlive a render. */
+  const live = useRef({ editing, text });
+  live.current = { editing, text };
+
+  const persist = useCallback(
+    (next: string) => {
+      if (engine?.getDraft(issue.id)) {
+        engine.editDraft(issue.id, next).catch(safeReportError);
+        return;
+      }
+      const { base, saved } = session.current;
+      if (next === saved) return;
+      session.current = { base: base + 1, saved: next };
+      void mutate('issue.set_description', { issue_id: issue.id, description: next, base_version: base }).then(
+        (handle) => {
+          // Nothing was sent (no engine, or the queue write failed and said so): the text is not saved yet.
+          if (handle === null && session.current.saved === next) session.current = { base, saved };
+        },
+      );
+    },
+    [engine, issue.id, mutate],
+  );
+
+  const start = () => {
+    if (!canEdit) return;
+    session.current = { base: issue.description_version, saved: issue.description };
+    setText(engine?.getDraft(issue.id)?.text ?? issue.description);
+    setEditing(true);
+  };
+
+  // In the field: focus it with the caret after the text.
+  useEffect(() => {
+    if (!editing) return;
+    const element = field.current;
+    if (!element) return;
+    element.focus();
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, [editing]);
+
+  // The page hides or goes while the person is in the field: what they typed is handed over now, not lost with the
+  // timer. The same when the description leaves the page (navigation).
+  useEffect(() => {
+    const flush = () => {
+      if (live.current.editing) persist(live.current.text);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, [persist]);
+
+  const leave = () => {
+    persist(live.current.text);
+    // The window lost focus (another app, another tab): the field keeps its place for when the person is back.
+    if (!document.hasFocus()) return;
+    setEditing(false);
+  };
+
+  const open = (event: MouseEvent) => {
+    // A link opens, selected text is copied: neither starts an edit.
+    if ((event.target as Element).closest('a')) return;
+    if (window.getSelection()?.toString()) return;
+    start();
+  };
+
+  const empty = issue.description.trim() === '';
+  return (
+    <section aria-labelledby="issue-description-heading">
+      <h2 id="issue-description-heading" className="sr-only">
+        Description
+      </h2>
+      {draft && (
+        <IssueDescriptionConflict
+          issueId={issue.id}
+          current={issue.description}
+          currentVersion={issue.description_version}
+          draft={draft}
+          canEdit={canEdit}
+        />
+      )}
+      {editing ? (
+        <MarkdownEditor
+          ref={field}
+          aria-label="Description"
+          placeholder="Add a description…"
+          value={text}
+          onChange={setText}
+          onIdle={persist}
+          idleDelay={1000}
+          onSubmit={() => {
+            persist(live.current.text);
+            field.current?.blur();
+          }}
+          onBlur={leave}
+          readOnly={!canEdit}
+          maxLength={MARKDOWN_MAX_LENGTH}
+          headingLevel={3}
+        />
+      ) : empty ? (
+        canEdit ? (
+          <button
+            type="button"
+            onClick={start}
+            className="block w-full rounded-6 px-12 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
+          >
+            Add a description…
+          </button>
+        ) : (
+          <p className="text-reading text-text-tertiary">Add a description…</p>
+        )
+      ) : (
+        // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the "Edit description" button is the keyboard way in.
+        // biome-ignore lint/a11y/useKeyWithClickEvents: see above
+        <div onClick={canEdit ? open : undefined} className={canEdit ? 'cursor-text' : undefined}>
+          <Markdown headingLevel={3} className="text-reading text-text-primary">
+            {issue.description}
+          </Markdown>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={start}
+              className="sr-only focus-visible:not-sr-only focus-visible:mt-8 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-4 focus-visible:text-body focus-visible:text-text-secondary"
+            >
+              Edit description
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

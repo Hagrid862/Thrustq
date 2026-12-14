@@ -1,0 +1,461 @@
+import { and, eq, or, sql } from 'drizzle-orm';
+import { isAnyUuid } from '../../database/database.js';
+import {
+  activityEventRef,
+  assignmentMarker,
+  issue,
+  issueAlias,
+  issueLabel,
+  label,
+  project,
+} from '../../database/schema.js';
+import { changes } from '../change-writer.js';
+import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
+import { writeActivity } from './activity.js';
+import { assertProjectNotArchived } from './checks.js';
+import { unassignLostAccess } from './lost-access.js';
+
+/** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
+async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, issueId: string) {
+  // Lock first, then check: a concurrent move or edit has committed by the time the checks read the row.
+  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issueId)).for('update');
+  const current = await permissions.assertCanSeeIssue(tx, actor, issueId);
+  await assertProjectNotArchived(tx, current.projectId);
+  return current;
+}
+
+/**
+ * `issue.create` (data-model.md, "Named mutations"; offline). The server gives the number: the project's counter,
+ * taken in this transaction, so numbers are unique and never reused (D4). It is the result, and the pull brings the
+ * issue, its first alias and its `issue_created` entry.
+ *
+ * Order of checks: the project visible (step 3), the parent and the labels in the workspace (step 3), the project not
+ * archived (step 5), then `id_conflict`, `assignee_no_access`, `invalid_parent`. A rejection rolls the whole mutation
+ * back, the counter too, so a rejected create takes no number.
+ *
+ * Lock order (data-model.md, "Rules that span tables"): the project's counter row first, `no key update` as in
+ * `issue.move`, so creates in one project run one after the other and each reads the number the one before it left;
+ * then the parent, the assignee's membership, and the change writer's counter last.
+ *
+ * Writes `issue_created` only. The first assignee and labels are part of the issue, not changes to it, so there is no
+ * `assignee_changed` or `label_added`; an assignee other than the creator gets the "new" marker (D24).
+ */
+export const issueCreate: MutationHandler<'issue.create'> = async (args, context) => {
+  const { tx, actor, permissions } = context;
+  const { id, project_id: projectId, title } = args;
+  // Locks only a row of this workspace; whether the person may see it is checked below.
+  await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
+    .for('no key update');
+  await permissions.assertCanSeeProject(tx, actor, projectId);
+
+  const parentId = args.parent_id ?? null;
+  // The issue can't be its own parent. It has no row yet, so the parent lookup below would say not found.
+  if (parentId === id) throw new MutationRejection('invalid_parent', "An issue can't be its own parent");
+  const parent = parentId === null ? null : await lockVisibleParent(context, parentId);
+  const labelIds = [...new Set(args.label_ids ?? [])].sort();
+  if (labelIds.length > 0) {
+    const found = await tx
+      .select({ id: label.id })
+      .from(label)
+      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
+    if (found.length !== labelIds.length) throw new MutationRejection('not_found', 'Not found');
+  }
+  await assertProjectNotArchived(tx, projectId);
+
+  const [taken] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, id));
+  if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
+  const assigneeId = args.assignee_id ?? null;
+  if (assigneeId !== null) await assertAssigneeCanSee(context, assigneeId, projectId);
+  if (parent && (parent.projectId !== projectId || parent.parentId !== null)) {
+    throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
+  }
+
+  // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
+  const [counter] = await tx
+    .update(project)
+    .set({ nextIssueNumber: sql`${project.nextIssueNumber} + 1`, updatedAt: sql`${project.updatedAt}` })
+    .where(eq(project.id, projectId))
+    .returning({ next: project.nextIssueNumber });
+  if (!counter) throw new Error(`Project ${projectId} does not exist`);
+  const number = counter.next - 1;
+
+  // No conflict target: the primary key and the number's constraint both count. The check above makes a conflict
+  // rare, but a create with the same id in another transaction may commit between the check and this insert.
+  const created = await tx
+    .insert(issue)
+    .values({
+      id,
+      projectId,
+      number,
+      title,
+      description: args.description ?? '',
+      status: args.status ?? 'backlog',
+      priority: args.priority ?? 'none',
+      assigneeId,
+      creatorId: actor.userId,
+      parentId,
+      dueDate: args.due_date ?? null,
+    })
+    .onConflictDoNothing()
+    .returning({ id: issue.id });
+  if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');
+
+  const [alias] = await tx
+    .insert(issueAlias)
+    .values({ issueId: id, projectId, number })
+    .returning({ id: issueAlias.id });
+  const labels =
+    labelIds.length === 0
+      ? []
+      : await tx
+          .insert(issueLabel)
+          .values(labelIds.map((labelId) => ({ issueId: id, labelId })))
+          .returning({ id: issueLabel.id });
+  let markerId: string | null = null;
+  if (assigneeId !== null) {
+    // Assigning yourself leaves no marker that shows (F16).
+    const assignedAt = new Date();
+    const [marker] = await tx
+      .insert(assignmentMarker)
+      .values({
+        issueId: id,
+        userId: assigneeId,
+        assignedAt,
+        assignmentSeenAt: assigneeId === actor.userId ? assignedAt : null,
+      })
+      .returning({ id: assignmentMarker.id });
+    markerId = marker?.id ?? null;
+  }
+  const eventId = await writeActivity(context, id, 'issue_created', {});
+
+  await changes.upsert(tx, 'issue', id);
+  if (alias) await changes.upsert(tx, 'issue_alias', alias.id);
+  if (labels.length > 0) {
+    await changes.upsert(
+      tx,
+      'issue_label',
+      labels.map((row) => row.id),
+    );
+  }
+  if (markerId) await changes.upsert(tx, 'assignment_marker', markerId);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return { number };
+};
+
+/** The parent of a new issue, locked `for share` so a move or an edit of it commits first. Not visible is not found. */
+async function lockVisibleParent({ tx, actor, permissions }: MutationContext, parentId: string) {
+  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, parentId)).for('share');
+  return permissions.assertCanSeeIssue(tx, actor, parentId);
+}
+
+/**
+ * `assignee_no_access` (D9) unless the assignee is a current member of the workspace who can see the project. Their
+ * membership is locked until the commit, so removing them from the workspace waits for this create and then
+ * unassigns the new issue with the rest.
+ */
+async function assertAssigneeCanSee(
+  { tx, actor, permissions }: MutationContext,
+  assigneeId: string,
+  projectId: string,
+) {
+  const [member] = await permissions.lockCurrentMembers(tx, actor.workspaceId, [assigneeId]);
+  const sees =
+    member !== undefined &&
+    (await permissions.canSeeProject(tx, { userId: assigneeId, workspaceId: actor.workspaceId }, projectId));
+  if (!sees) throw new MutationRejection('assignee_no_access', "The assignee can't see this project");
+}
+
+/**
+ * `issue.set_title`, last write wins. The reference handler: lock, check in the order of the spec, skip a no-op,
+ * write the row and its Activity, then record the changes (the change writer locks the counter last).
+ */
+export const issueSetTitle: MutationHandler<'issue.set_title'> = async ({ issue_id, title }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (current.title === title) return {};
+
+  await context.tx.update(issue).set({ title }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'title_changed', { from: current.title, to: title });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return {};
+};
+
+/** `issue.set_status`, last write wins (ADR 0002): both changes are in Activity. */
+export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issue_id, status }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (current.status === status) return {};
+
+  await context.tx.update(issue).set({ status }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'status_changed', { from: current.status, to: status });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
+ * `issue.set_description` (ADR 0002, Conflicts): the one field that is not last write wins. It carries the
+ * `description_version` the text was written against and is rejected `description_conflict` (with the current version,
+ * and nothing written) when the issue has moved on, so a person's text is never silently replaced by another's.
+ * Otherwise the version goes up by one and the result carries it. The check runs under the issue's row lock, so two
+ * writes against the same version are serialised and the second one is the stale one.
+ *
+ * The conflict is checked before the no-op: a stale write is always rejected, even when its text happens to equal the
+ * current one, so a client's `base_version` is never silently accepted. Only a write on the current version with the
+ * text the issue already has is a no-op (no version bump, no Activity), and it answers the current version.
+ * `description_changed` holds the new version, not the text.
+ */
+export const issueSetDescription: MutationHandler<'issue.set_description'> = async (
+  { issue_id, description, base_version },
+  context,
+) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (base_version !== current.descriptionVersion) {
+    throw new MutationRejection('description_conflict', 'The description changed since it was loaded', {
+      current_version: current.descriptionVersion,
+    });
+  }
+  if (current.description === description) return { description_version: current.descriptionVersion };
+
+  const version = current.descriptionVersion + 1;
+  await context.tx.update(issue).set({ description, descriptionVersion: version }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'description_changed', { version });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return { description_version: version };
+};
+
+/** `issue.set_priority`, last write wins (ADR 0002): both changes are in Activity. */
+export const issueSetPriority: MutationHandler<'issue.set_priority'> = async ({ issue_id, priority }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (current.priority === priority) return {};
+
+  await context.tx.update(issue).set({ priority }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'priority_changed', { from: current.priority, to: priority });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
+ * `issue.set_due_date` (a Should, kept apart from the other fields so it can be dropped): last write wins, `null`
+ * clears it. Nothing else depends on it.
+ */
+export const issueSetDueDate: MutationHandler<'issue.set_due_date'> = async ({ issue_id, due_date }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (current.dueDate === due_date) return {};
+
+  await context.tx.update(issue).set({ dueDate: due_date }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'due_date_changed', { from: current.dueDate, to: due_date });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
+ * Locks the project the issue is in, `no key update`, and returns its id (null when there is no such issue in this
+ * workspace; the visibility check that follows rejects it). The lock every change that reduces access to a project
+ * takes first, so an assignment waits for it and then sees the access as it is after it, or the reduction waits for
+ * the assignment and then unassigns the new assignee too (D9). Without it, an assignment that passed its check just
+ * before the person lost access would commit after the unassigning had looked, and the person would be assigned an
+ * issue they can't see. Read without a lock: the issue may move before it is locked, which the caller checks.
+ */
+async function lockProjectOfIssue({ tx, actor }: MutationContext, issueId: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ projectId: project.id })
+    .from(issue)
+    .innerJoin(project, eq(project.id, issue.projectId))
+    .where(and(eq(issue.id, issueId), eq(project.workspaceId, actor.workspaceId)));
+  if (!row) return null;
+  await tx.select({ id: project.id }).from(project).where(eq(project.id, row.projectId)).for('no key update');
+  return row.projectId;
+}
+
+/**
+ * `issue.set_assignee`, last write wins. Anyone who can see the issue may assign it to a current member of the
+ * workspace who can see its project, else `assignee_no_access` (D9), or unassign it with `null`.
+ *
+ * The "new" marker (D7, D24, data-model.md "assignment_marker") is one row per issue, for its current assignee: the
+ * old row is deleted and, for a new assignee, a new one is written with the "new" state (`assignment_seen_at` null),
+ * or already seen when the person assigns themselves (F16), as in `issue.create`. Unassigning only deletes it. It is a
+ * new row, not an update of the old one, so the old assignee's pull gets a delete and the new assignee's an upsert
+ * (the marker is in the user's scope). Activity: `assignee_changed` with `reason: null` (`lost_access` is D9's).
+ *
+ * Lock order (data-model.md, "Rules that span tables"): the issue's project (when assigning someone: see
+ * `lockProjectOfIssue`), the issue, the assignee's membership, then the change writer's counter.
+ */
+export const issueSetAssignee: MutationHandler<'issue.set_assignee'> = async ({ issue_id, assignee_id }, context) => {
+  const { tx, actor } = context;
+  const lockedProjectId = assignee_id === null ? null : await lockProjectOfIssue(context, issue_id);
+  const current = await lockVisibleIssue(context, issue_id);
+  if (assignee_id !== null && lockedProjectId !== current.projectId) {
+    // Moved while this waited for its lock: the project it is in now is the one the assignee has to see. Rare, and
+    // the one place that takes a project lock after an issue lock.
+    await tx.select({ id: project.id }).from(project).where(eq(project.id, current.projectId)).for('no key update');
+  }
+  if (current.assigneeId === assignee_id) return {};
+  if (assignee_id !== null) await assertAssigneeCanSee(context, assignee_id, current.projectId);
+
+  await tx.update(issue).set({ assigneeId: assignee_id }).where(eq(issue.id, issue_id));
+  const replaced = await tx.delete(assignmentMarker).where(eq(assignmentMarker.issueId, issue_id)).returning();
+  let markerId: string | null = null;
+  if (assignee_id !== null) {
+    const assignedAt = new Date();
+    const [marker] = await tx
+      .insert(assignmentMarker)
+      .values({
+        issueId: issue_id,
+        userId: assignee_id,
+        assignedAt,
+        assignmentSeenAt: assignee_id === actor.userId ? assignedAt : null,
+      })
+      .returning({ id: assignmentMarker.id });
+    markerId = marker?.id ?? null;
+  }
+  const eventId = await writeActivity(context, issue_id, 'assignee_changed', {
+    from: current.assigneeId,
+    to: assignee_id,
+    reason: null,
+  });
+
+  await changes.upsert(tx, 'issue', issue_id);
+  if (replaced.length > 0) await changes.delete(tx, 'assignment_marker', replaced);
+  if (markerId) await changes.upsert(tx, 'assignment_marker', markerId);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
+ * `issue.set_parent` (a Should; data-model.md, "Named mutations"; offline), last write wins, `null` makes the issue a
+ * top-level issue again. Sub-issues are one level in one project, so `invalid_parent` (step 6) when the parent is the
+ * issue itself, is in another project, has a parent, or the issue has sub-issues of its own. Each of those also rules
+ * out a cycle: with one level, an issue can't be above itself.
+ *
+ * Order of checks: the issue and the parent visible (step 3, `not_found`; a parent in another project the person can
+ * see is not "not found", it is `invalid_parent`), the issue's project not archived (step 5), then the no-op (the
+ * parent it already has), then `invalid_parent`. Writes `parent_changed` with `{ from, to }`; the parent's row is
+ * not written, it holds no list of its sub-issues.
+ *
+ * Locks: the issue and the parent, `for update`, in one statement in id order, the order `issue.move` takes an issue
+ * and its sub-issues in. Every change the rule depends on locks one of the two: another `issue.set_parent` of either,
+ * `issue.move` of either (and of a sub-issue of the issue, which it locks too), and `issue.create` under the parent
+ * (`for share`). So A under B and B under A at once run one after the other and the second finds the first's result,
+ * and two changes can't each pass a check the other undoes (a second level). The checks read after the locks, so a
+ * parent that moved to another project meanwhile is `invalid_parent`, never a foreign key error.
+ */
+export const issueSetParent: MutationHandler<'issue.set_parent'> = async ({ issue_id, parent_id }, context) => {
+  const { tx, actor, permissions } = context;
+  const ids = parent_id === null ? [issue_id] : [issue_id, parent_id];
+  // Only rows of this workspace are locked; whether the person may see them is checked below.
+  await tx
+    .select({ id: issue.id })
+    .from(issue)
+    .innerJoin(project, eq(project.id, issue.projectId))
+    .where(and(eq(project.workspaceId, actor.workspaceId), isAnyUuid(issue.id, ids)))
+    .orderBy(issue.id)
+    .for('update', { of: issue });
+  const current = await permissions.assertCanSeeIssue(tx, actor, issue_id);
+  const parent = parent_id === null ? null : await permissions.assertCanSeeIssue(tx, actor, parent_id);
+  await assertProjectNotArchived(tx, current.projectId);
+  if (current.parentId === parent_id) return {};
+
+  if (parent) {
+    if (parent.id === issue_id) throw new MutationRejection('invalid_parent', "An issue can't be its own parent");
+    if (parent.projectId !== current.projectId) {
+      throw new MutationRejection('invalid_parent', 'The parent is in another project');
+    }
+    if (parent.parentId !== null) throw new MutationRejection('invalid_parent', 'The parent is a sub-issue itself');
+    const [subIssue] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.parentId, issue_id)).limit(1);
+    if (subIssue) throw new MutationRejection('invalid_parent', 'The issue has sub-issues of its own');
+  }
+
+  await tx.update(issue).set({ parentId: parent_id }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: parent_id });
+  await changes.upsert(tx, 'issue', issue_id);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
+ * `issue.move` (data-model.md, "Named mutations"; online). Needs the issue and the target visible, neither project
+ * archived. The issue gets the target's next number and a new alias (the old ones stay), a `moved` entry with its two
+ * refs, loses its parent, and its sub-issues lose theirs (a parent is always in the same project), each with a
+ * `parent_changed` entry. Then D9: an assignee who can't see the target is unassigned. A move into the project it is in
+ * is a no-op with its number.
+ *
+ * Lock order (data-model.md, "Rules that span tables"): the target project's counter row first, then the issue and
+ * its sub-issues, then the change writer's counter. The issue and its sub-issues are locked together in id order, the
+ * order `unassignLostAccess` takes issues in: removing a member of the project the move leaves locks them too, and a
+ * sub-issue can be older than its parent.
+ *
+ * The target is locked `no key update`, not `update`: the move inserts a `from` ref to the project it leaves, whose
+ * foreign key takes `key share` on that row. With `update`, two moves in opposite directions (A to B and B to A) would
+ * each hold the other's target and wait for it: a deadlock. `no key update` still serialises the move with every other
+ * change that locks the project the same way (removing a member of it, another move into it).
+ */
+export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, project_id }, context) => {
+  const { tx, actor, permissions } = context;
+  // Locks only a row of this workspace; whether the person may see it is checked below, after the issue.
+  await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.id, project_id), eq(project.workspaceId, actor.workspaceId)))
+    .for('no key update');
+  await tx
+    .select({ id: issue.id })
+    .from(issue)
+    .where(or(eq(issue.id, issue_id), eq(issue.parentId, issue_id)))
+    .orderBy(issue.id)
+    .for('update');
+  const current = await permissions.assertCanSeeIssue(tx, actor, issue_id);
+  const target = await permissions.assertCanSeeProject(tx, actor, project_id);
+  await assertProjectNotArchived(tx, current.projectId);
+  await assertProjectNotArchived(tx, target.id);
+  if (current.projectId === target.id) return { number: current.number };
+
+  const number = target.nextIssueNumber;
+  // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
+  await tx
+    .update(project)
+    .set({ nextIssueNumber: sql`${project.nextIssueNumber} + 1`, updatedAt: sql`${project.updatedAt}` })
+    .where(eq(project.id, target.id));
+
+  // Sub-issues stay where they are and lose their parent first: the parent key includes the project.
+  const children = await tx
+    .update(issue)
+    .set({ parentId: null })
+    .where(eq(issue.parentId, issue_id))
+    .returning({ id: issue.id });
+  const childEvents: string[] = [];
+  for (const child of children) {
+    childEvents.push(await writeActivity(context, child.id, 'parent_changed', { from: issue_id, to: null }));
+  }
+
+  await tx.update(issue).set({ projectId: target.id, number, parentId: null }).where(eq(issue.id, issue_id));
+  await tx.insert(issueAlias).values({ issueId: issue_id, projectId: target.id, number });
+  // Losing its parent is a change to the issue, so it has its Activity entry (ADR 0002 invariant), before `moved`.
+  if (current.parentId !== null) {
+    await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: null });
+  }
+  const movedId = await writeActivity(context, issue_id, 'moved', {});
+  await tx.insert(activityEventRef).values([
+    { activityEventId: movedId, side: 'from', projectId: current.projectId, number: current.number },
+    { activityEventId: movedId, side: 'to', projectId: target.id, number },
+  ]);
+  const lost = await unassignLostAccess(tx, actor.userId, eq(issue.id, issue_id));
+
+  // The move writes the issue and every row under it (its new alias, Activity and refs included) for the new project.
+  await changes.issueMoved(tx, { issueId: issue_id, fromProjectId: current.projectId });
+  if (lost.markers.length > 0) await changes.delete(tx, 'assignment_marker', lost.markers);
+  if (children.length > 0) {
+    await changes.upsert(
+      tx,
+      'issue',
+      children.map((child) => child.id),
+    );
+    await changes.upsert(tx, 'activity_event', childEvents);
+  }
+  return { number };
+};

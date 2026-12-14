@@ -1,0 +1,69 @@
+import type { MutationHandlers, MutationName } from '@thrustq/shared';
+import type { MutationContext } from '../mutation.js';
+import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
+import { commentCreate, commentDelete, commentEdit } from './comment.js';
+import {
+  issueCreate,
+  issueMove,
+  issueSetAssignee,
+  issueSetDescription,
+  issueSetDueDate,
+  issueSetParent,
+  issueSetPriority,
+  issueSetStatus,
+  issueSetTitle,
+} from './issue.js';
+import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
+import { labelCreate } from './label.js';
+import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
+import { projectMemberAdd, projectMemberRemove } from './project-member.js';
+import { savedViewCreate, savedViewDelete, savedViewUpdate } from './saved-view.js';
+import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
+import { workspaceRename } from './workspace.js';
+import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
+
+/**
+ * Mutations of the registry that have no handler yet. Push answers them `unknown_mutation`, exactly as a server that
+ * doesn't know the name would. The issue that implements one removes it here and adds its handler below; the type of
+ * `mutationHandlers` then requires the handler, and `handlers.spec.ts` checks that the two lists cover the registry.
+ */
+export const notImplementedMutations = [] as const satisfies readonly MutationName[];
+
+type NotImplemented = (typeof notImplementedMutations)[number];
+
+/** One handler per registered mutation that isn't listed above: a missing one is a type error. */
+export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplemented> = {
+  'assignment.mark_seen': assignmentMarkSeen,
+  'assignment.mark_all_seen': assignmentMarkAllSeen,
+  'issue.create': issueCreate,
+  'issue.set_title': issueSetTitle,
+  'issue.set_description': issueSetDescription,
+  'issue.set_status': issueSetStatus,
+  'issue.set_priority': issueSetPriority,
+  'issue.set_assignee': issueSetAssignee,
+  'issue.set_due_date': issueSetDueDate,
+  'issue.set_parent': issueSetParent,
+  'issue.move': issueMove,
+  'issue.add_label': issueAddLabel,
+  'issue.remove_label': issueRemoveLabel,
+  'comment.create': commentCreate,
+  'comment.edit': commentEdit,
+  'comment.delete': commentDelete,
+  'label.create': labelCreate,
+  'saved_view.create': savedViewCreate,
+  'saved_view.update': savedViewUpdate,
+  'saved_view.delete': savedViewDelete,
+  'project.create': projectCreate,
+  'project.rename': projectRename,
+  'project.set_access': projectSetAccess,
+  'project.archive': projectArchive,
+  'project_member.add': projectMemberAdd,
+  'project_member.remove': projectMemberRemove,
+  'workspace.rename': workspaceRename,
+  'workspace_member.set_role': workspaceMemberSetRole,
+  'workspace_member.remove': workspaceMemberRemove,
+  'team.create': teamCreate,
+  'team.rename': teamRename,
+  'team_member.add': teamMemberAdd,
+  'team_member.remove': teamMemberRemove,
+};

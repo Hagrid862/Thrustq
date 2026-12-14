@@ -1,0 +1,111 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+// The rule (README, "Permissions"): nothing outside `src/permission` decides who may see what. So no other file
+// names the membership tables or the visibility views, in Drizzle or in SQL. Code that has to (the schema, the
+// factories, a mutation that adds or removes a member) is listed here, with the reason, and reviewed when added.
+const allowed: Record<string, string> = {
+  'database/schema.ts': 'defines the tables and the views',
+  'database/migrate.spec.ts': 'lists the tables and views a migration creates',
+  'database/schema.spec.ts': 'tests the constraints of the membership tables',
+  'test/factories.ts': 'creates members for tests',
+  'test/leak.ts': 'the leak-test fixture',
+  'sync/change-scope.ts': 'derives the sync scope of membership rows, and the workspaces a `user` change goes to',
+  'sync/change-scope.spec.ts': 'deletes a team member to test the scope of the delete',
+  'sync/handlers/index.ts': 'names the membership mutations (`team_member.add`, …), not their tables',
+  'sync/push.spec.ts': 'removes a member during a push to test the per-mutation re-check',
+  'sync/handlers/project-member.ts':
+    '`project_member.add` writes the membership row, `project_member.remove` deletes it',
+  'sync/handlers/project-member.spec.ts': 'checks the membership rows the project member mutations write and delete',
+  'sync/handlers/project.ts': '`project.create` writes the members of a private project, checked against its team',
+  'sync/handlers/project-access.spec.ts':
+    'checks the member rows and the viewers `project.set_access` and its dry run leave, and lists the removal it races',
+  'sync/handlers/project.spec.ts': 'checks the members `project.create` writes, and lists the project mutations',
+  'sync/handlers/team.ts':
+    '`team.create` and `team_member.add` write team memberships, `team_member.remove` deletes them',
+  'sync/handlers/team.spec.ts': 'checks the membership rows the team mutations write and delete',
+  'sync/handlers/workspace-member.ts':
+    "`workspace_member.remove` sets `removed_at` and deletes the person's team and project memberships",
+  'sync/handlers/workspace-member.spec.ts': 'checks the memberships the workspace member mutations change',
+  'sync/handlers/mutations.spec.ts': 'checks the membership rows `project_member.remove` deletes',
+  'test/sync-world.ts':
+    'the oracle of the property-based sync tests: the permission rule written again from the membership rows, to check the server against it',
+  'test/sync-world.spec.ts': 'checks that oracle on small hand-made worlds',
+  'test/sync-plan.ts':
+    'plans mutations of the property-based sync tests: who is in which team and project, and who to add or remove',
+  'sync/sync-properties.spec.ts': 'the property-based sync tests: lists the people of the workspace under test',
+  'sync/sync-rows.ts': 'maps every synced entity to its table, the membership tables included, to send their rows',
+  'sync/pull.spec.ts': "pulls as the leak fixture's team member (`fixture.viewers.teamMember`)",
+  'sync/pull-organization.spec.ts':
+    'adds team and project members, and names who gets which membership row, to test pull',
+  'sync/pull-scopes.spec.ts': 'adds and removes members to test the scopes over HTTP',
+  'invitation/invitation-accept.service.ts':
+    'accepting an invitation writes the workspace, team and project memberships, after the D19 check in `PermissionService`',
+  'invitation/invitation-accept.spec.ts': 'checks the memberships accepting an invitation writes',
+  'workspace/workspace.service.ts': "creating a workspace writes the owner's workspace and team memberships",
+  'workspace/workspace.spec.ts': 'checks the memberships a new workspace gets',
+  'workspace/workspace-export.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`, …) as who may export, and demotes an owner",
+  'sync/handlers/issue-create.spec.ts':
+    "removes a project member to test the re-check of a queued create, and names the leak fixture's people",
+  'sync/handlers/label.spec.ts': "names the leak fixture's people (`teamMember`, …) for who sees what",
+  'sync/handlers/comment.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one project or both",
+  'sync/handlers/issue-fields.spec.ts':
+    "names the leak fixture's people, and adds project members to test assigning someone who loses access",
+  'sync/handlers/issue-move.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one project or both",
+  'sync/handlers/assignment.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as the assignees and the viewers who see one project or both",
+  'sync/handlers/issue-set-parent.spec.ts':
+    "names the leak fixture's people (`teamMember`) as the viewer who sees the public project only",
+  'sync/handlers/saved-view.spec.ts':
+    "names the leak fixture's people, and removes a project member to test a view of a lost project",
+  'seed/seed.ts': 'writes the seeded workspace, so it inserts the membership rows (no access decision)',
+  'seed/seed.spec.ts': "names the seed's membership rows as the entities a pull must return",
+  'leak-suite/world.ts':
+    'the leak suite world: creates the people and lists the membership rows it declares as who may receive what',
+  'leak-suite/paths.ts': 'names the membership mutations (`team_member.add`, …) in the inventory of the leak suite',
+  'leak-suite/owner-cases.ts': 'the owner mutations of the leak suite, which add and remove members, and its people',
+  'leak-suite/pull-paths.spec.ts': "names the leak suite's people (`teamMember`, `projectMember`, …) as who pulls",
+  'leak-suite/rest-paths.spec.ts': "names the leak suite's people as who calls the routes",
+  'leak-suite/owner-actions.spec.ts': "names the leak suite's people as who sends the owner actions",
+  'leak-suite/access-loss.spec.ts':
+    "names the leak suite's people, and removes members through the real mutations to test losing access",
+  'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
+};
+
+const ACCESS =
+  /\b(workspaceMember|teamMember|projectMember|visibleProject|visibleTeam)\b|\b(workspace_member|team_member|project_member|visible_project|visible_team)\b/;
+
+const src = fileURLToPath(new URL('..', import.meta.url));
+
+function files(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return files(path);
+    return entry.name.endsWith('.ts') ? [path] : [];
+  });
+}
+
+describe('access SQL', () => {
+  it('is written only in src/permission', () => {
+    const offenders = files(src)
+      .map((path) => relative(src, path).split('\\').join('/'))
+      .filter((path) => !path.startsWith('permission/') && !(path in allowed))
+      .flatMap((path) =>
+        readFileSync(join(src, path), 'utf8')
+          .split('\n')
+          .flatMap((line, index) => (ACCESS.test(line) ? [`${path}:${index + 1}: ${line.trim()}`] : [])),
+      );
+    expect(offenders, 'Use PermissionService or src/permission/visibility.ts instead').toEqual([]);
+  });
+
+  it('allows only files that still exist and still need it', () => {
+    for (const path of Object.keys(allowed)) {
+      expect(ACCESS.test(readFileSync(join(src, path), 'utf8')), path).toBe(true);
+    }
+  });
+});

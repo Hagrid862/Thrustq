@@ -1,0 +1,117 @@
+'use client';
+
+import type { IssueStatus } from '@thrustq/shared';
+import { usePathname, useRouter } from 'next/navigation';
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import {
+  canPickProject,
+  type Draft,
+  defaultProject,
+  emptyDraft,
+  NO_TEAM_NOTICE,
+  readLastProject,
+  STILL_LOADING_NOTICE,
+} from '../lib/issue/create-issue';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { routes } from '../lib/routes';
+import { useShortcut } from '../lib/shortcuts/hooks';
+import { parseIssueKey, Query, useStore, useStoreStatus } from '../lib/store';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { CreateIssueDialog } from './create-issue-dialog';
+
+/** What a button or column header may ask for when it opens the form. */
+export type CreateIssueOptions = {
+  /** A project to start in (the project page's own button); it must be one the person can see. */
+  projectId?: string;
+  /** A status to start with: the "+" on a board column header sets its column (F7). */
+  status?: IssueStatus;
+};
+
+type CreateIssue = { open: (options?: CreateIssueOptions) => void };
+
+const CreateIssueContext = createContext<CreateIssue>({ open: () => {} });
+
+/**
+ * Opens the create issue form: for the sidebar button, the first-run and project empty states, and the command menu
+ * later. Without a `CreateIssueProvider` around it, it does nothing.
+ */
+export function useCreateIssue(): CreateIssue {
+  return useContext(CreateIssueContext);
+}
+
+/** The project the address names: a project's page, or an issue's page by its ID (`/{workspace}/issue/WEB-42`). */
+export function openProjectPrefix(pathname: string | null, workspace: string): string | null {
+  let parts: string[];
+  try {
+    parts = (pathname ?? '').split('/').filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return null;
+  }
+  if (parts[0] !== workspace) return null;
+  if (parts[1] === 'project' && parts[2] && parts.length === 3) return parts[2];
+  if (parts[1] === 'issue' && parts[2]) return parseIssueKey(parts[2])?.prefix ?? null;
+  return null;
+}
+
+/**
+ * The create issue form for the whole workspace (F6, F7, #105): the `C` key and every Create issue button open it
+ * through `useCreateIssue`. It works out the project the issue goes to (F7: the open project, then the last one used,
+ * then the first team's Triage) and tells someone in no team why there is nothing to create in. The form itself is
+ * `CreateIssueDialog`, mounted anew for every opening so it starts empty.
+ */
+export function CreateIssueProvider({ workspace, children }: { workspace: string; children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const store = useStore();
+  const identity = useSyncIdentity();
+  const { canEdit } = useIssueMutation();
+  const { hasCopy } = useSyncStatus();
+  const storeStatus = useStoreStatus();
+  const [session, setSession] = useState<{ id: number; open: boolean; initial: Draft } | null>(null);
+
+  const open = useCallback(
+    (options: CreateIssueOptions = {}) => {
+      if (!identity || session?.open) return;
+      if (!canEdit) {
+        toast('You can create issues once sync has started.');
+        return;
+      }
+      const query = new Query(store);
+      const chosen =
+        options.projectId && canPickProject(query, identity.userId, options.projectId) ? options.projectId : null;
+      const project = chosen
+        ? { id: chosen }
+        : defaultProject(query, identity.userId, {
+            openProjectPrefix: openProjectPrefix(pathname, workspace),
+            lastProjectId: readLastProject(identity.workspaceId),
+          });
+      if (!project) {
+        // On a new device the first sync is still bringing the teams: an empty copy says nothing about membership yet.
+        toast(storeStatus === 'loading' || !hasCopy ? STILL_LOADING_NOTICE : NO_TEAM_NOTICE);
+        return;
+      }
+      setSession({ id: (session?.id ?? 0) + 1, open: true, initial: emptyDraft(project.id, options.status) });
+    },
+    [identity, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
+  );
+
+  useShortcut('create-issue', () => open());
+
+  const value = useMemo(() => ({ open }), [open]);
+
+  return (
+    <CreateIssueContext.Provider value={value}>
+      {children}
+      {session && (
+        <CreateIssueDialog
+          key={session.id}
+          open={session.open}
+          onOpenChange={(next) => setSession((current) => current && { ...current, open: next })}
+          initial={session.initial}
+          onOpenIssue={(key, issueId) => router.push(routes.issue(workspace, key ?? issueId))}
+        />
+      )}
+    </CreateIssueContext.Provider>
+  );
+}

@@ -1,0 +1,1673 @@
+{
+  "format": 1,
+  "protocol_version": 1,
+  "name": "12-labels-and-titles",
+  "title": "Labels and titles: a new label needs a connection and a free name, adding and removing a label are no-ops when there is nothing to do, a title is stored trimmed",
+  "source": "Data model, label and issue_label; ADR 0002 offline table (#102, #101)",
+  "actors": {
+    "nora": {
+      "user_id": "01939000-0000-7000-8000-0000000000a0",
+      "client_id": "01939000-0000-7000-8000-00000000c1a0"
+    },
+    "ana": {
+      "user_id": "01939000-0000-7000-8000-0000000000a1",
+      "client_id": "01939000-0000-7000-8000-00000000c1a1"
+    },
+    "ben": {
+      "user_id": "01939000-0000-7000-8000-0000000000a2",
+      "client_id": "01939000-0000-7000-8000-00000000c1a2"
+    }
+  },
+  "clients": ["ana"],
+  "seed": {
+    "workspace": [
+      {
+        "id": "01939000-0000-7000-8000-000000000001",
+        "name": "Acme",
+        "slug": "acme",
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "user": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000a0",
+        "email": "nora@example.com",
+        "name": "Nora"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a1",
+        "email": "ana@example.com",
+        "name": "Ana"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a2",
+        "email": "ben@example.com",
+        "name": "Ben"
+      }
+    ],
+    "workspace_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000a4",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a0",
+        "role": "owner",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a5",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "role": "member",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a6",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a2",
+        "role": "member",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "team": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000b1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "name": "Web",
+        "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "team_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000b2",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "user_id": "01939000-0000-7000-8000-0000000000a0",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000b3",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000b4",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "user_id": "01939000-0000-7000-8000-0000000000a2",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "project": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000c1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "name": "Triage",
+        "prefix": "WEB",
+        "access": "public",
+        "archived_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "issue": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000d1",
+        "project_id": "01939000-0000-7000-8000-0000000000c1",
+        "number": 1,
+        "title": "Redesign the sign-in page",
+        "description": "",
+        "description_version": 0,
+        "status": "todo",
+        "priority": "medium",
+        "assignee_id": null,
+        "creator_id": "01939000-0000-7000-8000-0000000000a0",
+        "parent_id": null,
+        "due_date": null,
+        "created_at": "2026-12-02T08:00:00.000Z",
+        "updated_at": "2026-12-02T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000d2",
+        "project_id": "01939000-0000-7000-8000-0000000000c1",
+        "number": 2,
+        "title": "Add a Google button",
+        "description": "",
+        "description_version": 0,
+        "status": "todo",
+        "priority": "medium",
+        "assignee_id": null,
+        "creator_id": "01939000-0000-7000-8000-0000000000a0",
+        "parent_id": null,
+        "due_date": null,
+        "created_at": "2026-12-02T08:00:00.000Z",
+        "updated_at": "2026-12-02T08:00:00.000Z"
+      }
+    ],
+    "issue_alias": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000e1",
+        "issue_id": "01939000-0000-7000-8000-0000000000d1",
+        "project_id": "01939000-0000-7000-8000-0000000000c1",
+        "number": 1,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000e2",
+        "issue_id": "01939000-0000-7000-8000-0000000000d2",
+        "project_id": "01939000-0000-7000-8000-0000000000c1",
+        "number": 2,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      }
+    ],
+    "activity_event": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000e5",
+        "issue_id": "01939000-0000-7000-8000-0000000000d1",
+        "actor_id": "01939000-0000-7000-8000-0000000000a0",
+        "kind": "issue_created",
+        "data": {},
+        "comment_id": null,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000e6",
+        "issue_id": "01939000-0000-7000-8000-0000000000d2",
+        "actor_id": "01939000-0000-7000-8000-0000000000a0",
+        "kind": "issue_created",
+        "data": {},
+        "comment_id": null,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      }
+    ],
+    "label": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000f1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "name": "Bug",
+        "color": "red",
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": null,
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-1",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": true,
+            "teams": ["01939000-0000-7000-8000-0000000000b1"],
+            "projects": ["01939000-0000-7000-8000-0000000000c1"]
+          },
+          "changes": [
+            {
+              "entity": "workspace",
+              "id": "01939000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000001",
+                "name": "Acme",
+                "slug": "acme",
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a0",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a0",
+                "email": "nora@example.com",
+                "name": "Nora"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a1",
+                "email": "ana@example.com",
+                "name": "Ana"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a2",
+                "email": "ben@example.com",
+                "name": "Ben"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "role": "owner",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a5",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a6",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "label",
+              "id": "01939000-0000-7000-8000-0000000000f1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000f1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Bug",
+                "color": "red",
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Web",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b2",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b3",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b3",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b4",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Triage",
+                "prefix": "WEB",
+                "access": "public",
+                "archived_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Redesign the sign-in page",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "medium",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d2",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "title": "Add a Google button",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "medium",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_alias",
+              "id": "01939000-0000-7000-8000-0000000000e1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e1",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_alias",
+              "id": "01939000-0000-7000-8000-0000000000e2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e2",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "01939000-0000-7000-8000-0000000000e5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e5",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "kind": "issue_created",
+                "data": {},
+                "comment_id": null,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "01939000-0000-7000-8000-0000000000e6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e6",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "kind": "issue_created",
+                "data": {},
+                "comment_id": null,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            }
+          ]
+        }
+      },
+      "note": "Ana syncs: the label Bug is in the workspace scope."
+    },
+    {
+      "do": "pull",
+      "actor": "ben",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": null,
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ben-1",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": true,
+            "teams": ["01939000-0000-7000-8000-0000000000b1"],
+            "projects": ["01939000-0000-7000-8000-0000000000c1"]
+          },
+          "changes": [
+            {
+              "entity": "workspace",
+              "id": "01939000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000001",
+                "name": "Acme",
+                "slug": "acme",
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a0",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a0",
+                "email": "nora@example.com",
+                "name": "Nora"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a1",
+                "email": "ana@example.com",
+                "name": "Ana"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a2",
+                "email": "ben@example.com",
+                "name": "Ben"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "role": "owner",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a5",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a6",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "label",
+              "id": "01939000-0000-7000-8000-0000000000f1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000f1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Bug",
+                "color": "red",
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Web",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b2",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b3",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b3",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b4",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Triage",
+                "prefix": "WEB",
+                "access": "public",
+                "archived_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Redesign the sign-in page",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "medium",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d2",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "title": "Add a Google button",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "medium",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_alias",
+              "id": "01939000-0000-7000-8000-0000000000e1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e1",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_alias",
+              "id": "01939000-0000-7000-8000-0000000000e2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e2",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "01939000-0000-7000-8000-0000000000e5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e5",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "kind": "issue_created",
+                "data": {},
+                "comment_id": null,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "01939000-0000-7000-8000-0000000000e6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000e6",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "kind": "issue_created",
+                "data": {},
+                "comment_id": null,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000001",
+        "name": "label.create",
+        "args": {
+          "id": "01939000-0000-7000-8000-0000000000f2",
+          "name": "Docs",
+          "color": "blue"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000002",
+        "name": "label.create",
+        "args": {
+          "id": "01939000-0000-7000-8000-0000000000f3",
+          "name": "bug",
+          "color": "green"
+        }
+      }
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000001",
+            "name": "label.create",
+            "args": {
+              "id": "01939000-0000-7000-8000-0000000000f2",
+              "name": "Docs",
+              "color": "blue"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000002",
+            "name": "label.create",
+            "args": {
+              "id": "01939000-0000-7000-8000-0000000000f3",
+              "name": "bug",
+              "color": "green"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000001",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000002",
+              "status": "rejected",
+              "code": "label_name_taken",
+              "message": "A label with this name exists"
+            }
+          ]
+        }
+      },
+      "note": "Ana creates Docs, then tries \"bug\": the name is taken, ignoring case (label_name_taken). Creating a label needs a connection."
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "retry": true,
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000001",
+            "name": "label.create",
+            "args": {
+              "id": "01939000-0000-7000-8000-0000000000f2",
+              "name": "Docs",
+              "color": "blue"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000002",
+            "name": "label.create",
+            "args": {
+              "id": "01939000-0000-7000-8000-0000000000f3",
+              "name": "bug",
+              "color": "green"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000001",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000002",
+              "status": "rejected",
+              "code": "label_name_taken",
+              "message": "A label with this name exists"
+            }
+          ]
+        }
+      },
+      "note": "The response was lost: the same push again gets the same answers and creates nothing twice."
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-1",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-2",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "label",
+              "id": "01939000-0000-7000-8000-0000000000f2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000f2",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Docs",
+                "color": "blue",
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      },
+      "note": "The new label arrives with the pull; the refused one never exists."
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "label": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000f2",
+            "name": "Docs",
+            "color": "blue"
+          }
+        ]
+      },
+      "absent": {
+        "label": ["01939000-0000-7000-8000-0000000000f3"]
+      },
+      "pending": 0
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000003",
+        "name": "issue.add_label",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d1",
+          "label_id": "01939000-0000-7000-8000-0000000000f2"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000004",
+        "name": "issue.add_label",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d1",
+          "label_id": "01939000-0000-7000-8000-0000000000f2"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000005",
+        "name": "issue.add_label",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d2",
+          "label_id": "01939000-0000-7000-8000-0000000000f1"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000006",
+        "name": "issue.remove_label",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d2",
+          "label_id": "01939000-0000-7000-8000-0000000000f2"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000007",
+        "name": "issue.set_title",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d1",
+          "title": "Redesign the sign-in page, again"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000008",
+        "name": "issue.set_title",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d2",
+          "title": "Add a Google button"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000009",
+        "name": "issue.add_label",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d1",
+          "label_id": "01939000-0000-7000-8000-0000000000f9"
+        }
+      }
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000003",
+            "name": "issue.add_label",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "label_id": "01939000-0000-7000-8000-0000000000f2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000004",
+            "name": "issue.add_label",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "label_id": "01939000-0000-7000-8000-0000000000f2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000005",
+            "name": "issue.add_label",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d2",
+              "label_id": "01939000-0000-7000-8000-0000000000f1"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000006",
+            "name": "issue.remove_label",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d2",
+              "label_id": "01939000-0000-7000-8000-0000000000f2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000007",
+            "name": "issue.set_title",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "title": "Redesign the sign-in page, again"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000008",
+            "name": "issue.set_title",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d2",
+              "title": "Add a Google button"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000009",
+            "name": "issue.add_label",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "label_id": "01939000-0000-7000-8000-0000000000f9"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000003",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000004",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000005",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000006",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000007",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000008",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000009",
+              "status": "rejected",
+              "code": "not_found",
+              "message": "Not found"
+            }
+          ]
+        }
+      },
+      "note": "Ana labels WEB-1 Docs (twice: the second is a no-op), WEB-2 Bug, removes Docs from WEB-2 (it was never there: a no-op), retitles WEB-1 and WEB-2 to the title it has (a no-op), and names a label that does not exist (not_found)."
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-2",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-3",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "issue_label",
+              "id": "0193b000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000001",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "label_id": "01939000-0000-7000-8000-0000000000f2",
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000002",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000002",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "label_added",
+                "data": {
+                  "label_id": "01939000-0000-7000-8000-0000000000f2"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_label",
+              "id": "0193b000-0000-7000-8000-000000000003",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000003",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "label_id": "01939000-0000-7000-8000-0000000000f1",
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000004",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000004",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "label_added",
+                "data": {
+                  "label_id": "01939000-0000-7000-8000-0000000000f1"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Redesign the sign-in page, again",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "medium",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000005",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000005",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "title_changed",
+                "data": {
+                  "to": "Redesign the sign-in page, again",
+                  "from": "Redesign the sign-in page"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      },
+      "note": "One issue_label row per label that was really added, one Activity entry per real change."
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "issue": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000d1",
+            "title": "Redesign the sign-in page, again"
+          }
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "do": "expect_server",
+      "note": "Two label rows, none twice; WEB-2 kept its title and has no Activity for the no-op.",
+      "rows": {
+        "issue": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000d1",
+            "title": "Redesign the sign-in page, again"
+          }
+        ]
+      },
+      "count": [
+        {
+          "entity": "issue_label",
+          "where": {
+            "issue_id": "01939000-0000-7000-8000-0000000000d1"
+          },
+          "count": 1
+        },
+        {
+          "entity": "issue_label",
+          "where": {
+            "issue_id": "01939000-0000-7000-8000-0000000000d2"
+          },
+          "count": 1
+        },
+        {
+          "entity": "activity_event",
+          "where": {
+            "issue_id": "01939000-0000-7000-8000-0000000000d2",
+            "kind": "title_changed"
+          },
+          "count": 0
+        }
+      ]
+    },
+    {
+      "do": "pull",
+      "actor": "ben",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ben-1",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ben-2",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "label",
+              "id": "01939000-0000-7000-8000-0000000000f2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000f2",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Docs",
+                "color": "blue",
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_label",
+              "id": "0193b000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000001",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "label_id": "01939000-0000-7000-8000-0000000000f2",
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000002",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000002",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "label_added",
+                "data": {
+                  "label_id": "01939000-0000-7000-8000-0000000000f2"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_label",
+              "id": "0193b000-0000-7000-8000-000000000003",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000003",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "label_id": "01939000-0000-7000-8000-0000000000f1",
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000004",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000004",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "label_added",
+                "data": {
+                  "label_id": "01939000-0000-7000-8000-0000000000f1"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Redesign the sign-in page, again",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "medium",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000005",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000005",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "title_changed",
+                "data": {
+                  "to": "Redesign the sign-in page, again",
+                  "from": "Redesign the sign-in page"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      },
+      "note": "Ben, who never saw the changes happen, gets the labels, the Activity and the new title in one pull."
+    },
+    {
+      "do": "push",
+      "actor": "ben",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a2",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-00000000000a",
+            "name": "issue.remove_label",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "label_id": "01939000-0000-7000-8000-0000000000f2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-00000000000b",
+            "name": "issue.remove_label",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "label_id": "01939000-0000-7000-8000-0000000000f2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-00000000000c",
+            "name": "issue.set_title",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d2",
+              "title": "   Add a Google button to the sign-in page   "
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-00000000000a",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-00000000000b",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-00000000000c",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      },
+      "note": "Ben removes Docs from WEB-1; removing it again is a no-op. He retitles WEB-2 with spaces around the title: the server stores it trimmed."
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-3",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-4",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "issue_label",
+              "id": "0193b000-0000-7000-8000-000000000001",
+              "op": "delete"
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000006",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000006",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a2",
+                "kind": "label_removed",
+                "data": {
+                  "label_id": "01939000-0000-7000-8000-0000000000f2"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d2",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "title": "Add a Google button to the sign-in page",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "priority": "medium",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000007",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000007",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "actor_id": "01939000-0000-7000-8000-0000000000a2",
+                "kind": "title_changed",
+                "data": {
+                  "to": "Add a Google button to the sign-in page",
+                  "from": "Add a Google button"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      },
+      "note": "Ana gets the deletion of the issue_label row and the label_removed entry."
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "note": "Docs is off WEB-1; Bug is still on WEB-2; WEB-2 has its new title, trimmed.",
+      "view": {
+        "issue_label": [
+          {
+            "issue_id": "01939000-0000-7000-8000-0000000000d2",
+            "label_id": "01939000-0000-7000-8000-0000000000f1",
+            "id": "0193b000-0000-7000-8000-000000000003"
+          }
+        ],
+        "issue": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000d2",
+            "title": "Add a Google button to the sign-in page"
+          }
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "do": "expect_server",
+      "rows": {
+        "issue": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000d2",
+            "title": "Add a Google button to the sign-in page"
+          }
+        ]
+      },
+      "count": [
+        {
+          "entity": "issue_label",
+          "where": {
+            "issue_id": "01939000-0000-7000-8000-0000000000d1"
+          },
+          "count": 0
+        },
+        {
+          "entity": "issue_label",
+          "where": {
+            "issue_id": "01939000-0000-7000-8000-0000000000d2"
+          },
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "server_values": [
+    "0193b000-0000-7000-8000-000000000001",
+    "0193b000-0000-7000-8000-000000000002",
+    "0193b000-0000-7000-8000-000000000003",
+    "0193b000-0000-7000-8000-000000000004",
+    "0193b000-0000-7000-8000-000000000005",
+    "0193b000-0000-7000-8000-000000000006",
+    "0193b000-0000-7000-8000-000000000007"
+  ]
+}

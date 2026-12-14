@@ -1,0 +1,182 @@
+# MVP build progress
+
+> Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
+>
+> **Last updated:** 2026-12-13, all code and test issues of the MVP merged (125 pull requests merged)
+
+Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
+
+## Done
+
+| Order | Issue | Pull request | Notes |
+| --- | --- | --- | --- |
+| 001 | #58 Merge the setup pull requests | #43, #44, #45 | #42 (sync spike) closed without merging; result is in ADR 0002, branch `spike/31-sync-engine` kept as reference |
+| 002 | #59 Data model and permission rule | #225 | `docs/architecture/data-model.md` |
+| 003 | #60 API skeleton | #226 | |
+| 011 | #68 Design tokens in code | #227 | Values from `tokens.md`, not compared with the Figma file |
+| 004 | #61 Drizzle, migrations and the database test harness | #228 | Railway `preDeploy` not verified until #141 |
+| 005 | #62 Schema: users, workspace, teams, projects | #231 | |
+| 008.1 | #150 Sync protocol spec document | #230 | `docs/architecture/sync-protocol.md`, protocol version 1 |
+| 012.1 | #158 Button, icon button, keycap, segmented control | #229 | Not compared with Figma by eye |
+| 012.2 | #159 Avatar, status and priority icons, chips | #232 | Not compared with Figma by eye |
+| 047.1 | #185 Safe Markdown renderer | #234 | |
+| — | Review follow-ups for the foundation PRs | #235 | Findings of the automated reviews |
+| 006 | #63 Schema: issues, aliases, labels, comments, activity | #239 | |
+| 007 | #64 Visibility views and permission service | #242 | Checks don't lock rows; #153 decides the locking |
+| 008.2 | #151 Sync zod schemas, mutation registry, test vectors | #236 | No runner executes the vectors until #152–#157 |
+| 013.1 | #160 Headless library (Base UI), inputs, field, checkbox, toggle | #237 | |
+| 013.2 | #161 Generic picker | #243 | `J`/`K` not supported in pickers (focus is in the filter); docs corrected |
+| 015 | #72 Toast, skeleton, empty and error states | #238 | First-run empty state and optimistic-success announcement not built |
+| 016 | #73 Web API client and route protection | #240 | No page is gated until #169 and #82 |
+| 017.1 | #164 Local database (Dexie) | #245 | Multi-tab lock left to #166–#168 |
+| 022 | #79 Mail module | #241 | Production needs `RESEND_API_KEY` and `EMAIL_FROM` to start |
+| — | Review follow-ups for the sync schemas | #244 | |
+| 009.1 | #152 Change log, workspace counter, change writer | #248 | |
+| 014.1 | #162 Overlay layer: popover, tooltip, confirmation dialog | #246 | Checked in headless Chromium |
+| 023.1 | #171 Sign-in request endpoint | #247 | Rate limits (#172) must land before any deploy |
+| — | Flaky API test teardown | #252 | Pools are closed before the test database is dropped |
+| 017.2 | #165 In-memory indexes and reactive selectors | #249 | |
+| 014.2 | #163 Dropdown and context menu | #250 | Keyboard users cannot read `disabledReason`; needs a design decision |
+| 009.2 | #153 Push endpoint and mutation handler framework | #251 | Review notes (global 4 MB body limit, 400 before 401, test actor switch, membership per mutation) go into #154 |
+| — | Review follow-ups for the store, menu and test pool | #253 | |
+| 019.1 | #169 Shell C layout, routes, Not found, error boundary | #254 | Not compared against Figma |
+| 023.2 | #172 Sign-in rate limits | #255 | Production needs `TRUSTED_PROXY_HOPS` (1 on Railway) |
+| 009.3 | #154 Push batch semantics, push vectors, first handlers | #256 | |
+| 019.2 | #170 Sidebar collapse, peek, tablet overlay, phone drawer | #257 | Not compared against Figma |
+| 024 | #81 Sign-in confirmation and sessions | #258 | Session row cleanup belongs to the cleanup job |
+| 018.1 | #166 Sync engine: mutate, shared mutators, queue | #259 | Offline issue has number 0 until the server answers |
+| 010.1 | #155 Pull endpoint: cursor, visibility, version | #260 | First sync is unbounded until #156 |
+| 020 | #77 Shortcut registry and selection model | #261 | Not tested on non-US keyboards, Windows, screen readers |
+| 025 | #82 Session guard, Origin check, me, sign-out | #262 | A request with no `Origin` passes; tighten with a token client |
+| — | Review follow-ups: shortcut double binding, reportError guard, timing tests | #263 | |
+| 026.1 | #173 Auth layout and sign-in email screen | #264 | Not compared against Figma; copy is the worker's; tablet uses the phone layout |
+| 028 | #85 Workspace API: create, rename, first team, Triage | #265 | Rules for who may create, slug and prefix to review |
+| 026.2 | #174 Code entry, resend link, magic-link page | #266 | Not compared against Figma |
+| 010.2 | #156 Pull: purge, bootstrap, reset, redacted references | #267 | |
+| 029 | #86 First run: name the workspace | #268 | Address and prefix not editable (F1 has one field); `?first-run` flag until #108; Create buttons do nothing until #105 / #181 |
+| 010.3 | #157 Pull scopes, leak tests, first-sync budget | #269 | First sync stays one answer without paging (decision 31) |
+| 018.2 | #167 Sync engine: pull loop, rebase, bootstrap, reset | #270 | Read-only until `/api/auth/me` confirms the person (decision 34) |
+| 030 | #87 Teams API | #271 | |
+| 031 | #88 Projects API: create, rename | #272 | Flow docs: `WEB2` prefix suggestion and preselected creator do not fit the rules |
+| 032.1 | #175 Private project members: add, remove | #273 | Remove dialog's unassign count (F15) has no issue yet |
+| 047.2 | #186 Multi-line Markdown editor | #274 | `readOnly` not respected yet (follow-up); shortcuts, max height and preview default to review |
+| 018.3 | #168 Sync engine: rejections, backoff, 401, sync status | #275 | A sync error shows as the offline line |
+| 039.1 | #183 Background jobs: pg-boss, worker, cleanup | #276 | After the first deploy check the log for `Job runner started` |
+| 027 | #84 Sign out and local data removal | #277 | "Sign out" is a temporary entry at the foot of the sidebar until #91 moves it into the workspace menu. Not covered: two real tabs, a notice for a removed person, 409 conflict, revoke retry on reconnect |
+| 032.2 | #176 Make private, make public, impact dry run | #279 | `project.set_access`, `POST /api/projects/{id}/access-impact`. No UI yet; the F15 remove dialog for private projects has no impact endpoint |
+| 037 | #94 Workspace members API: roles and removal | #278 | Removed member's next pull or push is 404 `not_found` (docs), not 401 as the issue says; sessions are not revoked. Demotion has no dry run |
+| — | Review follow-ups: editor `readOnly` and link escaping, purge notice, `CLEANUP_CRON` | #280 | |
+| 033.1 | #177 Organization rows in pull | #281 | Tests only; pull already delivered the rows. No writer yet for a profile name change |
+| — | Ignore `.serena/` in git | #282 | |
+| 033.2 | #178 Organization data in the local copy and selectors | #284 | No client `project.create` mutator yet |
+| 039.2 | #184 Invitations: table, create, list, revoke, queued email | #283 | Rate limit 100 per workspace and hour is a guess (`INVITATION_LIMIT`) |
+| 043 | #100 Issue creation: mutation, numbering, Activity | #286 | Server only; the UUID to canonical URL redirect is #106 |
+| 034 | #91 Sidebar: teams, projects, workspace menu | #285 | Built from `docs/design`, not compared with Figma (plugin not connected); Settings in the menu is owners only |
+| 040 | #97 Accept invitation API | #287 | Link invitation is used up by one conditional update. A repeat accept by the same person returns `used` |
+| 044 | #101 Issue field mutations | #289 | Server handlers only (shared parts existed). Rare possible deadlock noted by review when an issue moves while an assignment waits |
+| 035.1 | #179 Create team dialog | #290 | Uses the online `team.create` mutation. Not compared with Figma |
+| 045 | #102 Labels: create, add, remove | #294 | First attempt #288 closed (merge commit failed commitlint). No new sync vector |
+| 038a | #224 Workspace settings: rename | #292 | Page `/{workspace}/settings`, owners only. Address and prefix read-only |
+| 056 | #113 Move an issue to another project | #295 | `issue.move` existed from #256; fix for the missing `parent_changed` entry and 23 race and criteria tests |
+| 038 | #95 Workspace members page | #291 | Removing yourself is disabled (no leave-workspace screen). Pending invitations belong to #98. Not compared with Figma |
+| 042 | #99 Accept invitation screens | #296 | First attempt #293 closed (commitlint). Not opened in a browser, no browser end-to-end test yet. A magic link opened on another device lands on `/invite` without the token |
+| 046 | #103 Issue pickers | #300 | Not wired to keys by themselves; new label colour from a fixed cycle; project picker is online-only |
+| 062 | #119 Comment mutations | #302 | `comment.create`, `comment.edit`, `comment.delete`; vector `8-comments.json`, decision 41 |
+| 035.2 | #180 Team settings page | #299 | `/{workspace}/team/{teamId}/settings`. Not compared with Figma |
+| 041 | #98 Invite people dialog and pending invitations | #301 | Pending list only on the members page. Not compared with Figma |
+| 069.1 | #202 `issue.set_parent` | #305 | `invalid_parent` covers every cycle; vector `9-sub-issues.json`, decision 42 |
+| 048 | #105 Create issue dialog | #306 | First attempt #303 closed (rebase needed a force-push). Not opened in a real browser |
+| 049.1 | #187 Issue page | #308 | `/{workspace}/issue/{ID or UUID}` |
+| 036.1 | #181 Create project dialog | #309 | Attempts #304 and #307 closed after dev moved. Taken prefix suggests a letters-only name (`WEBP`); creator not preselected |
+| 051.1 | #189 Project view header and list states | #311 | First attempt #310 closed (conflict). Sync engine reports `syncing` until the pull after a push ends |
+| 049.2 | #188 Issue properties, keyboard, layout below 1024 px | #312 | |
+| 036.2 | #182 Project settings page | #314 | Attempt #313 closed (conflict). F15 remove count comes from the local copy (no endpoint) |
+| 057 | #114 Old ID redirects | #315 | Local copy only; no "moved to" hint (search came later in #332), no server fallback |
+| 051.2 | #190 Issue rows grouped by status, virtualized | #316 | About 40 of 600 rows in the DOM at 1,000 issues |
+| 050 | #107 Description autosave and conflict draft | #317 | |
+| 063 | #120 Comments in the issue view | #319 | |
+| 052 | #109 List: keyboard selection and inline editing | #322 | First attempt #321 closed (commitlint subject case) |
+| 054 | #111 Board: status columns and cards | #320 | First attempt #318 closed (commitlint) |
+| 068 | #125 Activity on the issue | #324 | |
+| 069.2 | #203 Sub-issues block | #323 | Progress counts Done only; no picking an existing issue as a sub-issue, no removing a parent |
+| 053 | #110 My issues and the team list | #325 | `ProjectIssueList` became a generic `IssueList` with a scope |
+| 058.1 | #193 Command menu shell | #326 | Commands register with `useRegisterCommands` (apps/web/README.md) |
+| 058.3 | #195 Jump to an issue from the command menu | #329 | Shared `searchIssues` over the local copy |
+| 060 | #117 Quick create with `C` | #328 | Mostly done by #105 and #326; small fix and tests on the real sync engine |
+| 055.2 | #192 Board drag and drop | #327 | `@dnd-kit/react` 0.5.3, pinned (0.x: upgrade consciously) |
+| 055.1 | #191 Board keyboard | #334 | Includes keyboard drag |
+| 061 | #118 Search by title and ID | #332 | `/` and old IDs |
+| 065.1 | #198 Filter model, URL state, chips | #336 | Attempts #331 and #333 closed (conflicts) |
+| 058.2 | #194 Command menu issue actions | #335 | Attempt #330 closed (conflict). No Create label in the label step |
+| 065.2 | #199 Filters panel | #338 | |
+| 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; no highlighting of matched words |
+| 067.1 | #200 Offline and syncing indicator in the shell | #339 | Sidebar footer only; nothing visible when the sidebar is collapsed or below 1024 px |
+| 067.2 | #201 One needs-a-connection guard, rejected and purged notices | #345 | |
+| 070 | #127 Copy issue ID, link and prompt | #349 | Also mounts the toast viewport in the root layout (toasts never showed before) |
+| 073.2 | #205 Project progress, done out of total | #346 | Canceled issues are in neither number |
+| 073.1 | #204 Archive a project | #351 | Owner-only, online-only. Issues of an archived project stay visible in My issues and search; listing or unarchiving is not designed |
+| 076 | #133 Export workspace data | #354 | Owner-only JSON in Settings, streamed, one per workspace and two at a time; `docs/guides/workspace-export.md`. No Markdown export |
+| 059 | #116 Move to project in the command menu | #356 | Attempts #342, #353 closed (conflicts) |
+| 064.1 | #196 Assignment marker: mark as seen | #357 | Vector 11, decision 46 |
+| 064.2 | #197 Assignment dot and sidebar count | #358 | Includes "Mark all as seen" |
+| 066 | #123 Default shortcuts and README table | #360 | Test generates the README table from the registry |
+| 071 | #128 Saved views: storage and sync | #340 | Vector 10, user scope |
+| 072 | #129 Saved views UI | #368 | Attempts #350, #359 closed (conflicts). Not compared with Figma; "Save as new view" and phone width not clicked |
+| 077.1 | #208 Property-based sync tests | #365 | Seeds 1 to 12 in CI |
+| 077.3 | #210 Vectors for every mutation | #370 | A guard test fails for a mutation without a vector |
+| 077.2 | #209 Client fault-injection tests | #371 | Attempt #369 closed (conflict) |
+| 075.1 | #206 Phone web: list and drawers | #366 | Attempt #361 closed. Not compared with Figma |
+| 075.2 | #207 Phone web: issue view and bottom sheets | #367 | Attempt #363 closed. Keyboard avoidance not tested |
+| 078.1 | #211 Leak suite: server read paths | #362 | No leak found; `docs/guides/leak-suite.md` |
+| 078.2 | #212 Leak suite: client read paths | #372 | Attempt #364 closed. Scripted server, not the real API |
+| 082.1 | #219 Seed script: 1,000 issues | #374 | `pnpm --filter @thrustq/api seed`; refuses production and non-empty databases |
+| 082.3 | #221 JavaScript bundle size budget | #375 | `pnpm bundle-size`, budget about 10% above the build; in `pnpm check` and CI |
+| 082.2 | #220 Measure the performance success criteria | #393 (with #383) | Criteria 6 and 7 hold; numbers in `docs/guides/performance.md`. #383 made `filters-budget` stable. Measured only on the dev machine, not on a real laptop, phone, Safari or Firefox or a deployed stack |
+| 083.1 | #222 Security headers, CSP and cookie flags | #378 | Nonce CSP; `style-src-attr 'unsafe-inline'` accepted |
+| 083.2 | #223 Security review and dependency audit | #384 | `docs/guides/security-review-mvp.md`; nothing High or Critical. Open: first-user rule (D17), no absolute session end, no per-person limit on authenticated routes |
+| 079.1 | #213 Playwright harness on the production images | #377 | `apps/e2e`, CI job `e2e` |
+| 079.2 | #214 E2E: team, project and invitation flows | #388 | Success criteria 3 and 4 checked |
+| 080.1 | #215 E2E: two-person loop, keyboard only | #399 | Attempt #396 closed. Added the Comment and Switch to board / list commands |
+| 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker: reload while offline fails (known gap) |
+| 081.1 | #217 Automated axe checks in E2E | #394 | Experimental rule `label-content-name-mismatch` off (#391) |
+| 081.2 | #218 Manual accessibility checklist | #392 | `docs/design/accessibility-checklist.md`; no screen reader run |
+| — | #389 Announce own property changes | #395 | Found by #218 |
+| — | #390 Board switch in a narrow window with a mouse | #397 | Found by #218. Phone web stays list only (D-N3) |
+| 090 | #373 Compare the built screens with Figma | #386, #380, #381, #382, #385 | 52 differences found, 45 fixed; decisions listed in #373 |
+| — | #297 Graphify for AI agents | #298 | Code-only, offline. Instructions in `AGENTS.md`; `graphify-out/` is not committed; three soft Claude Code hooks in `.claude/settings.json`. Markdown docs are not in the graph |
+
+## In progress
+
+Nothing. All code and test issues of the MVP are merged; no open pull requests, no running worker.
+
+Left, all needing Nikodem: #78 Resend account, #141 deploy to Railway (merge `dev` into `main`, billing), then #142 production configuration and smoke test, #143 monitoring, #144 backups and restore drill, #145 release checklist, #146 acceptance and dogfooding. Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Open follow-ups: #391 (accessible name of group headers).
+
+Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push).
+
+Follow-ups collected from reviews:
+
+- Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
+- Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
+- Filters: no "+n" overflow chip; a keyboard drag announcement does not mention a card hidden by the active filter.
+- Sub-issues: no way to pick an existing issue as a sub-issue or remove a parent.
+- Project view: an in-flight pull can clear the `syncing` flag before the pull that carries a new project lands.
+- Group open state in the list resets (selection inside an opened group is not restored after `Esc`).
+- First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
+- F15 remove dialog for private projects has no impact endpoint and no issue yet.
+- Link paste in the Markdown editor: a URL with a literal backslash before a parenthesis keeps the backslash unescaped (rare).
+
+## Blocked
+
+None.
+
+## Open points for the review at the end
+
+- UI components have not been compared with Figma by eye; a visual pass with screenshots is planned after #162 and #163. The Figwright plugin was not connected while the sidebar (#91), the team dialog (#179), the members page (#95), the workspace settings (#224) and the accept screens (#99, frames `25:69451` and `25:69232`) were built; they follow `docs/design`.
+- Umbrellas closed so far: #65, #69, #70.
+
+## Needs Nikodem
+
+| Order | Issue | State |
+| --- | --- | --- |
+| 021 | #78 Resend account, sender domain and API key | Waiting for Nikodem; development continues on the local mail transport. Must be done before #141: the production API does not start without the two variables |
+| 084 | #141 Deploy to Railway | Waiting for Nikodem; only the release issues depend on it |

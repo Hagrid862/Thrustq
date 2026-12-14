@@ -1,0 +1,588 @@
+import 'reflect-metadata';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  type PullResponse,
+  type PushResponse,
+  pullResponseSchema,
+  pushResponseSchema,
+  type SyncEntity,
+} from '@thrustq/shared';
+import { and, eq, inArray } from 'drizzle-orm';
+import request from 'supertest';
+import { expect } from 'vitest';
+import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
+import { configureApp } from '../app.js';
+import { AppModule } from '../app.module.js';
+import { CONFIG, loadConfig } from '../config/config.js';
+import type { Db } from '../database/database.js';
+import {
+  activityEvent,
+  activityEventRef,
+  assignmentMarker,
+  comment,
+  issueAlias,
+  projectMember,
+  teamMember,
+  workspaceMember,
+} from '../database/schema.js';
+import { changes } from '../sync/change-writer.js';
+import {
+  createComment,
+  createIssue,
+  createIssueLabel,
+  createLabel,
+  createProject,
+  createProjectMember,
+  createSavedView,
+  createTeam,
+  createTeamMember,
+  createUser,
+  createWorkspace,
+  createWorkspaceMember,
+} from '../test/factories.js';
+
+// The world of the leak suite (#211, #135): one workspace with everything a person could be kept from, and one
+// person for every way of being kept from it. Every suite file builds it on its own database, and the files read it
+// through the real HTTP API. Nothing here decides who may see what: each row is declared with the people who may
+// receive it (the data model's "Sync scopes"), and the suite checks the server against that declaration.
+//
+//   workspace W   owner (no team)
+//     team T      teamMember, projectMember, former (removed, still listed in T and S)
+//       P         public project: the open issue, its comment, label, alias and Activity
+//       S         private project, member: projectMember (and former): the secret issue and its family
+//       A         private archived project, member: projectMember
+//     team B      otherTeamMember: an own public project
+//     nonMember   in W, in no team
+//   workspace X   outsider: an owner of another workspace
+//   stranger      has an account, belongs to no workspace
+//
+// Strings that name a hidden row (titles, bodies, names) contain `zq-` so a leak is a plain substring of an answer.
+
+export type Viewer =
+  | 'owner'
+  | 'teamMember'
+  | 'projectMember'
+  | 'nonMember'
+  | 'otherTeamMember'
+  | 'former'
+  | 'outsider'
+  | 'stranger';
+
+export const viewers: readonly Viewer[] = [
+  'owner',
+  'teamMember',
+  'projectMember',
+  'nonMember',
+  'otherTeamMember',
+  'former',
+  'outsider',
+  'stranger',
+];
+
+/** Who the leak suite means by each kind of person in the issue (#211): the people an attacker or a mistake would be. */
+export const viewerKinds: Readonly<Record<Viewer, string>> = {
+  owner: 'owner of the workspace',
+  teamMember: 'member without access to the private project',
+  projectMember: 'member of the private project',
+  nonMember: 'member of the workspace outside the team',
+  otherTeamMember: 'member of another team',
+  former: 'former member (removed, with stale memberships)',
+  outsider: 'member of another workspace',
+  stranger: 'signed in, in no workspace',
+};
+
+/** The people in W (current members), who all receive its workspace-wide rows. */
+export const currentMembers: readonly Viewer[] = [
+  'owner',
+  'teamMember',
+  'projectMember',
+  'nonMember',
+  'otherTeamMember',
+];
+
+/** One row of the world, and who may receive it now. */
+export interface TrackedRow {
+  readonly entity: SyncEntity;
+  readonly id: string;
+  /** What it is, for a failure message. */
+  readonly name: string;
+  /** Who may receive the row (as an upsert) from the workspace `workspace`. */
+  readonly to: readonly Viewer[];
+  /** Which workspace pulls carry it. */
+  readonly workspace: 'W' | 'X';
+  /** Who was once allowed to have it, and so may be told it is gone (a `delete`, never the row). */
+  readonly once: readonly Viewer[];
+  /** Strings no answer to someone outside `to` may contain: text that only this row has. */
+  readonly needles: readonly string[];
+  /** The projects the row is in or names (an old ID names the project it was in). For the tests of losing a project. */
+  readonly projects: readonly ProjectLabel[];
+}
+
+/** The projects of the world: the open one, the secret one, the archived private one, the other team's, the foreign one. */
+export type ProjectLabel = 'P' | 'S' | 'A' | 'B' | 'X';
+
+export interface World {
+  readonly app: INestApplication;
+  readonly db: Db;
+  readonly workspaceId: string;
+  readonly otherWorkspaceId: string;
+  readonly people: Readonly<Record<Viewer, string>>;
+  readonly rows: TrackedRow[];
+  /** The ids a test needs by name. */
+  readonly ids: {
+    readonly teamT: string;
+    readonly teamB: string;
+    readonly projectP: string;
+    readonly projectS: string;
+    readonly projectA: string;
+    readonly projectB: string;
+    readonly issueP: string;
+    readonly issueS: string;
+    readonly issueA: string;
+    readonly issueB: string;
+    /** In S, moved into P. */
+    readonly issueSToP: string;
+    /** In P, moved into S. */
+    readonly issuePToS: string;
+    readonly commentS: string;
+    readonly labelId: string;
+  };
+}
+
+let counter = 0;
+/** A UUID that sorts after the one before it, shaped like a v7 (the protocol wants client-made v7 ids). */
+export const uuid7 = () => `0193f500-0000-7000-8000-${(++counter + 0x7000).toString(16).padStart(12, '0')}`;
+
+export async function startApp(databaseUrl: string): Promise<INestApplication> {
+  // The job runner is on: an invitation queues its email in the same transaction, and the queue needs it.
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    DATABASE_URL: databaseUrl,
+    JOBS_RUNNER: 'on',
+    PUBLIC_APP_URL: 'https://app.thrustq.test',
+    SIGN_IN_CODE_SECRET: 'test-only-sign-in-code-secret-0123456789',
+  });
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(CONFIG)
+    .useValue(config)
+    .compile();
+  const app = configureApp(module.createNestApplication({ logger: false }));
+  await app.init();
+  return app;
+}
+
+/** The HTTP client of a person: every call carries their session (the test header). `null` is nobody signed in. */
+export function as(app: INestApplication, userId: string | null) {
+  const http = () => request(app.getHttpServer());
+  const withUser = <T extends request.Test>(call: T): T => (userId ? (call.set(TEST_USER_HEADER, userId) as T) : call);
+  return {
+    get: (path: string) => withUser(http().get(path)),
+    post: (path: string, body: unknown = {}) =>
+      withUser(
+        http()
+          .post(path)
+          .send(body as object),
+      ),
+    delete: (path: string) => withUser(http().delete(path)),
+  };
+}
+
+export interface Held {
+  readonly teams: readonly string[];
+  readonly projects: readonly string[];
+}
+export const NOTHING: Held = { teams: [], projects: [] };
+
+export const pullBody = (workspaceId: string, cursor: string | null, held: Held = NOTHING) => ({
+  protocol_version: 1,
+  workspace_id: workspaceId,
+  cursor,
+  held,
+});
+
+/** What `POST /api/sync/pull` answered: the status and the whole body, to scan for what must not be in it. */
+export interface PullAnswer {
+  readonly status: number;
+  readonly body: unknown;
+  /** The parsed `changes` answer, when it was one. */
+  readonly parsed: Extract<PullResponse, { type: 'changes' }> | null;
+}
+
+export async function pull(
+  app: INestApplication,
+  userId: string,
+  workspaceId: string,
+  cursor: string | null,
+  held: Held = NOTHING,
+): Promise<PullAnswer> {
+  const response = await as(app, userId).post('/api/sync/pull', pullBody(workspaceId, cursor, held));
+  let parsed: PullAnswer['parsed'] = null;
+  if (response.status === 200) {
+    const answer = pullResponseSchema.parse(response.body);
+    if (answer.type === 'changes') parsed = answer;
+  }
+  return { status: response.status, body: response.body, parsed };
+}
+
+/** Pushes mutations as `userId` and returns the parsed results. */
+export async function push(
+  app: INestApplication,
+  userId: string,
+  workspaceId: string,
+  mutations: readonly { name: string; args: Record<string, unknown> }[],
+): Promise<Extract<PushResponse, { type: 'results' }>['results']> {
+  const response = await as(app, userId).post('/api/sync/push', {
+    protocol_version: 1,
+    workspace_id: workspaceId,
+    client_id: uuid7(),
+    mutations: mutations.map(({ name, args }) => ({ mutation_id: uuid7(), name, args })),
+  });
+  expect(response.status, JSON.stringify(response.body)).toBe(200);
+  const answer = pushResponseSchema.parse(response.body);
+  if (answer.type !== 'results') throw new Error(`expected results, got ${JSON.stringify(answer)}`);
+  return answer.results;
+}
+
+/** The scopes a first sync would bootstrap: what an up-to-date client holds. */
+export function heldOf(answer: PullAnswer): Held {
+  return answer.parsed ? { teams: answer.parsed.bootstrap.teams, projects: answer.parsed.bootstrap.projects } : NOTHING;
+}
+
+export async function createWorld(db: Db, app: INestApplication): Promise<World> {
+  const rows: TrackedRow[] = [];
+  const track = (
+    entity: SyncEntity,
+    id: string,
+    name: string,
+    to: readonly Viewer[],
+    extra: {
+      once?: readonly Viewer[];
+      needles?: readonly string[];
+      workspace?: 'W' | 'X';
+      projects?: readonly ProjectLabel[];
+    } = {},
+  ) =>
+    rows.push({
+      entity,
+      id,
+      name,
+      to,
+      workspace: extra.workspace ?? 'W',
+      once: extra.once ?? [],
+      needles: extra.needles ?? [],
+      projects: extra.projects ?? [],
+    });
+
+  const workspace = await createWorkspace(db, { name: 'Leak suite workspace' });
+  const workspaceId = workspace.id;
+  const owner = await createWorkspaceMember(db, { workspaceId, role: 'owner' });
+  const teamT = await createTeam(db, { workspaceId, name: 'Team zq-team-t' });
+  const teamB = await createTeam(db, { workspaceId, name: 'Team zq-team-b' });
+
+  const projectP = await createProject(db, {
+    teamId: teamT.id,
+    access: 'public',
+    name: 'Open zq-open-project',
+    prefix: 'OPEN',
+  });
+  const projectS = await createProject(db, {
+    teamId: teamT.id,
+    access: 'private',
+    name: 'Secret zq-secret-project',
+    prefix: 'SECR',
+  });
+  const projectA = await createProject(db, {
+    teamId: teamT.id,
+    access: 'private',
+    name: 'Archived zq-archived-project',
+    prefix: 'ARCH',
+    archivedAt: new Date(),
+  });
+  const projectB = await createProject(db, {
+    teamId: teamB.id,
+    access: 'public',
+    name: 'Bee zq-bee-project',
+    prefix: 'BEES',
+  });
+
+  const teamMemberRow = await createTeamMember(db, { teamId: teamT.id });
+  const projectMemberOfS = await createProjectMember(db, { projectId: projectS.id });
+  await createProjectMember(db, { projectId: projectA.id, userId: projectMemberOfS.userId });
+  const nonMember = await createWorkspaceMember(db, { workspaceId });
+  const otherTeamMember = await createTeamMember(db, { teamId: teamB.id });
+  const formerOfS = await createProjectMember(db, { projectId: projectS.id });
+  await createProjectMember(db, { projectId: projectA.id, userId: formerOfS.userId });
+  // A former owner whose removal left its team and project memberships behind: only `removed_at` keeps them out.
+  await db
+    .update(workspaceMember)
+    .set({ role: 'owner', removedAt: new Date() })
+    .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, formerOfS.userId)));
+  const outsider = await createWorkspaceMember(db, { role: 'owner' });
+  const stranger = await createUser(db);
+  const otherWorkspaceId = outsider.workspaceId;
+
+  const people: Record<Viewer, string> = {
+    owner: owner.userId,
+    teamMember: teamMemberRow.userId,
+    projectMember: projectMemberOfS.userId,
+    nonMember: nonMember.userId,
+    otherTeamMember: otherTeamMember.userId,
+    former: formerOfS.userId,
+    outsider: outsider.userId,
+    stranger: stranger.id,
+  };
+
+  const inP: readonly Viewer[] = ['owner', 'teamMember', 'projectMember'];
+  const inS: readonly Viewer[] = ['owner', 'projectMember'];
+  const inB: readonly Viewer[] = ['owner', 'otherTeamMember'];
+
+  // Workspace scope: W, its people and its labels reach every current member and nobody else.
+  const workspaceLabel = await createLabel(db, { workspaceId, name: 'Label zq-label' });
+  track('workspace', workspaceId, 'workspace W', currentMembers);
+  const memberships = await db.select().from(workspaceMember).where(eq(workspaceMember.workspaceId, workspaceId));
+  for (const row of memberships) {
+    track('workspace_member', row.id, `membership of ${row.userId}`, currentMembers);
+    track('user', row.userId, `person ${row.userId}`, currentMembers);
+  }
+  track('label', workspaceLabel.id, 'label', currentMembers);
+
+  // Team scope: a team and its members reach the team's members and the owners.
+  track('team', teamT.id, 'team T', inP, { needles: [teamT.name] });
+  track('team', teamB.id, 'team B', inB, { needles: [teamB.name] });
+  for (const row of await db
+    .select()
+    .from(teamMember)
+    .where(inArray(teamMember.teamId, [teamT.id, teamB.id]))) {
+    track('team_member', row.id, `member of team ${row.teamId}`, row.teamId === teamT.id ? inP : inB);
+  }
+
+  // Project scope: the projects, their members and the families of their issues.
+  track('project', projectP.id, 'project P', inP, { needles: [projectP.name, projectP.prefix], projects: ['P'] });
+  track('project', projectS.id, 'private project S', inS, {
+    needles: [projectS.name, projectS.prefix],
+    projects: ['S'],
+  });
+  track('project', projectA.id, 'archived private project A', inS, {
+    needles: [projectA.name, projectA.prefix],
+    projects: ['A'],
+  });
+  track('project', projectB.id, 'project B of the other team', inB, {
+    needles: [projectB.name, projectB.prefix],
+    projects: ['B'],
+  });
+  for (const row of await db
+    .select()
+    .from(projectMember)
+    .where(inArray(projectMember.projectId, [projectS.id, projectA.id]))) {
+    track('project_member', row.id, `member of private project ${row.projectId}`, inS, {
+      projects: [row.projectId === projectS.id ? 'S' : 'A'],
+    });
+  }
+
+  /** An issue with a comment, a label, and everything `createIssue` and `createComment` write under it. */
+  async function family(
+    project: { id: string },
+    label: ProjectLabel,
+    to: readonly Viewer[],
+    tag: string,
+    extra: { assigneeId?: string; label?: boolean } = {},
+  ) {
+    const projects = [label];
+    const created = await createIssue(db, {
+      projectId: project.id,
+      creatorId: owner.userId,
+      title: `Title zq-${tag}`,
+      description: `Description zq-${tag}`,
+      assigneeId: extra.assigneeId,
+    });
+    const note = await createComment(db, { issueId: created.id, authorId: owner.userId, body: `Comment zq-${tag}` });
+    track('issue', created.id, `issue ${tag}`, to, { needles: [created.title, created.description ?? ''], projects });
+    track('comment', note.id, `comment ${tag}`, to, { needles: [note.body], projects });
+    for (const row of await db.select().from(issueAlias).where(eq(issueAlias.issueId, created.id))) {
+      track('issue_alias', row.id, `alias of ${tag}`, to, { projects });
+    }
+    for (const row of await db.select().from(activityEvent).where(eq(activityEvent.issueId, created.id))) {
+      track('activity_event', row.id, `activity ${row.kind} of ${tag}`, to, { projects });
+    }
+    if (extra.label) {
+      const attached = await createIssueLabel(db, { issueId: created.id, labelId: workspaceLabel.id });
+      track('issue_label', attached.id, `label on ${tag}`, to, { projects });
+    }
+    return { issue: created, comment: note };
+  }
+
+  const open = await family(projectP, 'P', inP, 'open', { label: true });
+  const secret = await family(projectS, 'S', inS, 'secret', { label: true });
+  const archived = await family(projectA, 'A', inS, 'archived');
+  const bee = await family(projectB, 'B', inB, 'bee');
+  // Assignment markers: the person's own, in the user scope, only while they see the issue's project.
+  const assignedSecret = await family(projectS, 'S', inS, 'assigned-secret', { assigneeId: projectMemberOfS.userId });
+  const assignedOpen = await family(projectP, 'P', inP, 'assigned-open', { assigneeId: teamMemberRow.userId });
+  for (const [issueId, person, tag, projectLabel] of [
+    [assignedSecret.issue.id, 'projectMember', 'secret', 'S'],
+    [assignedOpen.issue.id, 'teamMember', 'open', 'P'],
+  ] as const) {
+    for (const row of await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, issueId))) {
+      track('assignment_marker', row.id, `assignment marker of ${tag}`, [person], { projects: [projectLabel] });
+    }
+  }
+  // Saved views: personal, in the user scope.
+  const viewOfSecret = await createSavedView(db, {
+    userId: projectMemberOfS.userId,
+    workspaceId,
+    name: 'View zq-view-secret',
+    scope: 'project',
+    projectId: projectS.id,
+  });
+  const viewOfOpen = await createSavedView(db, {
+    userId: teamMemberRow.userId,
+    workspaceId,
+    name: 'View zq-view-open',
+    scope: 'team',
+    teamId: teamT.id,
+  });
+  const viewOfMine = await createSavedView(db, {
+    userId: owner.userId,
+    workspaceId,
+    name: 'View zq-view-mine',
+    scope: 'my_issues',
+  });
+  track('saved_view', viewOfSecret.id, 'saved view of S', ['projectMember'], { needles: [viewOfSecret.name] });
+  track('saved_view', viewOfOpen.id, 'saved view of T', ['teamMember'], { needles: [viewOfOpen.name] });
+  track('saved_view', viewOfMine.id, 'saved view My issues', ['owner'], { needles: [viewOfMine.name] });
+
+  // The two issues that move: S to P (a person who sees P but not S gets the issue, not the ID it had in S) and P to S
+  // (a person who saw it in P is told it is gone, and gets nothing else of it).
+  const sToP = await family(projectS, 'S', inS, 'moves-out-of-secret');
+  const pToS = await family(projectP, 'P', inP, 'moves-into-secret');
+
+  // The rows were written without changes: log them, as their mutations would have. The moves come after, as they are.
+  const entities = new Map<SyncEntity, string[]>();
+  for (const row of rows) entities.set(row.entity, [...(entities.get(row.entity) ?? []), row.id]);
+  await db.transaction(async (tx) => {
+    for (const [entity, ids] of entities) await changes.upsert(tx, entity, ids);
+  });
+
+  const moved = await push(app, owner.userId, workspaceId, [
+    { name: 'issue.move', args: { issue_id: sToP.issue.id, project_id: projectP.id } },
+    { name: 'issue.move', args: { issue_id: pToS.issue.id, project_id: projectS.id } },
+  ]);
+  for (const result of moved) expect(result, JSON.stringify(result)).toMatchObject({ status: 'applied' });
+
+  // What the moves wrote: the old rows now sit under another project, and there are new aliases, entries and refs.
+  const retarget = (
+    entity: SyncEntity,
+    id: string,
+    to: readonly Viewer[],
+    was: readonly Viewer[],
+    projects: readonly ProjectLabel[],
+  ) => {
+    const index = rows.findIndex((row) => row.entity === entity && row.id === id);
+    const current = rows[index];
+    if (!current) throw new Error(`${entity} ${id} is not tracked`);
+    rows[index] = { ...current, to, projects, once: was.filter((person) => !to.includes(person)) };
+  };
+  const known = new Set(rows.map((row) => `${row.entity} ${row.id}`));
+  for (const [moving, tag, fromProject, nowIn, wasIn, now, from] of [
+    [sToP.issue.id, 'S to P', projectS.id, inP, inS, 'P', 'S'],
+    [pToS.issue.id, 'P to S', projectP.id, inS, inP, 'S', 'P'],
+  ] as const) {
+    // Who sees the issue now: the project it is in. An old ID, or a reference to the project it left, needs both.
+    const inBoth = nowIn.filter((person) => wasIn.includes(person));
+    const inNow: readonly ProjectLabel[] = [now];
+    const inBothProjects: readonly ProjectLabel[] = [now, from];
+    retarget('issue', moving, nowIn, wasIn, inNow);
+    for (const row of await db.select().from(comment).where(eq(comment.issueId, moving))) {
+      retarget('comment', row.id, nowIn, wasIn, inNow);
+    }
+    for (const row of await db.select().from(issueAlias).where(eq(issueAlias.issueId, moving))) {
+      if (!known.has(`issue_alias ${row.id}`)) {
+        track('issue_alias', row.id, `alias made by the move ${tag}`, nowIn, { projects: inNow });
+      } else if (row.projectId === fromProject) {
+        retarget('issue_alias', row.id, inBoth, wasIn, inBothProjects);
+      } else {
+        retarget('issue_alias', row.id, nowIn, wasIn, inNow);
+      }
+    }
+    for (const row of await db.select().from(activityEvent).where(eq(activityEvent.issueId, moving))) {
+      if (known.has(`activity_event ${row.id}`)) retarget('activity_event', row.id, nowIn, wasIn, inNow);
+      else track('activity_event', row.id, `activity ${row.kind} made by the move ${tag}`, nowIn, { projects: inNow });
+    }
+    const refs = await db
+      .select({ id: activityEventRef.id, side: activityEventRef.side })
+      .from(activityEventRef)
+      .innerJoin(activityEvent, eq(activityEvent.id, activityEventRef.activityEventId))
+      .where(eq(activityEvent.issueId, moving));
+    expect(refs.length, `the move ${tag} writes two references`).toBe(2);
+    for (const ref of refs) {
+      const from_ = ref.side === 'from';
+      track('activity_event_ref', ref.id, `${ref.side} reference of the move ${tag}`, from_ ? inBoth : nowIn, {
+        projects: from_ ? inBothProjects : inNow,
+      });
+    }
+  }
+
+  // The other workspace: the outsider's own home, with rows named so that none can pass for W's.
+  const otherTeam = await createTeam(db, { workspaceId: otherWorkspaceId, name: 'Team zq-foreign-team' });
+  const foreignProject = await createProject(db, {
+    teamId: otherTeam.id,
+    access: 'public',
+    name: 'Foreign zq-foreign-project',
+    prefix: 'FRGN',
+  });
+  const foreign = await createIssue(db, {
+    projectId: foreignProject.id,
+    creatorId: outsider.userId,
+    title: 'Title zq-foreign',
+  });
+  track('project', foreignProject.id, 'project of workspace X', ['outsider'], {
+    workspace: 'X',
+    projects: ['X'],
+    needles: [foreignProject.name, foreignProject.prefix],
+  });
+  track('issue', foreign.id, 'issue of workspace X', ['outsider'], {
+    workspace: 'X',
+    needles: [foreign.title],
+    projects: ['X'],
+  });
+  await db.transaction(async (tx) => {
+    await changes.upsert(tx, 'project', [foreignProject.id]);
+    await changes.upsert(tx, 'issue', [foreign.id]);
+  });
+
+  return {
+    app,
+    db,
+    workspaceId,
+    otherWorkspaceId,
+    people,
+    rows,
+    ids: {
+      teamT: teamT.id,
+      teamB: teamB.id,
+      projectP: projectP.id,
+      projectS: projectS.id,
+      projectA: projectA.id,
+      projectB: projectB.id,
+      issueP: open.issue.id,
+      issueS: secret.issue.id,
+      issueA: archived.issue.id,
+      issueB: bee.issue.id,
+      issueSToP: sToP.issue.id,
+      issuePToS: pToS.issue.id,
+      commentS: secret.comment.id,
+      labelId: workspaceLabel.id,
+    },
+  };
+}
+
+/** `text` has no `needle`. A boolean, so a failure doesn't print the whole answer. */
+export function expectAbsent(text: string, needle: string, why: string): void {
+  expect(text.includes(needle), `${why}: "${needle}" must not be in the answer`).toBe(false);
+}
+
+/** `text` has `needle`. */
+export function expectPresent(text: string, needle: string, why: string): void {
+  expect(text.includes(needle), `${why}: "${needle}" must be in the answer`).toBe(true);
+}

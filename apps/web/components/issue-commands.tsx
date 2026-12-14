@@ -1,0 +1,397 @@
+'use client';
+
+import {
+  IconArrowsExchange,
+  IconCircleDashed,
+  IconCopy,
+  IconFlag,
+  IconInbox,
+  IconLink,
+  IconSparkles,
+  IconSquareRounded,
+  IconTag,
+  IconUser,
+  IconUserPlus,
+} from '@tabler/icons-react';
+import {
+  hasIssueNumber,
+  issuePrioritySchema,
+  issueStatusSchema,
+  type MutationArgs,
+  type MutationName,
+  type SyncRow,
+} from '@thrustq/shared';
+import { useMemo } from 'react';
+import type {
+  Command,
+  CommandGroupId,
+  CommandRunContext,
+  CommandSource,
+  CommandStep,
+} from '../lib/command-menu/commands';
+import {
+  assigneeChangeText,
+  labelsChangeText,
+  priorityChangeText,
+  statusChangeText,
+} from '../lib/issue/change-announcement';
+import { issueKey } from '../lib/issue/issue-key';
+import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import {
+  type MoveTargets,
+  personLabel,
+  useIssue,
+  useIssueLabels,
+  useLabels,
+  useProjectViewers,
+  useRow,
+} from '../lib/store';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
+import { useRegisterCommands } from './command-menu-provider';
+import { Icon } from './icon';
+import { labelItems } from './labels-picker';
+import { useMoveIssue } from './move-issue-dialog';
+import type { PickerItem, PickerSection } from './picker';
+import { priorityItems } from './priority-picker';
+import { projectSections } from './project-picker';
+import { statusItems } from './status-picker';
+
+/** `announcement` is what a screen reader hears once the change is accepted (#389). */
+type Send = <N extends MutationName>(name: N, args: MutationArgs<N>, announcement?: string) => unknown;
+
+type Options = {
+  issue: SyncRow<'issue'>;
+  /** The ID people read, `WEB-42`: shown before each title to say which issue the commands act on, and never matched by the query. */
+  displayId: string;
+  /** The person's own ID, for "Assign to me". */
+  myId: string | undefined;
+  /** Who can see the issue's project: the people it can be assigned to (the permission rule on the local copy). */
+  viewers: readonly SyncRow<'user'>[];
+  /** Every label of the workspace, and the ones on this issue. */
+  labels: readonly SyncRow<'label'>[];
+  applied: readonly SyncRow<'label'>[];
+  send: Send;
+  /**
+   * Move to project (F14, #116): the projects the issue can go to, by team, whether the server is reachable (the new
+   * number comes from it, so the command is disabled offline) and what picking a project does (open the confirmation).
+   * Without targets, or without `move`, the command isn't listed: there is nowhere to move to.
+   */
+  move?: {
+    targets: readonly MoveTargets[];
+    online: boolean;
+    /** Called once the menu is gone, so the confirmation dialog doesn't start while the menu still holds focus. */
+    request: (projectId: string) => void;
+  };
+};
+
+const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
+  items.flatMap((entry) => ('items' in entry ? [...entry.items] : [entry]));
+
+/**
+ * The commands of one issue (F12, #194): set status, set priority, assign to… and add labels as nested steps, and
+ * "Assign to me". The steps are built from the pickers' own rows (`statusItems`, `priorityItems`, `assigneeSections`,
+ * `labelItems`), so the menu and the pickers say the same words in the same order. What doesn't apply isn't listed:
+ * "Assign to me" when it is already you or you can't see the project, labels when the workspace has none, and a row
+ * that would do nothing (the picker's disabled row). Picking runs the same mutation as the picker, offline too, and closes.
+ */
+export function issueCommands({ issue, displayId, myId, viewers, labels, applied, send, move }: Options): Command[] {
+  const stepOf = (
+    id: string,
+    group: CommandGroupId,
+    items: readonly PickerItem[],
+    current: (item: PickerItem) => boolean,
+    pick: (item: PickerItem) => void,
+  ): Command[] =>
+    items.map((item) => ({
+      id: `issue-actions:${id}:${item.value}`,
+      title: item.label,
+      group,
+      leading: <span aria-hidden>{item.leading}</span>,
+      keywords: item.keywords,
+      shortcut: item.shortcut,
+      description: current(item) ? 'Current' : undefined,
+      run: (menu: CommandRunContext) => {
+        menu.close();
+        if (!current(item)) pick(item);
+      },
+    }));
+
+  const step = (title: string, placeholder: string, commands: Command[]): CommandStep => ({
+    title,
+    placeholder,
+    commands,
+  });
+
+  const result: Command[] = [
+    {
+      id: 'issue-actions:set-status',
+      title: 'Set status…',
+      group: 'issue',
+      icon: IconCircleDashed,
+      reference: displayId,
+      shortcut: 'issue.set-status',
+      keywords: ['state', 'progress'],
+      opensStep: true,
+      run: () =>
+        step(
+          'Set status',
+          'Change status…',
+          stepOf(
+            'status',
+            'status',
+            statusItems,
+            (item) => item.value === issue.status,
+            (item) => {
+              const status = issueStatusSchema.safeParse(item.value);
+              if (status.success)
+                send('issue.set_status', { issue_id: issue.id, status: status.data }, statusChangeText(status.data));
+            },
+          ),
+        ),
+    },
+    {
+      id: 'issue-actions:set-priority',
+      title: 'Set priority…',
+      group: 'issue',
+      icon: IconFlag,
+      reference: displayId,
+      shortcut: 'issue.set-priority',
+      keywords: ['urgent', 'high', 'medium', 'low'],
+      opensStep: true,
+      run: () =>
+        step(
+          'Set priority',
+          'Change priority…',
+          stepOf(
+            'priority',
+            'priority',
+            priorityItems,
+            (item) => item.value === issue.priority,
+            (item) => {
+              const priority = issuePrioritySchema.safeParse(item.value);
+              if (priority.success)
+                send(
+                  'issue.set_priority',
+                  { issue_id: issue.id, priority: priority.data },
+                  priorityChangeText(priority.data),
+                );
+            },
+          ),
+        ),
+    },
+  ];
+
+  const assigneeId = issue.assignee_id;
+  const assign = (value: string) => {
+    const next = assigneeOfValue(value, myId);
+    if (next === undefined || next === assigneeId) return;
+    const person = next === null ? null : viewers.find((user) => user.id === next);
+    send(
+      'issue.set_assignee',
+      { issue_id: issue.id, assignee_id: next },
+      assigneeChangeText(person ? personLabel(person) : null),
+    );
+  };
+  const assignees = flatten(assigneeSections(viewers, myId, assigneeId)).filter((item) => !item.disabled);
+  result.push({
+    id: 'issue-actions:assign',
+    title: 'Assign to…',
+    group: 'issue',
+    icon: IconUser,
+    reference: displayId,
+    shortcut: 'issue.assign',
+    keywords: ['assignee', 'owner', 'unassign'],
+    opensStep: true,
+    run: () =>
+      step(
+        'Assign to',
+        'Assign to…',
+        stepOf(
+          'assignee',
+          'assignee',
+          assignees,
+          // The row of the current assignee, or "Unassigned" while there is none.
+          (item) => (assigneeId === null ? item.value === NONE : item.value === assigneeId),
+          (item) => assign(item.value),
+        ),
+      ),
+  });
+
+  if (myId && assigneeId !== myId && viewers.some((user) => user.id === myId)) {
+    result.push({
+      id: 'issue-actions:assign-to-me',
+      title: 'Assign to me',
+      group: 'issue',
+      icon: IconUserPlus,
+      reference: displayId,
+      shortcut: 'issue.assign-to-me',
+      // It assigns on Enter: `me` (for Members) or `to` must not reach it, only `assign…`.
+      titleStartOnly: true,
+      run: (menu) => {
+        menu.close();
+        const me = viewers.find((user) => user.id === myId);
+        send(
+          'issue.set_assignee',
+          { issue_id: issue.id, assignee_id: myId },
+          assigneeChangeText(me ? personLabel(me) : null),
+        );
+      },
+    });
+  }
+
+  // A workspace with no label has nothing to pick: the picker's "Create label" isn't offered here.
+  if (labels.length > 0) {
+    const onIssue = new Set(applied.map((label) => label.id));
+    result.push({
+      id: 'issue-actions:labels',
+      title: 'Add labels…',
+      group: 'issue',
+      icon: IconTag,
+      reference: displayId,
+      shortcut: 'issue.add-labels',
+      keywords: ['label', 'tag', 'remove'],
+      opensStep: true,
+      run: () =>
+        step(
+          'Add labels',
+          'Add labels…',
+          // Picking a label that is on the issue takes it off: "Current" says which those are.
+          labelItems(labels).map((item) => ({
+            id: `issue-actions:label:${item.value}`,
+            title: item.label,
+            group: 'labels' as const,
+            leading: <span aria-hidden>{item.leading}</span>,
+            description: onIssue.has(item.value) ? 'On this issue' : undefined,
+            run: (menu: CommandRunContext) => {
+              menu.close();
+              const names = labels
+                .filter((label) => onIssue.has(label.id) !== (label.id === item.value))
+                .map((label) => label.name);
+              send(
+                onIssue.has(item.value) ? 'issue.remove_label' : 'issue.add_label',
+                { issue_id: issue.id, label_id: item.value },
+                labelsChangeText(names),
+              );
+            },
+          })),
+        ),
+    });
+  }
+
+  if (move && move.targets.length > 0) {
+    const { targets, online, request } = move;
+    // The picker's labels: a name two teams share gets the team's name.
+    const names = new Map(flatten(projectSections(targets, true)).map((item) => [item.value, item.label]));
+    result.push({
+      id: 'issue-actions:move',
+      title: 'Move to project…',
+      group: 'issue',
+      icon: IconArrowsExchange,
+      reference: displayId,
+      // Enter on it opens a step: only `move…` finds it, never a word of an issue's title (`transfer`, `team`, `project`).
+      titleStartOnly: true,
+      opensStep: true,
+      // The new number comes from the server (ADR 0002): offline the row says so and does nothing.
+      disabledReason: online ? undefined : NEEDS_CONNECTION_TEXT,
+      run: () =>
+        step(
+          'Move to project',
+          'Find a project…',
+          targets.flatMap(({ team, projects }) =>
+            projects.map((project) => ({
+              id: `issue-actions:move:${project.id}`,
+              title: names.get(project.id) ?? project.name,
+              group: 'projects' as const,
+              leading: (
+                <span aria-hidden>
+                  <Icon as={project.id === team.default_project_id ? IconInbox : IconSquareRounded} size={16} />
+                </span>
+              ),
+              keywords: [project.prefix, team.name],
+              run: (menu: CommandRunContext) => {
+                menu.close();
+                menu.afterClose(() => request(project.id));
+              },
+            })),
+          ),
+        ),
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Copy issue ID, Copy link and Copy prompt (F18, #127): they only read the local copy, so unlike the edits they are
+ * listed offline and while sync is stopped. Copy issue ID is left out until the server has numbered the issue.
+ */
+export function copyCommands({ copy, displayId }: { copy: IssueCopy; displayId: string }): Command[] {
+  const command = (id: string, title: string, icon: Command['icon'], action: () => void): Command => ({
+    id: `issue-actions:${id}`,
+    title,
+    group: 'issue',
+    icon,
+    reference: displayId,
+    // No keywords: words like "link" or "key" are in issue titles, and Enter on them must open the issue, not copy.
+    run: (menu) => {
+      // Written at once, inside the key press or click: browsers allow the clipboard only while that gesture counts.
+      menu.close();
+      action();
+    },
+  });
+  return [
+    ...(copy.id === null ? [] : [command('copy-id', 'Copy issue ID', IconCopy, copy.copyId)]),
+    command('copy-link', 'Copy link', IconLink, copy.copyLink),
+    command('copy-prompt', 'Copy prompt', IconSparkles, copy.copyPrompt),
+  ];
+}
+
+/**
+ * Lists the commands of one issue in the command menu while it is mounted (F12, #194): the open issue's page renders it
+ * with its issue, a list with its keyboard-selected row (`null` while none is selected: then nothing is listed), and a
+ * board will with its selected card (#192). It reads the local copy, so the lists are those of the issue's project. While
+ * the person can't change anything (sync stopped, no copy yet) it lists only the copy actions, like the pickers it mirrors. Renders
+ * nothing. At most one is mounted at a time: a page has one issue in context.
+ */
+export function IssueCommands({ issueId, workspace }: { issueId: string | null; workspace: string }) {
+  const issue = useIssue(issueId);
+  const project = useRow('project', issue?.project_id);
+  const viewers = useProjectViewers(issue?.project_id ?? '');
+  const labels = useLabels();
+  const applied = useIssueLabels(issueId ?? '');
+  const myId = useSyncIdentity()?.userId;
+  const { canEdit, mutate } = useIssueMutation();
+  const moving = useMoveIssue(issueId ?? '');
+
+  const copy = useIssueCopy(issueId, workspace);
+
+  const source = useMemo<CommandSource | null>(() => {
+    if (!issue || !project) return null;
+    const displayId = issueKey(project.prefix, issue);
+    const send: Send = (name, args, announcement) => void mutate(name, args, announcement);
+    const move = !hasIssueNumber(issue)
+      ? undefined
+      : { targets: moving.targets, online: moving.online, request: moving.request };
+    const edits = canEdit ? issueCommands({ issue, displayId, myId, viewers, labels, applied, send, move }) : [];
+    return { id: 'issue-actions', commands: [...edits, ...(copy ? copyCommands({ copy, displayId }) : [])] };
+  }, [
+    issue,
+    project,
+    canEdit,
+    mutate,
+    myId,
+    viewers,
+    labels,
+    applied,
+    copy,
+    moving.targets,
+    moving.online,
+    moving.request,
+  ]);
+
+  useRegisterCommands(source);
+  return moving.dialog;
+}

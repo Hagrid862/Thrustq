@@ -1,0 +1,289 @@
+'use client';
+
+/**
+ * React access to the store: a provider and selector hooks on `useSyncExternalStore`. Each hook re-renders its
+ * component only when the topics its selector read changed and the result differs.
+ */
+import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import { filtersKey, type IssueFilters } from '../filters/model';
+import {
+  type CommentAuthor,
+  countAssignedIssues,
+  type IssueByKey,
+  type IssueGroup,
+  type IssueScope,
+  LIST_STATUS_ORDER,
+  type MoveTargets,
+  type Person,
+  Query,
+  Selection,
+  selectCommentAuthor,
+  selectHasNewAssignment,
+  selectIssueByKey,
+  selectIssueGroups,
+  selectIssueLabels,
+  selectLabels,
+  selectMoveTargets,
+  selectNewAssignmentCount,
+  selectNewAssignmentIssueIds,
+  selectPrefixHolder,
+  selectProjectByPrefix,
+  selectProjectIssueCount,
+  selectProjectMembers,
+  selectProjectProgress,
+  selectProjectsOf,
+  selectProjectViewers,
+  selectSavedViews,
+  selectScopeIssueCount,
+  selectScopeMatchCount,
+  selectSidebarProjects,
+  selectSidebarTeams,
+  selectSubIssueProgress,
+  selectTeamMembers,
+  selectTeamOfPerson,
+  selectTeams,
+  selectTeamsOf,
+  selectUser,
+  selectWorkspace,
+  selectWorkspaceMembers,
+  selectWorkspaceRole,
+} from './query';
+import type { Store, StoreStatus } from './store';
+
+const StoreContext = createContext<Store | null>(null);
+
+export function StoreProvider({ store, children }: { store: Store; children: ReactNode }) {
+  return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
+}
+
+/** The store of the signed-in person's workspace. */
+export function useStore(): Store {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error('useStore needs a StoreProvider');
+  return store;
+}
+
+/** Subscribes to a `Selection`. Make it with `useMemo`, so it lives as long as its inputs. */
+export function useSelection<T>(selection: Selection<T>): T {
+  return useSyncExternalStore(selection.subscribe, selection.getSnapshot, selection.getSnapshot);
+}
+
+/**
+ * Any selector. `select` must be a pure function of the query and `key`; a new `key` makes a new selection. For the
+ * cases the named hooks below don't cover.
+ */
+export function useQuery<T>(key: string, select: (query: Query) => T): T {
+  const store = useStore();
+  // `select` is a function of `key`, so the selection depends on the key only.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  const selection = useMemo(() => new Selection(store, select), [store, key]);
+  return useSelection(selection);
+}
+
+export function useStoreStatus(): StoreStatus {
+  return useQuery('status', (query) => query.status());
+}
+
+/** A visible row by ID: one map lookup. */
+export function useRow<E extends SyncEntity>(entity: E, id: string | null | undefined): SyncRow<E> | undefined {
+  return useQuery(`row:${entity}:${id}`, (query) => (id ? query.row(entity, id) : undefined));
+}
+
+export function useIssue(id: string | null | undefined): SyncRow<'issue'> | undefined {
+  return useRow('issue', id);
+}
+
+/** An issue by a key such as `WEB-42`, current or old: two map lookups. */
+export function useIssueByKey(key: string): IssueByKey | null {
+  return useQuery(`key:${key}`, (query) => selectIssueByKey(query, key));
+}
+
+/**
+ * List groups (default) or board columns (`WORKFLOW_STATUS_ORDER`) of a project, a team or an assignee, narrowed by
+ * `filters` when they are set (#198). A new filter set is a new selection; the same filters read the same one.
+ */
+export function useIssueGroups(
+  scope: IssueScope,
+  order: readonly IssueStatus[] = LIST_STATUS_ORDER,
+  filters?: IssueFilters,
+): IssueGroup[] {
+  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}`;
+  return useQuery(key, (query) => selectIssueGroups(query, scope, order, filters));
+}
+
+/** How many issues of a scope pass the filters, in every status: no results when it is zero. */
+export function useScopeMatchCount(scope: IssueScope, filters: IssueFilters): number {
+  return useQuery(`scope-match:${JSON.stringify(scope)}:${filtersKey(filters)}`, (query) =>
+    selectScopeMatchCount(query, scope, filters),
+  );
+}
+
+/** The project the address names, when the person can see it (`undefined` for one they can't, like a missing one). */
+export function useProjectByPrefix(prefix: string, userId: string | null | undefined): SyncRow<'project'> | undefined {
+  return useQuery(`project-prefix:${prefix}:${userId}`, (query) =>
+    userId ? selectProjectByPrefix(query, prefix, userId) : undefined,
+  );
+}
+
+/** How many issues a project holds, in every status. */
+export function useProjectIssueCount(projectId: string | null | undefined): number {
+  return useQuery(`issue-count:${projectId}`, (query) => (projectId ? selectProjectIssueCount(query, projectId) : 0));
+}
+
+/** A project's progress: its issues in Done and its issues except the Canceled ones (`selectProjectProgress`). */
+export function useProjectProgress(projectId: string | null | undefined): { done: number; total: number } {
+  return useQuery(`project-progress:${projectId}`, (query) =>
+    projectId ? selectProjectProgress(query, projectId) : { done: 0, total: 0 },
+  );
+}
+
+/** How many issues a list scope (a project, a team or an assignee) holds, in every status. */
+export function useScopeIssueCount(scope: IssueScope): number {
+  return useQuery(`scope-count:${JSON.stringify(scope)}`, (query) => selectScopeIssueCount(query, scope));
+}
+
+/** The team the address names, when the person may open it (`undefined` for one they can't, like a missing one). */
+export function useTeamOfPerson(teamId: string, userId: string | null | undefined): SyncRow<'team'> | undefined {
+  return useQuery(`team-of:${teamId}:${userId}`, (query) =>
+    userId ? selectTeamOfPerson(query, teamId, userId) : undefined,
+  );
+}
+
+export function useTeamsOf(userId: string): SyncRow<'team'>[] {
+  return useQuery(`teams:${userId}`, (query) => selectTeamsOf(query, userId));
+}
+
+export function useProjectsOf(teamId: string, options: { archived?: boolean } = {}): SyncRow<'project'>[] {
+  const archived = options.archived ?? false;
+  return useQuery(`projects:${teamId}:${archived}`, (query) => selectProjectsOf(query, teamId, { archived }));
+}
+
+/** Every team in the local copy by name: the person's own, and all of them for an owner. */
+export function useTeams(): SyncRow<'team'>[] {
+  return useQuery('teams', selectTeams);
+}
+
+export function useWorkspace(workspaceId: string): SyncRow<'workspace'> | undefined {
+  return useQuery(`workspace:${workspaceId}`, (query) => selectWorkspace(query, workspaceId));
+}
+
+/** A directory entry, also of a former member. */
+export function useUser(userId: string | null | undefined): SyncRow<'user'> | undefined {
+  return useQuery(`user:${userId}`, (query) => (userId ? selectUser(query, userId) : undefined));
+}
+
+export function useWorkspaceMembers(workspaceId: string, options: { former?: boolean } = {}): Person[] {
+  const former = options.former ?? false;
+  return useQuery(`members:${workspaceId}:${former}`, (query) =>
+    selectWorkspaceMembers(query, workspaceId, { former }),
+  );
+}
+
+export function useTeamMembers(teamId: string): SyncRow<'user'>[] {
+  return useQuery(`team-members:${teamId}`, (query) => selectTeamMembers(query, teamId));
+}
+
+/** The people who can see a project: the assignee picker. */
+export function useProjectViewers(projectId: string): SyncRow<'user'>[] {
+  return useQuery(`viewers:${projectId}`, (query) => selectProjectViewers(query, projectId));
+}
+
+/** The people listed as members of a private project (not the owners, who see it without a membership). */
+export function useProjectMembers(projectId: string): SyncRow<'user'>[] {
+  return useQuery(`project-members:${projectId}`, (query) => selectProjectMembers(query, projectId));
+}
+
+/** How many issues of a project are assigned to a person: a function read at call time (when a dialog opens). */
+export function useAssignedIssueCounter(): (projectId: string, userId: string) => number {
+  const store = useStore();
+  return useCallback(
+    (projectId: string, userId: string) => countAssignedIssues(new Query(store), projectId, userId),
+    [store],
+  );
+}
+
+/** The person's role in the workspace; `null` until their membership is in the local copy. */
+export function useWorkspaceRole(userId: string | null | undefined): SyncRow<'workspace_member'>['role'] | null {
+  return useQuery(`role:${userId}`, (query) => (userId ? selectWorkspaceRole(query, userId) : null));
+}
+
+/**
+ * Who holds a project prefix: a function read at call time (when a form is sent), not a subscription, because the
+ * answer is only needed then. Every project of the workspace is in an owner's copy.
+ */
+export function usePrefixHolder(): (prefix: string) => string | undefined {
+  const store = useStore();
+  return useCallback((prefix: string) => selectPrefixHolder(new Query(store), prefix), [store]);
+}
+
+/** The teams the sidebar lists for a person. */
+export function useSidebarTeams(userId: string | null | undefined): SyncRow<'team'>[] {
+  return useQuery(`sidebar-teams:${userId}`, (query) => (userId ? selectSidebarTeams(query, userId) : []));
+}
+
+/** The person's saved views by name: the sidebar's "Saved views" (F19). */
+export function useSavedViews(userId: string | null | undefined): SyncRow<'saved_view'>[] {
+  return useQuery(`saved-views:${userId}`, (query) => (userId ? selectSavedViews(query, userId) : []));
+}
+
+/** A team's projects in the sidebar: visible to the person, not archived, Triage first. */
+export function useSidebarProjects(teamId: string, userId: string | null | undefined): SyncRow<'project'>[] {
+  return useQuery(`sidebar-projects:${teamId}:${userId}`, (query) =>
+    userId ? selectSidebarProjects(query, teamId, userId) : [],
+  );
+}
+
+export function useNewAssignmentCount(userId: string): number {
+  return useQuery(`new-count:${userId}`, (query) => selectNewAssignmentCount(query, userId));
+}
+
+/** The issues the person has a new assignment on: a list asks once, and tells each row (F16). */
+export function useNewAssignmentIssueIds(userId: string): string[] {
+  return useQuery(`new-issues:${userId}`, (query) => selectNewAssignmentIssueIds(query, userId));
+}
+
+export function useHasNewAssignment(issueId: string, userId: string): boolean {
+  return useQuery(`new:${issueId}:${userId}`, (query) => selectHasNewAssignment(query, issueId, userId));
+}
+
+export function useIssueLabels(issueId: string): SyncRow<'label'>[] {
+  return useQuery(`labels:${issueId}`, (query) => selectIssueLabels(query, issueId));
+}
+
+/** The name and former-member mark of a comment's author. `null` while the directory has no entry for them. */
+export function useCommentAuthor(userId: string): CommentAuthor | null {
+  return useQuery(`comment-author:${userId}`, (query) => selectCommentAuthor(query, userId));
+}
+
+/** Comment IDs of an issue, oldest first. */
+export function useCommentIds(issueId: string): readonly string[] {
+  return useQuery(`comments:${issueId}`, (query) => query.ids('commentsByIssue', issueId));
+}
+
+/** The sub-issues of an issue, in list order (priority, then oldest first). */
+export function useSubIssueIds(parentId: string): readonly string[] {
+  return useQuery(`sub-issues:${parentId}`, (query) => query.ids('issuesByParent', parentId));
+}
+
+/** How many sub-issues an issue has and how many are Done. */
+export function useSubIssueProgress(parentId: string): { done: number; total: number } {
+  return useQuery(`sub-issue-progress:${parentId}`, (query) => selectSubIssueProgress(query, parentId));
+}
+
+/** Activity IDs of an issue, oldest first. */
+export function useActivityIds(issueId: string): readonly string[] {
+  return useQuery(`activity:${issueId}`, (query) => query.ids('activityByIssue', issueId));
+}
+
+/** Every label of the workspace by name: the labels picker's list. */
+export function useLabels(): SyncRow<'label'>[] {
+  return useQuery('labels', selectLabels);
+}
+
+/** The projects an issue of `projectId` can be moved to: the ones the person sees, grouped by team. */
+export function useMoveTargets(userId: string | null | undefined, projectId: string): MoveTargets[] {
+  return useQuery(`move-targets:${userId}:${projectId}`, (query) =>
+    userId ? selectMoveTargets(query, userId, projectId) : [],
+  );
+}

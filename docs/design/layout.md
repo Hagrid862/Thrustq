@@ -1,0 +1,114 @@
+# Layout and responsive rules
+
+> Issue: [#17 Define responsive rules](https://github.com/Hagrid862/Thrustq/issues/17) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system" section 06, and Shell C on page "Prototype: Issue list" (dark `1:1683`, light `1:2073`)
+>
+> **Figma is the visual source; this doc is the written spec.** Builds on [platform differences](../product/platform-differences.md) and [tokens](tokens.md).
+
+## Shell C anatomy
+
+Measured on the 1512 × 982 frame.
+
+```
+x 0          240                                              1504 1512
+y 0  ┌──────────┬──────────────────────────────────────────────────┐
+  8  │ top row  │ ┌ header card · 44 ───────────────────────────┐  │
+ 52  │ (44)     │ └─────────────────────────────────────────────┘  │
+ 60  │ sidebar  │ ┌ content card · 914 ─────────────────────────┐  │
+     │ 240      │ │ group header 32                             │  │
+     │ bare on  │ │ row 36 …                                    │  │
+     │ surface/ │ │                                             │  │
+974  │ bg       │ └─────────────────────────────────────────────┘  │
+982  └──────────┴──────────────────────────────────────────────────┘
+```
+
+| Part | Spec |
+| --- | --- |
+| Frame padding | top 8, right 8, bottom 8, left 0 |
+| **Sidebar** | 240 wide (`size/sidebar`), bare on `surface/bg`, side padding 12, so items are 216 wide |
+| Sidebar top row | 44 high (y 8–52), centered on y = 30, the same center line as the header card |
+| Sidebar items | 28 high (`size/sidebar-item`), 2 px apart, groups 16 apart; projects indent 16 |
+| Sidebar footer | ends at y = 974, the same as the content card |
+| Selected sidebar item | 12 px from the window edge and 12 px from the cards |
+| **Main column** | x 240–1504 (fills the rest) |
+| Header card | 44 high (`size/header`), y 8–52 |
+| Gap | 8 |
+| Content card | y 60–974 (914 high) |
+| Both cards | radius 12, 1 px `border/default`, `surface/panel`; in light mode also `shadow/card-light` ([tokens](tokens.md#elevation)) |
+| Content card padding | 4 on all sides |
+| Group headers and rows | 32 and 36 high, radius 6, clipped; inset 4 from the card edge (1254 wide here) |
+
+**Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; My issues with the "new" marker count; Saved views (Should); "Teams" with "+" for owners, each team with its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**.
+
+**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should: "3/7" in `text/tertiary`, issues in Done out of all issues except the Canceled ones, which are neither done nor left to do; nothing while that total is 0; read as "3 of 7 issues done"); the List | Board switch right after the breadcrumb (12 px gap, left-aligned); a spacer; Filter (`filter/toggle`) and the more menu on the right (the build has Create issue there). No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. When filters are set, a filter chip row (36) appears at the top of the content card, above the first group.
+
+## Filters panel
+
+Opened by the Filter toggle: a 240 px card to the right of the main column, same height, 8 px gap; header and content cards shrink. It is its own part of the layout, not page content, and slides in from the right in 200 ms (opacity only with reduced motion). The card has 4 px padding and 1 px between its parts: a 36 px header ("Filters" in `type/header-title`, Clear filters at the right), 30 px section headers and 30 px options.
+
+| Width | Form of the filters panel |
+| --- | --- |
+| ≥ 1024 | The side card beside the main column |
+| 768–1023 | Overlay from the right: 300 px, 8 px from the edges, `radius/12`, level 3, on the scrim, with close and "Show N issues" |
+| < 768 (phone web) | The same overlay as a 320 px drawer with 44 px rows; Filter button in the header, chips above the list, no Save view |
+| iPhone app | A floating filter sheet, 8 px from the edges, with the same sections |
+
+## Sidebar behavior
+
+| Behavior | Spec |
+| --- | --- |
+| Resize | Drag the edge between **200 and 320 px**. The width is remembered per browser. |
+| Collapse | Width 0, with a sidebar button (`icon/sidebar`) in the header. Hovering the left 8 px peeks the sidebar as a level-3 overlay. |
+| Shortcut | **`⌘\`** (`Ctrl \` on Windows and Linux) to show or hide. In the README shortcut table as "Toggle sidebar". |
+| Animation | 200 ms, `cubic-bezier(.2, .8, .2, 1)`; opacity only with reduced motion ([tokens](tokens.md#motion)). |
+
+## Breakpoints (web)
+
+| Width | Rule |
+| --- | --- |
+| **≥ 1920** | Nothing scales up. Issue view text column max 760 + properties 280. Board columns fixed at 300 and scroll sideways. |
+| **≥ 1280** | Shell C as above. Sidebar 240, resizable 200–320. Header card 44, content card, 8 px margins and gap. |
+| **1024–1279** | Same layout, sidebar 220 by default. |
+| **768–1023** | Sidebar hidden by default; opens as an overlay at **level 3**: `surface/overlay`, `border/strong` and the level-3 shadow. Cards get 8 px margins on all sides. |
+| **< 768 (phone)** | Full-bleed: no card radius or border, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows 44 for touch. **List only, no board** on a touch screen (`pointer: coarse`). A narrow window with a mouse or trackpad (`pointer: fine`), which is a laptop at 200 % or 400 % browser zoom (640 and 320 CSS px), is not a phone: it keeps the board and the List / Board switch, icons only (44 px hit area, like every control below 768). Light edits only: status and comments (D-N3). |
+| **Collapsed sidebar** (any width ≥ 768) | Width 0, peek on hover of the left 8 px, `⌘\` to toggle. |
+
+## Navigation per platform
+
+Consistent with [platform differences](../product/platform-differences.md).
+
+| Platform | Navigation | Issue view | Board |
+| --- | --- | --- | --- |
+| Web, desktop | Shell C: sidebar, header card, content card | Full page; the list keeps its selection | Full board |
+| Web, phone | Sidebar becomes a drawer behind a menu button | Full page | List only |
+| macOS app | Sidebar in a split view, like the web | Detail pane next to the list, or its own window | Full board |
+| iPad | Sidebar layout, like the Mac (D-N5) | Detail pane | Full board |
+| iPhone | Tab bar: My issues, Projects, Search, Settings (D-N1) | Pushed screen | One column at a time, swipe between |
+
+## List row columns
+
+`list/issue-row`, 36 high, padding 16 left and right, gap 12. Left to right:
+
+| Column | Width | Notes |
+| --- | --- | --- |
+| Priority | 16 | Icon |
+| ID | 56 (`size/col-id`) | `type/small`, `text/tertiary`, tabular figures |
+| Status | 14 | Icon |
+| Title | fills | `type/body`, truncates with an ellipsis |
+| Labels | up to 2 chips + overflow chip (`+n`) | Hidden first when space runs out |
+| Project | 72 | My issues only: `type/small`, `text/tertiary` |
+| Assignee | 18 | Avatar. Hidden in My issues (always you) |
+| Date | 64 (`size/col-date`), right-aligned | `type/small`, `text/tertiary` |
+
+Selected: `surface/selected` + 1 px `accent/focus` inner outline following the radius. Hover: `surface/hover`. A new assignment (My issues) has a 6 px dot in the left padding, before the priority.
+
+Groups are listed active work first (In Progress, In Review, Todo, Backlog, Done, Canceled); Done and Canceled start collapsed.
+
+## Max widths
+
+| Element | Width |
+| --- | --- |
+| Issue view text column (title, description, comments, Activity) | max 760 |
+| Issue view properties column | 280, split off by a 1 px divider (not another card), with 20 px on each side of the divider |
+| Board column | 300, fixed; columns are plain lanes, only issue cards are raised |
+| Command menu | 640, top at 18 % of the window |
+| Toast | 360, bottom right, 16 from the card edge |

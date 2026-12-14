@@ -1,0 +1,1159 @@
+/**
+ * The web sync engine. `mutate` applies a named mutation optimistically with the shared mutator, stores it in the
+ * persistent queue and pushes the queue in order (#166). `pull` brings the confirmed copy up to date: changes, purge
+ * and bootstrap in one local transaction with the new cursor, then a rebase of the queue on top; `reset` and
+ * `upgrade_required` as the protocol says (#167). `start` runs the loop: a round on start, on focus, when the tab
+ * shows again or the connection comes back, a pull after each push and every 30 seconds while the tab is visible.
+ *
+ * Rejections and drops roll back and run the dangling rule (after a push answer, and inside the pull's local
+ * transaction), and are reported per batch through `onRollback`; the connection state and sync status are
+ * `getStatus` / `subscribeStatus`; failed rounds retry with backoff; a `401` stops sync and keeps everything local
+ * (#168).
+ *
+ * Framework-free: the UI reads the store through its selectors and calls `mutate`.
+ */
+import {
+  type MutationArgs,
+  type MutationDefinition,
+  type MutationName,
+  type MutationResultEntry,
+  type MutatorContext,
+  mutationRegistry,
+  type OfflineMutationName,
+  optimisticMutators,
+  type PullRequest,
+  type PushRequest,
+  parsePullResponse,
+  pushResponseSchema,
+  SYNC_LIMITS,
+  SYNC_PROTOCOL_VERSION,
+  type SyncEntity,
+  type SyncView,
+  uuid7Timestamp,
+} from '@thrustq/shared';
+import { ApiRequestError } from '../api/error';
+import { issueKey } from '../issue/issue-key';
+import {
+  applyPullChanges,
+  type DescriptionDraft,
+  descriptionSaveOf,
+  ENTITY_TABLES,
+  enqueueMutation,
+  getResultMark,
+  getSyncState,
+  type LocalDatabase,
+  type PullChanges,
+  pendingMutations,
+  pruneDrafts,
+  type QueueEntry,
+  type RecordedPushResults,
+  readDrafts,
+  readQueue,
+  recordPushResults,
+  removeMutations,
+  resetConfirmedCopy,
+  type SyncState,
+  uuid7,
+} from '../local-db';
+import { safeReportError } from '../report-error';
+import { loadStore, readConfirmedRows } from '../store/load';
+import type { Store } from '../store/store';
+import type { TableRows } from '../store/tables';
+import type { OptimisticLayer } from '../store/view';
+import { backoffDelay } from './backoff';
+import { anchorsOf, findDangling } from './dangling';
+import { DraftStore } from './drafts';
+import { browserEnvironment, type SyncEnvironment } from './environment';
+import { browserLock, type SyncLock, syncLockName } from './lock';
+import type { Rollback, RollbackReason } from './rollbacks';
+import { type SyncStatus, SyncStatusTracker, type SyncStopReason } from './status';
+
+/** Sends a push request and returns the response body. Throws when there is no `200` answer. */
+export type PushSender = (request: PushRequest, signal: AbortSignal) => Promise<unknown>;
+
+/** Sends a pull request and returns the response body. Throws when there is no `200` answer. */
+export type PullSender = (request: PullRequest, signal: AbortSignal) => Promise<unknown>;
+
+export type SyncEngineOptions = {
+  db: LocalDatabase;
+  store: Store;
+  /** The person signed in: `creator_id` and `author_id` of optimistic rows. */
+  userId: string;
+  workspaceId: string;
+  send: PushSender;
+  sendPull: PullSender;
+  /** Defaults to the Web Locks API across tabs. */
+  lock?: SyncLock;
+  /** Debounce of the push after a local change, in ms. `null`: only explicit `push()` calls push. */
+  pushDelay?: number | null;
+  /** The pull timer of a started loop, in ms: every 30 seconds while the tab is visible by default. */
+  pullInterval?: number;
+  /** Visibility and wake-ups of the started loop. Defaults to this tab's (`browserEnvironment`). */
+  environment?: SyncEnvironment;
+  /** The `mutation_id` of a new mutation. Defaults to a fresh `uuid7`; the shared vectors pass their own. */
+  newMutationId?: () => string;
+  /** After each push response is stored. */
+  onResults?: (recorded: RecordedPushResults) => void;
+  /**
+   * Mutations rolled back together: per push answer (rejected, given up after errors, and their dependants) and per
+   * pull (dropped by the dangling rule). The app raises one notice per issue (`showRollbackNotices`).
+   */
+  onRollback?: (rollbacks: Rollback[]) => void;
+  /** After each `push()`, with how it ended. */
+  onPush?: (outcome: PushOutcome) => void;
+  /** After each `pull()`, with how it ended. */
+  onPull?: (outcome: PullOutcome) => void;
+  /**
+   * A push or pull was answered `401`: sync stopped, the local copy and the queue stay on disk. Called once; the API
+   * client already sends the person to sign-in, and the queue is pushed by the next engine once they are back.
+   */
+  onUnauthorized?: (error: unknown) => void;
+  /**
+   * A push or pull was answered `404 not_found`: the person is no longer a member of the workspace (or it is gone).
+   * Sync stopped; called once. The caller deletes the local database, queue included (ADR 0002, point 3).
+   */
+  onRemoved?: (error: unknown) => void;
+  /** Random numbers in `[0, 1)` for the backoff jitter. */
+  random?: () => number;
+  /**
+   * The server no longer speaks this protocol version. Called at most once per engine, which then stops pushing and
+   * pulling; the web reloads once (`reloadForUpgrade`).
+   */
+  onUpgradeRequired?: (minProtocolVersion: number) => void;
+};
+
+/** How a mutation ended, as far as this tab saw it. */
+export type MutationOutcome =
+  | { status: 'applied'; result: Record<string, unknown> }
+  | Omit<Extract<MutationResultEntry, { status: 'rejected' }>, 'mutation_id'>
+  /** Rolled back without a rejection: five `error` results in a row, or the dangling rule. */
+  | { status: 'dropped' }
+  /**
+   * Another tab pushed it and its entry left the queue before this tab saw the result. Its effect, if it was applied,
+   * is in the store now; if it was refused, that tab showed the notice.
+   */
+  | { status: 'elsewhere' };
+
+export type MutationHandle = {
+  mutationId: string;
+  /**
+   * Resolves when the mutation's fate is known: this tab stored its result, rolled it back, or saw it leave the
+   * queue after another tab pushed it (`elsewhere`). Never rejects; doesn't resolve if the engine closes first. For
+   * online mutations, whose effect the UI waits for.
+   */
+  settled: Promise<MutationOutcome>;
+};
+
+type PushStatus =
+  /** Nothing was pending. */
+  | { status: 'idle' }
+  /** Every pending entry got a final result. */
+  | { status: 'pushed'; batches: number }
+  /** A mutation got an `error` result: it stays at the head of the queue. Pushed again with backoff. */
+  | { status: 'retry'; batches: number }
+  /** No usable answer (network, 5xx, 401, an invalid body). The queue is as it was; push again later. */
+  | { status: 'failed'; batches: number; error: unknown }
+  | { status: 'upgrade_required'; batches: number }
+  /** `close()` was called. */
+  | { status: 'closed'; batches: number };
+
+export type PushOutcome = PushStatus & {
+  /** What `onResults` threw first. The results were stored all the same, so `status` is not affected. */
+  callbackError?: unknown;
+};
+
+/** How a pull ended. A pull never rejects. */
+export type PullOutcome =
+  /** The response was applied and the queue rebased on it. `resets`: `reset` answers handled on the way. */
+  | { status: 'pulled'; cursor: string; resets: number; removedMutationIds: string[] }
+  /**
+   * The answer belongs to a pull sent from another state: another pull was applied meanwhile (two tabs without a
+   * shared lock, a late answer). Nothing was written.
+   */
+  | { status: 'stale' }
+  /**
+   * No usable answer (network, 5xx, 401, an invalid body) or a local failure. The local copy and cursor are as they
+   * were; after a `reset` (`resets > 0`) the confirmed copy is already gone, as the protocol wants.
+   */
+  | { status: 'failed'; error: unknown; resets: number }
+  | { status: 'upgrade_required' }
+  /** `close()` was called, or an earlier answer was `upgrade_required`. */
+  | { status: 'closed' };
+
+/** What one `push()` has done so far, kept where its error handler can read it. */
+type PushProgress = { batches: number; callbackError?: unknown };
+
+/** A mutation waiting for its outcome; `enqueuedAt` is the `epoch` when its queue write finished. */
+type Waiter = { resolve: (outcome: MutationOutcome) => void; enqueuedAt: number | null };
+
+/** Whether an error is the API's `401`: the session is gone. */
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 401;
+}
+
+/**
+ * Whether an error says the person lost the workspace: a `404` that is the API's own `not_found` body. A `404` from a
+ * proxy or a deploy in between (any other body) says nothing and must never delete a copy (spec, Request errors).
+ */
+export function isRemoved(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 404 && error.code === 'not_found';
+}
+
+/** A `400` is a bug in this client (spec, Request errors): stop syncing until the app reloads. */
+function isClientError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 400;
+}
+
+/** The `Retry-After` of a `429` or `503`, in ms. */
+function retryAfterMs(error: unknown): number {
+  return error instanceof ApiRequestError && error.retryAfterSeconds !== undefined ? error.retryAfterSeconds * 1000 : 0;
+}
+
+const DEFAULT_PUSH_DELAY = 25;
+
+/** Every 30 seconds while the tab is visible (ADR 0002, Seeing other people's changes). */
+export const DEFAULT_PULL_INTERVAL = 30_000;
+
+/** `reset` answers in a row one pull follows before it gives up: the follow-up pull has `cursor: null`. */
+const MAX_RESETS = 2;
+
+/** Room for the request around the envelopes. */
+const REQUEST_OVERHEAD_BYTES = 1024;
+
+const encoder = new TextEncoder();
+
+/** The queue entry's result while its layer is replayed; it changes when the server answers. */
+type LayerState = { result: Record<string, unknown> | null };
+
+/**
+ * A mutation applied to the store whose queue write may not be visible to a queue read yet. Kept until a rebuild
+ * reads the queue after the write: `enqueuedAt` is the `epoch` when the write finished.
+ */
+type LocalLayer = { layer: OptimisticLayer; state: LayerState; enqueuedAt: number | null };
+
+function sentSomething(outcome: PushOutcome): boolean {
+  return outcome.status !== 'idle' && outcome.batches > 0;
+}
+
+/** A queue entry the dangling rule removed, with the anchor it lost. */
+type Dropped = { entry: QueueEntry; reason: Extract<RollbackReason, { kind: 'dangling' }> };
+
+/** The cursor and held sets as one comparable key. */
+function stateKey(state: Pick<SyncState, 'cursor' | 'held'>): string {
+  return JSON.stringify([state.cursor, [...state.held.teams].sort(), [...state.held.projects].sort()]);
+}
+
+function isOffline(definition: MutationDefinition | undefined): definition is MutationDefinition & { online: false } {
+  return definition !== undefined && !definition.online;
+}
+
+/**
+ * Oldest first, at most 100 entries and `SYNC_LIMITS.pushBytes`, but always at least one. A second description save
+ * of an issue waits for the next request: it is written against the version the first one makes, and the server tracks
+ * no dependencies. Sent together, it could land on a version someone else's edit made and silently replace their text
+ * after the first was refused. Apart, the answer to the first comes before the second is sent (`foldIntoDrafts`).
+ */
+function takeBatch(entries: readonly QueueEntry[]): QueueEntry[] {
+  const batch: QueueEntry[] = [];
+  const saving = new Set<string>();
+  let bytes = REQUEST_OVERHEAD_BYTES;
+  for (const entry of entries) {
+    const { mutation_id, name, args } = entry;
+    if (name === 'issue.set_description' && typeof args.issue_id === 'string') {
+      if (saving.has(args.issue_id)) break;
+      saving.add(args.issue_id);
+    }
+    bytes += encoder.encode(JSON.stringify({ mutation_id, name, args })).length + 1;
+    if (batch.length > 0 && bytes > SYNC_LIMITS.pushBytes) break;
+    batch.push(entry);
+  }
+  return batch;
+}
+
+export class SyncEngine {
+  private readonly db: LocalDatabase;
+  private readonly store: Store;
+  private readonly options: SyncEngineOptions;
+  private readonly lock: SyncLock;
+  private readonly lockName: string;
+  private readonly layerStates = new Map<string, LayerState>();
+  private readonly waiters = new Map<string, Waiter>();
+  private readonly abort = new AbortController();
+  private readonly localLayers = new Map<string, LocalLayer>();
+  private readonly draftStore = new DraftStore();
+  private readonly environment: SyncEnvironment;
+  private inFlight: Promise<PushOutcome> | null = null;
+  private pushAgain = false;
+  private pullInFlight: Promise<PullOutcome> | null = null;
+  private pullAgain = false;
+  /**
+   * Counts the moments the copy starts needing a pull (a connection change, a push that sent something, a failure).
+   * A pull clears `catchingUp` only if none came since it started: an in-flight pull can't hold what a push sent
+   * after its request left (known gap of #311).
+   */
+  private catchUpSeq = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private pullTimer: ReturnType<typeof setInterval> | null = null;
+  private stopWaking: (() => void) | null = null;
+  private started = false;
+  private closed = false;
+  private upgradeRequired = false;
+  private stopped: SyncStopReason | null = null;
+  private readonly status: SyncStatusTracker;
+  private stopWatchingConnection: (() => void) | null = null;
+  /** Failed pushes and pulls in a row: the backoff's attempt. A success of the same kind resets it. */
+  private pushFailures = 0;
+  private pullFailures = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastError: unknown = null;
+  /** Counts connection changes: a request that failed across one says nothing about the connection now. */
+  private connectionEpoch = 0;
+  /** Counts queue writes and queue reads, to order them (`LocalLayer`). */
+  private epoch = 0;
+  /** The cursor and held sets the store's confirmed copy belongs to; `null` before `load()`. */
+  private storeState: string | null = null;
+
+  constructor(options: SyncEngineOptions) {
+    this.options = options;
+    this.db = options.db;
+    this.store = options.store;
+    this.lock = options.lock ?? browserLock;
+    this.lockName = syncLockName(options.db.name);
+    this.environment = options.environment ?? browserEnvironment();
+    this.status = new SyncStatusTracker({ online: this.environment.isOnline() });
+  }
+
+  /** The sync status the UI shows (`useSyncStatus`). The same object until it changes. */
+  getStatus(): SyncStatus {
+    return this.status.get();
+  }
+
+  /** Calls `listener` whenever `getStatus()` changes. */
+  subscribeStatus(listener: () => void): () => void {
+    return this.status.subscribe(listener);
+  }
+
+  /** Whether `mutate` may be called: sync has not stopped (a `401`, a client bug, an upgrade, `close()`). */
+  get canMutate(): boolean {
+    return this.stopped === null && !this.closed && !this.upgradeRequired;
+  }
+
+  /**
+   * Reads the confirmed copy and the queue into the store in one batch: the person's pending changes are visible
+   * from the first frame, also after a reload or a tab closed mid-push. Sends nothing: what is pending goes with the
+   * first round of `start()`, once the app knows who is signed in.
+   */
+  async load(): Promise<void> {
+    const readAt = ++this.epoch;
+    const state = await loadStore(this.store, this.db, (queue) => this.layersOf(queue, readAt));
+    this.storeState = stateKey(state);
+    this.draftStore.load(await readDrafts(this.db));
+    this.status.update({ hasCopy: state.cursor !== null });
+    await this.refreshPending();
+  }
+
+  /** The description draft of an issue (a save the server refused, ADR 0002), or `undefined`. */
+  getDraft(issueId: string): DescriptionDraft | undefined {
+    return this.draftStore.get(issueId);
+  }
+
+  /** Calls `listener` whenever a description draft appears, changes or goes. */
+  subscribeDrafts = (listener: () => void): (() => void) => this.draftStore.subscribe(listener);
+
+  /**
+   * The person changed the text of a draft: it keeps their version, and nothing replaces it any more. No draft, or
+   * the same text, no change.
+   */
+  async editDraft(issueId: string, text: string): Promise<void> {
+    const draft = this.draftStore.get(issueId);
+    if (!draft || draft.text === text) return;
+    const next: DescriptionDraft = { ...draft, text, source: 'edited', updated_at: new Date().toISOString() };
+    // The page sees it at once (a click on Use mine right after leaving the field reads it); the table keeps up in
+    // order, since Dexie runs transactions on one table in the order they were made.
+    this.draftStore.set(next);
+    await this.db.drafts.put(next);
+  }
+
+  /** Discard: the person gives their version up. */
+  async discardDraft(issueId: string): Promise<void> {
+    await this.db.drafts.delete(issueId);
+    this.draftStore.remove([issueId]);
+  }
+
+  /**
+   * Use mine: queues the draft's text as a new `issue.set_description` against `baseVersion` (the version the person
+   * has seen), and deletes the draft in the same local transaction, so a reload finds the text in the queue or in the
+   * draft, never in neither. A refusal again makes a new draft. Returns `null` when there is no draft.
+   */
+  async sendDraft(issueId: string, baseVersion: number): Promise<MutationHandle | null> {
+    const draft = this.draftStore.get(issueId);
+    if (!draft) return null;
+    this.draftStore.remove([issueId]);
+    try {
+      return await this.mutate(
+        'issue.set_description',
+        { issue_id: issueId, description: draft.text, base_version: baseVersion },
+        { consumeDraft: issueId },
+      );
+    } catch (error) {
+      this.draftStore.set(draft);
+      throw error;
+    }
+  }
+
+  /**
+   * Starts the loop: a round now (push what is pending, then pull), a round whenever the tab shows again, gets focus
+   * or comes back online, a pull after each push that sent something, and a pull every `pullInterval` while the tab
+   * is visible. Call it after `load()`: the store shows the local copy without waiting for the network.
+   */
+  start(): void {
+    if (this.started || this.closed || this.stopped) return;
+    this.started = true;
+    this.stopWaking = this.environment.onWake(() => {
+      // A wake-up runs a round now: a retry waiting for its backoff is not needed any more.
+      this.cancelRetry();
+      void this.round();
+    });
+    this.stopWatchingConnection = this.environment.onConnectionChange(() => this.connectionChanged());
+    this.status.update({ online: this.environment.isOnline() });
+    this.pullTimer = setInterval(() => this.requestPull(), this.options.pullInterval ?? DEFAULT_PULL_INTERVAL);
+    void this.round();
+  }
+
+  /** One sync round: push first when the queue is not empty, so the pull that follows contains it. */
+  async round(): Promise<void> {
+    if (this.stopped) return;
+    const outcome = await this.push();
+    // A push that sent something asks for its pull itself.
+    if (!sentSomething(outcome)) this.requestPull();
+  }
+
+  /** A pull, if the loop is started and the tab is visible: no pull runs while the tab is hidden. */
+  requestPull(): void {
+    if (!this.started || this.closed || this.upgradeRequired || this.stopped) return;
+    if (!this.environment.isVisible()) return;
+    void this.pull();
+  }
+
+  /** `online` or `offline`: the status follows; going offline means the copy has to catch up once back. */
+  private connectionChanged(): void {
+    this.connectionEpoch++;
+    const online = this.environment.isOnline();
+    if (!online) {
+      this.cancelRetry();
+      this.status.update({ online, catchingUp: this.needCatchUp() });
+      return;
+    }
+    // Back online: what failed while offline is not an error; the round the `online` wake-up runs decides.
+    this.pushFailures = 0;
+    this.pullFailures = 0;
+    this.status.update({ online, failing: false, catchingUp: this.needCatchUp() });
+  }
+
+  /**
+   * Validates the arguments with the shared schema (a `ZodError` for bad ones: a bug in the caller), applies an
+   * offline mutation to the store at once, before the first `await`, then stores it in the queue and schedules a
+   * push. An online mutation is only queued: its effect arrives with the pull after its result. If the queue write
+   * fails, the optimistic change is rolled back and the error rethrown.
+   */
+  async mutate<N extends MutationName>(
+    name: N,
+    args: MutationArgs<N>,
+    options: { consumeDraft?: string } = {},
+  ): Promise<MutationHandle> {
+    if (this.closed) throw new Error('The sync engine is closed');
+    const definition: MutationDefinition | undefined = mutationRegistry.get(name);
+    if (!definition) throw new Error(`Unknown mutation "${name}"`);
+    const parsed = definition.args.parse(args) as Record<string, unknown>;
+    const mutationId = (this.options.newMutationId ?? uuid7)();
+    const layer = this.layerOf({ mutation_id: mutationId, name, args: parsed, result: null });
+    const local: LocalLayer | null = layer
+      ? { layer, state: this.layerStates.get(mutationId) as LayerState, enqueuedAt: null }
+      : null;
+    if (local) {
+      this.localLayers.set(mutationId, local);
+      this.store.batch((tx) => tx.addLayers([local.layer]));
+    }
+    const waiter: Waiter = { resolve: () => {}, enqueuedAt: null };
+    const settled = new Promise<MutationOutcome>((resolve) => {
+      waiter.resolve = resolve;
+    });
+    this.waiters.set(mutationId, waiter);
+
+    try {
+      const { consumeDraft } = options;
+      if (consumeDraft === undefined) {
+        await enqueueMutation(this.db, { mutation_id: mutationId, name, args: parsed });
+      } else {
+        const { db } = this;
+        await db.transaction('rw', db.queue, db.drafts, async () => {
+          await enqueueMutation(db, { mutation_id: mutationId, name, args: parsed });
+          await db.drafts.delete(consumeDraft);
+        });
+      }
+    } catch (error) {
+      this.waiters.delete(mutationId);
+      this.layerStates.delete(mutationId);
+      this.localLayers.delete(mutationId);
+      if (layer) this.store.batch((tx) => tx.removeLayers([mutationId]));
+      throw error;
+    }
+    const enqueuedAt = ++this.epoch;
+    waiter.enqueuedAt = enqueuedAt;
+    if (local) local.enqueuedAt = enqueuedAt;
+    this.status.update({ pending: this.status.inputsNow.pending + 1 });
+    this.schedulePush();
+    return { mutationId, settled };
+  }
+
+  /**
+   * Pushes every pending entry, oldest first, in batches, under the sync lock. One push at a time: a call while one
+   * runs returns it and pushes once more after it, for entries queued meanwhile. Never rejects.
+   */
+  push(): Promise<PushOutcome> {
+    this.cancelScheduledPush();
+    if (this.inFlight) {
+      this.pushAgain = true;
+      return this.inFlight;
+    }
+    const progress: PushProgress = { batches: 0 };
+    const epoch = this.connectionEpoch;
+    const run = this.withSyncLock(() => this.pushPending(progress))
+      // A local failure (the database closed, storage full) is a failed push too: nothing was stored, push again.
+      .catch((error: unknown): PushOutcome => ({ status: 'failed', batches: progress.batches, error }))
+      .then((outcome): PushOutcome => {
+        const { callbackError } = progress;
+        return callbackError === undefined ? outcome : { ...outcome, callbackError };
+      })
+      .finally(() => {
+        this.inFlight = null;
+        if (this.pushAgain) {
+          this.pushAgain = false;
+          this.schedulePush();
+        }
+      });
+    void run.then(async (outcome) => {
+      // First, before anything awaits: a `401` stops the loop before the round that ran this sends anything else.
+      this.pushEnded(outcome, epoch);
+      await this.refreshPending();
+      this.notify(this.options.onPush, outcome);
+      // The pull after a push brings its effect, and lets the `applied` entries leave the queue.
+      if (sentSomething(outcome)) this.requestPull();
+    });
+    this.inFlight = run;
+    return run;
+  }
+
+  /**
+   * Brings the confirmed copy up to date under the sync lock (sync-protocol.md, What the client does with a pull):
+   * purge, changes, the new cursor and held sets and the removal of covered `applied` entries in one local
+   * transaction, then the store: the same writes in memory (or the whole copy again when another tab pulled since this
+   * store was loaded), with the queue as stored now replayed on top. A `reset` deletes the confirmed copy at once,
+   * keeps the queue, and pulls again with `cursor: null`. One pull at a time: a call while one runs returns it and
+   * pulls once more after it. Never rejects.
+   */
+  pull(): Promise<PullOutcome> {
+    if (this.pullInFlight) {
+      this.pullAgain = true;
+      return this.pullInFlight;
+    }
+    const epoch = this.connectionEpoch;
+    let startedAt = this.catchUpSeq;
+    const run = this.withSyncLock(() => {
+      // Taken when the lock is held: a push that ended after this point is not in the pull's answer.
+      startedAt = this.catchUpSeq;
+      return this.pullOnce();
+    })
+      .catch((error: unknown): PullOutcome => ({ status: 'failed', error, resets: 0 }))
+      .finally(() => {
+        this.pullInFlight = null;
+        if (this.pullAgain) {
+          this.pullAgain = false;
+          // The tab may have been hidden meanwhile: no pull runs while it is (decision 33).
+          if (!this.closed && !this.upgradeRequired && !this.stopped && this.environment.isVisible()) void this.pull();
+        }
+      });
+    this.pullInFlight = run;
+    void run.then(async (outcome) => {
+      // First, before anything awaits: a `401` stops the loop before the round that ran this sends anything else.
+      this.pullEnded(outcome, epoch, startedAt);
+      await this.refreshPending();
+      this.notify(this.options.onPull, outcome);
+    });
+    return run;
+  }
+
+  /**
+   * Runs `run` holding this database's sync lock, shared by every tab: at most one push or pull is in flight (spec,
+   * The local database). The pull loop of #167 sends its pulls through it.
+   */
+  withSyncLock<T>(run: () => Promise<T>): Promise<T> {
+    return this.lock(this.lockName, run);
+  }
+
+  /**
+   * Stops pushing and pulling: aborts a request in flight (its answer is not stored; the queue keeps the entries) and
+   * stops the loop.
+   */
+  close(): void {
+    this.closed = true;
+    this.stopLoop();
+    this.cancelScheduledPush();
+    this.abort.abort();
+    this.stopWatchingConnection?.();
+    this.stopWatchingConnection = null;
+    this.status.update({ stopped: this.stopped ?? 'closed' });
+  }
+
+  private stopLoop(): void {
+    this.stopWaking?.();
+    this.stopWaking = null;
+    if (this.pullTimer !== null) clearInterval(this.pullTimer);
+    this.pullTimer = null;
+    this.cancelRetry();
+  }
+
+  /** Sync stops for good (until the app reloads or the person signs in again); everything local stays. */
+  private stop(reason: SyncStopReason): void {
+    if (this.stopped) return;
+    this.stopped = reason;
+    this.stopLoop();
+    this.cancelScheduledPush();
+    this.status.update({ stopped: reason });
+  }
+
+  /** The queue's `pending` count, for the status. Read again after every push and pull: other tabs change it too. */
+  private async refreshPending(): Promise<void> {
+    try {
+      const pending = await this.db.queue.filter((entry) => entry.state === 'pending').count();
+      this.status.update({ pending });
+    } catch {
+      // The database closed meanwhile: the status keeps its last count.
+    }
+  }
+
+  /** How a push ended decides the status and whether to retry. */
+  private pushEnded(outcome: PushOutcome, epoch: number): void {
+    if (outcome.status === 'idle' || outcome.status === 'pushed') {
+      this.pushFailures = 0;
+      // What the push sent shows in the copy only with the pull that follows: until it ends the copy is catching up, so
+      // a row the push created (a new project) is not "missing" yet. `pullEnded` clears it.
+      if (sentSomething(outcome)) this.status.update({ catchingUp: this.needCatchUp() });
+      this.succeeded();
+      return;
+    }
+    if (outcome.status === 'retry') {
+      this.failed('push', null, epoch);
+      return;
+    }
+    if (outcome.status === 'failed') this.failed('push', outcome.error, epoch);
+  }
+
+  /** The copy needs a pull from now on: a pull already in flight does not satisfy it. Returns `true` for `catchingUp`. */
+  private needCatchUp(): true {
+    this.catchUpSeq++;
+    return true;
+  }
+
+  private pullEnded(outcome: PullOutcome, epoch: number, startedAt: number): void {
+    if (outcome.status === 'pulled') {
+      this.pullFailures = 0;
+      // Only a pull that started after the last reason to catch up clears it; the pull that follows will.
+      this.status.update(startedAt === this.catchUpSeq ? { catchingUp: false, hasCopy: true } : { hasCopy: true });
+      this.succeeded();
+      return;
+    }
+    if (outcome.status === 'failed') this.failed('pull', outcome.error, epoch);
+  }
+
+  private succeeded(): void {
+    if (this.pushFailures > 0 || this.pullFailures > 0) return;
+    this.lastError = null;
+    this.cancelRetry();
+    this.status.update({ failing: false });
+  }
+
+  /**
+   * A failed push or pull: a `401` stops sync and hands over to sign-in; a `404` (removed from the workspace) stops it and hands over to the caller, which deletes the copy; a `400` stops it (a client bug); anything
+   * else retries with backoff, unless the browser is offline (the `online` wake-up runs the next round) or the
+   * connection changed while the request was out (the round after the change decides).
+   */
+  private failed(kind: 'push' | 'pull', error: unknown, epoch: number): void {
+    if (this.closed || this.upgradeRequired || this.stopped) return;
+    if (error !== null && isUnauthorized(error)) {
+      this.stop('unauthorized');
+      this.notify(this.options.onUnauthorized, error);
+      return;
+    }
+    if (error !== null && isRemoved(error)) {
+      this.stop('removed');
+      this.notify(this.options.onRemoved, error);
+      return;
+    }
+    if (error !== null && isClientError(error)) {
+      safeReportError(error);
+      this.stop('client_error');
+      return;
+    }
+    if (!this.environment.isOnline() || epoch !== this.connectionEpoch) return;
+    if (error !== null) this.lastError = error;
+    this.status.update({ failing: true, catchingUp: this.needCatchUp() });
+    this.scheduleRetry(kind);
+  }
+
+  /** One retry at a time: a failure while one is waiting doesn't move it or count again. */
+  private scheduleRetry(kind: 'push' | 'pull'): void {
+    if (!this.started || this.retryTimer !== null) return;
+    const attempt = kind === 'push' ? ++this.pushFailures : ++this.pullFailures;
+    const delay = backoffDelay(attempt, this.options.random, retryAfterMs(this.lastError));
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      // Paused while offline or hidden: the `online` or `visibilitychange` wake-up runs the round instead.
+      if (this.closed || this.stopped || this.upgradeRequired) return;
+      if (!this.environment.isOnline() || !this.environment.isVisible()) return;
+      void this.round();
+    }, delay);
+  }
+
+  private cancelRetry(): void {
+    if (this.retryTimer === null) return;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+  }
+
+  /** Calls one of the outcome callbacks; what it throws goes to the global handler, not into the loop. */
+  private notify<T>(callback: ((value: T) => void) | undefined, value: T): void {
+    try {
+      callback?.(value);
+    } catch (error) {
+      safeReportError(error);
+    }
+  }
+
+  /** `upgrade_required`, from a push or a pull: stop syncing and tell the app, once. */
+  private requireUpgrade(minProtocolVersion: number): void {
+    if (this.upgradeRequired) return;
+    this.upgradeRequired = true;
+    this.stopLoop();
+    this.cancelScheduledPush();
+    this.status.update({ stopped: 'upgrade_required' });
+    this.notify(this.options.onUpgradeRequired, minProtocolVersion);
+  }
+
+  private async pullOnce(): Promise<PullOutcome> {
+    for (let resets = 0; ; ) {
+      if (this.closed || this.upgradeRequired || this.stopped) return { status: 'closed' };
+      // Read under the lock, just before sending: what another tab applied meanwhile is in it.
+      const state = await getSyncState(this.db);
+      const resultMark = await getResultMark(this.db);
+      if (this.closed || this.upgradeRequired || this.stopped) return { status: 'closed' };
+      const request: PullRequest = {
+        protocol_version: SYNC_PROTOCOL_VERSION,
+        workspace_id: this.options.workspaceId,
+        cursor: state.cursor,
+        held: state.cursor === null ? { teams: [], projects: [] } : state.held,
+      };
+      let response: ReturnType<typeof parsePullResponse>;
+      try {
+        response = parsePullResponse(await this.options.sendPull(request, this.abort.signal));
+      } catch (error) {
+        if (this.closed) return { status: 'closed' };
+        return { status: 'failed', error, resets };
+      }
+      if (this.closed) return { status: 'closed' };
+
+      if (response.type === 'upgrade_required') {
+        this.requireUpgrade(response.min_protocol_version);
+        return { status: 'upgrade_required' };
+      }
+      if (response.type === 'reset') {
+        // Delete first: even if the follow-up pull fails, the device holds nothing the person may not see.
+        await this.resetLocalCopy();
+        resets++;
+        if (resets >= MAX_RESETS) {
+          return { status: 'failed', error: new Error(`The pull was reset ${resets} times in a row`), resets };
+        }
+        continue;
+      }
+      return this.applyPull(response, request, resultMark, resets);
+    }
+  }
+
+  /** `reset`: the confirmed copy, cursor and held sets go, on disk and in the store; the queue stays and replays. */
+  private async resetLocalCopy(): Promise<void> {
+    await resetConfirmedCopy(this.db);
+    this.storeState = stateKey({ cursor: null, held: { teams: [], projects: [] } });
+    this.store.batch((tx) => tx.replaceConfirmed({}));
+    this.status.update({ hasCopy: false });
+  }
+
+  private async applyPull(
+    response: PullChanges,
+    sent: PullRequest,
+    resultMarkAtSend: number,
+    resets: number,
+  ): Promise<PullOutcome> {
+    // Another tab applied pulls since this store was filled: read the whole copy again instead of this delta.
+    const reload = this.storeState !== stateKey(sent);
+    const readAt = ++this.epoch;
+    const applied = await applyPullChanges(this.db, response, {
+      resultMarkAtSend,
+      sentWith: sent,
+      inTransaction: async (db) => {
+        // Step 4: entries whose rows the purge or the changes took away leave the queue in the same transaction.
+        const dangling = await this.dropDangling(db);
+        return {
+          dangling,
+          queue: await readQueue(db),
+          state: await getSyncState(db),
+          rows: reload ? await readConfirmedRows(db) : null,
+        };
+      },
+    });
+    if (applied.stale || !applied.result) return { status: 'stale' };
+    const {
+      dangling,
+      queue,
+      state,
+      rows,
+    }: { dangling: Dropped[]; queue: QueueEntry[]; state: SyncState; rows: TableRows | null } = applied.result;
+    // Named as the person saw them, before the store loses the rows.
+    const rollbacks = dangling.map(({ entry, reason }) => this.rollbackOf(entry, reason));
+    for (const { entry } of dangling) this.settle(entry.mutation_id, { status: 'dropped' });
+    // Rebase: the queue as stored now, so entries other tabs added or removed are replayed too.
+    const layers = this.layersOf(queue, readAt);
+    this.store.batch((tx) => {
+      if (rows) tx.replaceConfirmed(rows);
+      else tx.applyPull(response);
+      tx.replaceLayers(layers);
+    });
+    this.storeState = stateKey(state);
+    if (rollbacks.length > 0) this.notify(this.options.onRollback, rollbacks);
+    await this.pruneDraftsOfLostIssues();
+    return { status: 'pulled', cursor: response.cursor, resets, removedMutationIds: applied.removedMutationIds };
+  }
+
+  /** A purge took an issue away: its draft goes too, nothing of it stays on this device (ADR 0002, Access loss). */
+  private async pruneDraftsOfLostIssues(): Promise<void> {
+    try {
+      this.draftStore.remove(await pruneDrafts(this.db));
+    } catch (error) {
+      safeReportError(error);
+    }
+  }
+
+  /**
+   * The dangling rule (sync-protocol.md, Dangling mutations) over the stored queue: removes `pending` entries whose
+   * anchor is neither in the confirmed copy nor created by an entry kept before them. Run it inside a transaction
+   * over the queue and the entity tables.
+   */
+  private async dropDangling(db: LocalDatabase): Promise<Dropped[]> {
+    const queue = await readQueue(db);
+    // Every anchor looked up first, with Dexie calls awaited directly: no other promise inside the transaction.
+    const wanted = new Map<SyncEntity, Set<string>>();
+    for (const entry of queue) {
+      for (const anchor of anchorsOf(entry)) {
+        const ids = wanted.get(anchor.entity) ?? new Set<string>();
+        ids.add(anchor.id);
+        wanted.set(anchor.entity, ids);
+      }
+    }
+    const present = new Set<string>();
+    for (const [entity, ids] of wanted) {
+      const keys = [...ids];
+      const found = await db[entity].bulkGet(keys);
+      found.forEach((row, index) => {
+        if (row !== undefined) present.add(`${entity}:${keys[index]}`);
+      });
+    }
+    const missing = new Map<string, Dropped['reason']>();
+    const dangling = findDangling(
+      queue,
+      (anchor) => present.has(`${anchor.entity}:${anchor.id}`),
+      (entry) => entry.state === 'applied',
+      (entry, anchor) => missing.set(entry.mutation_id, { kind: 'dangling', anchor }),
+    );
+    if (dangling.length === 0) return [];
+    await this.markPurgedComments(db, missing);
+    await removeMutations(
+      db,
+      dangling.map((entry) => entry.mutation_id),
+    );
+    return dangling.map((entry) => ({ entry, reason: missing.get(entry.mutation_id) as Dropped['reason'] }));
+  }
+
+  /**
+   * A comment anchor is gone either because the comment was deleted or because the purge took its whole issue along
+   * (the person lost access). The comment's issue, as the store still has it, tells them apart: when that issue is
+   * gone from the confirmed copy too, the notice says access was lost. A comment the store never held stays
+   * "deleted".
+   */
+  private async markPurgedComments(db: LocalDatabase, missing: Map<string, Dropped['reason']>): Promise<void> {
+    const issueOf = new Map<string, string>();
+    for (const reason of missing.values()) {
+      if (reason.anchor.entity !== 'comment') continue;
+      const issueId = this.store.row('comment', reason.anchor.id)?.issue_id;
+      if (issueId) issueOf.set(reason.anchor.id, issueId);
+    }
+    if (issueOf.size === 0) return;
+    const issueIds = [...new Set(issueOf.values())];
+    const found = await db.issue.bulkGet(issueIds);
+    const gone = new Set(issueIds.filter((_, index) => found[index] === undefined));
+    for (const reason of missing.values()) {
+      const issueId = reason.anchor.entity === 'comment' ? issueOf.get(reason.anchor.id) : undefined;
+      if (issueId && gone.has(issueId)) reason.purged = true;
+    }
+  }
+
+  /** `dropDangling` in a transaction of its own: after a push answer rolled something back. */
+  private dropDanglingNow(): Promise<Dropped[]> {
+    const { db } = this;
+    return db.transaction('rw', [db.queue, ...ENTITY_TABLES.map((entity) => db[entity])], () => this.dropDangling(db));
+  }
+
+  /** A rollback as the person saw it: the issue it was about, named from the store before the rollback. */
+  private rollbackOf(entry: Pick<QueueEntry, 'mutation_id' | 'name' | 'args'>, reason: RollbackReason): Rollback {
+    return { mutationId: entry.mutation_id, name: entry.name, args: entry.args, reason, issue: this.issueOf(entry) };
+  }
+
+  private issueOf(entry: Pick<QueueEntry, 'name' | 'args'>): Rollback['issue'] {
+    const { args } = entry;
+    let issueId: string | null = null;
+    if (typeof args.issue_id === 'string') issueId = args.issue_id;
+    else if (entry.name === 'issue.create' && typeof args.id === 'string') issueId = args.id;
+    else if (typeof args.comment_id === 'string')
+      issueId = this.store.row('comment', args.comment_id)?.issue_id ?? null;
+    if (issueId === null) return null;
+    const issue = this.store.row('issue', issueId);
+    const project = issue && this.store.row('project', issue.project_id);
+    if (!issue || !project) return { id: issueId, key: null };
+    return { id: issueId, key: issueKey(project.prefix, issue) };
+  }
+
+  /**
+   * Layers for queue entries, in queue order, read at `readAt`. Online mutations have none. Mutations of this tab
+   * whose queue write the read may have missed are kept at the end, in the order they were made.
+   */
+  private layersOf(queue: readonly QueueEntry[], readAt: number): OptimisticLayer[] {
+    this.layerStates.clear();
+    const layers = queue.flatMap((entry) => this.layerOf(entry) ?? []);
+    const queued = new Set(queue.map((entry) => entry.mutation_id));
+    this.settleSeenElsewhere(queue, queued, readAt);
+    for (const [mutationId, local] of this.localLayers) {
+      // In the queue, or written before the read and gone since (pushed and pulled by another tab): stored truth wins.
+      if (queued.has(mutationId) || (local.enqueuedAt !== null && local.enqueuedAt < readAt)) {
+        this.localLayers.delete(mutationId);
+        continue;
+      }
+      this.layerStates.set(mutationId, local.state);
+      layers.push(local.layer);
+    }
+    return layers;
+  }
+
+  /** The store layer of a queue entry: its mutator with its arguments, re-checked, and its result once known. */
+  private layerOf(entry: Pick<QueueEntry, 'mutation_id' | 'name' | 'args' | 'result'>): OptimisticLayer | null {
+    const definition: MutationDefinition | undefined = mutationRegistry.get(entry.name);
+    if (!isOffline(definition)) return null;
+    // An entry from an older version may not match today's schema: the server will reject it, show nothing.
+    const parsed = definition.args.safeParse(entry.args);
+    if (!parsed.success) return null;
+    const name = definition.name as OfflineMutationName;
+    const mutator = optimisticMutators[name] as (view: SyncView, args: unknown, context: MutatorContext) => void;
+    const state: LayerState = { result: entry.result };
+    this.layerStates.set(entry.mutation_id, state);
+    const base = {
+      userId: this.options.userId,
+      workspaceId: this.options.workspaceId,
+      mutationId: entry.mutation_id,
+      at: uuid7Timestamp(entry.mutation_id),
+    };
+    return {
+      id: entry.mutation_id,
+      apply: (view) => mutator(view, parsed.data, { ...base, result: state.result as MutatorContext['result'] }),
+    };
+  }
+
+  /**
+   * Waiters whose mutation another tab pushed: `applied` in the stored queue with its result, or gone from a queue
+   * read after it was written (that tab stored the result and a pull removed it, or it was refused there).
+   */
+  private settleSeenElsewhere(queue: readonly QueueEntry[], queued: ReadonlySet<string>, readAt: number): void {
+    if (this.waiters.size === 0) return;
+    for (const entry of queue) {
+      if (entry.state === 'applied') this.settle(entry.mutation_id, { status: 'applied', result: entry.result ?? {} });
+    }
+    for (const [mutationId, waiter] of [...this.waiters]) {
+      if (queued.has(mutationId) || waiter.enqueuedAt === null || waiter.enqueuedAt >= readAt) continue;
+      this.settle(mutationId, { status: 'elsewhere' });
+    }
+  }
+
+  private schedulePush(): void {
+    const delay = this.options.pushDelay === undefined ? DEFAULT_PUSH_DELAY : this.options.pushDelay;
+    if (this.closed || this.upgradeRequired || this.stopped || delay === null || this.timer !== null) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.push();
+    }, delay);
+  }
+
+  private cancelScheduledPush(): void {
+    if (this.timer === null) return;
+    clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private async pushPending(progress: PushProgress): Promise<PushOutcome> {
+    for (;;) {
+      const { batches } = progress;
+      if (this.closed || this.stopped) return { status: 'closed', batches };
+      if (this.upgradeRequired) return { status: 'upgrade_required', batches };
+      // Read under the lock: entries another tab pushed meanwhile are `applied` by now and not sent again.
+      const entries = takeBatch(await this.foldIntoDrafts(await pendingMutations(this.db)));
+      if (entries.length === 0) return batches === 0 ? { status: 'idle' } : { status: 'pushed', batches };
+
+      const { clientId } = await getSyncState(this.db);
+      // Closed or stopped while reading: send nothing more (a `401`, sign-out, the provider gone).
+      if (this.closed || this.stopped) return { status: 'closed', batches };
+      const request: PushRequest = {
+        protocol_version: SYNC_PROTOCOL_VERSION,
+        workspace_id: this.options.workspaceId,
+        client_id: clientId,
+        mutations: entries.map(({ mutation_id, name, args }) => ({ mutation_id, name, args })),
+      };
+      let results: MutationResultEntry[];
+      try {
+        const response = pushResponseSchema.parse(await this.options.send(request, this.abort.signal));
+        if (this.closed) return { status: 'closed', batches };
+        if (response.type === 'upgrade_required') {
+          this.requireUpgrade(response.min_protocol_version);
+          return { status: 'upgrade_required', batches };
+        }
+        results = response.results;
+        // `results[i]` belongs to `mutations[i]` (spec, Batch semantics). Anything else is not this request's answer.
+        // No result at all records nothing: the loop would send the same batch again at once, without end.
+        if (results.length === 0) throw new Error('The push answered no results');
+        if (results.length > entries.length || results.some((r, i) => r.mutation_id !== entries[i]?.mutation_id)) {
+          throw new Error('The push results do not match the mutations sent');
+        }
+      } catch (error) {
+        if (this.closed) return { status: 'closed', batches };
+        return { status: 'failed', batches, error };
+      }
+
+      const recorded = await recordPushResults(this.db, results);
+      progress.batches++;
+      // A refused description save left its text as a draft in the same transaction that removed it from the queue;
+      // the page gets it before the rollback shows the other text.
+      for (const draft of recorded.drafts) this.draftStore.set(draft);
+      // A rollback can strand entries that needed what it created: the dangling rule runs after every one.
+      const dangling = recorded.rejected.length > 0 || recorded.dropped.length > 0 ? await this.dropDanglingNow() : [];
+      const rollbacks = [
+        ...recorded.rejected.map(({ entry, result }) => {
+          const { code, details } = result;
+          return this.rollbackOf(
+            entry,
+            details === undefined ? { kind: 'rejected', code } : { kind: 'rejected', code, details },
+          );
+        }),
+        ...recorded.dropped.map((entry) => this.rollbackOf(entry, { kind: 'failed' })),
+        ...dangling.map(({ entry, reason }) => this.rollbackOf(entry, reason)),
+      ];
+      this.applyRecorded(recorded, dangling);
+      if (rollbacks.length > 0) this.notify(this.options.onRollback, rollbacks);
+      try {
+        this.options.onResults?.(recorded);
+      } catch (error) {
+        progress.callbackError ??= error;
+        // Also to the global handler: nobody reads the outcome of a scheduled push.
+        safeReportError(error);
+      }
+      if (recorded.errored.length > 0) return { status: 'retry', batches: progress.batches };
+    }
+  }
+
+  /**
+   * Description saves queued behind a refused one (the person kept typing): each is written against the version the
+   * refused one would have made, so none may be sent while the issue has a draft. They fold into the draft instead
+   * (the newest text, unless the person edited the draft since), leave the queue and roll back without a notice of
+   * their own: the refusal already told the person. Returns the entries that stay.
+   */
+  private async foldIntoDrafts(pending: QueueEntry[]): Promise<QueueEntry[]> {
+    const saves = pending.flatMap((entry) => {
+      const save = descriptionSaveOf(entry);
+      return save ? [{ entry, ...save }] : [];
+    });
+    if (saves.length === 0) return pending;
+    const issueIds = [...new Set(saves.map((save) => save.issueId))];
+    const found = await this.db.drafts.bulkGet(issueIds);
+    const drafts = new Map<string, DescriptionDraft>();
+    found.forEach((draft, index) => {
+      if (draft) drafts.set(issueIds[index] as string, draft);
+    });
+    const folded = new Set<string>();
+    const changed = new Map<string, DescriptionDraft>();
+    for (const { entry, issueId, text } of saves) {
+      const draft = drafts.get(issueId);
+      if (!draft) continue;
+      folded.add(entry.mutation_id);
+      if (draft.source !== 'rejected') continue;
+      const next = { ...draft, text, updated_at: new Date().toISOString() };
+      drafts.set(issueId, next);
+      changed.set(issueId, next);
+    }
+    if (folded.size === 0) return pending;
+    const { db } = this;
+    await db.transaction('rw', db.queue, db.drafts, async () => {
+      await removeMutations(db, [...folded]);
+      await db.drafts.bulkPut([...changed.values()]);
+    });
+    for (const draft of changed.values()) this.draftStore.set(draft);
+    for (const mutationId of folded) {
+      this.layerStates.delete(mutationId);
+      this.localLayers.delete(mutationId);
+      this.settle(mutationId, { status: 'dropped' });
+    }
+    this.store.batch((tx) => tx.removeLayers([...folded]));
+    return pending.filter((entry) => !folded.has(entry.mutation_id));
+  }
+
+  /** Brings the store in line with stored results: applied results replayed, rejected and dropped entries removed. */
+  private applyRecorded(recorded: RecordedPushResults, dangling: readonly Dropped[]): void {
+    let rebase = false;
+    for (const entry of recorded.applied) {
+      const state = this.layerStates.get(entry.mutation_id);
+      if (state && entry.result && Object.keys(entry.result).length > 0) {
+        state.result = entry.result;
+        rebase = true;
+      }
+      this.settle(entry.mutation_id, { status: 'applied', result: entry.result ?? {} });
+    }
+    const removed: string[] = [];
+    for (const { entry, result } of recorded.rejected) {
+      removed.push(entry.mutation_id);
+      const { mutation_id: _, ...outcome } = result;
+      this.settle(entry.mutation_id, outcome);
+    }
+    for (const entry of [...recorded.dropped, ...dangling.map((dropped) => dropped.entry)]) {
+      removed.push(entry.mutation_id);
+      this.settle(entry.mutation_id, { status: 'dropped' });
+    }
+    for (const id of removed) {
+      this.layerStates.delete(id);
+      this.localLayers.delete(id);
+    }
+    if (!rebase && removed.length === 0) return;
+    this.store.batch((tx) => {
+      if (removed.length > 0) tx.removeLayers(removed);
+      if (rebase) tx.rebase();
+    });
+  }
+
+  private settle(mutationId: string, outcome: MutationOutcome): void {
+    const waiter = this.waiters.get(mutationId);
+    if (!waiter) return;
+    this.waiters.delete(mutationId);
+    waiter.resolve(outcome);
+  }
+}

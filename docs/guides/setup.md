@@ -1,0 +1,411 @@
+# Setup, CI and deployment
+
+> Issue: [#32](https://github.com/Hagrid862/Thrustq/issues/32). The decisions behind it are in [ADR 0003](../architecture/decisions/0003-backend-and-database.md).
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `apps/web` | Next.js. A UI client only (ADR 0001). |
+| `apps/api` | NestJS. All business logic and permission checks. |
+| `packages/shared` | zod schemas used by both. |
+| `.railway/railway.ts` | The Railway project as code. |
+| `spikes/` | Throwaway experiments, outside the workspace and the linter. |
+
+pnpm workspaces, with no extra build orchestrator.
+
+## Run it locally
+
+You need Node.js 26 (`.node-version`), pnpm and Docker.
+
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d --wait
+set -a; source .env; set +a
+pnpm --filter @thrustq/api migrate
+pnpm dev
+```
+
+The web app is on <http://localhost:3000>. It forwards `/api/*` to the API on port 3001, so <http://localhost:3000/api/health> checks the whole chain.
+
+The API starts without a database and reports `"database": "not-configured"`. In production it refuses to start without `DATABASE_URL`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm check` | Everything CI runs on the code: lint, types, tests, build, bundle budget |
+| `pnpm bundle-size` | Compare the built JavaScript with `apps/web/bundle-budget.json` (run after `pnpm build`; see [Performance](performance.md#bundle-budget)) |
+| `pnpm lint` / `pnpm format` | Biome, check / fix |
+| `pnpm typecheck` | TypeScript, all packages and the Railway file |
+| `pnpm test` | Vitest, all packages. The API tests need `DATABASE_URL` (see [Database](#database)) |
+| `pnpm --filter @thrustq/api migrate` | Apply the pending migrations to `DATABASE_URL` |
+| `pnpm --filter @thrustq/api db:generate` | Write a migration from changes to the Drizzle schema |
+| `pnpm --filter @thrustq/api seed` | Fill an empty local database with a workspace of 1,000 issues (see [Seed data](#seed-data)) |
+| `docker compose -f compose.smoke.yaml up -d --build --wait` | Build and start the production images |
+| `pnpm --filter @thrustq/e2e e2e` | The end-to-end tests: starts the production images, runs Playwright, stops them (needs Docker, see [End-to-end tests](#end-to-end-tests)) |
+
+## Conventions
+
+- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/). CI checks every commit of a pull request.
+- **Branches:** work on a branch and open a pull request into `dev`. `main` is what production runs.
+- **Lint and format:** Biome, one tool and one config. The NestJS starter's oxlint and Prettier, or ESLint and Prettier, would be two.
+- **Tests:** Vitest, next to the code (`*.test.ts`, API `*.spec.ts`). React components use Testing Library. There is no Storybook yet: Figma is the component catalogue, and Storybook comes when there are enough coded components to browse.
+- **API contract:** `apps/api/openapi.json` is generated from the code and committed. The API tests fail when it is stale. Update it with `pnpm --filter @thrustq/api test -u`.
+- **Web API client:** the web app calls the API only through `api` in `apps/web/lib/api/client.ts`: same-origin `/api/*`, typed from the contract, throwing `ApiRequestError`, and sending the person to `/sign-in` on a 401. Its types are generated into `apps/web/lib/api/generated/` and committed. After the contract changes run `pnpm --filter @thrustq/web api-types`; the web build and tests fail when they are stale.
+- **Design tokens:** `apps/web/tokens/*.json` is the copy of the Figma variables (values from [tokens](../design/tokens.md)). Style Dictionary turns it into `apps/web/styles/generated/`, which is committed: CSS variables and a [Tailwind 4](https://tailwindcss.com/) theme. After editing the JSON run `pnpm --filter @thrustq/web tokens`; the web build and tests fail when the files are stale. The naming rules are in the [design overview](../design/README.md). In development, <http://localhost:3000/dev/design> lists the tokens and, later, the coded components.
+
+## Sign-in
+
+`POST /api/auth/sign-in` sends the sign-in email (F1, D16). The API needs three settings for it:
+
+- `PUBLIC_APP_URL`: the origin people open, e.g. `https://thrustq.example.com` (the `web` domain). The link in the email points at `/sign-in/confirm` there. Required in production, where it must be `https` (the link carries the sign-in token); locally it defaults to `http://localhost:3000`.
+- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, nothing else. Outside production, leaving it unset uses a random key per process.
+- `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in.
+
+Everyone else gets the invite-only answer and no email.
+
+`POST /api/auth/sign-in/confirm` uses the email: `{ "token" }` from the link (the web page at `/sign-in/confirm` reads it from the fragment and sends it when the person presses "Sign in"; opening the link alone signs nobody in), or `{ "email", "code" }`. It answers 200 with `signed_in` (and the session cookie), `wrong_code`, `expired` or `invite_only`:
+
+- The link and the code are one request: using either one uses both, by one conditional update, so parallel attempts give one session. The fifth wrong code uses the request up.
+- The user row is created at the first successful sign-in. New users are created one at a time, and an address that is not a user, not allowlisted and not invited (by email, or by the link invitation its request came with) signs in only while there is no user at all. So of several people who asked for an email before anyone signed in, exactly one becomes the first user; the others get `invite_only`. That is why your own address belongs in `SIGN_IN_ALLOWLIST` in production.
+- `expired` also answers an address that has no sign-in at all, so the answer doesn't tell whether one was asked for.
+
+### Sessions
+
+A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour). Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
+
+Every API route needs a session unless it is public (the health check, sign-in, its confirmation and sign-out); without a valid one it answers 401, whatever the reason. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
+
+Requests that may change data (anything but GET, HEAD and OPTIONS) must come from `PUBLIC_APP_URL`: an `Origin` header that differs from it in scheme, host or port, or is `null`, is refused with 403. So open the app at exactly that origin locally too (`http://localhost:3000`, not `http://127.0.0.1:3000`). A request without `Origin` (not a browser) passes unless its `Referer` or `Sec-Fetch-Site` names another origin.
+
+### Rate limits
+
+Sign-in requests are limited per address and per client IP, and confirmations per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SIGN_IN_EMAIL_INTERVAL_SECONDS` | `60` | At most one request per address in each window of this many seconds. `0` turns it off. |
+| `SIGN_IN_EMAIL_LIMIT` | `5` | Requests per address per window. |
+| `SIGN_IN_EMAIL_WINDOW_MINUTES` | `60` | That window. |
+| `SIGN_IN_IP_LIMIT` | `30` | Requests per client IP per window: an IPv4 address, or an IPv6 /64. |
+| `SIGN_IN_IP_WINDOW_MINUTES` | `60` | That window. |
+| `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing per email is capped separately: 5 wrong codes use the email up. |
+| `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
+
+Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
+
+The client IP: the API's peer is `web`, which passes `X-Forwarded-For` on unchanged, and Railway's edge writes the client's address at its end. So production on Railway uses `TRUSTED_PROXY_HOPS=1` (set in `.railway/railway.ts`). Locally, leave it at `0`: the header is ignored and every request counts as the connection's address. Never set it higher than the number of proxies in front of the API, or a client can choose its own address. A limit that counts everyone as one address means the value is too low.
+
+## Security headers
+
+Issue [#222](https://github.com/Hagrid862/Thrustq/issues/222). The web app and the API each set their own headers. The API's reach the browser unchanged, because the web app forwards `/api/*` as it is.
+
+**Web pages** (`apps/web/proxy.ts`, `lib/security-headers.ts`, `next.config.ts`):
+
+| Header | Value |
+| --- | --- |
+| `Content-Security-Policy` | Built per request with a fresh nonce, see below |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` (the policy's `frame-ancestors 'none'` for browsers that read only this one) |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+| `Permissions-Policy` | camera, microphone, geolocation, payment and USB off |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains`, in production only. No `preload`: it can't be taken back, so it is the owner's call |
+
+The framework's `X-Powered-By` is off.
+
+**Content Security Policy.** `script-src 'self' 'nonce-…' 'strict-dynamic'`: a script runs only with the nonce of its own response, so a script or an `onclick=` an attacker gets into the page does nothing. Next.js reads the nonce from the request's policy and puts it on its own scripts and styles, which only works when the page is rendered for each request: the root layout is `dynamic = 'force-dynamic'` and `proxy.ts` runs on every page (not on `/api`, built files or prefetches). Everything else (`font-src`, `connect-src`, `default-src`) is this origin; `img-src` also allows `data:`; `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`. The exceptions, all of them:
+
+1. `style-src-attr 'unsafe-inline'`: a `style="…"` that the server renders can't have a nonce. The sidebar's remembered width (a cookie, `sidebar-dock.tsx`) is one. A style attribute can't run script, and `<style>` elements still need the nonce.
+2. Development only: `'unsafe-eval'` in `script-src` (React's debugging information) and `'unsafe-inline'` in `style-src` (the dev server's hot-reload `<style>` elements have no nonce).
+
+Markdown never renders an image or raw HTML, so no image host needs to be allowed. If a later feature has to load something from another origin (uploads, an avatar CDN), add that origin to the one directive that needs it in `lib/security-headers.ts`, and list it here.
+
+**API** (`apps/api/src/common/security-headers.ts`): every response, errors and 404s too, has `Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, the same `Permissions-Policy`, and `Strict-Transport-Security` when `PUBLIC_APP_URL` is https. `X-Powered-By` is off.
+
+**Cookies.** The session cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`, and over https `Secure` and `__Host-` prefixed ([Sessions](#sessions)); sign-out clears it with the same attributes. The only other cookies are the sidebar's width and collapsed state: plain UI preferences, `SameSite=Lax`, and `Secure` on an https page.
+
+**Tests.** `apps/api/src/common/security-headers.spec.ts` (headers on a success, a 401, a 404, a refused Origin and a 400; HSTS only over https; the cookie's flags), `apps/web/lib/security-headers.test.ts` (the policy, the nonce, the proxy, the matcher, `next.config`), and the smoke job in CI, which fetches a page and an API route from the production images. To check the policy in a browser, run the app, open the main screens with the console open and look for "violates the following Content Security Policy"; there should be none.
+
+## Database
+
+PostgreSQL 18 with [Drizzle](https://orm.drizzle.team/) (ADR 0003). The schema is `apps/api/src/database/schema.ts`. Migrations are plain SQL files in `apps/api/migrations`, generated by `drizzle-kit` and committed.
+
+### Change the schema
+
+1. Edit `schema.ts`.
+2. Run `pnpm --filter @thrustq/api db:generate --name <what-changed>`, for example `--name add-issue-labels`. It writes `migrations/NNNN_<what-changed>.sql` and updates `migrations/meta`.
+3. Read the SQL. Edit it if needed (a data backfill, say), but never edit a migration that is already on `dev`: add a new one.
+4. Run `pnpm --filter @thrustq/api migrate` to apply it to your local database, then `pnpm test`.
+5. Commit the schema and the migration together. CI fails when the schema has changes without a migration.
+
+If two branches both add migration `NNNN`, the second to merge deletes its own migration, rebases, and generates it again.
+
+### Expand, then contract
+
+Every migration must work with the API version that is running while it is applied, and with every client version still supported (ADR 0002). So a breaking change takes several releases:
+
+1. **Expand:** add the new table or column, nullable or with a default. Keep the old one.
+2. **Migrate:** the code writes both and reads the new one; backfill old rows in a migration.
+3. **Contract:** drop the old column or table in a later release, once no running code or supported client uses it.
+
+Never rename or drop a column, or add a `NOT NULL` column without a default, in the same release as the code that stops using it.
+
+### Where migrations run
+
+Each of these also creates or upgrades pg-boss's schema ([Background jobs](#background-jobs)).
+
+- **Locally:** `pnpm --filter @thrustq/api migrate`, by hand.
+- **CI:** applies them to an empty PostgreSQL 18, checks they match the schema, then the tests apply them again to their own databases.
+- **Railway:** `node dist/database/migrate.js` is the pre-deploy step of `api`, so a failed migration stops the deploy. The smoke test (`compose.smoke.yaml`) runs the same command.
+
+### Tests
+
+The API tests never touch the data of the database in `DATABASE_URL`. A run creates a template database, migrates it, and gives each test file its own copy, dropped when the file finishes. So the `DATABASE_URL` user needs the `CREATEDB` right (the Compose and CI users have it).
+
+```ts
+describe.runIf(hasTestDatabase)('issues', () => {
+  const database = setupTestDatabase();
+
+  it('creates an issue', async () => {
+    const team = await createTeam(database.db);
+    // ...
+  });
+});
+```
+
+Factories in `apps/api/src/test/factories.ts` create valid rows with unique defaults. Tests in one file share its database, so don't count on an empty table. Without `DATABASE_URL`, the database tests are skipped locally and fail in CI.
+
+### Seed data
+
+`pnpm --filter @thrustq/api seed` ([#219](https://github.com/Hagrid862/Thrustq/issues/219)) fills an **empty** database with one workspace, `seed` ("Seed workspace"), for trying the app with real volume and for the [performance measurements](https://github.com/Hagrid862/Thrustq/issues/220). It builds the API (`nest build`) and runs `dist/seed/main.js`, so it needs `DATABASE_URL` and a migrated database:
+
+```bash
+set -a; source .env; set +a
+pnpm --filter @thrustq/api migrate
+pnpm --filter @thrustq/api seed
+```
+
+It takes under a second and prints who to sign in as. The people have the addresses `ada@seed.example.test` (the owner), `ben@`, `chloe@`, `dev@`, `eli@`, `fay@`, `gus@` and `hana@seed.example.test`. Sign in with one of them at <http://localhost:3000/sign-in>; with the default `MAIL_TRANSPORT=local` the code is in the API's log.
+
+What it writes, by default:
+
+| What | How many |
+| --- | --- |
+| People | 8: one owner, seven members |
+| Teams | 3: Web (5 people), Platform (5), Mobile (3) |
+| Projects | 11 in all: three are Triage projects; eight are public; `DS` and `INF` are private with half their team; `SEC` is private with the owner only (the three setups of success criterion 3) |
+| Labels | 12, in the five label colours |
+| Issues | 1,000, weighted over the projects (the largest, `APP` and `API`, get about 200 each), in all six statuses and five priorities, 70 % assigned, about 8 % sub-issues (one level), 15 % of the open ones with a due date |
+| Comments | about 1,200: half the issues have none, a few have a thread of 7 to 12 |
+| Activity | about 3,900 entries: `issue_created`, `label_added`, `status_changed` and `comment_created` |
+
+Every person, assignee and commenter can see the project the issue is in (the [permission rule](../architecture/data-model.md#the-permission-rule)). Aliases, the project counters (`next_issue_number`), assignment markers and the change log are written as an `issue.create` would leave them, so a pull from nothing returns the whole workspace a person may see, and a pull from a cursor returns the same rows as changes. Each row is written through the change writer in one transaction: a failed seed leaves nothing behind.
+
+Options (pass them after the command; pnpm needs no `--`):
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--issues <n>` | `1000` | How many issues, 0 to 100,000 |
+| `--seed <n>` | `1` | The seed of the random source. **The same options give the same workspace**, ids and dates included: nothing reads the clock or the machine. Another number gives other titles, assignees and threads |
+| `--reset` | off | Empties the database first (every workspace, person and row; pg-boss's schema stays). Only for `localhost`, `127.0.0.1` and `db`: any other host is refused |
+
+```bash
+pnpm --filter @thrustq/api seed --issues 5000 --seed 7 --reset
+```
+
+Guards: the command refuses to run when `NODE_ENV=production` or a Railway variable (`RAILWAY_ENVIRONMENT`, `RAILWAY_PROJECT_ID`, …) is set, and when the database already has a person or a workspace (an error that names `--reset`). The production image contains the file, but a deployed service refuses it for those two reasons. `nest build` empties `dist`, so don't run it while `pnpm dev` is running.
+
+The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random source in `src/common/random.ts`; [Performance](performance.md#measured-success-criteria-6-and-7) says how it is used to measure the success criteria. `seed.spec.ts` checks that it is deterministic, that nobody is given a project they can't see, and that a pull as the owner returns every row.
+
+### Property-based sync tests
+
+`apps/api/src/sync/sync-properties.spec.ts` ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#testing), #208) runs seeded random sessions against the real `push` and `pull` endpoints: several people push every kind of mutation (also hostile ones that name another workspace), change access and membership, pull from their own local copy and from scratch, send bad cursors and replay pushes. After every step it checks, over the whole database, the five invariants of the ADR (nothing outside the puller's visible projects, the local copy equals "server state ∩ visible", a replayed push is a no-op, issue numbers are unique and never reused, every change has Activity by its author) and the rules that span tables. The oracle (`apps/api/src/test/sync-world.ts`) is written from the permission rule in the [data model](../architecture/data-model.md#the-permission-rule), not from the SQL views the server uses, and `sync-world.spec.ts` checks that each checker can fail.
+
+CI runs seeds 1 to 12 with 60 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
+
+```bash
+SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=60 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
+SYNC_PROPERTY_SEED=100,101,102 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # several seeds
+SYNC_PROPERTY_RUNS=100 SYNC_PROPERTY_STEPS=150 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # search longer
+SYNC_PROPERTY_TRACE=1 …   # print every step of every run
+```
+
+A seed gives the same plans in the same order. The one thing it cannot fix is the timing of a "burst", several people pushing at the same moment: which of two conflicting pushes wins can change the plans after it. Add `SYNC_PROPERTY_SEQUENTIAL=1` to send a burst's pushes one after the other (an exact replay); a failure that only comes back without it is a race. To cover a new mutation, add a maker to `apps/api/src/test/sync-plan.ts`; the last test of the file fails when a mutation with a handler is never applied by the default seeds.
+
+### Fault injection on the web sync engine
+
+`apps/web/lib/sync/faults.test.ts` ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#testing), #209) puts the real sync engine (with its local database, store and queue) behind a network that drops requests, loses responses, delivers a request twice, answers late and closes the tab in the middle of a push, in front of a small in-memory server (`model-server.ts`) that keeps the protocol's promises: change log, stored results per `(client_id, mutation_id)`, numbers from a counter, collapse, purge and bootstrap. After each fault the engine syncs over a good connection and the test compares both sides: the confirmed copy in IndexedDB, the one in the store and the view equal what the server holds and the person may see, the queue is empty, the cursor is the server's, and no mutation ran twice on the server.
+
+The named scenarios cover one fault each. The `chaos` test mixes all of them with the person's edits, other people's edits, access changes, a second tab without a lock and reloads, from a seed. CI runs seeds 1 to 40 with 80 steps; a failure prints the seed and the command that replays it:
+
+```bash
+SYNC_FAULT_SEED=7 SYNC_FAULT_STEPS=80 pnpm --filter @thrustq/web test lib/sync/faults.test.ts
+SYNC_FAULT_RUNS=300 SYNC_FAULT_STEPS=150 pnpm --filter @thrustq/web test lib/sync/faults.test.ts   # search longer
+```
+
+## Background jobs
+
+[pg-boss](https://github.com/timgit/pg-boss) 12 (ADR 0003): a queue and cron schedules in the same PostgreSQL, no Redis. The worker runs **inside the API process** (`apps/api/src/jobs/`); there is no separate service.
+
+### pg-boss's schema
+
+pg-boss keeps its tables in its own schema, `pgboss`, and creates and upgrades it itself:
+
+- `pnpm --filter @thrustq/api migrate` (and so Railway's pre-deploy step and the smoke test) applies our migrations, then starts pg-boss once without workers, which creates `pgboss` on an empty database or upgrades it to the installed pg-boss version.
+- The API does the same when it starts, so a database that skipped `migrate` still works. pg-boss takes an advisory lock for this, so several instances at once are safe.
+- Drizzle never sees `pgboss`: `drizzle.config.ts` reads only `schema.ts`, so `db:generate` and CI's "migrations match the schema" check are unaffected. Never put pg-boss tables in `schema.ts` or a migration.
+- Upgrading pg-boss is a dependency bump (it is pinned exactly); its schema migration then runs in the next pre-deploy step.
+
+### Settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `JOBS_RUNNER` | `on` (`off` under `NODE_ENV=test`) | `on` runs the workers and schedules in this API process. With `off` nothing runs and enqueueing throws. |
+| `JOBS_STOP_TIMEOUT_SECONDS` | `25` | On SIGTERM the API stops fetching jobs and lets running ones finish for this long; the rest are failed, so another instance retries them. Keep it below the host's grace period (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, set to 30 in `.railway/railway.ts`). |
+| `CLEANUP_CRON` | `0 * * * *` | When the cleanup runs: five cron fields. |
+| `CLEANUP_TIME_ZONE` | `UTC` | The IANA time zone `CLEANUP_CRON` is read in. |
+
+### Adding a job
+
+```ts
+// Declared once: queue name, payload, retries, timeout.
+export const sendInvitationEmail = defineJob({
+  name: 'invitation.send-email',
+  payload: z.strictObject({ invitationId: z.uuid() }),
+  retry: { limit: 5, delaySeconds: 30, backoff: true },
+  timeoutSeconds: 60,
+  concurrency: 'standard',
+});
+
+// In the owning module's provider: register the handler in onModuleInit.
+this.jobs.register(sendInvitationEmail, async ({ invitationId }) => { /* … */ });
+
+// Enqueue in the transaction of the write that needs it: the job exists only if it commits.
+await this.database.transaction(async (tx) => {
+  const invitation = await createInvitation(tx, input);
+  await this.jobs.enqueue(tx, sendInvitationEmail, { invitationId: invitation.id });
+});
+```
+
+- The payload is validated when enqueued and again when run. It is stored as plain JSON, so it carries ids, never tokens or other secrets.
+- **Jobs run at least once, so handlers must be idempotent.** A job can run again after its work was done: the process died before the job was marked complete, it ran past its timeout, or a stop failed it. Check the state the job is about to change (the invitation already has its email, say) before acting.
+- A handler that throws is retried by the job's `retry` policy; after the last retry the job is kept as failed (pg-boss deletes finished jobs after 7 days). A payload that doesn't validate fails at once, without retries.
+- With several API instances, each job runs on one of them, and each scheduled occurrence is sent once (pg-boss claims it in the database). `concurrency: 'singleton'` also keeps two runs of one job from overlapping.
+- A job may be scheduled when its payload is empty: `jobs.register(job, handler, { cron, timeZone })`.
+
+### The cleanup
+
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry (a revoked session stays until then), invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+
+### In tests
+
+`NODE_ENV=test` defaults to `JOBS_RUNNER=off`, so the many test apps don't each run pg-boss and its connections. A test that enqueues or runs jobs sets `JOBS_RUNNER: 'on'` in its `loadConfig` call (see `src/jobs/jobs.spec.ts`), or drives a `JobRunner` directly on `database.openPool(2)` (`src/jobs/job-runner.spec.ts`). The test template database already has the `pgboss` schema. Closing the app stops the runner and waits until its connections have closed, so the harness can drop the database.
+
+## End-to-end tests
+
+`apps/e2e` (`@thrustq/e2e`, #213) runs [Playwright](https://playwright.dev/) in Chromium against the **production Docker images**, the ones CI's `images` job builds and Railway runs: Next.js `web`, NestJS `api`, PostgreSQL 18. Unit tests and the API tests stay with the code; this package holds the flows a person goes through, signed in as real people in real browsers ([user flows](../product/user-flows.md)).
+
+```bash
+pnpm install
+pnpm --filter @thrustq/e2e exec playwright install chromium   # once per machine
+pnpm --filter @thrustq/e2e e2e                                 # builds and starts the images, runs the tests, stops them
+```
+
+It needs Docker and nothing else running on port 3200 (the web app of the test stack; `E2E_PORT` changes it). The first run builds the images (a few minutes); later runs use Docker's layer cache.
+
+| What | How |
+| --- | --- |
+| Keep the images running between runs | `E2E_KEEP_STACK=1 pnpm --filter @thrustq/e2e e2e`: the next run starts in seconds. Stop them with `docker compose -f compose.smoke.yaml -f compose.e2e.yaml down --volumes`. |
+| Use images you started yourself | `E2E_STACK=external`: the global setup and teardown do nothing. CI does this. |
+| Two checkouts on one machine | Each needs its own stack: `E2E_PORT=3214 COMPOSE_PROJECT_NAME=thrustq-e2e-214 pnpm --filter @thrustq/e2e e2e`. Without that, a run takes down the images of the other. Give the same two variables to every `docker compose` command you run by hand. |
+| One test, or a look at it | `pnpm --filter @thrustq/e2e e2e -g "wrong code"`, add `--headed` or `--ui`. |
+| A failed test | `playwright-report/` (open with `pnpm --filter @thrustq/e2e e2e:report`) and `test-results/` hold the trace, screenshot and error context of failed tests only. In CI they are the `playwright` artifact of the run. |
+
+**The test stack** is `compose.e2e.yaml` laid over `compose.smoke.yaml`: the same images, with these changes, each for a reason:
+
+- The API runs with `NODE_ENV=development` and `MAIL_TRANSPORT=local`. The image's `NODE_ENV=production` refuses the local transport, because it writes sign-in links and codes to the log. The tests need that: `support/mailbox.ts` reads the email a person would get from the API's log, with the link and the code.
+- `PUBLIC_APP_URL` is `http://localhost:3200` (`E2E_PORT`), the origin the browser opens, and the web app is published on that port. The API checks the `Origin` of every write against it.
+- The sign-in rate limits are raised, because every test signs in from the one address of `web`. The limits themselves are tested in the API.
+
+**Rules for the tests** (so they stay stable):
+
+- **Every test starts as a fresh install.** An automatic fixture (`support/fixtures.ts`) empties every table of the app's schema before each test, so the first address to sign in creates the workspace (D17). So the tests run one after the other (`workers: 1`), and each uses addresses of its own (`newAddress()`), which keeps its emails apart in the log.
+- **Wait for conditions, never for time.** No `waitForTimeout` and no sleeps: assert on what the person would see (`expect(...).toBeVisible()`, `toHaveURL`), and for what is not on the page, such as an email, poll with `expect.poll` (`mailbox.waitFor`). Retries are off: a test that needs a second try is flaky and should fail.
+- **Two people are two browser contexts** (`newPerson()` in `support/people.ts`): their own cookies, storage and local database. The second person sees a change after a pull, without a reload: the app pulls on focus, after each push and every 30 seconds, so `expectAfterPull()` (`support/pull.ts`) asks for a pull by sending the focus event and looks again until the assertion holds. It never waits out the 30 seconds.
+- **Keyboard-only is proved, not assumed:** the keyboard test (`tests/issue-keyboard.spec.ts`) starts `guardAgainstMouse()` (`support/mouse-guard.ts`) in the page after the admin set-up, and ends by asserting that no `mousedown`, `pointerdown`, positioned `click` or similar event happened. A key press that activates a button sends a `click` with no position, which the guard ignores. A second test makes sure the guard sees a real click. The page is not reloaded in between, because the guard lives in it. Shortcuts are pressed with `Control` (`Control+k`, `Control+Enter`), not `ControlOrMeta`: the test browser says it is Windows, so the app listens for `Ctrl`.
+- **A key pressed into a page that is not listening yet is lost,** so the helpers in `support/issue-flows.ts` (`pressUntilOpen`, `openCommandMenu`, `selectIssue`, `choose`) look before each press and press again only until the dialog or the selection is there.
+- **A path with a promise is counted:** `Steps` (`support/steps.ts`) records each thing a person does and the time since the start, and the test asserts both (the invitation of success criterion 4: at most 10 steps for owner and invited person together, under 2 minutes).
+- **Find things as a person (or a screen reader) does:** by role and name, then label, then text. No CSS selectors, no test ids.
+- A test that finds a real bug in the app fixes it in the same pull request, with a test of its own.
+- **A new screen or state a spec reaches is checked with axe** (#217, below).
+- Helpers that need no browser (the log parser) have Vitest tests next to them and run with `pnpm test`.
+- **Connection loss has two simulations** (`support/connection.ts`): `goOffline(context)` is a real drop (`navigator.onLine` is false, the `offline` event fires, every request fails), and `blockSync(context)` is a flaky connection (pages load, every `/api/sync/*` request fails, the browser still says it is online). The app has no service worker, so a page that is not loaded yet cannot be opened offline and an offline reload fails: a test that reloads or closes the tab uses `blockSync`, and one that goes offline works on the page it is already on. Closing a tab is `page.close()` and a new page of the same context: the local database and its queue belong to the context.
+
+**Accessibility checks (axe).** `support/axe.ts` runs [axe-core](https://github.com/dequelabs/axe-core) (`@axe-core/playwright`) with the WCAG 2.0 to 2.2 A and AA rules on the screen as it is, once in the light mode and once in the dark mode (`page.emulateMedia({ colorScheme })`, the app follows `prefers-color-scheme`), and fails the test on any **serious or critical** finding. Minor and moderate ones are not failures; the [testing checklist](../design/accessibility.md#testing-checklist) reviews them. `tests/accessibility.spec.ts` walks the sign-in screens, the first run and the workspace (list, board, issue view, pickers, filters, command menu, create dialogs, settings, not found).
+
+- A new spec that reaches a new screen or state calls `await expectNoSeriousAxeViolations(page, 'Name of the screen')` there. The name is what the failure message shows. The failure is soft, so one run lists the findings of every screen; each finding gives the rule, the impact, the colour mode, the element's selector and HTML, and the rule's help page.
+- Fix a finding in the app, in the same pull request. Disabling a rule needs a reason next to it in `support/axe.ts`; one is off now: `label-content-name-mismatch`, an experimental rule that flags the decorative shortcut hint and counts (its reasons are in `support/axe.ts`).
+- Axe ignores pseudo-elements, so a hit area made with `::before` (the `touch-target` utility) is not seen: a control that must be 24 px (WCAG 2.5.8) is 24 px itself, with negative margins if the layout needs it.
+- Axe checks what the DOM and CSS say, not whether the page reads well, so it does not replace the manual checklist.
+
+CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change to the suite is merged only after it passed three times in a row, to catch flakiness.
+
+**What it costs in CI** (recorded on 2026-12-13, #214, 14 tests; update the row when the suite grows a lot):
+
+| Job | Time | Of which |
+| --- | --- | --- |
+| `e2e` | about 2.5 to 3 min | install and browser 30 s, build and start the images 80 s, the tests 40 s |
+| `check` (for comparison) | about 3.5 min | tests 2.5 min |
+| `images` (for comparison) | about 1 min | |
+
+The jobs run side by side, so a pull request waits for `check`, the slowest, and the suite adds nothing to the wait for now. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each (14 tests: 40 s).
+
+## CI
+
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `dev` and `main`.
+
+- **check:** commit messages, lint, types, tests against a real PostgreSQL, build, the [JavaScript bundle budget](performance.md#bundle-budget).
+- **images:** builds both Docker images, starts them with PostgreSQL, calls the API through the web app and checks that the API's job runner started.
+- **e2e:** builds the same images with `compose.e2e.yaml` and runs the Playwright tests of `apps/e2e` against them ([End-to-end tests](#end-to-end-tests)). It runs next to the other two, so it adds to the time of a pull request only when it is the slowest. Its time is recorded in that section.
+
+## Secrets
+
+- Local: `.env`, ignored by git. `.env.example` lists the names.
+- Production: Railway variables. Set them in the dashboard, never in `.railway/railway.ts`.
+- CI needs no secrets.
+
+## Deploy to Railway (one-time, by the owner)
+
+Nothing is deployed yet, because creating the project starts billing.
+
+1. Merge the setup into `main`. Production builds from `main`.
+2. Have a Railway account on the Hobby plan. Set the workspace's default region to EU West (Amsterdam), so the database lands there too.
+3. In Railway, give the GitHub app access to `Hagrid862/Thrustq`.
+4. Install the Railway CLI, then in the repository run `railway login`.
+5. Create an empty project named `thrustq` and link it: `railway init --name thrustq`.
+6. Preview with `railway config plan`. Check that it lists `postgres`, `api` and `web`, then run `railway config apply`.
+7. Give `web` a domain (service, Settings, Networking, Generate Domain). Do **not** give `api` one.
+8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok"}`.
+9. Turn on volume backups for `postgres` before real data goes in.
+10. Optional: turn on pull request environments (project settings). They are billed like production.
+
+The Railway file type-checks but has not been applied to a real project. If `plan` rejects the region name or the `API_URL` reference, fix it there.
+
+Railway's older `railway.json` files are deprecated and new services can't use them ([Railway docs](https://docs.railway.com/config-as-code)), hence the TypeScript file.
+
+## Email (Resend)
+
+The API's `mail/` module has two transports, chosen by `MAIL_TRANSPORT`:
+
+- `local` (the default outside production): nothing is sent. The email, sign-in link and code included, is written to the API's log.
+- `resend` (the default in production): sends through Resend. It needs `RESEND_API_KEY` and `EMAIL_FROM`.
+
+Production refuses to start with `local`, or without `RESEND_API_KEY` and `EMAIL_FROM`. So set both **before the first deploy** of `api`:
+
+1. Create a Resend account.
+2. Add a domain you own, and add the DNS records Resend shows (SPF, DKIM). Leave click tracking off (the default): it would send the sign-in link through a redirect.
+3. Create an API key with sending access only.
+4. Set `RESEND_API_KEY` and `EMAIL_FROM` on the `api` service in Railway. To send real email from your machine, add both and `MAIL_TRANSPORT=resend` to your local `.env`.

@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@import "../styles/generated/tokens.css";
+@import "../styles/generated/theme.css";
+
+/* Inter at 400, 500 and 600 only (tokens.md, Typography). The font files are loaded in layout.tsx. */
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --animate-shimmer: shimmer var(--motion-skeleton) var(--motion-skeleton-easing) infinite;
+
+  /* The skeleton highlight, from just left of a bar to just right of it. */
+  @keyframes shimmer {
+    to {
+      translate: 100% 0;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: dark light;
+    --skeleton-highlight: var(--text-disabled);
+  }
+
+  /* Lighter than `surface/skeleton` in both modes. */
+  @media (prefers-color-scheme: light) {
+    :root {
+      --skeleton-highlight: var(--surface-panel);
+    }
+  }
+
+  body {
+    @apply bg-surface-bg text-body text-text-secondary;
+  }
+
+  /* 2 px outside controls. Rows, sidebar items and segments add `-outline-offset-2` (inset). */
+  :focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+  }
+
+  /* Selected text. Selected rows and items are styled by their components. */
+  ::selection {
+    background: var(--accent-button);
+    color: var(--accent-on-button);
+  }
+
+  /*
+   * Reduced motion: opacity only, with the same durations. Keyframe animations (spin, shimmer, slide)
+   * are off, so fades that must survive are written as transitions.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    /* biome-ignore-start lint/complexity/noImportantStyles: must win over any component's motion. */
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      animation-name: none !important;
+      scroll-behavior: auto !important;
+      transition-property: opacity !important;
+    }
+    /* biome-ignore-end lint/complexity/noImportantStyles: end of the reduced motion rules. */
+  }
+}
+
+/*
+ * Phone web (accessibility.md, "Touch targets"): a control keeps its visual size and gets a 44 × 44 hit area, drawn as a
+ * transparent box centered on it (its "::before"). The control gets "position: relative" unless it is already absolute,
+ * fixed or sticky. An ancestor with "overflow" that is shorter than 44 px clips the box, so give it room.
+ */
+@utility touch-target {
+  @media (width < 48rem) {
+    &:not(.absolute, .fixed, .sticky) {
+      position: relative;
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      translate: -50% -50%;
+    }
+  }
+}
+
+/* The 48 px grid of `border/default` lines behind `auth/brand-panel` and `auth/brand-hero` (decorative). */
+@utility auth-grid {
+  background-image:
+    linear-gradient(to right, var(--border-default) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-default) 1px, transparent 1px);
+  background-size: 48px 48px;
+}

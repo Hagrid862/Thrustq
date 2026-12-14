@@ -1,0 +1,237 @@
+import type { INestApplication } from '@nestjs/common';
+import { apiErrorSchema, currentUserSchema } from '@thrustq/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
+import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { createInvitation } from '../test/factories.js';
+import {
+  as,
+  createWorld,
+  expectAbsent,
+  expectPresent,
+  startApp,
+  type TrackedRow,
+  type Viewer,
+  viewerKinds,
+  viewers,
+  type World,
+} from './world.js';
+
+// Success criterion 2, the server's half (#211): the read paths that have a route of their own, as every kind of
+// person. Pull is in `pull-paths.spec.ts`. The titles name the routes, and `coverage.spec.ts` checks that.
+//
+// There is no route that returns one issue, an alias, a comment, an Activity entry or search results: they all travel
+// through pull (the web client resolves a URL, an old ID and a search against its local copy). That is a path of this
+// suite too: `coverage.spec.ts` fails when a route appears that the inventory in `paths.ts` doesn't know.
+
+/** What the owner of W alone may read in the export: the rows of the world that the owner may receive. */
+const exportedByOwner = (row: TrackedRow) =>
+  row.workspace === 'W' && row.to.includes('owner') && ['team', 'project', 'issue', 'comment'].includes(row.entity); // personal rows (saved views, markers) are not workspace data
+
+describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', () => {
+  const database = setupTestDatabase();
+  let app: INestApplication;
+  let world: World;
+  let token: string;
+
+  beforeAll(async () => {
+    app = await startApp(database.url);
+    world = await createWorld(database.db, app);
+    // A pending invitation to the private project S and one of the other workspace, each with an address to find.
+    token = createInvitationToken();
+    await createInvitation(database.db, {
+      workspaceId: world.workspaceId,
+      kind: 'link',
+      tokenHash: hashInvitationToken(token),
+      invitedById: world.people.owner,
+      teamId: world.ids.teamT,
+      projectId: world.ids.projectS,
+    });
+    const email = await createInvitation(database.db, {
+      workspaceId: world.workspaceId,
+      kind: 'email',
+      email: 'zq-invitee@example.test',
+      invitedById: world.people.owner,
+      projectId: world.ids.projectS,
+      teamId: world.ids.teamT,
+    });
+    expect(email.email).toBe('zq-invitee@example.test');
+    await createInvitation(database.db, {
+      workspaceId: world.otherWorkspaceId,
+      kind: 'email',
+      email: 'zq-foreign-invitee@example.test',
+      invitedById: world.people.outsider,
+    });
+  });
+
+  afterAll(() => app?.close());
+
+  const as_ = (viewer: Viewer | null) => as(app, viewer ? world.people[viewer] : null);
+  const label = (viewer: Viewer) => `${viewer} (${viewerKinds[viewer]})`;
+
+  /** Every needle of every row of W the person may not receive. */
+  const hiddenFrom = (viewer: Viewer) =>
+    world.rows.filter((row) => row.workspace === 'W' && !row.to.includes(viewer)).flatMap((row) => row.needles);
+  const expectNothingHidden = (viewer: Viewer, text: string) => {
+    for (const needle of hiddenFrom(viewer)) expectAbsent(text, needle, label(viewer));
+  };
+
+  describe('GET /api/workspaces/{workspaceId}/export', () => {
+    it('gives the owner everything the owner may see, and only this workspace', async () => {
+      const response = await as_('owner').get(`/api/workspaces/${world.workspaceId}/export`);
+      expect(response.status).toBe(200);
+      for (const row of world.rows.filter(exportedByOwner)) {
+        for (const needle of row.needles) expectPresent(response.text, needle, row.name);
+      }
+      for (const row of world.rows.filter((candidate) => candidate.workspace === 'X')) {
+        for (const needle of row.needles) expectAbsent(response.text, needle, `${row.name} is another workspace's`);
+        expectAbsent(response.text, row.id, 'answer');
+      }
+    });
+
+    it('is refused to a member who is not an owner (403), whatever they may see, with nothing in the body', async () => {
+      for (const viewer of ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
+        const response = await as_(viewer).get(`/api/workspaces/${world.workspaceId}/export`);
+        expect(response.status, label(viewer)).toBe(403);
+        expect(apiErrorSchema.parse(response.body).code).toBe('forbidden');
+        expectNothingHidden(viewer, response.text);
+      }
+    });
+
+    it('answers 404, as for a workspace that does not exist, to a former owner, another workspace’s owner and a stranger', async () => {
+      const missing = await as_('stranger').get('/api/workspaces/0193f500-0000-7000-8000-00000000dead/export');
+      expect(missing.status).toBe(404);
+      for (const viewer of ['former', 'outsider', 'stranger'] as const) {
+        const response = await as_(viewer).get(`/api/workspaces/${world.workspaceId}/export`);
+        expect(response.status, label(viewer)).toBe(404);
+        expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        expectNothingHidden(viewer, response.text);
+      }
+    });
+
+    it('gives another workspace’s owner their own workspace and nothing of this one', async () => {
+      const response = await as_('outsider').get(`/api/workspaces/${world.otherWorkspaceId}/export`);
+      expect(response.status).toBe(200);
+      expectPresent(response.text, 'zq-foreign-project', 'answer');
+      for (const row of world.rows.filter((candidate) => candidate.workspace === 'W')) {
+        for (const needle of row.needles) expectAbsent(response.text, needle, row.name);
+        expectAbsent(response.text, row.id, `${row.name} id`);
+      }
+    });
+
+    it('is refused without a session (401)', async () => {
+      expect((await as_(null).get(`/api/workspaces/${world.workspaceId}/export`)).status).toBe(401);
+    });
+  });
+
+  describe('GET /api/invitations', () => {
+    it('lists the pending invitations to the owner only, and a member gets 403 whatever project they name', async () => {
+      const list = await as_('owner').get('/api/invitations');
+      expect(list.status).toBe(200);
+      expectPresent(list.text, 'zq-invitee@example.test', 'answer');
+      expectAbsent(list.text, 'zq-foreign-invitee', 'answer');
+
+      for (const viewer of ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
+        for (const query of [
+          `?projectId=${world.ids.projectS}`,
+          `?projectId=${world.ids.projectP}`,
+          '?projectId=0193f500-0000-7000-8000-00000000dead',
+        ]) {
+          const response = await as_(viewer).get(`/api/invitations${query}`);
+          // The same answer for a project that is there and a project that is not, so it confirms nothing.
+          expect(response.status, `${label(viewer)} ${query}`).toBe(403);
+          expectAbsent(response.text, 'zq-invitee', 'answer');
+        }
+      }
+    });
+
+    it('answers 404 to a former owner and a stranger, and shows another workspace’s owner only their own invitations', async () => {
+      for (const viewer of ['former', 'stranger'] as const) {
+        const response = await as_(viewer).get('/api/invitations');
+        expect(response.status, label(viewer)).toBe(404);
+        expectAbsent(response.text, 'zq-invitee', 'answer');
+      }
+      const own = await as_('outsider').get('/api/invitations');
+      expect(own.status).toBe(200);
+      expectPresent(own.text, 'zq-foreign-invitee', 'answer');
+      expectAbsent(own.text, 'zq-invitee@example.test', 'answer');
+      // Naming a project of W from X is not found, never an empty list.
+      const naming = await as_('outsider').get(`/api/invitations?projectId=${world.ids.projectS}`);
+      expect(naming.status).toBe(404);
+      expectAbsent(naming.text, 'zq-secret', 'answer');
+      // And the owner of W can't name X's.
+      const foreignProject = world.rows.find((row) => row.workspace === 'X' && row.entity === 'project');
+      expect((await as_('owner').get(`/api/invitations?projectId=${foreignProject?.id}`)).status).toBe(404);
+    });
+  });
+
+  describe('POST /api/invitations/lookup', () => {
+    it('shows the invitation, with the private project it leads to, to whoever holds the token: that is what the token is for', async () => {
+      const response = await as_(null).post('/api/invitations/lookup', { token });
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        status: 'pending',
+        invitation: { project: { name: 'Secret zq-secret-project' } },
+      });
+      // Nothing beyond what the invitee is shown: no issue, comment or other project, no member list, and a masked address.
+      for (const row of world.rows.filter((candidate) =>
+        ['issue', 'comment', 'project_member'].includes(candidate.entity),
+      )) {
+        for (const needle of row.needles) expectAbsent(response.text, needle, row.name);
+        expectAbsent(response.text, row.id, 'answer');
+      }
+      expectAbsent(response.text, world.ids.projectP, 'answer');
+    });
+
+    it('answers a guessed token 404 and a used, revoked or expired one with a status only, naming nothing', async () => {
+      const guessed = await as_('nonMember').post('/api/invitations/lookup', { token: createInvitationToken() });
+      expect(guessed.status).toBe(404);
+      expectNothingHidden('nonMember', guessed.text);
+      for (const [column, value] of [
+        ['acceptedAt', new Date()],
+        ['revokedAt', new Date()],
+        ['expiresAt', new Date(Date.now() - 1000)],
+      ] as const) {
+        const used = createInvitationToken();
+        await createInvitation(database.db, {
+          workspaceId: world.workspaceId,
+          kind: 'link',
+          tokenHash: hashInvitationToken(used),
+          invitedById: world.people.owner,
+          projectId: world.ids.projectS,
+          teamId: world.ids.teamT,
+          [column]: value,
+        });
+        const response = await as_(null).post('/api/invitations/lookup', { token: used });
+        expect(response.status, column).toBe(200);
+        expect(Object.keys(response.body as object), column).toEqual(['status']);
+        expectAbsent(response.text, 'zq-secret', 'answer');
+      }
+    });
+  });
+
+  describe('POST /api/invitations/accept', () => {
+    it('is refused without a session (401) and gives a guessed token nothing (404)', async () => {
+      expect((await as_(null).post('/api/invitations/accept', { token })).status).toBe(401);
+      const guessed = await as_('stranger').post('/api/invitations/accept', { token: createInvitationToken() });
+      expect(guessed.status).toBe(404);
+      expectNothingHidden('stranger', guessed.text);
+    });
+  });
+
+  describe('GET /api/auth/me', () => {
+    it('names the person’s own workspace and role, and never another workspace’s, a former one’s or a private row', async () => {
+      for (const viewer of viewers) {
+        const response = await as_(viewer).get('/api/auth/me');
+        expect(response.status, label(viewer)).toBe(200);
+        const me = currentUserSchema.parse(response.body);
+        const inW = ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
+        if (inW) expect(me.workspace?.id, label(viewer)).toBe(world.workspaceId);
+        else if (viewer === 'outsider') expect(me.workspace?.id).toBe(world.otherWorkspaceId);
+        else expect(me.workspace, `${label(viewer)} has no current workspace`).toBeNull();
+        expectNothingHidden(viewer, response.text);
+        if (viewer !== 'outsider') expectAbsent(response.text, 'zq-foreign', 'answer');
+      }
+    });
+  });
+});

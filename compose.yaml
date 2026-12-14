@@ -1,0 +1,17 @@
+# Local PostgreSQL for development. The password is for this machine only.
+name: thrustq
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: thrustq
+      POSTGRES_PASSWORD: thrustq
+      POSTGRES_DB: thrustq
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "thrustq"]
+      interval: 2s
+      retries: 30
+volumes:
+  db:

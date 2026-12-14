@@ -1,0 +1,47 @@
+import type { ActivityEventKind } from '../issue.js';
+import type { MutationName } from './mutations.js';
+
+/**
+ * Which Activity kinds each mutation writes (data model, `activity_event`; one entry per change). `[]` is a mutation
+ * that changes no issue or comment: it records no Activity. The web client keeps a sentence for every kind, and a test
+ * walks the mutation registry against this list, so a new mutation can't ship without Activity wording or without
+ * saying that it has none.
+ *
+ * `assignee_changed` also appears on every mutation that takes away someone's access: the unassignment of D9 is an
+ * entry with `reason: 'lost_access'`, recorded as the person whose action caused it.
+ */
+export const mutationActivityKinds = {
+  'issue.create': ['issue_created'],
+  'issue.set_title': ['title_changed'],
+  'issue.set_description': ['description_changed'],
+  'issue.set_status': ['status_changed'],
+  'issue.set_priority': ['priority_changed'],
+  'issue.set_assignee': ['assignee_changed'],
+  'issue.add_label': ['label_added'],
+  'issue.remove_label': ['label_removed'],
+  'issue.set_due_date': ['due_date_changed'],
+  'issue.set_parent': ['parent_changed'],
+  'issue.move': ['parent_changed', 'moved', 'assignee_changed'],
+  'comment.create': ['comment_created'],
+  'comment.edit': ['comment_edited'],
+  'comment.delete': ['comment_deleted'],
+  'label.create': [],
+  'assignment.mark_seen': [],
+  'assignment.mark_all_seen': [],
+  'saved_view.create': [],
+  'saved_view.update': [],
+  'saved_view.delete': [],
+  'workspace.rename': [],
+  'workspace_member.set_role': ['assignee_changed'],
+  'workspace_member.remove': ['assignee_changed'],
+  'team.create': [],
+  'team.rename': [],
+  'team_member.add': [],
+  'team_member.remove': ['assignee_changed'],
+  'project.create': [],
+  'project.rename': [],
+  'project.set_access': ['assignee_changed'],
+  'project.archive': [],
+  'project_member.add': [],
+  'project_member.remove': ['assignee_changed'],
+} as const satisfies Record<MutationName, readonly ActivityEventKind[]>;

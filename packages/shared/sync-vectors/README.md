@@ -1,0 +1,103 @@
+# Sync test vectors
+
+Shared test cases for the [sync protocol](../../../docs/architecture/sync-protocol.md#test-vectors). The server tests run them against the API; the web client and the Swift client run them against their own sync engine. Same files everywhere, so the implementations can't drift apart (ADR 0002, Testing).
+
+Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.ts`](../src/sync/vectors.ts), and `checkSyncVector` checks that its steps fit together. A unit test runs both on every file here. TypeScript code reads them as `@thrustq/shared/sync-vectors/<name>.json`.
+
+| File                          | Case                                                                                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `1-first-sync.json`           | First sync: Ben gets the public project, never the private one (spike case 1)                                                                   |
+| `2-offline-change.json`       | A queued change is applied once; sending it again changes nothing (spike case 2)                                                                |
+| `3-removed-from-private.json` | Removal purges rows, references and queued mutations (spike case 3)                                                                             |
+| `4-moved-into-private.json`   | An issue moved into a private project disappears with its Activity (spike case 4)                                                               |
+| `5-concurrent-status.json`    | Concurrent status changes: the later one wins, both are in Activity (spike case 5)                                                              |
+| `6-offline-create.json`       | Offline issue creation: `WEB-?` until the push numbers it, applied once (#100)                                                                  |
+| `7-concurrent-fields.json`    | Different fields both win; a stale description is rejected, nothing overwritten (#101)                                                          |
+| `8-comments.json`             | Only the author edits; a delete wins over a later edit; a repeated delete is a no-op (#119)                                                     |
+| `9-sub-issues.json`           | One level, one project: a cycle and another project are rejected, a move clears sub-issues (#202)                                               |
+| `10-saved-views.json`         | Personal saved views: only the owner receives them, a view of a lost project keeps working (#128)                                               |
+| `11-assignment-markers.json`  | The "new" marker: only the assignee gets it, seen once, gone with the assignment (#196)                                                         |
+| `12-labels-and-titles.json`   | A new label needs a free name; add and remove label are no-ops when there is nothing to do; titles are stored trimmed (#102, #101)              |
+| `13-teams.json`               | An owner creates and renames teams and changes who is in them; a member may not; joining bootstraps, leaving purges (#90)                       |
+| `14-projects.json`            | Create, rename, archive, open and close projects, and who is in a private one; the Triage project stays public and open (#93, #204)             |
+| `15-workspace-members.json`   | Rename the workspace, roles and removals: the last owner stays, a removed person's assignments are cleared and their pull is refused (#95, #96) |
+| `16-comment-edit.json`        | The author edits a comment; the same text again changes nothing; nobody else may (#119)                                                         |
+
+## Format
+
+```json
+{
+  "format": 1,
+  "protocol_version": 1,
+  "name": "2-offline-change",
+  "title": "Offline status change: queued, applied once, the duplicate send changes nothing",
+  "source": "Spike case 2",
+  "actors": { "ana": { "user_id": "…00a1", "client_id": "…c1a1" } },
+  "clients": ["ana"],
+  "seed": { "workspace": [{ "id": "…0001", "name": "Acme", "…": "…" }], "issue": ["…"] },
+  "server_values": ["0193b000-0000-7000-8000-000000000001"],
+  "steps": [{ "do": "pull", "actor": "ana", "request": {}, "response": { "status": 200, "body": {} } }]
+}
+```
+
+| Key                | Meaning                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`           | The version of this format, `1`                                                                                                                         |
+| `protocol_version` | The protocol version the vector tests                                                                                                                   |
+| `name`             | The file name without `.json`                                                                                                                           |
+| `actors`           | The people: the user each one signs in as, and the `client_id` of their device                                                                          |
+| `clients`          | The actors whose device a client runner simulates. Other actors only act on the server (Nora moving an issue)                                           |
+| `seed`             | The server's rows before the first step, by entity, in [wire form](../../../docs/architecture/sync-protocol.md#rows-on-the-wire). Exactly one workspace |
+| `server_values`    | IDs in expected responses that the server makes (an Activity entry, an alias). See [comparing](#comparing-responses)                                    |
+| `steps`            | In order. Each has `do` and an optional `note`                                                                                                          |
+
+Steps:
+
+| `do`            | Fields                                            | Server runner                                                                                                                                     | Client runner                                                                                                                                                                                                                                             |
+| --------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pull`          | `actor`, `request`, `response`                    | Sends `request` as `actor`, compares the answer with `response`                                                                                   | Makes the actor's client pull now. Its request must equal `request`; it gets `response`                                                                                                                                                                   |
+| `push`          | `actor`, `request`, `response`, `retry?`          | Same, for push                                                                                                                                    | Same, for push. Skipped when `retry` is `true`: see [retries](#retries)                                                                                                                                                                                   |
+| `act`           | `actor`, `mutation`                               | Skipped                                                                                                                                           | The person makes a change: the client queues this envelope and applies it to its view                                                                                                                                                                     |
+| `expect_client` | `actor`, `view?`, `absent?`, `lacks?`, `pending?` | Skipped                                                                                                                                           | `view`: rows the screen shows (the confirmed copy with the queue replayed), compared on the listed columns. `absent`: IDs not in the view. `lacks`: strings found nowhere in the local database, queue included. `pending`: queue entries not yet applied |
+| `expect_server` | `rows?`, `absent?`, `count?`                      | `rows`: rows in the tables, compared on the listed columns. `absent`: IDs not in the tables. `count`: number of rows of `entity` matching `where` | Skipped                                                                                                                                                                                                                                                   |
+
+`response` is `{ "status": 200, "body": … }` with a pull or push response, or another status with the API's error body.
+
+### Retries
+
+`"retry": true` marks a push sent again because its response was lost. It repeats the `request` of that actor's push before it, and expects the same `response`: the server stored the results and runs nothing again. `checkSyncVector` refuses a retry that differs, apart from `message` and `requestId`. It also refuses a retry of a push whose response has an `error` result: an `error` is not stored, so sending that mutation again runs it for the first time and may answer differently. Write that as a plain push with the answer it gets then.
+
+### Seeding
+
+The runner inserts the seed directly, without change log entries, then starts the steps. Columns the wire doesn't carry get these values: `user.created_at` and `updated_at` the workspace's `created_at`; `project.next_issue_number` one more than the highest `issue_alias.number` in the project; `workspace_counter.last_seq` `0`.
+
+### Comparing responses
+
+- **Cursors** are opaque, so a vector names them (`"ana-1"`). A name in a response binds to the cursor the server actually answered; a request with that name sends the bound cursor. Several names may bind to the same cursor.
+- **Server values**: each ID listed in `server_values` stands for whatever ID the server made. It binds at its first appearance in a response; later appearances must be the same ID, and two listed IDs never bind to the same one.
+- **Timestamps** that appear in the seed compare exactly. Any other timestamp in an expected response stands for "a timestamp the server wrote" and matches any valid one. The same holds for the rows of an `expect_client` `view`, where it stands for a time the client wrote (the moment a marker was marked as seen).
+- `changes`, `purge` and `bootstrap` lists compare as sets: each `(entity, id)` appears at most once, and the spec's order is only for readability. `results` compare in order.
+- `message` and `requestId` are not compared; they are for logs. Of `details.issues`, only the `path`s are compared.
+
+A client runner feeds the responses exactly as written. Client runners don't need a server.
+
+## Adding a vector
+
+Write the file, run `pnpm --filter @thrustq/shared test`, and fix what `checkSyncVector` reports. Reuse the cast of the [spec examples](../../../docs/architecture/sync-protocol.md#conventions): IDs start with `01939000-0000-7000-8000-`, mutation IDs with `0193a000-`, and server-made IDs with `0193b000-`.
+
+## Coverage
+
+Every mutation of `mutationRegistry` has a vector in which it is **applied** (a rejection alone doesn't show it working). `appliedMutations` in [`src/sync/vectors.ts`](../src/sync/vectors.ts) lists them, and a unit test fails when a mutation of the registry is missing from it: a new mutation brings its vector, and the server and every client run it. Add the mutation to a vector that fits, or write a new one, in the same pull request.
+
+### Recording a vector
+
+A vector's answers are what the server says, so write the steps and let the real API fill in the answers with `apps/api/src/sync/record-vector.spec.ts`: give it the vector without the answers (`response: null`; no `held` in pull requests, which it fills in as the client's engine would send it; a pull names an earlier cursor as `<actor>-<n>`) and it writes the finished file:
+
+```bash
+RECORD_VECTOR_IN=steps.json RECORD_VECTOR_OUT=packages/shared/sync-vectors/17-name.json \
+  pnpm --filter @thrustq/api test src/sync/record-vector.spec.ts
+```
+
+It names the IDs the server makes (`server_values`) and the cursors, writes the time of rows the server made as one fixed time, and fills in the `id` of `expect_client` rows that name a server-made ID. Then **read every answer against [the protocol](../../../docs/architecture/sync-protocol.md) before keeping it**: a recorded answer is a claim about the protocol, not a snapshot of the code. Check it with `pnpm --filter @thrustq/shared test`, the API's `push-vectors.spec.ts` and the web client's `lib/sync/vectors.test.ts`.
+
+Two things a vector written for a client has to respect: the client queues the arguments **as the shared schema parses them** (a title is already trimmed), so the request of a client's push has to be the parsed one; show what the server does with untrimmed text from an actor that is not in `clients`. And a client sends every pending entry in one request, so a client's push step has to name all of its `act`s since its last push.

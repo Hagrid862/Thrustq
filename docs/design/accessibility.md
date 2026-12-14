@@ -1,0 +1,184 @@
+# Accessibility
+
+> Issue: [#18 Accessibility guidelines](https://github.com/Hagrid862/Thrustq/issues/18) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system", section 09
+>
+> **Figma is the visual source; this doc is the written spec.** Target: **WCAG 2.2 AA** on the web, plus the platform equivalents natively. Builds on [tokens](tokens.md), [platform differences](../product/platform-differences.md#accessibility) and the [glossary](../product/glossary.md).
+
+## Contrast
+
+| What | Minimum |
+| --- | --- |
+| Text (`text/primary`, `secondary`, `tertiary`, `accent/text`) on every surface it sits on | **4.5:1** (3:1 only at 18 px+, or 14 px+ semi-bold) |
+| Non-text: status and priority icons, label dots, focus ring, input borders | **3:1** |
+| `text/disabled` | Exempt (inactive UI only) |
+
+**Verified pairs** (by script, 2026-12-06, both modes; full numbers in [tokens.md](tokens.md#colors)):
+- Every text token ≥ 4.5 on all seven surfaces. Tightest: dark `text/tertiary` 4.85, light `text/tertiary` 4.60, light `accent/text` 4.84.
+- Every status, priority, label and focus pair ≥ 3.0 on panel, selected and bg. Tightest (light, on selected): `label/green` 3.14, `status/in-progress` 3.25, `accent/focus` 3.31.
+- `border/input` ≥ 3.0 on panel, raised and bg.
+
+**Rule:** `border/input` is **never used on `surface/selected` or `surface/hover`** (it drops to 2.89–3.19 there). Inputs don't sit inside selected or hovered rows.
+
+Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text carries the meaning, not the border.
+
+**Filters panel (#24):** a labelled `complementary` region, "Filters". The toggle has `aria-pressed` and its badge is part of its name ("Filter, 3 active"). Section headers are buttons with `aria-expanded` (`Enter` / `Space`); options are checkboxes (`Space`). `Tab` moves through headers and open options; `Esc` closes the panel and returns focus to the toggle. Contrast checked by script in both modes: no failures.
+
+**Buttons, filter chips, segmented control (#33):** 164 state pairs checked by script in both modes. One failure, fixed: the light pressed shortcut hint on secondary and text buttons was `text/tertiary` on `border/default` (3.87); it now uses `text/secondary` (4.8). Lowest text pair after the fix: the filter chip operator when pressed, 4.85 dark / 4.6 light. Lowest ring pair: light focus ring on the page background, 3.5. Below 3:1 but decorative (the text explains the boundary): secondary button border (1.56 / 1.52), chip and segmented-control borders (1.28 / 1.36). Disabled is exempt.
+
+**Inputs and pickers (#34):** contrast checked by script in both modes. Input edge `border/input` 3.58 / 3.31 on raised, 3.31 / 3.31 on overlay (lowest 3.05 on the light page background); hover edge `text/tertiary` 5.45 / 5.27; error edge and text `danger/text` ≥ 5.32 dark and 5.55 light on raised, panel and overlay (light value `#C2331F` since #35; edge on the page background 6.60 / 5.11); placeholder `text/tertiary` 5.45 / 5.27. Picker item label on overlay, hover and pressed ≥ 11.48; the check (`accent/text`) ≥ 4.65 on pressed; the active outline `accent/focus` on the hover fill 7.09 / 3.34. Status, priority and label icons on the hover fill ≥ 3.16 and on the pressed fill ≥ 3.00 (tightest: dark `status/canceled` 3.0017, light `label/green` 3.0138). One failure, fixed: reusing `surface/segment-selected` for the light pressed item put `label/green` at 2.93; the new `surface/overlay-pressed` fixes it. Disabled is exempt. The picker edge (1.33 / 1.52) and divider are decorative.
+
+## Focus
+
+- Every interactive element shows a focus ring on **`:focus-visible`** (keyboard focus), not on mouse clicks.
+- Ring: **2 px `accent/focus`**. Offset **2 px** outside on controls (buttons, inputs, chips), **−2 px** (inset) on rows, sidebar items and segments so the parent's edge doesn't clip it.
+- In Figma the ring is a separate `focus-ring` layer: a 2 px `accent/focus` stroke, 2 px outside the button; inside the segment for segments, because the segmented control clips its children. On the web it's `outline` + `outline-offset`, not a box-shadow spread.
+- Never remove the outline without replacing it. Never rely on a color change alone.
+- Focus order follows the visual order: sidebar, header, content. Dialogs and the command menu trap focus and return it to where it came from on close.
+
+## Buttons
+
+- **Icon-only buttons** (More, Create issue, sidebar toggle) always have an `aria-label` with the action ("More", "Create issue") **and** a tooltip that adds the shortcut ("Create issue `C`").
+- The visible shortcut hint on a labeled button is decorative for screen readers; expose the shortcut with `aria-keyshortcuts` instead.
+- Disabled buttons use `disabled` (or `aria-disabled` when they must stay focusable to explain why).
+
+## Inputs and fields
+
+- A visible `<label>` for every input. A placeholder never replaces a label (the search input has no visible label, so it carries `aria-label="Search issues"`).
+- Error: `aria-invalid="true"` and `aria-describedby` pointing at the message under the input. The message says what to do ("Use 2–5 letters"); the red edge alone never signals an error. Validate on blur or submit, not on every keystroke.
+- Focus: the 2 px `focus-ring`, 2 px outside, edge unchanged. Hover only strengthens the edge (`text/tertiary`); the fill never changes, because `surface/hover` under `border/input` drops below 3:1.
+- Disabled uses `disabled` and leaves the tab order. `/` focuses search from anywhere; `Esc` clears the query, a second `Esc` blurs.
+
+## Pickers
+
+- Pattern: the filter input is `role="combobox"` with `aria-expanded` and `aria-controls`; the list is `role="listbox"`, items `role="option"` with `aria-selected` for the checked value. The labels picker adds `aria-multiselectable="true"`.
+- Focus stays in the filter input. The active item (moved with `↑` / `↓`, or the first match while typing; `J` / `K` type letters here, because focus is in the filter) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline, not by tint alone.
+- `Enter` picks. Status, priority and assignee close on pick; labels stay open and toggle the check. `Esc` closes and returns focus to the trigger; a picker opened on a list row or a board card returns it to the row or card, which announces its whole name with the new value. `Tab` doesn't leave the popover.
+- Checked is the check icon, not color. Disabled options use `aria-disabled="true"` and are skipped by the arrows ("Create label" while offline, with the line "Needs a connection").
+- "No results" is plain text in a polite live region.
+
+## Menus and command menu
+
+- **Menu:** `role="menu"` with `role="menuitem"` rows and roving focus. `↑` / `↓` or `J` / `K` move, `Enter` runs, `→` opens a submenu and `←` closes it, `Esc` closes and returns focus to the trigger. Disabled items use `aria-disabled="true"` and are skipped. The active row is shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline.
+- **Destructive item:** `picker/item` `Tone=danger`: `danger/text` plus the verb in the label ("Remove Ana", "Sign out"); the red is never the only signal. A removal opens a confirm dialog.
+- **Copy actions** (Copy issue ID, Copy link, Copy prompt) are menu items and command-menu items; each confirms with a polite toast ("Issue ID copied", "Link copied", "Prompt copied").
+- **Command menu:** `role="dialog"` with `aria-modal="true"` and an accessible name ("Command menu"). The input is a combobox, the list a listbox with `aria-activedescendant`, groups are `role="group"` labelled by their `command/group`. Focus is trapped, and restored to where it came from on close. "No results" is plain text in a polite live region. Nested step: the step name is part of the input's accessible name ("Move to project, Find a project…"). The step chip (`command/step-chip`) is a button with the accessible name "Back" and a visible focus ring; activating it, `Esc` or `Backspace` on an empty query goes back one step. The scrim behind the menu is decorative (`aria-hidden`); clicking it closes the menu.
+- **Contrast (#35, by script, both modes):** group label, placeholder, "No results" and footer hints `text/tertiary` on `surface/overlay` 5.03 / 5.27 and on `surface/overlay-hover` 4.56 / 4.64; item text and the step chip at least 5.48; status icons on overlay, hover and pressed at least 3.13 (light). Step chip (2026-12-07): label `text/secondary` on `surface/overlay-hover` 6.12 / 5.74, `text/primary` on `surface/overlay-pressed` 11.48 / 15.02 and on `border/strong` 10.20 / 11.80; focus ring on overlay 7.82 / 3.80. One failure, fixed: light `danger/text` on `surface/overlay-hover` and `surface/overlay-pressed` was 4.28 and 4.08, so it moved from `#D03A28` to `#C2331F` (4.88 and 4.65; dark 4.83 and 4.50). The tightest text pair is now dark `danger/text` on the pressed fill (4.50). Disabled is exempt. The menu edge and dividers (1.28–1.52) are decorative.
+
+## Feedback
+
+- **Toast:** `role="status"` in a polite live region, the same text as shown. Only a rollback that needs action uses `role="alert"`. Timer pauses on hover and focus; the action button is reachable with `Tab` while the toast shows. A rollback names the issue (WEB-42) and the reason.
+- **Dialog:** `role="alertdialog"` for the destructive confirm, `role="dialog"` otherwise, `aria-modal="true"`, labelled by the title and described by the body. The `overlay/scrim` behind it is decorative and inert; a click on it does not confirm anything. Focus is trapped, starts on the least destructive button (Cancel) in the destructive dialog, and returns to the trigger on close. `Esc` cancels.
+- **Tooltip:** `role="tooltip"` linked with `aria-describedby`; the shortcut is also exposed with `aria-keyshortcuts` on the control. It appears on keyboard focus, is dismissible with `Esc` and stays while hovered (WCAG 1.4.13).
+- **Skeleton:** the list has `aria-busy="true"`, the bars are `aria-hidden`; nothing is announced. With reduced motion there is no shimmer: the bars are static.
+- **Toast position:** bottom-right, so it never covers the sidebar footer and the sync indicator.
+- **Contrast (#36, by script, both modes):** toast, title and tooltip text `text/primary` on `surface/overlay` 13.58 / 17.91; icons, body and the text button `text/secondary` 6.75 / 6.53; the rollback icon and `button` `Type=danger-text`: `danger/text` on overlay 5.32 / 5.55, hover 4.83 / 4.88, pressed 4.50 / 4.65 (`danger-text` on the panel 6.22 / 5.55, on a hovered comment 5.65 / 4.88); the filled `Type=danger` button (2026-12-07): `danger/on-button` (white) on `danger/button` 5.55 / 5.55, on hover 4.86 / 6.98, on pressed 6.98 / 8.79, focus ring on the overlay 7.82 / 3.80; keycap `text/tertiary` on `surface/raised` 5.45 / 5.27; "Make public" 9.51 / 5.55. The earlier failure (light 4.07 on a pressed secondary button) is fixed by `Type=danger`, which presses with `surface/overlay-pressed`. All `danger/text` pairs were re-run on 2026-12-07 in both modes: no failures. Skeleton bars (`surface/skeleton` on panel, 1.53 / 1.49 since 2026-12-07; were `surface/hover`, 1.10 / 1.14) are decorative placeholders, hidden from assistive tech. The scrim is decorative: the level-3 surface stands 1.26 / 2.06 above the scrimmed panel and keeps its `border/strong` edge and shadow.
+
+## Board
+
+- Columns are `role="group"` labelled by their heading (status name and count). Cards are list items with `aria-roledescription="draggable issue"`; the selected card holds focus (one roving `tabindex`), so the selection is announced like in the list.
+- Keyboard drag: `Space` picks up, `↑` `↓` `←` `→` move, `Space` drops, `Esc` cancels and returns the card. Each step is announced in the polite live region ("Picked up WEB-42", "Moved to In Review"). The arrows choose the status (a column sorts itself by priority, then newest, so `↑` `↓` choose nothing and say so); the card stays where it is, lifted, and the target column shows its tint and insertion line. While a card is up, `Enter`, `S` `P` `A` `L` `I` and the selection keys wait. The pickers open below the selected card. Everything the mouse drag does is possible without it (success criterion 5).
+- Not color alone: the selected outline, the focus ring and the insertion line are shapes; the dragged card also lifts (shadow). The drop target is the lane tint plus the insertion line (no outline since 2026-12-07).
+- **Card details:** the due date, sub-issue count and comment count are text with an icon, read as "Due Dec 12", "2 of 5 sub-issues done", "3 comments" (icons `aria-hidden`). Details that don't fit in the card's two rows are not shown on the card; the issue view has them all.
+- **Contrast (#37, by script, both modes):** title `text/primary` ≥ 12.65 on raised, hover, selected and overlay; ID and count `text/tertiary` ≥ 4.55 (tightest: light on the hover fill 4.55, dark 4.69; selected 4.85 / 4.60; raised 5.45 / 5.27); chip text and priority bars `text/secondary` ≥ 5.64; status icon and label dots ≥ 3.22 (tightest: light `status/in-progress` on the hover fill); `accent/focus` ring, outline and insertion line ≥ 3.28 (light on the hover fill), 3.31 on the selected lane, 3.50 on the page. The ghost slot's dashed edge (`border/strong`, 1.52–1.56) is decorative. Card details (2026-12-07): text `text/tertiary` ≥ 4.55 (light on the hover fill; raised 5.45 / 5.27, selected 4.85 / 4.60, dragging 5.03 / 5.27), icons `text/secondary` ≥ 5.64.
+
+## Issue view
+
+- **Structure:** the title is the page `h1`; Properties is a description list whose values are buttons that open the pickers (`aria-haspopup="dialog"`: the popover holds the filter combobox and its listbox); description and comments are regions with headings; Activity is a list with the heading "Activity". New comments and changes by others are announced politely.
+- **Editing:** the title, description and comments are editable in place with the same ring as other fields; Esc leaves the field without losing the text. The description has no Save button: it saves when focus leaves the field or on `⌘Enter`, silently (no announcement on success; a conflict keeps the text as a draft and is announced with the conflict notice from ADR 0002). Editing a comment keeps Save comment and Cancel.
+- **Header actions:** "Copy prompt" is a labelled button; "⋯" is an icon-only button named "More" with a tooltip, opening the issue menu. Each copy confirms with a polite toast.
+- **Properties:** Created by is plain text in the description list (not a button, not focusable). Due date is a button like the other values.
+- **Sub-issues:** a region with the heading "Sub-issues"; the progress reads "1 of 3 sub-issues done"; rows are links (status name, ID, title) with an inset focus ring; "Add sub-issue" is a button. The composer has a visible label ("Add a comment" as `aria-label`), and the disabled Comment button uses `aria-disabled` while the field is empty. `⌘Enter` sends.
+- **Edit and Delete** appear on hover and on keyboard focus within the comment (not hover-only). Delete opens the confirm dialog (#36).
+- **Contrast (#38, by script, both modes):** value and body text `text/primary` ≥ 12.44; names, times, placeholder and hints `text/tertiary` ≥ 4.64 on panel, hover and raised (light on hover 4.64, dark on panel 5.88); `text/secondary` ≥ 4.80; status icon ≥ 3.28 (light, on hover); ring ≥ 3.34; `border/input` 3.86 / 3.31 on the panel. One failure, fixed: the pressed property row used `border/default`, where light `text/tertiary` was 3.87 and the status icon 2.74; it now uses `surface/selected` (4.60 and 3.25). Added 2026-12-07: sub-issue ID `text/tertiary` on panel 5.88 / 5.27 and on hover 5.34 / 4.64, title `text/primary` on hover ≥ 14.41, status icons on hover ≥ 3.28 (light In Progress), focus ring on panel 9.14 / 3.80; Created by `text/secondary` on panel 7.88 / 6.53; avatar initials white on `avatar/1` 5.51 and `avatar/2` 5.63.
+
+## Empty, error and sync states
+
+- Empty and error messages are plain text in the main region; the page title is the `h1` and, for the Not found page, also the document title. The action is a normal button reachable first with `Tab`.
+- **Sync indicator:** the sidebar line is visual only (the sidebar is `inert` when collapsed and hidden below 1024 px); `SyncAnnouncer`, a polite live region always in the shell, speaks for it. "Offline, changes will sync" is announced once when it appears; "Syncing…" is not announced on every poll; the synced state renders nothing and announces nothing. The icon spins only without reduced motion.
+- **Disabled actions** while offline use `aria-disabled="true"` (not `disabled`) so the tooltip with the reason ("Needs a connection") stays reachable by keyboard.
+- **App error page:** "Something went wrong" is the `h1` and document title; Reload is the first button in the tab order.
+- **Contrast (#39):** sentence, body and indicator text use `text/secondary` (lowest 6.50 dark, 5.70 light over all surfaces), the title `text/primary`, the temporary ID `text/tertiary` (≥ 4.60); icons `text/secondary` ≥ 3:1. No new color pairs were introduced, so no new failures. Disabled is exempt.
+
+## Issue list
+
+- **Group headers** are headings that contain a button with `aria-expanded` (name: status and count, "Done, 8 issues"). `Enter` or `Space` toggles. The chevron is decorative; the state is announced by `aria-expanded`, and shown by the chevron's direction, not by color.
+- **Mark all as seen** is a normal button in the header, in the tab order only while it exists. After it runs, a polite live region says "Marked all as seen", and focus moves to the list so it isn't lost with the button.
+- **Avatars** have the person's name as accessible name; the color is never the only difference between two people.
+- **Contrast (#29 auth redesign, by script, both modes, 2026-12-07):** 22 pairs, no failures. Titles `text/primary` on `surface/bg` 16.84 / 16.50; body `text/secondary` 8.37 / 6.01; footer `text/tertiary` on `surface/bg` 6.24 / 4.86; panel headline, body and shortcut labels on `surface/panel` ≥ 5.27; "New" chip `accent/text` on `surface/selected` 9.15 / 4.84; email and workspace cards on `surface/overlay` ≥ 5.03; invitation details on `surface/raised` ≥ 5.27; workspace initial on `avatar/07` 7.54; email error `danger/text` on the page 6.60 / 5.11. Non-text: `brand/mark` on the page 9.70 / 5.11, its lines 9.51 / 5.55, input edge on the page 4.10 / 3.05, focus ring 9.70 / 3.50. The grid lines and glow are decorative. Phone inputs and buttons are 44 px.
+- **Contrast (#19, by script, both modes):** group header name and count on `surface/group-header` and on the hover fill pass 4.5 (the count is `text/tertiary`, ≥ 4.55); status icons on the hover fill ≥ 3.22; the button label `text/secondary` ≥ 4.80 (pressed, light); initials on all 16 avatar swatches ≥ 5.16. No failures.
+
+## Segmented control
+
+- Semantics: `role="radiogroup"` with an accessible name ("View"); each segment is `role="radio"` with `aria-checked`.
+- Keyboard: `Tab` enters the group on the selected segment (roving `tabindex`); `←` / `→` move **and** select; `Tab` leaves the group. No separate confirm step.
+- Icon-only segments get an `aria-label` ("List", "Board") and a tooltip.
+- The selected segment is marked by fill (`surface/segment-selected`) **and** label color, not by color alone.
+
+## Keyboard selection vs focus
+
+- **Selection** is the list position moved with `J` / `K` (and arrows on the board): `surface/selected` + a 1 px `accent/focus` inner outline. It's where `S`, `P`, `A`, `L`, `I`, `Enter` act.
+- **Focus** is the browser's keyboard focus on a control: the ring.
+- In the list, the selected row also holds focus (one roving `tabindex`), so a screen reader announces the selection. The row shows the 1 px outline, not the 2 px ring.
+- Selection survives opening an issue and coming back with `Esc` (F9).
+
+## Never color alone
+
+- Statuses: shape (dashed, empty, half, three quarters, check, ×).
+- Priorities: bar count, or the "!" square for Urgent; dashes for No priority.
+- Labels: always the name next to the dot.
+- Selection: the outline, not only the tint. Errors: text, not only red.
+
+## Reduced motion
+
+With `prefers-reduced-motion` (web) or Reduce Motion (native): every animation becomes an **opacity fade with the same duration**. No scale, slide or spin; the sync icon doesn't rotate. See [tokens](tokens.md#motion).
+
+## Touch targets
+
+| Platform | Minimum |
+| --- | --- |
+| iOS, iPadOS | **44 × 44 pt** hit area. Visual size can stay smaller (e.g. a 16 px icon in a 44 pt button). |
+| Phone web | Rows 44 high (layout rule); buttons get a 44 px hit area. |
+| Desktop web, macOS | Dense sizes from the tokens (28 px controls, 36 px rows); keyboard is the primary input. |
+
+In code, phone web gets the 44 px hit area from the `touch-target` utility (`apps/web/app/globals.css`, below 768 px only): a transparent box centered on the control, so its visual size does not change. `Button` and `IconButton` have it; other small controls (row cells, filter chips, the breadcrumb's team link) add it or pad their own box. An ancestor with `overflow` shorter than 44 px clips the box. Check it in a browser at 390 px (the phone-width item of the checklist below): measure each control and its `::before`.
+
+## Screen readers
+
+| Element | Announcement |
+| --- | --- |
+| Issue row | "WEB-42, Issue title, In Progress, High" (ID, title, status, priority); then assignee, labels, date as secondary info |
+| Status icon | Accessible name = status name ("In Progress"); never decorative |
+| Priority icon | Accessible name = priority name ("High", "No priority") |
+| "New" marker dot | "New assignment" (glossary) |
+| Sidebar count | "My issues, 3 new" |
+| Icon-only button | Accessible name + tooltip with the shortcut ("Create issue `C`"); decorative icons `aria-hidden` |
+| Keycap | Read as the key name ("Command K"), not the symbol |
+
+**Live regions**
+- **Optimistic updates:** a polite live region confirms the change ("Status set to Done", "Priority set to High", "Assigned to Ana", "Labels: Bug, UI"). It is one region in the shell (`OwnChangeAnnouncer`, fed by `announce()`), said once the change is accepted by whichever way it was made: a picker, the command menu or the `I` key. Only your own change: a pull is not announced here (the issue view says what a pull changed in its own region), and a poll or sync says nothing. A rollback is announced in the same region, using the toast's text ("Couldn't save: you no longer have access").
+- **Sync status:** "Offline, changes will sync" is announced politely, once, when the connection drops. "Syncing…" isn't announced on every poll. When everything is synced the indicator disappears and nothing is announced (there is no wording for the synced state, glossary).
+- **Toasts** use `role="status"`; only errors that need action use `role="alert"`.
+
+**Structure (web):** lists use a listbox or grid pattern with `aria-selected`; group headers are headings; the board uses columns with headings and announces moves ("Moved to In Review").
+
+## Native (later)
+
+- **VoiceOver:** the same labels as above (`accessibilityLabel`, `accessibilityValue`); rows are one element with custom actions (Set status, Assign to me) matching the swipe actions.
+- **Dynamic Type:** text styles map to SF Pro text styles and scale; rows grow in height instead of truncating the title.
+- **Reduce Motion, Increase Contrast, Bold Text:** respected through the system settings.
+- **Full Keyboard Access** on Mac and iPad, with the same shortcuts (platform differences).
+
+## Testing checklist
+
+Run before a page or component is called done. The screen-by-screen run, with its findings, is in the [accessibility checklist](accessibility-checklist.md); the automated part is axe in the [end-to-end tests](../guides/setup.md#end-to-end-tests) (`apps/e2e/tests/accessibility.spec.ts`, #217).
+
+- [ ] Every action reachable and usable with the keyboard only (success criterion 5); focus is always visible.
+- [ ] Focus order matches the visual order; dialogs trap and restore focus.
+- [ ] New colors checked for contrast in **both** modes on every surface they sit on (4.5 text, 3.0 non-text).
+- [ ] Nothing depends on color alone (check in grayscale).
+- [ ] Screen reader (VoiceOver on Safari, NVDA on Firefox) reads rows, icons, the "new" marker and toasts as specified.
+- [ ] Optimistic change and rollback are announced.
+- [ ] Reduced motion: only fades.
+- [ ] Browser zoom 200 %: no lost content or overlapping text.
+- [ ] Phone width: touch targets 44, no horizontal scroll.
+- [ ] Automated check (e.g. axe) passes with no serious issues.

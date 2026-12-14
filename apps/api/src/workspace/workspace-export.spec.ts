@@ -1,0 +1,447 @@
+import 'reflect-metadata';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  apiErrorSchema,
+  WORKSPACE_EXPORT_FORMAT,
+  WORKSPACE_EXPORT_VERSION,
+  workspaceExportSchema,
+} from '@thrustq/shared';
+import { and, eq } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
+import { configureApp, openApiDocument } from '../app.js';
+import { AppModule } from '../app.module.js';
+import { CONFIG, loadConfig } from '../config/config.js';
+import { activityEvent, comment, issue, issueAlias, issueLabel, project, workspaceMember } from '../database/schema.js';
+import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import {
+  createActivityEventRef,
+  createComment,
+  createIssue,
+  createIssueLabel,
+  createLabel,
+  createProject,
+  createTeam,
+  createTeamMember,
+  createWorkspaceMember,
+} from '../test/factories.js';
+import { createLeakFixture, leakMarkers } from '../test/leak.js';
+import { MAX_CONCURRENT_EXPORTS, WorkspaceExportService } from './workspace-export.service.js';
+
+// `GET /api/workspaces/{workspaceId}/export` (#133, docs/guides/workspace-export.md).
+
+const APP = 'https://thrustq.example.test';
+const exportPath = (workspaceId: string) => `/api/workspaces/${workspaceId}/export`;
+
+describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () => {
+  const database = setupTestDatabase();
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', DATABASE_URL: database.url, PUBLIC_APP_URL: APP });
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(CONFIG)
+      .useValue(config)
+      .compile();
+    app = configureApp(module.createNestApplication({ logger: false }));
+    await app.init();
+  });
+
+  afterAll(() => app?.close());
+
+  /** The raw answer: the text of the body is kept as it was sent, not parsed by the test client. */
+  const download = (workspaceId: string, userId: string | null) => {
+    const call = request(app.getHttpServer())
+      .get(exportPath(workspaceId))
+      .buffer(true)
+      .parse((response, done) => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => {
+          text += chunk;
+        });
+        response.on('end', () => done(null, text));
+      });
+    if (userId) call.set(TEST_USER_HEADER, userId);
+    return call.then((response) => ({
+      status: response.status,
+      headers: response.headers,
+      text: response.body as string,
+    }));
+  };
+
+  const expectError = (answer: { status: number; text: string }, status: number, code: string) => {
+    expect(answer.status, answer.text).toBe(status);
+    expect(apiErrorSchema.parse(JSON.parse(answer.text)).code).toBe(code);
+  };
+
+  it('is in the OpenAPI contract', () => {
+    const operation = openApiDocument(app).paths['/api/workspaces/{workspaceId}/export']?.get;
+    expect(operation?.responses['200']).toBeDefined();
+    expect(operation?.responses['403']).toBeDefined();
+    expect(operation?.responses['404']).toBeDefined();
+  });
+
+  it('needs a session', async () => {
+    const fixture = await createLeakFixture(database.db);
+    expectError(await download(fixture.workspace.id, null), 401, 'unauthorized');
+  });
+
+  it('is for owners: a member gets 403 and no data, a stranger or a former member 404', async () => {
+    const fixture = await createLeakFixture(database.db);
+    const { viewers } = fixture;
+    const markers = [...leakMarkers(fixture.public), ...leakMarkers(fixture.private)];
+    const refused = async (userId: string, workspaceId: string, status: number, code: string) => {
+      const answer = await download(workspaceId, userId);
+      expectError(answer, status, code);
+      expect(answer.headers['content-disposition']).toBeUndefined();
+      for (const marker of markers) expect(answer.text).not.toContain(marker);
+    };
+    for (const member of [viewers.teamMember, viewers.projectMember, viewers.nonMember]) {
+      await refused(member.actor.userId, fixture.workspace.id, 403, 'forbidden');
+    }
+    for (const stranger of [viewers.removedMember, viewers.outsider, viewers.outsiderAtHome]) {
+      await refused(stranger.actor.userId, fixture.workspace.id, 404, 'not_found');
+    }
+    // A malformed id is not a workspace either.
+    expect((await download('not-a-uuid', viewers.owner.actor.userId)).status).toBe(400);
+  });
+
+  it('gives an owner the whole workspace as one valid file, and nothing of another one', async () => {
+    const fixture = await createLeakFixture(database.db);
+    const ownerId = fixture.viewers.owner.actor.userId;
+    const workspaceId = fixture.workspace.id;
+    const other = await createLeakFixture(database.db);
+
+    const answer = await download(workspaceId, ownerId);
+    expect(answer.status, answer.text).toBe(200);
+    expect(answer.headers['content-type']).toBe('application/json; charset=utf-8');
+    expect(answer.headers['cache-control']).toBe('no-store');
+    expect(answer.headers['content-disposition']).toMatch(
+      new RegExp(`^attachment; filename="${fixture.workspace.slug}-export-\\d{4}-\\d{2}-\\d{2}\\.json"$`),
+    );
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.format).toBe(WORKSPACE_EXPORT_FORMAT);
+    expect(file.version).toBe(WORKSPACE_EXPORT_VERSION);
+    expect(file.workspace).toMatchObject({
+      id: workspaceId,
+      name: fixture.workspace.name,
+      slug: fixture.workspace.slug,
+    });
+
+    // The private project too, though the owner is not one of its members (owners see everything).
+    const projectIds = file.projects.map((row) => row.id);
+    expect(projectIds).toEqual(expect.arrayContaining([fixture.public.project.id, fixture.private.project.id]));
+    expect(file.projects.find((row) => row.id === fixture.private.project.id)).toMatchObject({
+      access: 'private',
+      memberIds: [fixture.viewers.projectMember.actor.userId, fixture.viewers.removedMember.actor.userId].sort(),
+    });
+    const issues = new Map(file.issues.map((row) => [row.id, row]));
+    const exported = issues.get(fixture.private.issue.id);
+    expect(exported).toMatchObject({
+      identifier: `${fixture.private.project.prefix}-${fixture.private.issue.number}`,
+      title: fixture.private.issue.title,
+    });
+    expect(exported?.comments.map((row) => row.body)).toEqual([fixture.private.comment.body]);
+    expect(exported?.activity.map((row) => row.kind)).toEqual(['issue_created', 'comment_created']);
+
+    // People: current and former, so what names them still makes sense.
+    const members = new Map(file.members.map((row) => [row.userId, row]));
+    expect(members.get(ownerId)).toMatchObject({ role: 'owner', removedAt: null });
+    expect(members.get(fixture.viewers.removedMember.actor.userId)?.removedAt).not.toBeNull();
+
+    // Nothing from the other workspace.
+    for (const marker of [...leakMarkers(other.public), ...leakMarkers(other.private)]) {
+      expect(answer.text).not.toContain(marker);
+    }
+  });
+
+  it('carries labels, previous IDs, moves, edited comments, parents and due dates', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    await createTeamMember(database.db, { teamId: team.id, userId: owner.userId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId });
+    const label = await createLabel(database.db, { workspaceId, name: 'Bug', color: 'red' });
+    const parent = await createIssue(database.db, { projectId: home.id, creatorId: owner.userId, title: 'Parent' });
+    const child = await createIssue(database.db, {
+      projectId: home.id,
+      creatorId: owner.userId,
+      parentId: parent.id,
+      assigneeId: owner.userId,
+      status: 'in_progress',
+      priority: 'high',
+      dueDate: '2026-12-31',
+      description: '# Heading\n\nSome **Markdown**.',
+    });
+    await createIssueLabel(database.db, { issueId: child.id, labelId: label.id });
+    const edited = new Date('2026-12-01T10:00:00.000Z');
+    const reply = await createComment(database.db, {
+      issueId: child.id,
+      authorId: owner.userId,
+      body: 'Edited comment',
+      editedAt: edited,
+    });
+    const movedIssue = await createIssue(database.db, { projectId: home.id, creatorId: owner.userId });
+    const movedEvent = await database.db
+      .insert(activityEvent)
+      .values({ issueId: movedIssue.id, actorId: owner.userId, kind: 'moved', data: {} })
+      .returning();
+    const from = await createProject(database.db, { teamId: team.id, workspaceId, prefix: 'OLDP' });
+    await database.db.insert(issueAlias).values({ issueId: movedIssue.id, projectId: from.id, number: 7 });
+    const eventId = movedEvent[0]?.id as string;
+    await createActivityEventRef(database.db, {
+      activityEventId: eventId,
+      side: 'from',
+      projectId: from.id,
+      number: 7,
+    });
+    await createActivityEventRef(database.db, {
+      activityEventId: eventId,
+      side: 'to',
+      projectId: home.id,
+      number: movedIssue.number,
+    });
+
+    const answer = await download(workspaceId, owner.userId);
+    expect(answer.status, answer.text).toBe(200);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    const byId = new Map(file.issues.map((row) => [row.id, row]));
+
+    expect(file.labels).toEqual([expect.objectContaining({ id: label.id, name: 'Bug', color: 'red' })]);
+    expect(file.teams).toEqual([
+      expect.objectContaining({ id: team.id, defaultProjectId: team.defaultProjectId, memberIds: [owner.userId] }),
+    ]);
+    expect(byId.get(child.id)).toMatchObject({
+      parentId: parent.id,
+      assigneeId: owner.userId,
+      status: 'in_progress',
+      priority: 'high',
+      dueDate: '2026-12-31',
+      description: '# Heading\n\nSome **Markdown**.',
+      labelIds: [label.id],
+      previousIdentifiers: [],
+      comments: [{ id: reply.id, body: 'Edited comment', editedAt: edited.toISOString() }],
+    });
+    const moved = byId.get(movedIssue.id);
+    expect(moved?.previousIdentifiers).toEqual(['OLDP-7']);
+    expect(moved?.activity.find((row) => row.kind === 'moved')?.moved).toEqual({
+      from: { projectId: from.id, identifier: 'OLDP-7' },
+      to: { projectId: home.id, identifier: moved?.identifier },
+    });
+  });
+
+  it('exports a workspace of 1,000 issues as valid JSON, in batches', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId, userId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    const projects = [
+      await createProject(database.db, { teamId: team.id, workspaceId }),
+      await createProject(database.db, { teamId: team.id, workspaceId, access: 'private' }),
+      await createProject(database.db, { teamId: team.id, workspaceId }),
+    ];
+    const label = await createLabel(database.db, { workspaceId });
+
+    // Rows are inserted in bulk: a thousand factory calls are a thousand transactions.
+    const TOTAL = 1000;
+    const rows = Array.from({ length: TOTAL }, (_, index) => {
+      const home = projects[index % projects.length] as (typeof projects)[number];
+      return {
+        projectId: home.id,
+        number: Math.floor(index / projects.length) + 1,
+        title: `Seeded issue ${index + 1} “with”   odd characters, "quotes" and \\ backslashes`,
+        description: index % 7 === 0 ? `# Issue ${index}\n\n${'Some text. '.repeat(40)}` : '',
+        status: (['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const)[index % 6],
+        creatorId: userId,
+      };
+    });
+    const inserted = await database.db.insert(issue).values(rows).returning({
+      id: issue.id,
+      projectId: issue.projectId,
+      number: issue.number,
+    });
+    expect(inserted).toHaveLength(TOTAL);
+    await database.db
+      .insert(issueAlias)
+      .values(inserted.map((row) => ({ issueId: row.id, projectId: row.projectId, number: row.number })));
+    await database.db.insert(activityEvent).values(
+      inserted.flatMap((row) => [
+        { issueId: row.id, actorId: userId, kind: 'issue_created' as const, data: {} },
+        { issueId: row.id, actorId: userId, kind: 'status_changed' as const, data: { from: 'backlog', to: 'todo' } },
+      ]),
+    );
+    await database.db
+      .insert(comment)
+      .values(
+        inserted
+          .filter((_, index) => index % 5 === 0)
+          .map((row) => ({ issueId: row.id, authorId: userId, body: `Comment on ${row.id}` })),
+      );
+    await database.db
+      .insert(issueLabel)
+      .values(inserted.filter((_, index) => index % 3 === 0).map((row) => ({ issueId: row.id, labelId: label.id })));
+    for (const home of projects) {
+      await database.db
+        .update(project)
+        .set({ nextIssueNumber: Math.ceil(TOTAL / projects.length) + 1 })
+        .where(eq(project.id, home.id));
+    }
+
+    // Over HTTP: valid JSON, every issue once, and the shape documented.
+    const answer = await download(workspaceId, userId);
+    expect(answer.status, answer.text.slice(0, 500)).toBe(200);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.issues).toHaveLength(TOTAL);
+    expect(new Set(file.issues.map((row) => row.id)).size).toBe(TOTAL);
+    expect(new Set(file.issues.map((row) => row.identifier)).size).toBe(TOTAL);
+    expect(file.issues.reduce((sum, row) => sum + row.comments.length, 0)).toBe(TOTAL / 5);
+    expect(file.issues.every((row) => row.activity.length === 2)).toBe(true);
+    expect(file.issues.filter((row) => row.labelIds.length > 0)).toHaveLength(Math.ceil(TOTAL / 3));
+    // Projects in prefix order, the issues of each by number.
+    const positions = file.issues.map((row) => [
+      file.projects.findIndex((home) => home.id === row.projectId),
+      row.number,
+    ]);
+    expect(positions).toEqual(
+      [...positions].sort((a, b) => (a[0] as number) - (b[0] as number) || (a[1] as number) - (b[1] as number)),
+    );
+    // The special characters survive the round trip.
+    expect(file.issues.map((row) => row.title)).toContain(rows[0]?.title);
+
+    // Streamed: the service writes a head and then the issues batch by batch, never the file as one string.
+    const service = app.get(WorkspaceExportService);
+    const chunks: string[] = [];
+    await service.export(
+      userId,
+      workspaceId,
+      { start: () => {}, write: async (chunk) => void chunks.push(chunk) },
+      { batchSize: 100 },
+    );
+    expect(chunks.length).toBeGreaterThanOrEqual(1 + TOTAL / 100);
+    expect(Math.max(...chunks.map((chunk) => chunk.length))).toBeLessThan(answer.text.length / 4);
+    const streamed = workspaceExportSchema.parse(JSON.parse(chunks.join('')));
+    expect({ ...streamed, exportedAt: null }).toEqual({ ...file, exportedAt: null });
+  }, 60_000);
+
+  it('stops, and releases its connection, when the client goes away halfway', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const team = await createTeam(database.db, { workspaceId: owner.workspaceId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId: owner.workspaceId });
+    for (let n = 0; n < 5; n++) await createIssue(database.db, { projectId: home.id, creatorId: owner.userId });
+
+    const service = app.get(WorkspaceExportService);
+    let writes = 0;
+    await expect(
+      service.export(
+        owner.userId,
+        owner.workspaceId,
+        {
+          start: () => {},
+          write: async () => {
+            if (++writes === 3) throw new Error('The client closed the connection');
+          },
+        },
+        { batchSize: 2 },
+      ),
+    ).rejects.toThrow('The client closed the connection');
+    expect(writes).toBe(3);
+    // The snapshot transaction is over: a write that needs the rows it read does not wait on it.
+    await database.db.update(issue).set({ title: 'After the abort' }).where(eq(issue.projectId, home.id));
+    expect((await download(owner.workspaceId, owner.userId)).status).toBe(200);
+  });
+
+  it('refuses before sending anything when the person is no longer an owner', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    await database.db
+      .update(workspaceMember)
+      .set({ role: 'member' })
+      .where(and(eq(workspaceMember.workspaceId, owner.workspaceId), eq(workspaceMember.userId, owner.userId)));
+    let started = false;
+    await expect(
+      app.get(WorkspaceExportService).export(owner.userId, owner.workspaceId, {
+        start: () => {
+          started = true;
+        },
+        write: async () => {},
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(started).toBe(false);
+  });
+
+  describe('concurrent exports', () => {
+    /** An export that stays open until `release` is called, once it has sent its first piece. */
+    const held = async (service: WorkspaceExportService, workspaceId: string, userId: string) => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let reached: () => void = () => {};
+      const first = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      let sent = false;
+      const done = service.export(userId, workspaceId, {
+        start: () => {},
+        write: async () => {
+          if (!sent) {
+            sent = true;
+            reached();
+            await gate;
+          }
+        },
+      });
+      await first;
+      return { done, release };
+    };
+    const ownerOfNewWorkspace = () => createWorkspaceMember(database.db, { role: 'owner' });
+
+    it('refuses a further export of a workspace that is being exported, and the ones over the cap, with 429', async () => {
+      const service = app.get(WorkspaceExportService);
+      const people = await Promise.all(Array.from({ length: MAX_CONCURRENT_EXPORTS + 1 }, ownerOfNewWorkspace));
+      const running = [];
+      for (const person of people.slice(0, MAX_CONCURRENT_EXPORTS)) {
+        running.push(await held(service, person.workspaceId, person.userId));
+      }
+      const first = people[0] as (typeof people)[number];
+      const extra = people[MAX_CONCURRENT_EXPORTS] as (typeof people)[number];
+      const sink = { start: () => {}, write: async () => {} };
+
+      // The same workspace again, and another one while the cap is reached.
+      for (const person of [first, extra]) {
+        await expect(service.export(person.userId, person.workspaceId, sink)).rejects.toMatchObject({ status: 429 });
+      }
+      // Over HTTP it is the error body with `Retry-After`.
+      const answer = await download(extra.workspaceId, extra.userId);
+      expectError(answer, 429, 'rate_limited');
+      expect(answer.headers['retry-after']).toBe('30');
+
+      // Someone who may not export neither takes a place nor learns that none is left.
+      const member = await createWorkspaceMember(database.db, { workspaceId: first.workspaceId });
+      expectError(await download(first.workspaceId, member.userId), 403, 'forbidden');
+
+      // A place frees when an export ends, whichever way it ends.
+      running[0]?.release();
+      await running[0]?.done;
+      const afterwards = await download(extra.workspaceId, extra.userId);
+      expect(afterwards.status, afterwards.text.slice(0, 200)).toBe(200);
+      running[1]?.release();
+      await running[1]?.done;
+    });
+
+    it('frees its place when an export fails halfway', async () => {
+      const service = app.get(WorkspaceExportService);
+      const person = await ownerOfNewWorkspace();
+      await expect(
+        service.export(person.userId, person.workspaceId, {
+          start: () => {},
+          write: async () => {
+            throw new Error('The client stopped reading the export');
+          },
+        }),
+      ).rejects.toThrow('stopped reading');
+      expect((await download(person.workspaceId, person.userId)).status).toBe(200);
+    });
+  });
+});

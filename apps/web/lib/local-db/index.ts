@@ -1,0 +1,38 @@
+export {
+  type ApplyPullOptions,
+  type ApplyPullResult,
+  applyChanges,
+  applyPullChanges,
+  type PullChanges,
+  purgeScopes,
+  resetConfirmedCopy,
+} from './confirmed-copy';
+export { deleteAllLocalDatabases, deleteLocalDatabase, type LocalDatabaseRef, listLocalDatabases } from './delete';
+export { deleteDraft, descriptionSaveOf, pruneDrafts, putDraft, readDraft, readDrafts } from './drafts';
+export { type LocalDatabaseStatus, type OpenedLocalDatabase, openLocalDatabase } from './open';
+export {
+  enqueueMutation,
+  getResultMark,
+  MAX_ERROR_RESULTS,
+  markMutationApplied,
+  pendingMutations,
+  type RecordedPushResults,
+  readQueue,
+  recordMutationError,
+  recordPushResults,
+  removeMutations,
+} from './queue';
+export {
+  type DescriptionDraft,
+  ENTITY_TABLES,
+  LOCAL_DATABASE_PREFIX,
+  LOCAL_SCHEMA_VERSION,
+  type LocalDatabase,
+  localDatabaseName,
+  type QueueEntry,
+  type QueueEntryState,
+  type SyncMeta,
+} from './schema';
+export { getSyncState, type SyncState } from './sync-state';
+export { countUnsentChanges } from './unsent';
+export { uuid7 } from './uuid7';

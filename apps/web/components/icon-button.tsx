@@ -1,0 +1,67 @@
+import type { Icon as TablerIcon } from '@tabler/icons-react';
+import type { ComponentPropsWithRef } from 'react';
+import { cx } from '../lib/cx';
+import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
+import { type ButtonSize, buttonBase, buttonTones, inertProps } from './button';
+import { Icon } from './icon';
+import { Tooltip } from './tooltip';
+
+/** Figma `button` `Type=icon-only` (`default`) or `Type=icon-primary` (`primary`, the sidebar Create issue). */
+export type IconButtonVariant = 'default' | 'primary';
+
+type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'> & {
+  icon: TablerIcon;
+  /** The accessible name and the tooltip, the action ("More", "Create issue"). Required: the button has no visible text. */
+  label: string;
+  /** The action's shortcut in the registry: a keycap in the tooltip ("Create issue `C`") and `aria-keyshortcuts`. */
+  shortcut?: ShortcutId;
+  /** Replaces the label in the tooltip, e.g. why it's `aria-disabled` ("Needs a connection"). */
+  tooltip?: string;
+  variant?: IconButtonVariant;
+  size?: ButtonSize;
+};
+
+/**
+ * A square icon-only `button`, 28 or 24 px, with a tooltip of its label and shortcut
+ * ("Create issue `C`", components.md and accessibility.md: every icon-only button has one).
+ * A `disabled` button gets no tooltip (it can't be hovered or focused); use `aria-disabled` with a
+ * `tooltip` that gives the reason.
+ */
+export function IconButton({
+  icon,
+  label,
+  shortcut,
+  tooltip,
+  variant = 'default',
+  size = 'default',
+  className,
+  type,
+  disabled,
+  onClick,
+  'aria-disabled': ariaDisabled,
+  'aria-keyshortcuts': keyShortcuts,
+  ...rest
+}: Props) {
+  const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
+  const tone = buttonTones[variant === 'primary' ? 'primary' : 'text'];
+
+  return (
+    <Tooltip label={tooltip ?? label} shortcut={shortcut}>
+      <button
+        {...props}
+        aria-label={label}
+        aria-keyshortcuts={keyShortcuts ?? (shortcut && ariaKeyShortcuts(shortcut))}
+        className={cx(
+          'touch-target',
+          buttonBase,
+          size === 'default' ? 'size-button' : 'size-button-sm',
+          inert ? tone.disabled : tone.enabled,
+          className,
+        )}
+        {...rest}
+      >
+        <Icon as={icon} />
+      </button>
+    </Tooltip>
+  );
+}

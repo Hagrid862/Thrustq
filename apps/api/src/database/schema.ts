@@ -1,0 +1,859 @@
+import {
+  type ActivityEventKind,
+  type ActivityEventRefSide,
+  activityEventKindSchema,
+  activityEventRefSideSchema,
+  appliedResultSchema,
+  type InvitationKind,
+  ISSUE_TITLE_MAX_LENGTH,
+  type IssuePriority,
+  type IssueStatus,
+  invitationKindSchema,
+  issuePrioritySchema,
+  issueStatusSchema,
+  type LabelColor,
+  labelColorSchema,
+  MARKDOWN_MAX_LENGTH,
+  NAME_MAX_LENGTH,
+  PROJECT_PREFIX_PATTERN,
+  type ProjectAccess,
+  projectAccessSchema,
+  rejectedResultSchema,
+  type SavedViewFilters,
+  type SavedViewLayout,
+  type SavedViewScope,
+  type SyncChangeOp,
+  type SyncEntity,
+  savedViewLayoutSchema,
+  savedViewScopeSchema,
+  syncChangeOpSchema,
+  syncEntities,
+  WORKSPACE_SLUG_PATTERN,
+  type WorkspaceRole,
+  workspaceRoleSchema,
+} from '@thrustq/shared';
+import { type SQL, sql } from 'drizzle-orm';
+import {
+  type AnyPgColumn,
+  bigint,
+  check,
+  customType,
+  date,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  type PgTableExtraConfigValue,
+  pgTable,
+  pgView,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+// Every table of the API. drizzle-kit reads this file to generate migrations (see drizzle.config.ts).
+// Columns are camelCase here and snake_case in the database (`casing: 'snake_case'`).
+// docs/architecture/data-model.md is the specification.
+//
+// Drizzle can't express two things, so they are hand-written SQL in the migrations (0001):
+// - `team_default_project_fk` is DEFERRABLE INITIALLY DEFERRED. A migration that recreates it must say so again.
+// - Triggers keep `project.prefix` fixed (D15) and the Triage project public and not archived (D21).
+
+/** UUID v7. A named mutation passes the client's `id`; otherwise the database makes one. */
+const id = () => uuid().primaryKey().default(sql`uuidv7()`);
+
+const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+
+/** Set on insert by the default, and by Drizzle on every `update()`. */
+const updatedAt = () =>
+  timestamp({ withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => sql`now()`);
+
+// Check constraints can't take parameters, so the constant values are written into the SQL.
+const literal = (value: string) => sql.raw(`'${value.replaceAll("'", "''")}'`);
+
+const isOneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
+  sql`${column} in (${sql.join(values.map(literal), sql`, `)})`;
+
+const matches = (column: AnyPgColumn, pattern: RegExp): SQL => sql`${column} ~ ${literal(pattern.source)}`;
+
+const trimmed = (column: AnyPgColumn): SQL => sql`btrim(${column}, E' \\t\\n\\r')`;
+
+const number = (value: number) => sql.raw(String(value));
+
+/** 1 to `max` characters after trimming. Passes when the column is null. */
+const hasTrimmedLength = (column: AnyPgColumn, max: number): SQL =>
+  sql`char_length(${trimmed(column)}) between 1 and ${number(max)}`;
+
+const isName = (column: AnyPgColumn): SQL => hasTrimmedLength(column, NAME_MAX_LENGTH);
+
+const isAtMost = (column: AnyPgColumn, max: number): SQL => sql`char_length(${column}) <= ${number(max)}`;
+
+/** A person's account. Not tied to a workspace (D13). */
+export const user = pgTable(
+  'user',
+  {
+    id: id(),
+    /** Stored trimmed and lowercased: the writer does that. */
+    email: text().notNull(),
+    name: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique('user_email_unique').on(t.email), check('user_name_check', isName(t.name))],
+);
+
+export const workspace = pgTable(
+  'workspace',
+  {
+    id: id(),
+    name: text().notNull(),
+    /** The `{workspace}` part of URLs. Never changes. */
+    slug: text().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('workspace_slug_unique').on(t.slug),
+    check('workspace_name_check', isName(t.name)),
+    check('workspace_slug_check', matches(t.slug, WORKSPACE_SLUG_PATTERN)),
+  ],
+);
+
+/**
+ * Who is in a workspace, and their role. A row with `removedAt` set is a former member.
+ * At least one current owner per workspace (D10) is a service rule.
+ */
+export const workspaceMember = pgTable(
+  'workspace_member',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    role: text().$type<WorkspaceRole>().notNull(),
+    removedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('workspace_member_workspace_id_user_id_unique').on(t.workspaceId, t.userId),
+    index('workspace_member_user_id_current_idx').on(t.userId).where(sql`${t.removedAt} is null`),
+    check('workspace_member_role_check', isOneOf(t.role, workspaceRoleSchema.options)),
+  ],
+);
+
+/**
+ * A team and its Triage project (`defaultProjectId`) are inserted in one transaction, the team first: the foreign
+ * key to the project is only checked at commit.
+ */
+export const team = pgTable(
+  'team',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    defaultProjectId: uuid().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('team_default_project_id_unique').on(t.defaultProjectId),
+    // The target of the composite foreign key that keeps a project in its team's workspace.
+    unique('team_id_workspace_id_unique').on(t.id, t.workspaceId),
+    // The Triage project belongs to this team. Deferred in the migration.
+    foreignKey({
+      name: 'team_default_project_fk',
+      columns: [t.defaultProjectId, t.id],
+      foreignColumns: [project.id, project.teamId],
+    }).onDelete('restrict'),
+    index('team_workspace_id_idx').on(t.workspaceId),
+    check('team_name_check', isName(t.name)),
+  ],
+);
+
+export const teamMember = pgTable(
+  'team_member',
+  {
+    id: id(),
+    teamId: uuid()
+      .notNull()
+      .references(() => team.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('team_member_team_id_user_id_unique').on(t.teamId, t.userId),
+    index('team_member_user_id_idx').on(t.userId),
+  ],
+);
+
+export const project = pgTable(
+  'project',
+  {
+    id: id(),
+    /** Copied from the team, for prefix uniqueness and the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    /** Never changes (D12). In the team's workspace: `project_team_fk`. */
+    teamId: uuid().notNull(),
+    name: text().notNull(),
+    /** Never changes (D15). */
+    prefix: text().notNull(),
+    access: text().$type<ProjectAccess>().notNull(),
+    archivedAt: timestamp({ withTimezone: true }),
+    /** The issue counter. Read and incremented under `SELECT … FOR UPDATE`. */
+    nextIssueNumber: integer().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  // Annotated: `team` and `project` reference each other's columns, which TypeScript can't infer.
+  (t): PgTableExtraConfigValue[] => [
+    unique('project_workspace_id_prefix_unique').on(t.workspaceId, t.prefix),
+    // The team, in the same workspace as the project.
+    foreignKey({
+      name: 'project_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('restrict'),
+    // The target of composite foreign keys that need the project to be in a given team.
+    unique('project_id_team_id_unique').on(t.id, t.teamId),
+    index('project_team_id_idx').on(t.teamId),
+    check('project_name_check', isName(t.name)),
+    check('project_prefix_check', matches(t.prefix, PROJECT_PREFIX_PATTERN)),
+    check('project_access_check', isOneOf(t.access, projectAccessSchema.options)),
+  ],
+);
+
+/** Members of a private project. A public project has no rows (D20). */
+export const projectMember = pgTable(
+  'project_member',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('project_member_project_id_user_id_unique').on(t.projectId, t.userId),
+    index('project_member_user_id_idx').on(t.userId),
+  ],
+);
+
+// The permission rule (data-model.md, "The permission rule"): two views, and nothing else in the codebase decides
+// read access. Read them only through `src/permission`, never join the membership tables yourself.
+// The SQL is the data model's, word for word. drizzle-kit writes it into the migration and its snapshot, so a change
+// here gets a migration like any table, and CI's "Migrations match the schema" check still covers it.
+
+/**
+ * One row per project and person who can see it: owners see every project of their workspace; a public project is
+ * seen by its team, a private one by its project members who are also in the team. Current members only.
+ * Archived projects stay visible.
+ */
+export const visibleProject = pgView('visible_project', {
+  projectId: uuid().notNull(),
+  userId: uuid().notNull(),
+}).as(sql`
+-- Owners see every project in their workspace.
+SELECT p.id AS project_id, wm.user_id
+FROM project p
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.removed_at IS NULL
+ AND wm.role = 'owner'
+
+UNION
+
+-- Public: everyone in the team.
+SELECT p.id, tm.user_id
+FROM project p
+JOIN team_member tm ON tm.team_id = p.team_id
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.user_id = tm.user_id
+ AND wm.removed_at IS NULL
+WHERE p.access = 'public'
+
+UNION
+
+-- Private: its project members, who are also in the team.
+SELECT p.id, pm.user_id
+FROM project p
+JOIN project_member pm ON pm.project_id = p.id
+JOIN team_member tm ON tm.team_id = p.team_id AND tm.user_id = pm.user_id
+JOIN workspace_member wm
+  ON wm.workspace_id = p.workspace_id
+ AND wm.user_id = pm.user_id
+ AND wm.removed_at IS NULL
+WHERE p.access = 'private'
+`);
+
+/** One row per team and person who can see it: current owners of its workspace and its members. */
+export const visibleTeam = pgView('visible_team', {
+  teamId: uuid().notNull(),
+  userId: uuid().notNull(),
+}).as(sql`
+SELECT t.id AS team_id, wm.user_id
+FROM team t
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.removed_at IS NULL AND wm.role = 'owner'
+UNION
+SELECT t.id, tm.user_id
+FROM team t
+JOIN team_member tm ON tm.team_id = t.id
+JOIN workspace_member wm
+  ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL
+`);
+
+/**
+ * The issue ID (`WEB-42`) is the project's prefix and `number`, and is not stored. The writer takes `number` from
+ * `project.nextIssueNumber` and inserts the matching `issueAlias` in the same transaction. Issues are never deleted.
+ */
+export const issue = pgTable(
+  'issue',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    number: integer().notNull(),
+    title: text().notNull(),
+    /** Markdown. */
+    description: text().notNull().default(''),
+    /** +1 on every description change (ADR 0002 conflicts). */
+    descriptionVersion: integer().notNull().default(0),
+    status: text().$type<IssueStatus>().notNull().default('backlog'),
+    priority: text().$type<IssuePriority>().notNull().default('none'),
+    /** Must be able to see the project (D9): a service rule. */
+    assigneeId: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    creatorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** In the same project: `issue_parent_fk`. One level only: a service rule. */
+    parentId: uuid(),
+    /** `YYYY-MM-DD`, without a time zone. */
+    dueDate: date({ mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('issue_project_id_number_unique').on(t.projectId, t.number),
+    // The target of the parent foreign key.
+    unique('issue_id_project_id_unique').on(t.id, t.projectId),
+    foreignKey({
+      name: 'issue_parent_fk',
+      columns: [t.parentId, t.projectId],
+      foreignColumns: [t.id, t.projectId],
+    }).onDelete('restrict'),
+    index('issue_project_id_status_idx').on(t.projectId, t.status),
+    index('issue_assignee_id_idx').on(t.assigneeId).where(sql`${t.assigneeId} is not null`),
+    index('issue_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
+    check('issue_title_check', hasTrimmedLength(t.title, ISSUE_TITLE_MAX_LENGTH)),
+    check('issue_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
+    check('issue_status_check', isOneOf(t.status, issueStatusSchema.options)),
+    check('issue_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
+  ],
+);
+
+/**
+ * Every issue ID an issue has had, the current one too. Rows are never updated or deleted, so the unique
+ * constraint is what keeps a number from being given to two issues of a project (D4).
+ */
+export const issueAlias = pgTable(
+  'issue_alias',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    /** The project the ID belongs to, not necessarily the issue's current one. */
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    number: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Also the lookup that resolves an issue ID.
+    unique('issue_alias_project_id_number_unique').on(t.projectId, t.number),
+    index('issue_alias_issue_id_idx').on(t.issueId),
+  ],
+);
+
+/** Workspace-wide (D14). */
+export const label = pgTable(
+  'label',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    color: text().$type<LabelColor>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // An index, because a unique constraint can't hold an expression. It also finds a workspace's labels.
+    uniqueIndex('label_workspace_id_lower_name_unique').on(t.workspaceId, sql`lower(${t.name})`),
+    check('label_name_check', isName(t.name)),
+    check('label_color_check', isOneOf(t.color, labelColorSchema.options)),
+  ],
+);
+
+export const issueLabel = pgTable(
+  'issue_label',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    labelId: uuid()
+      .notNull()
+      .references(() => label.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_label_issue_id_label_id_unique').on(t.issueId, t.labelId),
+    index('issue_label_label_id_idx').on(t.labelId),
+  ],
+);
+
+/** Only the author edits or deletes. Deleting removes the row. */
+export const comment = pgTable(
+  'comment',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** Markdown, not empty. */
+    body: text().notNull(),
+    editedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('comment_issue_id_created_at_idx').on(t.issueId, t.createdAt),
+    check('comment_body_check', sql`${trimmed(t.body)} <> '' and ${isAtMost(t.body, MARKDOWN_MAX_LENGTH)}`),
+  ],
+);
+
+/** The issue's Activity: one row per change, never edited. */
+export const activityEvent = pgTable(
+  'activity_event',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    actorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    kind: text().$type<ActivityEventKind>().notNull(),
+    /** Old and new values. Never a project ID, prefix or issue number of another project. */
+    data: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** For the comment kinds. No foreign key, so it survives the comment's deletion. */
+    commentId: uuid(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('activity_event_issue_id_created_at_idx').on(t.issueId, t.createdAt),
+    // A deleted comment is found by its entry (`comment.edit`, `comment.delete`, `comment.create`'s id check).
+    index('activity_event_comment_id_idx').on(t.commentId).where(sql`${t.commentId} is not null`),
+    check('activity_event_kind_check', isOneOf(t.kind, activityEventKindSchema.options)),
+  ],
+);
+
+/** The projects named by a `moved` entry, apart from it so each viewer gets only the ones they can see. */
+export const activityEventRef = pgTable(
+  'activity_event_ref',
+  {
+    id: id(),
+    activityEventId: uuid()
+      .notNull()
+      .references(() => activityEvent.id, { onDelete: 'restrict' }),
+    side: text().$type<ActivityEventRefSide>().notNull(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'restrict' }),
+    /** The issue's number in that project. */
+    number: integer().notNull(),
+  },
+  (t) => [
+    unique('activity_event_ref_activity_event_id_side_unique').on(t.activityEventId, t.side),
+    index('activity_event_ref_project_id_idx').on(t.projectId),
+    check('activity_event_ref_side_check', isOneOf(t.side, activityEventRefSideSchema.options)),
+  ],
+);
+
+/** The "new" marker (D7, D24): at most one row per issue, for its current assignee. Deleted on unassign. */
+export const assignmentMarker = pgTable(
+  'assignment_marker',
+  {
+    id: id(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    /** Always the issue's assignee: a service rule. */
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    assignedAt: timestamp({ withTimezone: true }).notNull(),
+    /** Null means the marker shows. */
+    assignmentSeenAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    unique('assignment_marker_issue_id_unique').on(t.issueId),
+    index('assignment_marker_user_id_unseen_idx').on(t.userId).where(sql`${t.assignmentSeenAt} is null`),
+  ],
+);
+
+/**
+ * A personal saved view (F19, Should). Visible only to its owner: the user scope of the sync. `project_id` and
+ * `team_id` have foreign keys, but the IDs inside `filters` have none: a view whose project or label the person can't
+ * see any more simply matches nothing. `project` and `team` rows are never deleted, so the keys never block.
+ */
+export const savedView = pgTable(
+  'saved_view',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    scope: text().$type<SavedViewScope>().notNull(),
+    /** Set only when `scope` is `project`. */
+    projectId: uuid().references(() => project.id, { onDelete: 'restrict' }),
+    /** Set only when `scope` is `team`. */
+    teamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
+    /** Validated by the shared `savedViewFiltersSchema` before it is written. */
+    filters: jsonb().$type<SavedViewFilters>().notNull(),
+    layout: text().$type<SavedViewLayout>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('saved_view_user_id_idx').on(t.userId),
+    check('saved_view_name_check', isName(t.name)),
+    check('saved_view_scope_check', isOneOf(t.scope, savedViewScopeSchema.options)),
+    check('saved_view_layout_check', isOneOf(t.layout, savedViewLayoutSchema.options)),
+    check('saved_view_filters_check', sql`jsonb_typeof(${t.filters}) = 'object'`),
+    // Exactly one of `project_id`, `team_id`, or neither, as the scope says.
+    check(
+      'saved_view_scope_target_check',
+      sql`(${t.scope} = 'project' and ${t.projectId} is not null and ${t.teamId} is null)
+        or (${t.scope} = 'team' and ${t.teamId} is not null and ${t.projectId} is null)
+        or (${t.scope} = 'my_issues' and ${t.projectId} is null and ${t.teamId} is null)`,
+    ),
+  ],
+);
+
+// Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
+// `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
+
+/**
+ * The change counter of a workspace, one row created with the workspace. Every transaction that writes a change locks
+ * this row and holds it until commit, so `seq` becomes visible in order and without gaps.
+ */
+export const workspaceCounter = pgTable('workspace_counter', {
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspace.id, { onDelete: 'restrict' }),
+  /** The `seq` of the workspace's last change, 0 before the first. */
+  lastSeq: bigint({ mode: 'number' }).notNull().default(0),
+  /**
+   * Changes with `seq` up to this one may have been deleted from the log: a pull from a cursor below it answers
+   * `reset` with `cursor_expired` (sync-protocol.md, decision 28). Whatever deletes changes raises it in the same
+   * transaction. 0 while the whole log is kept, as in the MVP.
+   */
+  expiredSeq: bigint({ mode: 'number' }).notNull().default(0),
+});
+
+/**
+ * The change log: one row per write to a synced row, in the writer's transaction. No row data: a pull reads the
+ * current row. The scope columns are the pull's filters, and every one that is set must pass (`scopeVisibleTo`).
+ */
+export const change = pgTable(
+  'change',
+  {
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    /** From `workspace_counter`. Per workspace, from 1, no gaps. */
+    seq: bigint({ mode: 'number' }).notNull(),
+    /** The synced table: an `entity` name of the protocol. */
+    entity: text().$type<SyncEntity>().notNull(),
+    entityId: uuid().notNull(),
+    op: text().$type<SyncChangeOp>().notNull(),
+    projectId: uuid(),
+    /** A second project the row names: `activity_event_ref`, and an `issue_alias` from before a move. */
+    refProjectId: uuid(),
+    teamId: uuid(),
+    userId: uuid(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'change_pkey', columns: [t.workspaceId, t.seq] }),
+    check('change_seq_check', sql`${t.seq} > 0`),
+    check('change_entity_check', isOneOf(t.entity, syncEntities)),
+    check('change_op_check', isOneOf(t.op, syncChangeOpSchema.options)),
+  ],
+);
+
+const mutationOutcomes = [appliedResultSchema.shape.status.value, rejectedResultSchema.shape.status.value] as const;
+export type MutationOutcome = (typeof mutationOutcomes)[number];
+
+/** Idempotency for push: a retried mutation gets the stored result. Deleted by the cleanup job after 30 days. */
+export const clientMutationResult = pgTable(
+  'client_mutation_result',
+  {
+    /** The client installation, made once per local database. */
+    clientId: uuid().notNull(),
+    mutationId: uuid().notNull(),
+    /** A retry from another person is refused. */
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** The mutation name, such as `issue.set_status`. */
+    name: text().notNull(),
+    outcome: text().$type<MutationOutcome>().notNull(),
+    /** What the push answered: the result, or the rejection's code, message and details. */
+    result: jsonb().$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'client_mutation_result_pkey', columns: [t.clientId, t.mutationId] }),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('client_mutation_result_created_at_idx').on(t.createdAt),
+    check('client_mutation_result_outcome_check', isOneOf(t.outcome, mutationOutcomes)),
+  ],
+);
+
+/** Raw bytes. node-postgres reads `bytea` as a `Buffer` and writes a `Buffer` as `bytea`. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/** The zero UUID: stands in for a null scope in the one-open-invitation index, which treats nulls as equal. */
+const NIL_UUID = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
+
+/**
+ * An offer to join a workspace, team or project, always as a Member (D18). By email it works only for the invited
+ * address; by link it is single-use. Only a hash of the token is stored (ADR 0003): a link invitation gets it at
+ * creation, an email invitation when the worker makes the token and sends the email. Server-only: it doesn't sync.
+ * Pending means not accepted, not revoked and not expired.
+ */
+export const invitation = pgTable(
+  'invitation',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    /** Set for team and project invitations. In the workspace: `invitation_team_fk`. */
+    teamId: uuid(),
+    /** Set for project invitations, in that project's team: `invitation_project_fk`. */
+    projectId: uuid(),
+    kind: text().$type<InvitationKind>().notNull(),
+    /** Trimmed and lowercased. Set when `kind` is `email`, null for a link. */
+    email: text(),
+    /** SHA-256 of the token. Null until the worker makes the token of an email invitation. */
+    tokenHash: bytea(),
+    invitedById: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** `created_at` + 7 days; "resend" sets it to now + 7 days. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    acceptedAt: timestamp({ withTimezone: true }),
+    acceptedById: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('invitation_token_hash_unique').on(t.tokenHash),
+    foreignKey({
+      name: 'invitation_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'invitation_project_fk',
+      columns: [t.projectId, t.teamId],
+      foreignColumns: [project.id, project.teamId],
+    }).onDelete('restrict'),
+    // One open email invitation per address and scope. A null team or project counts as a value
+    // (`NULLS NOT DISTINCT`, which Drizzle can't write on an index).
+    uniqueIndex('invitation_open_email_unique')
+      .on(t.workspaceId, t.email, sql`coalesce(${t.teamId}, ${NIL_UUID})`, sql`coalesce(${t.projectId}, ${NIL_UUID})`)
+      .where(sql`${t.kind} = 'email' and ${t.acceptedAt} is null and ${t.revokedAt} is null`),
+    // The pending lists.
+    index('invitation_workspace_id_pending_idx')
+      .on(t.workspaceId)
+      .where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('invitation_expires_at_idx').on(t.expiresAt),
+    check('invitation_kind_check', isOneOf(t.kind, invitationKindSchema.options)),
+    check(
+      'invitation_email_check',
+      sql`(${t.kind} = 'email' and ${t.email} is not null) or (${t.kind} = 'link' and ${t.email} is null)`,
+    ),
+    // A link has no email to send, so it is made with its token.
+    check('invitation_link_token_check', sql`${t.kind} <> 'link' or ${t.tokenHash} is not null`),
+    check('invitation_project_team_check', sql`${t.projectId} is null or ${t.teamId} is not null`),
+  ],
+);
+
+/**
+ * One sign-in email (D16, ADR 0003): the link and the code share the row, its expiry and its single use. Only a hash
+ * of the link token and an HMAC of the code are stored, never the values (`auth/sign-in-secrets.ts`). Server-only:
+ * it doesn't sync.
+ */
+export const signInRequest = pgTable(
+  'sign_in_request',
+  {
+    id: id(),
+    /** Trimmed and lowercased, like `user.email`. */
+    email: text().notNull(),
+    /** SHA-256 of the link token. */
+    tokenHash: bytea().notNull(),
+    /** HMAC-SHA-256 of the 6-digit code, keyed by `SIGN_IN_CODE_SECRET`. */
+    codeHmac: bytea().notNull(),
+    /** A relative path to open after sign-in, checked by `redirectPathSchema` before it is written. */
+    redirectPath: text(),
+    /**
+     * The link invitation whose token came with the request (D18). It lets an address that is not otherwise invited in
+     * once, if the invitation is still pending when the sign-in is confirmed. Null when no valid token came.
+     */
+    invitationId: uuid().references(() => invitation.id, { onDelete: 'set null' }),
+    /** Wrong codes. At `SIGN_IN_MAX_CODE_ATTEMPTS` the request is used up. */
+    attempts: smallint().notNull().default(0),
+    /** `created_at` + 15 minutes. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    /** Set by the one conditional update that uses the link or the code. */
+    consumedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('sign_in_request_token_hash_unique').on(t.tokenHash),
+    index('sign_in_request_email_idx').on(t.email),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('sign_in_request_expires_at_idx').on(t.expiresAt),
+    check('sign_in_request_attempts_check', sql`${t.attempts} >= 0`),
+  ],
+);
+
+/** The longest `session.user_agent` kept; a longer header is cut. */
+export const SESSION_USER_AGENT_MAX_LENGTH = 512;
+
+/**
+ * A signed-in browser (ADR 0003, Sessions): a random opaque token in a cookie, of which only the SHA-256 is stored.
+ * Valid while `revoked_at` is null and `expires_at` is in the future; `expires_at` is pushed forward while in use.
+ * Server-only: it doesn't sync.
+ */
+export const session = pgTable(
+  'session',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** SHA-256 of the cookie token. */
+    tokenHash: bytea().notNull(),
+    /** 30 days after the last extension. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp({ withTimezone: true }),
+    /** For a later "your sessions" list. Cut to `SESSION_USER_AGENT_MAX_LENGTH`. */
+    userAgent: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('session_token_hash_unique').on(t.tokenHash),
+    index('session_user_id_idx').on(t.userId),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('session_expires_at_idx').on(t.expiresAt),
+    check('session_user_agent_check', isAtMost(t.userAgent, SESSION_USER_AGENT_MAX_LENGTH)),
+  ],
+);
+
+/**
+ * Fixed-window counters of the rate limits (ADR 0003), written only by `RateLimiter`. A row counts the requests of one
+ * key in one window. Rows of past windows are never read again; `RateLimiter` deletes them after a day.
+ */
+export const rateLimitCounter = pgTable(
+  'rate_limit_counter',
+  {
+    /** The limit's name and what it counts, e.g. `sign_in:email:<sha256 of the email>` or `sign_in:ip:<address>`. */
+    key: text().notNull(),
+    /** Start of the window: the database clock rounded down to the window length. */
+    windowStart: timestamp({ withTimezone: true }).notNull(),
+    count: integer().notNull(),
+  },
+  (t) => [primaryKey({ name: 'rate_limit_counter_pkey', columns: [t.key, t.windowStart] })],
+);
+
+export type User = typeof user.$inferSelect;
+export type NewUser = typeof user.$inferInsert;
+export type Workspace = typeof workspace.$inferSelect;
+export type NewWorkspace = typeof workspace.$inferInsert;
+export type WorkspaceMember = typeof workspaceMember.$inferSelect;
+export type NewWorkspaceMember = typeof workspaceMember.$inferInsert;
+export type Team = typeof team.$inferSelect;
+export type NewTeam = typeof team.$inferInsert;
+export type TeamMember = typeof teamMember.$inferSelect;
+export type NewTeamMember = typeof teamMember.$inferInsert;
+export type Project = typeof project.$inferSelect;
+export type NewProject = typeof project.$inferInsert;
+export type ProjectMember = typeof projectMember.$inferSelect;
+export type NewProjectMember = typeof projectMember.$inferInsert;
+export type Issue = typeof issue.$inferSelect;
+export type NewIssue = typeof issue.$inferInsert;
+export type IssueAlias = typeof issueAlias.$inferSelect;
+export type NewIssueAlias = typeof issueAlias.$inferInsert;
+export type Label = typeof label.$inferSelect;
+export type NewLabel = typeof label.$inferInsert;
+export type IssueLabel = typeof issueLabel.$inferSelect;
+export type NewIssueLabel = typeof issueLabel.$inferInsert;
+export type Comment = typeof comment.$inferSelect;
+export type NewComment = typeof comment.$inferInsert;
+export type ActivityEvent = typeof activityEvent.$inferSelect;
+export type NewActivityEvent = typeof activityEvent.$inferInsert;
+export type ActivityEventRef = typeof activityEventRef.$inferSelect;
+export type NewActivityEventRef = typeof activityEventRef.$inferInsert;
+export type AssignmentMarker = typeof assignmentMarker.$inferSelect;
+export type NewAssignmentMarker = typeof assignmentMarker.$inferInsert;
+export type SavedView = typeof savedView.$inferSelect;
+export type NewSavedView = typeof savedView.$inferInsert;
+export type WorkspaceCounter = typeof workspaceCounter.$inferSelect;
+export type Change = typeof change.$inferSelect;
+export type NewChange = typeof change.$inferInsert;
+export type ClientMutationResult = typeof clientMutationResult.$inferSelect;
+export type NewClientMutationResult = typeof clientMutationResult.$inferInsert;
+export type SignInRequestRow = typeof signInRequest.$inferSelect;
+export type NewSignInRequestRow = typeof signInRequest.$inferInsert;
+export type Invitation = typeof invitation.$inferSelect;
+export type NewInvitation = typeof invitation.$inferInsert;
+export type RateLimitCounter = typeof rateLimitCounter.$inferSelect;
+export type SessionRow = typeof session.$inferSelect;

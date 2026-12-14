@@ -1,0 +1,197 @@
+import { NotFoundException } from '@nestjs/common';
+import { and, count, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import type { Transaction } from '../../database/database.js';
+import {
+  issue,
+  type ProjectMember,
+  project,
+  projectMember,
+  type TeamMember,
+  team,
+  teamMember,
+  type WorkspaceMember,
+  workspace,
+  workspaceMember,
+} from '../../database/schema.js';
+import { visibleProjectIdsOf } from '../../permission/visibility.js';
+import { changes } from '../change-writer.js';
+import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
+import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
+
+// The workspace member mutations (data-model.md, "Named mutations": owners only, online): `workspace_member.set_role`
+// and `workspace_member.remove`. Both keep at least one owner (D10) and apply D9: what the person can no longer see
+// is unassigned. The list of members needs no endpoint: `workspace_member` and `user` rows reach every current member
+// through sync (data-model.md, "Sync scopes").
+
+/** The issues of this workspace assigned to `userId`: where losing access can unassign something. */
+export const issuesAssignedInWorkspace = (workspaceId: string, userId: string): SQL =>
+  and(
+    eq(issue.assigneeId, userId),
+    sql`${issue.projectId} in (select ${project.id} from ${project} where ${project.workspaceId} = ${workspaceId})`,
+  ) as SQL;
+
+/**
+ * Locks the projects `userId` can see in the workspace, in id order, `for no key update`: the lock every change that
+ * reduces access to a project takes first (README, "Concurrency"). An `issue.move` into one of them waits for it, so
+ * it can't assign or move an issue to the person while this unassigns theirs. An owner sees every project, a member
+ * only the ones through their teams and private projects.
+ */
+export async function lockVisibleProjects(tx: Transaction, workspaceId: string, userId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.workspaceId, workspaceId), sql`${project.id} in (${visibleProjectIdsOf(userId)})`))
+    .orderBy(project.id)
+    .for('no key update');
+  return rows.map((row) => row.id);
+}
+
+/** What taking someone out of the workspace deleted and changed. */
+export interface WorkspaceRemoval {
+  readonly member: WorkspaceMember;
+  readonly teamMembers: readonly TeamMember[];
+  readonly projectMembers: readonly ProjectMember[];
+}
+
+/**
+ * Sets `removed_at` on the person's membership and deletes their team and private project memberships in this
+ * workspace (data-model.md: "Sets `removed_at`, deletes their team and project memberships"). The role stays, and
+ * so do their comments, Activity and created issues (D9). Writes no change. Shared by `workspace_member.remove` and
+ * its dry run, so the impact the dialog shows is the impact the removal has.
+ */
+export async function removeFromWorkspace(
+  tx: Transaction,
+  workspaceId: string,
+  userId: string,
+): Promise<WorkspaceRemoval> {
+  const [member] = await tx
+    .update(workspaceMember)
+    .set({ removedAt: sql`now()` })
+    .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)))
+    .returning();
+  if (!member) throw new Error(`User ${userId} has no membership of workspace ${workspaceId}`);
+  const teamMembers = await tx
+    .delete(teamMember)
+    .where(
+      and(
+        eq(teamMember.userId, userId),
+        sql`${teamMember.teamId} in (select ${team.id} from ${team} where ${team.workspaceId} = ${workspaceId})`,
+      ),
+    )
+    .returning();
+  const projectMembers = await tx
+    .delete(projectMember)
+    .where(
+      and(
+        eq(projectMember.userId, userId),
+        sql`${projectMember.projectId} in (select ${project.id} from ${project} where ${project.workspaceId} = ${workspaceId})`,
+      ),
+    )
+    .returning();
+  return { member, teamMembers, projectMembers };
+}
+
+/**
+ * Locks the workspace row (`no key update`, as `workspace.rename` does), checks the actor an owner once more, and then
+ * locks the person's membership and returns it. D10: two owners demoting or removing each other, or the last two
+ * owners at once, run one at a time; the second then finds the first's commit: it is no longer an owner (forbidden),
+ * or the count of owners that remain is read after it. Not found when the person has never been in this workspace
+ * (the same as a person who doesn't exist).
+ */
+async function lockMember({ tx, actor, permissions }: MutationContext, userId: string): Promise<WorkspaceMember> {
+  const workspaceId = actor.workspaceId;
+  await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for('no key update');
+  await permissions.assertOwner(tx, actor);
+  const [member] = await tx
+    .select()
+    .from(workspaceMember)
+    .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)))
+    .for('update');
+  if (!member) throw new NotFoundException();
+  return member;
+}
+
+/** D10: refuses when no other current owner would remain after `member` stops being one. */
+async function assertAnotherOwner(tx: Transaction, workspaceId: string, member: WorkspaceMember): Promise<void> {
+  if (member.role !== 'owner' || member.removedAt) return;
+  const [others] = await tx
+    .select({ owners: count() })
+    .from(workspaceMember)
+    .where(
+      and(
+        eq(workspaceMember.workspaceId, workspaceId),
+        eq(workspaceMember.role, 'owner'),
+        isNull(workspaceMember.removedAt),
+        ne(workspaceMember.userId, member.userId),
+      ),
+    );
+  if (!others || others.owners === 0) {
+    throw new MutationRejection('last_owner', 'A workspace needs at least one owner');
+  }
+}
+
+/**
+ * `workspace_member.set_role`. Checks: the actor an owner (step 4), then the person: not found for someone who was
+ * never in the workspace, `membership_invalid` for a former member (a role belongs to a current membership), and
+ * `last_owner` for demoting the only owner (D10), the actor themselves included. The same role is a no-op.
+ *
+ * Owner to member applies D9: the person sees only what their teams and private projects give them, so the issues
+ * assigned to them in projects they no longer see are unassigned, each with an Activity entry. Member to owner
+ * reduces nothing.
+ *
+ * Lock order: the projects the person sees now (before the checks, as every access reduction does), the workspace
+ * row, the person's membership, their issues in id order, then the change writer's counter. A demotion locks the
+ * projects before it knows the role is a change; only a promotion, which reduces nothing, skips them.
+ */
+export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'> = async (
+  { user_id, role },
+  context,
+) => {
+  const { tx, actor, permissions } = context;
+  await permissions.assertOwner(tx, actor);
+  if (role === 'member') await lockVisibleProjects(tx, actor.workspaceId, user_id);
+  const member = await lockMember(context, user_id);
+  if (member.removedAt) throw new MutationRejection('membership_invalid', 'The person is no longer in the workspace');
+  if (member.role === role) return {};
+  if (role === 'member') await assertAnotherOwner(tx, actor.workspaceId, member);
+
+  await tx.update(workspaceMember).set({ role }).where(eq(workspaceMember.id, member.id));
+  const lost =
+    role === 'member'
+      ? await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id))
+      : { issueIds: [], markers: [], eventIds: [] };
+
+  await changes.upsert(tx, 'workspace_member', member.id);
+  await writeLostAccessChanges(tx, lost);
+  return {};
+};
+
+/**
+ * `workspace_member.remove`. Checks: the actor an owner (step 4), then the person as in `set_role`; removing a former
+ * member is a no-op (two owners doing it at once). `last_owner` for removing the only owner, which is also how an
+ * owner leaving alone is refused (D10, F15). An owner may remove themselves when another owner remains: their later
+ * mutations in the same push are then `not_found`, as the protocol says.
+ *
+ * Sets `removed_at`, deletes their team and project memberships, then D9: every issue assigned to them is unassigned
+ * with an Activity entry. Their comments and Activity stay. Their sessions stay too (data-model.md): the next pull or
+ * push is `404 not_found`, and the client deletes its local copy.
+ *
+ * Lock order: as `set_role`, the projects first.
+ */
+export const workspaceMemberRemove: MutationHandler<'workspace_member.remove'> = async ({ user_id }, context) => {
+  const { tx, actor, permissions } = context;
+  await permissions.assertOwner(tx, actor);
+  await lockVisibleProjects(tx, actor.workspaceId, user_id);
+  const member = await lockMember(context, user_id);
+  if (member.removedAt) return {};
+  await assertAnotherOwner(tx, actor.workspaceId, member);
+
+  const removed = await removeFromWorkspace(tx, actor.workspaceId, user_id);
+  const lost = await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id));
+
+  await changes.upsert(tx, 'workspace_member', removed.member.id);
+  if (removed.teamMembers.length > 0) await changes.delete(tx, 'team_member', [...removed.teamMembers]);
+  if (removed.projectMembers.length > 0) await changes.delete(tx, 'project_member', [...removed.projectMembers]);
+  await writeLostAccessChanges(tx, lost);
+  return {};
+};

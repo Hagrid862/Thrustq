@@ -1,0 +1,17 @@
+{
+  "name": "thrustq-perf",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "measure": "node measure.ts",
+    "typecheck": "../node_modules/.bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "pg": "^8.23.0",
+    "playwright-core": "1.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.20.0"
+  }
+}

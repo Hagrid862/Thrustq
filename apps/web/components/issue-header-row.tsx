@@ -1,0 +1,104 @@
+'use client';
+
+import {
+  IconArrowsExchange,
+  IconCopy,
+  IconDots,
+  IconInbox,
+  IconLink,
+  IconSparkles,
+  IconSquareRounded,
+} from '@tabler/icons-react';
+import { useState } from 'react';
+import { useIssueCopy } from '../lib/issue/use-issue-copy';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { Button } from './button';
+import { IconButton } from './icon-button';
+import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
+import { useMoveIssue } from './move-issue-dialog';
+import { projectSections } from './project-picker';
+
+type Props = {
+  issueId: string;
+  /** `WEB-42`, or `WEB-?` before the server has numbered the issue. */
+  issueKey: string;
+  /** The workspace slug, for the address Copy link gives. */
+  workspace: string;
+};
+
+/**
+ * The row above the title (components.md, "Issue view blocks"): the issue ID in `text/tertiary`, the secondary "Copy
+ * prompt" button and the "⋯" menu with Copy issue ID, Copy link and Copy prompt (F18, #127; the same three are in `⌘K`).
+ * Each copy confirms with a polite toast, and a blocked clipboard says so. They read the local copy, so they work
+ * offline; the ID can only be copied once the server has numbered the issue.
+ */
+export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
+  const [open, setOpen] = useState(false);
+  const copy = useIssueCopy(issueId, workspace);
+  const { targets, canEdit, online, request, dialog } = useMoveIssue(issueId);
+  const defaults = new Set(targets.map(({ team }) => team.default_project_id));
+  const projectItems: MenuItem[] = projectSections(targets, online).flatMap(({ items }) =>
+    items.map((item) => ({
+      id: `move:${item.value}`,
+      label: item.label,
+      icon: defaults.has(item.value) ? IconInbox : IconSquareRounded,
+      onSelect: () => request(item.value),
+    })),
+  );
+  // Moving needs the server for the new number: offline it is disabled with the reason. Nowhere to go, no item.
+  const move: MenuItem[] =
+    projectItems.length > 0
+      ? [
+          {
+            id: 'move',
+            label: 'Move to project',
+            icon: IconArrowsExchange,
+            disabled: copy?.id == null || !canEdit || !online,
+            disabledReason:
+              copy?.id == null
+                ? 'The ID comes when the issue has synced'
+                : canEdit
+                  ? NEEDS_CONNECTION_TEXT
+                  : 'Sync stopped',
+            submenu: projectItems,
+          },
+        ]
+      : [];
+  const copyItems: MenuItem[] = [
+    {
+      id: 'copy-id',
+      label: 'Copy issue ID',
+      icon: IconCopy,
+      disabled: copy?.id == null,
+      disabledReason: 'The ID comes when the issue has synced',
+      onSelect: () => copy?.copyId(),
+    },
+    { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => copy?.copyLink() },
+    { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
+  ];
+  const items: MenuItems =
+    move.length > 0
+      ? [
+          { id: 'move', items: move },
+          { id: 'copy', items: copyItems },
+        ]
+      : copyItems;
+
+  return (
+    <div className="flex h-24 items-center gap-8">
+      <p className="flex-1 text-small text-text-tertiary">{issueKey}</p>
+      <Button variant="secondary" size="small" icon={IconSparkles} onClick={() => copy?.copyPrompt()}>
+        Copy prompt
+      </Button>
+      <DropdownMenu
+        label="Issue actions"
+        open={open}
+        onOpenChange={setOpen}
+        align="end"
+        items={items}
+        trigger={<IconButton icon={IconDots} label="More" size="small" />}
+      />
+      {dialog}
+    </div>
+  );
+}

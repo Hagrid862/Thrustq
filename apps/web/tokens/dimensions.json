@@ -1,0 +1,128 @@
+{
+  "space": {
+    "2": {
+      "$value": "2px",
+      "$type": "dimension"
+    },
+    "4": {
+      "$value": "4px",
+      "$type": "dimension"
+    },
+    "6": {
+      "$value": "6px",
+      "$type": "dimension"
+    },
+    "8": {
+      "$value": "8px",
+      "$type": "dimension"
+    },
+    "12": {
+      "$value": "12px",
+      "$type": "dimension"
+    },
+    "16": {
+      "$value": "16px",
+      "$type": "dimension"
+    },
+    "20": {
+      "$value": "20px",
+      "$type": "dimension"
+    },
+    "24": {
+      "$value": "24px",
+      "$type": "dimension"
+    },
+    "32": {
+      "$value": "32px",
+      "$type": "dimension"
+    },
+    "40": {
+      "$value": "40px",
+      "$type": "dimension"
+    },
+    "48": {
+      "$value": "48px",
+      "$type": "dimension"
+    },
+    "64": {
+      "$value": "64px",
+      "$type": "dimension"
+    }
+  },
+  "radius": {
+    "4": {
+      "$value": "4px",
+      "$type": "dimension"
+    },
+    "6": {
+      "$value": "6px",
+      "$type": "dimension"
+    },
+    "8": {
+      "$value": "8px",
+      "$type": "dimension"
+    },
+    "12": {
+      "$value": "12px",
+      "$type": "dimension"
+    },
+    "full": {
+      "$value": "999px",
+      "$type": "dimension"
+    }
+  },
+  "size": {
+    "header": {
+      "$value": "44px",
+      "$type": "dimension"
+    },
+    "row": {
+      "$value": "36px",
+      "$type": "dimension"
+    },
+    "sidebar-item": {
+      "$value": "28px",
+      "$type": "dimension"
+    },
+    "sidebar": {
+      "$value": "240px",
+      "$type": "dimension"
+    },
+    "col-id": {
+      "$value": "56px",
+      "$type": "dimension"
+    },
+    "col-date": {
+      "$value": "64px",
+      "$type": "dimension"
+    },
+    "button": {
+      "$value": "28px",
+      "$type": "dimension"
+    },
+    "button-sm": {
+      "$value": "24px",
+      "$type": "dimension"
+    },
+    "input": {
+      "$value": "32px",
+      "$type": "dimension"
+    },
+    "menu-item": {
+      "$value": "32px",
+      "$type": "dimension"
+    },
+    "command-input": {
+      "$value": "48px",
+      "$type": "dimension"
+    },
+    "command-item": {
+      "$value": "36px",
+      "$type": "dimension"
+    },
+    "filter-bar": {
+      "$value": "36px",
+      "$type": "dimension"
+    }
+  }
+}

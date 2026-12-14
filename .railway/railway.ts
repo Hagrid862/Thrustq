@@ -1,0 +1,55 @@
+// The Railway project as code (ADR 0003). Preview with `railway config plan`, then `railway config apply`.
+// Nothing here is applied automatically. See docs/guides/setup.md.
+import { defineRailway, github, postgres, preserve, project, service } from 'railway/iac';
+
+const source = github('Hagrid862/Thrustq', { branch: 'main' });
+const region = { 'europe-west4': 1 };
+
+export default defineRailway(() => {
+  const db = postgres('postgres');
+
+  // Private: no public domain. Only `web` reaches it.
+  const api = service('api', {
+    source,
+    healthcheck: '/api/health',
+    // Runs in the new image before it takes traffic. Migrations follow expand, then contract (ADR 0002), so the
+    // old version keeps working on the migrated database until the new one replaces it.
+    preDeploy: 'node dist/database/migrate.js',
+    replicas: region,
+    env: {
+      RAILWAY_DOCKERFILE_PATH: 'apps/api/Dockerfile',
+      DATABASE_URL: db.env.DATABASE_URL,
+      PORT: '3001',
+      // Set in the dashboard, never here. The API does not start without them (docs/guides/setup.md, Email).
+      RESEND_API_KEY: preserve(),
+      EMAIL_FROM: preserve(),
+      // The `web` domain, e.g. https://thrustq.example.com: sign-in links point there (docs/guides/setup.md, Sign-in).
+      PUBLIC_APP_URL: preserve(),
+      // The HMAC key of sign-in codes. Generate it once; changing it voids sign-in emails already sent.
+      SIGN_IN_CODE_SECRET: preserve(),
+      // Optional: addresses that may sign in without an invitation (D17).
+      SIGN_IN_ALLOWLIST: preserve(),
+      // Railway's edge writes the client's address at the end of X-Forwarded-For and `web` passes the header on
+      // unchanged, so one entry is trusted (apps/api/src/common/client-ip.ts). The rate limits keep their defaults.
+      TRUSTED_PROXY_HOPS: '1',
+      // Seconds between SIGTERM and SIGKILL (Railway's deployment draining time). The job runner lets running jobs
+      // finish for JOBS_STOP_TIMEOUT_SECONDS (25 by default) within it, then fails the rest for a retry. The cleanup
+      // schedule and the other job settings keep their defaults (docs/guides/setup.md, Background jobs).
+      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: '30',
+    },
+  });
+
+  const web = service('web', {
+    source,
+    healthcheck: '/',
+    replicas: region,
+    env: {
+      RAILWAY_DOCKERFILE_PATH: 'apps/web/Dockerfile',
+      // Read at build time (see apps/web/next.config.ts). Railway fills in the ${{...}} reference.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Railway's variable syntax, not a JS template
+      API_URL: 'http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001',
+    },
+  });
+
+  return project('thrustq', { resources: [db, api, web] });
+});

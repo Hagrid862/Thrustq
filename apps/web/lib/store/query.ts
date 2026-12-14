@@ -1,0 +1,646 @@
+/**
+ * Selectors: pure functions of a `Query`, which records the topics they read. A `Selection` caches the result until
+ * one of those topics changes, so a component re-renders only when its own data did.
+ */
+import {
+  type IssueStatus,
+  issueStatusSchema,
+  PROJECT_PREFIX_PATTERN,
+  type SyncEntity,
+  type SyncRow,
+} from '@thrustq/shared';
+import { type IssueFilters, isFiltering, matchesFilters } from '../filters/model';
+import {
+  compareIssues,
+  entityTopic,
+  type GroupIndexName,
+  indexTopic,
+  numberKey,
+  rowTopic,
+  type UniqueIndexName,
+} from './indexes';
+import { STATUS_TOPIC, type Store, type StoreStatus } from './store';
+
+/** Reads from the store, remembering each topic read and its version. */
+export class Query {
+  readonly deps = new Map<string, number>();
+
+  constructor(private readonly store: Store) {}
+
+  private track(topic: string): void {
+    if (!this.deps.has(topic)) this.deps.set(topic, this.store.version(topic));
+  }
+
+  status(): StoreStatus {
+    this.track(STATUS_TOPIC);
+    return this.store.status;
+  }
+
+  row<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
+    this.track(rowTopic(entity, id));
+    return this.store.row(entity, id);
+  }
+
+  /** Every visible row of an entity; any change to any of them is a change. For small tables and search. */
+  rows<E extends SyncEntity>(entity: E): readonly SyncRow<E>[] {
+    this.track(entityTopic(entity));
+    return this.store.rows(entity);
+  }
+
+  /** The IDs in a group, in the index's order. Changes when membership or order does, not with other fields. */
+  ids(index: GroupIndexName, key: string): readonly string[] {
+    this.track(indexTopic(index, key));
+    return this.store.groupIds(index, key);
+  }
+
+  lookup(index: UniqueIndexName, key: string): string | undefined {
+    this.track(indexTopic(index, key));
+    return this.store.unique(index, key);
+  }
+
+  /**
+   * A row without depending on it. Only for fields the index of the IDs it came from already watches (e.g. sorting
+   * issues by priority), so a change to them reaches the selector through the index.
+   */
+  peek<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined {
+    return this.store.row(entity, id);
+  }
+}
+
+/** Equal results keep the previous one, so `useSyncExternalStore` sees no change: arrays and plain objects, 3 deep. */
+export function sameResult(a: unknown, b: unknown, depth = 3): boolean {
+  if (Object.is(a, b)) return true;
+  if (depth === 0 || a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((value, i) => sameResult(value, b[i], depth - 1));
+  }
+  if (
+    Array.isArray(b) ||
+    Object.getPrototypeOf(a) !== Object.prototype ||
+    Object.getPrototypeOf(b) !== Object.prototype
+  ) {
+    return false;
+  }
+  const keys = Object.keys(a);
+  const other = b as Record<string, unknown>;
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => sameResult((a as Record<string, unknown>)[key], other[key], depth - 1))
+  );
+}
+
+/**
+ * One selector over one store, in the shape `useSyncExternalStore` wants. `getSnapshot` returns the same value until
+ * a topic the selector read changes and the new result differs.
+ */
+export class Selection<T> {
+  private value: T | undefined;
+  private deps: Map<string, number> | null = null;
+  private listener: (() => void) | null = null;
+  private readonly subscriber = { notify: () => this.listener?.() };
+
+  constructor(
+    private readonly store: Store,
+    private readonly select: (query: Query) => T,
+    private readonly isEqual: (a: T, b: T) => boolean = sameResult,
+  ) {}
+
+  private fresh(): boolean {
+    if (!this.deps) return false;
+    for (const [topic, version] of this.deps) if (this.store.version(topic) !== version) return false;
+    return true;
+  }
+
+  getSnapshot = (): T => {
+    if (this.fresh()) return this.value as T;
+    const query = new Query(this.store);
+    const next = this.select(query);
+    const previous = this.deps;
+    this.deps = query.deps;
+    if (this.listener) {
+      if (previous) this.store.unwatch(this.subscriber, previous.keys());
+      this.store.watch(this.subscriber, this.deps.keys());
+    }
+    if (previous === null || !this.isEqual(this.value as T, next)) this.value = next;
+    return this.value as T;
+  };
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listener = listener;
+    if (this.deps) this.store.watch(this.subscriber, this.deps.keys());
+    return () => {
+      this.listener = null;
+      if (this.deps) this.store.unwatch(this.subscriber, this.deps.keys());
+    };
+  };
+}
+
+/** Issue list groups: active work first (glossary, Statuses). */
+export const LIST_STATUS_ORDER = [
+  'in_progress',
+  'in_review',
+  'todo',
+  'backlog',
+  'done',
+  'canceled',
+] as const satisfies readonly IssueStatus[];
+
+/** Board columns, pickers and filters: workflow order. */
+export const WORKFLOW_STATUS_ORDER: readonly IssueStatus[] = issueStatusSchema.options;
+
+/** Whose issues a list or board shows. */
+export type IssueScope =
+  | { projectId: string }
+  /** `viewerId`: leave out the team's projects that person can't see, even if the copy holds them (like the sidebar). */
+  | { teamId: string; viewerId?: string }
+  | { assigneeId: string };
+
+/** A list group or a board column: issue IDs by priority, then newest. */
+export type IssueGroup = { status: IssueStatus; issueIds: readonly string[] };
+
+function mergeIssueIds(query: Query, lists: readonly (readonly string[])[]): readonly string[] {
+  const nonEmpty = lists.filter((ids) => ids.length > 0);
+  if (nonEmpty.length <= 1) return nonEmpty[0] ?? [];
+  const row = (id: string) => query.peek('issue', id) as SyncRow<'issue'>;
+  return nonEmpty.flat().sort((a, b) => compareIssues(row(a), row(b)));
+}
+
+/** A team's projects whose issues its list shows: the ones in the copy, and visible to `viewerId` when given. */
+function teamProjectIds(query: Query, scope: { teamId: string; viewerId?: string }): readonly string[] {
+  const ids = query.ids('projectsByTeam', scope.teamId);
+  const { viewerId } = scope;
+  if (!viewerId) return ids;
+  const role = selectWorkspaceRole(query, viewerId);
+  return ids.filter((projectId) => {
+    const project = query.row('project', projectId);
+    return project !== undefined && canSeeProject(query, project, viewerId, role);
+  });
+}
+
+/** The IDs of an issue's labels, reading the links it has: only for a label filter. */
+function issueLabelIds(query: Query, issueId: string): string[] {
+  const ids: string[] = [];
+  for (const linkId of query.ids('labelsByIssue', issueId)) {
+    const link = query.row('issue_label', linkId);
+    if (link) ids.push(link.label_id);
+  }
+  return ids;
+}
+
+/**
+ * Keeps the IDs of the issues that pass the filters, in their order (#198). It reads each issue's row (so a change to
+ * the fields the filters look at recomputes the result, and a change to any other field doesn't reach the list), and
+ * its labels only for a label filter. With no filter it returns the IDs as they are.
+ */
+function filterIssueIds(query: Query, ids: readonly string[], filters: IssueFilters | undefined): readonly string[] {
+  if (!filters || !isFiltering(filters) || ids.length === 0) return ids;
+  return ids.filter((id) => {
+    const issue = query.row('issue', id);
+    return issue !== undefined && matchesFilters(issue, filters, () => issueLabelIds(query, id));
+  });
+}
+
+/**
+ * Issues of a project, a team (all its projects in the local copy) or an assignee, one group per status in `order`,
+ * empty groups included, narrowed by `filters` when given (#198): a filtered board keeps every column, a filtered list
+ * hides the empty groups. Each group reads its own index entry: no scan of all issues.
+ */
+export function selectIssueGroups(
+  query: Query,
+  scope: IssueScope,
+  order: readonly IssueStatus[] = LIST_STATUS_ORDER,
+  filters?: IssueFilters,
+): IssueGroup[] {
+  return unfilteredGroups(query, scope, order).map((group) => {
+    const issueIds = filterIssueIds(query, group.issueIds, filters);
+    return issueIds === group.issueIds ? group : { status: group.status, issueIds };
+  });
+}
+
+/** How many issues of a scope pass the filters, in every status: whether the filters hide them all (F11, no results). */
+export function selectScopeMatchCount(query: Query, scope: IssueScope, filters: IssueFilters): number {
+  return selectIssueGroups(query, scope, LIST_STATUS_ORDER, filters).reduce(
+    (sum, group) => sum + group.issueIds.length,
+    0,
+  );
+}
+
+function unfilteredGroups(query: Query, scope: IssueScope, order: readonly IssueStatus[]): IssueGroup[] {
+  if ('projectId' in scope) {
+    return order.map((status) => ({
+      status,
+      issueIds: query.ids('issuesByProjectStatus', `${scope.projectId}:${status}`),
+    }));
+  }
+  if ('assigneeId' in scope) {
+    return order.map((status) => ({
+      status,
+      issueIds: query.ids('issuesByAssigneeStatus', `${scope.assigneeId}:${status}`),
+    }));
+  }
+  const projects = teamProjectIds(query, scope);
+  return order.map((status) => ({
+    status,
+    issueIds: mergeIssueIds(
+      query,
+      projects.map((projectId) => query.ids('issuesByProjectStatus', `${projectId}:${status}`)),
+    ),
+  }));
+}
+
+/** An issue found by a key such as `WEB-42`; `moved` when the key is an old one (search shows "moved to"). */
+export type IssueByKey = { issue: SyncRow<'issue'>; moved: boolean };
+
+/** Splits `WEB-42` (any case) into prefix and number; `null` when it isn't an issue key. */
+export function parseIssueKey(key: string): { prefix: string; number: number } | null {
+  const match = /^([A-Za-z]+)-(\d{1,9})$/.exec(key.trim());
+  if (!match?.[1] || !match[2]) return null;
+  const prefix = match[1].toUpperCase();
+  const number = Number(match[2]);
+  if (!PROJECT_PREFIX_PATTERN.test(prefix) || number < 1) return null;
+  return { prefix, number };
+}
+
+/** Resolves an issue key, current or old, through two map lookups. */
+export function selectIssueByKey(query: Query, key: string): IssueByKey | null {
+  const parsed = parseIssueKey(key);
+  if (!parsed) return null;
+  const projectId = query.lookup('projectByPrefix', parsed.prefix);
+  if (!projectId) return null;
+  const ref = numberKey(projectId, parsed.number);
+  const currentId = query.lookup('issueByNumber', ref);
+  if (currentId) {
+    const issue = query.row('issue', currentId);
+    return issue ? { issue, moved: false } : null;
+  }
+  const aliasId = query.lookup('aliasByNumber', ref);
+  const alias = aliasId ? query.row('issue_alias', aliasId) : undefined;
+  const issue = alias ? query.row('issue', alias.issue_id) : undefined;
+  return issue ? { issue, moved: true } : null;
+}
+
+const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
+  a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1);
+
+/** The teams a person is in, by name: the sidebar. */
+export function selectTeamsOf(query: Query, userId: string): SyncRow<'team'>[] {
+  const teams: SyncRow<'team'>[] = [];
+  for (const memberId of query.ids('teamMembersByUser', userId)) {
+    const member = query.row('team_member', memberId);
+    const team = member && query.row('team', member.team_id);
+    if (team) teams.push(team);
+  }
+  return teams.sort(byName);
+}
+
+/** The person's own saved views by name (F19): the local copy only ever holds theirs, the filter is a second guard. */
+export function selectSavedViews(query: Query, userId: string): SyncRow<'saved_view'>[] {
+  return query
+    .rows('saved_view')
+    .filter((row) => row.user_id === userId)
+    .sort(byName);
+}
+
+/** Every team in the local copy by name: the person's own, and every other one when they own the workspace. */
+export function selectTeams(query: Query): SyncRow<'team'>[] {
+  return [...query.rows('team')].sort(byName);
+}
+
+/**
+ * Who holds a project prefix in the workspace (D4), for the taken-prefix error: the project's name, or the team's for
+ * its Triage project, whose name ("Triage") says nothing. Archived projects hold theirs too. `undefined` when free.
+ */
+export function selectPrefixHolder(query: Query, prefix: string): string | undefined {
+  const projectId = query.lookup('projectByPrefix', prefix.toUpperCase());
+  const project = projectId ? query.row('project', projectId) : undefined;
+  if (!project) return undefined;
+  const team = query.row('team', project.team_id);
+  return team && team.default_project_id === project.id ? team.name : project.name;
+}
+
+/** The workspace row, once the first sync brought it. */
+export function selectWorkspace(query: Query, workspaceId: string): SyncRow<'workspace'> | undefined {
+  return query.row('workspace', workspaceId);
+}
+
+/** A directory entry: a person's name and email. Former members stay in it, so their comments keep a name. */
+export function selectUser(query: Query, userId: string): SyncRow<'user'> | undefined {
+  return query.row('user', userId);
+}
+
+/** Who wrote a comment: the name to show, and whether they have left the workspace (D9). `null` before the directory arrives. */
+export type CommentAuthor = { name: string; former: boolean };
+
+export function selectCommentAuthor(query: Query, userId: string): CommentAuthor | null {
+  const user = query.row('user', userId);
+  if (!user) return null;
+  const membershipId = query.lookup('workspaceMemberByUser', userId);
+  const membership = membershipId ? query.row('workspace_member', membershipId) : undefined;
+  return { name: personLabel(user), former: membership?.removed_at != null };
+}
+
+/** A person of the workspace: the directory entry, the membership and whether they left. */
+export type Person = { user: SyncRow<'user'>; membership: SyncRow<'workspace_member'>; former: boolean };
+
+/** What to show for someone without a name. */
+export function personLabel(user: Pick<SyncRow<'user'>, 'name' | 'email'>): string {
+  return user.name?.trim() || user.email;
+}
+
+function comparePeople(a: SyncRow<'user'>, b: SyncRow<'user'>): number {
+  return personLabel(a).localeCompare(personLabel(b)) || (a.id < b.id ? -1 : 1);
+}
+
+function personOf(query: Query, userId: string): Person | null {
+  const user = query.row('user', userId);
+  const membershipId = query.lookup('workspaceMemberByUser', userId);
+  const membership = membershipId ? query.row('workspace_member', membershipId) : undefined;
+  return user && membership ? { user, membership, former: membership.removed_at !== null } : null;
+}
+
+/** The workspace's current members by name: the members page. Former members only with `former`, after the others. */
+export function selectWorkspaceMembers(
+  query: Query,
+  workspaceId: string,
+  options: { former?: boolean } = {},
+): Person[] {
+  const people: Person[] = [];
+  for (const id of query.ids('currentMembersByWorkspace', workspaceId)) {
+    const membership = query.row('workspace_member', id);
+    const person = membership && personOf(query, membership.user_id);
+    if (person) people.push(person);
+  }
+  people.sort((a, b) => comparePeople(a.user, b.user));
+  if (!options.former) return people;
+  const former = query
+    .rows('workspace_member')
+    .filter((membership) => membership.workspace_id === workspaceId && membership.removed_at !== null)
+    .flatMap((membership) => personOf(query, membership.user_id) ?? [])
+    .sort((a, b) => comparePeople(a.user, b.user));
+  return [...people, ...former];
+}
+
+/** A team's members who are current in the workspace, by name. */
+export function selectTeamMembers(query: Query, teamId: string): SyncRow<'user'>[] {
+  const users: SyncRow<'user'>[] = [];
+  for (const id of query.ids('teamMembersByTeam', teamId)) {
+    const member = query.row('team_member', id);
+    const person = member && personOf(query, member.user_id);
+    if (person && !person.former) users.push(person.user);
+  }
+  return users.sort(comparePeople);
+}
+
+/**
+ * The people who can see a project, by name: the assignee picker. The permission rule on the local copy
+ * (data-model.md, visible_project): current owners; a public project's team; a private project's members who are also
+ * in the team. Only current members of the workspace count. Empty for a project the person can't see.
+ */
+export function selectProjectViewers(query: Query, projectId: string): SyncRow<'user'>[] {
+  const project = query.row('project', projectId);
+  if (!project) return [];
+  const viewers = new Map<string, SyncRow<'user'>>();
+  const add = (userId: string) => {
+    const person = viewers.has(userId) ? null : personOf(query, userId);
+    if (person && !person.former) viewers.set(userId, person.user);
+  };
+  for (const id of query.ids('currentOwnersByWorkspace', project.workspace_id)) {
+    const owner = query.row('workspace_member', id);
+    if (owner) add(owner.user_id);
+  }
+  const inTeam = new Set<string>();
+  for (const id of query.ids('teamMembersByTeam', project.team_id)) {
+    const member = query.row('team_member', id);
+    if (member) inTeam.add(member.user_id);
+  }
+  if (project.access === 'public') {
+    for (const userId of inTeam) add(userId);
+  } else {
+    for (const id of query.ids('projectMembersByProject', projectId)) {
+      const member = query.row('project_member', id);
+      if (member && inTeam.has(member.user_id)) add(member.user_id);
+    }
+  }
+  return [...viewers.values()].sort(comparePeople);
+}
+
+/**
+ * The people listed as members of a private project, by name: the settings page's list. Not the owners who see it
+ * without a membership (D20): that is `selectProjectViewers`. Only current members of the workspace count; a project
+ * that is public has no list (D20) and so none here.
+ */
+export function selectProjectMembers(query: Query, projectId: string): SyncRow<'user'>[] {
+  const users: SyncRow<'user'>[] = [];
+  for (const id of query.ids('projectMembersByProject', projectId)) {
+    const member = query.row('project_member', id);
+    const person = member && personOf(query, member.user_id);
+    if (person && !person.former) users.push(person.user);
+  }
+  return users.sort(comparePeople);
+}
+
+/**
+ * How many issues of a project are assigned to a person: what removing them from a private project would unassign
+ * (D9), counted in the local copy, which holds every issue of a project an owner sees. A function read at call time.
+ */
+export function countAssignedIssues(query: Query, projectId: string, userId: string): number {
+  let count = 0;
+  for (const status of WORKFLOW_STATUS_ORDER) {
+    for (const id of query.ids('issuesByProjectStatus', `${projectId}:${status}`)) {
+      if (query.peek('issue', id)?.assignee_id === userId) count += 1;
+    }
+  }
+  return count;
+}
+
+/** A team's projects by name; archived ones only when asked. The local copy holds only projects the person sees. */
+export function selectProjectsOf(
+  query: Query,
+  teamId: string,
+  options: { archived?: boolean } = {},
+): SyncRow<'project'>[] {
+  const projects: SyncRow<'project'>[] = [];
+  for (const id of query.ids('projectsByTeam', teamId)) {
+    const project = query.row('project', id);
+    if (project && (options.archived || project.archived_at === null)) projects.push(project);
+  }
+  return projects;
+}
+
+/** A person's role in the workspace; `null` when they aren't a current member (never synced, or removed). */
+export function selectWorkspaceRole(query: Query, userId: string): SyncRow<'workspace_member'>['role'] | null {
+  const id = query.lookup('workspaceMemberByUser', userId);
+  const membership = id ? query.row('workspace_member', id) : undefined;
+  return membership && membership.removed_at === null ? membership.role : null;
+}
+
+/**
+ * The teams the sidebar lists, by name: every team for an owner, the teams they are in for a member, none for someone
+ * who isn't a current member. Teams hold no secrets: a team stays listed even when none of its projects is visible
+ * (F9).
+ */
+export function selectSidebarTeams(query: Query, userId: string): SyncRow<'team'>[] {
+  const role = selectWorkspaceRole(query, userId);
+  if (role === null) return [];
+  return role === 'owner' ? selectTeams(query) : selectTeamsOf(query, userId);
+}
+
+/**
+ * Whether a person can see a project: the permission rule (data-model.md, `visible_project`) on the local copy. The
+ * server already sends only visible projects; the sidebar checks again, so a stale or over-sent row never shows a
+ * private project to someone who isn't in it. `role` is `selectWorkspaceRole` of the same person, passed in so a loop
+ * over many projects reads it once.
+ */
+export function canSeeProject(query: Query, project: SyncRow<'project'>, userId: string, role: string | null): boolean {
+  if (role === 'owner') return true;
+  if (role === null) return false;
+  const inTeam = query
+    .ids('teamMembersByUser', userId)
+    .some((id) => query.row('team_member', id)?.team_id === project.team_id);
+  if (!inTeam) return false;
+  if (project.access === 'public') return true;
+  return query
+    .ids('projectMembersByProject', project.id)
+    .some((id) => query.row('project_member', id)?.user_id === userId);
+}
+
+/**
+ * A team's projects in the sidebar: the ones the person can see and that aren't archived, the team's default
+ * (Triage) project first, then by name. Archived projects have no place in the sidebar (F20).
+ */
+export function selectSidebarProjects(query: Query, teamId: string, userId: string): SyncRow<'project'>[] {
+  const role = selectWorkspaceRole(query, userId);
+  const team = query.row('team', teamId);
+  const projects = selectProjectsOf(query, teamId).filter((project) => canSeeProject(query, project, userId, role));
+  const first = team?.default_project_id;
+  return first ? [...projects.filter((p) => p.id === first), ...projects.filter((p) => p.id !== first)] : projects;
+}
+
+/**
+ * The project a page address names (`/{workspace}/project/ACM`), when the person can see it: a private project
+ * they aren't in is `undefined`, the same as one that isn't in the local copy, so the page can't tell them apart
+ * (D3). Archived projects are found too: their address keeps working.
+ */
+export function selectProjectByPrefix(query: Query, prefix: string, userId: string): SyncRow<'project'> | undefined {
+  const projectId = query.lookup('projectByPrefix', prefix.toUpperCase());
+  const project = projectId ? query.row('project', projectId) : undefined;
+  if (!project) return undefined;
+  return canSeeProject(query, project, userId, selectWorkspaceRole(query, userId)) ? project : undefined;
+}
+
+/**
+ * A project's progress, done out of total (F20, #205): `done` is the issues in Done, `total` every issue except the
+ * Canceled ones. Canceled means "won't be done" and replaces deleting an issue (glossary), so a canceled issue is
+ * neither work done nor work left: it leaves both numbers, as a deleted one would. A project whose issues are all
+ * Canceled has `total` 0, and shows no progress. Sub-issues are issues of the project and count like the rest.
+ */
+export function selectProjectProgress(query: Query, projectId: string): { done: number; total: number } {
+  const count = (status: IssueStatus) => query.ids('issuesByProjectStatus', `${projectId}:${status}`).length;
+  let total = 0;
+  for (const status of LIST_STATUS_ORDER) if (status !== 'canceled') total += count(status);
+  return { done: count('done'), total };
+}
+
+/** How many issues a project holds, in every status: the list is empty or not (F9). */
+export function selectProjectIssueCount(query: Query, projectId: string): number {
+  return LIST_STATUS_ORDER.reduce(
+    (sum, status) => sum + query.ids('issuesByProjectStatus', `${projectId}:${status}`).length,
+    0,
+  );
+}
+
+/**
+ * How many issues a list scope holds, in every status: whether My issues, a team's list or a project's is empty (F9,
+ * F10). Counts index entries only; for a team it doesn't merge and sort the groups the way the list does.
+ */
+export function selectScopeIssueCount(query: Query, scope: IssueScope): number {
+  if ('projectId' in scope) return selectProjectIssueCount(query, scope.projectId);
+  const keys = (prefix: string) => LIST_STATUS_ORDER.map((status) => `${prefix}:${status}`);
+  if ('assigneeId' in scope) {
+    return keys(scope.assigneeId).reduce((sum, key) => sum + query.ids('issuesByAssigneeStatus', key).length, 0);
+  }
+  return teamProjectIds(query, scope).reduce(
+    (sum, projectId) => sum + keys(projectId).reduce((n, key) => n + query.ids('issuesByProjectStatus', key).length, 0),
+    0,
+  );
+}
+
+/**
+ * The team a page address names, when the person may open its list: a team in their sidebar (every team for an owner,
+ * their own for a member). A team they aren't in is `undefined`, the same as one that isn't in the copy (D3).
+ */
+export function selectTeamOfPerson(query: Query, teamId: string, userId: string): SyncRow<'team'> | undefined {
+  return selectSidebarTeams(query, userId).find((team) => team.id === teamId);
+}
+
+/** New assignments not seen yet: the count next to My issues. */
+export function selectNewAssignmentCount(query: Query, userId: string): number {
+  return query.ids('unseenMarkersByUser', userId).length;
+}
+
+/** The issues a person has a new assignment on (an unseen marker), for the dots of a list: one read for all its rows. */
+export function selectNewAssignmentIssueIds(query: Query, userId: string): string[] {
+  const issueIds: string[] = [];
+  for (const id of query.ids('unseenMarkersByUser', userId)) {
+    const marker = query.row('assignment_marker', id);
+    if (marker) issueIds.push(marker.issue_id);
+  }
+  return issueIds.sort();
+}
+
+/** How many sub-issues an issue has and how many of them are Done: the "1/3" of the sub-issues block (components.md). */
+export function selectSubIssueProgress(query: Query, parentId: string): { done: number; total: number } {
+  const ids = query.ids('issuesByParent', parentId);
+  let done = 0;
+  for (const id of ids) if (query.row('issue', id)?.status === 'done') done += 1;
+  return { done, total: ids.length };
+}
+
+/** Whether an issue carries the "new" marker for a person: the dot on its row in My issues. */
+export function selectHasNewAssignment(query: Query, issueId: string, userId: string): boolean {
+  return query.ids('markersByIssue', issueId).some((id) => {
+    const marker = query.row('assignment_marker', id);
+    return marker?.user_id === userId && marker.assignment_seen_at === null;
+  });
+}
+
+/** An issue's labels, by name. */
+export function selectIssueLabels(query: Query, issueId: string): SyncRow<'label'>[] {
+  const labels: SyncRow<'label'>[] = [];
+  for (const id of query.ids('labelsByIssue', issueId)) {
+    const link = query.row('issue_label', id);
+    const label = link && query.row('label', link.label_id);
+    if (label) labels.push(label);
+  }
+  return labels.sort(byName);
+}
+
+/** Every label of the workspace by name: the label picker's list (D14, one list for all teams). */
+export function selectLabels(query: Query): SyncRow<'label'>[] {
+  return [...query.rows('label')].sort(byName);
+}
+
+/**
+ * The label that has this name, ignoring case and surrounding spaces, as the server compares them. The picker uses it
+ * to offer the existing label instead of "create", so a duplicate name rarely reaches `label_name_taken`.
+ */
+export function selectLabelByName(query: Query, name: string): SyncRow<'label'> | undefined {
+  const wanted = name.trim().toLowerCase();
+  return query.rows('label').find((label) => label.name.toLowerCase() === wanted);
+}
+
+/** A team and the projects of it an issue can be moved to. */
+export type MoveTargets = { team: SyncRow<'team'>; projects: SyncRow<'project'>[] };
+
+/**
+ * Where a person can move an issue (F14, D23): every project they can see, across teams, except the issue's current
+ * one, grouped by team. Archived projects have no place in it, and a team with no such project is left out.
+ */
+export function selectMoveTargets(query: Query, userId: string, currentProjectId: string): MoveTargets[] {
+  const targets: MoveTargets[] = [];
+  for (const team of selectSidebarTeams(query, userId)) {
+    const projects = selectSidebarProjects(query, team.id, userId).filter((project) => project.id !== currentProjectId);
+    if (projects.length > 0) targets.push({ team, projects });
+  }
+  return targets;
+}

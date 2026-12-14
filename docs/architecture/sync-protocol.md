@@ -1,0 +1,837 @@
+# Sync protocol
+
+> Issue: [#150 Sync protocol spec document](https://github.com/Hagrid862/Thrustq/issues/150) · Parent: [#65](https://github.com/Hagrid862/Thrustq/issues/65) · Builds on: [ADR 0002](decisions/0002-offline-and-sync-model.md), [data model](data-model.md), [API errors](../../apps/api/README.md#errors), [ADR 0001](decisions/0001-native-apps-approach.md)
+>
+> **Status:** proposed, for review. **Protocol version 1.** Implemented by the shared schemas and test vectors ([#151](https://github.com/Hagrid862/Thrustq/issues/151)), server push ([#152](https://github.com/Hagrid862/Thrustq/issues/152)–[#154](https://github.com/Hagrid862/Thrustq/issues/154)), server pull ([#155](https://github.com/Hagrid862/Thrustq/issues/155)–[#157](https://github.com/Hagrid862/Thrustq/issues/157)), the web sync engine ([#164](https://github.com/Hagrid862/Thrustq/issues/164)–[#168](https://github.com/Hagrid862/Thrustq/issues/168)) and later the Swift client.
+
+The wire contract between a client and the API for keeping a local copy in sync: two endpoints, every field of every message, what the server does with them and what the client must do with the answer. Two implementers who read only this document and the [data model](data-model.md) must produce clients and servers that work together.
+
+The model behind it (what works offline, the conflict rules, the access-loss guarantee) is fixed in [ADR 0002](decisions/0002-offline-and-sync-model.md). Tables, scope columns and mutation names are fixed in the [data model](data-model.md). This document adds the messages and their exact meaning. Where the earlier documents left something open, it decides, and lists it under [Decisions made here](#decisions-made-here).
+
+**MUST**, **MUST NOT** and **SHOULD** are used as in RFC 2119. Nothing here assumes a programming language: types are JSON types, and the examples are plain JSON.
+
+**In code**, this document is the zod schemas and the mutation registry in [`packages/shared/src/sync`](../../packages/shared/src/sync), which are also the `Sync*` components of the OpenAPI contract, and the [test vectors](#test-vectors). A unit test checks every JSON example below against those schemas, so a change here that the schemas don't follow fails the build.
+
+## Contents
+
+- [Conventions](#conventions)
+- [Overview](#overview)
+- [Every request](#every-request)
+- [Pull](#pull): [request](#pull-request), [what the server does](#what-the-server-does-on-pull), [rows on the wire](#rows-on-the-wire), [responses](#pull-responses), [what the client does](#what-the-client-does-with-a-pull)
+- [Push](#push): [request](#push-request), [batch semantics](#batch-semantics), [responses](#push-responses), [what the client does](#what-the-client-does-with-push-results)
+- [Mutations](#mutations): [arguments and results](#arguments-and-results), [order of checks](#order-of-checks), [no-ops](#no-ops)
+- [Rejection codes](#rejection-codes) with an example each
+- [Request errors](#request-errors) with an example each
+- [Client obligations](#client-obligations): [local database](#the-local-database), [queue](#the-queue), [description saves and drafts](#description-saves-and-drafts), [optimistic changes](#optimistic-changes), [dangling mutations](#dangling-mutations)
+- [Versioning](#versioning)
+- [Coverage of ADR 0002](#coverage-of-adr-0002): [conflict table](#conflict-table), [access-loss guarantee](#access-loss-guarantee)
+- [Test vectors](#test-vectors)
+- [Decisions made here](#decisions-made-here)
+- [Left open](#left-open)
+
+## Conventions
+
+- **Transport.** HTTPS, `POST`, request and response bodies are JSON in UTF-8 with `Content-Type: application/json`. Responses MAY be compressed (`Content-Encoding: gzip`) when the client sends `Accept-Encoding`.
+- **Field names** in protocol messages and rows are `snake_case`, the column names of the [data model](data-model.md). The one exception is the API-wide error body (`apiErrorSchema`), which keeps its `requestId`.
+- **Strict requests, lenient responses.** The server rejects unknown keys in a request. A client MUST ignore keys it doesn't know in a response, and changes for entities it doesn't know (see [Versioning](#versioning)).
+- **Optional and null.** "Optional" means the key may be absent. `null` is allowed only where a type says `| null`. An optional key is never sent as `null` unless its type allows it.
+
+Types used below:
+
+| Type | JSON | Rule |
+| --- | --- | --- |
+| `uuid` | string | Canonical lowercase form, 36 characters: `0193a000-0000-7000-8000-000000000101`. Servers reject uppercase |
+| `uuid7` | string | A `uuid` whose version nibble is `7` and whose variant is RFC 9562's (the 17th hex digit is `8`, `9`, `a` or `b`): UUID v7, ADR 0001 rule 4. Every ID a client makes is one |
+| `timestamp` | string | RFC 3339 in UTC with a `Z` and exactly three fractional digits: `2026-12-08T09:00:00.000Z`. The server truncates to milliseconds |
+| `date` | string | `YYYY-MM-DD`, no time zone |
+| `integer` | number | A whole number. Every integer in this protocol fits in 53 bits |
+| `cursor` | string | Opaque. See [Pull](#pull) |
+| `name` | string | 1–80 characters after trimming. The server stores it trimmed |
+| `title` | string | 1–255 characters after trimming. Stored trimmed |
+| `text` | string | 0–100,000 characters. Markdown. Not trimmed |
+| `body` | string | 1–100,000 characters, not empty after trimming. Markdown. Not trimmed |
+| `status` | string | `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `priority` | string | `urgent`, `high`, `medium`, `low`, `none` |
+| `color` | string | `red`, `blue`, `purple`, `orange`, `green` |
+| `prefix` | string | `^[A-Z]{2,5}$` |
+| `access` | string | `public`, `private` |
+| `role` | string | `owner`, `member` |
+
+A length counts Unicode code points, not bytes or UTF-16 units, so every language counts the same way. A `name`, `title`, `text` or `body` is well-formed Unicode without U+0000: a lone surrogate or U+0000, which the database can't store, is `validation_failed`.
+
+**Example IDs.** The examples share one cast: workspace Acme `…0001`, Nora (owner) `…00a0`, Ana `…00a1`, Ben `…00a2`, team Web `…00b1`, projects WEB (public, the team's Triage project) `…00c1`, SEC (private, Ana is a member) `…00c2` and OPS (private, then made public) `…00c3`, issues `…00d*`, comments `…00e*`, labels `…00f*`, Ana's client `…c1a1`. The full IDs start with `01939000-0000-7000-8000-`.
+
+## Overview
+
+| Endpoint | What |
+| --- | --- |
+| `POST /api/sync/pull` | Everything that changed since the client's cursor, filtered by what the person can see **now**, plus `purge` and `bootstrap` |
+| `POST /api/sync/push` | An ordered batch of named mutations. Each is applied once, in its own transaction |
+
+Both are authenticated by the session (the web's cookie; a native token later, ADR 0003). Both are in the OpenAPI contract.
+
+The client keeps two things apart:
+
+- **The confirmed copy**: rows exactly as the last pull left them. Only pulls change it.
+- **The queue**: named mutations not yet confirmed, in the order the person made them. The UI shows the confirmed copy with the queue replayed on top (rebase, ADR 0002).
+
+One sync round:
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as API
+  C->>S: POST /api/sync/push (queued mutations, oldest first)
+  S-->>C: one result per mutation (applied / rejected)
+  Note over C: applied: keep until the next pull<br/>rejected: roll back, drop dependants
+  C->>S: POST /api/sync/pull (cursor, held scopes)
+  S-->>C: purge, bootstrap, changes, new cursor
+  Note over C: one local transaction:<br/>purge, apply changes, save cursor,<br/>drop dangling mutations, rebase
+```
+
+A round runs on focus, when the connection comes back, after each local change (debounced), and every 30 seconds while the app is visible (ADR 0002). Push comes first when the queue is not empty, so the pull that follows contains the pushed changes. With an empty queue a round is only a pull.
+
+## Every request
+
+Both endpoints check, in this order. The first that fails answers.
+
+| # | Check | Fails with |
+| --- | --- | --- |
+| 1 | A valid session | `401 unauthorized` |
+| 2 | `protocol_version` is an integer | `400 validation_failed` |
+| 3 | `protocol_version` is supported | Older than the oldest supported: `200` with `type: "upgrade_required"`. Newer than the current: `503 service_unavailable` |
+| 4 | The body matches the request schema of this version | `400 validation_failed` |
+| 5 | The person is a **current** member of `workspace_id` | `404 not_found`. A workspace that doesn't exist answers the same |
+
+Then pull or push does its work. Every non-200 answer has the API's one error body ([Request errors](#request-errors)). Protocol outcomes the client acts on (`reset`, `upgrade_required`, rejected mutations) are `200` responses, told apart by `type`, so a client never parses an error body to keep syncing.
+
+The server checks step 3 before step 4 because an old client's body may not match the current schema. It reads only `protocol_version` first.
+
+Before step 1 the server reads the body. A body that isn't JSON, or is over the limit (4 MB for the sync endpoints), is answered `400 bad_request` without looking at the session, so an unsigned request with such a body gets `400`, not `401`. That is the HTTP framework's order (the body parser runs before any route code) and reveals nothing: the answer is the same for everyone and names no data. A client treats it like any other `400` ([Request errors](#request-errors)).
+
+## Pull
+
+### Pull request
+
+```json
+{
+  "protocol_version": 1,
+  "workspace_id": "01939000-0000-7000-8000-000000000001",
+  "cursor": "1042",
+  "held": {
+    "teams": ["01939000-0000-7000-8000-0000000000b1"],
+    "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+  }
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `protocol_version` | `integer` | `1` for this document |
+| `workspace_id` | `uuid` | The workspace this local copy is for |
+| `cursor` | `cursor \| null` | The cursor of the last applied pull. `null` on the first sync and after a `reset` |
+| `held.teams` | `uuid[]` | Every team whose rows the confirmed copy holds. Unique |
+| `held.projects` | `uuid[]` | Every project whose rows the confirmed copy holds. Unique |
+
+- With `cursor: null`, both `held` lists MUST be empty. Otherwise `400 validation_failed`.
+- The workspace scope and the person's user scope are implied: a client with a cursor holds them.
+- **The cursor is opaque.** A client stores the string it got and sends it back unchanged. It never compares, parses or does arithmetic on it. Protocol version 1 servers use the decimal `seq` of the workspace's change log, but that is the server's business.
+
+First sync:
+
+```json
+{
+  "protocol_version": 1,
+  "workspace_id": "01939000-0000-7000-8000-000000000001",
+  "cursor": null,
+  "held": { "teams": [], "projects": [] }
+}
+```
+
+### What the server does on pull
+
+All of it in **one repeatable-read, read-only transaction** (spike result), so visibility, rows and the new cursor come from the same moment.
+
+1. **Read the new cursor:** `last_seq` of `workspace_counter` for the workspace. Writers hold that row locked until commit, so every change with `seq ≤ last_seq` is visible in this snapshot and none above it is.
+2. **Check the cursor.** Answer [`reset`](#reset) if it can't be parsed (`cursor_invalid`), if it is greater than `last_seq` (`cursor_ahead`), or if it is older than the oldest change still kept (`cursor_expired`: below `workspace_counter.expired_seq`, decision 28; not possible in the MVP, which keeps the whole log).
+3. **Visibility:** the set `VP` of visible projects from `visible_project` and `VT` of visible teams from `visible_team`, for this person. Nothing else decides it (ADR 0002 guarantee, point 1).
+4. **Purge:** `purge.projects = held.projects − VP`, `purge.teams = held.teams − VT`. A held ID that doesn't exist, or belongs to another workspace, is purged too: the client can't tell, and doesn't need to.
+5. **Bootstrap:** `bootstrap.projects = VP − held.projects`, `bootstrap.teams = VT − held.teams`. With `cursor: null`, `bootstrap.workspace` is `true` and the lists are all of `VP` and `VT`.
+6. **Incremental changes** (only when `cursor` is not `null`): every `change` row with `cursor < seq ≤ last_seq` that passes the [pull filter](data-model.md#sync-scopes), and whose `project_id`, `ref_project_id` and `team_id` are not in the bootstrap lists (those scopes come as a snapshot instead). A row whose last change is a `delete` is sent even in a bootstrapped scope (decision 29).
+7. **Collapse:** for each `(entity, entity_id)` with at least one of those changes, keep only its last change in `cursor < seq ≤ last_seq` (highest `seq`), counting the changes that don't pass the filter too.
+   - Last is `delete`: send a [`delete`](#rows-on-the-wire).
+   - Last is `upsert`: read the current row and send it. If the row is missing, or its scope now differs from the scope of that change, the log and the tables disagree: answer [`reset`](#reset) with `inconsistent`, never a guess (ADR 0002 guarantee, point 6).
+   - Last doesn't pass the filter: send a `delete`. The row has left what the person can see; its ID is one they were allowed to receive.
+8. **Snapshot** of the bootstrap: every current row whose scope passes the pull filter and touches the bootstrap. Exactly: a row is in the snapshot when its scope columns pass the filter **and** at least one of them (`project_id`, `ref_project_id`, `team_id`) is in a bootstrap list, or, when `bootstrap.workspace` is `true`, every row whose scope passes. A row's scope is what the change writer would write for an upsert of it now; the server uses one function for both.
+9. **Merge:** an `(entity, id)` in the snapshot is dropped from the incremental list. Each `(entity, id)` appears at most once in a response.
+
+The snapshot of a project therefore includes the rows that only *name* it: `activity_event_ref` and `issue_alias` rows of visible issues in other projects that point at the newly visible project. That is how gaining access re-sends references (spike finding 3).
+
+### Rows on the wire
+
+Each element of `changes` is one of:
+
+```json
+{ "entity": "issue", "id": "01939000-0000-7000-8000-0000000000d1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000d1", "project_id": "01939000-0000-7000-8000-0000000000c1", "number": 1, "title": "Login button does nothing", "description": "", "description_version": 0, "status": "in_progress", "priority": "high", "assignee_id": "01939000-0000-7000-8000-0000000000a1", "creator_id": "01939000-0000-7000-8000-0000000000a2", "parent_id": null, "due_date": null, "created_at": "2026-12-08T09:00:00.000Z", "updated_at": "2026-12-08T10:15:00.000Z" } }
+```
+
+```json
+{ "entity": "comment", "id": "01939000-0000-7000-8000-0000000000e1", "op": "delete" }
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `entity` | string | The table name, from the list below |
+| `id` | `uuid` | The row's `id` |
+| `op` | string | `upsert`: insert or replace the whole row. `delete`: remove it if present; a delete of a row the client doesn't have is a no-op. A `delete` of an `issue` also removes every row under it (`issue_alias`, `issue_label`, `comment`, `activity_event` with its `activity_event_ref` rows, `assignment_marker`): the server sends only the issue's delete when an issue moves to a project the person can't see |
+| `row` | object | Only for `upsert`. Every column below, always all of them, nullable ones as `null`. `row.id` equals `id` |
+
+Synced entities and the columns sent. Types follow the [data model](data-model.md): `uuid`, `text` as string, `integer`, `timestamptz` as `timestamp`, `date`, `jsonb` as an object.
+
+| `entity` | Scope | Columns |
+| --- | --- | --- |
+| `workspace` | workspace | `id`, `name`, `slug`, `created_at`, `updated_at` |
+| `user` | workspace | `id`, `email`, `name` only |
+| `workspace_member` | workspace | `id`, `workspace_id`, `user_id`, `role`, `removed_at`, `created_at`, `updated_at` |
+| `label` | workspace | `id`, `workspace_id`, `name`, `color`, `created_at`, `updated_at` |
+| `team` | team | `id`, `workspace_id`, `name`, `default_project_id`, `created_at`, `updated_at` |
+| `team_member` | team | `id`, `team_id`, `user_id`, `created_at` |
+| `project` | project | `id`, `workspace_id`, `team_id`, `name`, `prefix`, `access`, `archived_at`, `created_at`, `updated_at`. **Not** `next_issue_number` |
+| `project_member` | project | `id`, `project_id`, `user_id`, `created_at` |
+| `issue` | project | All columns |
+| `issue_alias` | project, plus `ref_project_id` when `project_id` differs from the issue's | All columns |
+| `issue_label` | project | All columns |
+| `comment` | project | All columns |
+| `activity_event` | project | All columns |
+| `activity_event_ref` | project and `ref_project_id` | All columns |
+| `assignment_marker` | user and project | All columns |
+| `saved_view` | user | All columns |
+
+The scope of a row under an issue is always the issue's **current** project. Taking an issue number (`project.next_issue_number`) is not a change of the `project` row: it doesn't touch `updated_at` and writes no `change`, so creating or moving an issue doesn't re-send its project. Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation`, `workspace_counter`, `change`, `client_mutation_result`.
+
+**Order of `changes`.** Incremental entries first, ascending by the `seq` of their last change. Then the snapshot, grouped by entity in the order of the table above, each group ascending by `id` (compared as strings). A client applies them in array order inside one local transaction; with each `(entity, id)` at most once, the order only matters for readability and test vectors.
+
+### Pull responses
+
+Every `200` pull response has a `type`: `changes`, `reset` or `upgrade_required`.
+
+#### `changes`
+
+Ana pulls. Since her last pull: Nora removed her from SEC, made OPS public, Ben set WEB-1 to In Progress, and Ana deleted her comment on another device. The third mutation of the [push example](#push-request) was hers too: a status change on SEC-1 (`…00d2`), rejected because she lost SEC.
+
+```json
+{
+  "type": "changes",
+  "cursor": "1057",
+  "purge": {
+    "teams": [],
+    "projects": ["01939000-0000-7000-8000-0000000000c2"]
+  },
+  "bootstrap": {
+    "workspace": false,
+    "teams": [],
+    "projects": ["01939000-0000-7000-8000-0000000000c3"]
+  },
+  "changes": [
+    { "entity": "comment", "id": "01939000-0000-7000-8000-0000000000e1", "op": "delete" },
+    { "entity": "issue", "id": "01939000-0000-7000-8000-0000000000d1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000d1", "project_id": "01939000-0000-7000-8000-0000000000c1", "number": 1, "title": "Login button does nothing", "description": "", "description_version": 0, "status": "in_progress", "priority": "high", "assignee_id": "01939000-0000-7000-8000-0000000000a1", "creator_id": "01939000-0000-7000-8000-0000000000a2", "parent_id": null, "due_date": null, "created_at": "2026-12-08T09:00:00.000Z", "updated_at": "2026-12-08T10:15:00.000Z" } },
+    { "entity": "activity_event", "id": "01939000-0000-7000-8000-0000000000d9", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000d9", "issue_id": "01939000-0000-7000-8000-0000000000d1", "actor_id": "01939000-0000-7000-8000-0000000000a2", "kind": "status_changed", "data": { "from": "todo", "to": "in_progress" }, "comment_id": null, "created_at": "2026-12-08T10:15:00.000Z" } },
+    { "entity": "project", "id": "01939000-0000-7000-8000-0000000000c3", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000c3", "workspace_id": "01939000-0000-7000-8000-000000000001", "team_id": "01939000-0000-7000-8000-0000000000b1", "name": "Ops", "prefix": "OPS", "access": "public", "archived_at": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-08T10:20:00.000Z" } },
+    { "entity": "issue", "id": "01939000-0000-7000-8000-0000000000d3", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000d3", "project_id": "01939000-0000-7000-8000-0000000000c3", "number": 1, "title": "Rotate the database password", "description": "", "description_version": 0, "status": "todo", "priority": "medium", "assignee_id": null, "creator_id": "01939000-0000-7000-8000-0000000000a0", "parent_id": null, "due_date": null, "created_at": "2026-12-02T08:00:00.000Z", "updated_at": "2026-12-02T08:00:00.000Z" } },
+    { "entity": "issue_alias", "id": "01939000-0000-7000-8000-0000000000d6", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000d6", "issue_id": "01939000-0000-7000-8000-0000000000d3", "project_id": "01939000-0000-7000-8000-0000000000c3", "number": 1, "created_at": "2026-12-02T08:00:00.000Z" } },
+    { "entity": "activity_event", "id": "01939000-0000-7000-8000-0000000000da", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000da", "issue_id": "01939000-0000-7000-8000-0000000000d3", "actor_id": "01939000-0000-7000-8000-0000000000a0", "kind": "issue_created", "data": {}, "comment_id": null, "created_at": "2026-12-02T08:00:00.000Z" } }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `cursor` | `cursor` | Send it with the next pull. Always present, also when nothing changed |
+| `purge.teams`, `purge.projects` | `uuid[]` | Held scopes the person can't see any more. Delete them ([below](#what-the-client-does-with-a-pull)) |
+| `bootstrap.workspace` | boolean | `true` only for `cursor: null`: the workspace and user scopes are in the snapshot |
+| `bootstrap.teams`, `bootstrap.projects` | `uuid[]` | Scopes that are newly held. Their full snapshot is in `changes` |
+| `changes` | array | [Rows on the wire](#rows-on-the-wire) |
+
+A first sync (`cursor: null`) answers the same shape. Ben's, shortened to one row of each kind (a real one has every visible row):
+
+```json
+{
+  "type": "changes",
+  "cursor": "1057",
+  "purge": { "teams": [], "projects": [] },
+  "bootstrap": {
+    "workspace": true,
+    "teams": ["01939000-0000-7000-8000-0000000000b1"],
+    "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c3"]
+  },
+  "changes": [
+    { "entity": "workspace", "id": "01939000-0000-7000-8000-000000000001", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-000000000001", "name": "Acme", "slug": "acme", "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "user", "id": "01939000-0000-7000-8000-0000000000a2", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a2", "email": "ben@example.com", "name": "Ben" } },
+    { "entity": "workspace_member", "id": "01939000-0000-7000-8000-0000000000a5", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000a5", "workspace_id": "01939000-0000-7000-8000-000000000001", "user_id": "01939000-0000-7000-8000-0000000000a2", "role": "member", "removed_at": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "label", "id": "01939000-0000-7000-8000-0000000000f1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000f1", "workspace_id": "01939000-0000-7000-8000-000000000001", "name": "Bug", "color": "red", "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "team", "id": "01939000-0000-7000-8000-0000000000b1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000b1", "workspace_id": "01939000-0000-7000-8000-000000000001", "name": "Web", "default_project_id": "01939000-0000-7000-8000-0000000000c1", "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "team_member", "id": "01939000-0000-7000-8000-0000000000b3", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000b3", "team_id": "01939000-0000-7000-8000-0000000000b1", "user_id": "01939000-0000-7000-8000-0000000000a2", "created_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "project", "id": "01939000-0000-7000-8000-0000000000c1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000c1", "workspace_id": "01939000-0000-7000-8000-000000000001", "team_id": "01939000-0000-7000-8000-0000000000b1", "name": "Triage", "prefix": "WEB", "access": "public", "archived_at": null, "created_at": "2026-12-01T08:00:00.000Z", "updated_at": "2026-12-01T08:00:00.000Z" } },
+    { "entity": "issue", "id": "01939000-0000-7000-8000-0000000000d1", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000d1", "project_id": "01939000-0000-7000-8000-0000000000c1", "number": 1, "title": "Login button does nothing", "description": "", "description_version": 0, "status": "in_progress", "priority": "high", "assignee_id": "01939000-0000-7000-8000-0000000000a1", "creator_id": "01939000-0000-7000-8000-0000000000a2", "parent_id": null, "due_date": null, "created_at": "2026-12-08T09:00:00.000Z", "updated_at": "2026-12-08T10:15:00.000Z" } },
+    { "entity": "issue_alias", "id": "01939000-0000-7000-8000-0000000000d5", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000d5", "issue_id": "01939000-0000-7000-8000-0000000000d1", "project_id": "01939000-0000-7000-8000-0000000000c1", "number": 1, "created_at": "2026-12-08T09:00:00.000Z" } },
+    { "entity": "activity_event", "id": "01939000-0000-7000-8000-0000000000d8", "op": "upsert", "row": { "id": "01939000-0000-7000-8000-0000000000d8", "issue_id": "01939000-0000-7000-8000-0000000000d1", "actor_id": "01939000-0000-7000-8000-0000000000a2", "kind": "issue_created", "data": {}, "comment_id": null, "created_at": "2026-12-08T09:00:00.000Z" } }
+  ]
+}
+```
+
+Ben never receives SEC, its issues, their aliases or any Activity reference to it (spike case 1).
+
+#### `reset`
+
+```json
+{ "type": "reset", "reason": "cursor_ahead" }
+```
+
+| `reason` | When |
+| --- | --- |
+| `cursor_invalid` | The cursor can't be parsed |
+| `cursor_ahead` | The cursor is greater than the workspace's `last_seq`, e.g. after the database was restored from a backup |
+| `cursor_expired` | The cursor is older than the oldest kept change: below the workspace's `expired_seq` (decision 28). Not possible in the MVP |
+| `inconsistent` | The server found the log and the tables disagree (step 7). Logged as an error |
+
+`reason` is for logs only. The client acts the same on every reason: see [below](#what-the-client-does-with-a-pull). A reset never carries rows.
+
+#### `upgrade_required`
+
+```json
+{ "type": "upgrade_required", "min_protocol_version": 2 }
+```
+
+`min_protocol_version` is the oldest version the server still accepts. The same message answers a push. The client keeps its local copy and its queue; the web reloads the page to get the new code, a native app shows "Update Thrustq" and stops syncing until it is updated.
+
+### What the client does with a pull
+
+On `changes`, in **one local transaction**:
+
+1. **Purge.** For each project in `purge.projects`, delete: the `project` row, its `project_member` rows, every `issue` with that `project_id`, and every row under those issues (`issue_alias`, `issue_label`, `comment`, `activity_event`, `activity_event_ref`, `assignment_marker`). Then delete the **references**: every `activity_event_ref` and every `issue_alias` whose `project_id` is a purged project, wherever its issue is (spike finding 1). For each team in `purge.teams`, delete the `team` row and its `team_member` rows. The server always lists a team's projects in `purge.projects` too, so the client never infers them.
+2. **Apply `changes`** in array order. A `delete` of an issue takes the rows under it along ([rows on the wire](#rows-on-the-wire)).
+3. **Save** the new `cursor`, and the held sets: `held = (held − purge) ∪ bootstrap`, for teams and projects.
+4. **Drop dangling mutations** from the queue ([rule](#dangling-mutations)), each with a notice (F15).
+5. **Remove applied mutations** whose result arrived before this pull was sent ([queue](#the-queue)).
+6. **Rebase:** rebuild what the UI shows from the confirmed copy plus the remaining queue.
+
+Purge happens before the changes because a change may legitimately re-add a row the purge deleted: an issue moved from a lost project into a visible one arrives as an upsert under the new project, with all its rows.
+
+On `reset`: delete the confirmed copy, the cursor and the held sets at once, but keep the queue and the `client_id`. Then pull with `cursor: null` and empty `held`, and handle that response as above. Deleting first keeps the guarantee: after any pull the device holds nothing the person can't see, even if the follow-up pull fails.
+
+On `upgrade_required`: see [above](#upgrade_required).
+
+## Push
+
+### Push request
+
+```json
+{
+  "protocol_version": 1,
+  "workspace_id": "01939000-0000-7000-8000-000000000001",
+  "client_id": "01939000-0000-7000-8000-00000000c1a1",
+  "mutations": [
+    {
+      "mutation_id": "0193a000-0000-7000-8000-000000000101",
+      "name": "issue.create",
+      "args": { "id": "01939000-0000-7000-8000-0000000000d4", "project_id": "01939000-0000-7000-8000-0000000000c1", "title": "Dark mode flickers on load", "priority": "low" }
+    },
+    {
+      "mutation_id": "0193a000-0000-7000-8000-000000000102",
+      "name": "comment.create",
+      "args": { "id": "01939000-0000-7000-8000-0000000000e2", "issue_id": "01939000-0000-7000-8000-0000000000d4", "body": "Only in Safari." }
+    },
+    {
+      "mutation_id": "0193a000-0000-7000-8000-000000000103",
+      "name": "issue.set_status",
+      "args": { "issue_id": "01939000-0000-7000-8000-0000000000d2", "status": "in_review" }
+    }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `protocol_version` | `integer` | `1` |
+| `workspace_id` | `uuid` | The workspace of the local copy. Every mutation acts in it; a target in another workspace is `not_found` |
+| `client_id` | `uuid7` | The client installation: made once when the local database is created, kept as long as its queue ([below](#the-queue)) |
+| `mutations` | array | 1 to 100 mutation envelopes, oldest first |
+
+**The mutation envelope** is `(client_id, mutation_id, name, args)`. `client_id` is written once per push for all of them.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `mutation_id` | `uuid7` | Made by the client when the person acts. Never reused, also not after a rejection |
+| `name` | string | A [mutation name](#mutations), 1–64 characters. An unknown name is a per-mutation rejection, not a request error |
+| `args` | object | The arguments. `{}` for a mutation without arguments. Checked per mutation, so bad arguments reject one mutation, not the request |
+
+The request schema checks only the envelope. A request body larger than 4 MB is answered `400 bad_request`. A client keeps each push under 1 MB by sending fewer mutations; a single mutation is always under it, since the largest argument is 100,000 characters.
+
+### Batch semantics
+
+The server handles the mutations **one by one, in array order**, each in its own transaction:
+
+1. **Look up** `(client_id, mutation_id)` in `client_mutation_result`.
+   - Found, same person: return the stored result. Nothing runs again. A duplicate `mutation_id` inside one push gets the result of its first occurrence the same way.
+   - Found under **another person** in any row of this `client_id`: the whole push is answered `409 conflict` and nothing in it runs. A `client_id` belongs to one person.
+2. **Run** the mutation: the [checks](#order-of-checks), then its writes, its `change` rows and its Activity.
+3. **Store** the result (`applied` or `rejected`, with what the response carries) in `client_mutation_result` **in the same transaction**, then commit. A result is stored if and only if the mutation's effects are committed, or it was rejected.
+
+Consequences, all of which implementers MUST keep:
+
+- **Idempotent.** Sending the same mutation again returns the stored result and changes nothing. A rejected mutation is rejected the same way on retry.
+- **A rejection doesn't stop the batch.** The next mutation runs normally (ADR 0002: a rejected mutation doesn't block the queue).
+- **Membership is checked per mutation.** The request's membership check passes once, but the person can stop being a member during the batch (their own `workspace_member.remove` or set by another owner meanwhile). Each mutation re-checks it in its own transaction ([step 3](#order-of-checks)), so every mutation after that is rejected `not_found` and stored as usual. The client rolls them back; its next pull gets `404 not_found` and deletes the local copy ([F15](#request-errors)).
+- **The server does not track dependencies.** A mutation that needs a row an earlier rejected mutation would have created fails on its own, with `not_found`, because the row doesn't exist. The client handles dependants ([dangling mutations](#dangling-mutations)).
+- **An unexpected failure stops the batch.** If a mutation fails for a reason that isn't a rejection (a bug, a lost database connection, a deadlock), its transaction rolls back, nothing is stored for it, and the server answers with the results so far plus one `error` result for it. Later mutations are not run and not listed. A client sends them again in the next push. Because nothing was stored, the `error` mutation sent again is not a replay: it runs for the first time, against the data as it is then, and its answer (`applied` or any rejection) is the one stored and replayed from then on. It may differ from what it would have been at the first attempt (the project was archived meanwhile, say). That is correct because an `error` means the mutation had no effect, exactly as if the earlier push had never reached the server. Only `applied` and `rejected` are idempotent.
+- **Every push answers in the order sent**, one result per mutation run, so `results[i]` belongs to `mutations[i]`.
+
+### Push responses
+
+Every `200` push response has a `type`: `results` or `upgrade_required` (the [same message](#upgrade_required) as pull).
+
+```json
+{
+  "type": "results",
+  "results": [
+    { "mutation_id": "0193a000-0000-7000-8000-000000000101", "status": "applied", "result": { "number": 7 } },
+    { "mutation_id": "0193a000-0000-7000-8000-000000000102", "status": "applied", "result": {} },
+    { "mutation_id": "0193a000-0000-7000-8000-000000000103", "status": "rejected", "code": "not_found", "message": "Not found" }
+  ]
+}
+```
+
+A batch stopped by an unexpected failure:
+
+```json
+{
+  "type": "results",
+  "results": [
+    { "mutation_id": "0193a000-0000-7000-8000-000000000101", "status": "applied", "result": { "number": 7 } },
+    { "mutation_id": "0193a000-0000-7000-8000-000000000102", "status": "error", "code": "internal_error", "message": "Something went wrong" }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `results` | array | One per mutation run, in order. Shorter than `mutations` only when its last entry is an `error` |
+| `mutation_id` | `uuid7` | Echoed |
+| `status` | string | `applied`, `rejected` (both final and stored) or `error` (not stored, send again) |
+| `result` | object | Only for `applied`. The mutation's [result](#arguments-and-results), `{}` for most |
+| `code` | string | Only for `rejected` (a [rejection code](#rejection-codes)) and `error` (always `internal_error`) |
+| `message` | string | Only for `rejected` and `error`. English, for logs. The UI chooses its text from `code` |
+| `details` | object | Optional, only for `rejected`. Per code, see [Rejection codes](#rejection-codes) |
+
+### What the client does with push results
+
+- **`applied`:** the mutation is confirmed. Store `result` (e.g. the issue `number`, so `WEB-?` becomes `WEB-7` at once). Keep the entry in the queue, marked applied and not sent again, until the next pull that was sent after this result arrived has been applied ([queue](#the-queue)).
+- **`rejected`:** remove it from the queue, roll back by rebasing without it, and run the [dangling rule](#dangling-mutations) so mutations that depend on it go too. Show one notice per issue, not per mutation (ADR 0002). What the notice says depends on the [code](#rejection-codes). A `description_conflict` also keeps the text as a [draft](#description-saves-and-drafts).
+- **`error`:** keep it at the head of the queue and push again with backoff. After **5** `error` results in a row for the same `mutation_id`, drop it with a notice ("Couldn't save …") and run the dangling rule. That is safe: an `error` means it was never applied. This keeps one broken mutation from blocking the queue forever.
+- **A result for a mutation no longer in the queue** (dropped locally meanwhile) is ignored.
+- **No response** (network failure, timeout, a 5xx error body): send the same mutations again later. Idempotency makes that safe.
+
+## Mutations
+
+The names, owners and offline column are in the [data model](data-model.md#named-mutations). This section fixes their argument types and results.
+
+### Arguments and results
+
+`?` marks an optional key. A key not listed is a `validation_failed` rejection. IDs that a mutation creates are `uuid7`; IDs it refers to are `uuid`. Arrays of IDs are unique and hold at most 100 entries (500 for `member_ids`). The arrays inside saved view `filters` follow the same rule, and a key of `filters` that the data model doesn't list is refused.
+
+Issues, comments, labels, markers:
+
+| Mutation | `args` | `result` |
+| --- | --- | --- |
+| `issue.create` | `id: uuid7`, `project_id: uuid`, `title: title`, `description?: text`, `status?: status`, `priority?: priority`, `assignee_id?: uuid \| null`, `label_ids?: uuid[]`, `due_date?: date \| null`, `parent_id?: uuid \| null` | `{ "number": integer }` |
+| `issue.set_title` | `issue_id: uuid`, `title: title` | `{}` |
+| `issue.set_description` | `issue_id: uuid`, `description: text`, `base_version: integer` | `{ "description_version": integer }` |
+| `issue.set_status` | `issue_id: uuid`, `status: status` | `{}` |
+| `issue.set_priority` | `issue_id: uuid`, `priority: priority` | `{}` |
+| `issue.set_assignee` | `issue_id: uuid`, `assignee_id: uuid \| null` | `{}` |
+| `issue.add_label` | `issue_id: uuid`, `label_id: uuid` | `{}` |
+| `issue.remove_label` | `issue_id: uuid`, `label_id: uuid` | `{}` |
+| `issue.set_due_date` | `issue_id: uuid`, `due_date: date \| null` | `{}` |
+| `issue.set_parent` | `issue_id: uuid`, `parent_id: uuid \| null` | `{}` |
+| `issue.move` | `issue_id: uuid`, `project_id: uuid` | `{ "number": integer }`, the number in the new project |
+| `comment.create` | `id: uuid7`, `issue_id: uuid`, `body: body` | `{}` |
+| `comment.edit` | `comment_id: uuid`, `body: body` | `{}` |
+| `comment.delete` | `comment_id: uuid` | `{}` |
+| `label.create` | `id: uuid7`, `name: name`, `color: color` | `{}` |
+| `assignment.mark_seen` | `issue_id: uuid` | `{}` |
+| `assignment.mark_all_seen` | none: `{}` | `{}` |
+
+Saved views:
+
+| Mutation | `args` | `result` |
+| --- | --- | --- |
+| `saved_view.create` | `id: uuid7`, `name: name`, `scope: "project" \| "team" \| "my_issues"`, `project_id?: uuid` (exactly when `scope` is `project`), `team_id?: uuid` (exactly when `scope` is `team`), `filters: object` ([data model](data-model.md#saved_view)), `layout: "list" \| "board"` | `{}` |
+| `saved_view.update` | `saved_view_id: uuid`, and at least one of `name?: name`, `filters?: object`, `layout?: "list" \| "board"` | `{}` |
+| `saved_view.delete` | `saved_view_id: uuid` | `{}` |
+
+Workspace, teams, projects, members (owners only, online):
+
+| Mutation | `args` | `result` |
+| --- | --- | --- |
+| `workspace.rename` | `name: name` (the workspace is `workspace_id` of the push) | `{}` |
+| `workspace_member.set_role` | `user_id: uuid`, `role: role` | `{}` |
+| `workspace_member.remove` | `user_id: uuid` | `{}` |
+| `team.create` | `id: uuid7`, `name: name`, `default_project: { "id": uuid7, "prefix": prefix }`, `member_ids: uuid[]` | `{}` |
+| `team.rename` | `team_id: uuid`, `name: name` | `{}` |
+| `team_member.add` | `team_id: uuid`, `user_id: uuid` | `{}` |
+| `team_member.remove` | `team_id: uuid`, `user_id: uuid` | `{}` |
+| `project.create` | `id: uuid7`, `team_id: uuid`, `name: name`, `prefix: prefix`, `access: access`, `member_ids?: uuid[]` (only when `access` is `private`) | `{}` |
+| `project.rename` | `project_id: uuid`, `name: name` | `{}` |
+| `project.set_access` | `project_id: uuid`, `access: access`, `member_ids?: uuid[]` (required when `access` is `private`, absent when `public`) | `{}` |
+| `project.archive` | `project_id: uuid` | `{}` |
+| `project_member.add` | `project_id: uuid`, `user_id: uuid` | `{}` |
+| `project_member.remove` | `project_id: uuid`, `user_id: uuid` | `{}` |
+
+The client applies offline mutations to its view at once (optimistic). It doesn't apply online mutations optimistically: they go through the same queue and the same push, the UI shows progress until the result arrives, and the change appears with the pull that follows. The UI only lets a person start an online mutation while connected (ADR 0002 offline table).
+
+### Order of checks
+
+Every mutation checks in this order; the first failure decides the code. Test vectors rely on it.
+
+1. **Name** known to this server, else `unknown_mutation`.
+2. **Arguments** match the schema of the name, else `validation_failed`. Pure shape checks, no database.
+3. **Visibility:** the person is a current member of `workspace_id`, read in this mutation's transaction, also for a mutation that names no row (`label.create`); then every row the arguments name (issue, comment, project, team, label, saved view, parent, move target) is visible through `visible_project` / `visible_team` and in `workspace_id`; else `not_found`. A row that doesn't exist answers the same.
+4. **Role:** owner-only mutations need an owner; comment edits and deletes need the author; else `forbidden`.
+5. **Archived:** issue and comment mutations in an archived project, and a move into or out of one, are `archived`.
+6. **Mutation rules:** conflicts, people, uniqueness and shape rules, each with its own code below.
+
+**Deleted comments** are the one exception to step 3. A deleted comment has no row, so for `comment.edit` and `comment.delete` a missing comment is looked up as a `comment_deleted` Activity event with that `comment_id` on an issue the person can see. If there is one, `comment.edit` is rejected `comment_deleted`, and `comment.delete` is the [no-op](#no-ops) when the event's actor (the author) is the person, else `forbidden`. If there is none, it is `not_found` as usual.
+
+The shape check runs first because it touches no data and reveals nothing.
+
+### No-ops
+
+These are `applied` with `{}` (or their usual result) and write no `change` and no Activity:
+
+- Setting a field to the value it already has (`issue.set_status` to the current status, and so on).
+- `issue.add_label` of a label the issue has; `issue.remove_label` of one it doesn't have.
+- `issue.set_parent` to the parent the issue already has, or to `null` for a top-level issue. It is checked after the issue and the parent are found and the project isn't archived, so it hides nothing.
+- `comment.delete` of a comment that is already deleted, when the person was its author (two devices deleting the same comment).
+- `assignment.mark_seen` when the person has no unseen marker on the issue; `assignment.mark_all_seen` with none.
+- `team_member.add` / `project_member.add` of a current member; `team_member.remove` / `project_member.remove` of a non-member.
+- `workspace_member.set_role` to the role the person already has; `workspace_member.remove` of a former member.
+
+## Rejection codes
+
+A rejected result is stored and final. Every rejection rolls the mutation back on the client; the table says what else it does.
+
+| Code | When | Client does |
+| --- | --- | --- |
+| `unknown_mutation` | The server doesn't know the name: too new for this server, or retired | Notice "Couldn't save …". Report to the error tracker |
+| `validation_failed` | The arguments don't match the schema of the name. `details.issues` as in the API error body | Report to the error tracker: the client's own validation should have caught it |
+| `not_found` | A row the arguments name doesn't exist, isn't visible to the person, or is in another workspace. Covers lost access, an issue moved to a project the person can't see, an assignee or label check on a row that's gone, and a mutation whose creating mutation was rejected | Notice per issue ("You no longer have access to WEB-12" or "… was not found"). The next pull purges what is gone |
+| `forbidden` | Visible, but the role doesn't allow it: an owner-only mutation by a member, a comment edit or delete by someone other than its author | Notice "You can't change this" |
+| `archived` | An issue or comment mutation in an archived project, or a move into or out of one | Notice "This project is archived" |
+| `description_conflict` | `issue.set_description` with `base_version` ≠ the issue's `description_version`. `details.current_version` | Keep the person's text as a local draft, show "… changed this description while you were editing" with Compare / Use mine / Discard. "Use mine" queues a new `issue.set_description` with the new `base_version` |
+| `comment_deleted` | `comment.edit` of a comment that was deleted (its `comment_deleted` Activity exists on a visible issue) | Notice "This comment was deleted" |
+| `assignee_no_access` | `issue.create` or `issue.set_assignee` with an assignee who isn't a current workspace member or can't see the project (D9) | Notice "… can't see this project" |
+| `id_conflict` | A created `id` is already in use. (An ID that isn't a `uuid7` fails the argument check first: `validation_failed`) | Report to the error tracker. Notice "Couldn't save …" |
+| `invalid_parent` | `issue.create` or `issue.set_parent`: the parent is in another project, is the issue itself, has a parent, or the issue has sub-issues. That is also every cycle: sub-issues are one level, so an issue can't be above itself | Notice "Can't make this a sub-issue" |
+| `label_name_taken` | `label.create` with a name already used in the workspace, ignoring case | Show it inline in the label dialog |
+| `prefix_taken` | `team.create` or `project.create` with a prefix already used in the workspace | Show it inline in the dialog |
+| `last_owner` | `workspace_member.set_role` or `workspace_member.remove` would leave no current owner (D10) | Show it inline in the dialog |
+| `triage_project` | `project.set_access` or `project.archive` on a team's Triage project (D21) | Show it inline in the dialog |
+| `membership_invalid` | A person can't take that membership: `team_member.add` of someone who isn't a current workspace member; `project_member.add` (or `member_ids`) with someone not in the project's team; any `project_member` mutation on a public project | Show it inline in the dialog |
+
+Examples, one per code, as the mutation sent and its result. Ana sends them after losing SEC (`…00d2`), except `assignee_no_access`, `last_owner` and `triage_project`, which Nora sends. `…00e3` is Ben's comment, `…00d7` an issue in an archived project.
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000201", "name": "issue.set_status_v9", "args": { "issue_id": "01939000-0000-7000-8000-0000000000d1", "status": "done" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000201", "status": "rejected", "code": "unknown_mutation", "message": "Unknown mutation issue.set_status_v9" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000202", "name": "issue.set_title", "args": { "issue_id": "01939000-0000-7000-8000-0000000000d1", "title": "   " } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000202", "status": "rejected", "code": "validation_failed", "message": "The arguments are not valid", "details": { "issues": [{ "path": ["title"], "message": "Too small" }] } } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000203", "name": "issue.set_status", "args": { "issue_id": "01939000-0000-7000-8000-0000000000d2", "status": "done" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000203", "status": "rejected", "code": "not_found", "message": "Not found" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000204", "name": "comment.edit", "args": { "comment_id": "01939000-0000-7000-8000-0000000000e3", "body": "Fixed the typo." } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000204", "status": "rejected", "code": "forbidden", "message": "Only the author can edit a comment" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000205", "name": "issue.set_priority", "args": { "issue_id": "01939000-0000-7000-8000-0000000000d7", "priority": "urgent" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000205", "status": "rejected", "code": "archived", "message": "The project is archived" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000206", "name": "issue.set_description", "args": { "issue_id": "01939000-0000-7000-8000-0000000000d1", "description": "Steps: open /login, click Sign in.", "base_version": 3 } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000206", "status": "rejected", "code": "description_conflict", "message": "The description changed", "details": { "current_version": 4 } } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000207", "name": "comment.edit", "args": { "comment_id": "01939000-0000-7000-8000-0000000000e1", "body": "Only in Safari 18." } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000207", "status": "rejected", "code": "comment_deleted", "message": "The comment was deleted" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000208", "name": "issue.set_assignee", "args": { "issue_id": "01939000-0000-7000-8000-0000000000d2", "assignee_id": "01939000-0000-7000-8000-0000000000a2" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000208", "status": "rejected", "code": "assignee_no_access", "message": "The assignee can't see the project" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-000000000209", "name": "comment.create", "args": { "id": "01939000-0000-7000-8000-0000000000e3", "issue_id": "01939000-0000-7000-8000-0000000000d1", "body": "Same here." } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-000000000209", "status": "rejected", "code": "id_conflict", "message": "The id is already in use" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-00000000020a", "name": "issue.set_parent", "args": { "issue_id": "01939000-0000-7000-8000-0000000000d1", "parent_id": "01939000-0000-7000-8000-0000000000d3" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-00000000020a", "status": "rejected", "code": "invalid_parent", "message": "The parent is in another project" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-00000000020b", "name": "label.create", "args": { "id": "01939000-0000-7000-8000-0000000000f3", "name": "bug", "color": "orange" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-00000000020b", "status": "rejected", "code": "label_name_taken", "message": "A label with this name exists" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-00000000020c", "name": "project.create", "args": { "id": "01939000-0000-7000-8000-0000000000c4", "team_id": "01939000-0000-7000-8000-0000000000b1", "name": "Website", "prefix": "WEB", "access": "public" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-00000000020c", "status": "rejected", "code": "prefix_taken", "message": "The prefix is in use" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-00000000020d", "name": "workspace_member.set_role", "args": { "user_id": "01939000-0000-7000-8000-0000000000a0", "role": "member" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-00000000020d", "status": "rejected", "code": "last_owner", "message": "A workspace needs an owner" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-00000000020e", "name": "project.archive", "args": { "project_id": "01939000-0000-7000-8000-0000000000c1" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-00000000020e", "status": "rejected", "code": "triage_project", "message": "The Triage project can't be archived" } }
+```
+
+```json
+{ "mutation": { "mutation_id": "0193a000-0000-7000-8000-00000000020f", "name": "project_member.add", "args": { "project_id": "01939000-0000-7000-8000-0000000000c1", "user_id": "01939000-0000-7000-8000-0000000000a2" } },
+  "result": { "mutation_id": "0193a000-0000-7000-8000-00000000020f", "status": "rejected", "code": "membership_invalid", "message": "The project is public" } }
+```
+
+The transient per-mutation result is not a rejection: `{ "status": "error", "code": "internal_error" }`, shown [above](#push-responses).
+
+**No code reveals a row the person can't see.** Everything invisible is `not_found`, the same as missing, as in the API's [not-found rule](../../apps/api/README.md#errors). `forbidden` is only for rows the person can see. `assignee_no_access` and `membership_invalid` name people, who are all visible in the workspace scope, and projects the actor can see.
+
+Two codes say that something exists, and are accepted exceptions. `prefix_taken`: prefixes are unique per workspace (D4), private projects included, so the prefix must be refused; only owners get past the role check to it, and they see every project anyway. `id_conflict`: an ID is unique across the database, so a taken one must be refused; it reveals only that a random UUID v7 is in use, which a client meets only by reusing or guessing one, and nothing about the row.
+
+## Request errors
+
+Errors of the whole request use the API's one error body, `apiErrorSchema`. They never carry rows or results.
+
+| HTTP | `code` | When | Client does |
+| --- | --- | --- | --- |
+| 400 | `validation_failed` | No integer `protocol_version`, or the body doesn't match the request schema (bad envelope, too many mutations, non-empty `held` with a `null` cursor) | A client bug. Report it, stop syncing until the app reloads |
+| 400 | `bad_request` | The body isn't JSON, or is over 4 MB | Same |
+| 401 | `unauthorized` | No valid session | Stop syncing, keep the local copy and the queue but don't show them, ask the person to sign in. Signed in again as the **same** person: continue. As someone else: delete the local database first |
+| 404 | `not_found` | The person isn't a current member of `workspace_id`, or it doesn't exist | Delete the whole local database, queue included, and show the removal notice (F15). Only for a `404` whose body is a valid error body from a sync endpoint, never for a network or proxy error |
+| 409 | `conflict` | Push only: `client_id` has results stored for another person | Delete the local database and start again with a new `client_id`. It can only happen if a database survived a sign-out |
+| 429 | `rate_limited` | Too many requests | Wait for `Retry-After` (seconds), then retry |
+| 500 | `internal_error` | Unexpected failure before any mutation ran, or in pull | Retry with backoff |
+| 503 | `service_unavailable` | The server is starting or stopping, or `protocol_version` is newer than the server's (a deploy in progress) | Retry with backoff |
+
+Backoff: wait 1 s, then double each time up to 60 s, plus up to 20% random jitter. A successful round resets it.
+
+Examples, one per row:
+
+```json
+{ "code": "validation_failed", "message": "The request is not valid", "issues": [{ "path": ["held", "projects"], "message": "Must be empty when cursor is null" }], "requestId": "3f0c9a52" }
+```
+
+```json
+{ "code": "bad_request", "message": "The request body is not valid JSON", "requestId": "3f0c9a53" }
+```
+
+```json
+{ "code": "unauthorized", "message": "Sign in to continue", "requestId": "3f0c9a54" }
+```
+
+```json
+{ "code": "not_found", "message": "Not found", "requestId": "3f0c9a55" }
+```
+
+```json
+{ "code": "conflict", "message": "This client belongs to another person", "requestId": "3f0c9a56" }
+```
+
+```json
+{ "code": "rate_limited", "message": "Too many requests", "requestId": "3f0c9a57" }
+```
+
+```json
+{ "code": "internal_error", "message": "Something went wrong", "requestId": "3f0c9a58" }
+```
+
+```json
+{ "code": "service_unavailable", "message": "Try again in a moment", "requestId": "3f0c9a59" }
+```
+
+## Client obligations
+
+Everything a client must do for the guarantees to hold. The web engine (#164–#168) and the Swift client both follow it.
+
+### The local database
+
+- Holds the confirmed copy, the queue, the [description drafts](#description-saves-and-drafts), the cursor, the held sets, the `client_id` and a **local schema version**. All of it is per person and workspace.
+- **One sync loop per local database.** Several tabs share one database on the web; only one of them pushes and pulls at a time. At most one push or pull is in flight, and a pull is never sent while a push is.
+  The web client holds an exclusive [Web Lock](https://developer.mozilla.org/docs/Web/API/Web_Locks_API) named `<database name>:sync` around each push (read the `pending` entries, send, store the results in one local transaction) and each pull. A tab reads the queue only once it holds the lock, so an entry another tab just pushed is already `applied` and is not sent again, and pushes of two tabs never interleave out of order. Where the browser has no Web Locks the lock covers one tab only; two tabs may then send the same mutations, which the server answers from its stored results, so only the request is wasted.
+- **Sync only for the person the server confirms.** A client may show the local copy of the person signed in last time before the session is checked (the web reads it at start, read-only), but it pushes and pulls only once the session names that same person and workspace. Until then nothing of the queue is sent and no answer is written into that database. If the session names someone else, the previous person's copy is never synced: it goes off screen and is deleted, as after a `401` (decision 34).
+- **Sign-out** sends the queue first if online, then deletes the whole local database. Unsent changes are lost, and the sign-out dialog says so (ADR 0002 guarantee, point 3).
+- **A local schema version mismatch** after an app update: keep the queue, the description drafts and the `client_id`, delete everything else, pull with `cursor: null`.
+
+### The queue
+
+- Each entry: the envelope (`mutation_id`, `name`, `args`), its state (`pending` or `applied`), the result once known, and an `error` count.
+- **Push** sends the `pending` entries, oldest first, at most 100 at a time, and at most one `issue.set_description` per issue ([why](#description-saves-and-drafts)). `applied` entries are never sent.
+- An `applied` entry stays in the queue, still replayed on top of the confirmed copy, until a pull **sent after its result arrived** has been applied. That pull contains its effect, so removing it then causes no flicker and replays nothing twice.
+- Entries are applied to the view in queue order; replaying an entry must be a pure function of the view and the entry, so a client rebuilds the same view every time.
+
+### Description saves and drafts
+
+`issue.set_description` is the one mutation that depends on an earlier one: a second save of an issue is written against the version the first one makes. The server tracks no dependencies, and after a refused first save the second one could land on exactly the version someone else's edit made, and replace their text. So a client:
+
+- **Sends at most one `issue.set_description` per issue in a request.** The next goes in the next request, after the answer to the first (the push loop continues until the queue is empty).
+- **Keeps a refused save as a draft** ([`description_conflict`](#rejection-codes)): one per issue, in the local database, with the text, the `base_version` it was written against and the `current_version` the server answered. The draft is written in the same local transaction that removes the refused entry from the queue, and shown before the rollback shows the other text, so the text is never in neither (if the write fails, the entry stays and the push is tried again).
+- **Folds saves queued behind a refused one into the draft.** While an issue has a draft, a `pending` `issue.set_description` of it is never sent: it leaves the queue, rolled back without a notice of its own, and its text (the newest) becomes the draft's, unless the person edited the draft since (their text stays).
+- **Never queues a save against a draft's version by itself.** While a draft exists the client edits the draft. "Use mine" queues `issue.set_description` with the draft's text and the `description_version` the person can see now, and deletes the draft in the same local transaction; if the server refuses it again, that is a new draft. "Discard" deletes the draft.
+- **Drops the draft with its issue.** After a pull that purged or deleted the issue, its draft is deleted ([access loss](#access-loss-guarantee)). Sign-out and removal delete it with the rest of the database.
+- **Bases a save on the version the person started from, not on the latest pull.** The base is the issue's `description_version` when they started editing, plus one for each save of their own. A pull that brings someone else's version while they type must not move it, or their next save would replace that text without a conflict.
+
+### Optimistic changes
+
+What a client shows for an offline mutation before the server confirms it. The mutators are shared (`optimisticMutators` in `packages/shared`), one per offline name; online mutations have none.
+
+- **Pure.** A mutator reads the view (the confirmed copy plus the entries before it) and the entry: its arguments (as the shared schema parses them), its `mutation_id`, its result once known, and the person and workspace. No clock, no randomness, so a rebase rebuilds the same rows every time.
+- **Times** of rows and values it writes (`created_at`, `updated_at`, `edited_at`, `assignment_seen_at`) are the time inside the `mutation_id`, a `uuid7`: when the person acted. The server's own times replace them with the next pull.
+- **Issue numbers.** An issue created offline has `number: 0` until the `applied` result brings its number. No server row has `0` (numbers start at 1), so it means "not numbered yet": the UI shows `WEB-?`, lookups by key leave it out, and it is never sent. Once the result is stored, the replay uses its number, so `WEB-?` becomes `WEB-7` before the next pull. `issue.set_description` likewise takes `description_version` from its result, or `base_version + 1` before it.
+- **Only what the client can know.** A mutator writes the rows the person sees change: the issue, its labels, a comment, markers marked seen, a saved view. It writes no Activity entries, aliases or markers: the server writes those with IDs and rules of its own, and they arrive with the pull. A label row added optimistically has the local ID `<mutation_id>:<label_id>`; the pull's row replaces it.
+- **A missing target** (an issue deleted or purged meanwhile, a create that was dropped) makes the mutator do nothing. The [dangling rule](#dangling-mutations) then removes the entry.
+- **Values the server keeps** are kept too: setting a field to its value, adding a label the issue has, writes nothing ([no-ops](#no-ops)).
+
+### Dangling mutations
+
+After every applied pull and after every rejection or local drop, the client walks the queue in order, keeping a set `C` of IDs created by the entries it keeps (`id` of `issue.create`, `comment.create`, `label.create`, `saved_view.create`, `team.create` and its `default_project.id`, `project.create`).
+
+An entry is **dangling** when one of its **anchors** is neither in the confirmed copy nor in `C`. A dangling entry is dropped, rolled back, and its notice shown (one per issue). Anchors are the IDs in its arguments that name an issue, comment, project, team or saved view: `issue_id`, `comment_id`, `project_id`, `team_id`, `saved_view_id`, `parent_id` when not null. Not anchors: label and user IDs (the server checks those), the IDs an entry creates, and `project_id` / `team_id` of `saved_view.create` (a view of a lost project simply matches nothing).
+
+This one rule covers three cases:
+
+- **Purge** (ADR 0002 guarantee, point 2): queued mutations for a lost project lose their anchor with the purge and are dropped with the F15 notice.
+- **Dependants** (ADR 0002 conflict table, last row): a comment on an issue whose `issue.create` was rejected loses its anchor when the create leaves the queue.
+- **Deleted comments:** an edit queued on one device for a comment deleted on another.
+
+### Retries
+
+- Network failures and 5xx: same request again with [backoff](#request-errors). Same `mutation_id`s, so nothing applies twice.
+- A pull that fails changes nothing locally. The next one sends the same cursor and held sets.
+
+## Versioning
+
+- **Protocol version** in every request. The server supports the current version and the one before it (ADR 0002); this is version 1, so it supports only 1. A newer server answers older clients in the shape of their version.
+- **A new version is needed** for any change an older client would misread: a changed field, a changed meaning, a new required field, a new `type`, a new rejection code. Adding an optional response key is not one (clients ignore unknown keys).
+- **New synced entities and columns** come with a local schema version bump in the client. An old client ignores an unknown entity or key. The updated client re-downloads ([above](#the-local-database)), so it gets what it skipped.
+- **Mutation names are stable.** A changed meaning gets a new name, `_v2` appended: `issue.set_status` → `issue.set_status_v2`. The server keeps the old handler for one more protocol version, so queued mutations survive an app update. After that the old name answers `unknown_mutation`.
+
+## Coverage of ADR 0002
+
+### Conflict table
+
+| ADR 0002 row | In the protocol |
+| --- | --- |
+| Status, priority, assignee, title: per-field last write wins | One mutation per field (`issue.set_status`, …). Applied in arrival order, each in its own transaction, so the later one wins. Both write Activity. The losing client sees the winner on its next pull: the confirmed copy has it, and its own entry has left the queue |
+| Labels: add / remove operations | `issue.add_label` and `issue.remove_label`, each a [no-op](#no-ops) when already true. There is no "set labels" mutation |
+| Description: detect, don't overwrite | `base_version` in `issue.set_description`; `description_conflict` with `details.current_version`; the client keeps a draft |
+| Comments: append-only, author only, delete wins | `comment.create` with a client `id`; `forbidden` for non-authors; `comment_deleted` for an edit after a delete; a second delete is a no-op |
+| Assignee without access | `assignee_no_access`. The server also unassigns on lost access (D9) in the same transaction as the change that caused it |
+| Edit to a moved issue | Mutations name the issue's UUID, so they still apply after a move. If the person can't see the new project: `not_found`, and the next pull purges the issue (a `delete` under the old project) |
+| Ordering and dependencies | Per-client FIFO: [batch semantics](#batch-semantics) and one sync loop per client. A rejection doesn't stop the batch. Dependants: the [dangling rule](#dangling-mutations) on the client, `not_found` on the server |
+
+### Access-loss guarantee
+
+| ADR 0002 point | In the protocol |
+| --- | --- |
+| Never a row, Activity entry, alias or count the person can't see at the moment of the pull | Pull reads visibility in the same snapshot as rows and cursor; every change and snapshot row passes the filter on all its scope columns; an alias that names another project carries `ref_project_id`; pull sends no counts |
+| 1. One visibility query | `visible_project` and `visible_team` decide purge, bootstrap, the change filter and the push checks |
+| 2. Purge on every pull | `purge` in every `changes` response; the client deletes rows and references; queued mutations go by the dangling rule |
+| 3. Sign-out and removal delete everything | Sign-out deletes the local database; removal answers `404 not_found`, which deletes it too |
+| 4. Writes re-checked | Every mutation checks visibility in its own transaction when it runs, not when it was queued: `not_found` |
+| 5. Activity redaction | `activity_event_ref` and cross-project `issue_alias` rows reach only people who see both projects. `activity_event.data` never names another project (data model) |
+| 6. Reset on doubt | `reset` with `inconsistent` whenever the log and the tables disagree. The client deletes its copy before anything else |
+
+## Test vectors
+
+The shared vectors are JSON files in [`packages/shared/sync-vectors`](../../packages/shared/sync-vectors), run by the server tests and later by every client. Each holds a starting state, steps (mutations from several clients, membership changes, pulls) and the expected responses and local states. The format is described in that folder's README and checked by `syncVectorSchema` in a unit test. The examples in this document are written to be lifted into them. The five [spike cases](decisions/0002-offline-and-sync-model.md#spike-own-protocol-vs-powersync) are the first vectors: first sync without the private project, a queued change sent twice and applied once, removal purging rows, references and queued mutations, a move into a private project removing the issue and its Activity for people who can't see it, and concurrent status changes.
+
+Invariants the property-based tests check, besides those in ADR 0002:
+
+- Every `(entity, id)` appears at most once in a pull response.
+- Applying a pull to the confirmed copy gives exactly "server rows ∩ visible to the person" for the held scopes.
+- Pulling twice with the same cursor and held sets gives the same response, if nothing was written in between.
+- A push sent twice gives the same `results`, and the second writes no `change`.
+- `results[i].mutation_id` equals `mutations[i].mutation_id`.
+
+## Decisions made here
+
+Open points the earlier documents left, decided for protocol version 1. Each is cheap to change before #151 lands.
+
+1. **Pull is `POST /api/sync/pull` with a JSON body**, not `GET /sync/pull?cursor=N` as ADR 0002 sketched. The held lists can be long, and every route lives under `/api`.
+2. **The cursor is an opaque string.** Version 1 servers put the decimal `seq` in it, but clients never look inside, so the format can change (epochs, compaction) without a new protocol version.
+3. **Protocol outcomes are `200` responses with a `type`** (`changes`, `reset`, `upgrade_required`, `results`). Request failures keep the API's one error body. A client never parses an error to keep syncing.
+4. **A protocol version newer than the server's is `503 service_unavailable`**, a transient state during a deploy.
+5. **Snake_case everywhere in the protocol**, matching the data model's columns. Only the API error body keeps `requestId`.
+6. **`client_id` is sent once per push**, not in every envelope. The envelope is still `(client_id, mutation_id, name, args)`.
+7. **Pull snapshot and incremental changes are one `changes` list**: incremental first in `seq` order, then the snapshot in a fixed entity order. One `(entity, id)` at most once. No paging in version 1: a first sync is one consistent snapshot, fine at our size.
+8. **Purge before changes, in one local transaction.** An issue moved out of a lost project into a visible one survives.
+9. **A server inconsistency is a `reset`**, and the client deletes its copy before the follow-up pull, so even a failed pull leaves nothing it shouldn't.
+10. **Push runs mutation by mutation and stops at the first unexpected failure**, returning the results so far and an `error` for the failing one. Rejections never stop it. The result is stored in the mutation's own transaction.
+11. **The server doesn't track dependencies between mutations.** Missing rows give `not_found`; the client drops dependants by one [dangling rule](#dangling-mutations), the same rule that drops queued mutations after a purge.
+12. **An `applied` entry stays in the queue until the next pull**, so the view doesn't flicker between the result and the pull.
+13. **Five `error` results in a row drop a mutation**, so a server bug can't block a queue forever. Safe because `error` is never applied.
+14. **Fifteen rejection codes**, listed above, with a fixed order of checks. Shape validation runs before visibility.
+15. **Setting a value to what it is, and repeated adds and removes, are no-ops** that write no change and no Activity.
+16. **An alias that names another project carries `ref_project_id`**, like `activity_event_ref`, and both are purged as references and re-sent on bootstrap. The data model sent such aliases to everyone who sees the issue, which would show a project ID and number from a project the person can't see; ADR 0002 forbids that for aliases. The [data model](data-model.md#sync-scopes) is updated to match.
+17. **A `401` keeps the local copy** behind the sign-in screen, so an expired session loses no queued work; a different person signing in deletes it. A `404` on the workspace deletes it (F15).
+18. **Online mutations use the same queue and push**, without optimistic apply.
+19. **Limits:** 100 mutations and 4 MB per push; 100 IDs per array argument, 500 for `member_ids`; timestamps in milliseconds.
+20. **Retired mutation names get a `_v2` suffix**, e.g. `issue.set_status_v2`.
+21. **A `uuid7` also has the RFC 9562 variant**, and an ID of the wrong shape is `validation_failed`, not `id_conflict` (found while writing the schemas, #151).
+22. **Deleting an issue on the client deletes the rows under it.** A move out of sight sends only the issue's `delete`; without this rule its aliases and Activity would stay behind (#151).
+23. **Taking an issue number doesn't change the `project` row**, so issue creates and moves don't re-send the project (#151).
+24. **An issue created offline has `number: 0` until its result arrives** (#166). The row type stays the wire's, and `0` can't be a server number. See [optimistic changes](#optimistic-changes).
+25. **Optimistic times come from the `mutation_id`** (a `uuid7`), so replaying an entry is pure (#166).
+26. **The web client pushes and pulls under one Web Lock per local database** (#166), so two tabs don't send the same mutations or reorder them. See [the local database](#the-local-database).
+27. **The collapse looks at every change of a row in the window, not only the visible ones** (step 7). A move writes a `delete` only for the issue; the rows under it get an `upsert` under the new project. For a person who sees only the old project, a comment's last *visible* change is an upsert whose scope is no longer the row's, which would answer a false `inconsistent`, and sending the row would leak it. The last change overall is the invisible one, so the comment is sent as a `delete`, which is a no-op after the issue's own `delete` (#155).
+28. **`cursor_expired` is decided by a watermark**, `workspace_counter.expired_seq`: changes with `seq` up to it may have been deleted, so a cursor below it answers `reset` with `cursor_expired`; a cursor equal to it is fine, every change after it is kept. Whatever deletes changes raises it in the same transaction, under the counter's row lock. It is read with `last_seq` from the same row, in the pull's snapshot. A watermark rather than "the oldest `seq` left in the log", so a compaction that keeps some old changes can't make a cursor look whole (#156).
+29. **A `delete` in a bootstrapped scope is still sent** (step 6 leaves out the bootstrap's scopes). Its row is gone, so the snapshot can't carry it, and the client may hold the row from another scope: a row moved out of a held project into the newly visible one and then deleted there. A `delete` of a row the client doesn't have is a no-op. A visible `upsert` there is left out, as step 6 says: its current row is in the snapshot (#156).
+30. **Redaction is by rows, not by rewriting.** "A kept Activity entry that names a lost project is re-sent redacted" (ADR 0002) needs no re-send: `activity_event.data` never names a project, and every name of another project is a row of its own (`activity_event_ref`, a cross-project `issue_alias`) scoped by `ref_project_id`. On purge the client deletes those rows and keeps the entry; the pull filter never sends them to someone who can't see the named project; and the snapshot of a project gained re-sends them. The `issue.move` and `project_member.remove` vectors (3 and 4) check it end to end (#156).
+31. **The first sync is one answer, held to a budget** (#157). Decision 7 stands: no paging in version 1. Measured against the real endpoint with the spike's benchmark, 5,000 issues over 10 projects, each with its alias and `issue_created` entry, and 1,000 comments: 16,020 rows, 6.9 MB of JSON, 21 SQL statements, about 140 ms on an idle laptop (the spike's own protocol took 45 ms for bare issues); 10 changes afterwards take about 10 ms. The budget, checked on every run: 1 s (stretched on a slower machine), 8 MB, 25 statements, and at most 12 bind parameters in any statement, whatever the size of the workspace or of the held lists: a list of ids is one array parameter, never one parameter per id. When a workspace outgrows it, paging comes as a new protocol version.
+32. **A pull answer is applied only to the state it was asked from** (#167). The client applies a `changes` answer only while its stored cursor and held sets are still those the request sent; otherwise another pull was applied in between (two web tabs without Web Locks, a late answer) and the answer is dropped unwritten. The cursor is still never compared, only checked for equality with what was sent.
+33. **A hidden web tab doesn't pull** (#167). The timer pulls only while the tab is visible; showing the tab, focus and coming back online run a round. A `reset` that answers the follow-up `cursor: null` pull too ends that pull; the next round tries again, so a broken server can't make the client loop.
+34. **Sync starts only after the session is confirmed** (#167). The web opens the remembered person's local copy at start without waiting for the network, but read-only: no `mutate`, no push, no pull, until `GET /api/auth/me` names the same person and workspace. A different person: the remembered copy is never synced, every other person's local database is deleted (the `401` row of [request errors](#request-errors)) and the confirmed person's own copy opens. A `401`, or a person signed in to another workspace: the copy is hidden and stays on disk. Offline: the copy stays on screen, read-only, and the session is checked again on the next wake-up; offline editing after a reload waits for that check. Without it, a queue could be pushed under someone else's session and their pull written into the wrong database.
+35. **The dangling rule skips `applied` entries** (#168). An entry the server already applied is never dropped or noticed ("Couldn't save" would be false); its mutator does nothing without its target, and it leaves with the next pull. Its creates still count in `C`. The web client runs the rule after every push answer that rejected or dropped something, and inside the pull's local transaction, so a purge removes the rows and the pending mutations for them together.
+36. **One notice per issue and batch** (#168). A batch is one push answer or one pull. An issue's notice gives the reason of its first refused mutation; dependants dropped with it add nothing. Changes about no issue share one notice; codes the dialogs show inline raise none.
+37. **The sync status has no third text** (#168). Online but unable to sync (a failure, retried with backoff, or sync stopped) is `error` in the status the UI reads, and the indicator shows it as "Offline, changes will sync": to the person it is the same situation. A request that failed while the connection changed isn't counted as a failure: the round the change triggers decides.
+38. **`issue.create` takes its number from the project's counter in the push transaction** (#100). The project row is locked first, so creates and moves into one project run one after the other, and a rejected create rolls its number back: no gaps from rejections, and a number is never given twice. The checks run in the [usual order](#order-of-checks): project visible, parent and labels found, project not archived, then `id_conflict`, `assignee_no_access`, `invalid_parent`. A parent or label the person can't see, or that doesn't exist, is `not_found`. It writes the issue, its first `issue_alias`, `issue_created` Activity and, for what it was given, `issue_label` rows and the assignee's "new" marker (none that shows when the creator assigns themselves). The first assignee and labels are part of the issue, so they have no `assignee_changed` or `label_added` entries. The project row isn't written to the log.
+39. **Issue field mutations** (#101). `issue.set_title`, `set_status`, `set_priority`, `set_assignee` and `set_due_date` are last write wins: each locks the issue row, so two people changing different fields both win and two changing the same one are applied in arrival order, both in Activity. `issue.set_description` is the exception: a `base_version` other than the issue's `description_version` is `description_conflict` with `details.current_version` and writes nothing, and the check comes before the [no-op](#no-ops) (a stale write is always rejected, even with the text the issue already has). A write on the current version with the current text is a no-op that answers the current version. Otherwise the version goes up by one, the result carries it, and `description_changed` has `{ version }`. `issue.set_assignee` checks the assignee after the issue (`assignee_no_access`), and unassigning needs no check. It replaces the "new" marker: the old row is deleted (a `delete` change for the old assignee) and a new one is written for the new assignee, already seen when they assign themselves; unassigning only deletes it. Its Activity is `assignee_changed` with `reason: null`. When assigning someone it locks the issue's project first (`no key update`, like every change that reduces access), so it can't commit an assignment a concurrent loss of access (D9) has already looked past.
+40. **Labels: `label.create`, `issue.add_label`, `issue.remove_label`** (#102). `label.create` is online, open to every current member, and names no row: the push's membership check is all it needs. A name used in the workspace, ignoring case and surrounding spaces, is `label_name_taken` and the existing label is left as it is; the unique index on `(workspace_id, lower(name))` decides, so two people creating one name at once get one label and one rejection. The client reads the existing label from its local copy (`selectLabelByName`) before it offers "create". `id_conflict` is checked first. A label writes one `label` change and no Activity. `issue.add_label` and `issue.remove_label` check the issue visible, then the label in the workspace (both `not_found`), then the project not archived. Each locks the issue row, so a concurrent `issue.move` has committed before the checks run; two people adding different labels to one issue write different rows and keep both. A label the issue has, or doesn't have, is a [no-op](#no-ops). An add writes the `issue_label` row and `label_added`; a remove deletes it and writes `label_removed`, each with `{ label_id }`. The issue row itself isn't written.
+41. **Comments: `comment.create`, `comment.edit`, `comment.delete`** (#119). All three lock the comment's issue row first, so a concurrent `issue.move` has committed before the checks read the issue's project, and a delete and an edit of one comment run one after the other (the edit then finds no row). They check the issue visible, the author (`forbidden`, an owner included), then the project not archived. A comment that doesn't exist, or is on an issue the person can't see, is `not_found` before `forbidden`, so nobody learns that it exists. The author is the person, never an argument. `comment.create` is `id_conflict` for an `id` a comment has or had: a deleted comment's id is still in its `comment_deleted` entry, so a deleted comment can't come back, and "delete wins" holds. A comment on an issue whose own creation was rejected is `not_found`: there is no issue row. An edit with the text the comment has is a [no-op](#no-ops): no `edited_at`, no entry; the body is compared as sent, not trimmed. The deleted-comment lookup (step 3's exception) reads `activity_event` by `comment_id`, so there is an index for it (`activity_event_comment_id_idx`). For a deleted comment, `comment.edit` is `comment_deleted` whoever sends it and `comment.delete` is a no-op for the author and `forbidden` for anyone else, as the exception says: neither looks at the archived state, because nothing is written. Each of the three writes one Activity entry (`comment_created`, `comment_edited`, `comment_deleted`, `data: {}`, `comment_id` set), with a change for the entry and one for the comment (an `upsert`, or a `delete` for a deleted comment).
+42. **`issue.set_parent`** (#202). Sub-issues are one level in one project, and the rule is checked on the server's current rows, never on what the client saw. Checks, in the [usual order](#order-of-checks): the issue and the parent visible (`not_found`: a parent in a project the person can't see answers like one that doesn't exist, so the answer never says that it exists; a parent they can see in another project is `invalid_parent`), the issue's project not archived, the [no-op](#no-ops), then `invalid_parent` for a parent that is the issue itself, is in another project, has a parent, or an issue that has sub-issues. A cycle is always one of those, so there is no walk up the tree. It writes the issue's `parent_id` and one `parent_changed` entry with `{ from, to }` (issue IDs, `null` for none); the parent's row is not written, it holds no list of its sub-issues. The mutation locks the issue and the parent together, `for update` in id order (the order `issue.move` locks an issue and its sub-issues in), and reads after the locks. Every change the rule depends on locks one of the two rows: another `issue.set_parent`, `issue.move` of either (or of a sub-issue of the issue, which `issue.move` locks too) and `issue.create` under the parent (`for share`). So A under B and B under A at once give one `applied` and one `invalid_parent`; a sub-issue joining an issue while that issue goes under another can't build a second level; a parent that moved away meanwhile is `invalid_parent`, never a foreign key error. When a parent or a sub-issue is moved (F14), `issue.move` clears the parent of the moved issue and of its sub-issues (decision 15 of the data model), so the sub-issue can't follow: the client gets `invalid_parent` for a stale `issue.set_parent` and the person sets the parent again after moving the sub-issue too. The client's mutator leaves the view alone for a change the server would reject for these reasons, so a screen never shows a sub-issue across projects or on a second level. Vector 9 shows the cycle, the other project and the move.
+
+43. **Description drafts** (#107). The rules are in [Description saves and drafts](#description-saves-and-drafts). The draft is a table of the local database (`drafts`, key `issue_id`), not a synced entity: it holds text the person wrote and the server refused, never sent by itself. Adding it bumped the local schema version to 2, and a schema change keeps drafts like it keeps the queue. One `issue.set_description` per issue in a request costs a round trip per saved text when several are queued (a long offline edit); the autosave sends after a second without typing, so that is a few, not hundreds.
+
+44. **Saved views: `saved_view.create`, `saved_view.update`, `saved_view.delete`** (#128). Offline, personal, in the user scope: the change has `user_id` and no project or team, so only the owner's devices receive it, in a first sync and in every pull after. A view of anybody else's is `not_found` for update and delete, the same answer as for one that doesn't exist, so an id says nothing about other people's views. `create` needs the named project or team to be visible (`not_found` otherwise, also for one in another workspace) and answers `id_conflict` for an id in use, whoever owns it. `update` takes `name`, `filters` and `layout`; the scope and its project or team never change. Values the view already has are a no-op that writes no change. The server checks nothing about a project or team after the create: a view whose project the person lost is still delivered (the purge of the project doesn't touch it) and editable, and the client matches the issues it can see, which for a lost project is none. A second delete of a view is `not_found`: the no-ops above don't list it.
+45. **`project.archive`** (#204). Online, owners only. Checks, in the [usual order](#order-of-checks): the project visible (`not_found`), the actor an owner (`forbidden`), then `triage_project` for a team's Triage project (D21). It takes the project row's lock like every change to a project, so an issue mutation that holds the row commits first and the next one is `archived`. It sets `archived_at` and writes one `project` change, nothing else: issues, comments, members and assignees are untouched, and the project and its issues stay in every pull for the people who see them (data model: archiving only stops writes). So the issues stay in My issues and in search, and open by their address. Archiving an archived project is a [no-op](#no-ops) that keeps the first `archived_at`. Nothing brings a project back and nothing lists archived ones: not designed (F20), listed as post-MVP in the roadmap.
+46. **Marking as seen: `assignment.mark_seen`, `assignment.mark_all_seen`** (#196). Both are offline and write no Activity. `assignment.mark_seen` locks the issue row (as `issue.set_assignee` does, so a reassignment is either before it, and the marker is gone, or after it, and deletes the row it updated), checks the issue visible (`not_found`, step 3), and sets `assignment_seen_at` on the person's own unseen marker of that issue, with one `upsert` of the marker. No marker, a seen one, or the marker of another assignee is a [no-op](#no-ops): the answer never tells who an issue is assigned to or whether they saw it. It does not check the archived state (step 5): seeing an assignment is not an edit, and an issue in a project archived after it was assigned must lose its dot. `assignment.mark_all_seen` names no row: it locks the person's unseen markers in this workspace in id order, sets them all and writes one `upsert` each; none left is a no-op. The marker is in its owner's user scope (decision 7 of the data model), so these changes reach that person's devices only and no one else's pull names the marker, seen or not. The marker is created by `issue.create` and `issue.set_assignee` (a new row, so a reassignment is a `delete` for the old assignee and an `upsert` for the new one; assigning yourself writes it already seen) and deleted by an unassignment or a loss of access, as before. [`11-assignment-markers.json`](../../packages/shared/sync-vectors/11-assignment-markers.json) is the vector.
+
+## Left open
+
+- **Restoring a database backup.** `cursor_ahead` catches clients that are ahead of a restored log, but not one that is behind the restore point while the log has grown past its cursor again: it would miss the lost changes. A restore procedure must force a reset for everyone (for example an epoch in the cursor). Not needed until there is a backup to restore; decided with operations.
+- **Results older than 30 days.** `client_mutation_result` rows are deleted after 30 days. A mutation retried after that runs again: field changes land twice harmlessly, a create gets `id_conflict` and comes back with the next pull. Acceptable for the MVP's short offline periods; revisit with long-term offline (ADR 0002 stage 4).
+- **Native authentication.** The token for the Swift client (ADR 0003) is added to [Every request](#every-request) when it exists. Nothing else changes.
+- **Real-time pokes** (ADR 0002 stage 2) only trigger a pull; they don't change this protocol.

@@ -1,0 +1,78 @@
+import type { IssuePriority } from '@thrustq/shared';
+import type { AvatarColor } from '../lib/avatar';
+import { cx } from '../lib/cx';
+import { Avatar } from './avatar';
+import { LabelChip, type LabelColor } from './label-chip';
+import { PriorityIcon } from './priority-icon';
+import { ShortcutKeys } from './shortcut-keys';
+
+type Card = {
+  id: string;
+  title: string;
+  priority: IssuePriority;
+  person: { name: string; color: AvatarColor };
+  label: { name: string; color: LabelColor };
+  state: 'default' | 'selected' | 'dragging';
+};
+
+/** Sample issues: a picture of the product, not data. */
+const cards: Card[] = [
+  {
+    id: 'WEB-41',
+    title: 'Keep the draft when the tab closes',
+    priority: 'medium',
+    person: { name: 'Ana Kowalska', color: '01' },
+    label: { name: 'Editor', color: 'purple' },
+    state: 'default',
+  },
+  {
+    id: 'WEB-42',
+    title: 'Fix sign-in on slow connections',
+    priority: 'high',
+    person: { name: 'Ben Lee', color: '02' },
+    label: { name: 'Bug', color: 'red' },
+    state: 'selected',
+  },
+  {
+    id: 'WEB-43',
+    title: 'Show the sync state in the sidebar',
+    priority: 'low',
+    person: { name: 'Ana Kowalska', color: '01' },
+    label: { name: 'Sync', color: 'blue' },
+    state: 'dragging',
+  },
+];
+
+/** The `board/card` states the preview shows (components.md, `board/card`). */
+const looks: Record<Card['state'], string> = {
+  default: 'border-border-default bg-surface-raised',
+  selected: 'border-border-default bg-surface-selected outline-1 outline-accent-focus -outline-offset-1 outline-solid',
+  dragging: 'translate-x-24 border-border-strong bg-surface-overlay shadow-overlay',
+};
+
+/**
+ * `auth/brand-panel` `Preview=product`: three `board/card`s (default, selected, dragging) and a `kbd` hint. A picture
+ * of the product, so it is hidden from screen readers; the panel's headline and body say what it shows.
+ */
+export function AuthProductPreview({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cx('flex w-284 max-w-full flex-col gap-8', className)}>
+      {cards.map((card) => (
+        <div key={card.id} className={cx('flex flex-col gap-8 rounded-8 border p-12', looks[card.state])}>
+          <div className="flex items-center gap-8">
+            <PriorityIcon priority={card.priority} />
+            <span className="text-small text-text-tertiary">{card.id}</span>
+            <Avatar name={card.person.name} userId={card.person.name} color={card.person.color} className="ml-auto" />
+          </div>
+          <p className="text-body text-text-primary">{card.title}</p>
+          <div className="flex">
+            <LabelChip color={card.label.color}>{card.label.name}</LabelChip>
+          </div>
+        </div>
+      ))}
+      <p className="flex items-center gap-6 self-end text-small text-text-tertiary">
+        <ShortcutKeys shortcut="board.right" aria-hidden /> to move to the next status
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,184 @@
+{
+  "type": {
+    "micro": {
+      "size": {
+        "$value": "11px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "16px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 500,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "0.01em",
+        "$type": "dimension"
+      }
+    },
+    "small": {
+      "size": {
+        "$value": "12px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "16px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 400,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "0em",
+        "$type": "dimension"
+      }
+    },
+    "small-medium": {
+      "size": {
+        "$value": "12px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "16px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 500,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "0em",
+        "$type": "dimension"
+      }
+    },
+    "avatar-sm": {
+      "size": {
+        "$value": "9px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "12px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 500,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "0em",
+        "$type": "dimension"
+      }
+    },
+    "body": {
+      "size": {
+        "$value": "13px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "20px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 400,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.005em",
+        "$type": "dimension"
+      }
+    },
+    "body-medium": {
+      "size": {
+        "$value": "13px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "20px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 500,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.005em",
+        "$type": "dimension"
+      }
+    },
+    "reading": {
+      "size": {
+        "$value": "14px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "22px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 400,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.005em",
+        "$type": "dimension"
+      }
+    },
+    "header-title": {
+      "size": {
+        "$value": "14px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "20px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 500,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.01em",
+        "$type": "dimension"
+      }
+    },
+    "section": {
+      "size": {
+        "$value": "18px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "26px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.012em",
+        "$type": "dimension"
+      }
+    },
+    "issue-title": {
+      "size": {
+        "$value": "24px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "32px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.018em",
+        "$type": "dimension"
+      }
+    }
+  }
+}

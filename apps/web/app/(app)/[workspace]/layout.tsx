@@ -1,0 +1,55 @@
+import { cookies } from 'next/headers';
+import { notFound } from 'next/navigation';
+import { AppShell } from '../../../components/app-shell';
+import { IssueJumpCommands } from '../../../components/command-menu-issues';
+import { WorkspaceCommands } from '../../../components/command-menu-navigation';
+import { CommandMenuProvider } from '../../../components/command-menu-provider';
+import { CreateIssueProvider } from '../../../components/create-issue-provider';
+import { OwnChangeAnnouncer } from '../../../components/own-change-announcer';
+import { Sidebar } from '../../../components/sidebar';
+import { SyncAnnouncer } from '../../../components/sync-announcer';
+import { isWorkspaceSlug } from '../../../lib/routes';
+import {
+  parseSidebarCollapsed,
+  parseSidebarWidth,
+  SIDEBAR_COLLAPSED_COOKIE,
+  SIDEBAR_WIDTH_COOKIE,
+} from '../../../lib/sidebar-state';
+import { SyncProvider } from '../../../lib/sync/provider';
+
+/**
+ * Shell C around every page of a workspace (#169). A segment that can't be a workspace slug is Not found
+ * outside the shell: there is no workspace to show a sidebar for.
+ *
+ * The sidebar's collapse and width are remembered per browser in cookies (#170), read here so the first
+ * render is already in that state: no flash and no hydration mismatch.
+ *
+ * `SyncProvider` opens the workspace's local copy and starts sync (#167); a new workspace mounts a new one.
+ * `CreateIssueProvider` is the create issue form, opened by `C` and the Create issue buttons (#105).
+ * `CommandMenuProvider` is the command menu, opened by `⌘K`; `WorkspaceCommands` fills it with the pages (#193) and `IssueJumpCommands` with the issues (#195).
+ */
+export default async function WorkspaceLayout({ children, params }: LayoutProps<'/[workspace]'>) {
+  const { workspace } = await params;
+  if (!isWorkspaceSlug(workspace)) notFound();
+  const jar = await cookies();
+
+  return (
+    <SyncProvider key={workspace} workspace={workspace}>
+      <CreateIssueProvider workspace={workspace}>
+        <CommandMenuProvider>
+          <SyncAnnouncer />
+          <OwnChangeAnnouncer />
+          <WorkspaceCommands workspace={workspace} />
+          <IssueJumpCommands workspace={workspace} />
+          <AppShell
+            sidebar={<Sidebar workspace={workspace} />}
+            sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
+            sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+          >
+            {children}
+          </AppShell>
+        </CommandMenuProvider>
+      </CreateIssueProvider>
+    </SyncProvider>
+  );
+}

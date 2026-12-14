@@ -1,0 +1,211 @@
+'use client';
+
+import { IconPlus } from '@tabler/icons-react';
+import { hasIssueNumber, ISSUE_TITLE_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
+import Link from 'next/link';
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import { titleProblem } from '../lib/issue/create-issue';
+import { issueKey } from '../lib/issue/issue-key';
+import { canHaveSubIssues, progressLabel, progressText, subIssueArgs } from '../lib/issue/sub-issues';
+import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { uuid7 } from '../lib/local-db/uuid7';
+import { routes } from '../lib/routes';
+import { useIssue, useRow, useSubIssueIds, useSubIssueProgress } from '../lib/store';
+import { toast } from '../lib/toast';
+import { Button } from './button';
+import { StatusIcon } from './status-icon';
+
+type Props = {
+  issue: Pick<SyncRow<'issue'>, 'id' | 'project_id' | 'parent_id'>;
+  /** The workspace slug of the address the rows link to. */
+  workspace: string;
+};
+
+/**
+ * The sub-issues block of the issue view (components.md `issue/sub-issues`, F9): under the description, the header
+ * "Sub-issues" with the progress ("1/3", done of total) and a small text "Add sub-issue" button, then a row per
+ * sub-issue: status, ID and title, the whole row a link. Same project, one level: a sub-issue has no block of its own
+ * (it shows its parent instead, `IssueParentLink`). With no sub-issues only the button shows.
+ *
+ * "Add sub-issue" opens a title field right in the block: `Enter` creates (`issue.create` with the parent, as quick
+ * create does: one field, one key, no dialog), the field stays for the next one, `Esc` or leaving it empty closes it.
+ * The sub-issue is in the list before the server answers, offline too. A project that is archived takes none.
+ */
+export function IssueSubIssues({ issue, workspace }: Props) {
+  const ids = useSubIssueIds(issue.id);
+  const progress = useSubIssueProgress(issue.id);
+  const project = useRow('project', issue.project_id);
+  const { canEdit } = useIssueMutation();
+  const [adding, setAdding] = useState(false);
+  const headingId = useId();
+  const addButton = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  const archived = project?.archived_at != null;
+  const mayAdd = canHaveSubIssues(issue) && !archived;
+
+  // `Esc` in the field returns to the button that opened it, once the button is back in the page.
+  useEffect(() => {
+    if (adding || !refocus.current) return;
+    refocus.current = false;
+    addButton.current?.focus();
+  }, [adding]);
+
+  if (!canHaveSubIssues(issue)) return null;
+  if (ids.length === 0 && !adding && !mayAdd) return null;
+
+  const add = (
+    <Button
+      ref={addButton}
+      variant="text"
+      size="small"
+      icon={IconPlus}
+      aria-disabled={!canEdit ? true : undefined}
+      onClick={() => setAdding(true)}
+    >
+      Add sub-issue
+    </Button>
+  );
+
+  // Nothing yet: just the small button under the description (prototype), still a region for the form that opens.
+  if (ids.length === 0 && !adding) {
+    return (
+      <section aria-label="Sub-issues" className="flex">
+        {add}
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-4">
+      <div className="flex items-center gap-8">
+        <h2 id={headingId} className="text-header-title text-text-primary">
+          Sub-issues
+        </h2>
+        {progress.total > 0 && (
+          <>
+            <span aria-hidden className="text-small text-text-tertiary tabular-nums">
+              {progressText(progress)}
+            </span>
+            <span className="sr-only">{progressLabel(progress)}</span>
+          </>
+        )}
+        {mayAdd && !adding && <span className="ml-auto">{add}</span>}
+      </div>
+      {ids.length > 0 && (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {ids.map((id) => (
+            <li key={id}>
+              <SubIssueRow issueId={id} workspace={workspace} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && mayAdd && (
+        <AddSubIssue
+          parent={issue}
+          onClose={(escaped) => {
+            refocus.current = escaped;
+            setAdding(false);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/**
+ * `issue/sub-issue`: 32 px, the status icon, the ID in `text/tertiary` and the title, which truncates. The row is one
+ * link (to the UUID until the server has numbered the issue, like the list); hover `surface/hover`, focus an inset
+ * 2 px ring. The link's name reads the status, the ID and the title (accessibility.md).
+ */
+function SubIssueRow({ issueId, workspace }: { issueId: string; workspace: string }) {
+  const issue = useIssue(issueId);
+  const project = useRow('project', issue?.project_id);
+  if (!issue || !project) return null;
+  const key = issueKey(project.prefix, issue);
+  return (
+    <Link
+      href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+      className={cx(
+        'flex h-menu-item items-center gap-8 rounded-6 px-8 text-body max-md:h-44',
+        'outline-none -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
+        'focus-visible:outline-2 focus-visible:outline-accent-focus',
+      )}
+    >
+      <StatusIcon status={issue.status} />
+      <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
+      <span className="min-w-0 flex-1 truncate text-text-primary">{issue.title}</span>
+    </Link>
+  );
+}
+
+/** The title field that "Add sub-issue" opens. */
+function AddSubIssue({
+  parent,
+  onClose,
+}: {
+  parent: Pick<SyncRow<'issue'>, 'id' | 'project_id'>;
+  onClose: (escaped: boolean) => void;
+}) {
+  const { canEdit, mutate } = useIssueMutation();
+  const [title, setTitle] = useState('');
+  const sending = useRef(false);
+  const closing = useRef(false);
+
+  const close = (escaped: boolean) => {
+    if (closing.current) return;
+    closing.current = true;
+    onClose(escaped);
+  };
+
+  const submit = async () => {
+    if (sending.current) return;
+    const problem = titleProblem(title);
+    if (problem === 'long') {
+      toast(`Use ${ISSUE_TITLE_MAX_LENGTH} characters or fewer in the title.`);
+      return;
+    }
+    if (problem !== null || !canEdit) return;
+    sending.current = true;
+    const submitted = title;
+    try {
+      const handle = await mutate('issue.create', subIssueArgs(parent, submitted, uuid7()));
+      // Nothing was queued (a toast said why): the text stays for another try. Text typed meanwhile is kept.
+      if (handle) setTitle((current) => (current === submitted ? '' : current));
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const native = event.nativeEvent;
+    if (native.isComposing || native.keyCode === 229) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void submit();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    }
+  };
+
+  return (
+    <div className="flex h-menu-item items-center gap-8 rounded-6 px-8 max-md:h-44 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent-focus">
+      <input
+        // biome-ignore lint/a11y/noAutofocus: the person pressed "Add sub-issue" to type here.
+        autoFocus
+        aria-label="Sub-issue title"
+        placeholder="Sub-issue title"
+        autoComplete="off"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={onKeyDown}
+        // Leaving the field empty is leaving the form; text that was typed stays until `Esc`.
+        onBlur={() => title.trim() === '' && close(false)}
+        className="min-w-0 flex-1 bg-transparent text-body text-text-primary outline-none placeholder:text-text-tertiary"
+      />
+    </div>
+  );
+}

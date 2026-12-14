@@ -1,0 +1,1 @@
+ALTER TABLE "workspace_counter" ADD COLUMN "expired_seq" bigint DEFAULT 0 NOT NULL;

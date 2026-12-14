@@ -1,0 +1,104 @@
+{
+  "motion": {
+    "hover-in": {
+      "$value": "0ms",
+      "$type": "duration"
+    },
+    "hover-out": {
+      "$value": "120ms",
+      "$type": "duration"
+    },
+    "hover-easing": {
+      "$value": "linear",
+      "$type": "cubicBezier"
+    },
+    "menu-in": {
+      "$value": "140ms",
+      "$type": "duration"
+    },
+    "menu-out": {
+      "$value": "100ms",
+      "$type": "duration"
+    },
+    "menu-in-easing": {
+      "$value": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "$type": "cubicBezier"
+    },
+    "menu-out-easing": {
+      "$value": "ease-in",
+      "$type": "cubicBezier"
+    },
+    "command-in": {
+      "$value": "160ms",
+      "$type": "duration"
+    },
+    "command-out": {
+      "$value": "100ms",
+      "$type": "duration"
+    },
+    "command-easing": {
+      "$value": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "$type": "cubicBezier"
+    },
+    "scrim-easing": {
+      "$value": "linear",
+      "$type": "cubicBezier"
+    },
+    "sidebar": {
+      "$value": "200ms",
+      "$type": "duration"
+    },
+    "sidebar-easing": {
+      "$value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+      "$type": "cubicBezier"
+    },
+    "toast-in": {
+      "$value": "200ms",
+      "$type": "duration"
+    },
+    "toast-out": {
+      "$value": "150ms",
+      "$type": "duration"
+    },
+    "toast-easing": {
+      "$value": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "$type": "cubicBezier"
+    },
+    "toast-shown": {
+      "$value": "4000ms",
+      "$type": "duration"
+    },
+    "toast-shown-action": {
+      "$value": "6000ms",
+      "$type": "duration"
+    },
+    "tooltip-delay": {
+      "$value": "400ms",
+      "$type": "duration"
+    },
+    "chevron": {
+      "$value": "120ms",
+      "$type": "duration"
+    },
+    "chevron-easing": {
+      "$value": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "$type": "cubicBezier"
+    },
+    "skeleton": {
+      "$value": "1400ms",
+      "$type": "duration"
+    },
+    "skeleton-easing": {
+      "$value": "linear",
+      "$type": "cubicBezier"
+    },
+    "optimistic": {
+      "$value": "120ms",
+      "$type": "duration"
+    },
+    "optimistic-easing": {
+      "$value": "linear",
+      "$type": "cubicBezier"
+    }
+  }
+}

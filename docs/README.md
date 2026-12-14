@@ -1,0 +1,31 @@
+# Thrustq documentation
+
+This folder is the source of truth for product, architecture and design decisions. Documents are plain Markdown, versioned together with the code.
+
+## Structure
+
+| Folder | Contents |
+| --- | --- |
+| [`product/`](product/) | MVP scope, user flows, glossary |
+| [`architecture/`](architecture/) | Tech stack, data model, sync and offline |
+| [`architecture/decisions/`](architecture/decisions/) | ADRs: one decision per file |
+| [`design/`](design/) | Design tokens, guidelines. Design source: [Figma file](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq) |
+| [`guides/`](guides/) | Local setup, conventions, release process |
+
+Folders are created when the first document lands in them.
+
+## Conventions
+
+- **One topic per file.** Short, scannable, linked from here.
+- **File names** are lowercase kebab-case (`mvp-scope.md`).
+- **ADRs** are numbered: `0001-short-title.md`. Each states context, options considered, decision and consequences. Superseded ADRs are kept and marked as such.
+- **Issues ↔ docs.** Planning issues end with a document in this folder (or a Figma link). The issue links to the document, and the document links back to the issue.
+- **Language:** English.
+
+## Index
+
+- Roadmap: [MVP roadmap](roadmap-mvp.md) (#46): the ordered issues to the MVP, with dependencies
+- Product: [MVP scope](product/mvp-scope.md) (#7), [user flows](product/user-flows.md) (#8), [glossary](product/glossary.md) (#9), [platform differences](product/platform-differences.md) (#13), user model (#10): see the [data model](architecture/data-model.md)
+- Architecture: [decision records](architecture/decisions/README.md), [ADR 0001: native apps approach](architecture/decisions/0001-native-apps-approach.md) (#11), [ADR 0002: offline and sync model](architecture/decisions/0002-offline-and-sync-model.md) (#12), [ADR 0003: backend and database](architecture/decisions/0003-backend-and-database.md) (#30), [data model and permission rule](architecture/data-model.md) (#59), [sync protocol](architecture/sync-protocol.md) (#150), [saved group collapse state](architecture/group-collapse-state.md) (#41, post-MVP)
+- Design: [Figma file](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), [overview](design/README.md), [tokens](design/tokens.md) (#14), [layout and responsive rules](design/layout.md) (#17), [accessibility](design/accessibility.md) (#18), [accessibility checklist](design/accessibility-checklist.md) (#218), [components](design/components.md) (#16), [icons](design/icons.md)
+- Guides: [setup, CI and deployment](guides/setup.md) (#32), [export workspace data](guides/workspace-export.md) (#133), [access leak suite](guides/leak-suite.md) (#135), [performance and the bundle budget](guides/performance.md) (#139), [security review of the MVP](guides/security-review-mvp.md) (#223)

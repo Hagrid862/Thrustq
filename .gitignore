@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.*
+!.env.example
+.DS_Store
+.serena/
+
+# Graphify output (rebuilt locally, see AGENTS.md)
+graphify-out/
+
+# Playwright output (apps/e2e)
+playwright-report/
+test-results/

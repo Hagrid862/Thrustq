@@ -1,0 +1,40 @@
+'use client';
+
+import { useActivityLine } from '../lib/issue/activity';
+import { relativeTime } from '../lib/issue/relative-time';
+import { useNow } from '../lib/issue/use-now';
+import { fullDate } from '../lib/list/format-date';
+import { Avatar } from './avatar';
+
+/**
+ * One entry of the issue's Activity (components.md `issue/activity`, glossary N4): avatar, the person and what they did in
+ * the past tense in one line, and when, at the right edge. The sentence is built from the local copy for this viewer: a project they can't see is
+ * "another project", never its name (ADR 0002, "Access loss: the guarantee"). Entries are read-only and never edited.
+ * A person who has left the workspace keeps their name, with "(former member)" (D9).
+ */
+export function IssueActivity({ eventId }: { eventId: string }) {
+  const line = useActivityLine(eventId);
+  const now = useNow();
+  if (!line) return null;
+  const name = line.actor?.name ?? 'Unknown member';
+
+  return (
+    <div className="flex items-start gap-12 rounded-6 px-8 py-6">
+      <span className="flex h-20 shrink-0 items-center">
+        {/* The name is in the sentence next to it. */}
+        {line.actor && <Avatar aria-hidden name={line.actor.name} userId={line.actorId} size={18} />}
+      </span>
+      <p className="m-0 min-h-20 min-w-0 flex-1 text-body text-text-secondary [overflow-wrap:anywhere]">
+        {name}
+        {line.actor?.former && <span className="text-text-tertiary"> (former member)</span>} {line.text}
+      </p>
+      <time
+        dateTime={line.createdAt}
+        title={fullDate(line.createdAt)}
+        className="flex h-20 shrink-0 items-center text-small text-text-tertiary"
+      >
+        {relativeTime(line.createdAt, new Date(now))}
+      </time>
+    </div>
+  );
+}

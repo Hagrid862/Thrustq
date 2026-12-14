@@ -1,0 +1,59 @@
+# The access leak suite
+
+> Issues: [#135](https://github.com/Hagrid862/Thrustq/issues/135) (umbrella), [#211](https://github.com/Hagrid862/Thrustq/issues/211) (server paths and owner actions), [#212](https://github.com/Hagrid862/Thrustq/issues/212) (client paths). Proves success criterion 2 of the [MVP scope](../product/mvp-scope.md#success-criteria). The rules it checks: the [permission rule and its read paths](../architecture/data-model.md#read-paths-that-must-use-it), [sync scopes](../architecture/data-model.md#sync-scopes) and [access loss](../architecture/decisions/0002-offline-and-sync-model.md#access-loss-the-guarantee).
+
+Criterion 2: a non-member never sees a private project's issues, through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity, comments or a copied prompt. A member can't perform owner actions. A removed member loses access immediately.
+
+The suite is `apps/api/src/leak-suite/`. It runs with `pnpm test` (and so in CI, job `check`), against the real API and a real database. Without `DATABASE_URL` the database specs are skipped locally, as everywhere in the API; CI always has one.
+
+## The people
+
+One workspace (W) has everything a person could be kept from, and one person for every way of being kept from it (`world.ts`):
+
+| Person | Who they are | Sees |
+| --- | --- | --- |
+| `owner` | owner of W, in no team | everything |
+| `teamMember` | in team T, not in the private project | the public project P |
+| `projectMember` | in T and a member of the private project S (and the archived private project A) | P, S, A |
+| `nonMember` | in W, in no team | nothing but the workspace-wide rows |
+| `otherTeamMember` | in team B only | team B |
+| `former` | removed from W, but the removal left its team and project memberships behind | nothing: `removed_at` alone keeps them out |
+| `outsider` | owner of another workspace X, acting in X or naming W's rows | nothing of W |
+| `stranger` | has an account, is in no workspace | nothing |
+
+Rows that name something hidden carry `zq-` text (titles, bodies, names), so a leak is a plain substring of an answer. The world also has two issues that move (S to P, P to S), so old IDs and Activity references that name a private project are in it, and an assigned issue and a saved view for each of the user-scope rows.
+
+## The files
+
+| File | What it proves |
+| --- | --- |
+| `pull-paths.spec.ts` | `POST /api/sync/pull`, the only route that returns issues, aliases, comments, Activity, labels, markers and saved views: every row of the world reaches exactly the people it is declared for, in a first sync, as an up-to-date client pulling the whole log, and as a client that holds nothing. One group of tests per read path of the criterion (list and board, direct URL, old-ID redirect, Activity, comments, My issues, saved views, archived projects, search and `⌘K`, copied prompt). No hidden id or text appears anywhere in any answer, a purge and a bootstrap included. A person who is not in the workspace gets the answer of a workspace that doesn't exist |
+| `rest-paths.spec.ts` | The routes that read workspace data: the export (owners only, and only their own workspace), the pending invitations, the invitation lookup and accept (the token is the access), `/api/auth/me` |
+| `owner-actions.spec.ts` | Every owner endpoint and every owner mutation, sent by every kind of person. The owner gets through. A member is `forbidden` for what they may see and `not_found` for what they may not, a person outside the workspace gets 404 for the whole request, and nothing is written (the change log does not move). The writes under a hidden project (`issue.*`, `comment.*`, `saved_view.*` naming S) are `not_found` to everyone who may not see it |
+| `access-loss.spec.ts` | A removed member loses access at once: removed from the workspace, from a private project, from the team, demoted from owner, a project made private. The next requests of the same session (a pull with its cursor, a queued push, the export, the owner endpoints) are refused or purged, and nothing of what happened after comes back |
+| `coverage.spec.ts` | The guard, below. Needs no database |
+
+Every pull is checked against every row of the world, not only the ones a test is about, so a row can't leak through another field.
+
+## The guard
+
+`paths.ts` lists every route of `apps/api/openapi.json` with what it is for access (`public`, `own`, `token`, `read`, `owner`, `write`) and the suite file that names it, and every mutation of the registry (`member`, `own`, `owner`, `not_built`). `coverage.spec.ts` fails when:
+
+- the contract has a route that is not listed (a new read route can't ship without a leak test), or a listed route is gone;
+- a `read`, `owner`, `write` or `token` route has no test file, or that file doesn't name the route in a test title;
+- a mutation is in the registry and not classified, an owner mutation has no case in `owner-cases.ts`, or one still marked `not_built` has a handler now;
+- a synced entity has no scope (the compiler already stops this), or no row in the world (`pull-paths.spec.ts`): **a new pull scope or entity without a leak test fails**;
+- a route that looks like a read of an issue, comment, alias, Activity or search appears: those travel through pull.
+
+## Add a read path
+
+1. A new synced entity: register its scope in `sync/change-scope.ts`, then add one row of it to `world.ts` with the people who may receive it. Add it to a path in `READ_PATHS` (`pull-paths.spec.ts`) if it is a new path.
+2. A new route: add it to `ROUTES` in `paths.ts`, and write its tests in the file you named, with the route in the title of the `describe`.
+3. A new owner mutation: classify it `owner` in `paths.ts` and add a case to `owner-cases.ts`.
+4. Run the suite. Then break the rule on purpose (make `projectVisibleTo` return `true`, drop an `assertOwner`) and check that the suite fails; a test that can't fail proves nothing.
+
+## What the suite does not cover
+
+- The web client. #212 covers it with two users through the real sync (list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity, comments, copied prompt). This suite covers what the server sends, which is all the client can ever show.
+- Paths that don't exist yet: there is no route that returns one issue, an alias, a comment, an Activity entry or search results. The guard fails when a route of that kind appears. A mutation that is registered but has no handler is `not_built` in `paths.ts`; the guard fails when it gets one, so it must be classified then.
+- The cursor of a pull is the workspace's change counter, so it counts hidden changes too. It says how many, never what ([sync protocol](../architecture/sync-protocol.md), "Collapse").

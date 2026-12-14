@@ -1,0 +1,49 @@
+import { Injectable } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { SessionService } from '../auth/session.service.js';
+import { SessionCookie } from '../auth/session-cookie.js';
+
+/** The signed-in person a request acts for. The workspace comes from the request itself (sync-protocol.md). */
+export interface RequestUser {
+  readonly userId: string;
+}
+
+/**
+ * Who sent the request: the seam between the routes and authentication. `ActorGuard` asks it, and answers `401` when
+ * it returns null. `response` is there so a resolver can refresh its credential (the session cookie).
+ */
+export abstract class ActorResolver {
+  abstract resolve(request: Request, response: Response): Promise<RequestUser | null>;
+}
+
+/**
+ * The person of the session cookie (ADR 0003, Sessions). Null for no cookie, an unknown, revoked or expired session
+ * alike, so a `401` never says which. When the use extended the session, the cookie is sent again with the new
+ * lifetime, and the response is `Cache-Control: no-store` so no cache keeps the `Set-Cookie`.
+ */
+@Injectable()
+export class SessionActorResolver extends ActorResolver {
+  constructor(
+    private readonly sessions: SessionService,
+    private readonly cookie: SessionCookie,
+  ) {
+    super();
+  }
+
+  async resolve(request: Request, response: Response): Promise<RequestUser | null> {
+    const token = this.cookie.read(request);
+    const session = await this.sessions.authenticate(token);
+    if (!session || !token) return null;
+    if (session.extended) {
+      this.cookie.set(response, token, session.expiresAt);
+      response.setHeader('Cache-Control', 'no-store');
+    }
+    return { userId: session.userId };
+  }
+}
+
+/**
+ * The header the test-only resolver (`src/test/actor.ts`) reads in the API's own tests. Nothing outside `src/test`
+ * reads it: the app itself knows only the session cookie.
+ */
+export const TEST_USER_HEADER = 'x-test-user-id';

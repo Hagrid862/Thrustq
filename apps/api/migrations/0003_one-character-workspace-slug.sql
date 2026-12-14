@@ -1,0 +1,2 @@
+ALTER TABLE "workspace" DROP CONSTRAINT "workspace_slug_check";--> statement-breakpoint
+ALTER TABLE "workspace" ADD CONSTRAINT "workspace_slug_check" CHECK ("workspace"."slug" ~ '^[a-z0-9][a-z0-9-]{0,39}$');

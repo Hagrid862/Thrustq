@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Skipped only for the release pull request (dev into main from this repository).
+      # Every commit on dev was already linted in its own pull request before it was
+      # squash-merged, and the messages GitHub generates for a squash merge (footer and
+      # header length) can fail commitlint. Dev history cannot be rewritten.
+      - name: Commit messages follow Conventional Commits
+        if: >-
+          github.event_name == 'pull_request'
+          && !(github.head_ref == 'dev'
+          && github.base_ref == 'main'
+          && github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: pnpm exec commitlint --from "$BASE" --to "$HEAD"
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - name: Migrations apply to an empty PostgreSQL
+        run: pnpm --filter @thrustq/api migrate
+      - name: Migrations match the schema
+        run: |
+          pnpm --filter @thrustq/api db:generate
+          test -z "$(git status --porcelain apps/api/migrations)" || { echo "Run pnpm --filter @thrustq/api db:generate and commit the migration"; exit 1; }
+      - run: pnpm test
+      - run: pnpm build
+      - name: The JavaScript bundle stays within its budget
+        run: pnpm bundle-size
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and start the production images
+        run: docker compose -f compose.smoke.yaml up -d --build --wait
+      - name: The web app reaches the API and the database
+        run: curl --fail --silent http://127.0.0.1:3100/api/health | grep '"database":"ok"'
+      - name: Web pages carry a nonce-based Content Security Policy and the security headers
+        run: |
+          curl --silent --head http://127.0.0.1:3100/sign-in | tr -d '\r' | tee web-headers.txt
+          grep -iE "^content-security-policy: .*script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'; " web-headers.txt
+          grep -iE "^content-security-policy: .*frame-ancestors 'none'" web-headers.txt
+          if grep -iE "^content-security-policy: .*script-src[^;]*unsafe-(inline|eval)" web-headers.txt; then exit 1; fi
+          grep -iE '^x-content-type-options: nosniff' web-headers.txt
+          grep -iE '^strict-transport-security: ' web-headers.txt
+          if grep -iE '^x-powered-by' web-headers.txt; then exit 1; fi
+      - name: API responses, forwarded by the web app, carry the security headers
+        run: |
+          curl --silent --head http://127.0.0.1:3100/api/health | tr -d '\r' | tee api-headers.txt
+          grep -iE "^content-security-policy: default-src 'none'" api-headers.txt
+          grep -iE '^x-content-type-options: nosniff' api-headers.txt
+          grep -iE '^cross-origin-resource-policy: same-origin' api-headers.txt
+      - name: The API's job runner started
+        run: docker compose -f compose.smoke.yaml logs api | grep 'Job runner started'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f compose.smoke.yaml logs
+
+  # Playwright against the production images (apps/e2e, docs/guides/setup.md#end-to-end-tests). A job of its own, so
+  # it runs next to `check` and `images`.
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      # The images are built and started by the step below, so the global setup of the tests leaves them alone.
+      E2E_STACK: external
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        run: pnpm --filter @thrustq/e2e exec playwright install --with-deps chromium
+      - name: Build and start the production images
+        run: docker compose -f compose.smoke.yaml -f compose.e2e.yaml up -d --build --wait
+      - name: End-to-end tests
+        run: pnpm --filter @thrustq/e2e e2e
+      - name: Report and traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 7
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f compose.smoke.yaml -f compose.e2e.yaml logs

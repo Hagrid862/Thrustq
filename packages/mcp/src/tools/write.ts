@@ -1,0 +1,252 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import {
+  bodySchema,
+  type CreateIssueBody,
+  commentSchema,
+  createCommentBodySchema,
+  createIssueBodySchema,
+  dateSchema,
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  issuePrioritySchema,
+  issueRefSchema,
+  issueSchema,
+  issueStatusSchema,
+  textSchema,
+  titleSchema,
+  type UpdateIssueBody,
+  updateIssueBodySchema,
+  uuidSchema,
+} from '@thrustq/shared';
+import { z } from 'zod';
+import { ThrustqError } from '../api.js';
+import type { Context } from '../context.js';
+import { describeComment, describeIssue } from '../shape.js';
+import { defineTool, type ToolSetup, WRITE, WRITE_IDEMPOTENT } from './helpers.js';
+import { resolveIssueId } from './read.js';
+
+const issueRef = issueRefSchema.describe('The issue key such as WEB-42, or its id');
+const person = z
+  .union([uuidSchema, z.literal('me')])
+  .describe('A user_id from list_members, or "me" for the person this token acts as');
+const idempotencyKey = z
+  .string()
+  .min(1)
+  .max(IDEMPOTENCY_KEY_MAX_LENGTH)
+  .regex(/^[\x20-\x7e]+$/, 'Printable characters only')
+  .optional()
+  .describe(
+    'Send the same key again to retry this call safely after a timeout: nothing is done twice. Make a new key for a different call',
+  );
+
+/** Checks a body with the shared schema, so a mistake is told to the agent before any request goes out. */
+function checked<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  throw new ThrustqError(
+    `Not sent: ${result.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('; ')}`,
+  );
+}
+
+async function resolvePerson(ctx: Context, value: string | null | undefined): Promise<string | null | undefined> {
+  if (value === 'me') return (await ctx.me()).userId;
+  return value;
+}
+
+export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolSetup): void {
+  defineTool(
+    server,
+    setup,
+    'create_issue',
+    {
+      title: 'Create an issue',
+      description:
+        'Create an issue. Name where it goes: project_id (from list_projects), or team_id to use that team’s Triage project, or parent to make a sub-issue of another issue (it then goes to the parent’s project). ' +
+        'Only title is otherwise needed. Write the description in Markdown. Answers the new issue with its key and URL.',
+      inputSchema: {
+        title: titleSchema,
+        project_id: uuidSchema.optional(),
+        team_id: uuidSchema.optional(),
+        parent: issueRef.optional().describe('Make this a sub-issue of this issue (key or id)'),
+        description: textSchema.optional().describe('Markdown'),
+        status: issueStatusSchema.optional().describe('Default: the project’s default (backlog or todo)'),
+        priority: issuePrioritySchema.optional(),
+        assignee_id: person.nullable().optional(),
+        label_ids: z.array(uuidSchema).max(100).optional().describe('Label ids from list_labels'),
+        due_date: dateSchema.nullable().optional().describe('YYYY-MM-DD'),
+        idempotency_key: idempotencyKey,
+      },
+      annotations: WRITE,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const links = await ctx.links();
+      const body = checked<CreateIssueBody>(createIssueBodySchema, {
+        title: args.title,
+        project_id: args.project_id,
+        team_id: args.team_id,
+        description: args.description,
+        status: args.status,
+        priority: args.priority,
+        assignee_id: await resolvePerson(ctx, args.assignee_id),
+        label_ids: args.label_ids,
+        due_date: args.due_date,
+        parent_id: args.parent ? await resolveIssueId(ctx, args.parent) : undefined,
+      });
+      const issue = await ctx.api.send('POST', `/api/workspaces/${workspaceId}/issues`, issueSchema, {
+        body,
+        idempotencyKey: args.idempotency_key,
+      });
+      return describeIssue(issue, links);
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'update_issue',
+    {
+      title: 'Update an issue',
+      description:
+        'Change the title, description, priority, due date, parent or labels of an issue. Send only what changes. ' +
+        'To change the description send the whole new text and the description_version you read with get_issue: if someone changed it since, the call fails and nothing is overwritten, so read the issue again and merge. ' +
+        'Use set_issue_status for the status and assign_issue for the assignee. due_date and parent set to null clear them.',
+      inputSchema: {
+        issue: issueRef,
+        title: titleSchema.optional(),
+        description: textSchema.optional().describe('The whole new description, Markdown. Needs description_version'),
+        description_version: z
+          .int()
+          .nonnegative()
+          .optional()
+          .describe('description_version from get_issue; required with description'),
+        priority: issuePrioritySchema.optional(),
+        due_date: dateSchema.nullable().optional().describe('YYYY-MM-DD, or null to clear'),
+        parent: issueRef
+          .nullable()
+          .optional()
+          .describe('Make this a sub-issue of this issue (key or id), or null to make it a top-level issue'),
+        add_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to add (list_labels)'),
+        remove_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to remove'),
+      },
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async (args) => {
+      const links = await ctx.links();
+      const ref = encodeURIComponent(args.issue);
+      const fields = {
+        title: args.title,
+        description: args.description,
+        description_version: args.description_version,
+        priority: args.priority,
+        due_date: args.due_date,
+        parent_id:
+          args.parent === undefined ? undefined : args.parent === null ? null : await resolveIssueId(ctx, args.parent),
+      };
+      const hasFields = Object.values(fields).some((value) => value !== undefined);
+      const labels = [
+        ...(args.add_label_ids ?? []).map((id) => ({ add: true, id })),
+        ...(args.remove_label_ids ?? []).map((id) => ({ add: false, id })),
+      ];
+      if (!hasFields && labels.length === 0)
+        throw new ThrustqError('Nothing to change: give at least one field to update.');
+      if (args.description !== undefined && args.description_version === undefined) {
+        throw new ThrustqError(
+          'Not sent: description needs description_version. Read the issue with get_issue and send its description_version, so a change someone made meanwhile is not overwritten.',
+        );
+      }
+      const patch = hasFields ? checked<UpdateIssueBody>(updateIssueBodySchema, fields) : undefined;
+
+      const done: string[] = [];
+      let issue: z.infer<typeof issueSchema> | undefined;
+      try {
+        if (patch) {
+          issue = await ctx.api.send('PATCH', `/api/issues/${ref}`, issueSchema, { body: patch });
+          done.push('fields');
+        }
+        for (const label of labels) {
+          issue = label.add
+            ? await ctx.api.send('POST', `/api/issues/${ref}/labels`, issueSchema, { body: { label_id: label.id } })
+            : await ctx.api.send('DELETE', `/api/issues/${ref}/labels/${label.id}`, issueSchema);
+          done.push(`${label.add ? 'added' : 'removed'} label ${label.id}`);
+        }
+      } catch (error) {
+        if (error instanceof ThrustqError && done.length > 0) {
+          throw new ThrustqError(
+            `${error.message} Already applied before this failed: ${done.join(', ')}.`,
+            error.status,
+          );
+        }
+        throw error;
+      }
+      return describeIssue(issue as NonNullable<typeof issue>, links);
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'set_issue_status',
+    {
+      title: 'Set the status of an issue',
+      description: 'Move an issue to a status: backlog, todo, in_progress, in_review, done or canceled.',
+      inputSchema: { issue: issueRef, status: issueStatusSchema },
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async (args) => {
+      const links = await ctx.links();
+      const issue = await ctx.api.send('PATCH', `/api/issues/${encodeURIComponent(args.issue)}`, issueSchema, {
+        body: { status: args.status },
+      });
+      return describeIssue(issue, links);
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'assign_issue',
+    {
+      title: 'Assign an issue',
+      description:
+        'Assign an issue to a person, or unassign it with assignee_id null. The person must be a current member who can see the issue’s project. Use "me" for yourself.',
+      inputSchema: { issue: issueRef, assignee_id: person.nullable() },
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async (args) => {
+      const links = await ctx.links();
+      const issue = await ctx.api.send('PATCH', `/api/issues/${encodeURIComponent(args.issue)}`, issueSchema, {
+        body: { assignee_id: await resolvePerson(ctx, args.assignee_id) },
+      });
+      return describeIssue(issue, links);
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'add_comment',
+    {
+      title: 'Comment on an issue',
+      description: 'Add a comment (Markdown) to an issue. It is written as the person this token acts as.',
+      inputSchema: {
+        issue: issueRef,
+        body: bodySchema.describe('The comment, Markdown'),
+        idempotency_key: idempotencyKey,
+      },
+      annotations: WRITE,
+    },
+    async (args) => {
+      const body = checked(createCommentBodySchema, { body: args.body });
+      const comment = await ctx.api.send(
+        'POST',
+        `/api/issues/${encodeURIComponent(args.issue)}/comments`,
+        commentSchema,
+        {
+          body,
+          idempotencyKey: args.idempotency_key,
+        },
+      );
+      return { issue: args.issue, comment: describeComment(comment) };
+    },
+  );
+}

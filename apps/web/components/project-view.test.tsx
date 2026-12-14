@@ -196,7 +196,7 @@ describe('ProjectView', () => {
       expect(screen.queryByRole('button', { name: /^In Progress, \d+ issues?$/ })).toBeNull();
       await choose('List');
       expect(board()).toHaveLength(0);
-      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
     });
 
     it('is remembered for this project in this browser, and not for the others', async () => {
@@ -219,7 +219,7 @@ describe('ProjectView', () => {
       open('WEB');
       expect(board()).toHaveLength(0);
       expect(screen.queryByRole('radiogroup', { name: 'View' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
       act(() => setViewportWidth(1440));
       expect(board()).toHaveLength(6);
     });
@@ -235,7 +235,7 @@ describe('ProjectView', () => {
       expect(group.textContent).toBe('');
       await user.click(within(group).getByRole('radio', { name: 'List' }));
       expect(board()).toHaveLength(0);
-      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
     });
 
     it('draws the labelled switch again at desktop width', () => {
@@ -266,7 +266,7 @@ describe('ProjectView', () => {
     it('shows no filter bar while no filter is set', () => {
       open('WEB');
       expect(filterBar()).toBeNull();
-      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
     });
 
     it('reads the filters from the address: a reload brings the filtered view back', () => {
@@ -298,7 +298,7 @@ describe('ProjectView', () => {
       await user.click(main.getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement);
       expect(window.location.search).toBe('');
       expect(main.queryByText('No issues match these filters.')).toBeNull();
-      expect(screen.getByRole('button', { name: 'Todo, 1 issue' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
       expect(filterBar()).toBeNull();
     });
 

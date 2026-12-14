@@ -58,7 +58,10 @@ export const WRITE_IDEMPOTENT: ToolAnnotations = { ...WRITE, idempotentHint: tru
 /** A page of a list the API answers whole: the cursor is the position of the next item. */
 export function pageOf<T>(items: T[], limit: number | undefined, cursor: string | undefined) {
   const size = limit ?? 50;
-  const start = cursor && /^\d{1,6}$/.test(cursor) ? Number(cursor) : 0;
+  if (cursor !== undefined && !/^\d{1,6}$/.test(cursor)) {
+    throw new ThrustqError('cursor is not valid: pass next_cursor from the previous answer, or leave cursor out.');
+  }
+  const start = cursor ? Number(cursor) : 0;
   const end = start + size;
   return { items: items.slice(start, end), next_cursor: end < items.length ? String(end) : null };
 }

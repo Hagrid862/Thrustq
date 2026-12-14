@@ -98,3 +98,13 @@ Blocks: planning in Thrustq (#403): the issues of this repository are not in the
    ```
 
 4. Revoke the token. Details and what to do when it stops half way: [the import guide](guides/import-github.md).
+
+## #406 Connect Claude to Thrustq through the MCP server
+
+Blocks: nothing in development (the server is tested against the real API and has been run with Claude Code against a local stack). This is the one step that needs your account and your machine, after the deploy (#141); it blocks the switch of planning to Thrustq (#408).
+
+1. Build the server on your machine: `pnpm install && pnpm --filter '@thrustq/mcp...' build`.
+2. In the web app make a **Read only** token (7 to 30 days). Add the server to Claude Code with the line in [the MCP guide](guides/mcp.md#claude-code), `THRUSTQ_URL=https://thrustq.hagrido.com`. Never `--scope project`: that would commit the token.
+3. Ask Claude to "list my Thrustq teams and my open issues". Check `/mcp` says Connected.
+4. Only when the planning agents need to change issues, make a **Read and write** token, and replace the server (`claude mcp remove thrustq`, add it again). If a token ever leaks, follow [If a token leaks](guides/mcp.md#if-a-token-leaks).
+5. Decide whether the package should be published to npm (a public name, `npm publish` from `packages/mcp`). Nothing is published, and nothing needs it: the server runs from a clone.

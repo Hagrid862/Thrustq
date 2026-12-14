@@ -9,6 +9,7 @@
 | `apps/web` | Next.js. A UI client only (ADR 0001). |
 | `apps/api` | NestJS. All business logic and permission checks. |
 | `packages/shared` | zod schemas used by both. |
+| `packages/mcp` | The MCP server (stdio) for agents, a layer over the issue API ([MCP](mcp.md)). |
 | `.railway/railway.ts` | The Railway project as code. |
 | `spikes/` | Throwaway experiments, outside the workspace and the linter. |
 
@@ -350,6 +351,8 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 - Fix a finding in the app, in the same pull request. Disabling a rule needs a reason next to it in `support/axe.ts`; one is off now: `label-content-name-mismatch`, an experimental rule that flags the decorative shortcut hint and counts (its reasons are in `support/axe.ts`).
 - Axe ignores pseudo-elements, so a hit area made with `::before` (the `touch-target` utility) is not seen: a control that must be 24 px (WCAG 2.5.8) is 24 px itself, with negative margins if the layout needs it.
 - Axe checks what the DOM and CSS say, not whether the page reads well, so it does not replace the manual checklist.
+
+The global setup also builds `packages/mcp` (`pnpm --filter '@thrustq/mcp...' build`), because `tests/mcp.spec.ts` starts the built server over stdio ([MCP](mcp.md#for-developers)).
 
 CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change to the suite is merged only after it passed three times in a row, to catch flakiness.
 

@@ -1,5 +1,7 @@
 # MVP roadmap
 
+> **Planning moves to Thrustq on the switch date; this roadmap is then frozen, issues stay readable.** From that date new work is planned in Thrustq, not here and not in GitHub Issues. The date is recorded in [progress-mvp.md](progress-mvp.md#how-work-is-tracked) (until it is set, this roadmap and the GitHub issues stay the source). Every Thrustq issue made by the import starts with a link back to its GitHub issue, and nothing here is deleted.
+
 > Umbrella: [#46](https://github.com/Hagrid862/Thrustq/issues/46) MVP · Scope: [MVP scope](product/mvp-scope.md) · Architecture: [ADR 0002](architecture/decisions/0002-offline-and-sync-model.md), [ADR 0003](architecture/decisions/0003-backend-and-database.md)
 >
 > **Status:** planned on 2026-12-07, reviewed and split the same day. 89 ordered issues, of which 34 are umbrellas split into 74 sub-issues; 1 issue added by the review; 3 post-MVP placeholders, 12 parent issues.

@@ -114,7 +114,7 @@ Open <http://localhost:3000>. Details, CI and deployment are in the [setup guide
 
 ## Contributing
 
-Ideas and bug reports are welcome — open an issue. If you'd like to contribute code, please start a discussion first so we can agree on the approach before you invest time.
+Ideas and bug reports are welcome — open an issue. The maintainers plan their own work in Thrustq itself from the switch date ([how work is tracked](docs/guides/setup.md#how-work-is-tracked)); GitHub keeps the code, pull requests and CI. If you'd like to contribute code, please start a discussion first so we can agree on the approach before you invest time.
 
 ## License
 

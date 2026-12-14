@@ -373,6 +373,26 @@ The jobs run side by side, so a pull request waits for `check`, the slowest, and
 - **check:** commit messages, lint, types, tests against a real PostgreSQL, build, the [JavaScript bundle budget](performance.md#bundle-budget).
 - **images:** builds both Docker images, starts them with PostgreSQL, calls the API through the web app and checks that the API's job runner started.
 - **e2e:** builds the same images with `compose.e2e.yaml` and runs the Playwright tests of `apps/e2e` against them ([End-to-end tests](#end-to-end-tests)). It runs next to the other two, so it adds to the time of a pull request only when it is the slowest. Its time is recorded in that section.
+- **Pull request body** (`.github/workflows/pr-body.yml`, a workflow of its own): fails a pull request whose body names no issue, see [Pull request check](#pull-request-check).
+
+## How work is tracked
+
+GitHub holds the code, the pull requests and CI. The issues move from GitHub Issues to Thrustq itself ([#408](https://github.com/Hagrid862/Thrustq/issues/408), epic [#403](https://github.com/Hagrid862/Thrustq/issues/403)) on a **switch date** that Nikodem sets after the [production import](import-github.md), in the line `Planning moved to Thrustq on:` of [progress-mvp.md](../progress-mvp.md#how-work-is-tracked). The table there is the rule; this page only says how the pieces fit.
+
+- **Until the date:** a GitHub issue is read with `gh issue view`, a pull request says `Closes #N`, the orchestrator closes the issue on GitHub. Nothing about Thrustq is needed.
+- **From the date:** an issue is a Thrustq issue with a key (`WEB-42`: the prefix of its project and a number). A worker is started with the key and a **Read only** token, reads the issue with the [MCP server](mcp.md) (`get_issue`), and puts the key in the pull request title and body. The orchestrator, with a **Read and write** token, closes the issue after the merge (`set_issue_status` `done`, then `add_comment` with the pull request link) and creates the issues the workers report (`create_issue`). Agents no longer use `gh issue` for planning.
+- **The old work:** the [import](import-github.md) copies every GitHub issue, open or closed, with its comments into Thrustq. Each starts with `Imported from GitHub #N · <link>`, so the GitHub issue stays one click away and `search_issues` finds the Thrustq issue of a GitHub number. The open work (#142 to #146, #373, #391) comes as Todo with the import; it is not moved by hand. The GitHub issues and the [roadmap](../roadmap-mvp.md) stay readable; on the date Nikodem locks new GitHub issues and leaves a note ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)). Nothing is deleted.
+- **The MCP and tokens:** set up as in [the MCP guide](mcp.md); tokens as in [API tokens](api-tokens.md). A token is a secret: never in the repository, a prompt, a pull request or a log.
+
+### Pull request check
+
+`.github/workflows/pr-body.yml` runs `scripts/check-pr-body/` on every pull request (opened, edited, pushed to, reopened), apart from the release pull request (`dev` into `main`). It passes when the body contains one of:
+
+- a Thrustq key: 2 to 5 capital letters, a dash and digits (`WEB-42`, `PLT-7`);
+- a GitHub reference with a keyword: `Closes #123`, `Fixes #123`, `Resolves #123` or `Part of #123` (any case), so nothing breaks before the switch date;
+- the words `No issue`, for a change with none (a typo, a dependency bump).
+
+Otherwise the job fails and its log says what to add. Editing the body re-runs only this check, not the build. The check is a reminder, not proof: the key pattern also matches `UTF-8` or `SHA-256`, and the reviewer reads the body. The body reaches the script through an environment variable (`PR_BODY`), never inside the shell command, because it is text from whoever opened the pull request. To try it: `PR_BODY='Closes #1' node scripts/check-pr-body/src/main.ts`. Tests: `pnpm --filter @thrustq/check-pr-body test` (part of `pnpm check`). Nobody has to make the check required; Nikodem may add it to the branch protection of `dev` ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)).
 
 ## Secrets
 

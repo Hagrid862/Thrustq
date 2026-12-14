@@ -1,0 +1,26 @@
+{
+  "name": "@thrustq/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server (stdio) for Thrustq issues: a thin layer over the issue API",
+  "bin": {
+    "thrustq-mcp": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@thrustq/shared": "workspace:*",
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  },
+  "files": [
+    "dist"
+  ]
+}

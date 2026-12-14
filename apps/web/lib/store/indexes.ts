@@ -132,6 +132,10 @@ export const INDEX_DEFINITIONS = {
     compare: compareCreated,
     watch: ['created_at'],
   }),
+  /** Relations by the issue that blocks, or is a duplicate of, the other (`issue_id`); a related pair is stored once. */
+  relationsByIssue: group({ entity: 'issue_relation', key: (row) => row.issue_id }),
+  /** The same rows by the other end (`related_issue_id`), so an issue finds every relation that names it. */
+  relationsByRelated: group({ entity: 'issue_relation', key: (row) => row.related_issue_id }),
   refsByActivity: group({ entity: 'activity_event_ref', key: (row) => row.activity_event_id }),
   markersByIssue: group({ entity: 'assignment_marker', key: (row) => row.issue_id }),
   /** Markers not seen yet, by person: the count next to My issues. */

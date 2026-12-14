@@ -12,6 +12,7 @@ import {
   countAssignedIssues,
   type IssueByKey,
   type IssueGroup,
+  type IssueRelationEntry,
   type IssueScope,
   LIST_STATUS_ORDER,
   type MoveTargets,
@@ -22,10 +23,12 @@ import {
   selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
+  selectIsBlocked,
   selectIssueByKey,
   selectIssueCycle,
   selectIssueGroups,
   selectIssueLabels,
+  selectIssueRelations,
   selectLabels,
   selectMoveTargets,
   selectNewAssignmentCount,
@@ -269,6 +272,20 @@ export function useHasNewAssignment(issueId: string, userId: string): boolean {
 
 export function useIssueLabels(issueId: string): SyncRow<'label'>[] {
   return useQuery(`labels:${issueId}`, (query) => selectIssueLabels(query, issueId));
+}
+
+/** The relations of an issue the person may read, each seen from this issue (P15); none while there is no identity. */
+export function useIssueRelations(issueId: string, userId: string | null | undefined): IssueRelationEntry[] {
+  return useQuery(`relations:${issueId}:${userId}`, (query) =>
+    userId ? selectIssueRelations(query, issueId, userId) : [],
+  );
+}
+
+/** Whether an issue has an open blocker the person can see (the "blocked" icon of a row or a card). */
+export function useIsBlocked(issueId: string, userId: string | null | undefined): boolean {
+  return useQuery(`blocked:${issueId}:${userId}`, (query) =>
+    userId ? selectIsBlocked(query, issueId, userId) : false,
+  );
 }
 
 /** The name and former-member mark of a comment's author. `null` while the directory has no entry for them. */

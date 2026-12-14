@@ -10,10 +10,13 @@ import {
   IconSquareRounded,
 } from '@tabler/icons-react';
 import { useState } from 'react';
+import { relationActions } from '../lib/issue/relations';
 import { useIssueCopy } from '../lib/issue/use-issue-copy';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { Button } from './button';
+import { useOpenCommandStep } from './command-menu-provider';
 import { IconButton } from './icon-button';
+import { relationIcons, useRelationSteps } from './issue-relation-commands';
 import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
 import { useMoveIssue } from './move-issue-dialog';
 import { projectSections } from './project-picker';
@@ -36,6 +39,8 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const [open, setOpen] = useState(false);
   const copy = useIssueCopy(issueId, workspace);
   const { targets, canEdit, online, request, dialog } = useMoveIssue(issueId);
+  const relationSteps = useRelationSteps(issueId);
+  const openStep = useOpenCommandStep();
   const defaults = new Set(targets.map(({ team }) => team.default_project_id));
   const projectItems: MenuItem[] = projectSections(targets, online).flatMap(({ items }) =>
     items.map((item) => ({
@@ -64,6 +69,17 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
           },
         ]
       : [];
+  // Relating needs the issue picker of the command menu: each item continues there, in the step of its action.
+  const relate: MenuItem[] =
+    relationSteps && openStep
+      ? relationActions.map(({ action, title }) => ({
+          id: `relation:${action}`,
+          label: title,
+          icon: relationIcons[action],
+          // After the menu has closed and given focus back, so the command menu isn't opened under its focus handling.
+          onSelect: () => window.setTimeout(() => openStep(relationSteps(action)), 0),
+        }))
+      : [];
   const copyItems: MenuItem[] = [
     {
       id: 'copy-id',
@@ -76,13 +92,11 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
     { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => copy?.copyLink() },
     { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
   ];
-  const items: MenuItems =
-    move.length > 0
-      ? [
-          { id: 'move', items: move },
-          { id: 'copy', items: copyItems },
-        ]
-      : copyItems;
+  const groups = [
+    ...(move.length > 0 ? [{ id: 'move', items: move }] : []),
+    ...(relate.length > 0 ? [{ id: 'relate', items: relate }] : []),
+  ];
+  const items: MenuItems = groups.length > 0 ? [...groups, { id: 'copy', items: copyItems }] : copyItems;
 
   return (
     <div className="flex h-24 items-center gap-8">
@@ -96,7 +110,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
         onOpenChange={setOpen}
         align="end"
         items={items}
-        trigger={<IconButton icon={IconDots} label="More" size="small" />}
+        trigger={<IconButton icon={IconDots} label="More" size="small" data-issue-menu="" />}
       />
       {dialog}
     </div>

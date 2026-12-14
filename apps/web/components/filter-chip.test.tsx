@@ -74,7 +74,7 @@ describe('FilterChip', () => {
         <FilterChip kind="overflow" count={2} />
       </>,
     );
-    expect(screen.getByRole('button', { name: '1 more filter' }).textContent).toBe('+1');
-    expect(screen.getByRole('button', { name: '2 more filters' }).textContent).toBe('+2');
+    expect(screen.getByRole('button', { name: '+1 more filter' }).textContent).toBe('+1');
+    expect(screen.getByRole('button', { name: '+2 more filters' }).textContent).toBe('+2');
   });
 });

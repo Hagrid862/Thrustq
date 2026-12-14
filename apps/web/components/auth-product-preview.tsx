@@ -1,7 +1,9 @@
+import { IconCalendar, IconMessage, IconSubtask } from '@tabler/icons-react';
 import type { IssuePriority } from '@thrustq/shared';
 import type { AvatarColor } from '../lib/avatar';
 import { cx } from '../lib/cx';
 import { Avatar } from './avatar';
+import { CardDetail } from './card-detail';
 import { LabelChip, type LabelColor } from './label-chip';
 import { PriorityIcon } from './priority-icon';
 import { ShortcutKeys } from './shortcut-keys';
@@ -11,6 +13,8 @@ type Card = {
   title: string;
   priority: IssuePriority;
   person: { name: string; color: AvatarColor };
+  /** The `details` row: what a card shows when the issue has a due date, sub-issues or comments. */
+  details: { due?: string; subIssues?: string; comments?: string };
   label: { name: string; color: LabelColor };
   state: 'default' | 'selected' | 'dragging';
 };
@@ -22,6 +26,7 @@ const cards: Card[] = [
     title: 'Keep the draft when the tab closes',
     priority: 'medium',
     person: { name: 'Ana Kowalska', color: '01' },
+    details: { due: 'Dec 12', subIssues: '2/5', comments: '3' },
     label: { name: 'Editor', color: 'purple' },
     state: 'default',
   },
@@ -30,6 +35,7 @@ const cards: Card[] = [
     title: 'Fix sign-in on slow connections',
     priority: 'high',
     person: { name: 'Ben Lee', color: '02' },
+    details: { subIssues: '1/2', comments: '4' },
     label: { name: 'Bug', color: 'red' },
     state: 'selected',
   },
@@ -38,6 +44,7 @@ const cards: Card[] = [
     title: 'Show the sync state in the sidebar',
     priority: 'low',
     person: { name: 'Ana Kowalska', color: '01' },
+    details: { due: 'Dec 20', comments: '1' },
     label: { name: 'Sync', color: 'blue' },
     state: 'dragging',
   },
@@ -51,7 +58,7 @@ const looks: Record<Card['state'], string> = {
 };
 
 /**
- * `auth/brand-panel` `Preview=product`: three `board/card`s (default, selected, dragging) and a `kbd` hint. A picture
+ * `auth/brand-panel` `Preview=product`: three `board/card`s (default, selected, dragging), each 124 px high with the `details` row, and a `kbd` hint. A picture
  * of the product, so it is hidden from screen readers; the panel's headline and body say what it shows.
  */
 export function AuthProductPreview({ className }: { className?: string }) {
@@ -65,6 +72,13 @@ export function AuthProductPreview({ className }: { className?: string }) {
             <Avatar name={card.person.name} userId={card.person.name} color={card.person.color} className="ml-auto" />
           </div>
           <p className="text-body text-text-primary">{card.title}</p>
+          <div className="flex h-16 items-center gap-12 overflow-hidden">
+            {card.details.due && <CardDetail icon={IconCalendar} text={card.details.due} reading="Due date" />}
+            {card.details.subIssues && (
+              <CardDetail icon={IconSubtask} text={card.details.subIssues} reading="Sub-issues" />
+            )}
+            {card.details.comments && <CardDetail icon={IconMessage} text={card.details.comments} reading="Comments" />}
+          </div>
           <div className="flex">
             <LabelChip color={card.label.color}>{card.label.name}</LabelChip>
           </div>

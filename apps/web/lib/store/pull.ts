@@ -42,6 +42,7 @@ function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
   const teams = new Set(purge.teams);
   if (teams.size > 0) {
     deleteWhere(tx, 'team_member', (row) => teams.has(row.team_id as string));
+    deleteWhere(tx, 'cycle', (row) => teams.has(row.team_id as string));
     for (const id of teams) tx.deleteConfirmed('team', id);
   }
 }

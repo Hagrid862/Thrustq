@@ -6,7 +6,7 @@
  */
 import { type SyncChange, UNASSIGNED_ISSUE_NUMBER } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { matchesFilters } from '../filters/model';
+import { filtersFromFields, matchesFilters } from '../filters/model';
 import { issueKey } from '../issue/issue-key';
 import { searchIssues } from '../issue/search';
 import { applyPullChanges, type LocalDatabase, openLocalDatabase, readQueue, uuid7 } from '../local-db';
@@ -190,9 +190,9 @@ describe('ADR 0002 offline table: works offline (queued)', () => {
     expect(searchIssues(query, ANA, 'WEB-1').map((hit) => hit.key)).toEqual(['WEB-1']);
 
     const issue = tab.store.row('issue', ISSUE) as NonNullable<ReturnType<typeof tab.store.row<'issue'>>>;
-    const filters = { status: ['todo' as const], priority: [], assignee: [], label: [], project: [WEB] };
+    const filters = filtersFromFields({ status: ['todo'], project: [WEB] });
     expect(matchesFilters(issue, filters, () => [])).toBe(true);
-    expect(matchesFilters(issue, { ...filters, status: ['done' as const] }, () => [])).toBe(false);
+    expect(matchesFilters(issue, filtersFromFields({ status: ['done'], project: [WEB] }), () => [])).toBe(false);
     expect(server.requests).toEqual([]);
   });
 });

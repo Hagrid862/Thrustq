@@ -99,6 +99,34 @@ describe('mutation arguments', () => {
     expect(valid('saved_view.create', { ...base, filters: { sort: 'title' } })).toBe(false);
   });
 
+  it('take v2 saved view filters beside the MVP shape, under the same mutation names (#420)', () => {
+    const base = { id: id('f9'), name: 'Mine', scope: 'my_issues', layout: 'list' };
+    const v2 = (conditions: unknown[], match = 'any') => ({ version: 2, match, conditions });
+    const some = { field: 'status', op: 'is_none_of', values: ['done'] };
+    expect(valid('saved_view.create', { ...base, filters: v2([some]) })).toBe(true);
+    expect(valid('saved_view.create', { ...base, filters: v2([]) })).toBe(true);
+    expect(valid('saved_view.create', { ...base, filters: v2([{ field: 'label', op: 'is_empty' }]) })).toBe(true);
+    expect(
+      valid('saved_view.create', { ...base, filters: v2([{ field: 'assignee', op: 'is_any_of', values: [null] }]) }),
+    ).toBe(true);
+    expect(valid('saved_view.update', { saved_view_id: id('f9'), filters: v2([some], 'all') })).toBe(true);
+    // Mixed shapes, a wrong value for the field, values on an `is_empty`, and no values on `is_any_of` are refused.
+    expect(valid('saved_view.create', { ...base, filters: { ...v2([some]), status: ['todo'] } })).toBe(false);
+    expect(
+      valid('saved_view.create', { ...base, filters: v2([{ field: 'status', op: 'is_any_of', values: ['x'] }]) }),
+    ).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: v2([{ field: 'label', op: 'is_empty', values: [] }]) })).toBe(
+      false,
+    );
+    expect(
+      valid('saved_view.create', { ...base, filters: v2([{ field: 'status', op: 'is_any_of', values: [] }]) }),
+    ).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: v2([some], 'some') })).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: { version: 3, match: 'all', conditions: [] } })).toBe(false);
+    const many = Array.from({ length: 21 }, () => some);
+    expect(valid('saved_view.create', { ...base, filters: v2(many) })).toBe(false);
+  });
+
   it('need at least one change in saved_view.update', () => {
     expect(valid('saved_view.update', { saved_view_id: id('f9'), layout: 'list' })).toBe(true);
     expect(valid('saved_view.update', { saved_view_id: id('f9') })).toBe(false);

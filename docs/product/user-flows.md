@@ -289,7 +289,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 2. Filters combine (AND across fields, OR within a field). Active filters show as removable chips, which stay when the panel is closed.
 3. On first open, Status and Label are expanded. Which sections are collapsed is remembered per browser.
 4. Filters stay while switching between list and board. To keep a set of filters, save it as a view (F19).
-5. Filters are part of the page address (`?status=todo,in_progress&priority=urgent&label=<id>&assignee=<id|none>&project=<id>`), so a reload or a shared link brings the same view back. Each change replaces the address, not adds to the history. A project's list has no Project filter and My issues no Assignee filter; a link that carries one is read without it.
+5. Filters are part of the page address (`?status=todo,in_progress&priority=urgent&label=<id>&assignee=<id|none>&project=<id>`), so a reload or a shared link brings the same view back. Each change replaces the address, not adds to the history. A project's list has no Project filter and My issues no Assignee filter; a link that carries one is read without it. Filters v2 (#420) keeps these parameters as they are and adds `f=<field>:<operator>:<values>` for the conditions the MVP had no word for (`in` is any of, `nin` is none of, `empty`, `set` is not empty) and `match=any` for "any of the conditions" instead of all; the panel still writes only "is any of" until #422. A link written before v2 opens with the same issues.
 
 **Alternatives and errors**
 - No results: empty state with "Clear filters". The chips stay above it. A board that nothing matches keeps its six columns, each saying "No issues"; "Clear filters" in the filter bar is the way out.

@@ -9,7 +9,7 @@ import {
   type SyncEntity,
   type SyncRow,
 } from '@thrustq/shared';
-import { type IssueFilters, isFiltering, matchesFilters } from '../filters/model';
+import { compileFilters, type IssueFilters, isFiltering } from '../filters/model';
 import {
   compareIssues,
   entityTopic,
@@ -194,9 +194,10 @@ function issueLabelIds(query: Query, issueId: string): string[] {
  */
 function filterIssueIds(query: Query, ids: readonly string[], filters: IssueFilters | undefined): readonly string[] {
   if (!filters || !isFiltering(filters) || ids.length === 0) return ids;
+  const passes = compileFilters(filters);
   return ids.filter((id) => {
     const issue = query.row('issue', id);
-    return issue !== undefined && matchesFilters(issue, filters, () => issueLabelIds(query, id));
+    return issue !== undefined && passes(issue, () => issueLabelIds(query, id));
   });
 }
 

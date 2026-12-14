@@ -848,6 +848,67 @@ export interface components {
                     project_id: string | null;
                     team_id: string | null;
                     filters: {
+                        /** @enum {number} */
+                        version: 2;
+                        /** @enum {string} */
+                        match: "all" | "any";
+                        conditions: ({
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "status";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "priority";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "label";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (string | null)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "assignee";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        })[];
+                    } | {
                         status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                         priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                         label_ids?: string[];
@@ -1030,6 +1091,67 @@ export interface components {
             id: string;
             name: string;
             filters: {
+                /** @enum {number} */
+                version: 2;
+                /** @enum {string} */
+                match: "all" | "any";
+                conditions: ({
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                } | {
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (string | null)[];
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                })[];
+            } | {
                 status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
@@ -1045,6 +1167,67 @@ export interface components {
             id: string;
             name: string;
             filters: {
+                /** @enum {number} */
+                version: 2;
+                /** @enum {string} */
+                match: "all" | "any";
+                conditions: ({
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                } | {
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (string | null)[];
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                })[];
+            } | {
                 status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
@@ -1060,6 +1243,67 @@ export interface components {
             id: string;
             name: string;
             filters: {
+                /** @enum {number} */
+                version: 2;
+                /** @enum {string} */
+                match: "all" | "any";
+                conditions: ({
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                } | {
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (string | null)[];
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                })[];
+            } | {
                 status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];
@@ -1076,6 +1320,67 @@ export interface components {
             saved_view_id: string;
             name?: string;
             filters?: {
+                /** @enum {number} */
+                version: 2;
+                /** @enum {string} */
+                match: "all" | "any";
+                conditions: ({
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
+                } | {
+                    /** @enum {string} */
+                    field: "status";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("urgent" | "high" | "medium" | "low" | "none")[];
+                } | {
+                    /** @enum {string} */
+                    field: "priority";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "label";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (string | null)[];
+                } | {
+                    /** @enum {string} */
+                    field: "assignee";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                })[];
+            } | {
                 status?: ("backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled")[];
                 priority?: ("urgent" | "high" | "medium" | "low" | "none")[];
                 label_ids?: string[];

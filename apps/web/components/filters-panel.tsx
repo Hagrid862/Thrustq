@@ -6,7 +6,7 @@ import { issuePrioritySchema } from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cx } from '../lib/cx';
 import { FIELD_NAMES, UNASSIGNED_NAME } from '../lib/filters/chips';
-import { type FilterField, NO_ASSIGNEE } from '../lib/filters/model';
+import { type FilterField, filterValues, NO_ASSIGNEE } from '../lib/filters/model';
 import { useFilterOptions } from '../lib/filters/options';
 import { useCollapsedSections } from '../lib/filters/panel-sections';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
@@ -66,7 +66,9 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
       ? true
       : (options[field as 'label' | 'assignee' | 'project'] ?? []).some((option) => option.value === value);
   const missing = fields.flatMap((field) =>
-    filters[field].filter((value) => !known(field, value)).map((value) => ({ field, value })),
+    filterValues(filters, field)
+      .filter((value) => !known(field, value))
+      .map((value) => ({ field, value })),
   );
   const missingNames = useQuery(`filter-missing:${missing.map((m) => `${m.field}:${m.value}`).join(',')}`, (query) =>
     missing.map(({ field, value }) => filterValueName(query, field, value) ?? 'Unknown'),
@@ -77,7 +79,7 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
         ? [{ value: item.value, label: missingNames[index] ?? 'Unknown', checked: true } as FilterSectionOption]
         : [],
     );
-  const checked = (field: FilterField, value: string) => (filters[field] as readonly string[]).includes(value);
+  const checked = (field: FilterField, value: string) => filterValues(filters, field).includes(value);
 
   const build = (field: FilterField): FilterSectionOption[] => {
     switch (field) {
@@ -177,7 +179,7 @@ function PanelContent({
             key={field}
             headerRef={index === 0 ? firstHeader : undefined}
             name={FIELD_NAMES[field]}
-            count={state.filters[field].length}
+            count={filterValues(state.filters, field).length}
             collapsed={collapsed.isCollapsed(field)}
             onToggleCollapsed={() => collapsed.toggle(field)}
             options={options}

@@ -9,6 +9,8 @@ export type ToolSetup = {
   log: (line: string) => void;
   /** Takes the token out of a text. Every answer passes through it, so even an API that echoes the header leaks nothing. */
   redact: (text: string) => string;
+  /** A sentence for the person when the token is about to expire, from the clock at the moment of the call. */
+  notice: () => string | undefined;
 };
 
 function redacted(result: CallToolResult, redact: (text: string) => string): CallToolResult {
@@ -16,6 +18,12 @@ function redacted(result: CallToolResult, redact: (text: string) => string): Cal
     ...result,
     content: result.content.map((part) => (part.type === 'text' ? { ...part, text: redact(part.text) } : part)),
   };
+}
+
+/** Adds the expiry warning as a part of its own, outside the data markers: it comes from this server, not from Thrustq. */
+function withNotice(result: CallToolResult, setup: ToolSetup): CallToolResult {
+  const notice = setup.notice();
+  return notice ? { ...result, content: [...result.content, { type: 'text', text: notice }] } : result;
 }
 
 /**
@@ -32,9 +40,9 @@ export function defineTool<Shape extends z.ZodRawShape>(
   // The SDK checks the arguments against `inputSchema` before it calls the handler.
   server.registerTool(name, config, (async (args: z.infer<z.ZodObject<Shape>>) => {
     try {
-      return redacted(dataResult(await handler(args)), setup.redact);
+      return withNotice(redacted(dataResult(await handler(args)), setup.redact), setup);
     } catch (error) {
-      if (error instanceof ThrustqError) return redacted(errorResult(error.message), setup.redact);
+      if (error instanceof ThrustqError) return withNotice(redacted(errorResult(error.message), setup.redact), setup);
       setup.log(`${name} failed unexpectedly: ${error instanceof Error ? error.message : 'unknown error'}`);
       return errorResult(
         `${name} failed because of a problem in the Thrustq MCP server. Try again; if it persists, check its log.`,

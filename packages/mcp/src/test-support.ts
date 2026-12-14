@@ -116,7 +116,12 @@ export async function fakeApi(handler: Handler): Promise<{ url: string; seen: Se
 }
 
 /** Starts the server for `token` against `baseUrl` and connects an MCP client to it in the same process. */
-export async function connect(options: { baseUrl: string; token?: string; log?: (line: string) => void }) {
+export async function connect(options: {
+  baseUrl: string;
+  token?: string;
+  log?: (line: string) => void;
+  now?: () => number;
+}) {
   const lines: string[] = [];
   const { server, scope } = await createThrustqServer({
     baseUrl: options.baseUrl,
@@ -126,6 +131,7 @@ export async function connect(options: { baseUrl: string; token?: string; log?: 
       options.log?.(line);
     },
     retryDelayMs: 1,
+    now: options.now,
   });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test', version: '0' });

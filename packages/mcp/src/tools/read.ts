@@ -115,7 +115,9 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     },
     async (args) => {
       const links = await ctx.links();
-      const detail = await ctx.api.get(`/api/issues/${encodeURIComponent(args.issue)}`, issueDetailSchema, {
+      const route = await ctx.issueRoute(args.issue);
+      const detail = await ctx.api.get(route.path, issueDetailSchema, {
+        ...route.query,
         comments_limit: args.comments_limit ?? 20,
         activity_limit: 1,
       });
@@ -138,7 +140,9 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       annotations: READ_ONLY,
     },
     async (args) => {
-      const page = await ctx.api.get(`/api/issues/${encodeURIComponent(args.issue)}/comments`, commentPageSchema, {
+      const route = await ctx.issueRoute(args.issue, '/comments');
+      const page = await ctx.api.get(route.path, commentPageSchema, {
+        ...route.query,
         limit: args.limit ?? DEFAULT_LIMIT,
         cursor: args.cursor,
       });
@@ -281,7 +285,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The id of an issue named by its key or id. A key is looked up, since the API takes only ids in a body. */
 export async function resolveIssueId(ctx: Context, ref: string): Promise<string> {
   if (UUID.test(ref)) return ref;
-  const issue = await ctx.api.get(`/api/issues/${encodeURIComponent(ref)}`, issueDetailSchema, {
+  const route = await ctx.issueRoute(ref);
+  const issue = await ctx.api.get(route.path, issueDetailSchema, {
+    ...route.query,
     comments_limit: 1,
     activity_limit: 1,
   });

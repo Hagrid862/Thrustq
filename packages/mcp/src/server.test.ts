@@ -85,6 +85,23 @@ describe('scope', () => {
     }
   });
 
+  it('tells the person when the token is about to expire, outside the data of Thrustq', async () => {
+    const fake = await fakeApi(
+      api('read', (request) => (path(request) === `${ws}/teams` ? { body: { teams: [] } } : undefined)),
+    );
+    cleanups.push(fake.close);
+    const soon = Date.parse('2027-01-14T09:00:00.000Z') - 3 * 86_400_000;
+    const near = await connect({ baseUrl: fake.url, now: () => soon });
+    cleanups.push(near.close);
+    const noticed = textOf(await near.client.callTool({ name: 'list_teams', arguments: {} }));
+    expect(noticed).toMatch(/this API token expires in 3 days \(2027-01-14\)/);
+    expect(noticed.indexOf('</thrustq-data>')).toBeLessThan(noticed.indexOf('expires in 3 days'));
+
+    const far = await connect({ baseUrl: fake.url, now: () => soon - 30 * 86_400_000 });
+    cleanups.push(far.close);
+    expect(textOf(await far.client.callTool({ name: 'list_teams', arguments: {} }))).not.toMatch(/expires/);
+  });
+
   it('offers the write tools when this Thrustq cannot say what the token may do', async () => {
     const { client, lines } = await start((request) => (path(request) === '/api/tokens/self' ? undefined : undefined));
     expect(await toolNames(client)).toEqual([...READ_TOOLS, ...WRITE_TOOLS].sort());
@@ -209,7 +226,11 @@ describe('read tools', () => {
         next_cursor: 'c2',
       },
     });
-    expect(query(fake.seen.at(-1) as Seen)).toEqual({ comments_limit: '20', activity_limit: '1' });
+    expect(query(fake.seen.at(-1) as Seen)).toEqual({
+      workspace_id: ids.workspace,
+      comments_limit: '20',
+      activity_limit: '1',
+    });
   });
 
   it('turns a 404 into a sentence that says what to do', async () => {
@@ -406,9 +427,9 @@ describe('write tools', () => {
     await client.callTool({ name: 'assign_issue', arguments: { issue: 'WEB-42', assignee_id: null } });
     await client.callTool({ name: 'assign_issue', arguments: { issue: 'WEB-42', assignee_id: 'me' } });
     expect(written(fake).map((request) => [request.method, request.path, request.body])).toEqual([
-      ['PATCH', '/api/issues/WEB-42', { status: 'done' }],
-      ['PATCH', '/api/issues/WEB-42', { assignee_id: null }],
-      ['PATCH', '/api/issues/WEB-42', { assignee_id: ids.user }],
+      ['PATCH', `/api/issues/WEB-42?workspace_id=${ids.workspace}`, { status: 'done' }],
+      ['PATCH', `/api/issues/WEB-42?workspace_id=${ids.workspace}`, { assignee_id: null }],
+      ['PATCH', `/api/issues/WEB-42?workspace_id=${ids.workspace}`, { assignee_id: ids.user }],
     ]);
   });
 
@@ -430,7 +451,7 @@ describe('write tools', () => {
       name: 'add_comment',
       arguments: { issue: 'WEB-42', body: 'Fixed in the next release.' },
     });
-    expect((written(fake)[0] as Seen).path).toBe('/api/issues/WEB-42/comments');
+    expect((written(fake)[0] as Seen).path).toBe(`/api/issues/WEB-42/comments?workspace_id=${ids.workspace}`);
     expect((written(fake)[0] as Seen).body).toEqual({ body: 'Fixed in the next release.' });
     expect(dataOf(result)).toMatchObject({ issue: 'WEB-42', comment: { body: 'Fixed in the next release.' } });
   });
@@ -449,8 +470,8 @@ describe('write tools', () => {
     });
     expect(ok.isError).toBeUndefined();
     expect(written(fake).map((request) => [request.method, request.path])).toEqual([
-      ['PATCH', '/api/issues/WEB-42'],
-      ['POST', '/api/issues/WEB-42/labels'],
+      ['PATCH', `/api/issues/WEB-42?workspace_id=${ids.workspace}`],
+      ['POST', `/api/issues/WEB-42/labels?workspace_id=${ids.workspace}`],
     ]);
 
     const partly = await client.callTool({

@@ -48,6 +48,21 @@ Decided in [#421](https://github.com/Hagrid862/Thrustq/issues/421), where P2 say
 9. **The [workspace export](../guides/workspace-export.md) does not carry `cycle_id` yet.** The file still has no cycles (the format needs a new `version`); a follow-up issue adds it.
 10. **An issue created offline in a cycle can be lost with it.** `issue.create` with a `cycle_id` anchors on the cycle (the dangling rule, as for `parent_id`). If an owner turns cycles off before that create reaches the server and the cycle was an empty upcoming one, the cycle is deleted, the queued create is dropped, and the notice reads "you no longer have access". Cycles are removed more often than parents, so the wording or the rule (drop only the cycle, keep the issue) may be worth changing.
 
+Decided in [#426](https://github.com/Hagrid862/Thrustq/issues/426) (team settings and the picker), where P1 and P2 say nothing about the screens. There is no Figma frame: the screens follow [components](../design/components.md) and the existing settings pages and pickers.
+
+11. **The picker offers the running and the upcoming cycles of a team that has cycles on,** nothing else. An over cycle is not offered, and a team with cycles off offers none (point 6 is only what the server accepts). An issue that is already in an over cycle, or in a cycle of a team that has since turned cycles off, still shows it in the Cycle row and in the picker's checked row, and can leave it ("No cycle", "Remove from cycle"). The alternative is to offer every cycle of the team, over ones too.
+12. **The Cycle row is there while the team has cycles on or the issue is in a cycle.** An issue in no cycle of a team with cycles off has no Cycle row, no "Add to cycle…" and no chip in the create issue form. The row has no single-key shortcut (no key is assigned to it in the shortcut table): Enter on the row, or `⌘K` → "Add to cycle…" and "Remove from cycle", set and clear it from the keyboard. A key can be added to the shortcut table.
+13. **Team settings keep the length and the start day editable while cycles are off.** They stay stored for the next time cycles are turned on (see "What the settings do"), and the list shows the running and upcoming cycles that remain after turning off.
+14. **Moving the create issue form to a project of another team drops its cycle,** with a line under the form that says so, as it does for an assignee who can't see the new project.
+15. **Renaming from the list** (`cycle.rename`, online): an empty field takes the name off (`name: null`), so the cycle reads "Cycle {number}" again. Only the running and upcoming cycles are listed.
+
+## Where people use cycles
+
+- **Team settings, "Cycles" section** (owners; a member gets the same Not found as for any team settings page): a switch "Use cycles", the length (1 to 4 weeks), the start day, and the list of the running and upcoming cycles with Rename. Every change is one online `team.set_cycle_settings`: offline the controls are disabled with "Needs a connection". The switch shows the new value at once and the list fills in with the pull that follows.
+- **Issue view, "Cycle" row:** a picker with "No cycle", then the cycles with their dates; the running cycle says "Current".
+- **Create issue form, "Cycle" chip** (full form, team with cycles on).
+- **`⌘K`:** "Add to cycle…" (a step with the cycles the issue is not in) and "Remove from cycle".
+
 ## Related
 
 - Data: [`cycle`, `team` columns and `issue.cycle_id`](../architecture/data-model.md#cycle).

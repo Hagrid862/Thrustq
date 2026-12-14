@@ -1,10 +1,11 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconPlus, IconSquareRounded, IconTag, IconUser } from '@tabler/icons-react';
-import { ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENGTH, nameSchema } from '@thrustq/shared';
+import { IconPlus, IconRefresh, IconSquareRounded, IconTag, IconUser } from '@tabler/icons-react';
+import { cycleLabel, ISSUE_TITLE_MAX_LENGTH, labelColorSchema, MARKDOWN_MAX_LENGTH, nameSchema } from '@thrustq/shared';
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { cycleRange } from '../lib/cycle/cycles';
 import {
   announceCreated,
   assigneeAfterMove,
@@ -36,6 +37,7 @@ import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { cycleSections, NO_CYCLE, useCycleChoices } from './cycle-picker';
 import { Icon } from './icon';
 import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
@@ -94,6 +96,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   const assignee = useUser(draft.assigneeId);
   const viewers = useProjectViewers(draft.projectId);
   const labels = useLabels();
+  const cycleChoices = useCycleChoices(draft.projectId, draft.cycleId);
   const targets = useMoveTargets(myId, '');
   const problem = titleProblem(draft.title);
   const inert = problem !== null || !canEdit;
@@ -101,6 +104,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   const sections = useMemo(() => projectSections(targets, true), [targets]);
   const people = useMemo(() => assigneeSections(viewers, myId, draft.assigneeId), [viewers, myId, draft.assigneeId]);
   const labelRows = useMemo(() => labelItems(labels), [labels]);
+  const cycleRows = useMemo(
+    () => cycleSections(cycleChoices.cycles, cycleChoices.today),
+    [cycleChoices.cycles, cycleChoices.today],
+  );
+  const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
 
   // Expanding with "Add details" puts the caret in the description, where the person goes next.
@@ -132,13 +140,19 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
     const next = targets.flatMap((target) => target.projects).find((p) => p.id === value);
     if (!next || next.id === draft.projectId) return;
     // An assignee who can't see the new project is cleared, and the person is told (F6).
-    const assigneeId = assigneeAfterMove(new Query(store), next.id, draft.assigneeId);
-    setNote(
+    const query = new Query(store);
+    const assigneeId = assigneeAfterMove(query, next.id, draft.assigneeId);
+    // A cycle belongs to one team (P2): going to a project of another team leaves the cycle behind, and says so.
+    const cycleGone =
+      draft.cycleId !== null && query.row('cycle', draft.cycleId)?.team_id !== query.row('project', next.id)?.team_id;
+    const notes = [
       assigneeId === draft.assigneeId || !assignee
         ? ''
         : `${personLabel(assignee)} was unassigned: they can't see ${next.name}.`,
-    );
-    set({ projectId: next.id, assigneeId });
+      cycleGone ? `The cycle was removed: it belongs to another team than ${next.name}.` : '',
+    ];
+    setNote(notes.filter(Boolean).join(' '));
+    set({ projectId: next.id, assigneeId, cycleId: cycleGone ? null : draft.cycleId });
   };
 
   const pickAssignee = (value: string | null) => {
@@ -172,7 +186,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
     const id = uuid7();
     const prefix = project?.prefix ?? '';
     try {
-      const handle = await mutate('issue.create', createArgs(draft, id));
+      // A cycle that left the local copy meanwhile (an owner removed it) is not sent: the server would drop the issue.
+      const handle = await mutate(
+        'issue.create',
+        createArgs({ ...draft, cycleId: chosenCycle ? draft.cycleId : null }, id),
+      );
       // No handle: sync isn't running or the queue write failed, and the hook said so. The form stays as it is.
       if (!handle) return;
       if (identity) writeLastProject(identity.workspaceId, draft.projectId);
@@ -409,6 +427,33 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
                     }
                     {...picker('labels')}
                   />
+                  {cycleChoices.enabled && (
+                    <Picker
+                      label="Set cycle"
+                      placeholder="Set cycle…"
+                      items={cycleRows}
+                      value={draft.cycleId ?? NO_CYCLE}
+                      onValueChange={(value) => {
+                        if (value !== null) set({ cycleId: value === NO_CYCLE ? null : value });
+                      }}
+                      trigger={
+                        <Button
+                          ref={chipRef('cycle')}
+                          size="small"
+                          aria-label={chipName(
+                            'Cycle',
+                            chosenCycle
+                              ? `${cycleLabel(chosenCycle)}, ${cycleRange(chosenCycle, cycleChoices.today)}`
+                              : 'none',
+                          )}
+                        >
+                          <Icon as={IconRefresh} className="text-text-secondary" />
+                          <span className="truncate">{chosenCycle ? cycleLabel(chosenCycle) : 'Cycle'}</span>
+                        </Button>
+                      }
+                      {...picker('cycle')}
+                    />
+                  )}
                 </>
               )}
               <div className="ml-auto flex items-center gap-8">
@@ -447,7 +492,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   );
 }
 
-type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels';
+type PickerName = 'project' | 'status' | 'priority' | 'assignee' | 'labels' | 'cycle';
 
 /** The labels chip: "Labels" with a tag, one label with its dot and name, several as a count. */
 function LabelsChipContent({ labels }: { labels: readonly { name: string; color: string }[] }) {

@@ -21,6 +21,7 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
+import { TeamCycleSettings } from './team-cycle-settings';
 
 const TITLE = 'Team settings';
 
@@ -30,7 +31,7 @@ type Props = {
 };
 
 /**
- * Team settings (F4, F15, #180), `[TEAM-SETTINGS]`: rename the team and manage its members, owners only. The entry is
+ * Team settings (F4, F15, #180, #426), `[TEAM-SETTINGS]`: rename the team, manage its members and set its cycles, owners only. The entry is
  * the owner's settings icon next to the team in the sidebar; the page checks the role again, so a member who opens the
  * address gets the same Not found as for a page that doesn't exist (D3), as does an owner for a team that isn't in the
  * local copy, once the copy has had its first pull. Until the role is known the skeleton shows: a missing role is not
@@ -198,6 +199,7 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
             </ul>
           )}
         </section>
+        <TeamCycleSettings teamId={teamId} />
       </ShellContent>
       {removal && removing && (
         <RemoveTeamMemberDialog

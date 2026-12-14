@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { ProjectAccessImpact, ProjectAccessImpactRequest } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
+import { CLOCK, type Clock } from '../common/clock.js';
 import { Database } from '../database/database.js';
 import { issue } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
@@ -21,6 +22,7 @@ export class ProjectService {
   constructor(
     private readonly database: Database,
     private readonly permissions: PermissionService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /**
@@ -43,7 +45,7 @@ export class ProjectService {
     try {
       await this.database.transaction(async (tx) => {
         const done = await changeAccess(
-          { tx, actor, permissions: this.permissions, now: new Date() },
+          { tx, actor, permissions: this.permissions, now: this.clock.now() },
           projectId,
           request,
         );

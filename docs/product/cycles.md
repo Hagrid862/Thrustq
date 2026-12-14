@@ -19,7 +19,7 @@ Only an owner changes them, and only while online (`team.set_cycle_settings`). A
 
 | Change | What happens |
 | --- | --- |
-| Turn on | The settings are stored, and Thrustq creates the **current cycle** and **the next two**. The current cycle starts on the latest start day on or before today and runs a full length (so a Wednesday that follows a Monday start day opens a cycle that began two days ago). Cycles that were kept from an earlier time are reused first and numbering goes on from the highest number. |
+| Turn on | The settings are stored, and Thrustq creates the **current cycle** and **the next two**. The current cycle starts on the latest start day on or before today and ends a full length after it (so a Wednesday that follows a Monday start day opens a cycle that began two days ago). If the last cycle that was kept ended after that start day, the new one starts the day after it instead and is shorter, so two cycles never overlap. Cycles that were kept from an earlier time are reused first and numbering goes on from the highest number. |
 | New length | Applies from the next cycle that has not started. The running cycle keeps its dates. The cycles that have not started keep their numbers and their issues and get new dates. |
 | New start day | Same rule. The next cycle that has not started begins on the first new start day after the running cycle ends, so a change can leave a few days between two cycles that belong to none. |
 | Turn off | Cycles that have not started and have no issue are removed. Everything else stays and stays readable. The length and the start day stay stored for the next time. |
@@ -38,6 +38,7 @@ Decided in the first issue so that work could go on; Nikodem can change any of t
 2. With no cycle running, the new current cycle starts on the **latest start day** on or before today, not on a fixed grid of cycles from the first one. A team that turns cycles on on a Friday with Monday starts opens a cycle that began four days ago.
 3. **Turning off keeps the current cycle**, not only the past ones: it is running, and its issues still belong to it.
 4. A new cycle takes **the highest existing number plus one**. A cycle that was removed before it started (turning off) leaves no trace, so its number can be used again by the next one. A cycle that started is never removed, so a number that was ever shown to a person as a running or past cycle stays with it.
+5. A cycle made **shorter than its length** because a kept cycle ended after the latest start day (see the table). The alternative is to start it on the next start day and leave today in no cycle.
 
 ## Related
 

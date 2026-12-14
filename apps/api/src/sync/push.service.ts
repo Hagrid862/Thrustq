@@ -67,10 +67,12 @@ export class PushService {
       .limit(1);
     if (foreign) throw new ConflictException(CONFLICT_MESSAGE);
 
+    // One instant for the whole push, so a batch that crosses UTC midnight lays out its cycles on one day.
+    const now = this.clock.now();
     const results: MutationResultEntry[] = [];
     for (const mutation of request.mutations) {
       try {
-        results.push(await this.database.transaction((tx) => this.once(tx, actor, request.client_id, mutation)));
+        results.push(await this.database.transaction((tx) => this.once(tx, actor, request.client_id, mutation, now)));
       } catch (error) {
         if (error instanceof ConflictException) throw error;
         // Rolled back and not stored: the client sends it again. Later mutations are not run.
@@ -97,6 +99,7 @@ export class PushService {
     actor: Actor,
     clientId: string,
     mutation: MutationEnvelope,
+    now: Date,
   ): Promise<MutationResultEntry> {
     const { mutation_id: mutationId } = mutation;
     // Two pushes of the same mutation (a retry racing the original) run one after the other: the second waits here,
@@ -113,7 +116,7 @@ export class PushService {
       return mutationResultSchema.parse({ ...stored.result, mutation_id: mutationId, status: stored.outcome });
     }
 
-    const entry = await this.run(tx, actor, mutation);
+    const entry = await this.run(tx, actor, mutation, now);
     if (entry.status === 'error') throw new Error('A run never answers error');
     const { mutation_id: _, status, ...result } = entry;
     await tx.insert(clientMutationResult).values({
@@ -128,7 +131,12 @@ export class PushService {
   }
 
   /** The order of checks (sync-protocol.md): name, arguments, membership, then the handler's own checks. */
-  private async run(tx: Transaction, actor: Actor, mutation: MutationEnvelope): Promise<MutationResultEntry> {
+  private async run(
+    tx: Transaction,
+    actor: Actor,
+    mutation: MutationEnvelope,
+    now: Date,
+  ): Promise<MutationResultEntry> {
     const { mutation_id: mutationId, name } = mutation;
     const definition = mutationRegistry.get(name);
     const handler = handlerFor(name);
@@ -152,7 +160,7 @@ export class PushService {
           tx: savepoint,
           actor,
           permissions: this.permissions,
-          now: this.clock.now(),
+          now,
         });
         // A result that doesn't match the registry is a bug: thrown, so nothing is stored.
         return definition.result.parse(output) as Record<string, unknown>;

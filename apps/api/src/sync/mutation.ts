@@ -10,7 +10,7 @@ export interface MutationContext {
   /** The person, in the push's workspace. Their current membership is already checked in `tx`. */
   readonly actor: Actor;
   readonly permissions: PermissionService;
-  /** When the push's request is handled, from the injected `Clock`. The same instant for every handler of a push. */
+  /** When the push is handled, from the injected `Clock`: one instant for every mutation of the push. */
   readonly now: Date;
 }
 

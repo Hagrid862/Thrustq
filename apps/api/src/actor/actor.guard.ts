@@ -11,6 +11,7 @@ import { Reflector } from '@nestjs/core';
 import type { ApiTokenScope } from '@thrustq/shared';
 import type { Request, Response } from 'express';
 import { ActorResolver, type RequestUser } from './actor-resolver.js';
+import { PersonLimiter } from './person-limiter.js';
 import { bearerOf, TokenActorResolver } from './token-actor-resolver.js';
 
 type WithUser = Request & { user?: RequestUser };
@@ -67,7 +68,8 @@ export function apiTokenAllowed(reflector: Reflector, context: ExecutionContext)
  *    token never quietly acts as the browser's user.
  *    - A handler without `@AllowApiToken`: `403 forbidden`, with no lookup, no failure counted and no `last_used_at`.
  *    - Otherwise the token is looked up: malformed, unknown, revoked or expired is `401` with the cookie's body, over a
- *      limit `429`; a `read` token on a `read_write` route is `403`.
+ *      limit `429`; a `read` token on a `read_write` route is `403`. A valid token or session is counted per person (`PersonLimiter`) before that
+ *      check, and over the limit the answer is `429`.
  * 4. No bearer header: the session cookie. Other `Authorization` schemes are ignored.
  */
 @Injectable()
@@ -76,6 +78,7 @@ export class ActorGuard implements CanActivate {
     private readonly resolver: ActorResolver,
     private readonly tokens: TokenActorResolver,
     private readonly reflector: Reflector,
+    private readonly personLimiter: PersonLimiter,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -88,6 +91,8 @@ export class ActorGuard implements CanActivate {
       if (!allowed) throw new ForbiddenException('This route needs a browser session, not an API token');
       const tokenUser = await this.tokens.resolve(request);
       if (!tokenUser) throw new UnauthorizedException('Sign in to continue');
+      // Counted before the scope check: a read token sent at a write route still cost a lookup.
+      await this.personLimiter.count(tokenUser.userId);
       if (allowed === 'read_write' && tokenUser.credential?.scope !== 'read_write') {
         throw new ForbiddenException('This API token can only read');
       }
@@ -96,6 +101,7 @@ export class ActorGuard implements CanActivate {
     }
     const user = await this.resolver.resolve(request, http.getResponse<Response>());
     if (!user) throw new UnauthorizedException('Sign in to continue');
+    await this.personLimiter.count(user.userId);
     request.user = user;
     return true;
   }

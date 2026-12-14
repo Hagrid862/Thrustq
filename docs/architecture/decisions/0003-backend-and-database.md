@@ -96,7 +96,7 @@ The build must fail if a schema can't be converted to OpenAPI: the contract is n
 ### Sessions
 
 - A **random opaque token**, not a JWT. The database stores only its hash.
-- **30 days**, extended while in use. A session can be revoked at any time.
+- **30 days**, extended while in use, but ending 90 days after it was created however often it is used (P19, #418). A session can be revoked at any time.
 - **Web:** an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, plus an `Origin` check on requests that change data. The web app and the API must therefore be on the same site.
 
 ### Token path for other clients (designed, not built)

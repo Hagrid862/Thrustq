@@ -403,7 +403,7 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 | `user_agent` | `text` | Null. For a later "your sessions" list |
 | `created_at` | `timestamptz` | |
 
-Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now()`. The token path for native clients (ADR 0003) adds its columns later, expand-only.
+Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now() AND created_at > now() - 90 days`: a use extends `expires_at` by 30 days but never past `created_at` plus 90 days (P19). The token path for native clients (ADR 0003) adds its columns later, expand-only.
 
 #### `api_token`
 
@@ -535,7 +535,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Saved view | Row deleted |
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
-| Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
+| Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
 | API token | Revoked (`revoked_at`). Deleted by the cleanup job 30 days after it expired or was revoked |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.

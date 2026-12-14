@@ -1,0 +1,2 @@
+ALTER TABLE "activity_event" DROP CONSTRAINT "activity_event_kind_check";--> statement-breakpoint
+ALTER TABLE "activity_event" ADD CONSTRAINT "activity_event_kind_check" CHECK ("activity_event"."kind" in ('issue_created', 'title_changed', 'description_changed', 'status_changed', 'priority_changed', 'assignee_changed', 'label_added', 'label_removed', 'due_date_changed', 'parent_changed', 'cycle_changed', 'moved', 'comment_created', 'comment_edited', 'comment_deleted'));

@@ -235,6 +235,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'issue.set_assignee', args: (w, viewer) => ({ issue_id: w.ids.issueS, assignee_id: w.people[viewer] }) },
       { name: 'issue.set_due_date', args: (w) => ({ issue_id: w.ids.issueS, due_date: '2030-01-01' }) },
       { name: 'issue.set_parent', args: (w) => ({ issue_id: w.ids.issueS, parent_id: null }) },
+      { name: 'issue.set_cycle', args: (w) => ({ issue_id: w.ids.issueS, cycle_id: w.ids.cycleT }) },
       { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
       ...(built('assignment.mark_seen')
         ? [{ name: 'assignment.mark_seen', args: (w: World) => ({ issue_id: w.ids.issueS }) }]

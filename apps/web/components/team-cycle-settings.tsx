@@ -32,12 +32,17 @@ const LENGTHS = Array.from({ length: CYCLE_LENGTH_WEEKS_MAX - CYCLE_LENGTH_WEEKS
 );
 const WEEKDAY_ITEMS = WEEKDAY_NAMES.map((name, index) => ({ value: String(index), label: name }));
 
+/** The three settings of a team as one string: it changes when a pull brings a new value of any of them. */
+const settingsKey = (team: SyncRow<'team'>) =>
+  `${team.cycles_enabled}:${team.cycle_length_weeks}:${team.cycle_start_weekday}`;
+
 /**
  * The Cycles section of team settings (#426, P1, docs/product/cycles.md): on or off, the length (1 to 4 weeks), the day a
  * cycle starts on and the list of the running and upcoming cycles with Rename. Owners only: the page around it
  * already shows Not found to anyone else. Every change is one online `team.set_cycle_settings` (ADR 0002), so offline
  * the controls are disabled with "Needs a connection". An online mutation has no optimistic effect: the control shows
  * the value just sent until the pull brings the team row, and goes back to the stored one when the server refuses.
+ * While a change is pending, or offline, the controls are `aria-disabled` and ignore input, so focus stays where it was.
  */
 export function TeamCycleSettings({ teamId }: { teamId: string }) {
   const engine = useSyncEngine();
@@ -47,7 +52,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   const today = todayOf(useNow());
   const live = useMemo(() => liveCycles(cycles, today), [cycles, today]);
 
-  /** What was sent and the server applied, until the pull brings the team row (it changes `updated_at`). */
+  /** What was sent and the server applied, until the pull brings news of the team's settings (`settingsKey`). */
   const [sent, setSent] = useState<{ values: CycleSettingsChange; replaces: string } | null>(null);
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
@@ -55,7 +60,8 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   const headingId = useId();
   const noteId = useId();
 
-  if (sent && team && team.updated_at !== sent.replaces) setSent(null);
+  // The stored settings changed since the send: the pull brought ours, or another owner's. Either way it takes over.
+  if (sent && team && settingsKey(team) !== sent.replaces) setSent(null);
   if (!team) return null;
 
   const enabled = sent?.values.cycles_enabled ?? team.cycles_enabled;
@@ -72,7 +78,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
     sending.current = false;
     setPending(false);
     if (outcome.kind === 'applied') {
-      setSent((current) => ({ values: { ...current?.values, ...values }, replaces: team.updated_at }));
+      setSent((current) => ({ values: { ...current?.values, ...values }, replaces: settingsKey(team) }));
       if (values.cycles_enabled !== undefined) toast(values.cycles_enabled ? 'Cycles turned on' : 'Cycles turned off');
     } else {
       setError(cycleFailureText(outcome, 'settings') ?? undefined);
@@ -90,9 +96,11 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
         label="Use cycles"
         description="A cycle is a stretch of whole weeks in which the team plans its work. Turning them off keeps the running cycle and the past ones."
         checked={enabled}
-        disabled={inert}
+        aria-disabled={inert || undefined}
         aria-describedby={online ? undefined : noteId}
-        onChange={(event) => void change({ cycles_enabled: event.currentTarget.checked })}
+        onChange={(event) => {
+          if (!inert) void change({ cycles_enabled: event.currentTarget.checked });
+        }}
       />
       <div className="flex flex-wrap items-center gap-x-24 gap-y-12">
         <div className="flex items-center gap-8">

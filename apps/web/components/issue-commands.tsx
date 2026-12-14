@@ -310,8 +310,7 @@ export function issueCommands({
         group: 'issue',
         icon: IconRefresh,
         reference: displayId,
-        keywords: ['sprint', 'cycle', 'move'],
-        titleStartOnly: true,
+        keywords: ['sprint', 'cycle'],
         opensStep: true,
         run: () =>
           step(
@@ -342,7 +341,7 @@ export function issueCommands({
         group: 'issue',
         icon: IconRefresh,
         reference: displayId,
-        keywords: ['sprint', 'cycle', 'clear'],
+        // It acts on Enter: only `remove…` finds it, never a word of an issue's title (`cycle`, `sprint`).
         titleStartOnly: true,
         run: (menu) => {
           menu.close();

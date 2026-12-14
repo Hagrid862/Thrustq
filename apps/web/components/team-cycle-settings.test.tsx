@@ -125,7 +125,7 @@ describe('TeamCycleSettings', () => {
     expect(cycleList()).toBeNull();
     act(() =>
       data.batch((tx) => {
-        for (const team of cycleRows.team) tx.putConfirmed('team', { ...team, updated_at: '2026-12-14T12:00:01.000Z' });
+        for (const team of cycleRows.team) tx.putConfirmed('team', team);
         for (const cycle of cycleRows.cycle.filter((row) => row.team_id === TEAM && row.number > 1))
           tx.putConfirmed('cycle', cycle);
       }),
@@ -150,6 +150,21 @@ describe('TeamCycleSettings', () => {
     );
   });
 
+  it('ignores a click while offline', async () => {
+    const { user, mutate } = setup({ online: false, on: false });
+    await user.click(toggle());
+    expect(mutate).not.toHaveBeenCalled();
+    expect(toggle().checked).toBe(false);
+  });
+
+  it('keeps the switch focused after it is used', async () => {
+    const { user } = setup({ on: false });
+    toggle().focus();
+    await user.keyboard(' ');
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Cycles turned on'));
+    expect(document.activeElement).toBe(toggle());
+  });
+
   it('puts the control back and says why when the server refuses', async () => {
     const { user } = setup({ on: false, answer: rejected('forbidden') });
     await user.click(toggle());
@@ -159,7 +174,7 @@ describe('TeamCycleSettings', () => {
 
   it('disables the controls offline and says it needs a connection', () => {
     setup({ online: false });
-    expect(toggle().disabled).toBe(true);
+    expect(toggle().getAttribute('aria-disabled')).toBe('true');
     expect(within(section()).getByText('Needs a connection')).toBeTruthy();
   });
 

@@ -1,7 +1,7 @@
 import { expectNoSeriousAxeViolations } from '../support/axe';
 import { expect, test } from '../support/fixtures';
 import { openCommandMenu, quickCreate, runCommand } from '../support/issue-flows';
-import { guardAgainstMouse } from '../support/mouse-guard';
+import { guardAgainstMouse, mouseEvents } from '../support/mouse-guard';
 import { expectAfterPull } from '../support/pull';
 import { twoPeople } from '../support/workspace-setup';
 
@@ -79,4 +79,6 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
   await expect(ada.getByRole('dialog', { name: 'Command menu' }).getByRole('option')).toHaveCount(3);
   await ada.keyboard.press('Enter');
   await expect(ada.getByRole('button', { name: /^Cycle: Launch sprint, / })).toBeVisible();
+  // None of it, on Ada's side, used the mouse.
+  expect(await mouseEvents(ada)).toEqual([]);
 });

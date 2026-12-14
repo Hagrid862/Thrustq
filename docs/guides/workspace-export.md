@@ -25,7 +25,7 @@ Everything of the workspace, private projects and archived projects included (an
 
 Not in the file: invitations, the "new" markers of assigned issues, sign-in and session data, and the sync change log. They are not workspace content.
 
-Not in the file yet: cycles (the team's cycle settings, the `cycle` rows and, later, each issue's cycle). They arrive with the cycles issues [#421](https://github.com/Hagrid862/Thrustq/issues/421) and [#425](https://github.com/Hagrid862/Thrustq/issues/425), as a new `version` of the format, once issues can be in a cycle.
+Not in the file yet: cycles (the team's cycle settings, the `cycle` rows and each issue's `cycle_id`). Issues can be in a cycle since [#421](https://github.com/Hagrid862/Thrustq/issues/421); the file still leaves it out, and an issue's `cycle_changed` Activity entries carry cycle ids that the file cannot resolve. They arrive as a new `version` of the format (open point 9 of [cycles](../product/cycles.md#open-points)).
 
 The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/export.ts`](../../packages/shared/src/export.ts); a file validates against it.
 
@@ -119,7 +119,7 @@ Grouped by project in the order of `projects`, then by number.
 | --- | --- | --- |
 | `id`, `createdAt` | | |
 | `actorId` | uuid | Who made the change. For an automatic unassignment, the person whose action caused it |
-| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted` |
+| `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted` |
 | `data` | object | Old and new values; the shape follows from `kind`, as in the [data model](../architecture/data-model.md#activity_event) (`{ "from": "todo", "to": "done" }`; `label_*` carry `label_id`) |
 | `commentId` | uuid or null | For the comment kinds. The comment may be deleted |
 | `moved` | object or null | For `moved`: `{ "from": { "projectId", "identifier" }, "to": { "projectId", "identifier" } }`, the issue's ID in each project |

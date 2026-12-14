@@ -99,6 +99,17 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       expect(listed.sort()).toEqual(expected.sort());
     });
 
+    it('gives no relation to a member who is not an owner: 403, and no relation id in the body', async () => {
+      const relationIds = world.rows.filter((row) => row.entity === 'issue_relation').map((row) => row.id);
+      expect(relationIds.length).toBeGreaterThan(3);
+      for (const viewer of ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
+        const response = await as_(viewer).get(`/api/workspaces/${world.workspaceId}/export`);
+        expect(response.status, label(viewer)).toBe(403);
+        for (const id of relationIds) expectAbsent(response.text, id, `${label(viewer)}: a relation`);
+        expectAbsent(response.text, '"relations"', label(viewer));
+      }
+    });
+
     it('is refused to a member who is not an owner (403), whatever they may see, with nothing in the body', async () => {
       for (const viewer of ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
         const response = await as_(viewer).get(`/api/workspaces/${world.workspaceId}/export`);

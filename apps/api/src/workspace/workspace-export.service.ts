@@ -295,10 +295,13 @@ export class WorkspaceExportService {
       .from(activityEvent)
       .where(isAnyUuid(activityEvent.issueId, ids))
       .orderBy(asc(activityEvent.createdAt), asc(activityEvent.id));
+    // The projects a `moved` entry names, and the other issue a relation entry names: both are `activity_event_ref`s.
     const moves = new Map<string, Partial<Record<ActivityEventRefSide, MoveEnd>>>();
-    const moveIds = events.filter((event) => event.kind === 'moved').map((event) => event.id);
-    if (moveIds.length > 0) {
-      const refs = await tx.select().from(activityEventRef).where(isAnyUuid(activityEventRef.activityEventId, moveIds));
+    const refIds = events
+      .filter((event) => event.kind === 'moved' || event.kind === 'relation_added' || event.kind === 'relation_removed')
+      .map((event) => event.id);
+    if (refIds.length > 0) {
+      const refs = await tx.select().from(activityEventRef).where(isAnyUuid(activityEventRef.activityEventId, refIds));
       for (const ref of refs) {
         const sides = moves.get(ref.activityEventId) ?? {};
         sides[ref.side] = { projectId: ref.projectId, identifier: `${prefixes.get(ref.projectId)}-${ref.number}` };
@@ -350,7 +353,11 @@ export class WorkspaceExportService {
           kind: event.kind,
           data: event.data,
           commentId: event.commentId,
-          moved: moves.get(event.id) ?? null,
+          moved: event.kind === 'moved' ? (moves.get(event.id) ?? null) : null,
+          relatedIssue:
+            event.kind === 'relation_added' || event.kind === 'relation_removed'
+              ? (moves.get(event.id)?.other ?? null)
+              : null,
           createdAt: iso(event.createdAt),
         })),
       };

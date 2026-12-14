@@ -125,9 +125,10 @@ Grouped by project in the order of `projects`, then by number.
 | `kind` | string | `issue_created`, `title_changed`, `description_changed`, `status_changed`, `priority_changed`, `assignee_changed`, `label_added`, `label_removed`, `due_date_changed`, `parent_changed`, `cycle_changed`, `moved`, `comment_created`, `comment_edited`, `comment_deleted`, `relation_added`, `relation_removed` |
 | `data` | object | Old and new values; the shape follows from `kind`, as in the [data model](../architecture/data-model.md#activity_event) (`{ "from": "todo", "to": "done" }`; `label_*` carry `label_id`) |
 | `commentId` | uuid or null | For the comment kinds. The comment may be deleted |
+| `relatedIssue` | object or null | For `relation_added` and `relation_removed`: `{ "projectId", "identifier" }`, the issue at the other end and its ID then. `data` says only how this issue read the relation, so this is what names the other issue, also after the relation was removed. `null` for the other kinds |
 | `moved` | object or null | For `moved`: `{ "from": { "projectId", "identifier" }, "to": { "projectId", "identifier" } }`, the issue's ID in each project |
 
-A relation shows in the Activity of **both** its issues as `relation_added` or `relation_removed`, with `data` `{ "type": … }` as that issue reads the relation (`blocks`, `blocked_by`, `related`, `duplicate_of`, `duplicated_by`); the other issue is not in `data`, it is in `relations`.
+A relation shows in the Activity of **both** its issues as `relation_added` or `relation_removed`, with `data` `{ "type": … }` as that issue reads the relation (`blocks`, `blocked_by`, `related`, `duplicate_of`, `duplicated_by`); the other issue is not in `data`: it is `relatedIssue` of the entry (and, while the relation exists, in `relations`).
 
 Descriptions are not copied into Activity: a `description_changed` entry has only the version number.
 

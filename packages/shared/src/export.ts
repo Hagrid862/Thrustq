@@ -83,6 +83,12 @@ export const exportedActivitySchema = z.object({
   commentId: z.uuid().nullable(),
   /** For `moved`: where the issue came from and where it went. */
   moved: z.partialRecord(activityEventRefSideSchema, exportedMoveEndSchema).nullable(),
+  /**
+   * For `relation_added` and `relation_removed`: the issue at the other end, as `{ projectId, identifier }` (its ID at
+   * the time). `data` only says how this issue read the relation, so this is what ties the entry to an issue, also after
+   * the relation is gone. A file made before this member existed has none: `null`.
+   */
+  relatedIssue: exportedMoveEndSchema.nullable().default(null),
   createdAt: timestamp,
 });
 
@@ -137,7 +143,7 @@ export const workspaceExportSchema = z.object({
   labels: z.array(exportedLabelSchema),
   issues: z.array(exportedIssueSchema),
   /** After `issues`, the one list that can be as long. */
-  relations: z.array(exportedRelationSchema),
+  relations: z.array(exportedRelationSchema).default([]),
 });
 
 export type WorkspaceExport = z.infer<typeof workspaceExportSchema>;

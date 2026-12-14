@@ -254,6 +254,18 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       await relate(e, a, 'blocks'),
       await relate(d, e, 'blocks'),
     ];
+    // What the mutation writes for `relation_added`: an entry on the issue, and a ref to the other issue.
+    const entry = await database.db
+      .insert(activityEvent)
+      .values({ issueId: a, actorId: userId, kind: 'relation_added', data: { type: 'blocks' } })
+      .returning();
+    const [otherIssue] = await database.db.select().from(issue).where(eq(issue.id, b));
+    await createActivityEventRef(database.db, {
+      activityEventId: entry[0]?.id as string,
+      side: 'other',
+      projectId: open.id,
+      number: otherIssue?.number as number,
+    });
     // Another workspace's relation is not in this file.
     const foreign = await createIssueRelation(database.db, {});
 
@@ -269,6 +281,13 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       createdBy: userId,
       createdAt: made[1]?.createdAt.toISOString(),
     });
+    const ofA = file.issues.find((row) => row.id === a)?.activity.find((row) => row.kind === 'relation_added');
+    expect(ofA).toMatchObject({
+      data: { type: 'blocks' },
+      moved: null,
+      relatedIssue: { projectId: open.id, identifier: `${open.prefix}-${otherIssue?.number}` },
+    });
+    expect(file.issues.flatMap((row) => row.activity).filter((row) => row.relatedIssue !== null)).toHaveLength(1);
     const issueIds = new Set(file.issues.map((row) => row.id));
     expect(file.relations.every((row) => issueIds.has(row.issueId) && issueIds.has(row.relatedIssueId))).toBe(true);
     expect(answer.text).not.toContain(foreign.id);

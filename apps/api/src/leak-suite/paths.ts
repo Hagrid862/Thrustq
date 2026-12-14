@@ -80,6 +80,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'write',
     testedIn: 'issue-api-paths.spec.ts',
   },
+  'POST /api/workspaces/{workspaceId}/labels': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
   'GET /api/workspaces/{workspaceId}/teams': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/projects': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/members': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },

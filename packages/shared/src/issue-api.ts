@@ -6,6 +6,7 @@ import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
 import {
   bodySchema,
   dateSchema,
+  syncNameSchema,
   textSchema,
   timestampSchema,
   titleSchema,
@@ -343,3 +344,7 @@ export type CreateCommentBody = z.infer<typeof createCommentBodySchema>;
 /** `POST /api/issues/{idOrKey}/labels` is `issue.add_label`. */
 export const addIssueLabelBodySchema = z.strictObject({ label_id: uuidSchema });
 export type AddIssueLabelBody = z.infer<typeof addIssueLabelBodySchema>;
+
+/** `POST /api/workspaces/{workspaceId}/labels` is `label.create`. A name used already, ignoring case, is a `409`. */
+export const createLabelBodySchema = z.strictObject({ name: syncNameSchema, color: labelColorSchema });
+export type CreateLabelBody = z.infer<typeof createLabelBodySchema>;

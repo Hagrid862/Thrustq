@@ -33,10 +33,12 @@ import {
   type CommentPage,
   type CreateCommentBody,
   type CreateIssueBody,
+  type CreateLabelBody,
   commentPageSchema,
   commentSchema,
   createCommentBodySchema,
   createIssueBodySchema,
+  createLabelBodySchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
   type Issue,
   type IssueDetail,
@@ -56,6 +58,8 @@ import {
   issueRefParamsSchema,
   issueSchema,
   issueWriteQuerySchema,
+  type LabelRef,
+  labelRefSchema,
   type UpdateIssueBody,
   updateIssueBodySchema,
   type WorkspaceParams,
@@ -148,6 +152,26 @@ export class IssueApiController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<Issue> {
     return reply(response, await this.writer.create(user, params.workspaceId, body, keyOf(key)));
+  }
+
+  /** Makes a label of the workspace (`label.create`). A name that is used already, ignoring case, is a `409`. */
+  @Post('workspaces/:workspaceId/labels')
+  @AllowApiToken('read_write')
+  @Header('Cache-Control', 'no-store')
+  @idempotencyHeader
+  @ApiCreatedResponse({ standardSchema: labelRefSchema })
+  @ApiBadRequestResponse({ description: 'The body is not valid' })
+  @ApiForbiddenResponse({ description: 'The API token can only read' })
+  @ApiConflictResponse({ description: 'A label with this name exists' })
+  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  async createLabel(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: workspaceParamsSchema }) params: WorkspaceParams,
+    @Body({ schema: createLabelBodySchema }) body: CreateLabelBody,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LabelRef> {
+    return reply(response, await this.writer.createLabel(user, params.workspaceId, body, keyOf(key)));
   }
 
   /** One issue with its description, sub-issues, and the first page of its comments and Activity. */

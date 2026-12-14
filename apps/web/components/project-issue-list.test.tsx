@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { IssueStatus, SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_FILTERS, type IssueFilters } from '../lib/filters/model';
+import { filtersFromFields, type IssueFilters } from '../lib/filters/model';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, DOCS, FEATURE, ISSUE, issueRows } from '../lib/store/issue-fixture';
@@ -111,7 +111,7 @@ describe('groups', () => {
     renderList(store);
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(6);
     cleanup();
-    renderList(store, { filters: { ...EMPTY_FILTERS, status: ['todo'] } });
+    renderList(store, { filters: filtersFromFields({ status: ['todo'] }) });
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
   });
 
@@ -121,7 +121,7 @@ describe('groups', () => {
       issue(2, 'todo', { priority: 'low' }),
       issue(3, 'in_progress', { priority: 'urgent' }),
     ]);
-    renderList(store, { filters: { ...EMPTY_FILTERS, priority: ['urgent'] } });
+    renderList(store, { filters: filtersFromFields({ priority: ['urgent'] }) });
     expect(screen.getByRole('link', { name: /Task 1/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Task 3/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Task 2/ })).toBeNull();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FILTERS, type IssueFilters, NO_ASSIGNEE } from '../filters/model';
+import { EMPTY_FILTERS, filtersFromFields, filterValues, type IssueFilters, NO_ASSIGNEE } from '../filters/model';
 import {
   filterFieldsOf,
   fromStoredFilters,
@@ -16,39 +16,68 @@ const ANA = '00000000-0000-4000-8000-0000000000a1';
 const BUG = '00000000-0000-4000-8000-0000000000c3';
 const WEB = '00000000-0000-4000-8000-0000000000c1';
 
-const all: IssueFilters = {
+const all: IssueFilters = filtersFromFields({
   status: ['todo', 'in_progress'],
   priority: ['urgent'],
   label: [BUG],
   assignee: [NO_ASSIGNEE, ANA],
   project: [WEB],
-};
+});
 
 describe('filters of a saved view', () => {
-  it('are stored with the data model’s keys, leaving out empty fields, and Unassigned as null', () => {
-    expect(toStoredFilters(EMPTY_FILTERS)).toEqual({});
+  it('are stored as v2: match and conditions, with Unassigned as null', () => {
+    expect(toStoredFilters(EMPTY_FILTERS)).toEqual({ version: 2, match: 'all', conditions: [] });
     expect(toStoredFilters(all)).toEqual({
-      status: ['todo', 'in_progress'],
-      priority: ['urgent'],
-      label_ids: [BUG],
-      assignee_ids: [null, ANA],
-      project_ids: [WEB],
+      version: 2,
+      match: 'all',
+      conditions: [
+        { field: 'status', op: 'is_any_of', values: ['todo', 'in_progress'] },
+        { field: 'priority', op: 'is_any_of', values: ['urgent'] },
+        { field: 'label', op: 'is_any_of', values: [BUG] },
+        { field: 'assignee', op: 'is_any_of', values: [null, ANA] },
+        { field: 'project', op: 'is_any_of', values: [WEB] },
+      ],
     });
+  });
+
+  it('store match any and every operator, and read them back', () => {
+    const filters: IssueFilters = {
+      version: 2,
+      match: 'any',
+      conditions: [
+        { field: 'status', op: 'is_none_of', values: ['done'] },
+        { field: 'assignee', op: 'is_empty' },
+      ],
+    };
+    expect(toStoredFilters(filters)).toEqual(filters);
+    expect(fromStoredFilters(toStoredFilters(filters), TEAM_FILTER_FIELDS)).toEqual(filters);
   });
 
   it('come back as the page’s filters, in canonical order', () => {
     expect(fromStoredFilters(toStoredFilters(all), TEAM_FILTER_FIELDS)).toEqual(all);
-    expect(
-      fromStoredFilters({ status: ['done', 'todo'], priority: ['low', 'urgent'] }, TEAM_FILTER_FIELDS),
-    ).toMatchObject({ status: ['todo', 'done'], priority: ['urgent', 'low'] });
+    expect(fromStoredFilters({ status: ['done', 'todo'], priority: ['low', 'urgent'] }, TEAM_FILTER_FIELDS)).toEqual(
+      filtersFromFields({ status: ['todo', 'done'], priority: ['urgent', 'low'] }),
+    );
     expect(fromStoredFilters({}, TEAM_FILTER_FIELDS)).toEqual(EMPTY_FILTERS);
+  });
+
+  it('read an MVP view as match all with is any of, so it shows what it showed', () => {
+    const mvp = {
+      status: ['todo' as const, 'in_progress' as const],
+      priority: ['urgent' as const],
+      label_ids: [BUG],
+      assignee_ids: [null, ANA],
+      project_ids: [WEB],
+    };
+    expect(fromStoredFilters(mvp, TEAM_FILTER_FIELDS)).toEqual(all);
+    expect(fromStoredFilters({ label_ids: [], status: [] }, TEAM_FILTER_FIELDS)).toEqual(EMPTY_FILTERS);
   });
 
   it('keep only the fields the scope’s page honours', () => {
     const stored = toStoredFilters(all);
-    expect(fromStoredFilters(stored, PROJECT_FILTER_FIELDS).project).toEqual([]);
-    expect(fromStoredFilters(stored, MY_ISSUES_FILTER_FIELDS).assignee).toEqual([]);
-    expect(fromStoredFilters(stored, MY_ISSUES_FILTER_FIELDS).project).toEqual([WEB]);
+    expect(filterValues(fromStoredFilters(stored, PROJECT_FILTER_FIELDS), 'project')).toEqual([]);
+    expect(filterValues(fromStoredFilters(stored, MY_ISSUES_FILTER_FIELDS), 'assignee')).toEqual([]);
+    expect(filterValues(fromStoredFilters(stored, MY_ISSUES_FILTER_FIELDS), 'project')).toEqual([WEB]);
     expect(filterFieldsOf('project')).toBe(PROJECT_FILTER_FIELDS);
     expect(filterFieldsOf('team')).toBe(TEAM_FILTER_FIELDS);
     expect(filterFieldsOf('my_issues')).toBe(MY_ISSUES_FILTER_FIELDS);
@@ -62,8 +91,14 @@ describe('isChanged', () => {
     expect(isChanged(view, fromStoredFilters(view.filters, TEAM_FILTER_FIELDS), 'list')).toBe(false);
   });
 
+  it('is false for an MVP view that shows the same filters', () => {
+    const mvp = { scope: 'team' as const, layout: 'list' as const, filters: { status: ['todo' as const] } };
+    expect(isChanged(mvp, filtersFromFields({ status: ['todo'] }), 'list')).toBe(false);
+    expect(isChanged(mvp, filtersFromFields({ status: ['done'] }), 'list')).toBe(true);
+  });
+
   it('is true for another value, a cleared field or another layout', () => {
-    expect(isChanged(view, { ...all, status: ['todo'] }, 'list')).toBe(true);
+    expect(isChanged(view, filtersFromFields({ status: ['todo'] }), 'list')).toBe(true);
     expect(isChanged(view, EMPTY_FILTERS, 'list')).toBe(true);
     expect(isChanged(view, fromStoredFilters(view.filters, TEAM_FILTER_FIELDS), 'board')).toBe(true);
   });

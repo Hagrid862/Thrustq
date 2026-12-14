@@ -330,13 +330,24 @@ Personal saved views (Should, F19).
 | `scope` | `text` | `project`, `team`, `my_issues` |
 | `project_id` | `uuid` | Null. FK `project`. Set only when `scope = project` |
 | `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
-| `filters` | `jsonb` | Validated by a shared zod schema: `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array. `assignee_ids` may contain `null` for "Unassigned" |
+| `filters` | `jsonb` | Validated by a shared zod schema, in one of two shapes. **v2** (written by every current client, #420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
 | `layout` | `text` | `list`, `board` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - A check ties `scope` to exactly one of `project_id`, `team_id` or neither.
 - Index `(user_id)`.
 - IDs inside `filters` have no foreign keys. A view whose project or label the person can't see any more simply matches nothing (F19).
+
+##### Filters v2
+
+Post-MVP decision P4 ([roadmap](../roadmap-post-mvp.md#decisions)), model in `packages/shared/src/issue-filter.ts`, shared by the web app and (#428) the issue API.
+
+- `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions, no nested groups.
+- A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee` or `project`. `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
+- No condition keeps every issue, under `all` and `any`. A label is empty when the issue has none; "none of" a set of labels also keeps an issue with no labels.
+- The MVP shape is `match: all` with one `is_any_of` per field that has values. It is read that way, never rewritten by the server; the web app writes v2 the next time the person updates the view.
+- An older client reading a v2 row sees `filters: {}` (its schema ignores keys it doesn't know) until it updates. It never writes v2.
+
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) is post-MVP and gets its own table then.
 

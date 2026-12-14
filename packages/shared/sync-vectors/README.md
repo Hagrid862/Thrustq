@@ -4,24 +4,25 @@ Shared test cases for the [sync protocol](../../../docs/architecture/sync-protoc
 
 Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.ts`](../src/sync/vectors.ts), and `checkSyncVector` checks that its steps fit together. A unit test runs both on every file here. TypeScript code reads them as `@thrustq/shared/sync-vectors/<name>.json`.
 
-| File                          | Case                                                                                                                                            |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `1-first-sync.json`           | First sync: Ben gets the public project, never the private one (spike case 1)                                                                   |
-| `2-offline-change.json`       | A queued change is applied once; sending it again changes nothing (spike case 2)                                                                |
-| `3-removed-from-private.json` | Removal purges rows, references and queued mutations (spike case 3)                                                                             |
-| `4-moved-into-private.json`   | An issue moved into a private project disappears with its Activity (spike case 4)                                                               |
-| `5-concurrent-status.json`    | Concurrent status changes: the later one wins, both are in Activity (spike case 5)                                                              |
-| `6-offline-create.json`       | Offline issue creation: `WEB-?` until the push numbers it, applied once (#100)                                                                  |
-| `7-concurrent-fields.json`    | Different fields both win; a stale description is rejected, nothing overwritten (#101)                                                          |
-| `8-comments.json`             | Only the author edits; a delete wins over a later edit; a repeated delete is a no-op (#119)                                                     |
-| `9-sub-issues.json`           | One level, one project: a cycle and another project are rejected, a move clears sub-issues (#202)                                               |
-| `10-saved-views.json`         | Personal saved views: only the owner receives them, a view of a lost project keeps working (#128)                                               |
-| `11-assignment-markers.json`  | The "new" marker: only the assignee gets it, seen once, gone with the assignment (#196)                                                         |
-| `12-labels-and-titles.json`   | A new label needs a free name; add and remove label are no-ops when there is nothing to do; titles are stored trimmed (#102, #101)              |
-| `13-teams.json`               | An owner creates and renames teams and changes who is in them; a member may not; joining bootstraps, leaving purges (#90)                       |
-| `14-projects.json`            | Create, rename, archive, open and close projects, and who is in a private one; the Triage project stays public and open (#93, #204)             |
-| `15-workspace-members.json`   | Rename the workspace, roles and removals: the last owner stays, a removed person's assignments are cleared and their pull is refused (#95, #96) |
-| `16-comment-edit.json`        | The author edits a comment; the same text again changes nothing; nobody else may (#119)                                                         |
+| File                            | Case                                                                                                                                            |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `1-first-sync.json`             | First sync: Ben gets the public project, never the private one (spike case 1)                                                                   |
+| `2-offline-change.json`         | A queued change is applied once; sending it again changes nothing (spike case 2)                                                                |
+| `3-removed-from-private.json`   | Removal purges rows, references and queued mutations (spike case 3)                                                                             |
+| `4-moved-into-private.json`     | An issue moved into a private project disappears with its Activity (spike case 4)                                                               |
+| `5-concurrent-status.json`      | Concurrent status changes: the later one wins, both are in Activity (spike case 5)                                                              |
+| `6-offline-create.json`         | Offline issue creation: `WEB-?` until the push numbers it, applied once (#100)                                                                  |
+| `7-concurrent-fields.json`      | Different fields both win; a stale description is rejected, nothing overwritten (#101)                                                          |
+| `8-comments.json`               | Only the author edits; a delete wins over a later edit; a repeated delete is a no-op (#119)                                                     |
+| `9-sub-issues.json`             | One level, one project: a cycle and another project are rejected, a move clears sub-issues (#202)                                               |
+| `10-saved-views.json`           | Personal saved views: only the owner receives them, a view of a lost project keeps working (#128)                                               |
+| `11-assignment-markers.json`    | The "new" marker: only the assignee gets it, seen once, gone with the assignment (#196)                                                         |
+| `12-labels-and-titles.json`     | A new label needs a free name; add and remove label are no-ops when there is nothing to do; titles are stored trimmed (#102, #101)              |
+| `13-teams.json`                 | An owner creates and renames teams and changes who is in them; a member may not; joining bootstraps, leaving purges (#90)                       |
+| `14-projects.json`              | Create, rename, archive, open and close projects, and who is in a private one; the Triage project stays public and open (#93, #204)             |
+| `15-workspace-members.json`     | Rename the workspace, roles and removals: the last owner stays, a removed person's assignments are cleared and their pull is refused (#95, #96) |
+| `16-comment-edit.json`          | The author edits a comment; the same text again changes nothing; nobody else may (#119)                                                         |
+| `17-saved-view-filters-v2.json` | Saved view filters v2: match any or all and negation are stored as sent, an MVP view keeps its shape until it is updated (#420)                 |
 
 ## Format
 

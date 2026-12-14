@@ -6,19 +6,14 @@
 import {
   codePointLength,
   NAME_MAX_LENGTH,
+  normalizeIssueFilter,
   type SavedViewFilters,
   type SavedViewLayout,
   type SavedViewScope,
   type SyncRow,
+  storedFiltersToIssueFilter,
 } from '@thrustq/shared';
-import {
-  EMPTY_FILTERS,
-  type FilterField,
-  type IssueFilters,
-  NO_ASSIGNEE,
-  sameFilters,
-  setFilterValues,
-} from '../filters/model';
+import { type FilterField, type IssueFilters, restrictFilters, sameFilters } from '../filters/model';
 
 /** A project's list has no project filter: every issue is in it. */
 export const PROJECT_FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee'];
@@ -54,35 +49,20 @@ export function targetOf(
   return { scope: 'my_issues' };
 }
 
-/** The filters as stored (`saved_view.filters`): fields with no value are left out, "Unassigned" is `null`. */
+/**
+ * The filters as stored (`saved_view.filters`). Writing is always the v2 filter (#420): `match` and the conditions, in
+ * canonical form. A view saved before that has the MVP shape in the row until it is updated; `fromStoredFilters` reads it.
+ */
 export function toStoredFilters(filters: IssueFilters): SavedViewFilters {
-  const stored: SavedViewFilters = {};
-  if (filters.status.length > 0) stored.status = [...filters.status];
-  if (filters.priority.length > 0) stored.priority = [...filters.priority];
-  if (filters.label.length > 0) stored.label_ids = [...filters.label];
-  if (filters.assignee.length > 0) {
-    stored.assignee_ids = filters.assignee.map((value) => (value === NO_ASSIGNEE ? null : value));
-  }
-  if (filters.project.length > 0) stored.project_ids = [...filters.project];
-  return stored;
+  return normalizeIssueFilter(filters);
 }
 
-/** The stored filters as the page's filters, in canonical order, limited to the `fields` the page honours. */
+/**
+ * The stored filters (either shape) as the page's filters, in canonical order, limited to the `fields` the page honours.
+ * An MVP view reads as `match: all` with `is any of`, so nothing saved before v2 changes what it shows.
+ */
 export function fromStoredFilters(stored: SavedViewFilters, fields: readonly FilterField[]): IssueFilters {
-  const on = (field: FilterField) => fields.includes(field);
-  let filters: IssueFilters = EMPTY_FILTERS;
-  if (on('status') && stored.status) filters = setFilterValues(filters, 'status', stored.status);
-  if (on('priority') && stored.priority) filters = setFilterValues(filters, 'priority', stored.priority);
-  if (on('label') && stored.label_ids) filters = setFilterValues(filters, 'label', stored.label_ids);
-  if (on('assignee') && stored.assignee_ids) {
-    filters = setFilterValues(
-      filters,
-      'assignee',
-      stored.assignee_ids.map((value) => value ?? NO_ASSIGNEE),
-    );
-  }
-  if (on('project') && stored.project_ids) filters = setFilterValues(filters, 'project', stored.project_ids);
-  return filters;
+  return restrictFilters(storedFiltersToIssueFilter(stored), fields);
 }
 
 /** Whether the filters and the layout on screen are not the ones the view stores: "Update view" shows. */

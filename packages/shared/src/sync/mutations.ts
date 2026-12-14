@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
+import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
@@ -115,6 +116,31 @@ export const issueMove = defineMutation({
   args: issueField({ project_id: uuidSchema }),
   result: issueNumber,
   online: true,
+});
+
+/**
+ * A relation between two issues (P15). `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the
+ * order does not matter. Needs both issues visible; an issue is not related to itself. The row's id is the server's.
+ */
+const relationArgs = z
+  .strictObject({ issue_id: uuidSchema, related_issue_id: uuidSchema, type: issueRelationTypeSchema })
+  .refine((args) => args.issue_id !== args.related_issue_id, {
+    message: 'An issue is not related to itself',
+    path: ['related_issue_id'],
+  });
+
+export const issueRelationAdd = defineMutation({
+  name: 'issue_relation.add',
+  args: relationArgs,
+  result: empty,
+  online: false,
+});
+
+export const issueRelationRemove = defineMutation({
+  name: 'issue_relation.remove',
+  args: relationArgs,
+  result: empty,
+  online: false,
 });
 
 export const commentCreate = defineMutation({
@@ -361,6 +387,8 @@ export const mutationRegistry = createMutationRegistry([
   issueSetDueDate,
   issueSetParent,
   issueMove,
+  issueRelationAdd,
+  issueRelationRemove,
   commentCreate,
   commentEdit,
   commentDelete,

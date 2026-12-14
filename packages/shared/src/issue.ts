@@ -30,11 +30,16 @@ export const activityEventKindSchema = z.enum([
   'comment_created',
   'comment_edited',
   'comment_deleted',
+  'relation_added',
+  'relation_removed',
 ]);
 
 export type ActivityEventKind = z.infer<typeof activityEventKindSchema>;
 
-/** Which end of a move an `activity_event_ref` names. */
-export const activityEventRefSideSchema = z.enum(['from', 'to']);
+/**
+ * Which end an `activity_event_ref` names: the two projects of a move, or, for a relation entry, the `other` issue of
+ * the relation (its project and number).
+ */
+export const activityEventRefSideSchema = z.enum(['from', 'to', 'other']);
 
 export type ActivityEventRefSide = z.infer<typeof activityEventRefSideSchema>;

@@ -22,6 +22,8 @@ export const mutationActivityKinds = {
   'issue.set_due_date': ['due_date_changed'],
   'issue.set_parent': ['parent_changed'],
   'issue.move': ['parent_changed', 'moved', 'assignee_changed'],
+  'issue_relation.add': ['relation_added'],
+  'issue_relation.remove': ['relation_removed'],
   'comment.create': ['comment_created'],
   'comment.edit': ['comment_edited'],
   'comment.delete': ['comment_deleted'],

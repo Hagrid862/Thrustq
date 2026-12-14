@@ -4,6 +4,7 @@ import {
   hasIssueNumber,
   type MutatorContext,
   optimisticIssueLabelId,
+  optimisticIssueRelationId,
   optimisticMutators,
   type SyncView,
   UNASSIGNED_ISSUE_NUMBER,
@@ -266,5 +267,84 @@ describe('optimistic mutators', () => {
     expect(view.get('saved_view', viewId)).toMatchObject({ name: 'Mine', layout: 'board' });
     run(view, 'saved_view.delete', { saved_view_id: viewId });
     expect(view.get('saved_view', viewId)).toBeUndefined();
+  });
+});
+
+describe('relation mutators', () => {
+  const OTHER = id('d2');
+  const LATER = id('d3');
+  const relation = (overrides: Partial<SyncRow<'issue_relation'>> = {}): SyncRow<'issue_relation'> => ({
+    id: id('e1'),
+    workspace_id: WORKSPACE,
+    issue_id: ISSUE,
+    related_issue_id: OTHER,
+    type: 'blocks',
+    created_by: ANA,
+    created_at: EARLIER,
+    ...overrides,
+  });
+  const both = () => mapView({ issue: [issue(), issue({ id: OTHER, number: 2 })] });
+
+  it('adds the relation in the direction given, as the mutation id, by the person, at the time of the mutation', () => {
+    const view = both();
+    run(view, 'issue_relation.add', { issue_id: ISSUE, related_issue_id: OTHER, type: 'blocks' });
+    expect(view.all('issue_relation')).toEqual([
+      {
+        id: optimisticIssueRelationId(MUTATION),
+        workspace_id: WORKSPACE,
+        issue_id: ISSUE,
+        related_issue_id: OTHER,
+        type: 'blocks',
+        created_by: ANA,
+        created_at: AT,
+      },
+    ]);
+    expect(optimisticIssueRelationId(MUTATION)).toBe(MUTATION);
+  });
+
+  it('stores `related` in id order, so both ways of naming the pair are one row', () => {
+    const view = both();
+    run(view, 'issue_relation.add', { issue_id: OTHER, related_issue_id: ISSUE, type: 'related' });
+    expect(view.all('issue_relation')).toMatchObject([{ issue_id: ISSUE, related_issue_id: OTHER, type: 'related' }]);
+    // The other way round, with a row already there: nothing is added.
+    const held = mapView({
+      issue: [issue(), issue({ id: OTHER, number: 2 })],
+      issue_relation: [relation({ type: 'related' })],
+    });
+    run(held, 'issue_relation.add', { issue_id: OTHER, related_issue_id: ISSUE, type: 'related' });
+    expect(held.all('issue_relation')).toEqual([relation({ type: 'related' })]);
+  });
+
+  it('keeps the two directions of blocks apart, and adds nothing that is there already', () => {
+    const view = mapView({ issue: [issue(), issue({ id: OTHER, number: 2 })], issue_relation: [relation()] });
+    run(view, 'issue_relation.add', { issue_id: ISSUE, related_issue_id: OTHER, type: 'blocks' });
+    expect(view.all('issue_relation')).toEqual([relation()]);
+    run(view, 'issue_relation.add', { issue_id: OTHER, related_issue_id: ISSUE, type: 'blocks' });
+    expect(view.all('issue_relation')).toHaveLength(2);
+  });
+
+  it('skips an issue the view does not hold, on either side: the server answers not_found', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'issue_relation.add', { issue_id: ISSUE, related_issue_id: LATER, type: 'blocks' });
+    run(view, 'issue_relation.add', { issue_id: LATER, related_issue_id: ISSUE, type: 'blocks' });
+    expect(view.all('issue_relation')).toEqual([]);
+  });
+
+  it('removes the row by its pair and type, either way round for `related`, and nothing else', () => {
+    const view = mapView({
+      issue: [issue(), issue({ id: OTHER, number: 2 })],
+      issue_relation: [
+        relation(),
+        relation({ id: id('e2'), type: 'related' }),
+        relation({ id: id('e3'), type: 'duplicate_of' }),
+      ],
+    });
+    run(view, 'issue_relation.remove', { issue_id: OTHER, related_issue_id: ISSUE, type: 'related' });
+    expect(view.all('issue_relation').map((row) => row.id)).toEqual([id('e1'), id('e3')]);
+    // The other direction of blocks is another relation: nothing to remove.
+    run(view, 'issue_relation.remove', { issue_id: OTHER, related_issue_id: ISSUE, type: 'blocks' });
+    expect(view.all('issue_relation')).toHaveLength(2);
+    run(view, 'issue_relation.remove', { issue_id: ISSUE, related_issue_id: OTHER, type: 'blocks' });
+    expect(view.all('issue_relation').map((row) => row.id)).toEqual([id('e3')]);
   });
 });

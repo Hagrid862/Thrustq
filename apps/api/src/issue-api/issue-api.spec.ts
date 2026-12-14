@@ -610,6 +610,10 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect((await get(`${base()}/search?q=${encodeURIComponent('Zażółć')}`)).body.items).toEqual([]);
       expect((await get(`${base()}/search?q=needle&limit=2`)).body.items).toHaveLength(2);
       expect((await get(`${base()}/search?q=`)).status).toBe(400);
+      // A search has at most 8 words: each one is another scan of every visible text.
+      expect((await get(`${base()}/search?q=${'a b c d e f g h'.split(' ').join('+')}`)).status).toBe(200);
+      expect((await get(`${base()}/search?q=${'a b c d e f g h i'.split(' ').join('+')}`)).status).toBe(400);
+      expect((await get(`${base()}/issues?q=${'a b c d e f g h i'.split(' ').join('+')}`)).status).toBe(400);
       // A whole key is on top even when the key is in the text of very many issues.
       expect((await get(`${base()}/search?q=${keyed.key.toLowerCase()}`)).body.items[0].issue.id).toBe(keyed.id);
       expect((await get(`${base()}/search`)).status).toBe(400);

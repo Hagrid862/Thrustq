@@ -19,7 +19,14 @@ import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import { comment, issue, project } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo } from '../permission/visibility.js';
-import { containing, foldSql, startingWith } from './fold-sql.js';
+import {
+  containing,
+  DESCRIPTION_CHARS,
+  foldedDescription,
+  foldSql,
+  READ_TIMEOUT_MS,
+  startingWith,
+} from './fold-sql.js';
 import { IssueReader } from './issue-reader.service.js';
 import { keyOf, summaries } from './issue-views.js';
 
@@ -29,8 +36,6 @@ import { keyOf, summaries } from './issue-views.js';
  * could match, newest-updated first, so a very common word is ranked over the 500 issues updated last.
  */
 const CANDIDATES = 500;
-/** The longest description the database hands over: the rest is searched but never shown. */
-const DESCRIPTION_CHARS = 50_000;
 
 interface Candidate {
   readonly id: string;
@@ -53,12 +58,12 @@ interface Ranked {
 function couldMatch(needle: SearchNeedle): SQL {
   // Words of one letter only count in a title, and a text that has longer words ignores them (`searchNeedle`).
   const significant = needle.words.filter((word) => word.length >= MIN_TEXT_WORD);
-  const words = significant.length > 0 ? significant : needle.words;
+  const words = [...new Set(significant.length > 0 ? significant : needle.words)];
   const key = sql`lower(${project.prefix} || '-' || ${issue.number}::text)`;
   const conditions = words.map((word) => {
     const any: SQL[] = [sql`${foldSql(issue.title)} like ${containing(word)}`];
     if (word.length >= MIN_TEXT_WORD) {
-      any.push(sql`${foldSql(issue.description)} like ${containing(word)}`);
+      any.push(sql`${foldedDescription(issue.description)} like ${containing(word)}`);
       any.push(
         sql`exists (select 1 from ${comment} where ${comment.issueId} = ${issue.id} and ${foldSql(comment.body)} like ${containing(word)})`,
       );
@@ -90,6 +95,7 @@ export class IssueSearch {
   search(userId: string, workspaceId: string, text: string, limit: number): Promise<SearchResult> {
     const actor: Actor = { userId, workspaceId };
     return this.database.snapshot(async (tx) => {
+      await tx.execute(sql`select set_config('statement_timeout', ${String(READ_TIMEOUT_MS)}, true)`);
       await this.permissions.assertMember(tx, actor);
       const needle = searchNeedle(text);
       if (!needle) return { items: [] };

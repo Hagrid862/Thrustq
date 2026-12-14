@@ -214,7 +214,16 @@ const limitSchema = wholeNumber.refine((value) => Number(value) >= 1 && Number(v
   message: `Must be from 1 to ${ISSUE_API_PAGE_MAX}`,
 });
 const cursorQuery = z.string().min(1).max(512);
-const searchText = z.string().trim().min(1).max(ISSUE_API_QUERY_MAX_LENGTH);
+/** Every word of a search is one more scan of the visible texts, so a search has few of them. */
+export const ISSUE_API_QUERY_MAX_WORDS = 8;
+const searchText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(ISSUE_API_QUERY_MAX_LENGTH)
+  .refine((text) => text.split(/\s+/).length <= ISSUE_API_QUERY_MAX_WORDS, {
+    message: `Use at most ${ISSUE_API_QUERY_MAX_WORDS} words`,
+  });
 
 export const issueSortSchema = z.enum(['updated_at', 'created_at', 'priority', 'due_date']);
 export type IssueSort = z.infer<typeof issueSortSchema>;

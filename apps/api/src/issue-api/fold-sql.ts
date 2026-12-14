@@ -30,6 +30,19 @@ const table = latinFoldTable();
 export const foldSql = (text: SQLWrapper): SQL =>
   sql`(case when ${text} ~ '[^\x01-\x7f]' then lower(translate(${text}, ${table.from}, ${table.to})) else lower(${text}) end)`;
 
+/** How many characters of a description are searched and handed to the ranking: the rest is neither. */
+export const DESCRIPTION_CHARS = 50_000;
+
+/** The searched part of a description, folded. */
+export const foldedDescription = (description: SQLWrapper): SQL =>
+  foldSql(sql`left(${description}, ${DESCRIPTION_CHARS})`);
+
+/**
+ * Reads of the search and the list may scan every visible text: past this a statement is cancelled, so a hostile
+ * query can't keep a pooled connection (the sync and sign-in share the pool) for long. Per transaction.
+ */
+export const READ_TIMEOUT_MS = 10_000;
+
 /** A `LIKE` pattern that matches text containing `word` (already folded), with `%`, `_` and `\` taken literally. */
 export const containing = (word: string): string => `%${word.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 

@@ -27,7 +27,7 @@ import {
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo } from '../permission/visibility.js';
-import { containing, foldSql } from './fold-sql.js';
+import { containing, foldedDescription, foldSql, READ_TIMEOUT_MS } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -116,6 +116,7 @@ export class IssueReader {
   list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
     const actor: Actor = { userId, workspaceId };
     return this.database.snapshot(async (tx) => {
+      await tx.execute(sql`select set_config('statement_timeout', ${String(READ_TIMEOUT_MS)}, true)`);
       await this.permissions.assertMember(tx, actor);
       const sort = SORTS[query.sort ?? 'updated_at'];
       const order = query.order ?? sort.defaultOrder;
@@ -492,9 +493,11 @@ function filters(userId: string, query: IssueListQuery): SQL[] {
   }
   if (query.q) {
     // Every word is in the title or the description, folded as the search folds (accents and case don't count).
-    for (const word of fold(query.q).trim().split(/\s+/)) {
+    for (const word of new Set(fold(query.q).trim().split(/\s+/))) {
       const pattern = containing(word);
-      where.push(sql`(${foldSql(issue.title)} like ${pattern} or ${foldSql(issue.description)} like ${pattern})`);
+      where.push(
+        sql`(${foldSql(issue.title)} like ${pattern} or ${foldedDescription(issue.description)} like ${pattern})`,
+      );
     }
   }
   return where;

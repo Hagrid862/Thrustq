@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expectNoSeriousAxeViolations, seriousAxeFindings } from '../support/axe';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun, requestSignInEmail } from '../support/flows';
+import { runCommand } from '../support/issue-flows';
 import { signInFrom } from '../support/mail-parse';
 import { mailbox } from '../support/mailbox';
 
@@ -155,10 +156,23 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.getByRole('button', { name: 'Comment' }).click();
   await expect(page.getByRole('article').getByText('Pad 39A needs a new coat of paint.')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue view: with a comment');
+  // Relations (#429): the block under the sub-issues, the command menu's step that adds one, and the blocked icon.
+  await runCommand(page, 'mark as blocked by');
+  await page.keyboard.type('Order more');
+  await expect(page.getByRole('dialog', { name: 'Command menu' }).getByRole('option').first()).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Command menu: pick the blocking issue');
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('region', { name: 'Relations' }).getByRole('link', { name: /Order more fuel/ }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue view: relations');
   await page.getByRole('button', { name: 'More' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue menu');
   await page.keyboard.press('Escape');
+  await page.goBack();
+  await expect(page.getByRole('img', { name: 'Blocked by an open issue' }).first()).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue list: blocked icon');
 
   // My issues, the settings pages and the dialogs that open from the sidebar.
   await page.goto('/acme-rockets/my-issues');

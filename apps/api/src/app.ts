@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ConsoleLogger, type INestApplication, type LogLevel } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
-import { apiErrorSchema, SYNC_LIMITS } from '@thrustq/shared';
+import { apiErrorSchema, ISSUE_API_BODY_BYTES, SYNC_LIMITS } from '@thrustq/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { requestContext } from './common/request-context.js';
@@ -24,6 +24,21 @@ function isSyncJson(incoming: IncomingMessage): boolean {
   return request.path.toLowerCase().startsWith('/api/sync/') && Boolean(request.is('application/json'));
 }
 
+/**
+ * A JSON body sent to a route that writes an issue or a comment (`POST` or `PATCH` on `/api/issues/…` or
+ * `/api/workspaces/{id}/issues`). A description or a comment is up to 100,000 characters, which is over the default
+ * limit once it is escaped, so these routes take up to `ISSUE_API_BODY_BYTES` (1 MB). Nothing else does.
+ */
+function isIssueWriteJson(incoming: IncomingMessage): boolean {
+  const request = incoming as Request;
+  if (request.method !== 'POST' && request.method !== 'PATCH') return false;
+  const path = request.path.toLowerCase();
+  return (
+    (path.startsWith('/api/issues/') || /^\/api\/workspaces\/[^/]+\/issues\/?$/.test(path)) &&
+    Boolean(request.is('application/json'))
+  );
+}
+
 /** Settings shared by the server and the tests. */
 export function configureApp(app: INestApplication) {
   // Every route is under /api: the web app forwards /api/* here, so there is no CORS.
@@ -37,13 +52,16 @@ export function configureApp(app: INestApplication) {
       hsts: () => new URL(app.get<Pick<Config, 'PUBLIC_APP_URL'>>(CONFIG).PUBLIC_APP_URL).protocol === 'https:',
     }),
   );
-  // Two JSON parsers, both registered before Nest's own, which they then replace. The first reads only the sync
-  // routes, up to the protocol's limit (4 MB, sync-protocol.md "Push request"). The second reads every other route
-  // with the default limit (100 kB), so the routes before sign-in don't parse large bodies; it skips a body the first
-  // already read. Over either limit the answer is `400 bad_request` (`common/errors.ts`).
+  // Three JSON parsers, all registered before Nest's own, which they then replace. The first reads only the sync
+  // routes, up to the protocol's limit (4 MB, sync-protocol.md "Push request"). The second reads only the routes that
+  // write an issue or a comment, up to 1 MB (`ISSUE_API_BODY_BYTES`). The third reads every other route with the
+  // default limit (100 kB), so the routes before sign-in don't parse large bodies; each skips a body one before it
+  // already read. Over a limit the answer is `400 bad_request` (`common/errors.ts`).
   const express = app as NestExpressApplication;
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   express.useBodyParser('json', { limit: SYNC_LIMITS.requestBytes, type: isSyncJson });
+  // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
+  express.useBodyParser('json', { limit: ISSUE_API_BODY_BYTES, type: isIssueWriteJson });
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   express.useBodyParser('json', { limit: DEFAULT_JSON_LIMIT });
   app.enableShutdownHooks();

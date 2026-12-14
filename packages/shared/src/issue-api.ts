@@ -1,0 +1,345 @@
+import { z } from 'zod';
+import { activityEventKindSchema, labelColorSchema } from './issue.js';
+import { issuePrioritySchema } from './issue-priority.js';
+import { issueStatusSchema } from './issue-status.js';
+import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
+import {
+  bodySchema,
+  dateSchema,
+  textSchema,
+  timestampSchema,
+  titleSchema,
+  uniqueList,
+  uuidSchema,
+} from './sync/types.js';
+
+// The HTTP endpoints for issues (#405, epic #403): plain request and response for an API token, an agent or a script,
+// next to the sync protocol that the web app uses. Every write is one mutation of the registry (`sync/mutations.ts`)
+// run by the push service, so these bodies are the mutations' arguments in a friendlier shape and never a second way
+// to change data. Names are `snake_case` like the mutations' arguments and the sync rows.
+
+/** The most items a page holds, and what it holds when `limit` is left out. */
+export const ISSUE_API_PAGE_MAX = 100;
+export const ISSUE_API_PAGE_DEFAULT = 50;
+/** The most sub-issues one issue answers with. A parent with more is read through the list, `parent_id=…`. */
+export const ISSUE_API_SUB_ISSUES_MAX = 100;
+/** The longest search text. */
+export const ISSUE_API_QUERY_MAX_LENGTH = 200;
+/** The longest `Idempotency-Key`. */
+export const IDEMPOTENCY_KEY_MAX_LENGTH = 128;
+/** Writes one API token may make in a minute, over every route. A `429` with `Retry-After` past it. */
+export const ISSUE_API_WRITES_PER_MINUTE = 60;
+/** The biggest JSON body the issue write routes take, in bytes: 100,000 characters of description, escaped. */
+export const ISSUE_API_BODY_BYTES = 1024 * 1024;
+
+// Path parameters.
+
+export const workspaceParamsSchema = z.object({ workspaceId: z.uuid() });
+export type WorkspaceParams = z.infer<typeof workspaceParamsSchema>;
+
+/** The id of an issue (`019…`) or its key (`WEB-42`, an old key of an issue that moved too). */
+export const issueRefSchema = z.string().min(1).max(64);
+
+export const issueRefParamsSchema = z.object({ idOrKey: issueRefSchema });
+export type IssueRefParams = z.infer<typeof issueRefParamsSchema>;
+
+export const issueLabelParamsSchema = z.object({ idOrKey: issueRefSchema, labelId: z.uuid() });
+export type IssueLabelParams = z.infer<typeof issueLabelParamsSchema>;
+
+// Responses.
+
+/** A person as an issue shows them: never an e-mail address, and no name for someone who has left the workspace. */
+export const personRefSchema = z.object({ id: z.uuid(), name: z.string().nullable() });
+export type PersonRef = z.infer<typeof personRefSchema>;
+
+export const labelRefSchema = z.object({ id: z.uuid(), name: z.string(), color: labelColorSchema });
+export type LabelRef = z.infer<typeof labelRefSchema>;
+
+export const issueProjectRefSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  prefix: z.string(),
+  team_id: z.uuid(),
+  archived: z.boolean(),
+});
+export type IssueProjectRef = z.infer<typeof issueProjectRefSchema>;
+
+/** An issue in a list: what a row of the list shows. */
+export const issueSummarySchema = z.object({
+  id: z.uuid(),
+  /** `WEB-42`: the project's prefix and the issue's number. */
+  key: z.string(),
+  number: z.int().positive(),
+  workspace_id: z.uuid(),
+  title: z.string(),
+  status: issueStatusSchema,
+  priority: issuePrioritySchema,
+  assignee: personRefSchema.nullable(),
+  labels: z.array(labelRefSchema),
+  project: issueProjectRefSchema,
+  /** The parent issue, always in the same project. */
+  parent: z.object({ id: z.uuid(), key: z.string() }).nullable(),
+  due_date: dateSchema.nullable(),
+  created_at: timestampSchema,
+  updated_at: timestampSchema,
+});
+export type IssueSummary = z.infer<typeof issueSummarySchema>;
+
+/** One issue with its text: the answer of every write, and the start of the answer of `GET /api/issues/{idOrKey}`. */
+export const issueSchema = issueSummarySchema.extend({
+  creator: personRefSchema,
+  description: z.string(),
+  /** +1 on every description change. A description update says which version it was written against. */
+  description_version: z.int().nonnegative(),
+  /** At most `ISSUE_API_SUB_ISSUES_MAX`, by number. */
+  sub_issues: z.array(issueSummarySchema),
+});
+export type Issue = z.infer<typeof issueSchema>;
+
+export const commentSchema = z.object({
+  id: z.uuid(),
+  issue_id: z.uuid(),
+  author: personRefSchema,
+  body: z.string(),
+  created_at: timestampSchema,
+  edited_at: timestampSchema.nullable(),
+});
+export type Comment = z.infer<typeof commentSchema>;
+
+/** The keys a `moved` entry names, only the ones in a project the caller can see. */
+export const activityMovedSchema = z.object({
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+});
+
+export const activityEntrySchema = z.object({
+  id: z.uuid(),
+  kind: activityEventKindSchema,
+  actor: personRefSchema,
+  /** Old and new values per `kind` (the data model's `activity_event`). Ids, never a project of another scope. */
+  data: z.record(z.string(), z.unknown()),
+  comment_id: z.uuid().nullable(),
+  /** Only for `moved`. */
+  moved: activityMovedSchema.nullable(),
+  created_at: timestampSchema,
+});
+export type ActivityEntry = z.infer<typeof activityEntrySchema>;
+
+const pageOf = <T extends z.ZodType>(item: T) =>
+  z.object({
+    items: z.array(item),
+    /** Send it back as `cursor` for the next page. Null on the last one. */
+    next_cursor: z.string().nullable(),
+  });
+
+export const issuePageSchema = pageOf(issueSummarySchema);
+export type IssuePage = z.infer<typeof issuePageSchema>;
+export const commentPageSchema = pageOf(commentSchema);
+export type CommentPage = z.infer<typeof commentPageSchema>;
+export const activityPageSchema = pageOf(activityEntrySchema);
+export type ActivityPage = z.infer<typeof activityPageSchema>;
+
+/** `GET /api/issues/{idOrKey}`: the issue, its sub-issues, and the first page of its comments and Activity. */
+export const issueDetailSchema = issueSchema.extend({
+  comments: commentPageSchema,
+  activity: activityPageSchema,
+});
+export type IssueDetail = z.infer<typeof issueDetailSchema>;
+
+export const teamItemSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  /** The team's Triage project: where an issue goes when only the team is named. */
+  default_project_id: z.uuid(),
+  created_at: timestampSchema,
+});
+export const teamListSchema = z.object({ teams: z.array(teamItemSchema) });
+export type TeamList = z.infer<typeof teamListSchema>;
+
+export const projectItemSchema = z.object({
+  id: z.uuid(),
+  team_id: z.uuid(),
+  name: z.string(),
+  prefix: z.string(),
+  access: projectAccessSchema,
+  archived: z.boolean(),
+  created_at: timestampSchema,
+});
+export const projectListSchema = z.object({ projects: z.array(projectItemSchema) });
+export type ProjectList = z.infer<typeof projectListSchema>;
+
+export const memberItemSchema = z.object({
+  user_id: z.uuid(),
+  name: z.string().nullable(),
+  email: z.string(),
+  role: workspaceRoleSchema,
+});
+export const memberListSchema = z.object({ members: z.array(memberItemSchema) });
+export type MemberList = z.infer<typeof memberListSchema>;
+
+export const labelListSchema = z.object({ labels: z.array(labelRefSchema) });
+export type LabelList = z.infer<typeof labelListSchema>;
+
+/** The fixed workflow, in workflow order, with the priorities (highest first) for a client that builds a form. */
+export const statusListSchema = z.object({
+  statuses: z.array(z.object({ id: issueStatusSchema, name: z.string() })),
+  priorities: z.array(z.object({ id: issuePrioritySchema, name: z.string() })),
+});
+export type StatusList = z.infer<typeof statusListSchema>;
+
+export const searchHitSchema = z.object({
+  issue: issueSummarySchema,
+  /** Set when the words are in the description or a comment only, never when the title or key has them. */
+  match: z.object({ field: z.enum(['description', 'comment']), snippet: z.string() }).nullable(),
+  /** Set when the text was an old key of an issue that moved: that key. `issue.key` is where it lives now. */
+  moved_from: z.string().nullable(),
+});
+export type SearchHit = z.infer<typeof searchHitSchema>;
+export const searchResultSchema = z.object({ items: z.array(searchHitSchema) });
+export type SearchResult = z.infer<typeof searchResultSchema>;
+
+// Queries. Values are strings, as a query string has them; lists are comma-separated.
+
+const commaList = (item: z.ZodType, what: string) =>
+  z
+    .string()
+    .min(1)
+    .max(1000)
+    .refine((value) => value.split(',').every((part) => item.safeParse(part).success), {
+      message: `Must be a comma-separated list of ${what}`,
+    });
+
+const wholeNumber = z.string().regex(/^[0-9]{1,4}$/, 'Must be a whole number');
+const limitSchema = wholeNumber.refine((value) => Number(value) >= 1 && Number(value) <= ISSUE_API_PAGE_MAX, {
+  message: `Must be from 1 to ${ISSUE_API_PAGE_MAX}`,
+});
+const cursorQuery = z.string().min(1).max(512);
+/** Every word of a search is one more scan of the visible texts, so a search has few of them. */
+export const ISSUE_API_QUERY_MAX_WORDS = 8;
+const searchText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(ISSUE_API_QUERY_MAX_LENGTH)
+  .refine((text) => text.split(/\s+/).length <= ISSUE_API_QUERY_MAX_WORDS, {
+    message: `Use at most ${ISSUE_API_QUERY_MAX_WORDS} words`,
+  });
+
+export const issueSortSchema = z.enum(['updated_at', 'created_at', 'priority', 'due_date']);
+export type IssueSort = z.infer<typeof issueSortSchema>;
+
+/** `GET /api/workspaces/{workspaceId}/issues`. Every filter is optional; they all have to match. */
+export const issueListQuerySchema = z.strictObject({
+  team_id: commaList(uuidSchema, 'ids').optional(),
+  project_id: commaList(uuidSchema, 'ids').optional(),
+  status: commaList(issueStatusSchema, 'statuses').optional(),
+  priority: commaList(issuePrioritySchema, 'priorities').optional(),
+  /** Ids, `me`, or `none` for unassigned. */
+  assignee_id: commaList(z.union([uuidSchema, z.literal('me'), z.literal('none')]), 'ids, me or none').optional(),
+  /** Issues with any of these labels. */
+  label_id: commaList(uuidSchema, 'ids').optional(),
+  /** The sub-issues of one issue, or `none` for issues that are not sub-issues. */
+  parent_id: z.union([uuidSchema, z.literal('none')]).optional(),
+  /** Words in the title or the description; every word has to be in one of them. */
+  q: searchText.optional(),
+  sort: issueSortSchema.optional(),
+  order: z.enum(['asc', 'desc']).optional(),
+  limit: limitSchema.optional(),
+  cursor: cursorQuery.optional(),
+});
+export type IssueListQuery = z.infer<typeof issueListQuerySchema>;
+
+/** `GET /api/issues/{idOrKey}`. A key needs the workspace when several of yours have a project with that prefix. */
+export const issueGetQuerySchema = z.strictObject({
+  workspace_id: z.uuid().optional(),
+  comments_limit: limitSchema.optional(),
+  activity_limit: limitSchema.optional(),
+});
+export type IssueGetQuery = z.infer<typeof issueGetQuerySchema>;
+
+/** `GET /api/issues/{idOrKey}/comments` and `/activity`. */
+export const issuePageQuerySchema = z.strictObject({
+  workspace_id: z.uuid().optional(),
+  limit: limitSchema.optional(),
+  cursor: cursorQuery.optional(),
+});
+export type IssuePageQuery = z.infer<typeof issuePageQuerySchema>;
+
+/** The key needs the workspace for a write too, when it is ambiguous. */
+export const issueWriteQuerySchema = z.strictObject({ workspace_id: z.uuid().optional() });
+export type IssueWriteQuery = z.infer<typeof issueWriteQuerySchema>;
+
+export const teamListQuerySchema = z.strictObject({});
+export const projectListQuerySchema = z.strictObject({ team_id: z.uuid().optional() });
+export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
+
+/** `GET /api/workspaces/{workspaceId}/search`. */
+export const searchQuerySchema = z.strictObject({
+  q: searchText,
+  limit: limitSchema.optional(),
+});
+export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
+// Request bodies.
+
+/**
+ * `POST /api/workspaces/{workspaceId}/issues` is `issue.create`. Name the project, or the team to use its Triage
+ * project; a sub-issue (`parent_id`) may name neither and goes to its parent's project.
+ */
+export const createIssueBodySchema = z
+  .strictObject({
+    title: titleSchema,
+    project_id: uuidSchema.optional(),
+    team_id: uuidSchema.optional(),
+    description: textSchema.optional(),
+    status: issueStatusSchema.optional(),
+    priority: issuePrioritySchema.optional(),
+    assignee_id: uuidSchema.nullable().optional(),
+    label_ids: uniqueList(uuidSchema).optional(),
+    due_date: dateSchema.nullable().optional(),
+    parent_id: uuidSchema.nullable().optional(),
+  })
+  .refine((body) => !(body.project_id !== undefined && body.team_id !== undefined), {
+    message: 'Name the project or the team, not both',
+    path: ['team_id'],
+  })
+  .refine((body) => body.project_id !== undefined || body.team_id !== undefined || (body.parent_id ?? null) !== null, {
+    message: 'Name the project, or the team for its Triage project',
+    path: ['project_id'],
+  });
+export type CreateIssueBody = z.infer<typeof createIssueBodySchema>;
+
+/**
+ * `PATCH /api/issues/{idOrKey}`: the fields to change, each one mutation of the registry (`issue.set_title`,
+ * `issue.set_description`, `issue.set_status`, `issue.set_priority`, `issue.set_assignee`, `issue.set_due_date`,
+ * `issue.set_parent`), run in that order. `assignee_id: null` unassigns. A description is written against a version, so
+ * a change made since is a `409` and nobody's text is lost.
+ */
+export const updateIssueBodySchema = z
+  .strictObject({
+    title: titleSchema.optional(),
+    description: textSchema.optional(),
+    /** The `description_version` the new text is based on. Required with `description`. */
+    description_version: z.int().nonnegative().optional(),
+    status: issueStatusSchema.optional(),
+    priority: issuePrioritySchema.optional(),
+    assignee_id: uuidSchema.nullable().optional(),
+    due_date: dateSchema.nullable().optional(),
+    parent_id: uuidSchema.nullable().optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: 'Needs at least one field to change',
+  })
+  .refine((body) => (body.description === undefined) === (body.description_version === undefined), {
+    message: 'description and description_version go together',
+    path: ['description_version'],
+  });
+export type UpdateIssueBody = z.infer<typeof updateIssueBodySchema>;
+
+/** `POST /api/issues/{idOrKey}/comments` is `comment.create`. */
+export const createCommentBodySchema = z.strictObject({ body: bodySchema });
+export type CreateCommentBody = z.infer<typeof createCommentBodySchema>;
+
+/** `POST /api/issues/{idOrKey}/labels` is `issue.add_label`. */
+export const addIssueLabelBodySchema = z.strictObject({ label_id: uuidSchema });
+export type AddIssueLabelBody = z.infer<typeof addIssueLabelBodySchema>;

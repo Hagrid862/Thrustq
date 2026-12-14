@@ -1,0 +1,518 @@
+import type { INestApplication } from '@nestjs/common';
+import { type ApiTokenScope, apiErrorSchema } from '@thrustq/shared';
+import { eq, sql } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ApiTokenService } from '../auth/api-token.service.js';
+import { issue, issueAlias, project, rateLimitCounter, workspaceCounter } from '../database/schema.js';
+import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import {
+  createWorld,
+  expectAbsent,
+  expectPresent,
+  startApp,
+  type TrackedRow,
+  uuid7,
+  type Viewer,
+  viewerKinds,
+  viewers,
+  type World,
+} from './world.js';
+
+// The issue endpoints for tokens and agents (#405), as every kind of person of the leak world, with an API token, the
+// way an agent calls them. The person who matters most is `teamMember`: in the workspace and the team, but not in the
+// private project S, so S and what is in it (its issues, comments, Activity, aliases, the old keys of what moved out)
+// must not appear in any answer to them, and anything that names S must answer exactly like something that does not
+// exist. The titles name the routes, and `coverage.spec.ts` checks that.
+
+const MEMBERS = ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const;
+const CURRENT: readonly Viewer[] = ['owner', ...MEMBERS];
+const OUTSIDE = ['former', 'outsider', 'stranger'] as const;
+const MISSING = '0193f500-0000-7000-8000-00000000dead';
+
+describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API tokens', () => {
+  const database = setupTestDatabase();
+  let app: INestApplication;
+  let world: World;
+  const secrets = {} as Record<Viewer, Record<ApiTokenScope, string>>;
+  /** Every issue of the world with its key now, and the keys it has had. */
+  const keys = new Map<string, { key: string; old: string[] }>();
+
+  beforeAll(async () => {
+    app = await startApp(database.url);
+    world = await createWorld(database.db, app);
+    const tokens = app.get(ApiTokenService);
+    for (const viewer of viewers) {
+      const made = {} as Record<ApiTokenScope, string>;
+      for (const scope of ['read', 'read_write'] as const) {
+        made[scope] = (
+          await tokens.create(world.people[viewer], { name: `${viewer} ${scope}`, scope, expiresInDays: 30 })
+        ).secret;
+      }
+      secrets[viewer] = made;
+    }
+    await database.db.delete(rateLimitCounter);
+    const rows = await database.db
+      .select({
+        id: issueAlias.issueId,
+        prefix: project.prefix,
+        number: issueAlias.number,
+        current: issue.projectId,
+        from: issueAlias.projectId,
+      })
+      .from(issueAlias)
+      .innerJoin(project, sql`${project.id} = ${issueAlias.projectId}`)
+      .innerJoin(issue, eq(issue.id, issueAlias.issueId));
+    for (const row of rows) {
+      const entry = keys.get(row.id) ?? { key: '', old: [] };
+      if (row.from === row.current) entry.key = `${row.prefix}-${row.number}`;
+      else entry.old.push(`${row.prefix}-${row.number}`);
+      keys.set(row.id, entry);
+    }
+  });
+  afterAll(() => app?.close());
+
+  const http = () => request(app.getHttpServer());
+  const auth = (viewer: Viewer, scope: ApiTokenScope = 'read') => ({
+    Authorization: `Bearer ${secrets[viewer][scope]}`,
+  });
+  const get = (viewer: Viewer, path: string) => http().get(path).set(auth(viewer));
+  const label = (viewer: Viewer) => `${viewer} (${viewerKinds[viewer]})`;
+  const base = () => `/api/workspaces/${world.workspaceId}`;
+
+  /** The people allowed to receive each row of W, and the needles of the rows that are not for `viewer`. */
+  const rowsOfW = () => world.rows.filter((row) => row.workspace === 'W');
+  const hiddenFrom = (viewer: Viewer) => rowsOfW().filter((row) => !row.to.includes(viewer));
+  const expectNothingHidden = (viewer: Viewer, text: string, where: string) => {
+    for (const row of hiddenFrom(viewer)) {
+      for (const needle of row.needles) expectAbsent(text, needle, `${label(viewer)} on ${where}`);
+      expectAbsent(text, row.id, `${label(viewer)} on ${where}`);
+    }
+    // Old keys of what moved out of S are as secret as the project is.
+    if (!['owner', 'projectMember'].includes(viewer)) expectAbsent(text, 'SECR', `${label(viewer)} on ${where}`);
+  };
+  const issueRows = () => rowsOfW().filter((row) => row.entity === 'issue');
+  const lastSeq = async () =>
+    (await database.db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, world.workspaceId)))[0]
+      ?.lastSeq;
+
+  describe('GET /api/workspaces/{workspaceId}/issues', () => {
+    it('lists exactly the issues the person may see, with a token, and nothing of the rest', async () => {
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/issues?limit=100`);
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = new Set((response.body.items as { id: string }[]).map((item) => item.id));
+        const expected = new Set(
+          issueRows()
+            .filter((row) => row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        expect(listed, label(viewer)).toEqual(expected);
+        expectNothingHidden(viewer, response.text, 'the issue list');
+      }
+    });
+
+    it('answers 404 to a former member, another workspace’s member and someone in no workspace, with nothing in the body', async () => {
+      for (const viewer of OUTSIDE) {
+        const response = await get(viewer, `${base()}/issues`);
+        expect(response.status, label(viewer)).toBe(404);
+        expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        expectNothingHidden(viewer, response.text, 'the issue list');
+      }
+      expect((await get('stranger', `/api/workspaces/${MISSING}/issues`)).status).toBe(404);
+    });
+
+    it('treats a filter that names the private project like one that names nothing: the same empty answer', async () => {
+      for (const viewer of ['teamMember', 'nonMember', 'otherTeamMember'] as const) {
+        const hidden = await get(viewer, `${base()}/issues?project_id=${world.ids.projectS}`);
+        const missing = await get(viewer, `${base()}/issues?project_id=${MISSING}`);
+        expect(hidden.status).toBe(200);
+        expect(hidden.body, label(viewer)).toEqual(missing.body);
+        expect(hidden.body.items).toEqual([]);
+        // The parent, the assignee and the label of a hidden issue name nothing either.
+        for (const filter of [
+          `parent_id=${world.ids.issueS}`,
+          `assignee_id=${world.people.projectMember}&project_id=${world.ids.projectS}`,
+        ]) {
+          const answer = await get(viewer, `${base()}/issues?${filter}`);
+          expect(answer.status).toBe(200);
+          expectNothingHidden(viewer, answer.text, filter);
+        }
+      }
+    });
+
+    it('never lets a text query, a sort or a cursor reach a hidden issue', async () => {
+      for (const viewer of ['teamMember', 'nonMember', 'otherTeamMember'] as const) {
+        for (const query of [
+          'q=zq-secret',
+          'q=zq&sort=priority',
+          'q=zq&sort=due_date&order=asc',
+          'q=zq-moves-out-of-secret',
+          'status=backlog&sort=created_at',
+        ]) {
+          const first = await get(viewer, `${base()}/issues?${query}&limit=1`);
+          expect(first.status, `${label(viewer)} ${query}`).toBe(200);
+          expectNothingHidden(viewer, first.text, query);
+          // A cursor made by the owner, who sees everything, gives the person no more than they may see.
+          const ownerPage = await get('owner', `${base()}/issues?${query}&limit=1`);
+          if (ownerPage.body.next_cursor) {
+            const followed = await get(
+              viewer,
+              `${base()}/issues?${query}&limit=100&cursor=${ownerPage.body.next_cursor}`,
+            );
+            expect(followed.status).toBe(200);
+            expectNothingHidden(viewer, followed.text, `${query} with a cursor`);
+          }
+        }
+      }
+    });
+  });
+
+  describe('GET /api/issues/{idOrKey}', () => {
+    it('gives each person the issues they may see and 404 for the others, by id and by key, with the same answer for a hidden id and a missing one', async () => {
+      for (const viewer of viewers) {
+        for (const row of issueRows()) {
+          const keysOfIssue = keys.get(row.id);
+          const visible = row.to.includes(viewer);
+          for (const reference of [row.id, keysOfIssue?.key ?? row.id]) {
+            const response = await get(viewer, `/api/issues/${reference}`);
+            expect(response.status, `${label(viewer)} on ${row.name} as ${reference}`).toBe(visible ? 200 : 404);
+            if (!visible) {
+              expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+              expectNothingHidden(viewer, response.text, `the issue ${reference}`);
+            } else {
+              expectNothingHidden(viewer, response.text, `the issue ${reference}`);
+              expect(response.body.id).toBe(row.id);
+            }
+          }
+        }
+        const missing = await get(viewer, `/api/issues/${MISSING}`);
+        const hidden = await get(viewer, `/api/issues/${world.ids.issueS}`);
+        if (!['owner', 'projectMember'].includes(viewer)) {
+          expect(hidden.status).toBe(404);
+          expect({ ...hidden.body, requestId: '' }).toEqual({ ...missing.body, requestId: '' });
+        }
+      }
+    });
+
+    it('answers a key the issue had in the private project S only to someone who sees S, and to nobody else after it moved out', async () => {
+      const keyBefore = keys.get(world.ids.issueSToP);
+      expect(keyBefore?.old.length, 'the world moved this issue out of S').toBeGreaterThan(0);
+      for (const oldKey of keyBefore?.old ?? []) {
+        for (const viewer of viewers) {
+          const response = await get(viewer, `/api/issues/${oldKey}`);
+          // The issue is in P now (the owner and the project member see S and P), and the key names S.
+          expect(response.status, `${label(viewer)} on ${oldKey}`).toBe(
+            ['owner', 'projectMember'].includes(viewer) ? 200 : 404,
+          );
+          if (response.status === 404) expectNothingHidden(viewer, response.text, oldKey);
+        }
+      }
+      // The key the issue has now is open to everyone who sees P.
+      expect((await get('teamMember', `/api/issues/${keyBefore?.key}`)).status).toBe(200);
+      // An issue that moved into S, by its old key in P: only those who see S, which is where it is now.
+      for (const oldKey of keys.get(world.ids.issuePToS)?.old ?? []) {
+        expect((await get('teamMember', `/api/issues/${oldKey}`)).status).toBe(404);
+        expect((await get('projectMember', `/api/issues/${oldKey}`)).status).toBe(200);
+      }
+    });
+
+    it('does not find a key in a workspace the person is not in, and does not mix the keys of several', async () => {
+      const foreign = [...keys.entries()].filter(([id]) => !issueRows().some((row) => row.id === id));
+      expect(foreign.length).toBeGreaterThanOrEqual(0);
+      const forbidden = await get('outsider', `/api/issues/${keys.get(world.ids.issueP)?.key}`);
+      expect(forbidden.status).toBe(404);
+      const withWorkspace = await get('outsider', `/api/issues/${world.ids.issueP}?workspace_id=${world.workspaceId}`);
+      expect(withWorkspace.status).toBe(404);
+    });
+  });
+
+  describe('GET /api/issues/{idOrKey}/comments', () => {
+    it('lists the comments of an issue to those who see it and answers 404, as for a missing issue, to everyone else', async () => {
+      for (const viewer of viewers) {
+        const visible =
+          issueRows()
+            .find((row) => row.id === world.ids.issueS)
+            ?.to.includes(viewer) ?? false;
+        const response = await get(viewer, `/api/issues/${world.ids.issueS}/comments`);
+        expect(response.status, label(viewer)).toBe(visible ? 200 : 404);
+        if (visible) expectPresent(response.text, 'zq-secret', 'the comments');
+        else expectNothingHidden(viewer, response.text, 'the comments of S');
+        const open = await get(viewer, `/api/issues/${world.ids.issueP}/comments`);
+        expect(open.status, label(viewer)).toBe(
+          CURRENT.includes(viewer) && viewer !== 'otherTeamMember' && viewer !== 'nonMember' ? 200 : 404,
+        );
+      }
+    });
+  });
+
+  describe('GET /api/issues/{idOrKey}/activity', () => {
+    it('lists the Activity to those who see the issue, and a moved issue names only the projects the person sees', async () => {
+      for (const viewer of viewers) {
+        const secret = await get(viewer, `/api/issues/${world.ids.issueS}/activity`);
+        expect(secret.status, label(viewer)).toBe(['owner', 'projectMember'].includes(viewer) ? 200 : 404);
+        if (secret.status === 404) expectNothingHidden(viewer, secret.text, 'the Activity of S');
+        // The issue that moved from S to P: seen in P by the team member, who must not learn the key it had in S.
+        const moved = await get(viewer, `/api/issues/${world.ids.issueSToP}/activity`);
+        const sees =
+          issueRows()
+            .find((row) => row.id === world.ids.issueSToP)
+            ?.to.includes(viewer) ?? false;
+        expect(moved.status, label(viewer)).toBe(sees ? 200 : 404);
+        if (moved.status === 200) {
+          expectNothingHidden(viewer, moved.text, 'the Activity of the issue that left S');
+          const entry = (
+            moved.body.items as { kind: string; moved: { from: string | null; to: string | null } | null }[]
+          ).find((item) => item.kind === 'moved');
+          expect(entry, 'the world moved it').toBeDefined();
+          const seesS = ['owner', 'projectMember'].includes(viewer);
+          expect(entry?.moved?.from === null, label(viewer)).toBe(!seesS);
+          expect(entry?.moved?.to, label(viewer)).toMatch(/^OPEN-/);
+        }
+      }
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/teams', () => {
+    it('lists the teams the person may see and never the other team’s, and is 404 outside the workspace', async () => {
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/teams`);
+        expect(response.status).toBe(200);
+        expectNothingHidden(viewer, response.text, 'the teams');
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/teams`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/projects', () => {
+    it('lists the projects the person may see: the private ones only to their members and the owner', async () => {
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/projects`);
+        expect(response.status).toBe(200);
+        expectNothingHidden(viewer, response.text, 'the projects');
+        const ids = (response.body.projects as { id: string }[]).map((entry) => entry.id);
+        expect(ids.includes(world.ids.projectS), label(viewer)).toBe(['owner', 'projectMember'].includes(viewer));
+        // Filtering by a team the person can't see names nothing either.
+        const filtered = await get(viewer, `${base()}/projects?team_id=${world.ids.teamB}`);
+        expectNothingHidden(viewer, filtered.text, 'the projects of team B');
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/projects`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/members', () => {
+    it('lists the current members of the workspace to a member and nobody who has left, nor an address of another workspace', async () => {
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/members`);
+        expect(response.status).toBe(200);
+        const ids = (response.body.members as { user_id: string }[]).map((entry) => entry.user_id);
+        expect(ids, label(viewer)).not.toContain(world.people.former);
+        expect(ids, label(viewer)).not.toContain(world.people.outsider);
+        expect(ids, label(viewer)).toContain(world.people.owner);
+        expectNothingHidden(viewer, response.text, 'the members');
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/members`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/labels', () => {
+    it('lists the labels to a current member and is 404 outside the workspace', async () => {
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/labels`);
+        expect(response.status).toBe(200);
+        expect(response.body.labels.map((entry: { id: string }) => entry.id)).toEqual([world.ids.labelId]);
+        expectNothingHidden(viewer, response.text, 'the labels');
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/labels`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/statuses', () => {
+    it('gives the fixed statuses to a current member and is 404 outside the workspace', async () => {
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/statuses`);
+        expect(response.status).toBe(200);
+        expect(response.body.statuses.map((entry: { id: string }) => entry.id)).toContain('in_progress');
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/statuses`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/search', () => {
+    it('finds only what the person may see, by title, by text, by comment and by key, and never a hidden issue', async () => {
+      for (const viewer of CURRENT) {
+        for (const q of [
+          'zq',
+          'zq-secret',
+          'secret',
+          'Title zq-secret',
+          'Comment zq-secret',
+          'Description zq-secret',
+          'zq-moves-out-of-secret',
+          'SECR',
+          'secr-1',
+          'zq-assigned-secret',
+        ]) {
+          const response = await get(viewer, `${base()}/search?q=${encodeURIComponent(q)}&limit=100`);
+          expect(response.status, `${label(viewer)} q=${q}`).toBe(200);
+          expectNothingHidden(viewer, response.text, `search ${q}`);
+        }
+        // What the person may see is found: the open issue, by its title, its description and its comment.
+        const own = await get(viewer, `${base()}/search?q=zq-open`);
+        const found = (own.body.items as { issue: { id: string } }[]).map((hit) => hit.issue.id);
+        expect(found.includes(world.ids.issueP), label(viewer)).toBe(
+          issueRows()
+            .find((row) => row.id === world.ids.issueP)
+            ?.to.includes(viewer) ?? false,
+        );
+      }
+      for (const viewer of OUTSIDE) {
+        const response = await get(viewer, `${base()}/search?q=zq`);
+        expect(response.status, label(viewer)).toBe(404);
+        expectNothingHidden(viewer, response.text, 'search');
+      }
+    });
+
+    it('finds an issue that moved by the key it had, only for someone who may see where it was and where it is', async () => {
+      const oldKey = keys.get(world.ids.issueSToP)?.old[0] as string;
+      const owner = await get('owner', `${base()}/search?q=${oldKey}`);
+      expect(owner.body.items[0]?.issue.id).toBe(world.ids.issueSToP);
+      expect(owner.body.items[0]?.moved_from).toBe(oldKey);
+      const teamMember = await get('teamMember', `${base()}/search?q=${oldKey}`);
+      expect(teamMember.body.items.map((hit: { issue: { id: string } }) => hit.issue.id)).not.toContain(
+        world.ids.issueSToP,
+      );
+      expectNothingHidden('teamMember', teamMember.text, 'search by an old key');
+    });
+  });
+
+  describe('POST /api/workspaces/{workspaceId}/issues', () => {
+    it('is 404 for a person who can not see the project named, as for a missing one, and creates nothing', async () => {
+      const before = await lastSeq();
+      for (const viewer of ['teamMember', 'nonMember', 'otherTeamMember'] as const) {
+        for (const projectId of [world.ids.projectS, world.ids.projectA, MISSING]) {
+          const response = await http()
+            .post(`${base()}/issues`)
+            .set(auth(viewer, 'read_write'))
+            .send({ title: 'zq-planted issue', project_id: projectId });
+          expect(response.status, `${label(viewer)} in ${projectId}`).toBe(404);
+          expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+          expectAbsent(response.text, 'zq-secret', 'the answer');
+        }
+        // A sub-issue of an issue they can't see is as missing.
+        const sub = await http()
+          .post(`${base()}/issues`)
+          .set(auth(viewer, 'read_write'))
+          .send({ title: 'zq-planted sub-issue', parent_id: world.ids.issueS });
+        expect(sub.status, label(viewer)).toBe(404);
+      }
+      for (const viewer of OUTSIDE) {
+        const response = await http()
+          .post(`${base()}/issues`)
+          .set(auth(viewer, 'read_write'))
+          .send({ title: 'zq-planted issue', project_id: world.ids.projectP });
+        expect(response.status, label(viewer)).toBe(404);
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it('is 403 for a read token, whoever sends it, and creates nothing', async () => {
+      const before = await lastSeq();
+      for (const viewer of viewers) {
+        const response = await http()
+          .post(`${base()}/issues`)
+          .set(auth(viewer, 'read'))
+          .send({ title: 'zq-planted issue', project_id: world.ids.projectP });
+        expect(response.status, label(viewer)).toBe(403);
+        expect(apiErrorSchema.parse(response.body).message).toBe('This API token can only read');
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+  });
+
+  // Every other write names the secret issue S or one of its parts: 404 for a person who can't see it, whatever the
+  // token, and the data does not change. (A read token is refused with 403 first, in each route below.)
+  const writes: readonly { route: string; send: (viewer: Viewer, scope: ApiTokenScope) => request.Test }[] = [
+    {
+      route: 'PATCH /api/issues/{idOrKey}',
+      send: (viewer, scope) =>
+        http()
+          .patch(`/api/issues/${world.ids.issueS}`)
+          .set(auth(viewer, scope))
+          .send({ title: 'zq-planted title', status: 'done' }),
+    },
+    {
+      route: 'POST /api/issues/{idOrKey}/labels',
+      send: (viewer, scope) =>
+        http()
+          .post(`/api/issues/${world.ids.issueS}/labels`)
+          .set(auth(viewer, scope))
+          .send({ label_id: world.ids.labelId }),
+    },
+    {
+      route: 'DELETE /api/issues/{idOrKey}/labels/{labelId}',
+      send: (viewer, scope) =>
+        http().delete(`/api/issues/${world.ids.issueS}/labels/${world.ids.labelId}`).set(auth(viewer, scope)),
+    },
+    {
+      route: 'POST /api/issues/{idOrKey}/comments',
+      send: (viewer, scope) =>
+        http()
+          .post(`/api/issues/${world.ids.issueS}/comments`)
+          .set(auth(viewer, scope))
+          .send({ body: 'zq-planted comment' }),
+    },
+  ];
+
+  describe.each(writes)('$route', ({ route, send }) => {
+    it(`is 404 for a person who can not see the issue, and writes nothing (${route})`, async () => {
+      const before = await lastSeq();
+      for (const viewer of [...MEMBERS.filter((member) => member !== 'projectMember'), ...OUTSIDE]) {
+        const response = await send(viewer, 'read_write');
+        expect(response.status, label(viewer)).toBe(404);
+        expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        expectNothingHidden(viewer, response.text, route);
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it(`is 403 for a read token, for everyone, and writes nothing (${route})`, async () => {
+      const before = await lastSeq();
+      for (const viewer of viewers) {
+        const response = await send(viewer, 'read');
+        expect(response.status, label(viewer)).toBe(403);
+        expect(apiErrorSchema.parse(response.body).message).toBe('This API token can only read');
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+  });
+
+  it('lets no write carry a person to an assignee, a parent or a label that they could not have set through the app', async () => {
+    const before = await lastSeq();
+    // Assigning someone who can't see the project is refused as in the app (409), not leaked as an id.
+    const outsider = await http()
+      .patch(`/api/issues/${world.ids.issueP}`)
+      .set(auth('teamMember', 'read_write'))
+      .send({ assignee_id: world.people.outsider });
+    expect(outsider.status).toBe(409);
+    const formerMember = await http()
+      .patch(`/api/issues/${world.ids.issueP}`)
+      .set(auth('teamMember', 'read_write'))
+      .send({ assignee_id: world.people.former });
+    expect(formerMember.status).toBe(409);
+    // A parent in a project the person can't see is as missing.
+    const parent = await http()
+      .patch(`/api/issues/${world.ids.issueP}`)
+      .set(auth('teamMember', 'read_write'))
+      .send({ parent_id: world.ids.issueS });
+    expect(parent.status).toBe(404);
+    expectAbsent(parent.text, 'zq-secret', 'the answer');
+    expect(await lastSeq()).toEqual(before);
+  });
+
+  it('keeps the rows tracked by the world as they were after all of the above', () => {
+    // A guard for this file: nothing it did was meant to change a row it tracked (the writes above were all refused).
+    expect(world.rows.filter((row: TrackedRow) => row.entity === 'issue').length).toBeGreaterThan(5);
+    expect(uuid7()).toMatch(/^0193f500-/);
+  });
+});

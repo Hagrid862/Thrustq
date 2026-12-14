@@ -95,9 +95,12 @@ describe('the project contract', () => {
       paths: Record<string, Record<string, { requestBody?: unknown }>>;
       components: { schemas: Record<string, unknown> };
     };
-    expect(Object.keys(document.paths).filter((path) => /project|prefix|triage/i.test(path))).toEqual([
-      '/api/projects/{projectId}/access-impact',
-    ]);
+    // Besides the dry run, the read-only list of the projects a token or a session may see (#405): it takes no prefix.
+    expect(
+      Object.keys(document.paths)
+        .filter((path) => /project|prefix|triage/i.test(path))
+        .sort(),
+    ).toEqual(['/api/projects/{projectId}/access-impact', '/api/workspaces/{workspaceId}/projects']);
     const resolve = (node: unknown): unknown => {
       const ref = (node as { $ref?: string } | undefined)?.$ref;
       return ref ? document.components.schemas[ref.slice(ref.lastIndexOf('/') + 1)] : node;

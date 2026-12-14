@@ -12,7 +12,7 @@ import type { MutationName } from '@thrustq/shared';
  * - `token`: the holder of a secret token, not a session (invitations).
  * - `read`: returns workspace data, filtered by the permission rule.
  * - `owner`: owners only (read or write).
- * - `write`: the sync push; every mutation of it is in `MUTATIONS`.
+ * - `write`: the sync push and the issue write endpoints (#405); every mutation of them is in `MUTATIONS`.
  * - `scaffold`: the example module, in-memory demo data, no workspace data.
  */
 export type RouteKind = 'public' | 'own' | 'token' | 'read' | 'owner' | 'write' | 'scaffold';
@@ -38,6 +38,7 @@ export interface RouteEntry {
     | 'owner-actions.spec.ts'
     | 'access-loss.spec.ts'
     | 'token-reach.spec.ts'
+    | 'issue-api-paths.spec.ts'
     | null;
 }
 
@@ -72,6 +73,30 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'DELETE /api/invitations/{invitationId}': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/invitations/lookup': { reach: 'public', kind: 'token', testedIn: 'rest-paths.spec.ts' },
   'POST /api/invitations/accept': { reach: 'cookie', kind: 'token', testedIn: 'rest-paths.spec.ts' },
+  // The issue endpoints for tokens and agents (#405). Reads open to any token, writes to a `read_write` token.
+  'GET /api/workspaces/{workspaceId}/issues': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'POST /api/workspaces/{workspaceId}/issues': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'GET /api/workspaces/{workspaceId}/teams': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/projects': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/members': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/labels': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/statuses': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/search': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/issues/{idOrKey}': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/issues/{idOrKey}/comments': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/issues/{idOrKey}/activity': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'PATCH /api/issues/{idOrKey}': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
+  'POST /api/issues/{idOrKey}/labels': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
+  'DELETE /api/issues/{idOrKey}/labels/{labelId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'POST /api/issues/{idOrKey}/comments': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/examples/{id}': { reach: 'cookie', kind: 'scaffold', testedIn: null },
   'POST /api/examples': { reach: 'cookie', kind: 'scaffold', testedIn: null },
 };

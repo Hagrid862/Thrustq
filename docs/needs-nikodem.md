@@ -70,3 +70,11 @@ Blocks: nothing. There is no Figma page for "API tokens" (the Figwright plugin w
 
 1. Decide whether the screen needs a design. If so, ask an agent for a Figma page, referencing #404. Otherwise nothing to do.
 2. After the first deploy with it (#141), make a token for yourself on the live app, call `GET /api/auth/me` with it (`curl -H 'Authorization: Bearer tq_pat_…'`), check **Last used** in the list, then revoke it and check the call answers 401. This also confirms on the real edge that `TRUSTED_PROXY_HOPS` counts failed token lookups per your own address.
+
+## #405 Try the issue API once against production
+
+Blocks: nothing. The endpoints work and are tested without it; this is the check that the production deploy, the proxy and a real token agree (#141 first).
+
+1. In the web app open **API tokens** (workspace menu), make a **Read only** token that expires in 7 days, and copy it.
+2. Run the first two examples of [the issue API guide](guides/api.md) against your domain (`GET /api/auth/me`, then `GET /api/workspaces/$WS/issues?limit=3`) and check that the answers are your own issues.
+3. Make a **Read and write** token only when an agent needs it (#406), and keep it out of the repository.

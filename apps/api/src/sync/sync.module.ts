@@ -10,5 +10,6 @@ import { SyncController } from './sync.controller.js';
   imports: [ActorModule, PermissionModule],
   controllers: [SyncController],
   providers: [PullService, PushService],
+  exports: [PushService],
 })
 export class SyncModule {}

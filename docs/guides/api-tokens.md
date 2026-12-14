@@ -24,14 +24,16 @@ You can have at most **20 active tokens** (not revoked and not expired); the 21s
 
 ## What a token can reach
 
-Tokens are **deny-by-default**. A request with `Authorization: Bearer` is refused with `403 forbidden` on every route unless that route opted in with `@AllowApiToken(...)`. Today exactly two routes opt in, both read-only:
+Tokens are **deny-by-default**. A request with `Authorization: Bearer` is refused with `403 forbidden` on every route unless that route opted in with `@AllowApiToken(...)`. Two routes are for the token itself; the rest are the [issue endpoints](api.md) of [#405](https://github.com/Hagrid862/Thrustq/issues/405):
 
 | Route | Opens to |
 | --- | --- |
 | `GET /api/auth/me` | any valid token: who the token acts as |
 | `GET /api/tokens/self` | any valid token: its own `name`, `scope`, `expiresAt`, `lastUsedAt` (never the secret) |
+| `GET /api/workspaces/{workspaceId}/issues`, `…/teams`, `…/projects`, `…/members`, `…/labels`, `…/statuses`, `…/search`, `GET /api/issues/{idOrKey}` with `…/comments` and `…/activity` | any valid token (**read**) |
+| `POST /api/workspaces/{workspaceId}/issues`, `PATCH /api/issues/{idOrKey}`, `POST` and `DELETE` on `…/labels`, `POST …/comments` | a token made with **Read and write** |
 
-Everything else stays with the browser session: the sync protocol (pull and push), the workspace export, invitations, creating a workspace, the impact routes, sign-in and sign-out, and `/api/tokens` itself. **A token can't create, list or revoke tokens**, so a leaked token can't mint a longer-lived one. The issue endpoints for tokens and agents ([#405](https://github.com/Hagrid862/Thrustq/issues/405)) open their own routes one by one.
+Everything else stays with the browser session: the sync protocol (pull and push), the workspace export, invitations, creating a workspace, the impact routes, sign-in and sign-out, and `/api/tokens` itself. **A token can't create, list or revoke tokens**, so a leaked token can't mint a longer-lived one. A `Read and write` token can change issues, comments and labels, and nothing about people: no invitation, no membership, no project or team settings, no archiving or deleting.
 
 The scope narrows an opted-in route: `read` is any valid token, `read_write` asks for a token made with that scope (a `read` token gets `403 "This API token can only read"`). The route says which it wants; it is never guessed from the HTTP method. A client that wants to know what its token may do asks `GET /api/tokens/self` and reads `scope`, instead of parsing messages.
 
@@ -56,7 +58,7 @@ A token request needs no `Origin` (curl, Node and MCP clients send none). A fore
 ## Revoke a leaked token
 
 1. Sign in to the web app, open **API tokens** and press **Revoke** next to the token, then confirm. It stops working on its next request. You don't need to know the secret: tokens are listed by name.
-2. If you don't know which one leaked, revoke them all and make new ones. Check **Last used** first: a token that shows a use you don't recognise was probably used by someone else. Once routes that write open to tokens, a `Read and write` token can also have changed things (and, through them, invited people) that stay after the revoke: check **Members** and the pending invitations, and remove anyone you don't know.
+2. If you don't know which one leaked, revoke them all and make new ones. Check **Last used** first: a token that shows a use you don't recognise was probably used by someone else. A `Read and write` token may have changed issues, comments, labels and assignees that stay after the revoke: look at the Activity of the issues it touched (the actor is you) and at **Members** and the pending invitations. Tokens can't invite or remove people, so those need no check for a token.
 3. Also remove the secret from where it leaked (rewrite the history, rotate the chat, delete the log line). Revoking makes the secret useless, but it is still a secret that belonged to you.
 
 Revoking is final and immediate. There is no "undo".
@@ -66,6 +68,6 @@ Revoking is final and immediate. There is no "undo".
 - `POST /api/tokens` `{ name, scope: "read" | "read_write", expiresInDays }` answers `201` with `{ token, secret }` (`Cache-Control: no-store`), the only time the secret is ever sent. `GET /api/tokens` lists your tokens that are not revoked. `DELETE /api/tokens/{tokenId}` revokes one (repeating it is fine, a token that is not yours is `404`). `GET /api/tokens/self` is the calling token's metadata (`404` for a cookie request). The first three need the browser session and the usual `Origin` check.
 - Only the SHA-256 of the whole token (prefix included) is stored, as 32 bytes, looked up by its unique value and compared in constant time. `last_used_at` is written at most once a minute per token.
 - The log has `api_token_created`, `api_token_revoked` (by id) and `api_token_rate_limited`. The secret, the `Authorization` header and any hash appear in no log, error body or OpenAPI example. Examples use the placeholder `tq_pat_…`.
-- A route opens to tokens with `@AllowApiToken('read' | 'read_write')` on the method, never on the class, and an entry with the same reach in `apps/api/src/leak-suite/paths.ts`. `leak-suite/token-reach.spec.ts` fails if the two disagree with each other or with the OpenAPI contract, and sends a token to every route that is not open to prove each answers `403` and changes nothing. See [the API README](../../apps/api/README.md#api-tokens).
+- A route opens to tokens with `@AllowApiToken('read' | 'read_write')` on the method, never on the class, and an entry with the same reach in `apps/api/src/leak-suite/paths.ts`; the issue endpoints do (see [the issue API](api.md)). `leak-suite/token-reach.spec.ts` fails if the two disagree with each other or with the OpenAPI contract, and sends a token to every route that is not open to prove each answers `403` and changes nothing. See [the API README](../../apps/api/README.md#api-tokens).
 - A later "deactivate a person" feature must revoke that person's tokens. There is no such state today, and deleting a user deletes their tokens (`ON DELETE CASCADE`).
 - The web page is `apps/web/components/api-tokens-page.tsx`. It has no Figma frame; it follows `docs/design`.

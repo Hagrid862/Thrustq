@@ -32,6 +32,8 @@ export const apiErrorSchema = z.object({
   message: z.string(),
   /** Only for `validation_failed`. */
   issues: z.array(apiErrorIssueSchema).optional(),
+  /** Only for a `409` on a description update: the issue's current `description_version`. */
+  current_version: z.int().nonnegative().optional(),
   /** Matches the `x-request-id` response header and the server logs. */
   requestId: z.string(),
 });

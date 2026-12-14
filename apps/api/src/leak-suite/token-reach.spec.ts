@@ -16,17 +16,16 @@ import { ROUTES, type TokenReach } from './paths.js';
 import { createWorld, expectAbsent, pullBody, startApp, uuid7, type Viewer, viewers, type World } from './world.js';
 
 // API tokens in the leak suite (#404, epic #403). Tokens are deny-by-default: a request with `Authorization: Bearer`
-// reaches only the routes whose handler opted in with `@AllowApiToken(...)`, and today that is `GET /api/auth/me` and
-// `GET /api/tokens/self`. This file proves it in two ways, and neither can be passed by forgetting a route:
+// reaches only the routes whose handler opted in with `@AllowApiToken(...)`: `GET /api/auth/me`, `GET /api/tokens/self`
+// and, since #405, the issue endpoints. This file proves it in two ways, and neither can be passed by forgetting a route:
 //
 // (a) Static, no database: the reach inventory in `paths.ts` equals the OpenAPI contract and equals the decorators
 //     found on the controllers, and no `@Public()` route has one.
 // (b) Integration: a valid `read_write` token is sent to every route the inventory calls `cookie`, as every kind of
 //     person of the world, and each answers 403 and changes nothing: no row, no `last_used_at`, no failure counted.
 //
-// With no workspace route open to tokens in #404, (b) is the whole leak surface: a token of someone without access to
-// the private project S reads, lists, searches and changes nothing of it. The per-route read and write cases of each
-// route come with that route (#405).
+// The routes that opted in (#405) have their own leak cases in `issue-api-paths.spec.ts`: a token of someone without
+// access to the private project S reads, lists, searches and changes nothing of it there.
 
 const contract = JSON.parse(readFileSync(new URL('../../openapi.json', import.meta.url), 'utf8')) as {
   paths: Record<string, Record<string, unknown>>;
@@ -94,11 +93,32 @@ describe('token reach, the static guard', () => {
     for (const [route, { both }] of reachByDecorators()) expect(both, route).toBe(false);
   });
 
-  it('opens exactly GET /api/auth/me and GET /api/tokens/self to tokens in #404', () => {
+  it('opens exactly the routes below to tokens, each with the scope it asks for', () => {
     const open = Object.entries(ROUTES)
       .filter(([, entry]) => entry.reach === 'read' || entry.reach === 'read_write')
       .map(([route, entry]) => `${route}: ${entry.reach}`);
-    expect(open.sort()).toEqual(['GET /api/auth/me: read', 'GET /api/tokens/self: read']);
+    expect(open.sort()).toEqual(
+      [
+        'GET /api/auth/me: read',
+        'GET /api/tokens/self: read',
+        // The issue endpoints (#405): reads for any token, every write for a token made with `read_write`.
+        'GET /api/workspaces/{workspaceId}/issues: read',
+        'POST /api/workspaces/{workspaceId}/issues: read_write',
+        'GET /api/workspaces/{workspaceId}/teams: read',
+        'GET /api/workspaces/{workspaceId}/projects: read',
+        'GET /api/workspaces/{workspaceId}/members: read',
+        'GET /api/workspaces/{workspaceId}/labels: read',
+        'GET /api/workspaces/{workspaceId}/statuses: read',
+        'GET /api/workspaces/{workspaceId}/search: read',
+        'GET /api/issues/{idOrKey}: read',
+        'GET /api/issues/{idOrKey}/comments: read',
+        'GET /api/issues/{idOrKey}/activity: read',
+        'PATCH /api/issues/{idOrKey}: read_write',
+        'POST /api/issues/{idOrKey}/labels: read_write',
+        'DELETE /api/issues/{idOrKey}/labels/{labelId}: read_write',
+        'POST /api/issues/{idOrKey}/comments: read_write',
+      ].sort(),
+    );
   });
 });
 

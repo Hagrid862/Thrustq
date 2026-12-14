@@ -129,6 +129,8 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'issue.move': 'member',
   'issue.add_label': 'member',
   'issue.remove_label': 'member',
+  'issue_relation.add': 'member',
+  'issue_relation.remove': 'member',
   'comment.create': 'member',
   'comment.edit': 'member',
   'comment.delete': 'member',

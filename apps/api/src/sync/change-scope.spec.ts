@@ -22,6 +22,7 @@ import {
   createIssue,
   createIssueAlias,
   createIssueLabel,
+  createIssueRelation,
   createLabel,
   createProject,
   createProjectMember,
@@ -209,6 +210,21 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         expect(f.oldAlias.projectId).not.toBe(f.project.id);
         expect(await upserted('issue_alias', f.oldAlias.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id, refProjectId: f.oldAlias.projectId }),
+        );
+      },
+      issue_relation: async () => {
+        // The issue's project, and the other issue's project as a reference when it is another one.
+        const sameProject = await createIssue(database.db, { projectId: f.project.id, creatorId: f.owner.userId });
+        const within = await createIssueRelation(database.db, { issueId: f.issue.id, relatedIssueId: sameProject.id });
+        expect(await upserted('issue_relation', within.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+        // To an issue of another project: both projects, the issue's own first.
+        const elsewhere = await createIssueRelation(database.db, { issueId: f.issue.id });
+        const [theirs] = await database.db.select().from(issue).where(eq(issue.id, elsewhere.relatedIssueId));
+        expect(theirs?.projectId).not.toBe(f.project.id);
+        expect(await upserted('issue_relation', elsewhere.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, refProjectId: theirs?.projectId }),
         );
       },
       issue_label: async () => {

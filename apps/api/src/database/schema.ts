@@ -14,9 +14,11 @@ import {
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
+  type IssueRelationType,
   type IssueStatus,
   invitationKindSchema,
   issuePrioritySchema,
+  issueRelationTypeSchema,
   issueStatusSchema,
   type LabelColor,
   labelColorSchema,
@@ -499,6 +501,42 @@ export const issueLabel = pgTable(
   ],
 );
 
+/**
+ * A relation between two issues (P15, docs/product/glossary.md "relation"): `issue_id` blocks, or is a duplicate of,
+ * `related_issue_id`. `related` is stored once, in id order (`issue_id` < `related_issue_id`), so one row is both
+ * sides. One row per pair and type. Rows are written and removed only by `issue_relation.add` and `.remove`; people
+ * who can see both issues receive the row, nobody else.
+ */
+export const issueRelation = pgTable(
+  'issue_relation',
+  {
+    id: id(),
+    /** Copied from the issues' project, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    relatedIssueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    type: text().$type<IssueRelationType>().notNull(),
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_relation_issue_id_related_issue_id_type_unique').on(t.issueId, t.relatedIssueId, t.type),
+    index('issue_relation_related_issue_id_idx').on(t.relatedIssueId),
+    check('issue_relation_type_check', isOneOf(t.type, issueRelationTypeSchema.options)),
+    check('issue_relation_distinct_check', sql`${t.issueId} <> ${t.relatedIssueId}`),
+    // `related` has no direction: one row, in id order.
+    check('issue_relation_related_order_check', sql`${t.type} <> 'related' or ${t.issueId} < ${t.relatedIssueId}`),
+  ],
+);
+
 /** Only the author edits or deletes. Deleting removes the row. */
 export const comment = pgTable(
   'comment',
@@ -547,7 +585,10 @@ export const activityEvent = pgTable(
   ],
 );
 
-/** The projects named by a `moved` entry, apart from it so each viewer gets only the ones they can see. */
+/**
+ * The projects named by a `moved` entry, and the other issue of a relation entry (`side` `other`: its project and
+ * number), apart from the entry so each viewer gets only the ones they can see.
+ */
 export const activityEventRef = pgTable(
   'activity_event_ref',
   {
@@ -898,6 +939,8 @@ export type IssueAlias = typeof issueAlias.$inferSelect;
 export type NewIssueAlias = typeof issueAlias.$inferInsert;
 export type Label = typeof label.$inferSelect;
 export type NewLabel = typeof label.$inferInsert;
+export type IssueRelation = typeof issueRelation.$inferSelect;
+export type NewIssueRelation = typeof issueRelation.$inferInsert;
 export type IssueLabel = typeof issueLabel.$inferSelect;
 export type NewIssueLabel = typeof issueLabel.$inferInsert;
 export type Comment = typeof comment.$inferSelect;

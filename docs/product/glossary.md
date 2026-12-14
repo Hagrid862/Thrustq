@@ -122,7 +122,7 @@ The README lists the lowest level as "None". In menus and on issues, "No priorit
 | admin, administrator, manager | **owner** | No admin role (D3). |
 | user, account (in UI copy) | **person, people, member** | "User" is a code word for the account. |
 | kanban | **board** | |
-| sprint, iteration | **cycle** | **Reserved for later.** Cycles aren't in the MVP. Don't use "cycle" for anything else (e.g. a sync or billing period). |
+| sprint, iteration | **cycle** | A team's stretch of 1 to 4 whole weeks, numbered per team ("Cycle 5"). Not in the MVP; rules in [cycles](cycles.md). Don't use "cycle" for anything else (e.g. a sync or billing period). |
 | inbox, notifications, unread | **"New" marker**, **My issues** | No inbox in the MVP (D24). "Inbox" is reserved for the later notification inbox. |
 | command palette, spotlight | **command menu** | |
 | log in, login, sign on, sign up | **sign in**, **sign-in** | No sign-up in the MVP: people are invited (D17). |

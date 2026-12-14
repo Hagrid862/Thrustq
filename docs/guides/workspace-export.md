@@ -25,6 +25,8 @@ Everything of the workspace, private projects and archived projects included (an
 
 Not in the file: invitations, the "new" markers of assigned issues, sign-in and session data, and the sync change log. They are not workspace content.
 
+Not in the file yet: cycles (the team's cycle settings, the `cycle` rows and, later, each issue's cycle). They arrive with the cycles issues [#421](https://github.com/Hagrid862/Thrustq/issues/421) and [#425](https://github.com/Hagrid862/Thrustq/issues/425), as a new `version` of the format, once issues can be in a cycle.
+
 The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/export.ts`](../../packages/shared/src/export.ts); a file validates against it.
 
 ```jsonc

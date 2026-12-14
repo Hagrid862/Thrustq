@@ -1,0 +1,295 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import {
+  commentPageSchema,
+  issueDetailSchema,
+  issuePageSchema,
+  issuePrioritySchema,
+  issueRefSchema,
+  issueSortSchema,
+  issueStatusSchema,
+  labelListSchema,
+  memberListSchema,
+  projectListSchema,
+  searchResultSchema,
+  teamListSchema,
+  uuidSchema,
+} from '@thrustq/shared';
+import { z } from 'zod';
+import type { Context } from '../context.js';
+import { describeComment, describeIssue, summarizeIssue } from '../shape.js';
+import { DEFAULT_LIMIT, defineTool, MAX_LIMIT, pageOf, READ_ONLY, type ToolSetup } from './helpers.js';
+
+const issueRef = issueRefSchema.describe('The issue key such as WEB-42 (any key it ever had works), or its id');
+const limit = z
+  .int()
+  .min(1)
+  .max(MAX_LIMIT)
+  .optional()
+  .describe(
+    `How many to return, 1 to ${MAX_LIMIT} (default ${DEFAULT_LIMIT} for issues and comments, ${MAX_LIMIT} otherwise)`,
+  );
+const cursor = z
+  .string()
+  .min(1)
+  .max(512)
+  .optional()
+  .describe('next_cursor of the previous answer, to get the next page');
+const listLimit = limit.describe(`How many to return, 1 to ${MAX_LIMIT} (default ${MAX_LIMIT})`);
+const csv = (values: readonly string[] | undefined) => (values?.length ? values.join(',') : undefined);
+
+export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSetup): void {
+  defineTool(
+    server,
+    setup,
+    'list_issues',
+    {
+      title: 'List issues',
+      description:
+        'List issues you can see, newest changes first, with optional filters (all of them must match). Returns key, title, status, priority, assignee, labels, project, parent and a URL, no descriptions: use get_issue for the text. ' +
+        'Use assignee_id "me" for your own issues. Ids for team_id, project_id, label_id and assignee_id come from list_teams, list_projects, list_labels and list_members. A page is at most 50 issues; pass next_cursor as cursor for more.',
+      inputSchema: {
+        team_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these teams'),
+        project_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these projects'),
+        status: z.array(issueStatusSchema).max(6).optional().describe('Only these statuses'),
+        priority: z.array(issuePrioritySchema).max(5).optional().describe('Only these priorities'),
+        assignee_id: z
+          .array(z.union([uuidSchema, z.literal('me'), z.literal('none')]))
+          .max(20)
+          .optional()
+          .describe('Assigned to these people; "me" is you, "none" is unassigned'),
+        label_id: z.array(uuidSchema).max(20).optional().describe('Issues with any of these labels'),
+        parent: issueRef.optional().describe('Only the sub-issues of this issue (key or id)'),
+        only_top_level: z.boolean().optional().describe('Only issues that are not sub-issues'),
+        q: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe('Words (at most 8) that must all be in the title or description'),
+        sort: issueSortSchema.optional().describe('updated_at (default), created_at, priority or due_date'),
+        order: z.enum(['asc', 'desc']).optional(),
+        limit,
+        cursor,
+      },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const links = await ctx.links();
+      let parentId: string | undefined;
+      if (args.parent) parentId = await resolveIssueId(ctx, args.parent);
+      else if (args.only_top_level) parentId = 'none';
+      const page = await ctx.api.get(`/api/workspaces/${workspaceId}/issues`, issuePageSchema, {
+        team_id: csv(args.team_id),
+        project_id: csv(args.project_id),
+        status: csv(args.status),
+        priority: csv(args.priority),
+        assignee_id: csv(args.assignee_id),
+        label_id: csv(args.label_id),
+        parent_id: parentId,
+        q: args.q,
+        sort: args.sort,
+        order: args.order,
+        limit: args.limit ?? DEFAULT_LIMIT,
+        cursor: args.cursor,
+      });
+      return { items: page.items.map((issue) => summarizeIssue(issue, links)), next_cursor: page.next_cursor };
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'get_issue',
+    {
+      title: 'Get an issue',
+      description:
+        'Read one issue: its fields, full description (Markdown), sub-issues and the first comments (oldest first). ' +
+        'description_version is what update_issue needs to change the description. For more comments use list_comments.',
+      inputSchema: {
+        issue: issueRef,
+        comments_limit: limit.describe(`How many comments to include, 1 to ${MAX_LIMIT} (default 20)`),
+      },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const links = await ctx.links();
+      const route = await ctx.issueRoute(args.issue);
+      const detail = await ctx.api.get(route.path, issueDetailSchema, {
+        ...route.query,
+        comments_limit: args.comments_limit ?? 20,
+        activity_limit: 1,
+      });
+      return {
+        ...describeIssue(detail, links),
+        comments: { items: detail.comments.items.map(describeComment), next_cursor: detail.comments.next_cursor },
+      };
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'list_comments',
+    {
+      title: 'List the comments of an issue',
+      description:
+        'Read the comments of one issue, oldest first, a page at a time. Pass next_cursor as cursor for the next page.',
+      inputSchema: { issue: issueRef, limit, cursor },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const route = await ctx.issueRoute(args.issue, '/comments');
+      const page = await ctx.api.get(route.path, commentPageSchema, {
+        ...route.query,
+        limit: args.limit ?? DEFAULT_LIMIT,
+        cursor: args.cursor,
+      });
+      return { items: page.items.map(describeComment), next_cursor: page.next_cursor };
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'search_issues',
+    {
+      title: 'Search issues',
+      description:
+        'Search issues like the command menu of the web app: by key (WEB-42, 42), then words in the title, the description and the comments. Best hits first. A hit from the description or a comment has a snippet. At most 8 words. Use list_issues with filters when you need statuses, people or labels.',
+      inputSchema: { q: z.string().trim().min(1).max(200).describe('What to look for'), limit },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const links = await ctx.links();
+      const result = await ctx.api.get(`/api/workspaces/${workspaceId}/search`, searchResultSchema, {
+        q: args.q,
+        limit: args.limit ?? DEFAULT_LIMIT,
+      });
+      return {
+        items: result.items.map((hit) => ({
+          ...summarizeIssue(hit.issue, links),
+          match: hit.match,
+          moved_from: hit.moved_from,
+        })),
+      };
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'list_projects',
+    {
+      title: 'List projects',
+      description:
+        'List the projects you can see, with the id and prefix (the WEB of WEB-42) that other tools need. Each team also has a Triage project: list_teams gives its id.',
+      inputSchema: {
+        team_id: uuidSchema.optional().describe('Only the projects of this team'),
+        limit: listLimit,
+        cursor,
+      },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const { projects } = await ctx.api.get(`/api/workspaces/${workspaceId}/projects`, projectListSchema, {
+        team_id: args.team_id,
+      });
+      return pageOf(
+        projects.map((p) => ({
+          id: p.id,
+          prefix: p.prefix,
+          name: p.name,
+          team_id: p.team_id,
+          access: p.access,
+          archived: p.archived,
+        })),
+        args.limit,
+        args.cursor,
+      );
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'list_teams',
+    {
+      title: 'List teams',
+      description:
+        'List the teams you can see. triage_project_id is the team’s Triage project, where create_issue puts an issue when you give only team_id.',
+      inputSchema: { limit: listLimit, cursor },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const { teams } = await ctx.api.get(`/api/workspaces/${workspaceId}/teams`, teamListSchema);
+      return pageOf(
+        teams.map((t) => ({ id: t.id, name: t.name, triage_project_id: t.default_project_id })),
+        args.limit,
+        args.cursor,
+      );
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'list_members',
+    {
+      title: 'List workspace members',
+      description:
+        'List the people in the workspace, with the user_id that assign_issue and the assignee filters take. email is given only for a member who has no name.',
+      inputSchema: { limit: listLimit, cursor },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const { members } = await ctx.api.get(`/api/workspaces/${workspaceId}/members`, memberListSchema);
+      return pageOf(
+        members.map((m) => ({
+          user_id: m.user_id,
+          name: m.name,
+          role: m.role,
+          ...(m.name === null ? { email: m.email } : {}),
+        })),
+        args.limit,
+        args.cursor,
+      );
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'list_labels',
+    {
+      title: 'List labels',
+      description: 'List the labels of the workspace, with the id that create_issue and update_issue take.',
+      inputSchema: { limit: listLimit, cursor },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const { labels } = await ctx.api.get(`/api/workspaces/${workspaceId}/labels`, labelListSchema);
+      return pageOf(labels, args.limit, args.cursor);
+    },
+  );
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The id of an issue named by its key or id. A key is looked up, since the API takes only ids in a body. */
+export async function resolveIssueId(ctx: Context, ref: string): Promise<string> {
+  if (UUID.test(ref)) return ref;
+  const route = await ctx.issueRoute(ref);
+  const issue = await ctx.api.get(route.path, issueDetailSchema, {
+    ...route.query,
+    comments_limit: 1,
+    activity_limit: 1,
+  });
+  return issue.id;
+}

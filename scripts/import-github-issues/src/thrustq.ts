@@ -1,0 +1,215 @@
+import { createHash } from 'node:crypto';
+
+// The only way the importer reaches Thrustq: the HTTP API of docs/guides/api.md, with a personal access token. It
+// never touches the database. The token is held here and nowhere else, goes only into the Authorization header, and
+// is scrubbed from every message this module makes.
+
+export interface Me {
+  readonly user: { readonly id: string; readonly email: string; readonly name: string | null };
+  readonly workspace: {
+    readonly id: string;
+    readonly name: string;
+    readonly slug: string;
+    readonly role: string;
+  } | null;
+}
+export interface Team {
+  readonly id: string;
+  readonly name: string;
+  readonly default_project_id: string;
+}
+export interface Project {
+  readonly id: string;
+  readonly team_id: string;
+  readonly name: string;
+  readonly prefix: string;
+  readonly archived: boolean;
+}
+export interface LabelRef {
+  readonly id: string;
+  readonly name: string;
+  readonly color: string;
+}
+export interface IssueSummary {
+  readonly id: string;
+  readonly key: string;
+  readonly number: number;
+  readonly title: string;
+  readonly status: string;
+  readonly labels: readonly LabelRef[];
+  readonly project: { readonly id: string; readonly name: string; readonly prefix: string };
+  readonly parent: { readonly id: string; readonly key: string } | null;
+}
+export interface CommentItem {
+  readonly id: string;
+  readonly body: string;
+}
+export interface Page<T> {
+  readonly items: readonly T[];
+  readonly next_cursor: string | null;
+}
+export interface IssueDetail extends IssueSummary {
+  readonly description: string;
+  readonly comments: Page<CommentItem>;
+}
+
+/** A refusal or failure of the API, with what its body says. Never carries a header or the token. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId: string | null;
+  constructor(status: number, code: string, message: string, requestId: string | null) {
+    super(`${status} ${code}: ${message}${requestId ? ` (request ${requestId})` : ''}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+  }
+}
+
+export interface ClientOptions {
+  readonly baseUrl: string;
+  readonly token: string;
+  /** Writes in a sliding minute. The API allows 60 per token; this stays under it. */
+  readonly writesPerMinute?: number;
+  readonly fetch?: typeof fetch;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly now?: () => number;
+}
+
+const WINDOW_MS = 60_000;
+const MAX_ATTEMPTS = 6;
+
+/** The address of the API: https, except for this machine (a local stack has no certificate). */
+export function parseBaseUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('THRUSTQ_URL is not an address (use https://thrustq.example.com)');
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) {
+    throw new Error('THRUSTQ_URL must be https (http is accepted only for localhost): the token is sent to it');
+  }
+  return `${url.origin}`;
+}
+
+export function checkToken(token: string | undefined): string {
+  if (!token) throw new Error('THRUSTQ_TOKEN is not set: make a token on the API tokens page (see the guide)');
+  if (!/^tq_pat_[A-Za-z0-9_-]{20,}$/.test(token))
+    throw new Error('THRUSTQ_TOKEN does not look like a Thrustq token (tq_pat_…)');
+  return token;
+}
+
+/** A stable `Idempotency-Key` for something the import makes: the same repository and item always give the same key. */
+export function idempotencyKey(repo: string, item: string): string {
+  return `gh-import-${createHash('sha256').update(repo).digest('hex').slice(0, 12)}-${item}`;
+}
+
+export class ThrustqClient {
+  private readonly baseUrl: string;
+  private readonly token: string;
+  private readonly writesPerMinute: number;
+  private readonly doFetch: typeof fetch;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly now: () => number;
+  private readonly writes: number[] = [];
+
+  constructor(options: ClientOptions) {
+    this.baseUrl = options.baseUrl;
+    this.token = options.token;
+    this.writesPerMinute = options.writesPerMinute ?? 50;
+    this.doFetch = options.fetch ?? fetch;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.now = options.now ?? Date.now;
+  }
+
+  /** The text without the token, for any message that may be printed. */
+  scrub(text: string): string {
+    return text.split(this.token).join('tq_pat_…');
+  }
+
+  get<T>(path: string): Promise<T> {
+    return this.request<T>('GET', path, undefined, undefined);
+  }
+
+  /** A write: paced under the token's limit, and retried with the same key, so a retry never writes twice. */
+  post<T>(path: string, body: unknown, key: string): Promise<T> {
+    return this.request<T>('POST', path, body, key);
+  }
+
+  /** Waits until another write fits in the minute, and counts it. */
+  private async pace(): Promise<void> {
+    for (;;) {
+      const now = this.now();
+      while (this.writes.length > 0 && now - (this.writes[0] ?? now) >= WINDOW_MS) this.writes.shift();
+      if (this.writes.length < this.writesPerMinute) {
+        this.writes.push(now);
+        return;
+      }
+      await this.sleep((this.writes[0] ?? now) + WINDOW_MS - now + 50);
+    }
+  }
+
+  private async request<T>(method: 'GET' | 'POST', path: string, body: unknown, key: string | undefined): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      if (method === 'POST') await this.pace();
+      let response: Response;
+      try {
+        response = await this.doFetch(`${this.baseUrl}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${this.token}`,
+            Accept: 'application/json',
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(key === undefined ? {} : { 'Idempotency-Key': key }),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: AbortSignal.timeout(30_000),
+        });
+      } catch (error) {
+        if (attempt >= MAX_ATTEMPTS) throw new Error(this.scrub(`${method} ${path}: ${describeFailure(error)}`));
+        await this.sleep(backoff(attempt));
+        continue;
+      }
+      if (response.ok) return (await response.json()) as T;
+      const failure = await readError(response);
+      const retryable = response.status === 429 || response.status >= 500;
+      if (!retryable || attempt >= MAX_ATTEMPTS) throw failure;
+      const wait = response.status === 429 ? retryAfter(response) : backoff(attempt);
+      await this.sleep(wait);
+    }
+  }
+}
+
+function describeFailure(error: unknown): string {
+  return error instanceof Error ? `${error.name}${error.message ? `: ${error.message}` : ''}` : 'request failed';
+}
+
+/** 1 s, 2 s, 4 s… and no more than 30 s. */
+const backoff = (attempt: number): number => Math.min(30_000, 1000 * 2 ** (attempt - 1));
+
+/** `Retry-After` in seconds, clamped to something a person would wait for. */
+function retryAfter(response: Response): number {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 120) * 1000 + 250 : 5000;
+}
+
+async function readError(response: Response): Promise<ApiError> {
+  let code = 'error';
+  let message = response.statusText || 'request failed';
+  let requestId: string | null = null;
+  try {
+    const body: unknown = await response.json();
+    if (typeof body === 'object' && body !== null) {
+      const fields = body as Record<string, unknown>;
+      if (typeof fields.code === 'string') code = fields.code;
+      if (typeof fields.message === 'string') message = fields.message;
+      if (typeof fields.requestId === 'string') requestId = fields.requestId;
+    }
+  } catch {
+    // An answer that is not JSON (a proxy's page): the status says enough.
+  }
+  return new ApiError(response.status, code, message, requestId);
+}

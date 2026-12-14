@@ -1,0 +1,199 @@
+import type { GhComment, GhData, GhIssue } from './github.ts';
+import type { Mapping } from './plan.ts';
+
+// What the tests share: GitHub data made by hand, and a small in-memory stand-in for the Thrustq API that answers like
+// the real one for the routes the importer uses (docs/guides/api.md).
+
+export const REPO = 'acme/widgets';
+export const TOKEN = 'tq_pat_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG';
+
+export function issue(number: number, patch: Partial<GhIssue> = {}): GhIssue {
+  return {
+    number,
+    title: `Issue ${number}`,
+    body: `Body of ${number}`,
+    state: 'open',
+    stateReason: null,
+    url: `https://github.com/${REPO}/issues/${number}`,
+    createdAt: '2026-12-01T09:00:00Z',
+    closedAt: null,
+    author: 'ada',
+    assignees: [],
+    labels: [],
+    parentNumber: null,
+    ...patch,
+  };
+}
+
+export function comment(id: number, issueNumber: number, body = `Comment ${id}`): GhComment {
+  return {
+    id,
+    issueNumber,
+    author: 'grace',
+    createdAt: `2026-12-02T10:${String(id % 60).padStart(2, '0')}:00Z`,
+    url: `https://github.com/${REPO}/issues/${issueNumber}#issuecomment-${id}`,
+    body,
+  };
+}
+
+export const data = (issues: GhIssue[], comments: GhComment[] = [], pullRequests = 0): GhData => ({
+  issues,
+  comments,
+  pullRequests,
+});
+
+export const MAPPING: Mapping = { triageTeam: 'Core', projects: { backend: 'API', frontend: 'WEB' } };
+
+interface Stored {
+  id: string;
+  key: string;
+  number: number;
+  title: string;
+  description: string;
+  status: string;
+  labels: { id: string; name: string; color: string }[];
+  project: { id: string; name: string; prefix: string };
+  parent: { id: string; key: string } | null;
+  comments: { id: string; body: string }[];
+}
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+/** An in-memory Thrustq: one workspace, a team "Core" with its Triage project and two projects, no issues. */
+export class FakeThrustq {
+  readonly workspaceId = '11111111-1111-4111-8111-111111111111';
+  readonly teamId = '22222222-2222-4222-8222-222222222222';
+  readonly projects = [
+    { id: 'p-triage', team_id: this.teamId, name: 'Triage', prefix: 'COR', archived: false },
+    { id: 'p-api', team_id: this.teamId, name: 'API', prefix: 'API', archived: false },
+    { id: 'p-web', team_id: this.teamId, name: 'Web app', prefix: 'WEB', archived: false },
+  ];
+  labels: { id: string; name: string; color: string }[] = [];
+  issues: Stored[] = [];
+  readonly replays = new Map<string, unknown>();
+  readonly requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
+  /** Throws or answers a failure for a request, to test failure handling. */
+  failWhen: (method: string, path: string, body: unknown) => Response | null = () => null;
+  private counters = new Map<string, number>();
+  private ids = 0;
+
+  readonly fetch: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const method = init?.method ?? 'GET';
+    const headers = new Headers(init?.headers);
+    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
+    const path = `${url.pathname}${url.search}`;
+    this.requests.push({ method, path, key: headers.get('idempotency-key'), body });
+    if (headers.get('authorization') !== `Bearer ${TOKEN}`)
+      return json(401, { code: 'unauthorized', message: 'Unauthorized' });
+    const failure = this.failWhen(method, path, body);
+    if (failure) return failure;
+    return this.route(method, url, headers.get('idempotency-key'), body);
+  };
+
+  private next(prefix: string): string {
+    return `${prefix}-${++this.ids}`;
+  }
+
+  private summary(issue: Stored) {
+    const { comments: _comments, description: _description, ...rest } = issue;
+    return rest;
+  }
+
+  private detail(issue: Stored, commentsLimit = 50) {
+    return {
+      ...issue,
+      comments: {
+        items: issue.comments.slice(0, commentsLimit),
+        next_cursor: issue.comments.length > commentsLimit ? String(commentsLimit) : null,
+      },
+    };
+  }
+
+  private route(method: string, url: URL, key: string | null, body: unknown): Response {
+    const ws = `/api/workspaces/${this.workspaceId}`;
+    const path = url.pathname;
+    if (method === 'GET' && path === '/api/auth/me') {
+      return json(200, {
+        user: { id: 'u1', email: 'a@example.test', name: 'A' },
+        workspace: { id: this.workspaceId, name: 'Acme', slug: 'acme', role: 'owner' },
+      });
+    }
+    if (method === 'GET' && path === `${ws}/teams`) {
+      return json(200, { teams: [{ id: this.teamId, name: 'Core', default_project_id: 'p-triage' }] });
+    }
+    if (method === 'GET' && path === `${ws}/projects`) return json(200, { projects: this.projects });
+    if (method === 'GET' && path === `${ws}/labels`) return json(200, { labels: this.labels });
+    if (method === 'POST' && path === `${ws}/labels`) {
+      const { name, color } = body as { name: string; color: string };
+      if (this.labels.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
+        return json(409, { code: 'conflict', message: 'A label with this name exists', requestId: 'r1' });
+      }
+      const label = { id: this.next('label'), name, color };
+      this.labels.push(label);
+      return json(201, label);
+    }
+    if (method === 'GET' && path === `${ws}/issues`) {
+      const text = (url.searchParams.get('q') ?? '').toLowerCase();
+      const found = this.issues.filter((entry) => entry.description.toLowerCase().includes(text));
+      return json(200, { items: found.map((entry) => this.summary(entry)), next_cursor: null });
+    }
+    if (method === 'POST' && path === `${ws}/issues`) {
+      const replay = key ? this.replays.get(key) : undefined;
+      if (replay) return json(201, replay, { 'idempotent-replayed': 'true' });
+      const input = body as Record<string, unknown>;
+      const parent = input.parent_id ? this.issues.find((entry) => entry.id === input.parent_id) : undefined;
+      if (input.parent_id && !parent) return json(404, { code: 'not_found', message: 'Not found' });
+      if (parent?.parent) return json(409, { code: 'conflict', message: "Can't make this a sub-issue" });
+      const project = parent
+        ? parent.project
+        : input.project_id
+          ? this.projects.find((entry) => entry.id === input.project_id)
+          : this.projects.find((entry) => entry.id === 'p-triage');
+      if (!project) return json(404, { code: 'not_found', message: 'Not found' });
+      const number = (this.counters.get(project.id) ?? 0) + 1;
+      this.counters.set(project.id, number);
+      const stored: Stored = {
+        id: this.next('issue'),
+        key: `${project.prefix}-${number}`,
+        number,
+        title: String(input.title),
+        description: String(input.description ?? ''),
+        status: String(input.status ?? 'backlog'),
+        labels: ((input.label_ids as string[] | undefined) ?? []).flatMap((id) =>
+          this.labels.filter((entry) => entry.id === id),
+        ),
+        project: { id: project.id, name: project.name, prefix: project.prefix },
+        parent: parent ? { id: parent.id, key: parent.key } : null,
+        comments: [],
+      };
+      this.issues.push(stored);
+      const answer = this.detail(stored);
+      if (key) this.replays.set(key, answer);
+      return json(201, answer);
+    }
+    const issuePath = /^\/api\/issues\/([^/]+)(\/comments)?$/.exec(path);
+    if (issuePath) {
+      const target = this.issues.find((entry) => entry.id === issuePath[1]);
+      if (!target) return json(404, { code: 'not_found', message: 'Not found' });
+      if (method === 'GET' && !issuePath[2])
+        return json(200, this.detail(target, Number(url.searchParams.get('comments_limit') ?? 50)));
+      if (method === 'GET') {
+        const from = Number(url.searchParams.get('cursor') ?? 0);
+        const limit = Number(url.searchParams.get('limit') ?? 50);
+        const items = target.comments.slice(from, from + limit);
+        return json(200, { items, next_cursor: from + limit < target.comments.length ? String(from + limit) : null });
+      }
+      if (method === 'POST' && issuePath[2]) {
+        const replay = key ? this.replays.get(key) : undefined;
+        if (replay) return json(201, replay, { 'idempotent-replayed': 'true' });
+        const made = { id: this.next('comment'), body: String((body as { body: string }).body) };
+        target.comments.push(made);
+        if (key) this.replays.set(key, made);
+        return json(201, made);
+      }
+    }
+    return json(404, { code: 'not_found', message: 'Not found' });
+  }
+}

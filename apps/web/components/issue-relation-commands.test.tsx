@@ -158,6 +158,8 @@ describe('relations in the command menu (P15)', () => {
       related_issue_id: B,
       type: 'duplicate_of',
     });
+    // Nothing was canceled, so nothing says so.
+    expect(said()).toEqual(['Marked as a duplicate of WEB-43']);
   });
 
   it('does not cancel when the relation could not be queued', async () => {

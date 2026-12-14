@@ -53,8 +53,11 @@ export function addRelationArgs(
   }
 }
 
-/** What a screen reader hears once the person's own relation is accepted (#389); `key` is the other issue's ID. */
-export function relationAddedText(action: RelationAction, key: string): string {
+/**
+ * What a screen reader hears once the person's own relation is accepted (#389); `key` is the other issue's ID.
+ * `alsoCanceled` is whether a duplicate also cancels the issue (it doesn't when it is Canceled already).
+ */
+export function relationAddedText(action: RelationAction, key: string, alsoCanceled = true): string {
   switch (action) {
     case 'blocked_by':
       return `Blocked by ${key}`;
@@ -63,7 +66,7 @@ export function relationAddedText(action: RelationAction, key: string): string {
     case 'related':
       return `Related to ${key}`;
     case 'duplicate_of':
-      return `Marked as a duplicate of ${key} and canceled`;
+      return alsoCanceled ? `Marked as a duplicate of ${key} and canceled` : `Marked as a duplicate of ${key}`;
   }
 }
 

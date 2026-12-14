@@ -78,7 +78,7 @@ export function useRelationSteps(issueId: string | null): RelationSteps | null {
                   const added = await mutate(
                     'issue_relation.add',
                     addRelationArgs(action, issue.id, other.id),
-                    relationAddedText(action, key),
+                    relationAddedText(action, key, issue.status !== 'canceled'),
                   );
                   if (added && action === 'duplicate_of' && issue.status !== 'canceled') {
                     await mutate('issue.set_status', { issue_id: issue.id, status: 'canceled' });

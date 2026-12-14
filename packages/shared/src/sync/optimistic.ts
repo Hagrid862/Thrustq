@@ -79,7 +79,7 @@ export function optimisticIssueRelationId(mutationId: string): string {
 }
 
 type IssueRow = SyncRow<'issue'>;
-type IssueField = 'title' | 'status' | 'priority' | 'assignee_id' | 'due_date' | 'parent_id';
+type IssueField = 'title' | 'status' | 'priority' | 'assignee_id' | 'due_date' | 'parent_id' | 'cycle_id';
 
 /** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
 function setIssueField<F extends IssueField>(
@@ -107,6 +107,18 @@ function canBeParent(view: SyncView, issueId: string, parentId: string): boolean
   if (parent.project_id !== issue.project_id || parent.parent_id !== null) return false;
   for (const row of view.rows('issue')) if (row.parent_id === issueId) return false;
   return true;
+}
+
+/**
+ * Whether the server would accept `cycleId` for `issueId` (`invalid_cycle`, P2): the cycle belongs to the team that
+ * owns the issue's project. A cycle or project the view doesn't have is skipped too: the server answers `not_found`
+ * for a cycle the person can't see, and the dangling rule drops the entry. The view then never shows an issue in a
+ * cycle of another team, which the cycle screens rely on.
+ */
+function canBeInCycle(view: SyncView, projectId: string, cycleId: string): boolean {
+  const project = view.get('project', projectId);
+  const cycle = view.get('cycle', cycleId);
+  return project !== undefined && cycle !== undefined && cycle.team_id === project.team_id;
 }
 
 function labelRows(view: SyncView, issueId: string, labelId: string): SyncRow<'issue_label'>[] {
@@ -167,6 +179,7 @@ export const optimisticMutators: OptimisticMutators = {
       creator_id: userId,
       parent_id: args.parent_id ?? null,
       due_date: args.due_date ?? null,
+      cycle_id: args.cycle_id != null && canBeInCycle(view, args.project_id, args.cycle_id) ? args.cycle_id : null,
       created_at: at,
       updated_at: at,
     });
@@ -197,6 +210,12 @@ export const optimisticMutators: OptimisticMutators = {
   'issue.set_parent': (view, args, { at }) => {
     if (args.parent_id !== null && !canBeParent(view, args.issue_id, args.parent_id)) return;
     setIssueField(view, args.issue_id, 'parent_id', args.parent_id, at);
+  },
+  'issue.set_cycle': (view, args, { at }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (!issue) return;
+    if (args.cycle_id !== null && !canBeInCycle(view, issue.project_id, args.cycle_id)) return;
+    setIssueField(view, args.issue_id, 'cycle_id', args.cycle_id, at);
   },
   // A relation needs both issues in the view: one the person can't see is `not_found` on the server, and the dangling
   // rule drops the entry.

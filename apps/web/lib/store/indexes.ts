@@ -77,6 +77,12 @@ export const INDEX_DEFINITIONS = {
     key: (row) => (row.assignee_id ? `${row.assignee_id}:${row.status}` : null),
     ...issueOrder,
   }),
+  /** `cycle_id:status`; issues in no cycle are left out. A cycle's list, board and progress read these groups. */
+  issuesByCycleStatus: group({
+    entity: 'issue',
+    key: (row) => (row.cycle_id ? `${row.cycle_id}:${row.status}` : null),
+    ...issueOrder,
+  }),
   /** Sub-issues of an issue, oldest first: the order they were broken down in, and where the next one is added. */
   issuesByParent: group({ entity: 'issue', key: (row) => row.parent_id, compare: compareCreated }),
   /** The current key: `project_id:number`. */
@@ -91,6 +97,13 @@ export const INDEX_DEFINITIONS = {
     key: (row) => row.team_id,
     compare: (a, b) => a.name.localeCompare(b.name) || compareText(a.id, b.id),
     watch: ['name'],
+  }),
+  /** A team's cycles, the earliest first: the cycle picker and the cycle pages. */
+  cyclesByTeam: group({
+    entity: 'cycle',
+    key: (row) => row.team_id,
+    compare: (a, b) => compareText(a.starts_on, b.starts_on) || a.number - b.number || compareText(a.id, b.id),
+    watch: ['starts_on', 'number'],
   }),
   teamMembersByTeam: group({ entity: 'team_member', key: (row) => row.team_id }),
   teamMembersByUser: group({ entity: 'team_member', key: (row) => row.user_id }),

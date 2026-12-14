@@ -11,11 +11,14 @@ const ANA = '01939000-0000-7000-8000-0000000000a1';
 const BEN = '01939000-0000-7000-8000-0000000000a2';
 const BUG = '01939000-0000-7000-8000-0000000000e1';
 const PARENT = '01939000-0000-7000-8000-0000000000d3';
+const CYCLE_2 = '01939000-0000-7000-8000-0000000000e2';
+const CYCLE_3 = '01939000-0000-7000-8000-0000000000e3';
 
 const names: ActivityNames = {
   person: (id) => ({ [ANA]: 'Ana', [BEN]: 'Ben' })[id] ?? null,
   label: (id) => (id === BUG ? 'Bug' : null),
   issueKey: (id) => (id === PARENT ? 'WEB-3' : null),
+  cycle: (id) => ({ [CYCLE_2]: 'Cycle 2', [CYCLE_3]: 'Launch' })[id] ?? null,
 };
 
 const text = (kind: ActivityEventKind, data: Record<string, unknown> = {}, actor = ANA) =>
@@ -41,6 +44,22 @@ describe('activityText', () => {
     expect(text('label_added', { label_id: BUG })).toBe('added the label Bug');
     expect(text('label_removed', { label_id: BUG })).toBe('removed the label Bug');
     expect(text('label_added', { label_id: 'gone' })).toBe('added a label');
+  });
+
+  it('reads the cycle changes: added, changed, removed, and cleared by a move, which names no cycle', () => {
+    expect(text('cycle_changed', { from: null, to: CYCLE_2 })).toBe('added the issue to Cycle 2');
+    expect(text('cycle_changed', { from: CYCLE_2, to: CYCLE_3 })).toBe('moved the issue from Cycle 2 to Launch');
+    expect(text('cycle_changed', { from: CYCLE_3, to: null })).toBe('removed the issue from Launch');
+    expect(text('cycle_changed', { from: null, to: null, reason: 'moved' })).toBe(
+      'removed the issue from its cycle (moved to another team)',
+    );
+  });
+
+  it('says "a cycle" for one the copy does not hold, as after a move to another team', () => {
+    const gone = '01939000-0000-7000-8000-0000000000e9';
+    expect(text('cycle_changed', { from: null, to: gone })).toBe('added the issue to a cycle');
+    expect(text('cycle_changed', { from: gone, to: null })).toBe('removed the issue from its cycle');
+    expect(text('cycle_changed', { from: gone, to: CYCLE_2 })).toBe('changed the cycle');
   });
 
   it('reads the assignee changes, the lost access one included', () => {
@@ -147,6 +166,7 @@ describe('the Activity wording and the mutation registry', () => {
     label_removed: { label_id: BUG },
     due_date_changed: { from: '2026-12-01', to: '2026-12-02' },
     parent_changed: { from: null, to: PARENT },
+    cycle_changed: { from: null, to: CYCLE_2 },
     moved: {},
     relation_added: { type: 'blocks' },
     relation_removed: { type: 'blocked_by' },

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ActivityEventKind, SyncRow } from '@thrustq/shared';
+import { type ActivityEventKind, cycleLabel, type SyncRow } from '@thrustq/shared';
 import { type CommentAuthor, type Query, selectCommentAuthor, useQuery } from '../store';
 import { type ActivityNames, activityText, type MoveEnd } from './activity-text';
 import { issueKey } from './issue-key';
@@ -65,6 +65,10 @@ function namesOf(query: Query): ActivityNames {
       const issue = query.row('issue', issueId);
       const project = issue ? query.row('project', issue.project_id) : undefined;
       return issue && project ? issueKey(project.prefix, issue) : null;
+    },
+    cycle: (cycleId) => {
+      const cycle = query.row('cycle', cycleId);
+      return cycle ? cycleLabel(cycle) : null;
     },
   };
 }

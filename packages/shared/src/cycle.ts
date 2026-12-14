@@ -71,3 +71,8 @@ export function nextCycleDates(previousEndsOn: string, settings: CycleSettings):
   const startsOn = onOrAfterWeekday(addDays(previousEndsOn, 1), settings.startWeekday);
   return { startsOn, endsOn: cycleEndsOn(startsOn, settings.lengthWeeks) };
 }
+
+/** What people read for a cycle: its name, or "Cycle {number}" without one (docs/product/cycles.md, P1). */
+export function cycleLabel(cycle: { readonly number: number; readonly name: string | null }): string {
+  return cycle.name ?? `Cycle ${cycle.number}`;
+}

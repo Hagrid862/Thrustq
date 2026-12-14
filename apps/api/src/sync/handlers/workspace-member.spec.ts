@@ -581,6 +581,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'issue.set_assignee',
       'issue.set_due_date',
       'issue.set_parent',
+      'issue.set_cycle',
       'issue.move',
       'issue.add_label',
       'issue.remove_label',

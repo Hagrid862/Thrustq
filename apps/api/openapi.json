@@ -3953,6 +3953,7 @@
                                   "label_removed",
                                   "due_date_changed",
                                   "parent_changed",
+                                  "cycle_changed",
                                   "moved",
                                   "comment_created",
                                   "comment_edited",
@@ -5126,6 +5127,7 @@
                               "label_removed",
                               "due_date_changed",
                               "parent_changed",
+                              "cycle_changed",
                               "moved",
                               "comment_created",
                               "comment_edited",
@@ -9175,6 +9177,11 @@
                                   "format": "date",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                                 },
+                                "cycle_id": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -9199,6 +9206,7 @@
                                 "creator_id",
                                 "parent_id",
                                 "due_date",
+                                "cycle_id",
                                 "created_at",
                                 "updated_at"
                               ],
@@ -9525,6 +9533,7 @@
                                     "label_removed",
                                     "due_date_changed",
                                     "parent_changed",
+                                    "cycle_changed",
                                     "moved",
                                     "comment_created",
                                     "comment_edited",
@@ -10371,6 +10380,7 @@
                             "assignee_no_access",
                             "id_conflict",
                             "invalid_parent",
+                            "invalid_cycle",
                             "label_name_taken",
                             "prefix_taken",
                             "last_owner",
@@ -10557,6 +10567,11 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
           },
           "parent_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "cycle_id": {
             "nullable": true,
             "type": "string",
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
@@ -10821,6 +10836,30 @@
         "additionalProperties": false
       },
       "SyncMutationResult.issue.set_parent": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.issue.set_cycle": {
+        "type": "object",
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "cycle_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "issue_id",
+          "cycle_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.issue.set_cycle": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

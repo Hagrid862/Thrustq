@@ -1,13 +1,16 @@
+import { NotFoundException } from '@nestjs/common';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
   assignmentMarker,
+  cycle,
   issue,
   issueAlias,
   issueLabel,
   label,
   project,
+  team,
 } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
@@ -29,13 +32,15 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
  * taken in this transaction, so numbers are unique and never reused (D4). It is the result, and the pull brings the
  * issue, its first alias and its `issue_created` entry.
  *
- * Order of checks: the project visible (step 3), the parent and the labels in the workspace (step 3), the project not
- * archived (step 5), then `id_conflict`, `assignee_no_access`, `invalid_parent`. A rejection rolls the whole mutation
- * back, the counter too, so a rejected create takes no number.
+ * Order of checks: the project visible (step 3), the parent, the labels and the cycle in the workspace (step 3; a cycle
+ * of a team the person can't see is `not_found`), the project not archived (step 5), then `id_conflict`,
+ * `assignee_no_access`, `invalid_parent`, `invalid_cycle`. A rejection rolls the whole mutation back, the counter too,
+ * so a rejected create takes no number.
  *
  * Lock order (data-model.md, "Rules that span tables"): the project's counter row first, `no key update` as in
  * `issue.move`, so creates in one project run one after the other and each reads the number the one before it left;
- * then the parent, the assignee's membership, and the change writer's counter last.
+ * then, when a cycle is given, the cycle's team row (see `lockCycle`); then the parent, the assignee's membership, and
+ * the change writer's counter last.
  *
  * Writes `issue_created` only. The first assignee and labels are part of the issue, not changes to it, so there is no
  * `assignee_changed` or `label_added`; an assignee other than the creator gets the "new" marker (D24).
@@ -43,13 +48,16 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
 export const issueCreate: MutationHandler<'issue.create'> = async (args, context) => {
   const { tx, actor, permissions } = context;
   const { id, project_id: projectId, title } = args;
+  const cycleId = args.cycle_id ?? null;
   // Locks only a row of this workspace; whether the person may see it is checked below.
   await tx
     .select({ id: project.id })
     .from(project)
     .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
     .for('no key update');
-  await permissions.assertCanSeeProject(tx, actor, projectId);
+  const inProject = await permissions.assertCanSeeProject(tx, actor, projectId);
+  // The project row first, then the cycle's team row: the order of the README's "One lock order" (see `lockCycle`).
+  const cycleRow = cycleId === null ? null : await lockCycle(context, cycleId);
 
   const parentId = args.parent_id ?? null;
   // The issue can't be its own parent. It has no row yet, so the parent lookup below would say not found.
@@ -63,6 +71,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
     if (found.length !== labelIds.length) throw new MutationRejection('not_found', 'Not found');
   }
+  if (cycleRow) await permissions.assertCanSeeTeam(tx, actor, cycleRow.teamId);
   await assertProjectNotArchived(tx, projectId);
 
   const [taken] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, id));
@@ -72,6 +81,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   if (parent && (parent.projectId !== projectId || parent.parentId !== null)) {
     throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
   }
+  if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
   const [counter] = await tx
@@ -98,6 +108,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       creatorId: actor.userId,
       parentId,
       dueDate: args.due_date ?? null,
+      cycleId,
     })
     .onConflictDoNothing()
     .returning({ id: issue.id });
@@ -144,6 +155,34 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   await changes.upsert(tx, 'activity_event', eventId);
   return { number };
 };
+
+/**
+ * A cycle of the workspace, found and then locked through its team: the team row, `no key update`, the lock that
+ * `team.set_cycle_settings` takes before it lays out or removes cycles. Turning cycles off deletes the upcoming cycles
+ * that have no issue, so an issue joining one has to hold the team until it commits, or the delete would run into the
+ * foreign key (`restrict`) instead of finding the issue. Lock order (apps/api/README.md, "One lock order"): after the
+ * project row (`issue.create`) and before the issue row (`issue.set_cycle`), as removing a team member takes them. `not_found` for a cycle that isn't there, now
+ * or after the lock; whether the person may see its team is `permissions.assertCanSeeTeam`, which the caller checks
+ * with its other visibility checks.
+ */
+async function lockCycle({ tx, actor }: MutationContext, cycleId: string) {
+  const [found] = await tx
+    .select({ teamId: cycle.teamId })
+    .from(cycle)
+    .where(and(eq(cycle.id, cycleId), eq(cycle.workspaceId, actor.workspaceId)));
+  if (!found) throw new NotFoundException();
+  await tx.select({ id: team.id }).from(team).where(eq(team.id, found.teamId)).for('no key update');
+  const [row] = await tx.select().from(cycle).where(eq(cycle.id, cycleId));
+  if (!row) throw new NotFoundException();
+  return row;
+}
+
+/** P2: an issue is only in a cycle of the team that owns its project. */
+function assertCycleInTeam(cycleRow: { teamId: string }, teamId: string): void {
+  if (cycleRow.teamId !== teamId) {
+    throw new MutationRejection('invalid_cycle', "The cycle belongs to another team than the issue's project");
+  }
+}
 
 /** The parent of a new issue, locked `for share` so a move or an edit of it commits first. Not visible is not found. */
 async function lockVisibleParent({ tx, actor, permissions }: MutationContext, parentId: string) {
@@ -379,11 +418,55 @@ export const issueSetParent: MutationHandler<'issue.set_parent'> = async ({ issu
 };
 
 /**
+ * `issue.set_cycle` (P2, docs/product/cycles.md; offline), last write wins, `null` takes the issue out of its cycle.
+ * Anyone who can see the issue sets it, in a cycle of the team that owns the issue's project. Whether cycles are on for
+ * the team, and whether the cycle has started or ended, are not checked: P2 says neither.
+ *
+ * Order of checks (sync-protocol.md, "Order of checks"): the issue visible (step 3, `not_found`), the cycle in the
+ * workspace and its team visible to the person (step 3: a cycle of a team they can't see is `not_found`, the same as
+ * one that doesn't exist), the project not archived (step 5), then the no-op (the cycle it already has), then
+ * `invalid_cycle` (step 6) for a cycle of a team the person can see that is not the issue's team. Writes
+ * `cycle_changed` with the cycle ids `{ from, to }`.
+ *
+ * Lock order: the cycle's team (see `lockCycle`), then the issue. The team of the issue's project is read after the
+ * issue lock, so an issue that moved to another team while this waited is `invalid_cycle`, never written.
+ */
+export const issueSetCycle: MutationHandler<'issue.set_cycle'> = async ({ issue_id, cycle_id }, context) => {
+  const { tx, actor, permissions } = context;
+  const cycleRow = cycle_id === null ? null : await lockCycle(context, cycle_id);
+  // `lockVisibleIssue` is not used: it also checks `archived` (step 5), which must come after the cycle's team is
+  // known to be visible (step 3). Otherwise an archived project would answer `archived` for a cycle of a team the
+  // person can't see, and `not_found` for one that doesn't exist.
+  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issue_id)).for('update');
+  const current = await permissions.assertCanSeeIssue(tx, actor, issue_id);
+  if (cycleRow) await permissions.assertCanSeeTeam(tx, actor, cycleRow.teamId);
+  await assertProjectNotArchived(tx, current.projectId);
+  if (current.cycleId === cycle_id) return {};
+  if (cycleRow) {
+    const [owner] = await tx.select({ teamId: project.teamId }).from(project).where(eq(project.id, current.projectId));
+    if (!owner) throw new Error(`Project ${current.projectId} does not exist`);
+    assertCycleInTeam(cycleRow, owner.teamId);
+  }
+
+  await tx.update(issue).set({ cycleId: cycle_id }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'cycle_changed', { from: current.cycleId, to: cycle_id });
+  await changes.upsert(tx, 'issue', issue_id);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
  * `issue.move` (data-model.md, "Named mutations"; online). Needs the issue and the target visible, neither project
  * archived. The issue gets the target's next number and a new alias (the old ones stay), a `moved` entry with its two
  * refs, loses its parent, and its sub-issues lose theirs (a parent is always in the same project), each with a
- * `parent_changed` entry. Then D9: an assignee who can't see the target is unassigned. A move into the project it is in
- * is a no-op with its number.
+ * `parent_changed` entry. A move to a project of another team clears the issue's cycle (P2, like D9 for the assignee),
+ * with a `cycle_changed` entry. Then D9: an assignee who can't see the target is unassigned. A move into the project it
+ * is in is a no-op with its number.
+ *
+ * That entry holds no cycle id: `{ from: null, to: null, reason: 'moved' }`. Its readers are the people of the new team,
+ * who must not receive an id of a cycle of the old one (cycle rows are team data, so they couldn't resolve it anyway).
+ * The `moved` entry does the same for projects with its refs. An entry written earlier by `issue.set_cycle` keeps its
+ * ids, which no longer resolve for them: the sentence then says "a cycle".
  *
  * Lock order (data-model.md, "Rules that span tables"): the target project's counter row first, then the issue and
  * its sub-issues, then the change writer's counter. The issue and its sub-issues are locked together in id order, the
@@ -438,6 +521,15 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
   // Losing its parent is a change to the issue, so it has its Activity entry (ADR 0002 invariant), before `moved`.
   if (current.parentId !== null) {
     await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: null });
+  }
+  // A cycle belongs to one team: a move to a project of another team takes the issue out of it.
+  if (current.cycleId !== null) {
+    const [from] = await tx.select({ teamId: project.teamId }).from(project).where(eq(project.id, current.projectId));
+    if (!from) throw new Error(`Project ${current.projectId} does not exist`);
+    if (from.teamId !== target.teamId) {
+      await tx.update(issue).set({ cycleId: null }).where(eq(issue.id, issue_id));
+      await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: null, reason: 'moved' });
+    }
   }
   const movedId = await writeActivity(context, issue_id, 'moved', {});
   await tx.insert(activityEventRef).values([

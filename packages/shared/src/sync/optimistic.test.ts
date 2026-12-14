@@ -59,6 +59,7 @@ const issue = (overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'issue'> => (
   creator_id: ANA,
   parent_id: null,
   due_date: null,
+  cycle_id: null,
   created_at: EARLIER,
   updated_at: EARLIER,
   ...overrides,
@@ -170,6 +171,81 @@ describe('optimistic mutators', () => {
       const view = mapView({ issue: [issue({ parent_id: TOP })] });
       set(view, ISSUE, null);
       expect(view.get('issue', ISSUE)?.parent_id).toBeNull();
+    });
+  });
+
+  describe('issue.set_cycle', () => {
+    const TEAM = id('b1');
+    const OTHER_TEAM = id('b2');
+    const CYCLE = id('9a');
+    const NEXT_CYCLE = id('9b');
+    const FOREIGN_CYCLE = id('9c');
+    const project = (projectId: string, teamId: string): SyncRow<'project'> => ({
+      id: projectId,
+      workspace_id: WORKSPACE,
+      team_id: teamId,
+      name: 'Web',
+      prefix: 'WEB',
+      access: 'public',
+      archived_at: null,
+      created_at: EARLIER,
+      updated_at: EARLIER,
+    });
+    const cycle = (cycleId: string, teamId: string, number: number): SyncRow<'cycle'> => ({
+      id: cycleId,
+      workspace_id: WORKSPACE,
+      team_id: teamId,
+      number,
+      name: null,
+      starts_on: '2026-12-14',
+      ends_on: '2026-12-27',
+      created_at: EARLIER,
+    });
+    const rows = (cycleId: string | null = null) => ({
+      project: [project(WEB, TEAM)],
+      cycle: [cycle(CYCLE, TEAM, 1), cycle(NEXT_CYCLE, TEAM, 2), cycle(FOREIGN_CYCLE, OTHER_TEAM, 1)],
+      issue: [issue({ cycle_id: cycleId })],
+    });
+    const set = (view: ReturnType<typeof mapView>, cycleId: string | null) =>
+      run(view, 'issue.set_cycle', { issue_id: ISSUE, cycle_id: cycleId });
+
+    it('puts the issue in a cycle of its team, moves it to another and takes it out', () => {
+      const view = mapView(rows());
+      set(view, CYCLE);
+      expect(view.get('issue', ISSUE)).toEqual(issue({ cycle_id: CYCLE, updated_at: AT }));
+      set(view, NEXT_CYCLE);
+      expect(view.get('issue', ISSUE)?.cycle_id).toBe(NEXT_CYCLE);
+      set(view, null);
+      expect(view.get('issue', ISSUE)?.cycle_id).toBeNull();
+    });
+
+    it('leaves the cycle it already has alone, as the server does', () => {
+      const view = mapView(rows(CYCLE));
+      set(view, CYCLE);
+      expect(view.get('issue', ISSUE)?.updated_at).toBe(EARLIER);
+    });
+
+    it('skips what the server rejects: a cycle of another team, or one the view does not have', () => {
+      const view = mapView(rows(CYCLE));
+      set(view, FOREIGN_CYCLE);
+      set(view, id('9d'));
+      expect(view.get('issue', ISSUE)).toEqual(issue({ cycle_id: CYCLE }));
+    });
+
+    it('still takes the issue out of its cycle whatever the view holds', () => {
+      const view = mapView({ issue: [issue({ cycle_id: CYCLE })] });
+      set(view, null);
+      expect(view.get('issue', ISSUE)?.cycle_id).toBeNull();
+    });
+
+    it('is set by issue.create only for a cycle of the project’s team', () => {
+      const created = (cycleId: string) => {
+        const view = mapView({ project: rows().project, cycle: rows().cycle });
+        run(view, 'issue.create', { id: ISSUE, project_id: WEB, title: 'New', cycle_id: cycleId });
+        return view.get('issue', ISSUE)?.cycle_id;
+      };
+      expect(created(CYCLE)).toBe(CYCLE);
+      expect(created(FOREIGN_CYCLE)).toBeNull();
     });
   });
 

@@ -22,6 +22,13 @@ describe('the dangling rule', () => {
       { entity: 'issue', id: ISSUE },
       { entity: 'issue', id: 'p' },
     ]);
+    expect(anchorsOf(entry('m', 'issue.set_cycle', { issue_id: ISSUE, cycle_id: 'c' }))).toEqual([
+      { entity: 'issue', id: ISSUE },
+      { entity: 'cycle', id: 'c' },
+    ]);
+    expect(anchorsOf(entry('m', 'issue.set_cycle', { issue_id: ISSUE, cycle_id: null }))).toEqual([
+      { entity: 'issue', id: ISSUE },
+    ]);
     expect(anchorsOf(entry('m', 'issue.add_label', { issue_id: ISSUE, label_id: 'l' }))).toEqual([
       { entity: 'issue', id: ISSUE },
     ]);

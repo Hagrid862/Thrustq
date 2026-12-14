@@ -19,8 +19,11 @@ import {
   Query,
   Selection,
   selectCommentAuthor,
+  selectCycleProgress,
+  selectCyclesOf,
   selectHasNewAssignment,
   selectIssueByKey,
+  selectIssueCycle,
   selectIssueGroups,
   selectIssueLabels,
   selectLabels,
@@ -157,6 +160,23 @@ export function useTeamsOf(userId: string): SyncRow<'team'>[] {
 export function useProjectsOf(teamId: string, options: { archived?: boolean } = {}): SyncRow<'project'>[] {
   const archived = options.archived ?? false;
   return useQuery(`projects:${teamId}:${archived}`, (query) => selectProjectsOf(query, teamId, { archived }));
+}
+
+/** A team's cycles, the earliest first. */
+export function useCyclesOf(teamId: string | null | undefined): SyncRow<'cycle'>[] {
+  return useQuery(`cycles:${teamId}`, (query) => (teamId ? selectCyclesOf(query, teamId) : []));
+}
+
+/** The cycle an issue is in, if any. */
+export function useIssueCycle(issueId: string | null | undefined): SyncRow<'cycle'> | undefined {
+  return useQuery(`issue-cycle:${issueId}`, (query) => (issueId ? selectIssueCycle(query, issueId) : undefined));
+}
+
+/** A cycle's progress: its issues in Done and its issues except the Canceled ones. */
+export function useCycleProgress(cycleId: string | null | undefined): { done: number; total: number } {
+  return useQuery(`cycle-progress:${cycleId}`, (query) =>
+    cycleId ? selectCycleProgress(query, cycleId) : { done: 0, total: 0 },
+  );
 }
 
 /** Every team in the local copy by name: the person's own, and all of them for an owner. */

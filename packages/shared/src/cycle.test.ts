@@ -3,6 +3,7 @@ import {
   addDays,
   currentCycleDates,
   cycleEndsOn,
+  cycleLabel,
   cycleLengthWeeksSchema,
   cycleStartWeekdaySchema,
   nextCycleDates,
@@ -58,5 +59,12 @@ describe('cycle dates', () => {
     expect([0, 1, 4, 5].map((n) => cycleLengthWeeksSchema.safeParse(n).success)).toEqual([false, true, true, false]);
     expect([-1, 0, 6, 7].map((n) => cycleStartWeekdaySchema.safeParse(n).success)).toEqual([false, true, true, false]);
     expect(cycleLengthWeeksSchema.safeParse(1.5).success).toBe(false);
+  });
+});
+
+describe('cycleLabel', () => {
+  it('reads the name, or "Cycle {number}" without one', () => {
+    expect(cycleLabel({ number: 5, name: null })).toBe('Cycle 5');
+    expect(cycleLabel({ number: 5, name: 'Launch' })).toBe('Launch');
   });
 });

@@ -313,6 +313,20 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
+    4,
+    field('issue.set_cycle', (p, issueId) => {
+      const issue = p.world.rows.issue.find((row) => row.id === issueId);
+      const teamId = p.world.rows.project.find((row) => row.id === issue?.project_id)?.team_id;
+      const ofTeam = p.world.rows.cycle.filter((row) => row.team_id === teamId);
+      const elsewhere = p.world.rows.cycle.filter((row) => row.team_id !== teamId);
+      // Mostly a cycle of the issue's team; some clears, some a cycle of another team (invalid_cycle or not_found).
+      const cycle = p.rng.chance(0.15)
+        ? null
+        : p.rng.maybePick(p.rng.chance(0.85) && ofTeam.length > 0 ? ofTeam : elsewhere.length > 0 ? elsewhere : ofTeam);
+      return { cycle_id: cycle?.id ?? null };
+    }),
+  ],
+  [
     5,
     (p, userId) => {
       const target = p.issueFor(userId);

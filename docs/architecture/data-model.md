@@ -163,7 +163,7 @@ A team's cycle ([cycles](../product/cycles.md), P1). Created and removed only by
 | `created_at` | `timestamptz` | |
 
 - U `(team_id, number)`. Index `(team_id, starts_on)`.
-- A cycle that has started is never deleted. One that has not started and has no issue is deleted when cycles are turned off. `issue.cycle_id` is `ON DELETE RESTRICT`, so the database refuses to delete a cycle that still has an issue, whatever the code does. Whoever puts an issue in a cycle ([#421](https://github.com/Hagrid862/Thrustq/issues/421)) takes the team row's lock first, as `team.set_cycle_settings` does.
+- A cycle that has started is never deleted. One that has not started and has no issue is deleted when cycles are turned off. `issue.cycle_id` is `ON DELETE RESTRICT`, so the database refuses to delete a cycle that still has an issue, whatever the code does. Whoever puts an issue in a cycle (`issue.set_cycle`, `issue.create` with a `cycle_id`) takes the team row's lock first, as `team.set_cycle_settings` does.
 
 #### `project`
 
@@ -215,11 +215,11 @@ U `(project_id, user_id)`. Index `(user_id)`. A project member is always also a 
 | `creator_id` | `uuid` | FK `user` |
 | `parent_id` | `uuid` | Null. Sub-issues (Should). FK `(parent_id, project_id)` → `issue (id, project_id)`, so a parent is always in the same project |
 | `due_date` | `date` | Null. Should. A date without time zone |
-| `cycle_id` | `uuid` | Null. FK `cycle`, `ON DELETE RESTRICT`. The issue's cycle, in the team that owns its project (P2). The column exists from [#419](https://github.com/Hagrid862/Thrustq/issues/419); `issue.set_cycle` and the wire row get it in [#421](https://github.com/Hagrid862/Thrustq/issues/421), so it is **not** in the `issue` row of the [sync protocol](sync-protocol.md#rows-on-the-wire) yet |
+| `cycle_id` | `uuid` | Null. FK `cycle`, `ON DELETE RESTRICT`. The issue's cycle, in the team that owns its project (P2). The column exists from [#419](https://github.com/Hagrid862/Thrustq/issues/419). `issue.set_cycle` sets it and it is in the `issue` row of the [sync protocol](sync-protocol.md#rows-on-the-wire) from [#421](https://github.com/Hagrid862/Thrustq/issues/421) on. Index `(cycle_id) WHERE cycle_id IS NOT NULL` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(project_id, number)`. U `(id, project_id)` for the parent foreign key.
-- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`.
+- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`, `(cycle_id) WHERE cycle_id IS NOT NULL`.
 - The issue ID (`WEB-42`) is not stored. It's `project.prefix || '-' || issue.number`.
 - One level of sub-issues: a parent can't have a parent. The mutation checks it.
 - Issues are never deleted in the MVP. Canceled replaces deleting.
@@ -321,6 +321,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `label_added`, `label_removed` | `{ label_id }` |
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
 | `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
+| `cycle_changed` | `{ from, to }`: cycle IDs or null. When a move to a project of another team clears the cycle: `{ from: null, to: null, reason: 'moved' }`, with no cycle ID, because its readers are the new team's and cycle rows are team data |
 | `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
 | `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |
@@ -700,7 +701,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 
 | Mutation | Arguments | Offline | Notes |
 | --- | --- | --- | --- |
-| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
+| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id`, `cycle_id` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
 | `issue.set_title` | `issue_id`, `title` | yes | Last write wins |
 | `issue.set_description` | `issue_id`, `description`, `base_version` | yes | Rejected if `base_version` ≠ `description_version`; the client keeps a draft |
 | `issue.set_status` | `issue_id`, `status` | yes | |
@@ -710,7 +711,8 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.remove_label` | `issue_id`, `label_id` | yes | No-op if absent |
 | `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
 | `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level: `invalid_parent` for a parent in another project, the issue itself, a sub-issue, or an issue that has sub-issues (so no cycle). `parent_changed` with `{ from, to }`. No-op for the parent it has |
-| `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). Moving into the project it is in answers its number and writes nothing |
+| `issue.set_cycle` | `issue_id`, `cycle_id` or null | yes | P2. The cycle must belong to the team of the issue's project: `invalid_cycle` for a cycle of another team the person can see, `not_found` for one of a team they can't see or that doesn't exist. Cycles being off and a cycle that has ended are not refused. `cycle_changed` with `{ from, to }`. No-op for the cycle it has. Takes the cycle's team row lock first |
+| `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). A move to a project of another team clears `cycle_id` with a `cycle_changed` entry (P2, like D9 for the assignee; before `moved`, `{ from: null, to: null, reason: 'moved' }`). Moving into the project it is in answers its number and writes nothing |
 | `issue_relation.add` | `issue_id`, `related_issue_id`, `type` | yes | Post-MVP (P15). Needs **both** issues visible (`not_found` for either, as for an issue that does not exist) and neither project archived. `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the order does not matter. An issue is not related to itself (`validation_failed`). A relation that exists is a no-op. `relation_added` on both issues, with a ref to the other |
 | `issue_relation.remove` | `issue_id`, `related_issue_id`, `type` | yes | Same arguments and checks. A relation that is not there is a no-op. `relation_removed` on both issues |
 | `comment.create` | `id`, `issue_id`, `body` | yes | |
@@ -767,7 +769,7 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 
 These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
-- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then the workspace row when owner counts matter, then `workspace_counter` last. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` just before inserting changes and holds it to commit. A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
+- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then, when a cycle is named (`issue.create` with `cycle_id`, `issue.set_cycle`), the cycle's team row (`FOR NO KEY UPDATE`, the lock `team.set_cycle_settings` takes before it removes empty upcoming cycles, so that the delete never meets the `restrict` foreign key; `issue.set_cycle` holds no project row, so the team row comes before its issue row), then the workspace row when owner counts matter, then `workspace_counter` last. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` just before inserting changes and holds it to commit. A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
 - **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
 - **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.

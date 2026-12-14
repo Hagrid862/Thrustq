@@ -65,6 +65,8 @@ function because(reason: RollbackReason): string {
       return ': the assignee can’t see this project.';
     case 'invalid_parent':
       return ': it can’t be a sub-issue there.';
+    case 'invalid_cycle':
+      return ': that cycle belongs to another team.';
     case 'description_conflict':
       return ': the description changed meanwhile. Your text is kept as a draft.';
     default:

@@ -867,10 +867,14 @@ export const apiToken = pgTable(
     index('api_token_user_id_idx').on(t.userId),
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('api_token_expires_at_idx').on(t.expiresAt),
+    check('api_token_token_hash_check', sql`octet_length(${t.tokenHash}) = 32`),
     check('api_token_scope_check', isOneOf(t.scope, apiTokenScopeSchema.options)),
     check('api_token_name_check', sql`char_length(${t.name}) > 0 and ${isAtMost(t.name, API_TOKEN_NAME_MAX_LENGTH)}`),
-    // 365 days at most, plus a day for a leap year. The API refuses more than 365.
-    check('api_token_expires_at_check', sql`${t.expiresAt} <= ${t.createdAt} + interval '366 days'`),
+    // After it was made and 365 days at most, plus a day for a leap year. The API refuses more than 365.
+    check(
+      'api_token_expires_at_check',
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '366 days'`,
+    ),
   ],
 );
 

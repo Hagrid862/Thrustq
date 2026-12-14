@@ -1,5 +1,5 @@
 {
-  "id": "5d3adaf9-30ed-40da-9c7e-73f95cba8915",
+  "id": "53af2edd-e16b-46bb-9026-f6f7edcfda1c",
   "prevId": "62dfbd6c-7908-456b-bbdd-068b3c4cdc21",
   "version": "7",
   "dialect": "postgresql",
@@ -352,6 +352,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "api_token_token_hash_check": {
+          "name": "api_token_token_hash_check",
+          "value": "octet_length(\"api_token\".\"token_hash\") = 32"
+        },
         "api_token_scope_check": {
           "name": "api_token_scope_check",
           "value": "\"api_token\".\"scope\" in ('read', 'read_write')"
@@ -362,7 +366,7 @@
         },
         "api_token_expires_at_check": {
           "name": "api_token_expires_at_check",
-          "value": "\"api_token\".\"expires_at\" <= \"api_token\".\"created_at\" + interval '366 days'"
+          "value": "\"api_token\".\"expires_at\" > \"api_token\".\"created_at\" and \"api_token\".\"expires_at\" <= \"api_token\".\"created_at\" + interval '366 days'"
         }
       },
       "isRLSEnabled": false

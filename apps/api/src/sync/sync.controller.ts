@@ -12,7 +12,6 @@ import {
 } from '@thrustq/shared';
 import { ActorGuard, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
-import { Reads } from '../actor/token-scope.guard.js';
 import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
 import { PushService } from './push.service.js';
@@ -38,8 +37,6 @@ export class SyncController {
    * (sync-protocol.md, "Pull"). Protocol outcomes (`reset`, `upgrade_required`) are `200`s told apart by `type`.
    */
   @Post('pull')
-  // A POST that only reads: a token with `read` scope may use it.
-  @Reads()
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ standardSchema: pullResponseSchema })
   @ApiResponse({ status: 400, description: 'The body is not valid, not JSON, or over 4 MB' })

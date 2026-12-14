@@ -3,13 +3,15 @@ import type { ApiTokenScope } from '@thrustq/shared';
 import type { Request, Response } from 'express';
 import { SessionService } from '../auth/session.service.js';
 import { SessionCookie } from '../auth/session-cookie.js';
-import { bearerOf, TokenActorResolver } from './token-actor-resolver.js';
 
 /** The signed-in person a request acts for. The workspace comes from the request itself (sync-protocol.md). */
 export interface RequestUser {
   readonly userId: string;
-  /** Set when the request came with an API token instead of the session cookie. It never has more than the person. */
-  readonly token?: { readonly id: string; readonly scope: ApiTokenScope };
+  /**
+   * Set when the request came with an API token instead of the session cookie. It acts as the person and never has
+   * more than they do; `scope` only narrows what the route that opted in lets it do.
+   */
+  readonly credential?: { readonly kind: 'api_token'; readonly id: string; readonly scope: ApiTokenScope };
 }
 
 /**
@@ -43,25 +45,6 @@ export class SessionActorResolver extends ActorResolver {
       response.setHeader('Cache-Control', 'no-store');
     }
     return { userId: session.userId };
-  }
-}
-
-/**
- * The person of the request, by the credential it carries: `Authorization: Bearer <token>` is an API token (and only
- * that: a request with a bearer header that fails is `401`, even if it also carries a valid cookie), anything else is
- * the session cookie. Other `Authorization` schemes are ignored.
- */
-@Injectable()
-export class HttpActorResolver extends ActorResolver {
-  constructor(
-    private readonly sessions: SessionActorResolver,
-    private readonly tokens: TokenActorResolver,
-  ) {
-    super();
-  }
-
-  resolve(request: Request, response: Response): Promise<RequestUser | null> {
-    return bearerOf(request) === undefined ? this.sessions.resolve(request, response) : this.tokens.resolve(request);
   }
 }
 

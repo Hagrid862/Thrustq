@@ -8,10 +8,17 @@ import { timestampSchema } from './sync/types.js';
  * What every token starts with. Public on purpose, so a secret scanner can find a leaked token; the rest is 32 random
  * bytes as base64url.
  */
-export const API_TOKEN_PREFIX = 'tq_';
+export const API_TOKEN_PREFIX = 'tq_pat_';
 
-/** The shape of every token: the prefix and 43 base64url characters. Anything else is refused before a query. */
-export const API_TOKEN_PATTERN = /^tq_[\w-]{43}$/;
+/**
+ * The shape of every token: the prefix and 43 base64url characters (50 in all). Anything else is refused before a
+ * query. The prefix says what kind of bearer it is, so later kinds (the native access tokens of ADR 0003) get their
+ * own, and a secret scanner has a pattern that finds nothing else.
+ */
+export const API_TOKEN_PATTERN = /^tq_pat_[A-Za-z0-9_-]{43}$/;
+
+/** At most this many tokens per person that are not revoked and not expired. */
+export const API_TOKEN_MAX_ACTIVE = 20;
 
 /** The longest lifetime a token can be given. There is no token that never expires. */
 export const API_TOKEN_MAX_EXPIRES_IN_DAYS = 365;
@@ -20,9 +27,9 @@ export const API_TOKEN_MAX_EXPIRES_IN_DAYS = 365;
 export const API_TOKEN_NAME_MAX_LENGTH = 80;
 
 /**
- * What a token may do, never more than its owner may do:
- * - `read`: `GET` and the reading `POST`s (pull). Every other change is refused with 403.
- * - `read_write`: everything the owner may do, except managing tokens (that stays with the browser session).
+ * What a token may do, never more than its owner may do. A token reaches only the routes that opt in with
+ * `@AllowApiToken('read' | 'read_write')` (every other route is 403 for any token): `read` is any valid token,
+ * `read_write` only a token with this scope. The scope is the route's to ask for, never read from the HTTP method.
  */
 export const apiTokenScopeSchema = z.enum(['read', 'read_write']);
 

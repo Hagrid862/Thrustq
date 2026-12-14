@@ -17,7 +17,6 @@ import {
 } from '@thrustq/shared';
 import { SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
-import { Reads } from '../actor/token-scope.guard.js';
 import { ProjectService } from './project.service.js';
 
 @Controller('projects')
@@ -30,8 +29,6 @@ export class ProjectController {
    * can hold 500 ids. Owners only. Online, like the mutation.
    */
   @Post(':projectId/access-impact')
-  // A dry run, a POST only for its body: a token with `read` scope may use it.
-  @Reads()
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: projectAccessImpactSchema })

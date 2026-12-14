@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { clientIp } from '../common/client-ip.js';
+import { clientIp, ipRateLimitSubject } from '../common/client-ip.js';
 import { RateLimitedException } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
@@ -31,8 +31,8 @@ export function bearerOf(request: Pick<Request, 'headers'>): string | undefined 
 }
 
 /**
- * The person of an API token. Null for a malformed, unknown, revoked or expired token alike, so the `401` never says
- * which. Every such failure counts against the client's IP and against the presented value; over either limit the
+ * The person of an API token (the guard calls this only for a route that opted in). Null for a malformed, unknown, revoked or expired token alike (and for a bearer value
+ * that is not a `tq_pat_` token at all), so the `401` never says which. Every such failure counts against the client's IP and against the presented value; over either limit the
  * answer is `429` (with `Retry-After`) instead of `401`. A valid token is never refused for its IP's failures.
  */
 @Injectable()
@@ -48,19 +48,23 @@ export class TokenActorResolver {
   async resolve(request: Request): Promise<RequestUser | null> {
     const secret = bearerOf(request);
     const active = await this.tokens.authenticate(secret);
-    if (active) return { userId: active.userId, token: { id: active.tokenId, scope: active.scope } };
+    if (active) {
+      return { userId: active.userId, credential: { kind: 'api_token', id: active.tokenId, scope: active.scope } };
+    }
     await this.countFailure(request, secret ?? '');
     return null;
   }
 
   private async countFailure(request: Request, presented: string): Promise<void> {
-    const ip =
-      clientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.config.TRUSTED_PROXY_HOPS) ??
-      'unknown';
+    const ip = clientIp(
+      request.socket.remoteAddress,
+      request.headers['x-forwarded-for'],
+      this.config.TRUSTED_PROXY_HOPS,
+    );
     // The subject is a hash, never the value: a wrong token may be a right one with a typo.
     const subject = createHash('sha256').update(presented.slice(0, 512), 'utf8').digest('hex');
     const results = [
-      await this.rateLimiter.hit(API_TOKEN_FAILURE_IP_LIMIT, ip),
+      await this.rateLimiter.hit(API_TOKEN_FAILURE_IP_LIMIT, ip === undefined ? 'unknown' : ipRateLimitSubject(ip)),
       await this.rateLimiter.hit(API_TOKEN_FAILURE_TOKEN_LIMIT, subject),
     ];
     const refused = results.flatMap((result) => (result.allowed ? [] : [result.retryAfterSeconds]));

@@ -3,7 +3,6 @@ import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ActorGuard } from './actor/actor.guard.js';
 import { ActorModule } from './actor/actor.module.js';
 import { OriginGuard } from './actor/origin.guard.js';
-import { TokenScopeGuard } from './actor/token-scope.guard.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ApiExceptionFilter, validationPipe } from './common/errors.js';
 import { ConfigModule } from './config/config.module.js';
@@ -44,8 +43,6 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     // In this order: a foreign `Origin` is refused (403) before the session is looked up (401).
     { provide: APP_GUARD, useExisting: OriginGuard },
     { provide: APP_GUARD, useExisting: ActorGuard },
-    // After the person is known: a token's scope and the routes only a browser session may use.
-    { provide: APP_GUARD, useExisting: TokenScopeGuard },
   ],
 })
 export class AppModule {}

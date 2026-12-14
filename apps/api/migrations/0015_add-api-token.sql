@@ -9,9 +9,10 @@ CREATE TABLE "api_token" (
 	"revoked_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "api_token_token_hash_unique" UNIQUE("token_hash"),
+	CONSTRAINT "api_token_token_hash_check" CHECK (octet_length("api_token"."token_hash") = 32),
 	CONSTRAINT "api_token_scope_check" CHECK ("api_token"."scope" in ('read', 'read_write')),
 	CONSTRAINT "api_token_name_check" CHECK (char_length("api_token"."name") > 0 and char_length("api_token"."name") <= 80),
-	CONSTRAINT "api_token_expires_at_check" CHECK ("api_token"."expires_at" <= "api_token"."created_at" + interval '366 days')
+	CONSTRAINT "api_token_expires_at_check" CHECK ("api_token"."expires_at" > "api_token"."created_at" and "api_token"."expires_at" <= "api_token"."created_at" + interval '366 days')
 );
 --> statement-breakpoint
 ALTER TABLE "api_token" ADD CONSTRAINT "api_token_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

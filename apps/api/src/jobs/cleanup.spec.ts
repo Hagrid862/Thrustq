@@ -49,6 +49,8 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       name,
       tokenHash: randomBytes(32),
       scope: 'read',
+      // Made long ago, so that it expired after it was made (a check of the table).
+      createdAt: ago('60 days') as never,
       expiresAt: (overrides.expiresAt ?? ahead('10 days')) as never,
       revokedAt: (overrides.revokedAt ?? null) as never,
     });

@@ -14,7 +14,7 @@ import { transaction } from '../database/database.js';
 import { session } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser, createWorkspaceMember } from '../test/factories.js';
-import { ActorResolver, HttpActorResolver, TEST_USER_HEADER } from './actor-resolver.js';
+import { ActorResolver, SessionActorResolver, TEST_USER_HEADER } from './actor-resolver.js';
 import { OriginGuard } from './origin.guard.js';
 
 const APP = 'https://thrustq.example.test';
@@ -110,7 +110,7 @@ describe.runIf(hasTestDatabase)('sessions on the API', () => {
       .useValue(config)
       // The app exactly as it runs: no test header (src/test/actor.ts).
       .overrideProvider(ActorResolver)
-      .useClass(HttpActorResolver)
+      .useClass(SessionActorResolver)
       .compile();
     app = configureApp(module.createNestApplication({ logger: false }));
     await app.init();

@@ -56,6 +56,20 @@ Nothing at High or Critical was found.
 
 **Dependencies.** `pnpm audit`: 6 advisories before (all dev tools, finding 5), none after; `pnpm audit --prod` was clean throughout. Run `pnpm audit` before each release.
 
+## API tokens (added with #404)
+
+Personal access tokens are a second credential on the session design, reviewed on their own ([guide](api-tokens.md)):
+
+- **Secret.** `tq_` and 32 random bytes from `node:crypto` (256 bits), shown once in the answer to `POST /api/tokens`. Only the SHA-256 is stored (`api_token.token_hash`, unique), looked up by hash with a constant-time comparison. The prefix is public so scanners can find a leak. No JWT. Tests: `api-token.spec.ts` ("stores only its hash"), the list never has the secret or hash.
+- **No secret in logs, errors or the contract.** The log has `api_token_created` and `api_token_revoked` with the token's id and owner, never the secret or hash; the rate limit counter keys hold a hash of a presented value, never the value. `api-token.spec.ts` captures the log lines and scans the OpenAPI document.
+- **Same 401, rate limited.** A malformed, unknown, revoked or expired token gets one `401` body. Failed lookups are limited per IP (30 per 5 minutes) and per presented value (10 per 5 minutes) to `429`. A bearer header never falls back to the cookie, so a stolen cookie can't be used to hide a failing token. Only the failures count, so a client with a good token is not locked out by someone else's guesses from the same address.
+- **Never more than the owner.** The actor is the owner's `userId`, so the permission rule, roles and private projects apply unchanged. The access leak suite sends pull, the export, the invitations, the dry run and a hostile push as every kind of person with a `read` and a `read_write` token and compares each answer with the session's (`leak-suite/token-paths.spec.ts`).
+- **Scope fails safe.** The global `TokenScopeGuard` lets a `read` token through only on `GET`, `HEAD`, `OPTIONS` and routes marked `@Reads()`; every other method is `403`. A new route that changes data is protected without anyone remembering to mark it. A new `POST` that only reads is refused to `read` tokens until it is marked.
+- **A token can't manage tokens.** `/api/tokens` is `@SessionOnly()`: `403` for every token, so a leaked token can't mint a longer-lived one or revoke the owner's other tokens. A token can still do what its owner can do elsewhere (for example invite people, with `read_write`); that is the owner's access, not an escalation.
+- **Expiry and revocation.** Required and at most 365 days (a database check allows 366 for a leap year); no token lasts forever. Revocation applies on the next request: the check and the `last_used_at` write both test `revoked_at` and `expires_at` on the database clock, so a token revoked in between stays revoked. The cleanup job deletes a token 30 days after it expired or was revoked.
+- **CSRF.** A request with a bearer header can't be forged by a page, because a browser never adds that header on its own and the API has no CORS. The `Origin` check still applies and passes a request with no `Origin`, as for any client outside a browser.
+- **Open point.** A token is a long-lived password to everything its owner can reach. There is no IP restriction and no per-workspace scope: both are out of scope of #403. Prefer `Read` and a short expiry for anything that doesn't write.
+
 ## Next
 
 Finding 1 is the one to decide before the first deploy. Findings 3 (the removal), 7 and 8 are good first issues after the MVP. Run the `/security-review` skill again after the next large feature (uploads, an API for other clients, a second sign-in method).

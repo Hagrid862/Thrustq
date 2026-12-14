@@ -76,7 +76,7 @@ Everyone else gets the invite-only answer and no email.
 
 A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour). Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
 
-Every API route needs a session unless it is public (the health check, sign-in, its confirmation and sign-out); without a valid one it answers 401, whatever the reason. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
+Every API route needs a session (or an [API token](api-tokens.md)) unless it is public (the health check, sign-in, its confirmation and sign-out); without a valid one it answers 401, whatever the reason. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
 
 Requests that may change data (anything but GET, HEAD and OPTIONS) must come from `PUBLIC_APP_URL`: an `Origin` header that differs from it in scheme, host or port, or is `null`, is refused with 403. So open the app at exactly that origin locally too (`http://localhost:3000`, not `http://127.0.0.1:3000`). A request without `Origin` (not a browser) passes unless its `Referer` or `Sec-Fetch-Site` names another origin.
 
@@ -298,7 +298,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry (a revoked session stays until then), invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### In tests
 

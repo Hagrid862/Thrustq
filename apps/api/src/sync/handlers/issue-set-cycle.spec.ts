@@ -11,7 +11,7 @@ import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
 import { activityEvent, change, cycle, issue, project, team, workspaceCounter } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
-import { createCycle, createIssue, createProject, createTeam } from '../../test/factories.js';
+import { createCycle, createIssue, createProject, createTeam, createTeamMember } from '../../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../../test/leak.js';
 
 // `issue.set_cycle` (#421, P2) through the real endpoint: who may set it and in which cycles, the order of the checks,
@@ -319,6 +319,28 @@ describe.runIf(hasTestDatabase)('issue.set_cycle', () => {
   });
 
   describe('races', () => {
+    it('issue.create with a cycle and team_member.remove in the same team never deadlock', async () => {
+      const target = await teamCycle();
+      const outcomes: MutationResultEntry[] = [];
+      for (let round = 0; round < 12; round++) {
+        const member = await createTeamMember(database.db, { teamId: fixture.team.id });
+        outcomes.push(
+          ...(await Promise.all([
+            run(owner(), 'issue.create', {
+              id: uuid7(),
+              project_id: publicProject().id,
+              title: `Raced ${round}`,
+              cycle_id: target.id,
+            }),
+            run(owner(), 'team_member.remove', { team_id: fixture.team.id, user_id: member.userId }),
+          ])),
+        );
+      }
+      // `error` is what a deadlock shows as: nothing may answer it.
+      expect(outcomes.filter((outcome) => outcome.status === 'error')).toEqual([]);
+      expect(outcomes.every((outcome) => outcome.status === 'applied')).toBe(true);
+    });
+
     it('turning cycles off and putting an issue in an empty upcoming cycle never end in an error', async () => {
       const spare = await createTeam(database.db, { workspaceId: workspaceId(), cyclesEnabled: true });
       const upcoming = await createCycle(database.db, {

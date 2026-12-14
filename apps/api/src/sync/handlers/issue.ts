@@ -37,9 +37,9 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
  * `assignee_no_access`, `invalid_parent`, `invalid_cycle`. A rejection rolls the whole mutation back, the counter too,
  * so a rejected create takes no number.
  *
- * Lock order (data-model.md, "Rules that span tables"): the cycle's team row first, when a cycle is given (see
- * `lockCycle`), then the project's counter row, `no key update` as in `issue.move`, so creates in one project run one
- * after the other and each reads the number the one before it left; then the parent, the assignee's membership, and
+ * Lock order (data-model.md, "Rules that span tables"): the project's counter row first, `no key update` as in
+ * `issue.move`, so creates in one project run one after the other and each reads the number the one before it left;
+ * then, when a cycle is given, the cycle's team row (see `lockCycle`); then the parent, the assignee's membership, and
  * the change writer's counter last.
  *
  * Writes `issue_created` only. The first assignee and labels are part of the issue, not changes to it, so there is no
@@ -49,8 +49,6 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   const { tx, actor, permissions } = context;
   const { id, project_id: projectId, title } = args;
   const cycleId = args.cycle_id ?? null;
-  // The cycle's team is locked before the project, the order that removing a team member takes them in (see `lockCycle`).
-  const cycleRow = cycleId === null ? null : await lockCycle(context, cycleId);
   // Locks only a row of this workspace; whether the person may see it is checked below.
   await tx
     .select({ id: project.id })
@@ -58,6 +56,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
     .for('no key update');
   const inProject = await permissions.assertCanSeeProject(tx, actor, projectId);
+  // The project row first, then the cycle's team row: the order of the README's "One lock order" (see `lockCycle`).
+  const cycleRow = cycleId === null ? null : await lockCycle(context, cycleId);
 
   const parentId = args.parent_id ?? null;
   // The issue can't be its own parent. It has no row yet, so the parent lookup below would say not found.
@@ -160,8 +160,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
  * A cycle of the workspace, found and then locked through its team: the team row, `no key update`, the lock that
  * `team.set_cycle_settings` takes before it lays out or removes cycles. Turning cycles off deletes the upcoming cycles
  * that have no issue, so an issue joining one has to hold the team until it commits, or the delete would run into the
- * foreign key (`restrict`) instead of finding the issue. Lock order: the team first, then the project (`issue.create`)
- * or the issue (`issue.set_cycle`), as removing a team member takes them. `not_found` for a cycle that isn't there, now
+ * foreign key (`restrict`) instead of finding the issue. Lock order (apps/api/README.md, "One lock order"): after the
+ * project row (`issue.create`) and before the issue row (`issue.set_cycle`), as removing a team member takes them. `not_found` for a cycle that isn't there, now
  * or after the lock; whether the person may see its team is `permissions.assertCanSeeTeam`, which the caller checks
  * with its other visibility checks.
  */

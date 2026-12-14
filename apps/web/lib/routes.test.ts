@@ -26,6 +26,7 @@ describe('routes', () => {
     expect(routes.view('acme', 'v1')).toBe('/acme/views/v1');
     expect(routes.settings('acme')).toBe('/acme/settings');
     expect(routes.members('acme')).toBe('/acme/settings/members');
+    expect(routes.tokens('acme')).toBe('/acme/settings/tokens');
   });
 
   it('marks the first run on the Triage project address', () => {
@@ -61,6 +62,7 @@ describe('routes', () => {
     expect(routes.view('acme', 'v1')).toBe(fill(routePatterns.view));
     expect(routes.settings('acme')).toBe(fill(routePatterns.settings));
     expect(routes.members('acme')).toBe(fill(routePatterns.members));
+    expect(routes.tokens('acme')).toBe(fill(routePatterns.tokens));
   });
 });
 

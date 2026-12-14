@@ -31,6 +31,7 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
     expect(tables.rows.map((row) => row.name).sort()).toEqual([
       'activity_event',
       'activity_event_ref',
+      'api_token',
       'assignment_marker',
       'change',
       'client_mutation_result',

@@ -62,6 +62,7 @@ erDiagram
   user ||--o{ assignment_marker : sees
   user ||--o{ saved_view : saves
   user ||--o{ session : has
+  user ||--o{ api_token : makes
   workspace ||--o{ invitation : has
   workspace ||--o{ change : "change log"
   user ||--o{ client_mutation_result : sent
@@ -380,6 +381,26 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 
 Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now()`. The token path for native clients (ADR 0003) adds its columns later, expand-only.
 
+#### `api_token`
+
+A personal access token (epic #403, #404): a credential of its own for a script, an AI agent or the MCP server. The secret is `tq_pat_` and 32 random bytes as base64url (50 characters), shown once; only its SHA-256 is stored. **Not synced**, like `session`. Guide: [API tokens](../guides/api-tokens.md).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
+| `name` | `text` | 1 to 80 characters (check) |
+| `token_hash` | `bytea` | U. SHA-256 of the whole token, prefix included; exactly 32 bytes (check) |
+| `scope` | `text` | `read` or `read_write` (check) |
+| `expires_at` | `timestamptz` | Required. After `created_at` and at most 366 days later (check; the API takes 1 to 365 days) |
+| `last_used_at` | `timestamptz` | Null until first used. Written at most once a minute per token |
+| `revoked_at` | `timestamptz` | Null |
+| `created_at` | `timestamptz` | |
+
+Indexes `(user_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. A person has at most 20 valid tokens (the API refuses the 21st with `409`). The cleanup job deletes a token 30 days after it expired or was revoked.
+
+A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token is bound to the person, not to a workspace. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
+
 #### `rate_limit_counter`
 
 Fixed-window counters in PostgreSQL (ADR 0003). The limits and their defaults are in the [setup guide](../guides/setup.md#rate-limits).
@@ -490,6 +511,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
+| API token | Revoked (`revoked_at`). Deleted by the cleanup job 30 days after it expired or was revoked |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
 | Invitation | Revoked (`revoked_at`). Deleted by the cleanup job once past `expires_at`, unless accepted: an accepted one stays as the record of who joined |
@@ -606,7 +628,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move) | People who can see both the issue's project and the named project |
 | **User** | `user_id` (and `project_id` for markers) | `saved_view`; `assignment_marker` (with the issue's project) | Only that person. A marker also needs its issue visible |
 
-Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
+Not synced: `sign_in_request`, `session`, `api_token`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
 
 Rules for the change writer, so the scopes stay right:
 
@@ -703,7 +725,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D2 Project access | `project.access`, `project_member`, `visible_project` |
 | D3 Roles | `workspace_member.role` (`owner`, `member`); owner-only mutations |
 | D4 Issue IDs | `project.prefix` U per workspace, `issue.number`, `issue_alias` with U `(project_id, number)`, alias resolution through the current project |
-| D5 Auth | `sign_in_request`, `session`, `invitation` |
+| D5 Auth | `sign_in_request`, `session`, `api_token`, `invitation` |
 | D6 Platform and hosting | No data |
 | D7 Notifications | `assignment_marker` only. No notification tables |
 | D8 Issues without a project | `team.default_project_id` |

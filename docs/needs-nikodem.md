@@ -63,3 +63,10 @@ Blocks: nothing. The Figwright plugin never connected while these screens were b
 
 1. Open the Thrustq file in Figma with the Figwright plugin running, or compare by eye. Screens: team settings (#180), project settings (#182), create project (#181), create issue (#105), invite people and pending invitations (#98), issue page with properties, description, comments, activity and sub-issues (#187, #188, #107, #120, #125, #203), project list (#189, #190), board (#111, #191, #192), My issues and team list (#110), filters (#198, #199), command menu and search (#193, #194, #195, #118, #131).
 2. Click through in a real browser: sign in, create a team and a project, create issues with `C`, edit one by keyboard, drag a card, filter, press `⌘K` and `/`, go offline and back. Open an issue for anything that is wrong.
+
+## #404 API tokens: compare the screen with Figma and try it on the live app
+
+Blocks: nothing. There is no Figma page for "API tokens" (the Figwright plugin was not connected either), so the page follows `docs/design`: the workspace menu has a new item **API tokens** (its own group, below Settings), the page is `/{workspace}/settings/tokens`.
+
+1. Decide whether the screen needs a design. If so, ask an agent for a Figma page, referencing #404. Otherwise nothing to do.
+2. After the first deploy with it (#141), make a token for yourself on the live app, call `GET /api/auth/me` with it (`curl -H 'Authorization: Bearer tq_pat_…'`), check **Last used** in the list, then revoke it and check the call answers 401. This also confirms on the real edge that `TRUSTED_PROXY_HOPS` counts failed token lookups per your own address.

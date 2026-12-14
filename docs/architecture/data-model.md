@@ -62,6 +62,7 @@ erDiagram
   user ||--o{ assignment_marker : sees
   user ||--o{ saved_view : saves
   user ||--o{ session : has
+  user ||--o{ api_token : makes
   workspace ||--o{ invitation : has
   workspace ||--o{ change : "change log"
   user ||--o{ client_mutation_result : sent
@@ -380,6 +381,24 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 
 Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now()`. The token path for native clients (ADR 0003) adds its columns later, expand-only.
 
+#### `api_token`
+
+A personal access token (epic #403): a credential of its own for an agent, a script or the MCP server. The secret is `tq_` and 32 random bytes as base64url, shown once; only its SHA-256 is stored. Guide: [API tokens](../guides/api-tokens.md).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
+| `name` | `text` | 1 to 80 characters |
+| `token_hash` | `bytea` | U. SHA-256 of the whole token, prefix included |
+| `scope` | `text` | `read` or `read_write` |
+| `expires_at` | `timestamptz` | Required, at most 365 days after `created_at` (the check allows 366) |
+| `last_used_at` | `timestamptz` | Null until first used. Written at most once a minute |
+| `revoked_at` | `timestamptz` | Null |
+| `created_at` | `timestamptz` | |
+
+Indexes `(user_id)`, the unique `(token_hash)` and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. The cleanup job deletes tokens expired or revoked more than 30 days ago.
+
 #### `rate_limit_counter`
 
 Fixed-window counters in PostgreSQL (ADR 0003). The limits and their defaults are in the [setup guide](../guides/setup.md#rate-limits).
@@ -490,6 +509,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
+| API token | Revoked (`revoked_at`). Deleted by the cleanup job 30 days after it expired or was revoked |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
 | Invitation | Revoked (`revoked_at`). Deleted by the cleanup job once past `expires_at`, unless accepted: an accepted one stays as the record of who joined |
@@ -606,7 +626,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move) | People who can see both the issue's project and the named project |
 | **User** | `user_id` (and `project_id` for markers) | `saved_view`; `assignment_marker` (with the issue's project) | Only that person. A marker also needs its issue visible |
 
-Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
+Not synced: `sign_in_request`, `session`, `api_token`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
 
 Rules for the change writer, so the scopes stay right:
 
@@ -703,7 +723,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D2 Project access | `project.access`, `project_member`, `visible_project` |
 | D3 Roles | `workspace_member.role` (`owner`, `member`); owner-only mutations |
 | D4 Issue IDs | `project.prefix` U per workspace, `issue.number`, `issue_alias` with U `(project_id, number)`, alias resolution through the current project |
-| D5 Auth | `sign_in_request`, `session`, `invitation` |
+| D5 Auth | `sign_in_request`, `session`, `api_token`, `invitation` |
 | D6 Platform and hosting | No data |
 | D7 Notifications | `assignment_marker` only. No notification tables |
 | D8 Issues without a project | `team.default_project_id` |

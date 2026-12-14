@@ -2,6 +2,7 @@
 
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { useDescriptionDraft } from '../lib/issue/use-description-draft';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { safeReportError } from '../lib/report-error';
@@ -154,17 +155,17 @@ export function IssueDescription({ issue }: Props) {
           <button
             type="button"
             onClick={start}
-            className="block w-full rounded-6 px-12 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
+            className="block w-full rounded-6 px-8 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
           >
             Add a description…
           </button>
         ) : (
-          <p className="text-reading text-text-tertiary">Add a description…</p>
+          <p className="px-8 text-reading text-text-tertiary">Add a description…</p>
         )
       ) : (
         // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the "Edit description" button is the keyboard way in.
         // biome-ignore lint/a11y/useKeyWithClickEvents: see above
-        <div onClick={canEdit ? open : undefined} className={canEdit ? 'cursor-text' : undefined}>
+        <div onClick={canEdit ? open : undefined} className={cx('px-8', canEdit && 'cursor-text')}>
           <Markdown headingLevel={3} className="text-reading text-text-primary">
             {issue.description}
           </Markdown>

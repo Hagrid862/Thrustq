@@ -13,7 +13,7 @@ import { routes } from '../lib/routes';
 import { personLabel, useIssue, useIssueLabels, useUser } from '../lib/store';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
-import { Icon } from './icon';
+import { CardDetail } from './card-detail';
 import { cellPicker } from './issue-row-cells';
 import { LabelChip } from './label-chip';
 import { LabelsPicker } from './labels-picker';
@@ -61,33 +61,24 @@ function CardLabels({ issueId }: { issueId: string }) {
   );
 }
 
-/** `Detail` 14 px icon and `type/small` text; the sentence for screen readers replaces both (accessibility.md). */
-function Detail({ icon, text, reading }: { icon: typeof IconCalendar; text: string; reading: string }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-4 text-small text-text-tertiary">
-      <Icon as={icon} size={14} className="text-text-secondary" />
-      <span aria-hidden>{text}</span>
-      <span className="sr-only">{reading}</span>
-    </span>
-  );
-}
-
 function CardDetails({ issueId, dueDate }: { issueId: string; dueDate: string | null }) {
   const progress = useSubIssueProgress(issueId);
   const comments = useCommentCount(issueId);
   if (dueDate === null && progress === null && comments === 0) return null;
   return (
     <div className="flex h-16 items-center gap-12 overflow-hidden">
-      {dueDate !== null && <Detail icon={IconCalendar} text={dueLabel(dueDate)} reading={`Due ${dueLabel(dueDate)}`} />}
+      {dueDate !== null && (
+        <CardDetail icon={IconCalendar} text={dueLabel(dueDate)} reading={`Due ${dueLabel(dueDate)}`} />
+      )}
       {progress && (
-        <Detail
+        <CardDetail
           icon={IconSubtask}
           text={`${progress.done}/${progress.total}`}
           reading={`${progress.done} of ${progress.total} sub-issues done`}
         />
       )}
       {comments > 0 && (
-        <Detail
+        <CardDetail
           icon={IconMessage}
           text={String(comments)}
           reading={`${comments} ${comments === 1 ? 'comment' : 'comments'}`}

@@ -44,7 +44,7 @@ export function IssueTitle({ issueId, title }: Props) {
   };
 
   return (
-    <h1 className="-mx-8">
+    <h1>
       <textarea
         ref={field}
         aria-label="Title"

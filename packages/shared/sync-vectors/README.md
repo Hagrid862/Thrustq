@@ -22,6 +22,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `14-projects.json`            | Create, rename, archive, open and close projects, and who is in a private one; the Triage project stays public and open (#93, #204)             |
 | `15-workspace-members.json`   | Rename the workspace, roles and removals: the last owner stays, a removed person's assignments are cleared and their pull is refused (#95, #96) |
 | `16-comment-edit.json`        | The author edits a comment; the same text again changes nothing; nobody else may (#119)                                                         |
+| `17-cycles.json`              | An owner turns cycles on, shortens the length and turns them off; a member may not; only the team gets the cycle rows (#419)                    |
 
 ## Format
 
@@ -40,16 +41,17 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 }
 ```
 
-| Key                | Meaning                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`           | The version of this format, `1`                                                                                                                         |
-| `protocol_version` | The protocol version the vector tests                                                                                                                   |
-| `name`             | The file name without `.json`                                                                                                                           |
-| `actors`           | The people: the user each one signs in as, and the `client_id` of their device                                                                          |
-| `clients`          | The actors whose device a client runner simulates. Other actors only act on the server (Nora moving an issue)                                           |
-| `seed`             | The server's rows before the first step, by entity, in [wire form](../../../docs/architecture/sync-protocol.md#rows-on-the-wire). Exactly one workspace |
-| `server_values`    | IDs in expected responses that the server makes (an Activity entry, an alias). See [comparing](#comparing-responses)                                    |
-| `steps`            | In order. Each has `do` and an optional `note`                                                                                                          |
+| Key                | Meaning                                                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`           | The version of this format, `1`                                                                                                                          |
+| `protocol_version` | The protocol version the vector tests                                                                                                                    |
+| `name`             | The file name without `.json`                                                                                                                            |
+| `today`            | Optional. The day the server runner pretends it is (`YYYY-MM-DD`, UTC), for a vector whose answers depend on the date (cycles). Client runners ignore it |
+| `actors`           | The people: the user each one signs in as, and the `client_id` of their device                                                                           |
+| `clients`          | The actors whose device a client runner simulates. Other actors only act on the server (Nora moving an issue)                                            |
+| `seed`             | The server's rows before the first step, by entity, in [wire form](../../../docs/architecture/sync-protocol.md#rows-on-the-wire). Exactly one workspace  |
+| `server_values`    | IDs in expected responses that the server makes (an Activity entry, an alias). See [comparing](#comparing-responses)                                     |
+| `steps`            | In order. Each has `do` and an optional `note`                                                                                                           |
 
 Steps:
 

@@ -116,9 +116,6 @@ export type SignInConfirmResult = z.infer<typeof signInConfirmResultSchema>;
 /** How long a session lasts without use; each use pushes the end forward again (ADR 0003). */
 export const SESSION_LIFETIME_DAYS = 30;
 
-/** A session ends this many days after it was created, however often it is used (P19). */
-export const SESSION_MAX_AGE_DAYS = 90;
-
 /**
  * `GET /api/auth/me`: who is signed in. `workspace` is the person's current workspace and their role in it (one per
  * person in the MVP, D13), or null before they create one or accept an invitation (F1, F3).

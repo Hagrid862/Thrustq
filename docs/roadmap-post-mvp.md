@@ -62,6 +62,8 @@ Product rules decided by the planner for this plan. Issues cite them by number; 
 
 ### Cycles (#147)
 
+Written out, with the layout of the dates and the open points: [cycles](product/cycles.md).
+
 - **P1.** A cycle belongs to one team. An owner turns cycles on per team in team settings, with a length of 1 to 4 weeks and a start day. Thrustq keeps the current cycle and the next two. Cycles are numbered per team (Cycle 1, 2, …) and may have a name. Start and end are whole days in UTC.
 - **P2.** An issue is in at most one cycle, and only in a cycle of the team that owns its project. Any member who can see the issue sets it. Moving the issue to a project of another team clears its cycle, recorded in Activity (like D9 for the assignee).
 - **P3.** When a cycle ends, its issues that are not Done or Canceled move to the next cycle (rollover), by a pg-boss job. Activity has a person on every entry (`actor_id` is required), so, as for D9, the entry names the person whose action caused it: the owner who last changed the team's cycle settings. It has its own kind (`cycle_rollover`) and reads "Moved to Cycle 5 (rollover)", not as that owner's own change. No new column on `activity`, no protocol change. Turning cycles off keeps past cycles readable and removes upcoming cycles that have no issues.

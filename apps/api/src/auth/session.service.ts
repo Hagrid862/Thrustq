@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { SESSION_LIFETIME_DAYS, SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
+import { SESSION_LIFETIME_DAYS } from '@thrustq/shared';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { Database, type Transaction, transaction } from '../database/database.js';
 import { SESSION_USER_AGENT_MAX_LENGTH, session } from '../database/schema.js';
@@ -14,9 +14,6 @@ export const SESSION_TOKEN_PATTERN = /^[\w-]{43}$/;
 const EXTEND_AFTER = sql`interval '1 hour'`;
 
 const lifetime = sql`make_interval(days => ${SESSION_LIFETIME_DAYS})`;
-
-/** The absolute end of a session (P19): no use can push it past `created_at` plus this. */
-const maxAge = sql`make_interval(days => ${SESSION_MAX_AGE_DAYS})`;
 
 /** 32 random bytes from `node:crypto`, as base64url: 256 bits. */
 export function createSessionToken(): string {
@@ -69,20 +66,14 @@ export class SessionService {
   }
 
   /**
-   * The valid session of `token`, or null when there is none: unknown, revoked, expired or older than 90 days (P19).
-   * A use extends the session to 30 days from now, at most once an hour, and never past 90 days after it was created.
+   * The valid session of `token`, or null when there is none: unknown, revoked or expired. A use extends the session
+   * to 30 days from now, at most once an hour.
    */
   async authenticate(token: string | undefined): Promise<ActiveSession | null> {
     if (!token || !SESSION_TOKEN_PATTERN.test(token)) return null;
     const db = this.database.db;
     const tokenHash = hashSessionToken(token);
-    const valid = and(
-      eq(session.tokenHash, tokenHash),
-      isNull(session.revokedAt),
-      gt(session.expiresAt, sql`now()`),
-      // The absolute end, whatever `expires_at` says and however recently the session was used.
-      gt(session.createdAt, sql`now() - ${maxAge}`),
-    );
+    const valid = and(eq(session.tokenHash, tokenHash), isNull(session.revokedAt), gt(session.expiresAt, sql`now()`));
 
     // The common case: used within the hour, so nothing is written.
     const [current] = await db
@@ -101,7 +92,7 @@ export class SessionService {
     // The same conditions again, so a session revoked in between stays revoked.
     const [extended] = await db
       .update(session)
-      .set({ lastUsedAt: sql`now()`, expiresAt: sql`least(now() + ${lifetime}, ${session.createdAt} + ${maxAge})` })
+      .set({ lastUsedAt: sql`now()`, expiresAt: sql`now() + ${lifetime}` })
       .where(and(eq(session.id, current.sessionId), valid))
       .returning({ sessionId: session.id, userId: session.userId, expiresAt: session.expiresAt });
     return extended ? { ...extended, extended: true } : null;

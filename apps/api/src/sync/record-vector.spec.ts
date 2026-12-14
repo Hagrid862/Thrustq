@@ -8,8 +8,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
+import { CLOCK } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { createPinnedClock } from '../test/fixed-clock.js';
 import { emptyDatabase, seedVector } from '../test/vector-seed.js';
 
 // A tool, not a test: it writes a shared vector (packages/shared/sync-vectors/README.md, "Recording a vector"). Give it
@@ -52,6 +54,7 @@ const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
 
 describe.runIf(hasTestDatabase && inputPath && outputPath)('record a vector', () => {
   const database = setupTestDatabase();
+  const clock = createPinnedClock();
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -59,6 +62,8 @@ describe.runIf(hasTestDatabase && inputPath && outputPath)('record a vector', ()
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CONFIG)
       .useValue(config)
+      .overrideProvider(CLOCK)
+      .useValue(clock)
       .compile();
     app = configureApp(module.createNestApplication({ logger: false }));
     await app.init();
@@ -70,6 +75,7 @@ describe.runIf(hasTestDatabase && inputPath && outputPath)('record a vector', ()
     const vector = JSON.parse(readFileSync(inputPath as string, 'utf8')) as Recording;
     await emptyDatabase(database.db);
     await seedVector(database.db, vector as unknown as SyncVector);
+    clock.pin(vector.today);
 
     // IDs the vector names (seed, requests, actors) are known; any other ID in an answer is the server's.
     const known = new Set<string>();

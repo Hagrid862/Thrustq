@@ -1,5 +1,6 @@
 import type { MutationName } from '@thrustq/shared';
 import {
+  createCycle,
   createProject,
   createProjectMember,
   createTeam,
@@ -117,6 +118,23 @@ export const ownerCases: readonly OwnerCase[] = [
       const team = await spareTeam(world);
       return { team_id: team.id, user_id: (await createTeamMember(world.db, { teamId: team.id })).userId };
     },
+    namesRow: true,
+  },
+  {
+    name: 'team.set_cycle_settings',
+    denied: (world) => ({ team_id: world.ids.teamT, cycles_enabled: true }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, cycles_enabled: true }),
+    namesRow: true,
+  },
+  {
+    name: 'cycle.rename',
+    denied: (world) => ({ cycle_id: world.ids.cycleT, name: 'zq-hijacked cycle name' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({
+      cycle_id: (await createCycle(world.db, { teamId: (await spareTeam(world)).id })).id,
+      name: 'Spare cycle, renamed',
+    }),
     namesRow: true,
   },
   {

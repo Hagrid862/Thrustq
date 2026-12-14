@@ -43,6 +43,8 @@ erDiagram
   team ||--o{ team_member : has
   user ||--o{ team_member : "is in"
   team ||--o{ project : owns
+  team ||--o{ cycle : has
+  cycle ||--o{ issue : "holds (from #421)"
   team ||--|| project : "default project (Triage)"
   project ||--o{ project_member : "has (private only)"
   user ||--o{ project_member : "is in"
@@ -125,9 +127,13 @@ Who is in a workspace, and their role (D3).
 | `workspace_id` | `uuid` | FK `workspace` |
 | `name` | `text` | Not unique |
 | `default_project_id` | `uuid` | U. The team's Triage project (D8, D21, glossary code name). FK `(default_project_id, id)` → `project (id, team_id)`, `DEFERRABLE INITIALLY DEFERRED`, so team and project are inserted in one transaction and the project must belong to this team |
+| `cycles_enabled` | `boolean` | Default `false`. Cycles are on for this team ([cycles](../product/cycles.md), P1). Set by `team.set_cycle_settings` |
+| `cycle_length_weeks` | `smallint` | Default `2`. 1 to 4 (check). Applies from the next cycle that has not started |
+| `cycle_start_weekday` | `smallint` | Default `1` (Monday). 0 (Sunday) to 6 (Saturday) (check), as `extract(dow …)` |
+| `cycle_settings_by` | `uuid` | Null until the settings are first changed. FK `user`. The owner who last changed the cycle settings: the person named by the Activity entry of a rollover (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-- U `(id, workspace_id)`, the target of the composite foreign key from `project`.
+- U `(id, workspace_id)`, the target of the composite foreign key from `project` and from `cycle`.
 - Index `(workspace_id)`.
 
 #### `team_member`
@@ -140,6 +146,23 @@ Who is in a workspace, and their role (D3).
 | `created_at` | `timestamptz` | |
 
 U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Only current workspace members have rows.
+
+#### `cycle`
+
+A team's cycle ([cycles](../product/cycles.md), P1). Created and removed only by the cycle service: `team.set_cycle_settings` and, from [#425](https://github.com/Hagrid862/Thrustq/issues/425), the scheduler.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the database (`uuidv7()`); no mutation takes an `id` from the client |
+| `workspace_id` | `uuid` | FK `workspace`. Copied from the team, for the change log |
+| `team_id` | `uuid` | FK `(team_id, workspace_id)` → `team (id, workspace_id)`, so a cycle is in its team's workspace |
+| `number` | `integer` | Per team, from 1. Never changes. The highest existing number plus one for a new cycle |
+| `name` | `text` | Null. 1 to 80 characters after trimming (a check, as every name). Without one a cycle is "Cycle {number}" |
+| `starts_on`, `ends_on` | `date` | Whole days in UTC (P1). `ends_on` belongs to the cycle and is not before `starts_on` (check). Cycles of a team don't overlap: a service rule, since a cycle that has not started is laid out again when the settings change |
+| `created_at` | `timestamptz` | |
+
+- U `(team_id, number)`. Index `(team_id, starts_on)`.
+- A cycle that has started is never deleted. One that has not started and has no issue is deleted when cycles are turned off. `issue.cycle_id` is `ON DELETE RESTRICT`, so the database refuses to delete a cycle that still has an issue, whatever the code does. Whoever puts an issue in a cycle ([#421](https://github.com/Hagrid862/Thrustq/issues/421)) takes the team row's lock first, as `team.set_cycle_settings` does.
 
 #### `project`
 
@@ -191,6 +214,7 @@ U `(project_id, user_id)`. Index `(user_id)`. A project member is always also a 
 | `creator_id` | `uuid` | FK `user` |
 | `parent_id` | `uuid` | Null. Sub-issues (Should). FK `(parent_id, project_id)` → `issue (id, project_id)`, so a parent is always in the same project |
 | `due_date` | `date` | Null. Should. A date without time zone |
+| `cycle_id` | `uuid` | Null. FK `cycle`, `ON DELETE RESTRICT`. The issue's cycle, in the team that owns its project (P2). The column exists from [#419](https://github.com/Hagrid862/Thrustq/issues/419); `issue.set_cycle` and the wire row get it in [#421](https://github.com/Hagrid862/Thrustq/issues/421), so it is **not** in the `issue` row of the [sync protocol](sync-protocol.md#rows-on-the-wire) yet |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(project_id, number)`. U `(id, project_id)` for the parent foreign key.
@@ -379,7 +403,7 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 | `user_agent` | `text` | Null. For a later "your sessions" list |
 | `created_at` | `timestamptz` | |
 
-Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now() AND created_at > now() - 90 days`: a use extends `expires_at` by 30 days but never past `created_at` plus 90 days (P19). The token path for native clients (ADR 0003) adds its columns later, expand-only.
+Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now()`. The token path for native clients (ADR 0003) adds its columns later, expand-only.
 
 #### `api_token`
 
@@ -503,6 +527,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | User, workspace, team, project, issue | Not deleted in the MVP. Projects are archived, issues are Canceled |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
+| Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
 | Comment | Row deleted. `activity_event.comment_id` keeps the ID |
 | Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
 | Issue label | Row deleted by `issue.remove_label` |
@@ -510,7 +535,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Saved view | Row deleted |
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
-| Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
+| Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
 | API token | Revoked (`revoked_at`). Deleted by the cleanup job 30 days after it expired or was revoked |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
@@ -623,7 +648,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
 | **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label` | Every current member |
-| **Team** | `team_id` | `team`, `team_member` | Members of the team, and owners |
+| **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move) | People who can see both the issue's project and the named project |
 | **User** | `user_id` (and `project_id` for markers) | `saved_view`; `assignment_marker` (with the issue's project) | Only that person. A marker also needs its issue visible |
@@ -682,6 +707,8 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `team.rename` | `team_id`, `name` | |
 | `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
 | `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Applies D9 |
+| `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 4), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started; turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
+| `cycle.rename` | `cycle_id`, `name` (`null` removes it) | The same name is a no-op. A cycle of a team the person can't see is `not_found` |
 | `project.create` | `id`, `team_id`, `name`, `prefix`, `access`, `member_ids` (private only) | |
 | `project.rename` | `project_id`, `name` | The Triage project too |
 | `project.set_access` | `project_id`, `access`, `member_ids` (who stays, when going private) | Refused for the Triage project. Going public deletes the `project_member` rows. Applies D9 |

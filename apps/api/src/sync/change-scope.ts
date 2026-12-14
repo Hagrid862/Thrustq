@@ -7,6 +7,7 @@ import {
   activityEventRef,
   assignmentMarker,
   comment,
+  cycle,
   issue,
   issueAlias,
   issueLabel,
@@ -74,6 +75,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   label: 'workspace',
   team: 'team',
   team_member: 'team',
+  cycle: 'team',
   project: 'project',
   project_member: 'project',
   issue: 'project',
@@ -120,6 +122,7 @@ export interface ScopeRows {
   label: { id: string; workspaceId: string };
   team: { id: string; workspaceId: string };
   team_member: { id: string; teamId: string };
+  cycle: { id: string; teamId: string };
   project: { id: string; workspaceId: string };
   project_member: { id: string; projectId: string };
   /** `projectId` is the issue's project: the current one for an upsert, the old one for a move's delete. */
@@ -303,6 +306,21 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .select({ id: teamMember.id, teamId: teamMember.teamId })
         .from(teamMember)
         .where(inArray(teamMember.id, byIds(ids))),
+    async targets(client, rows) {
+      const teams = await teamsById(
+        client,
+        rows.map((row) => row.teamId),
+      );
+      return rows.map((row) => target(row.id, found(teams, row.teamId, 'team'), { teamId: row.teamId }));
+    },
+  },
+
+  cycle: {
+    load: (client, ids) =>
+      client
+        .select({ id: cycle.id, teamId: cycle.teamId })
+        .from(cycle)
+        .where(inArray(cycle.id, byIds(ids))),
     async targets(client, rows) {
       const teams = await teamsById(
         client,
@@ -503,6 +521,7 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
   team: () => sql`${scopeColumns(team.id, team.workspaceId, { teamId: team.id })} from ${team}`,
   team_member: () =>
     sql`${scopeColumns(teamMember.id, team.workspaceId, { teamId: teamMember.teamId })} from ${teamMember} join ${team} on ${team.id} = ${teamMember.teamId}`,
+  cycle: () => sql`${scopeColumns(cycle.id, cycle.workspaceId, { teamId: cycle.teamId })} from ${cycle}`,
   project: () => sql`${scopeColumns(project.id, project.workspaceId, { projectId: project.id })} from ${project}`,
   project_member: () =>
     sql`${scopeColumns(projectMember.id, project.workspaceId, { projectId: projectMember.projectId })} from ${projectMember} join ${project} on ${project.id} = ${projectMember.projectId}`,

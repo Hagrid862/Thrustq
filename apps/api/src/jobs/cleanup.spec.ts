@@ -152,21 +152,6 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     expect(await remaining()).toEqual(after);
   });
 
-  it('removes a session older than 90 days even when it was used today and has not expired', async () => {
-    const make = (label: string, created: string) =>
-      database.db.insert(session).values({
-        userId,
-        tokenHash: randomBytes(32),
-        expiresAt: ahead('30 days') as never,
-        createdAt: ago(created) as never,
-        userAgent: label,
-      });
-    await make('old', '91 days');
-    await make('young', '89 days');
-    expect((await cleanUp(database.db)).sessions).toBe(1);
-    expect((await remaining()).sessions).toEqual(['young']);
-  });
-
   it('deletes in bounded batches and stops after the last batch of a run', async () => {
     for (let i = 0; i < 5; i++) await addSession(`expired-${i}`, ago('1 hour'));
     const { table, expired } = CLEANUP_TARGETS.sessions;

@@ -158,6 +158,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     rows.team_member.filter((row) => teams.has(row.team_id)),
   );
   add(
+    'cycle',
+    rows.cycle.filter((row) => teams.has(row.team_id)),
+  );
+  add(
     'project',
     rows.project.filter((row) => projects.has(row.id)),
   );
@@ -261,6 +265,7 @@ export class LocalCopy {
     this.removeWhere('issue_alias', (row) => projects.has(row.project_id as string));
     this.removeWhere('team', (row) => teams.has(row.id as string));
     this.removeWhere('team_member', (row) => teams.has(row.team_id as string));
+    this.removeWhere('cycle', (row) => teams.has(row.team_id as string));
   }
 
   private removeWhere(entity: SyncEntity, test: (row: Row) => boolean): void {
@@ -338,6 +343,8 @@ function outOfScope(
     case 'team':
       return seen.teams.has(row.id as string) ? null : 'a team the person cannot see';
     case 'team_member':
+      return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+    case 'cycle':
       return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
     case 'project':
       return seen.projects.has(row.id as string) ? null : 'a project the person cannot see';

@@ -20,6 +20,7 @@ describe('the sync test vectors', () => {
       '14-projects.json',
       '15-workspace-members.json',
       '16-comment-edit.json',
+      '17-cycles.json',
       '2-offline-change.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',

@@ -25,7 +25,8 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
   const cycles = ada.getByRole('region', { name: 'Cycles' });
   await expect(cycles.getByRole('switch', { name: 'Use cycles' })).not.toBeChecked();
   await expect(cycles.getByRole('list', { name: 'Current and upcoming cycles' })).toHaveCount(0);
-  await cycles.getByRole('switch', { name: 'Use cycles' }).click();
+  // The switch itself is visually hidden: the click goes to its label, as a person's does.
+  await cycles.getByText('Use cycles', { exact: true }).click();
   const list = cycles.getByRole('list', { name: 'Current and upcoming cycles' });
   await expectAfterPull(ada, async () => {
     await expect(list.getByRole('listitem')).toHaveCount(3, { timeout: 1000 });
@@ -73,6 +74,8 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
   // Out again from the command menu, and in again from it.
   await runCommand(ada, 'remove from cycle');
   await expect(ada.getByRole('button', { name: 'Cycle: No cycle' })).toBeVisible();
+  // The menu is gone before the next one opens: it would otherwise reopen with the old query.
+  await expect(ada.getByRole('dialog', { name: 'Command menu' })).toBeHidden();
   await openCommandMenu(ada);
   await ada.keyboard.type('add to cycle');
   await ada.keyboard.press('Enter');

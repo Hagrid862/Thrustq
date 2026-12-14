@@ -2,6 +2,7 @@ import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
 import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
 import { commentCreate, commentDelete, commentEdit } from './comment.js';
+import { cycleRename, teamSetCycleSettings } from './cycle.js';
 import {
   issueCreate,
   issueMove,
@@ -66,4 +67,6 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team.rename': teamRename,
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,
+  'team.set_cycle_settings': teamSetCycleSettings,
+  'cycle.rename': cycleRename,
 };

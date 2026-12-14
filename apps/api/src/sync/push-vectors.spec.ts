@@ -19,8 +19,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
+import { CLOCK } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { createPinnedClock } from '../test/fixed-clock.js';
 import { column, emptyDatabase, seedVector, tableOf, toWire } from '../test/vector-seed.js';
 
 // The shared vectors (packages/shared/sync-vectors/README.md) against the real endpoints. The server runner:
@@ -145,6 +147,7 @@ function matchChanges(expected: readonly unknown[], actual: readonly unknown[], 
 
 describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /api/sync/pull', () => {
   const database = setupTestDatabase();
+  const clock = createPinnedClock();
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -152,6 +155,8 @@ describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /ap
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CONFIG)
       .useValue(config)
+      .overrideProvider(CLOCK)
+      .useValue(clock)
       .compile();
     app = configureApp(module.createNestApplication({ logger: false }));
     await app.init();
@@ -170,6 +175,8 @@ describe.runIf(hasTestDatabase)('the vectors against POST /api/sync/push and /ap
   it.each(vectors.map((vector) => [vector.name, vector] as const))('%s', async (_name, vector) => {
     await emptyDatabase(database.db);
     await seedVector(database.db, vector);
+    // A vector whose answers depend on the date names the day (`today`); the others run on the real one.
+    clock.pin(vector.today);
     const timestamps = seedTimestamps(vector);
     const serverValues = new Set(vector.server_values ?? []);
     const bound: Bindings = { cursors: new Map(), values: new Map() };

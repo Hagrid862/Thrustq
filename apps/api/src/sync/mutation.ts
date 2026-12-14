@@ -10,6 +10,8 @@ export interface MutationContext {
   /** The person, in the push's workspace. Their current membership is already checked in `tx`. */
   readonly actor: Actor;
   readonly permissions: PermissionService;
+  /** When the push's request is handled, from the injected `Clock`. The same instant for every handler of a push. */
+  readonly now: Date;
 }
 
 /** The handler of one mutation: its arguments are already validated by the registry's schema. */

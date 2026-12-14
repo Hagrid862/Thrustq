@@ -42,7 +42,11 @@ export class ProjectService {
     const actor: Actor = { userId, workspaceId: workspace.id };
     try {
       await this.database.transaction(async (tx) => {
-        const done = await changeAccess({ tx, actor, permissions: this.permissions }, projectId, request);
+        const done = await changeAccess(
+          { tx, actor, permissions: this.permissions, now: new Date() },
+          projectId,
+          request,
+        );
         throw new DryRun({
           lostAccessUserIds: [...done.lostAccessUserIds],
           unassignedIssues: done.changed ? await countLostAccess(tx, eq(issue.projectId, projectId)) : 0,

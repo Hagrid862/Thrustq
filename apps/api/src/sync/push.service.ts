@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type MutationEnvelope,
   type MutationResultEntry,
@@ -7,6 +7,7 @@ import {
   type PushRequest,
 } from '@thrustq/shared';
 import { and, eq, ne, sql } from 'drizzle-orm';
+import { CLOCK, type Clock } from '../common/clock.js';
 import { errorForLog, toApiIssues } from '../common/errors.js';
 import { Database, type Transaction } from '../database/database.js';
 import { clientMutationResult } from '../database/schema.js';
@@ -52,6 +53,7 @@ export class PushService {
   constructor(
     private readonly database: Database,
     private readonly permissions: PermissionService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /** Throws `NotFoundException` (not a member) or `ConflictException` (the client is another person's). */
@@ -146,7 +148,12 @@ export class PushService {
       // A savepoint: a rejection undoes the handler's writes, and the rejection is still stored in `tx`.
       const result = await tx.transaction(async (savepoint) => {
         await this.permissions.assertMember(savepoint, actor);
-        const output = await handler(args.data, { tx: savepoint, actor, permissions: this.permissions });
+        const output = await handler(args.data, {
+          tx: savepoint,
+          actor,
+          permissions: this.permissions,
+          now: this.clock.now(),
+        });
         // A result that doesn't match the registry is a bug: thrown, so nothing is stored.
         return definition.result.parse(output) as Record<string, unknown>;
       });

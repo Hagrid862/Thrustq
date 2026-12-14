@@ -12,6 +12,7 @@ import type { SyncEntity } from '@thrustq/shared';
 /** The arguments that name a row an entry needs, and the table it lives in. Label and user IDs are not anchors. */
 const ANCHORS = [
   ['issue_id', 'issue'],
+  ['related_issue_id', 'issue'],
   ['comment_id', 'comment'],
   ['project_id', 'project'],
   ['team_id', 'team'],

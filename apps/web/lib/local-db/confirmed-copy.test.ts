@@ -10,6 +10,7 @@ import { uuid7 } from './uuid7';
 const ISSUE_WEB = id('d1');
 const ISSUE_SEC = id('d2');
 const ISSUE_OPS = id('d3');
+const ISSUE_WEB_TWO = id('d4');
 
 /** Ana's first sync: WEB and SEC, an issue in each with every row under it, and an Activity ref from WEB to SEC. */
 const firstSync = pull(
@@ -39,6 +40,13 @@ const firstSync = pull(
   ],
   { bootstrap: { workspace: true, teams: [TEAM], projects: [WEB, SEC] } },
 );
+
+/** WEB-1 blocks SEC-1 (across both projects), and WEB-1 is related to WEB-2 (inside WEB). */
+const relations = pull('1043', [
+  upsert('issue_relation', rows.issueRelation(id('de'), ISSUE_WEB, ISSUE_SEC)),
+  upsert('issue', rows.issue(ISSUE_WEB_TWO, WEB, 2)),
+  upsert('issue_relation', rows.issueRelation(id('df'), ISSUE_WEB, ISSUE_WEB_TWO, 'related')),
+]);
 
 async function ids(db: LocalDatabase) {
   const result: Record<string, string[]> = {};
@@ -116,6 +124,26 @@ describe('applyPullChanges', () => {
     expect(left.activity_event_ref).toEqual([id('db')]);
     expect(left.issue_label).toBeUndefined();
     expect(left.assignment_marker).toBeUndefined();
+  });
+
+  it('takes the relations of a deleted issue along, whichever end it is, and keeps the others', async () => {
+    await applyPullChanges(db, firstSync, { resultMarkAtSend: 0 });
+    await applyPullChanges(db, relations, { resultMarkAtSend: 0 });
+    expect((await ids(db)).issue_relation).toEqual([id('de'), id('df')]);
+    // SEC-1 is the `related_issue_id` of one relation: it goes. WEB-1 is the `issue_id` of the other, which stays.
+    await applyPullChanges(db, pull('1057', [remove('issue', ISSUE_SEC)]), { resultMarkAtSend: 0 });
+    expect((await ids(db)).issue_relation).toEqual([id('df')]);
+    await applyPullChanges(db, pull('1058', [remove('issue', ISSUE_WEB_TWO)]), { resultMarkAtSend: 0 });
+    expect((await ids(db)).issue_relation).toBeUndefined();
+  });
+
+  it('drops a relation with the issue of a project the person lost, and keeps one inside the project they keep', async () => {
+    await applyPullChanges(db, firstSync, { resultMarkAtSend: 0 });
+    await applyPullChanges(db, relations, { resultMarkAtSend: 0 });
+    await applyPullChanges(db, pull('1057', [], { purge: { projects: [SEC] } }), { resultMarkAtSend: 0 });
+    expect((await ids(db)).issue_relation).toEqual([id('df')]);
+    await applyPullChanges(db, pull('1058', [], { purge: { projects: [WEB] } }), { resultMarkAtSend: 0 });
+    expect((await ids(db)).issue_relation).toBeUndefined();
   });
 
   it('applies upserts and deletes in order, and ignores deletes of rows it lacks', async () => {

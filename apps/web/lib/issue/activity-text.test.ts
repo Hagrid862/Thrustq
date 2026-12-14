@@ -82,6 +82,37 @@ describe('activityText', () => {
     expect(text('due_date_changed', { to: 5 })).toBe('removed the due date');
   });
 
+  describe('a relation', () => {
+    const relation = (kind: 'relation_added' | 'relation_removed', type: unknown, key: string | null) =>
+      activityText({ kind, data: { type }, actor_id: ANA }, names, {
+        from: null,
+        to: null,
+        other: key ? { project: 'Web', key } : null,
+      });
+
+    it('reads each side of the relation, with the other issue by its key', () => {
+      expect(relation('relation_added', 'blocks', 'WEB-12')).toBe('marked the issue as blocking WEB-12');
+      expect(relation('relation_added', 'blocked_by', 'WEB-12')).toBe('marked the issue as blocked by WEB-12');
+      expect(relation('relation_added', 'related', 'WEB-12')).toBe('related the issue to WEB-12');
+      expect(relation('relation_added', 'duplicate_of', 'WEB-12')).toBe('marked the issue as a duplicate of WEB-12');
+      expect(relation('relation_added', 'duplicated_by', 'WEB-12')).toBe('marked WEB-12 as a duplicate of the issue');
+      expect(relation('relation_removed', 'blocks', 'WEB-12')).toBe('removed the relation “blocks WEB-12”');
+      expect(relation('relation_removed', 'duplicated_by', 'WEB-12')).toBe(
+        'removed the relation “duplicated by WEB-12”',
+      );
+    });
+
+    it('says "another issue" when the person holds no reference for the other side, and names nothing of it', () => {
+      expect(relation('relation_added', 'blocks', null)).toBe('marked the issue as blocking another issue');
+      expect(relation('relation_removed', 'related', null)).toBe('removed the relation “related to another issue”');
+    });
+
+    it('still reads when the type is one this build does not know', () => {
+      expect(relation('relation_added', 'something', 'WEB-12')).toBe('added a relation');
+      expect(relation('relation_removed', undefined, 'WEB-12')).toBe('removed a relation');
+    });
+  });
+
   describe('a move', () => {
     const move = (ends: Parameters<typeof activityText>[2]) =>
       activityText({ kind: 'moved', data: {}, actor_id: ANA }, names, ends);
@@ -117,6 +148,8 @@ describe('the Activity wording and the mutation registry', () => {
     due_date_changed: { from: '2026-12-01', to: '2026-12-02' },
     parent_changed: { from: null, to: PARENT },
     moved: {},
+    relation_added: { type: 'blocks' },
+    relation_removed: { type: 'blocked_by' },
     comment_created: {},
     comment_edited: {},
     comment_deleted: {},

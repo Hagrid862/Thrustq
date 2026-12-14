@@ -585,7 +585,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -793,6 +793,23 @@ export interface components {
                 };
             } | {
                 /** @enum {string} */
+                entity: "issue_relation";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    issue_id: string;
+                    related_issue_id: string;
+                    /** @enum {string} */
+                    type: "blocks" | "related" | "duplicate_of";
+                    created_by: string;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
                 entity: "comment";
                 id: string;
                 /** @enum {string} */
@@ -818,7 +835,7 @@ export interface components {
                     issue_id: string;
                     actor_id: string;
                     /** @enum {string} */
-                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
+                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                     data: {
                         [key: string]: unknown;
                     };
@@ -836,7 +853,7 @@ export interface components {
                     id: string;
                     activity_event_id: string;
                     /** @enum {string} */
-                    side: "from" | "to";
+                    side: "from" | "to" | "other";
                     project_id: string;
                     number: number;
                 };
@@ -1082,6 +1099,20 @@ export interface components {
         "SyncMutationResult.issue.move": {
             number: number;
         };
+        "SyncMutationArgs.issue_relation.add": {
+            issue_id: string;
+            related_issue_id: string;
+            /** @enum {string} */
+            type: "blocks" | "related" | "duplicate_of";
+        };
+        "SyncMutationResult.issue_relation.add": Record<string, never>;
+        "SyncMutationArgs.issue_relation.remove": {
+            issue_id: string;
+            related_issue_id: string;
+            /** @enum {string} */
+            type: "blocks" | "related" | "duplicate_of";
+        };
+        "SyncMutationResult.issue_relation.remove": Record<string, never>;
         "SyncMutationArgs.comment.create": {
             id: string;
             issue_id: string;
@@ -3412,7 +3443,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 /** @enum {string} */
-                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
+                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                                 actor: {
                                     /** Format: uuid */
                                     id: string;
@@ -3879,7 +3910,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted";
+                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                             actor: {
                                 /** Format: uuid */
                                 id: string;

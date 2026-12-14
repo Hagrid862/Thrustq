@@ -89,7 +89,7 @@ Names are stable. Every answer is JSON between `<thrustq-data>` markers (see [Da
 | `assign_issue` | read and write | A member's `user_id`, `me`, or null to unassign. |
 | `add_comment` | read and write | A Markdown comment, written as you. |
 | `add_relation` | read and write | `issue`, `type` (as `issue` reads it: `blocks`, `blocked_by`, `related`, `duplicate_of`, `duplicated_by`) and `related_issue` (key or id). Both issues must be ones you can see, in one workspace, in projects that are not archived. Adding one that exists changes nothing. It does not cancel a duplicate: use `set_issue_status`. Answers the issue with its relations. |
-| `remove_relation` | read and write | The same three arguments. Answers the issue with `removed: true`, or `removed: false` when there was no such relation (nothing changed). |
+| `remove_relation` | read and write | The same three arguments. Answers the issue with `removed: true`, or `removed: false` when there was no such relation (nothing changed). It fails instead when the issue has 100 or more relations and this one is not among them: the API lists at most 100, so the relation may be one it cannot show (remove it in the web app). |
 
 The server makes no other change: no archiving, deleting, moving to another project, invitations or settings, because the API does not offer them to a token.
 

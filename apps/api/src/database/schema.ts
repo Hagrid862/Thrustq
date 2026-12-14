@@ -1,8 +1,11 @@
 import {
   type ActivityEventKind,
   type ActivityEventRefSide,
+  API_TOKEN_NAME_MAX_LENGTH,
+  type ApiTokenScope,
   activityEventKindSchema,
   activityEventRefSideSchema,
+  apiTokenScopeSchema,
   appliedResultSchema,
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
@@ -837,6 +840,44 @@ export type NewLabel = typeof label.$inferInsert;
 export type IssueLabel = typeof issueLabel.$inferSelect;
 export type NewIssueLabel = typeof issueLabel.$inferInsert;
 export type Comment = typeof comment.$inferSelect;
+/**
+ * A personal access token (epic #403): the secret `tq_pat_<base64url>` is shown once at creation and only its SHA-256 is
+ * stored, like a session. Valid while `revoked_at` is null and `expires_at` is in the future. `last_used_at` is written
+ * at most once a minute. Server-only: it doesn't sync.
+ */
+export const apiToken = pgTable(
+  'api_token',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    /** SHA-256 of the whole token, prefix included. */
+    tokenHash: bytea().notNull(),
+    scope: text().$type<ApiTokenScope>().notNull(),
+    /** Required, at most a year after `created_at`. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('api_token_token_hash_unique').on(t.tokenHash),
+    index('api_token_user_id_idx').on(t.userId),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('api_token_expires_at_idx').on(t.expiresAt),
+    check('api_token_token_hash_check', sql`octet_length(${t.tokenHash}) = 32`),
+    check('api_token_scope_check', isOneOf(t.scope, apiTokenScopeSchema.options)),
+    check('api_token_name_check', sql`char_length(${t.name}) > 0 and ${isAtMost(t.name, API_TOKEN_NAME_MAX_LENGTH)}`),
+    // After it was made and 365 days at most, plus a day for a leap year. The API refuses more than 365.
+    check(
+      'api_token_expires_at_check',
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '366 days'`,
+    ),
+  ],
+);
+
 export type NewComment = typeof comment.$inferInsert;
 export type ActivityEvent = typeof activityEvent.$inferSelect;
 export type NewActivityEvent = typeof activityEvent.$inferInsert;
@@ -857,3 +898,4 @@ export type Invitation = typeof invitation.$inferSelect;
 export type NewInvitation = typeof invitation.$inferInsert;
 export type RateLimitCounter = typeof rateLimitCounter.$inferSelect;
 export type SessionRow = typeof session.$inferSelect;
+export type ApiTokenRow = typeof apiToken.$inferSelect;

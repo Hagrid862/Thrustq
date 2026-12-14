@@ -1,4 +1,5 @@
 export * from './api-error.js';
+export * from './api-token.js';
 export * from './auth.js';
 export * from './example.js';
 export * from './export.js';

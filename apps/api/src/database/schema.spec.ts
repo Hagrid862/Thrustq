@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -333,6 +333,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('activity_event_issue_id_issue_id_fk', 'r'),
         key('activity_event_ref_activity_event_id_activity_event_id_fk', 'r'),
         key('activity_event_ref_project_id_project_id_fk', 'r'),
+        key('api_token_user_id_user_id_fk', 'c'),
         key('assignment_marker_issue_id_issue_id_fk', 'r'),
         key('assignment_marker_user_id_user_id_fk', 'r'),
         key('change_workspace_id_workspace_id_fk', 'r'),
@@ -381,6 +382,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'activity_event USING btree (comment_id) WHERE (comment_id IS NOT NULL)',
         'activity_event USING btree (issue_id, created_at)',
         'activity_event_ref USING btree (project_id)',
+        'api_token USING btree (expires_at)',
+        'api_token USING btree (user_id)',
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
         'client_mutation_result USING btree (created_at)',
         'comment USING btree (issue_id, created_at)',

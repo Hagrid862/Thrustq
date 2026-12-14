@@ -67,7 +67,8 @@ export function FilterChip(props: Props) {
     return (
       <button
         type={type}
-        aria-label={`${count} more ${count === 1 ? 'filter' : 'filters'}`}
+        // The name starts with the visible text, "+2" (WCAG 2.5.3).
+        aria-label={`+${count} more ${count === 1 ? 'filter' : 'filters'}`}
         className={cx(chip, 'touch-target px-8 text-text-secondary active:bg-surface-selected', className)}
         {...rest}
       >

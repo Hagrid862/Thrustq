@@ -125,7 +125,7 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(filters).toHaveCount(0);
   const wide = page.viewportSize() ?? { width: 1280, height: 720 };
   await page.setViewportSize({ width: 760, height: wide.height });
-  await expect(page.getByRole('button', { name: /^\d+ more filters?$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^\+\d+ more filters?$/ })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Filter bar: chips and "+n"');
   await page.setViewportSize(wide);
   await page.getByRole('button', { name: 'Clear filters' }).click();

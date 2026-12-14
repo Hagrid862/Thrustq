@@ -181,7 +181,7 @@ describe('FilterBar when the chips do not fit', () => {
     expect(chip('Priority: Low')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Label: Bug' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Assignee: Ana' })).toBeNull();
-    const more = screen.getByRole('button', { name: '2 more filters' });
+    const more = screen.getByRole('button', { name: '+2 more filters' });
     expect(more.textContent).toBe('+2');
     await user.click(more);
     expect(onOpenPanel).toHaveBeenCalledTimes(1);
@@ -194,13 +194,13 @@ describe('FilterBar when the chips do not fit', () => {
     expect(hidden.map((li) => li.getAttribute('data-field'))).toEqual(['priority', 'label', 'assignee']);
     for (const li of hidden) expect(li.getAttribute('aria-hidden')).toBe('true');
     expect(screen.queryByRole('button', { name: 'Remove Priority filter' })).toBeNull();
-    expect(screen.getByRole('button', { name: '3 more filters' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+3 more filters' })).toBeTruthy();
   });
 
   it('says "1 more filter" for one', () => {
     wrapAfter(3);
     open(QUERY, vi.fn());
-    expect(screen.getByRole('button', { name: '1 more filter' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+1 more filter' })).toBeTruthy();
   });
 
   it('has no "+n" when everything fits', () => {
@@ -221,7 +221,7 @@ describe('FilterBar when the chips do not fit', () => {
     const user = open(QUERY, vi.fn());
     await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
     expect(chip('Label: Bug')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '1 more filter' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+1 more filter' })).toBeTruthy();
   });
 
   it('moves focus to a chip in view after a removal, never to one out of view', async () => {
@@ -236,7 +236,7 @@ describe('FilterBar when the chips do not fit', () => {
     const user = open(QUERY, vi.fn());
     await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
     // Priority is in view now (the wrap is after one chip), and "+n" counts the rest.
-    expect(screen.getByRole('button', { name: '2 more filters' })).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: '2 more filters' }));
+    expect(screen.getByRole('button', { name: '+2 more filters' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+2 more filters' }));
   });
 });

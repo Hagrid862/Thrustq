@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { type ApiTokenScope, apiTokenSchema } from '@thrustq/shared';
+import { type ApiToken, type ApiTokenScope, apiTokenSchema } from '@thrustq/shared';
 import { type ApiClient, makeApiClient, ThrustqError } from './api.js';
 import { makeContext } from './context.js';
 import { makeRedactor } from './redact.js';
@@ -20,17 +20,35 @@ export type ServerOptions = {
   fetch?: typeof fetch;
   /** The wait before asking again when Thrustq could not be reached at start. Tests make it short. */
   retryDelayMs?: number;
+  /** For tests: the clock, in milliseconds. */
+  now?: () => number;
 };
 
 export type ThrustqServer = { server: McpServer; scope: ApiTokenScope };
 
 const ATTEMPTS = 3;
+const WARN_DAYS = 7;
+
+/** "This token expires in 3 days", once it is less than 7 days away: the person has to make a new one by then. */
+export function expiryNotice(expiresAt: string | undefined, now: number): string | undefined {
+  if (!expiresAt) return undefined;
+  const left = Date.parse(expiresAt) - now;
+  if (Number.isNaN(left) || left > WARN_DAYS * 86_400_000) return undefined;
+  const days = Math.max(0, Math.ceil(left / 86_400_000));
+  const when = days === 0 ? 'within a day' : days === 1 ? 'in 1 day' : `in ${days} days`;
+  return `Notice from the Thrustq MCP server: this API token expires ${when} (${expiresAt.slice(0, 10)}). Tell the person to make a new token in Thrustq (workspace menu, API tokens) and set THRUSTQ_TOKEN to it before then.`;
+}
 
 /** What the token may do. Asked a few times: a server that starts while the network is still coming up is not broken. */
-async function readScope(api: ApiClient, log: (line: string) => void, retryDelayMs: number): Promise<ApiTokenScope> {
+async function readSelf(
+  api: ApiClient,
+  log: (line: string) => void,
+  retryDelayMs: number,
+): Promise<{ scope: ApiTokenScope; expiresAt: string | undefined }> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return (await api.get('/api/tokens/self', apiTokenSchema)).scope;
+      const self: ApiToken = await api.get('/api/tokens/self', apiTokenSchema);
+      return { scope: self.scope, expiresAt: self.expiresAt };
     } catch (error) {
       if (!(error instanceof ThrustqError)) throw error;
       // This API does not have the route (an older Thrustq): offer the tools, and a write is refused by the API if the token cannot.
@@ -38,7 +56,7 @@ async function readScope(api: ApiClient, log: (line: string) => void, retryDelay
         log(
           'Could not read the scope of the token (GET /api/tokens/self); the write tools are offered and Thrustq decides.',
         );
-        return 'read_write';
+        return { scope: 'read_write', expiresAt: undefined };
       }
       const transient = error.status === undefined || error.status >= 500;
       if (!transient || attempt === ATTEMPTS) throw error;
@@ -67,11 +85,12 @@ export async function createThrustqServer(options: ServerOptions): Promise<Thrus
   const redact = makeRedactor(options.token);
   const log = (line: string) => options.log?.(redact(line));
   const api = makeApiClient({ baseUrl: options.baseUrl, token: options.token, fetch: options.fetch });
-  const scope = await readScope(api, log, options.retryDelayMs ?? 500);
+  const { scope, expiresAt } = await readSelf(api, log, options.retryDelayMs ?? 500);
+  const now = options.now ?? (() => Date.now());
 
   const server = new McpServer({ name: 'thrustq', version }, { instructions: instructionsFor(scope) });
   const ctx = makeContext(api, options.baseUrl);
-  const setup = { log, redact };
+  const setup = { log, redact, notice: () => expiryNotice(expiresAt, now()) };
   registerReadTools(server, ctx, setup);
   if (scope === 'read_write') registerWriteTools(server, ctx, setup);
   return { server, scope };

@@ -132,7 +132,8 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     },
     async (args) => {
       const links = await ctx.links();
-      const ref = encodeURIComponent(args.issue);
+      const route = await ctx.issueRoute(args.issue);
+      const labelRoute = await ctx.issueRoute(args.issue, '/labels');
       const fields = {
         title: args.title,
         description: args.description,
@@ -160,13 +161,16 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
       let issue: z.infer<typeof issueSchema> | undefined;
       try {
         if (patch) {
-          issue = await ctx.api.send('PATCH', `/api/issues/${ref}`, issueSchema, { body: patch });
+          issue = await ctx.api.send('PATCH', route.path, issueSchema, { body: patch, query: route.query });
           done.push('fields');
         }
         for (const label of labels) {
           issue = label.add
-            ? await ctx.api.send('POST', `/api/issues/${ref}/labels`, issueSchema, { body: { label_id: label.id } })
-            : await ctx.api.send('DELETE', `/api/issues/${ref}/labels/${label.id}`, issueSchema);
+            ? await ctx.api.send('POST', labelRoute.path, issueSchema, {
+                body: { label_id: label.id },
+                query: labelRoute.query,
+              })
+            : await ctx.api.send('DELETE', `${labelRoute.path}/${label.id}`, issueSchema, { query: labelRoute.query });
           done.push(`${label.add ? 'added' : 'removed'} label ${label.id}`);
         }
       } catch (error) {
@@ -194,7 +198,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     },
     async (args) => {
       const links = await ctx.links();
-      const issue = await ctx.api.send('PATCH', `/api/issues/${encodeURIComponent(args.issue)}`, issueSchema, {
+      const route = await ctx.issueRoute(args.issue);
+      const issue = await ctx.api.send('PATCH', route.path, issueSchema, {
+        query: route.query,
         body: { status: args.status },
       });
       return describeIssue(issue, links);
@@ -214,7 +220,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     },
     async (args) => {
       const links = await ctx.links();
-      const issue = await ctx.api.send('PATCH', `/api/issues/${encodeURIComponent(args.issue)}`, issueSchema, {
+      const route = await ctx.issueRoute(args.issue);
+      const issue = await ctx.api.send('PATCH', route.path, issueSchema, {
+        query: route.query,
         body: { assignee_id: await resolvePerson(ctx, args.assignee_id) },
       });
       return describeIssue(issue, links);
@@ -237,15 +245,12 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     },
     async (args) => {
       const body = checked(createCommentBodySchema, { body: args.body });
-      const comment = await ctx.api.send(
-        'POST',
-        `/api/issues/${encodeURIComponent(args.issue)}/comments`,
-        commentSchema,
-        {
-          body,
-          idempotencyKey: args.idempotency_key,
-        },
-      );
+      const route = await ctx.issueRoute(args.issue, '/comments');
+      const comment = await ctx.api.send('POST', route.path, commentSchema, {
+        body,
+        query: route.query,
+        idempotencyKey: args.idempotency_key,
+      });
       return { issue: args.issue, comment: describeComment(comment) };
     },
   );

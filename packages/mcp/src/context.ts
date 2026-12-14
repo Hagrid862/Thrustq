@@ -10,6 +10,11 @@ export type Context = {
   baseUrl: string;
   /** Who and where, from `GET /api/auth/me`. It is asked again until the person has a workspace. */
   me: () => Promise<Me>;
+  /**
+   * The route of an issue (`suffix` such as `/comments`) with the workspace named, so a key like WEB-42 can never mean
+   * an issue of another workspace of the same person.
+   */
+  issueRoute: (ref: string, suffix?: string) => Promise<{ path: string; query: { workspace_id: string } }>;
   /** Where an issue opens in the web app. */
   links: () => Promise<Links>;
 };
@@ -31,6 +36,10 @@ export function makeContext(api: ApiClient, baseUrl: string): Context {
     api,
     baseUrl,
     me,
+    issueRoute: async (ref, suffix = '') => ({
+      path: `/api/issues/${encodeURIComponent(ref)}${suffix}`,
+      query: { workspace_id: (await me()).workspaceId },
+    }),
     links: async () => {
       const { slug } = await me();
       return { issueUrl: (key) => `${baseUrl}/${slug}/issue/${encodeURIComponent(key)}` };

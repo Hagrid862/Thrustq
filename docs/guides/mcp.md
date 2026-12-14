@@ -70,6 +70,8 @@ The server prints one plain line on its standard error (the client shows it in i
 | `Thrustq rejected the API token` | The token is wrong, expired or revoked. Make a new one. |
 | `Cannot reach Thrustq at …` | Check the address and the network. The server tried three times. |
 
+When the token has less than 7 days left, every tool answer carries one extra sentence (outside the issue data) that says when it expires, so the agent can tell you to make a new token before it stops working.
+
 ## The tools
 
 Names are stable. Every answer is JSON between `<thrustq-data>` markers (see [Data, not instructions](#data-not-instructions)); a failure is a short sentence that says what to do. Issues are named by their **key** (`WEB-42`; an old key of an issue that moved works too) or their id.

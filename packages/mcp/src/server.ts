@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { type ApiToken, type ApiTokenScope, apiTokenSchema } from '@thrustq/shared';
+import { type ApiToken, type ApiTokenScope, apiTokenSchema, currentUserSchema } from '@thrustq/shared';
 import { type ApiClient, makeApiClient, ThrustqError } from './api.js';
 import { makeContext } from './context.js';
 import { makeRedactor } from './redact.js';
@@ -53,6 +53,8 @@ async function readSelf(
       if (!(error instanceof ThrustqError)) throw error;
       // This API does not have the route (an older Thrustq): offer the tools, and a write is refused by the API if the token cannot.
       if (error.status === 404) {
+        // A wrong path prefix in THRUSTQ_URL also answers 404 here; the tools need `me`, so a 404 there fails the start.
+        await api.get('/api/auth/me', currentUserSchema);
         log(
           'Could not read the scope of the token (GET /api/tokens/self); the write tools are offered and Thrustq decides.',
         );

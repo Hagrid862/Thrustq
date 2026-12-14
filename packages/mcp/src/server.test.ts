@@ -103,9 +103,19 @@ describe('scope', () => {
   });
 
   it('offers the write tools when this Thrustq cannot say what the token may do', async () => {
-    const { client, lines } = await start((request) => (path(request) === '/api/tokens/self' ? undefined : undefined));
+    const { client, lines } = await start((request) => (path(request) === '/api/auth/me' ? { body: me } : undefined));
     expect(await toolNames(client)).toEqual([...READ_TOOLS, ...WRITE_TOOLS].sort());
     expect(lines.join('\n')).toMatch(/scope of the token/);
+  });
+
+  it('fails at start when the address answers 404 to everything, as a wrong path prefix does', async () => {
+    const fake = await fakeApi(() => undefined);
+    cleanups.push(fake.close);
+    const failure = await createThrustqServer({ baseUrl: `${fake.url}/typo`, token: CANARY, retryDelayMs: 1 }).catch(
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(ThrustqError);
+    expect(fake.seen.map((request) => path(request))).toEqual(['/typo/api/tokens/self', '/typo/api/auth/me']);
   });
 });
 
@@ -270,6 +280,11 @@ describe('read tools', () => {
     const second = dataOf(await client.callTool({ name: 'list_labels', arguments: { cursor: first.next_cursor } }));
     expect(second.items).toHaveLength(10);
     expect(second.next_cursor).toBeNull();
+    for (const cursor of ['abc', '9999999']) {
+      const bad = await client.callTool({ name: 'list_labels', arguments: { cursor } });
+      expect(bad.isError).toBe(true);
+      expect(textOf(bad)).toMatch(/cursor is not valid/);
+    }
   });
 
   it('lists teams, projects and members without addresses for people who have a name', async () => {

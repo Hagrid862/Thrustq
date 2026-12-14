@@ -351,6 +351,44 @@ describe.runIf(hasTestDatabase)('issue_relation', () => {
     });
   });
 
+  describe('races', () => {
+    it('add A→B with add B→A, and a related pair named both ways at once, finish without an error', async () => {
+      const a = await publicIssue();
+      const b = await publicIssue();
+      const results = await Promise.all([
+        add(owner(), a.id, b.id, 'blocks'),
+        add(owner(), b.id, a.id, 'blocks'),
+        add(owner(), a.id, b.id, 'related'),
+        add(owner(), b.id, a.id, 'related'),
+      ]);
+      for (const result of results) expect(result).toMatchObject({ status: 'applied' });
+      expect(await relationsOf(a.id)).toHaveLength(3);
+    });
+
+    it('add with a move of one end, and remove with a move, finish without an error and keep the row consistent', async () => {
+      const a = await publicIssue();
+      const b = await publicIssue();
+      const c = await publicIssue();
+      await add(owner(), a.id, c.id, 'related');
+      const results = await Promise.all([
+        add(owner(), a.id, b.id, 'blocks'),
+        move(owner(), b.id, privateProject().id),
+        remove(owner(), a.id, c.id, 'related'),
+        move(owner(), c.id, privateProject().id),
+      ]);
+      for (const result of results) expect(result).toMatchObject({ status: 'applied' });
+      const rows = await relationsOf(a.id);
+      expect(rows.map((row) => row.type)).toEqual(['blocks']);
+      // The row's last change names the projects the issues are in now.
+      const [row] = rows;
+      expect((await changesOf(row?.id ?? '')).at(-1)).toMatchObject({
+        op: 'upsert',
+        projectId: publicProject().id,
+        refProjectId: privateProject().id,
+      });
+    });
+  });
+
   describe('who receives the row, and what a move does', () => {
     it('gives the row to people who see both issues and to nobody else: a first sync and a purge', async () => {
       const open = await publicIssue();

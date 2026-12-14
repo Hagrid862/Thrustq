@@ -11,6 +11,7 @@ import { Reflector } from '@nestjs/core';
 import type { ApiTokenScope } from '@thrustq/shared';
 import type { Request, Response } from 'express';
 import { ActorResolver, type RequestUser } from './actor-resolver.js';
+import { PersonLimiter } from './person-limiter.js';
 import { bearerOf, TokenActorResolver } from './token-actor-resolver.js';
 
 type WithUser = Request & { user?: RequestUser };
@@ -76,6 +77,7 @@ export class ActorGuard implements CanActivate {
     private readonly resolver: ActorResolver,
     private readonly tokens: TokenActorResolver,
     private readonly reflector: Reflector,
+    private readonly personLimiter: PersonLimiter,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -91,11 +93,13 @@ export class ActorGuard implements CanActivate {
       if (allowed === 'read_write' && tokenUser.credential?.scope !== 'read_write') {
         throw new ForbiddenException('This API token can only read');
       }
+      await this.personLimiter.count(tokenUser.userId);
       request.user = tokenUser;
       return true;
     }
     const user = await this.resolver.resolve(request, http.getResponse<Response>());
     if (!user) throw new UnauthorizedException('Sign in to continue');
+    await this.personLimiter.count(user.userId);
     request.user = user;
     return true;
   }

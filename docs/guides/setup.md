@@ -75,7 +75,7 @@ Everyone else gets the invite-only answer and no email.
 
 ### Sessions
 
-A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour). Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
+A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour), but never past 90 days after the session was created (`session.created_at`, P19): then it answers 401 like an expired one, the web app sends the person to sign in, and the cleanup deletes it. Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
 
 Every API route needs a session unless it is public (the health check, sign-in, its confirmation and sign-out); without a valid one it answers 401, whatever the reason. An [API token](api-tokens.md) reaches only `GET /api/auth/me` and `GET /api/tokens/self`; every other route answers a token 403. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
 
@@ -83,7 +83,7 @@ Requests that may change data (anything but GET, HEAD and OPTIONS) must come fro
 
 ### Rate limits
 
-Sign-in requests are limited per address and per client IP, and confirmations per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
+Sign-in requests are limited per address and per client IP, confirmations per client IP, and signed-in requests per person (`person_request:<user id>`, one-minute windows), with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -93,6 +93,7 @@ Sign-in requests are limited per address and per client IP, and confirmations pe
 | `SIGN_IN_IP_LIMIT` | `30` | Requests per client IP per window: an IPv4 address, or an IPv6 /64. |
 | `SIGN_IN_IP_WINDOW_MINUTES` | `60` | That window. |
 | `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing per email is capped separately: 5 wrong codes use the email up. |
+| `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session, cookie or API token alike (`sync/push` and `sync/pull` too). Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
@@ -299,7 +300,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### In tests
 

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
+import { SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
 import { type SQL, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
@@ -30,7 +31,7 @@ export const cleanupJob = defineJob({
 /**
  * What the cleanup removes, by data-model.md (Deletion and Retention): nothing else.
  * - sign-in requests past `expires_at` (used or not),
- * - sessions past `expires_at` (a revoked session stays until then),
+ * - sessions past `expires_at` or older than 90 days (a revoked session stays until then),
  * - invitations past `expires_at` that were not accepted (a revoked one goes with its expiry; an accepted one stays,
  *   as the record of who joined through whom),
  * - API tokens expired or revoked more than 30 days ago,
@@ -43,7 +44,10 @@ export const CLEANUP_TARGETS = {
     table: invitation,
     expired: sql`${invitation.expiresAt} <= now() and ${invitation.acceptedAt} is null`,
   },
-  sessions: { table: session, expired: sql`${session.expiresAt} <= now()` },
+  sessions: {
+    table: session,
+    expired: sql`${session.expiresAt} <= now() or ${session.createdAt} <= now() - make_interval(days => ${SESSION_MAX_AGE_DAYS})`,
+  },
   apiTokens: {
     table: apiToken,
     expired: sql`${apiToken.expiresAt} <= now() - make_interval(days => ${API_TOKEN_RETENTION_DAYS}) or ${apiToken.revokedAt} <= now() - make_interval(days => ${API_TOKEN_RETENTION_DAYS})`,

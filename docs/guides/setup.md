@@ -83,7 +83,7 @@ Requests that may change data (anything but GET, HEAD and OPTIONS) must come fro
 
 ### Rate limits
 
-Sign-in requests are limited per address and per client IP, confirmations per client IP, and signed-in requests per person (`person_request:<user id>`, one-minute windows), with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
+Sign-in requests are limited per address and per client IP, confirmations per client IP, and signed-in requests per person (`person_request:<user id>`, one-minute windows), with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header. For sign-in it also sends nothing and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ Sign-in requests are limited per address and per client IP, confirmations per cl
 | `SIGN_IN_IP_LIMIT` | `30` | Requests per client IP per window: an IPv4 address, or an IPv6 /64. |
 | `SIGN_IN_IP_WINDOW_MINUTES` | `60` | That window. |
 | `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing per email is capped separately: 5 wrong codes use the email up. |
-| `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session, cookie or API token alike (`sync/push` and `sync/pull` too). Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
+| `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session, cookie or API token alike (`sync/push` and `sync/pull` too). Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. The counter is the person's, not the credential's: a script or agent with an API token that polls hard uses the same 600 as the browser, so the web app gets 429 too until the window ends (its queued changes are kept and retried). A valid token refused for its scope counts as well. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.

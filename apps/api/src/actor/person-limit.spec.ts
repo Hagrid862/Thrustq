@@ -137,8 +137,33 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
       .select({ key: rateLimitCounter.key, count: rateLimitCounter.count })
       .from(rateLimitCounter)
       .where(like(rateLimitCounter.key, `${PERSON_REQUEST_LIMIT_NAME}:%`));
-    expect(rows).toEqual([{ key: `${PERSON_REQUEST_LIMIT_NAME}:${ada.id}`, count: expect.any(Number) }]);
-  });
+    // One hit per request, the refused ones included: token, me, token me, pull, me (429), token me (429), push (429).
+    expect(rows).toEqual([{ key: `${PERSON_REQUEST_LIMIT_NAME}:${ada.id}`, count: 7 }]);
+  }, 60_000);
+
+  it('counts a valid token that is refused for its scope', async () => {
+    await restartApp(100);
+    await startOfWindow();
+    const ada = await personWithSession();
+    const created = await http()
+      .post('/api/tokens')
+      .set(ada.headers)
+      .send({ name: 'Reader', scope: 'read', expiresInDays: 30 })
+      .expect(201);
+    const { secret } = createApiTokenResultSchema.parse(created.body);
+    // A read token at a route that needs a read_write one.
+    const refused = await http()
+      .post('/api/workspaces/0193f100-0000-7000-8000-0000000000ff/issues')
+      .set({ Authorization: `Bearer ${secret}` })
+      .send({});
+    expect(refused.status).toBe(403);
+    const [row] = await database.db
+      .select({ count: rateLimitCounter.count })
+      .from(rateLimitCounter)
+      .where(eq(rateLimitCounter.key, `${PERSON_REQUEST_LIMIT_NAME}:${ada.id}`));
+    // The token's creation and the refused request.
+    expect(row?.count).toBe(2);
+  }, 60_000);
 
   it('does not count public routes or requests that are not signed in', async () => {
     await restartApp(2);
@@ -160,5 +185,5 @@ describe.runIf(hasTestDatabase)('the per-person request limit', () => {
       .delete(rateLimitCounter)
       .where(eq(rateLimitCounter.key, `${PERSON_REQUEST_LIMIT_NAME}:${ada.id}`));
     await me(ada.headers).expect(200);
-  });
+  }, 60_000);
 });

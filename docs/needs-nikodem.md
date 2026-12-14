@@ -115,7 +115,16 @@ Blocks: nothing in development. Until you set the switch date, GitHub Issues sta
 
 1. **Run the production import** ([#407 above](#407-run-the-github-import-against-production)). Open issues are imported as Todo, so the open work moves with it: the deploy follow-ups #142 to #146, the decisions in #373 and the accessibility follow-up #391 (the dry run lists each of them as `would #142 todo`, and so on). Nothing else is needed to move them. Closed issues come as Done or Canceled.
 2. **Check the open work is there.** In Thrustq open the team and look for the seven issues (search `Imported from GitHub #142`, and so on for #143 to #146, #373, #391). Check that the header link of one of them opens its GitHub issue.
-3. **Make the tokens** ([#406 above](#406-connect-claude-to-thrustq-through-the-mcp-server)): one **Read and write** token for the orchestrator, and a **Read only** token for the workers. Keep both out of the repository.
+3. **Make the tokens and add two servers** ([#406 above](#406-connect-claude-to-thrustq-through-the-mcp-server)). Keep the tokens out of the repository. The server for everyone, workers included, is read only and in the user scope; the one that can write is added only for the orchestrator's own directory (the `local` scope of `claude mcp add` is per directory):
+
+   ```bash
+   # a Read only token: every session, so the workers read their issue with get_issue
+   claude mcp add thrustq --scope user -e THRUSTQ_URL=https://thrustq.hagrido.com -e THRUSTQ_TOKEN=<read token> -- node /absolute/path/to/Thrustq/packages/mcp/dist/index.js
+   # a Read and write token: run in the orchestrator's directory only (never --scope project)
+   claude mcp add thrustq-write -e THRUSTQ_URL=https://thrustq.hagrido.com -e THRUSTQ_TOKEN=<read and write token> -- node /absolute/path/to/Thrustq/packages/mcp/dist/index.js
+   ```
+
+   This is a convention, not isolation: do not start a worker in the directory that has `thrustq-write`.
 4. **Set the date.** In `docs/progress-mvp.md` replace `Planning moved to Thrustq on: not yet` by the date (`2026-MM-DD`), by hand or by telling the orchestrator, and say "the switch is on" in the thread. From then on the agents read, write and close issues in Thrustq.
 5. **Tell GitHub** (run these yourself on the switch date; an agent does not touch the issues). Set the date first: `SWITCH=2026-MM-DD`, and your Thrustq address in `THRUSTQ=https://thrustq.hagrido.com`.
 
@@ -132,10 +141,10 @@ Blocks: nothing in development. Until you set the switch date, GitHub Issues sta
    gh issue comment 403 --body "Planning moved to Thrustq on $SWITCH. New work is planned in Thrustq ($THRUSTQ). The issues and the roadmap (docs/roadmap-mvp.md) here are frozen and stay readable: every issue in Thrustq that came from here starts with \`Imported from GitHub #N · <link>\`, which links back. GitHub stays for code, pull requests and CI."
    ```
 
-   Lock the issues opened after the switch, each with a short message that points to Thrustq (an issue opened later is handled the same way, run it again):
+   Lock the issues opened from the switch date on, each with a short message that points to Thrustq. First run the `gh issue list` line alone and look at what it lists (it leaves out locked issues, so running the loop again later only handles the new ones):
 
    ```bash
-   gh issue list --state all --limit 200 --search "created:>=$SWITCH" --json number --jq '.[].number' | while read -r n; do
+   gh issue list --state all --limit 200 --search "created:>=$SWITCH is:unlocked" --json number --jq '.[].number' | while read -r n; do
      gh issue comment "$n" --body "Planning moved to Thrustq ($THRUSTQ). This issue is locked; please raise it there."
      gh issue lock "$n" --reason resolved
    done

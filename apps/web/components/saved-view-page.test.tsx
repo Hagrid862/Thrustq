@@ -12,6 +12,9 @@ import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { SavedViewPage } from './saved-view-page';
 
+/** What an update sends for no filters: the v2 shape, even where the stored row is the MVP's `{}` (#420). */
+const EMPTY_V2 = { version: 2, match: 'all', conditions: [] };
+
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -119,7 +122,11 @@ describe('SavedViewPage', () => {
     const { user, mutate } = open({ view: savedView({ scope: 'my_issues', team_id: null }) });
     await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
     await user.click(screen.getByRole('button', { name: 'Update view' }));
-    expect(mutate).toHaveBeenCalledWith('saved_view.update', { saved_view_id: VIEW, filters: {}, layout: 'list' });
+    expect(mutate).toHaveBeenCalledWith('saved_view.update', {
+      saved_view_id: VIEW,
+      filters: EMPTY_V2,
+      layout: 'list',
+    });
     expect(window.location.search).toBe('');
   });
 
@@ -205,7 +212,7 @@ describe('SavedViewPage', () => {
       await user.click(screen.getByRole('button', { name: 'Update view' }));
       expect(mutate).toHaveBeenCalledWith('saved_view.update', {
         saved_view_id: VIEW,
-        filters: { status: ['todo'] },
+        filters: { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: ['todo'] }] },
         layout: 'list',
       });
     });
@@ -223,7 +230,11 @@ describe('SavedViewPage', () => {
       expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
       await user.click(screen.getByRole('button', { name: 'Update view' }));
-      expect(mutate).toHaveBeenCalledWith('saved_view.update', { saved_view_id: VIEW, filters: {}, layout: 'board' });
+      expect(mutate).toHaveBeenCalledWith('saved_view.update', {
+        saved_view_id: VIEW,
+        filters: EMPTY_V2,
+        layout: 'board',
+      });
     });
 
     it('opens Create issue in its project', async () => {

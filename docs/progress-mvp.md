@@ -163,7 +163,7 @@ For the orchestrator, after a restart:
 | 079.2 | #214 E2E: team, project and invitation flows | #388 | Success criteria 3 and 4 checked |
 | 080.1 | #215 E2E: two-person loop, keyboard only | #399 | Attempt #396 closed. Added the Comment and Switch to board / list commands |
 | 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker: reload while offline fails (known gap) |
-| 081.1 | #217 Automated axe checks in E2E | #394 | Experimental rule `label-content-name-mismatch` off (#391) |
+| 081.1 | #217 Automated axe checks in E2E | #394 | Experimental rule `label-content-name-mismatch` was off; on again in #391 |
 | 081.2 | #218 Manual accessibility checklist | #392 | `docs/design/accessibility-checklist.md`; no screen reader run |
 | — | #389 Announce own property changes | #395 | Found by #218 |
 | — | #390 Board switch in a narrow window with a mouse | #397 | Found by #218. Phone web stays list only (D-N3) |
@@ -174,7 +174,7 @@ For the orchestrator, after a restart:
 
 Nothing. All code and test issues of the MVP are merged; no open pull requests, no running worker.
 
-Left, all needing Nikodem: #78 Resend account, #141 deploy to Railway (merge `dev` into `main`, billing), then #142 production configuration and smoke test, #143 monitoring, #144 backups and restore drill, #145 release checklist, #146 acceptance and dogfooding. Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Open follow-ups: #391 (accessible name of group headers). Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
+Left, all needing Nikodem: #78 Resend account, #141 deploy to Railway (merge `dev` into `main`, billing), then #142 production configuration and smoke test, #143 monitoring, #144 backups and restore drill, #145 release checklist, #146 acceptance and dogfooding. Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
 
 Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push). The issue and pull request rules are in [How work is tracked](#how-work-is-tracked).
 

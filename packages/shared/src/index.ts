@@ -9,6 +9,7 @@ export * from './health.js';
 export * from './invitation.js';
 export * from './issue.js';
 export * from './issue-api.js';
+export * from './issue-filter.js';
 export * from './issue-priority.js';
 export * from './issue-search.js';
 export * from './issue-status.js';

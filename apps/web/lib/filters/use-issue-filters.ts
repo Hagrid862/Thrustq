@@ -6,6 +6,7 @@ import {
   clearFilterField,
   EMPTY_FILTERS,
   FILTER_FIELDS,
+  FILTER_PARAMS,
   type FilterField,
   filterCount,
   type IssueFilters,
@@ -55,7 +56,7 @@ export type IssueFiltersState = {
 export function resetViewAddress(): void {
   const { pathname, search, hash } = window.location;
   const params = new URLSearchParams(search);
-  for (const name of [...FILTER_FIELDS, EDITED_PARAM, 'layout']) params.delete(name);
+  for (const name of [...FILTER_PARAMS, EDITED_PARAM, 'layout']) params.delete(name);
   const text = params.toString();
   window.history.replaceState(null, '', `${pathname}${text ? `?${text}` : ''}${hash}`);
 }
@@ -93,7 +94,7 @@ export function useIssueFilters(
         // A saved view: the address carries the filters only while they differ from the view's.
         params.delete(EDITED_PARAM);
         if (sameFilters(next, defaults)) {
-          for (const field of FILTER_FIELDS) params.delete(field);
+          for (const name of FILTER_PARAMS) params.delete(name);
         } else {
           params.set(EDITED_PARAM, '1');
         }

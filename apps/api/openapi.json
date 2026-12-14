@@ -9659,64 +9659,394 @@
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
                                 "filters": {
-                                  "type": "object",
-                                  "properties": {
-                                    "status": {
-                                      "maxItems": 100,
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string",
-                                        "enum": [
-                                          "backlog",
-                                          "todo",
-                                          "in_progress",
-                                          "in_review",
-                                          "done",
-                                          "canceled"
-                                        ]
-                                      }
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "version": {
+                                          "type": "number",
+                                          "enum": [
+                                            2
+                                          ]
+                                        },
+                                        "match": {
+                                          "type": "string",
+                                          "enum": [
+                                            "all",
+                                            "any"
+                                          ]
+                                        },
+                                        "conditions": {
+                                          "maxItems": 20,
+                                          "type": "array",
+                                          "items": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "status"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_any_of",
+                                                      "is_none_of"
+                                                    ]
+                                                  },
+                                                  "values": {
+                                                    "minItems": 1,
+                                                    "maxItems": 100,
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "backlog",
+                                                        "todo",
+                                                        "in_progress",
+                                                        "in_review",
+                                                        "done",
+                                                        "canceled"
+                                                      ]
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op",
+                                                  "values"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "status"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_empty",
+                                                      "is_not_empty"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "priority"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_any_of",
+                                                      "is_none_of"
+                                                    ]
+                                                  },
+                                                  "values": {
+                                                    "minItems": 1,
+                                                    "maxItems": 100,
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "urgent",
+                                                        "high",
+                                                        "medium",
+                                                        "low",
+                                                        "none"
+                                                      ]
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op",
+                                                  "values"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "priority"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_empty",
+                                                      "is_not_empty"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "label"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_any_of",
+                                                      "is_none_of"
+                                                    ]
+                                                  },
+                                                  "values": {
+                                                    "minItems": 1,
+                                                    "maxItems": 100,
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op",
+                                                  "values"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "label"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_empty",
+                                                      "is_not_empty"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "assignee"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_any_of",
+                                                      "is_none_of"
+                                                    ]
+                                                  },
+                                                  "values": {
+                                                    "minItems": 1,
+                                                    "maxItems": 100,
+                                                    "type": "array",
+                                                    "items": {
+                                                      "nullable": true,
+                                                      "type": "string",
+                                                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op",
+                                                  "values"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "assignee"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_empty",
+                                                      "is_not_empty"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "project"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_any_of",
+                                                      "is_none_of"
+                                                    ]
+                                                  },
+                                                  "values": {
+                                                    "minItems": 1,
+                                                    "maxItems": 100,
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op",
+                                                  "values"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "field": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "project"
+                                                    ]
+                                                  },
+                                                  "op": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "is_empty",
+                                                      "is_not_empty"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "field",
+                                                  "op"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "version",
+                                        "match",
+                                        "conditions"
+                                      ],
+                                      "additionalProperties": false
                                     },
-                                    "priority": {
-                                      "maxItems": 100,
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string",
-                                        "enum": [
-                                          "urgent",
-                                          "high",
-                                          "medium",
-                                          "low",
-                                          "none"
-                                        ]
-                                      }
-                                    },
-                                    "label_ids": {
-                                      "maxItems": 100,
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string",
-                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                                      }
-                                    },
-                                    "assignee_ids": {
-                                      "maxItems": 100,
-                                      "type": "array",
-                                      "items": {
-                                        "nullable": true,
-                                        "type": "string",
-                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                                      }
-                                    },
-                                    "project_ids": {
-                                      "maxItems": 100,
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string",
-                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                                      }
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "status": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "backlog",
+                                              "todo",
+                                              "in_progress",
+                                              "in_review",
+                                              "done",
+                                              "canceled"
+                                            ]
+                                          }
+                                        },
+                                        "priority": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "urgent",
+                                              "high",
+                                              "medium",
+                                              "low",
+                                              "none"
+                                            ]
+                                          }
+                                        },
+                                        "label_ids": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                          }
+                                        },
+                                        "assignee_ids": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                          }
+                                        },
+                                        "project_ids": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                          }
+                                        }
+                                      },
+                                      "additionalProperties": false
                                     }
-                                  },
-                                  "additionalProperties": false
+                                  ]
                                 },
                                 "layout": {
                                   "type": "string",
@@ -10581,64 +10911,394 @@
                 "maxLength": 80
               },
               "filters": {
-                "type": "object",
-                "properties": {
-                  "status": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "backlog",
-                        "todo",
-                        "in_progress",
-                        "in_review",
-                        "done",
-                        "canceled"
-                      ]
-                    }
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "number",
+                        "enum": [
+                          2
+                        ]
+                      },
+                      "match": {
+                        "type": "string",
+                        "enum": [
+                          "all",
+                          "any"
+                        ]
+                      },
+                      "conditions": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "status"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "backlog",
+                                      "todo",
+                                      "in_progress",
+                                      "in_review",
+                                      "done",
+                                      "canceled"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "status"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "priority"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "urgent",
+                                      "high",
+                                      "medium",
+                                      "low",
+                                      "none"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "priority"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "label"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "label"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "assignee"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "nullable": true,
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "assignee"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "project"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "project"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "match",
+                      "conditions"
+                    ],
+                    "additionalProperties": false
                   },
-                  "priority": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "urgent",
-                        "high",
-                        "medium",
-                        "low",
-                        "none"
-                      ]
-                    }
-                  },
-                  "label_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
-                  },
-                  "assignee_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "nullable": true,
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
-                  },
-                  "project_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "backlog",
+                            "todo",
+                            "in_progress",
+                            "in_review",
+                            "done",
+                            "canceled"
+                          ]
+                        }
+                      },
+                      "priority": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "urgent",
+                            "high",
+                            "medium",
+                            "low",
+                            "none"
+                          ]
+                        }
+                      },
+                      "label_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      },
+                      "assignee_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      },
+                      "project_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
-                },
-                "additionalProperties": false
+                ]
               },
               "layout": {
                 "type": "string",
@@ -10681,64 +11341,394 @@
                 "maxLength": 80
               },
               "filters": {
-                "type": "object",
-                "properties": {
-                  "status": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "backlog",
-                        "todo",
-                        "in_progress",
-                        "in_review",
-                        "done",
-                        "canceled"
-                      ]
-                    }
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "number",
+                        "enum": [
+                          2
+                        ]
+                      },
+                      "match": {
+                        "type": "string",
+                        "enum": [
+                          "all",
+                          "any"
+                        ]
+                      },
+                      "conditions": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "status"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "backlog",
+                                      "todo",
+                                      "in_progress",
+                                      "in_review",
+                                      "done",
+                                      "canceled"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "status"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "priority"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "urgent",
+                                      "high",
+                                      "medium",
+                                      "low",
+                                      "none"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "priority"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "label"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "label"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "assignee"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "nullable": true,
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "assignee"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "project"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "project"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "match",
+                      "conditions"
+                    ],
+                    "additionalProperties": false
                   },
-                  "priority": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "urgent",
-                        "high",
-                        "medium",
-                        "low",
-                        "none"
-                      ]
-                    }
-                  },
-                  "label_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
-                  },
-                  "assignee_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "nullable": true,
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
-                  },
-                  "project_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "backlog",
+                            "todo",
+                            "in_progress",
+                            "in_review",
+                            "done",
+                            "canceled"
+                          ]
+                        }
+                      },
+                      "priority": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "urgent",
+                            "high",
+                            "medium",
+                            "low",
+                            "none"
+                          ]
+                        }
+                      },
+                      "label_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      },
+                      "assignee_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      },
+                      "project_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
-                },
-                "additionalProperties": false
+                ]
               },
               "layout": {
                 "type": "string",
@@ -10781,64 +11771,394 @@
                 "maxLength": 80
               },
               "filters": {
-                "type": "object",
-                "properties": {
-                  "status": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "backlog",
-                        "todo",
-                        "in_progress",
-                        "in_review",
-                        "done",
-                        "canceled"
-                      ]
-                    }
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "number",
+                        "enum": [
+                          2
+                        ]
+                      },
+                      "match": {
+                        "type": "string",
+                        "enum": [
+                          "all",
+                          "any"
+                        ]
+                      },
+                      "conditions": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "status"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "backlog",
+                                      "todo",
+                                      "in_progress",
+                                      "in_review",
+                                      "done",
+                                      "canceled"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "status"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "priority"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "urgent",
+                                      "high",
+                                      "medium",
+                                      "low",
+                                      "none"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "priority"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "label"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "label"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "assignee"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "nullable": true,
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "assignee"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "project"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_any_of",
+                                    "is_none_of"
+                                  ]
+                                },
+                                "values": {
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op",
+                                "values"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "enum": [
+                                    "project"
+                                  ]
+                                },
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "is_empty",
+                                    "is_not_empty"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "op"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "match",
+                      "conditions"
+                    ],
+                    "additionalProperties": false
                   },
-                  "priority": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "urgent",
-                        "high",
-                        "medium",
-                        "low",
-                        "none"
-                      ]
-                    }
-                  },
-                  "label_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
-                  },
-                  "assignee_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "nullable": true,
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
-                  },
-                  "project_ids": {
-                    "maxItems": 100,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    }
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "backlog",
+                            "todo",
+                            "in_progress",
+                            "in_review",
+                            "done",
+                            "canceled"
+                          ]
+                        }
+                      },
+                      "priority": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "urgent",
+                            "high",
+                            "medium",
+                            "low",
+                            "none"
+                          ]
+                        }
+                      },
+                      "label_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      },
+                      "assignee_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      },
+                      "project_ids": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
-                },
-                "additionalProperties": false
+                ]
               },
               "layout": {
                 "type": "string",
@@ -10883,64 +12203,394 @@
             "maxLength": 80
           },
           "filters": {
-            "type": "object",
-            "properties": {
-              "status": {
-                "maxItems": 100,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "backlog",
-                    "todo",
-                    "in_progress",
-                    "in_review",
-                    "done",
-                    "canceled"
-                  ]
-                }
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "number",
+                    "enum": [
+                      2
+                    ]
+                  },
+                  "match": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "any"
+                    ]
+                  },
+                  "conditions": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "status"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_any_of",
+                                "is_none_of"
+                              ]
+                            },
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "backlog",
+                                  "todo",
+                                  "in_progress",
+                                  "in_review",
+                                  "done",
+                                  "canceled"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "values"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "status"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_empty",
+                                "is_not_empty"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "priority"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_any_of",
+                                "is_none_of"
+                              ]
+                            },
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "urgent",
+                                  "high",
+                                  "medium",
+                                  "low",
+                                  "none"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "values"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "priority"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_empty",
+                                "is_not_empty"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "label"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_any_of",
+                                "is_none_of"
+                              ]
+                            },
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "values"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "label"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_empty",
+                                "is_not_empty"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "assignee"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_any_of",
+                                "is_none_of"
+                              ]
+                            },
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "nullable": true,
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "values"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "assignee"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_empty",
+                                "is_not_empty"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "project"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_any_of",
+                                "is_none_of"
+                              ]
+                            },
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "values"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "project"
+                              ]
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "is_empty",
+                                "is_not_empty"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "match",
+                  "conditions"
+                ],
+                "additionalProperties": false
               },
-              "priority": {
-                "maxItems": 100,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "urgent",
-                    "high",
-                    "medium",
-                    "low",
-                    "none"
-                  ]
-                }
-              },
-              "label_ids": {
-                "maxItems": 100,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                }
-              },
-              "assignee_ids": {
-                "maxItems": 100,
-                "type": "array",
-                "items": {
-                  "nullable": true,
-                  "type": "string",
-                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                }
-              },
-              "project_ids": {
-                "maxItems": 100,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                }
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "backlog",
+                        "todo",
+                        "in_progress",
+                        "in_review",
+                        "done",
+                        "canceled"
+                      ]
+                    }
+                  },
+                  "priority": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "urgent",
+                        "high",
+                        "medium",
+                        "low",
+                        "none"
+                      ]
+                    }
+                  },
+                  "label_ids": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "assignee_ids": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "project_ids": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    }
+                  }
+                },
+                "additionalProperties": false
               }
-            },
-            "additionalProperties": false
+            ]
           },
           "layout": {
             "type": "string",

@@ -22,7 +22,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_FILTERS, type IssueFilters, NO_ASSIGNEE } from '../lib/filters/model';
+import { EMPTY_FILTERS, filtersFromFields, type IssueFilters, NO_ASSIGNEE } from '../lib/filters/model';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
@@ -109,10 +109,10 @@ function list(s: Store, filters: IssueFilters) {
 /** The slowest of `steps` changes to the filters of a list of `s`, in ms, and the rows it ended with in the DOM. */
 function listChange(s: Store) {
   const steps: IssueFilters[] = [
-    { ...EMPTY_FILTERS, status: ['todo', 'in_progress'] },
-    { ...EMPTY_FILTERS, status: ['todo', 'in_progress'], priority: ['urgent', 'high'] },
-    { ...EMPTY_FILTERS, status: ['todo', 'in_progress'], priority: ['urgent', 'high'], label: [LABELS[0] as string] },
-    { ...EMPTY_FILTERS, assignee: [BEN, NO_ASSIGNEE], label: LABELS.slice(0, 3) },
+    filtersFromFields({ status: ['todo', 'in_progress'] }),
+    filtersFromFields({ status: ['todo', 'in_progress'], priority: ['urgent', 'high'] }),
+    filtersFromFields({ status: ['todo', 'in_progress'], priority: ['urgent', 'high'], label: [LABELS[0] as string] }),
+    filtersFromFields({ assignee: [BEN, NO_ASSIGNEE], label: LABELS.slice(0, 3) }),
     EMPTY_FILTERS,
   ];
   const view = render(list(s, EMPTY_FILTERS));
@@ -160,7 +160,7 @@ describe('a project list', () => {
 });
 
 describe('the filter selector alone', () => {
-  const filters: IssueFilters = { ...EMPTY_FILTERS, status: ['todo', 'in_progress'], priority: ['urgent', 'high'] };
+  const filters: IssueFilters = filtersFromFields({ status: ['todo', 'in_progress'], priority: ['urgent', 'high'] });
   /** Calls per timing over `LARGE` issues; over `SMALL` as many more as it has fewer issues, so both run as long. */
   const LARGE_CALLS = 4;
   const SMALL_CALLS = LARGE_CALLS * (LARGE / SMALL);

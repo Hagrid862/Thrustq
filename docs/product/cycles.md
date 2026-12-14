@@ -43,4 +43,4 @@ Decided in the first issue so that work could go on; Nikodem can change any of t
 ## Related
 
 - Data: [`cycle`, `team` columns and `issue.cycle_id`](../architecture/data-model.md#cycle).
-- Sync: [decision 47](../architecture/sync-protocol.md#decisions-made-here), vector `17-cycles`.
+- Sync: [decision 47](../architecture/sync-protocol.md#decisions-made-here), vector `18-cycles`.

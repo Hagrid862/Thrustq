@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FilterField } from './model';
+import { type FilterField, filtersFromFields, filterValues } from './model';
 import { type IssueFiltersState, resetViewAddress, useIssueFilters } from './use-issue-filters';
 
 vi.mock('next/navigation', async () => (await import('../testing/search-params')).navigationMock());
@@ -27,19 +27,15 @@ describe('useIssueFilters', () => {
     render(<Probe />);
     expect(state.active).toBe(false);
     expect(state.count).toBe(0);
-    expect(state.filters.status).toEqual([]);
+    expect(state.filters.conditions).toEqual([]);
   });
 
   it('reads the filters of the address, as after a reload', () => {
     go(`/acme/project/WEB?status=todo,in_progress&label=${BUG}&priority=urgent`);
     render(<Probe />);
-    expect(state.filters).toEqual({
-      status: ['todo', 'in_progress'],
-      priority: ['urgent'],
-      label: [BUG],
-      assignee: [],
-      project: [],
-    });
+    expect(state.filters).toEqual(
+      filtersFromFields({ status: ['todo', 'in_progress'], priority: ['urgent'], label: [BUG] }),
+    );
     expect(state.active).toBe(true);
     expect(state.count).toBe(4);
     expect(screen.getByRole('status').textContent).toBe('4');
@@ -48,7 +44,7 @@ describe('useIssueFilters', () => {
   it('ignores fields the page does not honour', () => {
     go(`/acme/project/WEB?project=${BUG}&status=todo`);
     render(<Probe />);
-    expect(state.filters.project).toEqual([]);
+    expect(filterValues(state.filters, 'project')).toEqual([]);
     expect(state.count).toBe(1);
   });
 
@@ -57,7 +53,7 @@ describe('useIssueFilters', () => {
     const length = window.history.length;
     act(() => state.toggle('status', 'todo'));
     expect(address()).toBe('/acme/project/WEB?status=todo');
-    expect(state.filters.status).toEqual(['todo']);
+    expect(filterValues(state.filters, 'status')).toEqual(['todo']);
     expect(window.history.length).toBe(length);
 
     act(() => state.toggle('status', 'backlog'));
@@ -112,6 +108,33 @@ describe('useIssueFilters', () => {
     expect(address()).toBe('/acme/project/WEB?status=todo&priority=high');
   });
 
+  it('reads a v2 address: operators and match any', () => {
+    go(`/acme/project/WEB?f=status:nin:done&f=label:empty&match=any`);
+    render(<Probe />);
+    expect(state.filters.match).toBe('any');
+    expect(state.filters.conditions).toEqual([
+      { field: 'status', op: 'is_none_of', values: ['done'] },
+      { field: 'label', op: 'is_empty' },
+    ]);
+    expect(state.count).toBe(2);
+  });
+
+  it('opens an MVP address untouched, and keeps writing it as it was while only the MVP has something to say', () => {
+    go('/acme/project/WEB?status=todo,done&priority=urgent');
+    render(<Probe />);
+    expect(address()).toBe('/acme/project/WEB?status=todo,done&priority=urgent');
+    act(() => state.toggle('priority', 'low'));
+    expect(address()).toBe('/acme/project/WEB?status=todo%2Cdone&priority=urgent%2Clow');
+  });
+
+  it('writes the conditions the MVP did not have as f parameters, beside the plain ones', () => {
+    go('/acme/project/WEB?status=todo&f=label:empty&match=any');
+    render(<Probe />);
+    expect(state.filters.match).toBe('any');
+    act(() => state.toggle('priority', 'low'));
+    expect(address()).toBe('/acme/project/WEB?status=todo&priority=low&f=label%3Aempty&match=any');
+  });
+
   it('keeps the same filters object while the address does not change', () => {
     go('/acme/project/WEB?status=todo');
     const { rerender } = render(<Probe />);
@@ -121,13 +144,7 @@ describe('useIssueFilters', () => {
   });
 });
 
-const viewDefaults = {
-  status: ['todo' as const],
-  priority: [],
-  label: [],
-  assignee: [],
-  project: [],
-};
+const viewDefaults = filtersFromFields({ status: ['todo'] });
 let viewState: IssueFiltersState;
 function ViewProbe() {
   viewState = useIssueFilters(FIELDS, { defaults: viewDefaults });
@@ -147,17 +164,17 @@ describe('useIssueFilters on a saved view', () => {
   it('ignores filter parameters until the address is marked as edited', () => {
     go('/acme/views/v1?status=done');
     render(<ViewProbe />);
-    expect(viewState.filters.status).toEqual(['todo']);
+    expect(filterValues(viewState.filters, 'status')).toEqual(['todo']);
   });
 
   it('marks an edit in the address and shows it, also when every filter was cleared', () => {
     render(<ViewProbe />);
     act(() => viewState.toggle('priority', 'urgent'));
     expect(address()).toBe('/acme/views/v1?status=todo&priority=urgent&edited=1');
-    expect(viewState.filters.priority).toEqual(['urgent']);
+    expect(filterValues(viewState.filters, 'priority')).toEqual(['urgent']);
     act(() => viewState.clear());
     expect(address()).toBe('/acme/views/v1?edited=1');
-    expect(viewState.filters).toMatchObject({ status: [], priority: [] });
+    expect(viewState.filters.conditions).toEqual([]);
     expect(viewState.active).toBe(false);
   });
 
@@ -166,7 +183,7 @@ describe('useIssueFilters on a saved view', () => {
     act(() => viewState.toggle('priority', 'urgent'));
     act(() => viewState.toggle('priority', 'urgent'));
     expect(address()).toBe('/acme/views/v1');
-    expect(viewState.filters.status).toEqual(['todo']);
+    expect(filterValues(viewState.filters, 'status')).toEqual(['todo']);
   });
 
   it('keeps other parameters, such as the layout', () => {
@@ -178,7 +195,7 @@ describe('useIssueFilters on a saved view', () => {
   });
 
   it('is reset by resetViewAddress', () => {
-    go('/acme/views/v1?status=done&edited=1&layout=board&other=1');
+    go('/acme/views/v1?status=done&f=label%3Aempty&match=any&edited=1&layout=board&other=1');
     resetViewAddress();
     expect(address()).toBe('/acme/views/v1?other=1');
   });

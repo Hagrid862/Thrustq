@@ -8,12 +8,6 @@ export const themes: readonly Theme[] = ['light', 'dark'];
 // WCAG 2.2 AA is the target (docs/design/accessibility.md). `best-practice` is left out: it holds advice, not criteria.
 const wcagTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-// `label-content-name-mismatch` (WCAG 2.5.3, an experimental axe rule) is off. It compares the whole visible text with the
-// accessible name, so it flags a decorative shortcut hint ("P" after "No priority", `aria-hidden`, exposed through
-// `aria-keyshortcuts`) and a count after a name ("In Progress 0" for "In Progress, 0 issues"), where the visible *label*
-// is in the name. Label in name is reviewed by hand instead (the testing checklist in docs/design/accessibility.md).
-const disabledRules = ['label-content-name-mismatch'];
-
 /**
  * Resolves when every finite animation and transition has ended, so axe reads the colours a person sees. Switching
  * the colour mode starts a colour transition on most elements, and a route change starts one on the sidebar's current
@@ -48,7 +42,7 @@ export async function seriousAxeFindings(
     for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme });
       await settle(page);
-      let builder = new AxeBuilder({ page }).withTags(wcagTags).disableRules(disabledRules);
+      let builder = new AxeBuilder({ page }).withTags(wcagTags);
       if (options.include) builder = builder.include(options.include);
       const results = await builder.analyze();
       for (const violation of failingViolations(results)) findings.push(describeViolation(screen, theme, violation));

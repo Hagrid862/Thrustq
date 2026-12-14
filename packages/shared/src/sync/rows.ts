@@ -3,26 +3,18 @@
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
+import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
-import {
-  dateSchema,
-  savedViewLayoutSchema,
-  savedViewScopeSchema,
-  timestampSchema,
-  uniqueList,
-  uuidSchema,
-} from './types.js';
+import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
 
-/** `saved_view.filters`: each key an array, `null` in `assignee_ids` for "Unassigned" (data model). */
-export const savedViewFiltersSchema = z.strictObject({
-  status: uniqueList(issueStatusSchema).optional(),
-  priority: uniqueList(issuePrioritySchema).optional(),
-  label_ids: uniqueList(uuidSchema).optional(),
-  assignee_ids: uniqueList(uuidSchema.nullable()).optional(),
-  project_ids: uniqueList(uuidSchema).optional(),
-});
+/**
+ * `saved_view.filters` as a request takes it: the v2 filter (`version: 2`, `match`, `conditions`, #420) or the MVP shape
+ * (each key an array, `null` in `assignee_ids` for "Unassigned"), which stored views and older clients still have. The
+ * mutations keep their names: this is a new optional shape of the same argument (sync-protocol.md, Versioning).
+ */
+export const savedViewFiltersSchema = z.union([issueFilterSchema, legacySavedViewFiltersSchema]);
 export type SavedViewFilters = z.infer<typeof savedViewFiltersSchema>;
 
 /** Text columns of rows are not re-checked for length: the server checked them on write. */
@@ -164,7 +156,8 @@ export const syncRowSchemas = {
     scope: savedViewScopeSchema,
     project_id: uuidSchema.nullable(),
     team_id: uuidSchema.nullable(),
-    filters: z.object(savedViewFiltersSchema.shape),
+    // A response: a shape this build doesn't know reads as no filters rather than failing the pull.
+    filters: z.union([issueFilterSchema, z.object(legacySavedViewFiltersSchema.shape)]),
     layout: savedViewLayoutSchema,
     created_at: timestampSchema,
     updated_at: timestampSchema,

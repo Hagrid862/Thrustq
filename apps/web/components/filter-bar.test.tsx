@@ -167,7 +167,6 @@ describe('FilterBar when the chips do not fit', () => {
   beforeEach(() => window.history.replaceState(null, '', '/acme/my-issues'));
   afterEach(() => {
     cleanup();
-    // biome-ignore lint/performance/noDelete: restores the prototype's own getter
     delete (HTMLElement.prototype as { offsetTop?: number }).offsetTop;
   });
 

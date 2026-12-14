@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
@@ -7,7 +7,7 @@ import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { id, rows, TEAM } from '../lib/local-db/testing';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
 import { LOGIN, listStore } from '../lib/store/list-fixture';
-import { ANA, BEN, OTHER_TEAM } from '../lib/store/sidebar-fixture';
+import { BEN } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { MyIssuesView } from './my-issues-view';
@@ -37,8 +37,6 @@ function open(view: 'team' | 'project' | 'mine', { userId = BEN, teamId = TEAM }
 }
 
 const toggle = () => within(screen.getByRole('banner')).getByRole('button', { name: /^Filter/ });
-// The bar: the list of chips and what sits beside it, "+n" and "+ Filter".
-const bar = () => within(screen.getByRole('list', { name: 'Filters' }).parentElement as HTMLElement);
 const panel = () => screen.getByRole('complementary', { name: 'Filters' });
 const header = (name: string) => within(panel()).getByRole('button', { name });
 const rowTitles = () =>

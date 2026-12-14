@@ -22,7 +22,6 @@ export function overflowCount(tops: readonly number[]): number {
  */
 export function useChipOverflow(list: RefObject<HTMLElement | null>, deps: readonly unknown[]): number {
   const [count, setCount] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` is the caller's list of what changes the children
   useLayoutEffect(() => {
     const element = list.current;
     if (!element) return;

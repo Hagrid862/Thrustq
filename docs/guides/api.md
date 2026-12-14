@@ -1,0 +1,227 @@
+# Issue API for tokens and agents
+
+> Issue: [#405](https://github.com/Hagrid862/Thrustq/issues/405), part of the epic [#403](https://github.com/Hagrid862/Thrustq/issues/403) (plan Thrustq in Thrustq). It builds on [API tokens](api-tokens.md) (#404). The contract is `apps/api/openapi.json`; the code is `apps/api/src/issue-api/`.
+
+Plain request-and-response endpoints to read and write issues, for a script, an AI agent or the MCP server. The web app does not use them: it keeps its local copy through [sync pull and push](../architecture/sync-protocol.md). Both go through the **same** rules. Every write here is one mutation of the [mutation registry](../architecture/sync-protocol.md#arguments-and-results) run by the push service, so the shared validation, the permission rule, the change log, the Activity entry and the "new" assignment marker are the web app's, not a copy of them. Every read goes through the sync pull's own visibility filter (`projectVisibleTo`).
+
+Not here, on purpose: archiving, deleting, moving an issue to another project or team, membership changes, webhooks, bulk endpoints, GraphQL.
+
+## Call it
+
+Make a token ([API tokens](api-tokens.md#make-a-token)) with **Read only** for the read routes, or **Read and write** for the writes, and put it in the `Authorization` header. A signed-in browser session works on the same routes. The examples use `$TQ` for the address and `$TOKEN` for the token:
+
+```bash
+export TQ=https://thrustq.example.com
+export TOKEN=tq_pat_…        # never in a repository, a chat or a log
+curl -s "$TQ/api/auth/me" -H "Authorization: Bearer $TOKEN"     # who you are and your workspace id
+```
+
+`GET /api/auth/me` gives the workspace id (`$WS` below). A token is not tied to a workspace: it reaches every workspace of its owner.
+
+### The shape of things
+
+- Names are `snake_case`, as in the mutations' arguments. Ids are UUIDs, dates are `2026-12-14T09:00:00.000Z` (timestamps) and `2026-12-14` (due dates).
+- An **issue key** is `WEB-42`: the project's prefix and the issue's number. Everywhere a route takes `{idOrKey}` it takes the id, the current key or an **old key** of an issue that moved to another project (as the web app's links do). A key is looked up case-insensitively. When two of your workspaces have a project with the same prefix, a key can name two issues: the answer is `400` and `?workspace_id=…` says which.
+- A person in an answer is `{ "id", "name" }`: never an e-mail address, and `name` is `null` for someone who has left the workspace. Only `GET …/members` lists addresses, and only of current members.
+- A list answers `{ "items": […], "next_cursor": "…" | null }`. Send `next_cursor` back as `cursor` for the next page. A page has at most **100** items (`limit`, default 50). A cursor is opaque, belongs to one sort and order, and is checked against what you may see on each use, so it can never reach more than your access.
+- Query lists are comma-separated: `status=todo,in_progress`.
+- Every answer is `Cache-Control: no-store`.
+
+### Errors
+
+Every error has the same body, `{ "code", "message", "requestId" }`, and `validation_failed` also `issues` (`path` and `message` for each problem). Quote the `requestId` when you ask about one.
+
+| Status | `code` | When |
+| --- | --- | --- |
+| `400` | `validation_failed`, `bad_request` | A body, query or `Idempotency-Key` that is not valid; a cursor that is not ours; a key that two of your workspaces have; a body over the limit |
+| `401` | `unauthorized` | No token, or a malformed, unknown, revoked or expired one: one answer for all |
+| `403` | `forbidden` | The token is `read` and the route writes ("This API token can only read") |
+| `404` | `not_found` | It does not exist, **or you may not see it**: the same body, so an answer never confirms a private project, issue or person |
+| `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, an archived project |
+| `429` | `rate_limited` | More than 60 writes in a minute with one token. `Retry-After` says when |
+
+## Read
+
+All need a token of either scope.
+
+| Route | Answers |
+| --- | --- |
+| `GET /api/workspaces/{workspaceId}/issues` | A page of issues you may see. Filters below |
+| `GET /api/issues/{idOrKey}` | One issue with its description, sub-issues, and the first page of its comments and Activity |
+| `GET /api/issues/{idOrKey}/comments` | The comments, oldest first, paged |
+| `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see |
+| `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own) |
+| `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
+| `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
+| `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels |
+| `GET /api/workspaces/{workspaceId}/statuses` | The six statuses in workflow order and the five priorities, highest first |
+| `GET /api/workspaces/{workspaceId}/search?q=` | The command menu's search (below) |
+
+A workspace you are not a current member of is `404`, the same as one that does not exist.
+
+```bash
+# What do I have to do? My open issues in a team, newest changes first.
+curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&team_id=$TEAM&limit=20" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+```json
+{
+  "items": [
+    {
+      "id": "019b…", "key": "WEB-42", "number": 42, "workspace_id": "019a…",
+      "title": "Fix the login redirect", "status": "in_progress", "priority": "high",
+      "assignee": { "id": "019a…", "name": "Ada Lovelace" },
+      "labels": [{ "id": "019c…", "name": "Bug", "color": "red" }],
+      "project": { "id": "019b…", "name": "Web", "prefix": "WEB", "team_id": "019a…", "archived": false },
+      "parent": null, "due_date": null,
+      "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "2026-12-14T08:30:00.000Z"
+    }
+  ],
+  "next_cursor": "eyJzb3J0Ijoi…"
+}
+```
+
+### Filters, sort and pages of the list
+
+| Query | Meaning |
+| --- | --- |
+| `team_id`, `project_id` | One or more ids (comma-separated). An id you may not see matches nothing, exactly like an id that does not exist |
+| `status`, `priority` | One or more values |
+| `assignee_id` | Ids, `me`, or `none` for unassigned |
+| `label_id` | Issues with any of these labels |
+| `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
+| `q` | Words that must all be in the title or the description (case and accents don't count) |
+| `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first, no date last); `order=asc\|desc` |
+| `limit`, `cursor` | Page size (1 to 100) and the cursor of the last answer |
+
+```bash
+# Next page
+curl -s "$TQ/api/workspaces/$WS/issues?limit=50&cursor=$NEXT_CURSOR" -H "Authorization: Bearer $TOKEN"
+
+# One issue by key, with comments and Activity
+curl -s "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN"
+
+# Only the second page of its comments, 20 at a time
+curl -s "$TQ/api/issues/WEB-42/comments?limit=20&cursor=$COMMENTS_CURSOR" -H "Authorization: Bearer $TOKEN"
+```
+
+### Search
+
+`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. A hit from a text has a `match` with the snippet around the words. The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
+
+```bash
+curl -s "$TQ/api/workspaces/$WS/search?q=login%20redirect&limit=10" -H "Authorization: Bearer $TOKEN"
+```
+
+## Write
+
+All need a token made with **Read and write**; a `read` token is `403` before anything is looked at. Each answers the issue as it is after the write.
+
+| Route | Mutation | Notes |
+| --- | --- | --- |
+| `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project |
+| `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_parent` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null` and `parent_id: null` clear |
+| `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine |
+| `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
+| `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as |
+
+```bash
+# Make an issue in a project, assigned, with a label
+curl -s -X POST "$TQ/api/workspaces/$WS/issues" \
+  -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
+  -d '{"title":"Fix the login redirect","project_id":"'$PROJECT'","priority":"high","assignee_id":"'$ME'","label_ids":["'$BUG'"]}'
+
+# A sub-issue of WEB-42 (no project needed), and an issue in a team's Triage project
+curl -s -X POST "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"title":"Check the cookie","parent_id":"'$PARENT_ID'"}'
+curl -s -X POST "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"title":"Something to triage","team_id":"'$TEAM'"}'
+
+# Change the status and unassign
+curl -s -X PATCH "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"status":"in_review","assignee_id":null}'
+
+# Write a description: against the version you read
+curl -s -X PATCH "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"description":"Steps to reproduce…","description_version":3}'
+
+# Comment, label
+curl -s -X POST "$TQ/api/issues/WEB-42/comments" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"body":"Fixed in the next release."}'
+curl -s -X POST "$TQ/api/issues/WEB-42/labels" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"label_id":"'$BUG'"}'
+curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer $TOKEN"
+```
+
+- **The description is the one field that is not last-write-wins.** Send the `description_version` you read with the issue (`description_version` in the answer). If the issue changed since, the answer is `409` with `current_version`, and nobody's text is replaced: read the issue again and merge. The other fields are last-write-wins and each change is in the Activity with its old and new value, as in the web app.
+- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, and the first one the rules refuse stops the request: the fields before it stay changed, and the error says which rule. Send one field per request when that matters.
+- An assignee must be a current member who can see the project (`409` otherwise). Assigning someone else makes the "new" marker for them, as in the app; assigning yourself does not.
+- Writing to an issue or comment in a project you may not see is `404`, whatever the body.
+
+### Retrying safely: `Idempotency-Key`
+
+Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a write. It becomes the mutation's `client_mutation_id`: the server stores the result of every `(client, mutation)` for 30 days, so **the same key sent again gets the first answer and changes nothing** (the answer then has `Idempotent-Replayed: true`). A rejection is replayed too. Use it for every write a script or an agent may repeat after a timeout.
+
+- One key names one request, and its mutations are told apart by kind, not by arguments. Sending it again **with the same fields** gets the stored result and changes nothing. Sending it again with **other values for the same fields** is still the first request (the first values stay). Sending it again with **an extra field** in a `PATCH` applies that field as a new mutation and answers the issue. Make a new key for a different request.
+- A retried write answers the issue **as it is now**, not the body of the first answer: someone may have changed it in between. `Idempotent-Replayed: true` says the write itself was not run again.
+- The key belongs to the person: another person's identical key is another request.
+- Without the header every write is new: a retried create makes a second issue.
+- A created issue's id comes from the key, so a retried create finds the issue it made.
+
+### Limits
+
+- **Writes:** 60 a minute per token, over every write route (`429` with `Retry-After`). Reads are not limited; the same token's failed lookups count as for any route ([API tokens](api-tokens.md#what-401-403-and-429-mean)).
+- **Body size:** the write routes take up to **1 MB** of JSON (a description or a comment is at most 100,000 characters, which is more than 100 kB once it is escaped); every other route keeps 100 kB. Over the limit is `400`.
+- A list page is at most 100 items, a create names at most 100 labels, and an issue answers at most 100 sub-issues (read more with `parent_id=` on the list).
+
+## Who sees what
+
+Nothing here has a rule of its own: a project is visible to you when the sync pull would send it ([the permission rule](../architecture/data-model.md#the-permission-rule)), checked on every request, never cached on the token. So:
+
+- A private project you are not in has no issue, comment, Activity entry, key, label use, search hit or count in any answer to you, and naming it (`project_id=`, a parent, a key, an old key) answers like a name that does not exist.
+- An issue that moved out of a project you can't see can't be found by the key it had there; an issue that moved into one you can't see is `404`.
+- Someone who has left the workspace is not in `members`, has no name in an answer, and gets `404` everywhere.
+- The people and labels of a workspace are what every current member receives in a pull.
+
+The leak suite proves it per route, as every kind of person of its world and with a token: [`issue-api-paths.spec.ts`](../../apps/api/src/leak-suite/issue-api-paths.spec.ts) (see [the leak suite](leak-suite.md)).
+
+## How fast it is
+
+Measured with [`perf/issue-api.ts`](../../perf/issue-api.ts) over HTTP, on a database filled by `pnpm --filter @thrustq/api seed --issues 10000` (10,000 issues, 12,851 comments, 11 projects, 40,007 Activity entries), as a **member who is not an owner** (Ben: 7 of the 11 projects, 6,154 issues; an owner skips the visibility filtering, so a member is the slower case). The API was the compiled build on the same machine as PostgreSQL 18, 150 requests per scenario after 20 warm-up requests, one at a time.
+
+| Scenario | p50 ms | p95 ms |
+| --- | ---: | ---: |
+| list, first page (50) | 8.8 | 11.5 |
+| list, 100 per page | 11.3 | 14.5 |
+| list, status + priority filter | 8.3 | 12.5 |
+| list, sort by priority | 11.5 | 14.7 |
+| list, text query | 18.7 | 21.6 |
+| list, deep page (the cursor of page 20) | 11.3 | 14.9 |
+| search, a word of a title | 30.9 | 36.9 |
+| search, a key | 33.4 | 38.7 |
+| search, a word of a text | 25.5 | 42.2 |
+| one issue by key (comments and Activity) | 11.3 | 14.9 |
+| teams, projects, members, labels | 2.2 | 3.6 |
+
+The worst p95 is 42 ms against the budget of 300 ms. These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
+
+`EXPLAIN (ANALYZE, BUFFERS)` of the exact statement the API sends for the first page of the list as that member (taken from the database log, `prepare` and `execute`): a nested loop of the 7 visible projects over `issue_project_id_status_idx`, 6,154 rows, a top-N heapsort for the 51 newest, **3.6 ms** execution, 2,144 buffers, all hits (the plan is in the pull request of #405). The same query for one project, the next page by keyset (`(updated_at, id) < cursor`), by assignee, and the sub-issues of an issue ran in 0.3, 1.7, 1.1 and 0.04 ms.
+
+**No index was added, on purpose.** Every filter and join of the new queries already has one: `issue_project_id_status_idx`, `issue_assignee_id_idx`, `issue_parent_id_idx`, `issue_label_label_id_idx` and the unique `(issue_id, label_id)`, `issue_alias_project_id_number_unique` (the key lookup), `comment_issue_id_created_at_idx`, `activity_event_issue_id_created_at_idx`, `activity_event_ref_project_id_idx`. The one candidate was `issue (project_id, updated_at desc, id desc)`. It turns the one-project list from 0.28 ms into 0.10 ms and the whole-workspace list from 2.8 ms into 1.9 ms, and costs every issue edit its heap-only update (`updated_at` changes on every write), on the path the sync push uses. That is the wrong trade at 10,000 issues; revisit it with a workspace of 100,000.
+
+One thing was fixed by measuring: the first search took 0.8 to 1 s, because the accent folding (`translate` over a table of 300 letters) ran on every title, description and comment. It now runs only on a text that has a character outside ASCII (`fold-sql.ts`), which is about ten times faster and gives the same candidates.
+
+To measure again: build, seed an empty database, start the API and run the script.
+
+```bash
+pnpm --filter @thrustq/api seed --issues 10000 --reset      # DATABASE_URL on a local database
+PORT=3399 node apps/api/dist/main.js &
+cd perf && pnpm install --ignore-workspace && API_URL=http://127.0.0.1:3399 node issue-api.ts
+```
+
+## For developers
+
+- Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
+- A write is `PushService.push` with one mutation. `client_id` is a hash of the person's id, `mutation_id` a hash of the person, the key and the mutation's name, so a retry meets the stored result in `client_mutation_result` and no second write happens; a request without a key gets random ids.
+- Every route has `@AllowApiToken('read')` or `@AllowApiToken('read_write')` and an entry in `apps/api/src/leak-suite/paths.ts`; `token-reach.spec.ts` and `coverage.spec.ts` fail if a route is missing or disagrees.
+- `apps/api/src/issue-api/issue-api.spec.ts` has the contract tests of every route, the idempotency tests, the limits and the **parity test** that applies the same writes through this API and through `POST /api/sync/push` and compares the change rows, the Activity and the markers.
+- The search is `packages/shared/src/issue-search.ts` (`fold`, `searchNeedle`, `titleRank`, `textMatch`, `snippetAround`), used by the web app's `searchIssues` (`apps/web/lib/issue/search.ts`) and by the API. Change the ranking there and both change.

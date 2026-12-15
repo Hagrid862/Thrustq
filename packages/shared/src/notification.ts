@@ -1,0 +1,40 @@
+import { z } from 'zod';
+
+// Notifications (docs/roadmap-post-mvp.md, decisions P7 to P11): what the Inbox holds, who is subscribed to an issue and
+// what each person wants to hear about. This file holds the pure rules, so the API and every client agree on the types
+// and on the defaults a person has before they set anything.
+
+/**
+ * Why a notification exists (P7): `assigned` (the issue was assigned to you), `mentioned` (you were mentioned),
+ * `commented` (a new comment on an issue you are subscribed to) and `status_changed` (the status of an issue you are
+ * subscribed to changed).
+ */
+export const notificationTypeSchema = z.enum(['assigned', 'mentioned', 'commented', 'status_changed']);
+
+export type NotificationType = z.infer<typeof notificationTypeSchema>;
+
+/** What a person has for one type until they set it: the in-app and the email switch. */
+export interface NotificationPreferenceValues {
+  readonly in_app: boolean;
+  readonly email: boolean;
+}
+
+/**
+ * P11: email is on for `assigned` and `mentioned` and off for the other types. The in-app switch is on for every type:
+ * P11 names no default for it, so a person who has set nothing sees every notification in the Inbox.
+ */
+export function defaultNotificationPreference(type: NotificationType): NotificationPreferenceValues {
+  return { in_app: true, email: type === 'assigned' || type === 'mentioned' };
+}
+
+/**
+ * The switches a person has for `type`: their row when they set one, else the defaults. `row` is the preference row of
+ * that person and type, or `undefined` when there is none.
+ */
+export function notificationPreferenceOf(
+  type: NotificationType,
+  row: Partial<NotificationPreferenceValues> | undefined,
+): NotificationPreferenceValues {
+  const defaults = defaultNotificationPreference(type);
+  return { in_app: row?.in_app ?? defaults.in_app, email: row?.email ?? defaults.email };
+}

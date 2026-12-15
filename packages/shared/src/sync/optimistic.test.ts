@@ -6,6 +6,7 @@ import {
   optimisticIssueLabelId,
   optimisticIssueRelationId,
   optimisticMutators,
+  optimisticNotificationSettingId,
   type SyncView,
   UNASSIGNED_ISSUE_NUMBER,
   uuid7Timestamp,
@@ -422,5 +423,120 @@ describe('relation mutators', () => {
     expect(view.all('issue_relation')).toHaveLength(2);
     run(view, 'issue_relation.remove', { issue_id: ISSUE, related_issue_id: OTHER, type: 'blocks' });
     expect(view.all('issue_relation').map((row) => row.id)).toEqual([id('e3')]);
+  });
+});
+
+describe('notification mutators', () => {
+  const BEN = id('a2');
+  const NOTE = id('f1');
+  const note = (overrides: Partial<SyncRow<'notification'>> = {}): SyncRow<'notification'> => ({
+    id: NOTE,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    issue_id: ISSUE,
+    type: 'assigned',
+    actor_id: BEN,
+    comment_id: null,
+    data: {},
+    read_at: null,
+    created_at: EARLIER,
+    ...overrides,
+  });
+  const subscription = (overrides: Partial<SyncRow<'issue_subscription'>> = {}): SyncRow<'issue_subscription'> => ({
+    id: id('f2'),
+    user_id: ANA,
+    issue_id: ISSUE,
+    subscribed: true,
+    created_at: EARLIER,
+    ...overrides,
+  });
+
+  it('marks one notification read and unread, and the same value again is a no-op', () => {
+    const view = mapView({ notification: [note()] });
+    run(view, 'notification.mark_read', { notification_id: NOTE });
+    expect(view.get('notification', NOTE)?.read_at).toBe(AT);
+    const read = view.get('notification', NOTE);
+    run(view, 'notification.mark_read', { notification_id: NOTE });
+    expect(view.get('notification', NOTE)).toBe(read);
+    run(view, 'notification.mark_unread', { notification_id: NOTE });
+    expect(view.get('notification', NOTE)?.read_at).toBeNull();
+    const unread = view.get('notification', NOTE);
+    run(view, 'notification.mark_unread', { notification_id: NOTE });
+    expect(view.get('notification', NOTE)).toBe(unread);
+  });
+
+  it('touches only the notifications of the person, and skips one the view does not hold', () => {
+    const view = mapView({ notification: [note({ user_id: BEN })] });
+    run(view, 'notification.mark_read', { notification_id: NOTE });
+    run(view, 'notification.mark_read', { notification_id: id('f9') });
+    run(view, 'notification.mark_all_read', {});
+    expect(view.all('notification')).toEqual([note({ user_id: BEN })]);
+  });
+
+  it('marks every unread notification of the person as read at once, and keeps the time of the ones read before', () => {
+    const view = mapView({
+      notification: [note(), note({ id: id('f3'), read_at: EARLIER }), note({ id: id('f4'), user_id: BEN })],
+    });
+    run(view, 'notification.mark_all_read', {});
+    expect(view.all('notification').map((row) => row.read_at)).toEqual([AT, EARLIER, null]);
+  });
+
+  it('subscribes and unsubscribes as a row of the person, with the mutation id, and flips an existing one', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'issue.unsubscribe', { issue_id: ISSUE });
+    expect(view.all('issue_subscription')).toEqual([
+      subscription({ id: optimisticNotificationSettingId(MUTATION), subscribed: false, created_at: AT }),
+    ]);
+    const flipped = mapView({ issue: [issue()], issue_subscription: [subscription({ subscribed: false })] });
+    run(flipped, 'issue.subscribe', { issue_id: ISSUE });
+    expect(flipped.all('issue_subscription')).toEqual([subscription()]);
+    const same = flipped.get('issue_subscription', id('f2'));
+    run(flipped, 'issue.subscribe', { issue_id: ISSUE });
+    expect(flipped.get('issue_subscription', id('f2'))).toBe(same);
+  });
+
+  it('skips an issue the view does not hold', () => {
+    const view = mapView();
+    run(view, 'issue.subscribe', { issue_id: ISSUE });
+    expect(view.all('issue_subscription')).toEqual([]);
+  });
+
+  it('sets a switch from the defaults when there is no row, and changes one of two when there is', () => {
+    const view = mapView();
+    run(view, 'notification_preference.set', { type: 'commented', email: true });
+    expect(view.all('notification_preference')).toEqual([
+      {
+        id: optimisticNotificationSettingId(MUTATION),
+        workspace_id: WORKSPACE,
+        user_id: ANA,
+        type: 'commented',
+        in_app: true,
+        email: true,
+      },
+    ]);
+    run(view, 'notification_preference.set', { type: 'commented', in_app: false });
+    expect(view.all('notification_preference')).toMatchObject([{ in_app: false, email: true }]);
+    const row = view.all('notification_preference')[0];
+    run(view, 'notification_preference.set', { type: 'commented', in_app: false, email: true });
+    expect(view.all('notification_preference')[0]).toBe(row);
+  });
+
+  it('leaves the row of another type, and the row of another person, alone', () => {
+    const own = (
+      type: SyncRow<'notification_preference'>['type'],
+      userId = ANA,
+    ): SyncRow<'notification_preference'> => ({
+      id: id(type === 'mentioned' ? 'f5' : 'f6'),
+      workspace_id: WORKSPACE,
+      user_id: userId,
+      type,
+      in_app: true,
+      email: true,
+    });
+    const view = mapView({ notification_preference: [own('mentioned'), own('commented', BEN)] });
+    run(view, 'notification_preference.set', { type: 'commented', email: false });
+    expect(view.all('notification_preference')).toHaveLength(3);
+    expect(view.get('notification_preference', id('f5'))).toEqual(own('mentioned'));
+    expect(view.get('notification_preference', id('f6'))).toEqual(own('commented', BEN));
   });
 });

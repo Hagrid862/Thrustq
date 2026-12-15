@@ -236,7 +236,10 @@
     "0193b000-0000-7000-8000-000000000005",
     "0193b000-0000-7000-8000-000000000011",
     "0193b000-0000-7000-8000-000000000012",
-    "0193b000-0000-7000-8000-000000000013"
+    "0193b000-0000-7000-8000-000000000013",
+    "0193b000-0000-7000-8000-000000000021",
+    "0193b000-0000-7000-8000-000000000022",
+    "0193b000-0000-7000-8000-000000000023"
   ],
   "steps": [
     {
@@ -950,7 +953,7 @@
     },
     {
       "do": "pull",
-      "note": "Ana gets the two markers, unseen. Nora's marker on WEB-3 is Nora's: nothing of it reaches Ana.",
+      "note": "Ana gets the two markers, unseen. Nora's marker on WEB-3 is Nora's: nothing of it reaches Ana. The two notifications are Ana's too: Nora is the person who assigned, so Nora gets none.",
       "actor": "ana",
       "request": {
         "protocol_version": 1,
@@ -1117,6 +1120,40 @@
                   "reason": null
                 },
                 "comment_id": null,
+                "created_at": "2026-12-12T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "notification",
+              "id": "0193b000-0000-7000-8000-000000000021",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000021",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "type": "assigned",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "comment_id": null,
+                "data": {},
+                "read_at": null,
+                "created_at": "2026-12-12T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "notification",
+              "id": "0193b000-0000-7000-8000-000000000022",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000022",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "issue_id": "01939000-0000-7000-8000-0000000000d2",
+                "type": "assigned",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "comment_id": null,
+                "data": {},
+                "read_at": null,
                 "created_at": "2026-12-12T10:00:00.000Z"
               }
             }
@@ -1660,6 +1697,23 @@
                 "user_id": "01939000-0000-7000-8000-0000000000a1",
                 "assigned_at": "2026-12-12T10:00:00.000Z",
                 "assignment_seen_at": null
+              }
+            },
+            {
+              "entity": "notification",
+              "id": "0193b000-0000-7000-8000-000000000023",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000023",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "issue_id": "01939000-0000-7000-8000-0000000000d3",
+                "type": "assigned",
+                "actor_id": "01939000-0000-7000-8000-0000000000a0",
+                "comment_id": null,
+                "data": {},
+                "read_at": null,
+                "created_at": "2026-12-12T10:00:00.000Z"
               }
             }
           ]

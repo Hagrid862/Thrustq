@@ -6,6 +6,7 @@ import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { writeActivity } from './activity.js';
 import { assertProjectNotArchived } from './checks.js';
+import { createNotifications, recordNotifications } from './notify.js';
 
 // Comments (#119; data-model.md "comment", sync-protocol.md "Order of checks"): append-only, only the author edits or
 // deletes, and a delete wins over a later edit. Deleting removes the row, so a deleted comment is known only by its
@@ -64,7 +65,7 @@ async function locate(context: MutationContext, commentId: string, whatTheAuthor
  * `comment.create` (offline). The issue must be visible (`not_found`: also the answer when the issue's own creation
  * was rejected, there is no row) and its project not archived. The author is the person, never an argument. An `id`
  * that a comment has, or had (a deleted comment's id is still in its Activity), is `id_conflict`: a deleted comment
- * can't come back. Writes `comment_created` with the comment's id.
+ * can't come back. Writes `comment_created` with the comment's id, and a `commented` notification for each subscriber (P7).
  */
 export const commentCreate: MutationHandler<'comment.create'> = async ({ id, issue_id: issueId, body }, context) => {
   const { tx, actor, permissions } = context;
@@ -84,8 +85,15 @@ export const commentCreate: MutationHandler<'comment.create'> = async ({ id, iss
   if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');
 
   const eventId = await writeActivity(context, issueId, 'comment_created', {}, { commentId: id });
+  const notified = await createNotifications(context, {
+    issueId,
+    projectId: current.projectId,
+    type: 'commented',
+    commentId: id,
+  });
   await changes.upsert(tx, 'comment', id);
   await changes.upsert(tx, 'activity_event', eventId);
+  await recordNotifications(tx, notified);
   return {};
 };
 

@@ -27,6 +27,7 @@ import {
   assignmentMarker,
   change,
   clientMutationResult,
+  notification,
   project,
   rateLimitCounter,
 } from '../database/schema.js';
@@ -1019,7 +1020,21 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         .where(eq(activityEvent.issueId, issueId))
         .orderBy(asc(activityEvent.createdAt), asc(activityEvent.id));
       const markers = await database.db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, issueId));
+      const notes = await database.db
+        .select()
+        .from(notification)
+        .where(eq(notification.issueId, issueId))
+        .orderBy(asc(notification.createdAt), asc(notification.id));
       return {
+        // Who is told what (#434), without ids and times: the same in both, in the order they were made.
+        notifications: notes.map((note) => ({
+          to: note.userId,
+          type: note.type,
+          by: note.actorId,
+          data: note.data,
+          comment: note.commentId !== null,
+          unread: note.readAt === null,
+        })),
         activity: events.map((event) => ({
           kind: event.kind,
           actor: event.actorId,
@@ -1042,6 +1057,7 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         { name: 'issue.set_due_date', args: { issue_id: issueId, due_date: '2033-03-03' } },
         { name: 'issue.add_label', args: { issue_id: issueId, label_id: labelId } },
         { name: 'comment.create', args: { id: comment, issue_id: issueId, body: 'Same comment' } },
+        { name: 'issue.set_status', args: { issue_id: issueId, status: 'done' } },
         { name: 'issue.remove_label', args: { issue_id: issueId, label_id: labelId } },
         { name: 'issue.set_assignee', args: { issue_id: issueId, assignee_id: null } },
       ];
@@ -1060,6 +1076,7 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         );
         await send(post(`/api/issues/${viaApi.id}/labels`, { label_id: labelId }));
         await send(post(`/api/issues/${viaApi.id}/comments`, { body: 'Same comment' }));
+        await send(patch(`/api/issues/${viaApi.id}`, { status: 'done' }));
         await send(http().delete(`/api/issues/${viaApi.id}/labels/${labelId}`).set(bearer('member')));
         await send(patch(`/api/issues/${viaApi.id}`, { assignee_id: null }));
       });
@@ -1077,6 +1094,14 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       const [fromApi, fromWeb] = [await leftBy(viaApi.id), await leftBy(viaWeb.id)];
       expect(fromApi).toEqual(fromWeb);
       expect(fromApi.activity.map((entry) => entry.kind)).toContain('comment_created');
+      // The notifications are the same too, one of each type for the new assignee (the person who wrote is never told).
+      expect(fromApi.notifications.map((note) => [note.to, note.type, note.by])).toEqual([
+        [other, 'assigned', member],
+        [other, 'commented', member],
+        [other, 'status_changed', member],
+      ]);
+      expect(fromApi.notifications[2]?.data).toEqual({ from: 'in_progress', to: 'done' });
+      expect(api.filter((row) => row.entity === 'notification').map(scope)).toHaveLength(3);
     });
 
     it('leave the same change rows and Activity when two issues are related and the relation is removed', async () => {
@@ -1160,6 +1185,9 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(api.map(scope)).toEqual(web.map(scope));
       expect(await leftBy(viaApiId)).toEqual(await leftBy(webId));
       expect((await leftBy(viaApiId)).markers).toEqual([{ user: other, seen: false }]);
+      expect((await leftBy(viaApiId)).notifications.map((note) => [note.to, note.type, note.by])).toEqual([
+        [other, 'assigned', member],
+      ]);
     });
   });
 

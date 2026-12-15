@@ -7,6 +7,7 @@ import { useDescriptionDraft } from '../lib/issue/use-description-draft';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { safeReportError } from '../lib/report-error';
 import { useSyncEngine } from '../lib/sync/provider';
+import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { IssueDescriptionConflict } from './issue-description-conflict';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
@@ -42,6 +43,7 @@ export function IssueDescription({ issue }: Props) {
   const { canEdit, mutate } = useIssueMutation();
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(issue.id);
+  const mentionPeople = useIssueMentionPeople(issue.id);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
@@ -147,6 +149,7 @@ export function IssueDescription({ issue }: Props) {
           }}
           onBlur={leave}
           readOnly={!canEdit}
+          mentionPeople={mentionPeople}
           maxLength={MARKDOWN_MAX_LENGTH}
           headingLevel={3}
         />

@@ -9,9 +9,11 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
+import { caretCoordinates } from '../lib/caret-coordinates';
 import { cx } from '../lib/cx';
 import {
   continueList,
@@ -22,9 +24,17 @@ import {
   type Selection,
   toggleWrap,
 } from '../lib/markdown-editing';
+import {
+  type MentionPerson,
+  type MentionQuery,
+  matchMentionPeople,
+  mentionEdit,
+  mentionQueryAt,
+} from '../lib/mention-picker';
 import { matchesShortcut, type ShortcutId } from '../lib/shortcuts/definitions';
 import { useFieldControl } from './field';
 import type { MarkdownHeadingLevel } from './markdown';
+import { MentionList, mentionOptionId } from './mention-list';
 import { MentionMarkdown } from './mention-markdown';
 import { SegmentedControl } from './segmented-control';
 
@@ -63,6 +73,11 @@ type Props = TextareaProps & {
   onModeChange?: (mode: MarkdownEditorMode) => void;
   /** Passed to the preview's `Markdown`. */
   headingLevel?: MarkdownHeadingLevel;
+  /**
+   * The people the `@` picker offers (P8: those who can see the issue; `useIssueMentionPeople`). Without it, or empty,
+   * `@` is a plain character and there is no picker.
+   */
+  mentionPeople?: readonly MentionPerson[];
   /** Layout only, on the box around the switch and the field. */
   className?: string;
 };
@@ -129,11 +144,13 @@ export function MarkdownEditor({
   mode: modeProp,
   onModeChange,
   headingLevel,
+  mentionPeople,
   className,
   ref,
   onKeyDown,
   onPaste,
   onSelect,
+  onBlur,
   onCompositionStart,
   onCompositionEnd,
   ...rest
@@ -149,6 +166,57 @@ export function MarkdownEditor({
   const [ownMode, setOwnMode] = useState<MarkdownEditorMode>('write');
   const mode = modeProp ?? ownMode;
   const previewId = useId();
+
+  // The `@` picker (#438). `mention` is the `@query` the caret is in, worked out from the text and the caret after every
+  // change and move, so paste, undo and the mouse give the same answer as typing.
+  const listId = useId();
+  const mentionRef = useRef<MentionQuery | null>(null);
+  const [mention, setMention] = useState<MentionQuery | null>(null);
+  /** The `@` the list was closed on with `Esc`: it stays closed until the caret leaves that `@` or a new one starts. */
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const [active, setActive] = useState(0);
+  const [anchor, setAnchor] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
+  const matches = useMemo(
+    () => (mention && mentionPeople?.length ? matchMentionPeople(mentionPeople, mention.query) : []),
+    [mention, mentionPeople],
+  );
+  const typing = mention !== null && mention.start !== dismissed && mode === 'write';
+  const open = typing && matches.length > 0;
+  const activeIndex = Math.min(active, matches.length - 1);
+  const mentionStart = mention?.start;
+
+  const refreshMention = (element: HTMLTextAreaElement) => {
+    const next =
+      mentionPeople?.length && !element.readOnly && !composing.current
+        ? mentionQueryAt(element.value, { start: element.selectionStart, end: element.selectionEnd })
+        : null;
+    const before = mentionRef.current;
+    mentionRef.current = next;
+    if (before?.start !== next?.start || before?.query !== next?.query) {
+      setMention(next);
+      setActive(0);
+    }
+    setDismissed((current) => (next && next.start === current ? current : null));
+  };
+
+  // Where the list goes: under the line of the `@`, or above it where the window has no room below (the comment box sits
+  // at the foot of the page). Placed by the `@`, not the caret, so it does not slide while the person types.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures again when the text changes (the field may scroll or wrap).
+  useLayoutEffect(() => {
+    const element = elementRef.current;
+    if (!open || mentionStart === undefined || !element) {
+      setAnchor(null);
+      return;
+    }
+    const caret = caretCoordinates(element, mentionStart);
+    const room = window.innerHeight - element.getBoundingClientRect().top - caret.top - caret.height;
+    const left = Math.max(0, Math.min(caret.left, element.offsetWidth - 280));
+    setAnchor(
+      room < 280 && element.getBoundingClientRect().top + caret.top > room
+        ? { bottom: element.offsetHeight - caret.top + 4, left }
+        : { top: caret.top + caret.height + 4, left },
+    );
+  }, [open, mentionStart, value]);
 
   const setRef = useCallback(
     (element: HTMLTextAreaElement | null) => {
@@ -206,6 +274,15 @@ export function MarkdownEditor({
     if (!reported) changed(next);
   };
 
+  const pick = (person: MentionPerson) => {
+    const element = elementRef.current;
+    const current = mentionRef.current;
+    if (!element || !current) return;
+    apply(element, mentionEdit(element.value, current, element.selectionStart, person));
+    mentionRef.current = null;
+    setMention(null);
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     onKeyDown?.(event);
     const native = event.nativeEvent;
@@ -213,6 +290,28 @@ export function MarkdownEditor({
     if (event.defaultPrevented || composing.current || native.isComposing || native.keyCode === 229) return;
     const element = event.currentTarget;
     const selection = { start: element.selectionStart, end: element.selectionEnd };
+
+    // The open list comes first: its keys are the arrows, `Enter` (insert, no list continuation, no submit: `⌘Enter`
+    // still submits) and `Esc`, which closes the list only, so it must not reach the dialog or the `onEscape` around it.
+    if (open && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && matches.length > 0) {
+        event.preventDefault();
+        setActive((activeIndex + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length);
+        return;
+      }
+      const person = matches[activeIndex];
+      if (event.key === 'Enter' && person) {
+        event.preventDefault();
+        pick(person);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setDismissed(mentionStart ?? null);
+        return;
+      }
+    }
 
     if (onSubmit && matchesShortcut(native, 'submit')) {
       event.preventDefault();
@@ -265,6 +364,11 @@ export function MarkdownEditor({
     apply(element, edit);
   };
 
+  const closeMention = () => {
+    mentionRef.current = null;
+    setMention(null);
+  };
+
   const changeMode = (next: MarkdownEditorMode) => {
     if (modeProp === undefined) setOwnMode(next);
     onModeChange?.(next);
@@ -281,38 +385,68 @@ export function MarkdownEditor({
           className="self-start"
         />
       )}
-      <textarea
-        {...textarea}
-        ref={setRef}
-        value={value}
-        // Kept in the page while previewing, so its undo history survives the switch.
-        hidden={mode === 'preview'}
-        onChange={(event) => {
-          remember(event.currentTarget);
-          changed(event.currentTarget.value);
-        }}
-        onSelect={(event) => {
-          remember(event.currentTarget);
-          onSelect?.(event);
-        }}
-        onCompositionStart={(event) => {
-          composing.current = true;
-          onCompositionStart?.(event);
-        }}
-        onCompositionEnd={(event) => {
-          composing.current = false;
-          onCompositionEnd?.(event);
-        }}
-        onKeyDown={handleKeyDown}
-        onPaste={handlePaste}
-        className={cx(
-          'block max-h-480 min-h-120 w-full resize-none overflow-y-auto px-12 py-8 field-sizing-content',
-          'rounded-6 border border-border-input bg-surface-raised text-reading text-text-primary placeholder:text-text-tertiary',
-          'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
-          'enabled:not-aria-invalid:hover:border-text-tertiary aria-invalid:border-danger-text',
-          'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+      <div className="relative">
+        <textarea
+          {...textarea}
+          // While the list is open the field is the combobox of the pattern (aria-practices): it names the list and the
+          // active option. Closed it is a plain textbox, as it always was.
+          {...(open && {
+            role: 'combobox',
+            'aria-expanded': true,
+            'aria-controls': listId,
+            'aria-activedescendant': mentionOptionId(listId, activeIndex),
+            'aria-autocomplete': 'list',
+            'aria-haspopup': 'listbox',
+          })}
+          ref={setRef}
+          value={value}
+          // Kept in the page while previewing, so its undo history survives the switch.
+          hidden={mode === 'preview'}
+          onChange={(event) => {
+            remember(event.currentTarget);
+            changed(event.currentTarget.value);
+            refreshMention(event.currentTarget);
+          }}
+          onSelect={(event) => {
+            remember(event.currentTarget);
+            refreshMention(event.currentTarget);
+            onSelect?.(event);
+          }}
+          onBlur={(event) => {
+            closeMention();
+            onBlur?.(event);
+          }}
+          onCompositionStart={(event) => {
+            composing.current = true;
+            closeMention();
+            onCompositionStart?.(event);
+          }}
+          onCompositionEnd={(event) => {
+            composing.current = false;
+            refreshMention(event.currentTarget);
+            onCompositionEnd?.(event);
+          }}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          className={cx(
+            'block max-h-480 min-h-120 w-full resize-none overflow-y-auto px-12 py-8 field-sizing-content',
+            'rounded-6 border border-border-input bg-surface-raised text-reading text-text-primary placeholder:text-text-tertiary',
+            'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+            'enabled:not-aria-invalid:hover:border-text-tertiary aria-invalid:border-danger-text',
+            'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+          )}
+        />
+        {open && anchor && (
+          <MentionList
+            id={listId}
+            people={matches}
+            active={activeIndex}
+            onActiveChange={setActive}
+            onPick={pick}
+            style={anchor}
+          />
         )}
-      />
+      </div>
       {/* Rendered only while previewing: typing never re-renders it. */}
       {mode === 'preview' && (
         <section

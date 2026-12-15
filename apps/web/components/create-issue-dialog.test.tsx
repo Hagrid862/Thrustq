@@ -312,6 +312,22 @@ describe('CreateIssueDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('the @ picker in the description: lists who can see the project, and Esc closes only the list (no discard question)', async () => {
+    const { user, onOpenChange } = setup({ initial: emptyDraft(SECURITY) });
+    await user.click(within(dialog()).getByRole('button', { name: /^Add details/ }));
+    await user.type(await screen.findByRole('textbox', { name: 'Description' }), 'Ask @');
+    const names = () => screen.queryAllByRole('option').map((option) => option.querySelector('.truncate')?.textContent);
+    // The private project's people: its owner and its member who is in the team, not Cal, and not Dee who left.
+    expect(names()).toEqual(['Ana', 'Ben']);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox', { name: 'People' })).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    // The next Esc is the dialog's own: the text is content, so it asks.
+    await user.keyboard('{Escape}');
+    expect(await screen.findByRole('alertdialog', { name: 'Discard this issue?' })).toBeTruthy();
+  });
+
   it('counts a changed property as content, but not the project or the status the opener set', async () => {
     const { user, onOpenChange } = setup({ initial: emptyDraft(WEB, 'in_progress') });
     await user.keyboard('{Escape}');

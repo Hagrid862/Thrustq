@@ -313,6 +313,18 @@ describe('Markdown mentions (P9)', () => {
     expectSafe(container);
   });
 
+  it('draws a mention as a chip (#438): the name on a tinted fill, not focusable, no role, its text is its name', () => {
+    const container = mentions(`Hi [@Old name](mention:${ana})`);
+    const chip = container.querySelector('p > span') as HTMLElement;
+    expect(chip.textContent).toBe('@Ana Smith');
+    for (const name of ['bg-surface-selected', 'text-accent-text', 'rounded-4', 'font-medium']) {
+      expect(chip.classList.contains(name)).toBe(true);
+    }
+    expect(chip.getAttribute('role')).toBeNull();
+    expect(chip.getAttribute('tabindex')).toBeNull();
+    expect(container.querySelector('p')?.getAttribute('tabindex')).toBeNull();
+  });
+
   it('shows "Unknown person" for an id the copy does not know, and when no names are given', () => {
     expect(mentions(`[@Ben](mention:${ben})`).textContent).toBe('@Unknown person');
     expect(mentions(`[@Ana](mention:${ana})`, {}).textContent).toBe('@Unknown person');

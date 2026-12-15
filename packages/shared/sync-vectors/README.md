@@ -26,6 +26,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `18-cycles.json`                | An owner turns cycles on, shortens the length and turns them off; a member may not; only the team gets the cycle rows (#419)                    |
 | `19-relations.json`             | Relations: stored once for both sides, no-ops, concurrent adds, removal, and a person who loses access to one side (#424)                       |
 | `20-issue-cycles.json`          | Put an issue in a cycle, concurrent sets, clear it; a cycle of another team is refused; a move to another team clears the cycle (#421)          |
+| `21-notifications.json`         | Notifications: only the person's own rows, read and unread, subscribe and unsubscribe, switches, and the rows of an issue they lose (#431)      |
 
 ## Format
 

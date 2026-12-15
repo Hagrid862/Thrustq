@@ -25,6 +25,7 @@ describe('the sync test vectors', () => {
       '19-relations.json',
       '2-offline-change.json',
       '20-issue-cycles.json',
+      '21-notifications.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',
       '5-concurrent-status.json',

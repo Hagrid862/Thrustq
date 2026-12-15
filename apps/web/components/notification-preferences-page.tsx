@@ -55,7 +55,7 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
           <div className="flex max-w-560 flex-col gap-8">
             <p className="m-0 text-reading text-text-secondary">
               Choose what reaches you{workspace ? ` in ${workspace.name}` : ''}. “In-app” puts it in your Inbox. “Email”
-              sends a digest of what is still unread after 15 minutes. With both off, you are not told.
+              will send a digest of what is still unread after 15 minutes (not available yet). With both off, you are not told.
             </p>
             <p className="m-0 text-small text-text-tertiary">
               These are your own choices for this workspace. Another workspace has its own.

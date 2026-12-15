@@ -100,6 +100,8 @@ A fresh browser profile (nothing on the device), the owner opens a project: the 
 
 The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements; [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure).
 
+**Push has no budget of its own in this guide.** The server's cost of a push is what its handlers do: a `comment.create` is 27 statements with the checks, the stored result and the transaction when nobody is told (26 before #434) and 31 when someone is. Notifications (#434) add one statement to a mutation that tells nobody and five to one that tells someone, however many people (`apps/api/src/sync/handlers/notify.spec.ts` holds the numbers). Measured in process (supertest against the test database on the machine above, not `perf/measure.ts` against the production build), 40 comments each on an issue with no subscriber and on one with four took 8 to 10 ms (p50) and 11 to 14 ms (p95) either way: the difference is inside the noise.
+
 ### Moving around
 
 With the local copy filled, a click or key to the new rows on screen. 8 samples each. These are not criteria, but they are what "instant" feels like day to day.

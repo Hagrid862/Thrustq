@@ -42,7 +42,11 @@ describe('selectPreferences', () => {
 
   it('takes the person’s own row over the default, for one type only', () => {
     const result = read(ANA, [row(id('b1'), ANA, 'commented', false, true)]);
-    expect(result.find((entry) => entry.type === 'commented')).toEqual({ type: 'commented', in_app: false, email: true });
+    expect(result.find((entry) => entry.type === 'commented')).toEqual({
+      type: 'commented',
+      in_app: false,
+      email: true,
+    });
     expect(result.find((entry) => entry.type === 'assigned')).toEqual({ type: 'assigned', in_app: true, email: true });
   });
 

@@ -21,7 +21,12 @@ function open({
   status = pulled,
   extra = {},
   ready = true,
-}: { userId?: string; status?: SyncStatus; extra?: TableRows; ready?: boolean } = {}) {
+}: {
+  userId?: string;
+  status?: SyncStatus;
+  extra?: TableRows;
+  ready?: boolean;
+} = {}) {
   const store = new Store();
   store.batch((tx) => {
     tx.replaceConfirmed({ ...listRows, ...extra });
@@ -107,7 +112,9 @@ describe('the Notifications page (#442)', () => {
     for (let step = 0; step < 8; step += 1) {
       if (step > 0) await user.tab();
       const input = document.activeElement as HTMLInputElement;
-      seen.push(`${input.closest('fieldset')?.getAttribute('data-notification-type')}:${input.labels?.[0]?.textContent}`);
+      seen.push(
+        `${input.closest('fieldset')?.getAttribute('data-notification-type')}:${input.labels?.[0]?.textContent}`,
+      );
     }
     expect(seen).toEqual([
       'assigned:In-app',

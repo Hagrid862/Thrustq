@@ -20,7 +20,8 @@ vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 // #442: "Subscribe" and "Unsubscribe" in `⌘K`, whichever the state is not. WEB-42 was created by Ana and is assigned to Ben.
 
 const CAL = id('a3');
-const calls = (mutate: ReturnType<typeof fakeEngine>['mutate']) => mutate.mock.calls.map(([name, args]) => [name, args]);
+const calls = (mutate: ReturnType<typeof fakeEngine>['mutate']) =>
+  mutate.mock.calls.map(([name, args]) => [name, args]);
 
 function setup({
   userId = ANA,

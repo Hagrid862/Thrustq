@@ -23,7 +23,11 @@ function setup({
   engine,
   userId = ANA,
   extra = {},
-}: { engine?: SyncEngine | null; userId?: string; extra?: TableRows } = {}) {
+}: {
+  engine?: SyncEngine | null;
+  userId?: string;
+  extra?: TableRows;
+} = {}) {
   const fake = fakeEngine();
   const user = userEvent.setup();
   const store = new Store();

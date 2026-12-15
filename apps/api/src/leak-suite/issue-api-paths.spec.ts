@@ -4,7 +4,15 @@ import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { issue, issueAlias, issueRelation, project, rateLimitCounter, workspaceCounter } from '../database/schema.js';
+import {
+  issue,
+  issueAlias,
+  issueRelation,
+  notification,
+  project,
+  rateLimitCounter,
+  workspaceCounter,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createWorld,
@@ -678,6 +686,135 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
     expect(parent.status).toBe(404);
     expectAbsent(parent.text, 'zq-secret', 'the answer');
     expect(await lastSeq()).toEqual(before);
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/notifications', () => {
+    /** The notifications of the world, with the person they are for and the people who may receive them (nobody if hidden). */
+    const notes = () => rowsOfW().filter((row) => row.entity === 'notification');
+
+    it('lists exactly the notifications the person may receive (their own, about issues they can see), with a token, and nothing of the rest', async () => {
+      expect(notes().length).toBeGreaterThanOrEqual(4);
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/notifications?limit=100`);
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = new Set((response.body.items as { id: string }[]).map((item) => item.id));
+        const expected = new Set(
+          notes()
+            .filter((row) => row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        expect(listed, label(viewer)).toEqual(expected);
+        expectNothingHidden(viewer, response.text, 'the notification list');
+      }
+    });
+
+    it('never lists a notification about an issue the person can not see, which they still own, however it is paged', async () => {
+      // The team member has two: about the private issue S and about the issue of the private project B, both leftovers of
+      // an access they no longer have (P8). Neither is listed, by one page or by many.
+      for (const query of ['limit=100', 'limit=1', 'limit=1&cursor=garbage']) {
+        const response = await get('teamMember', `${base()}/notifications?${query}`);
+        if (query.includes('garbage')) {
+          expect(response.status, query).toBe(400);
+          continue;
+        }
+        expect(response.status, query).toBe(200);
+        expectNothingHidden('teamMember', response.text, `notifications ${query}`);
+      }
+      let cursor: string | null = null;
+      const seen: string[] = [];
+      for (let pages = 0; pages < 10; pages++) {
+        const response = await get('teamMember', `${base()}/notifications?limit=1${cursor ? `&cursor=${cursor}` : ''}`);
+        expect(response.status).toBe(200);
+        seen.push(...(response.body.items as { id: string }[]).map((item) => item.id));
+        expectNothingHidden('teamMember', response.text, 'a page of notifications');
+        cursor = response.body.next_cursor;
+        if (!cursor) break;
+      }
+      expect(new Set(seen)).toEqual(
+        new Set(
+          notes()
+            .filter((row) => row.to.includes('teamMember'))
+            .map((row) => row.id),
+        ),
+      );
+    });
+
+    it('answers 404 to a former member, another workspace’s member and someone in no workspace, with nothing in the body', async () => {
+      for (const viewer of OUTSIDE) {
+        const response = await get(viewer, `${base()}/notifications`);
+        expect(response.status, label(viewer)).toBe(404);
+        expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        expectNothingHidden(viewer, response.text, 'the notification list');
+      }
+      expect((await get('stranger', `/api/workspaces/${MISSING}/notifications`)).status).toBe(404);
+    });
+  });
+
+  describe('POST /api/notifications/read', () => {
+    const notes = () => rowsOfW().filter((row) => row.entity === 'notification');
+    const readAts = async () => {
+      const rows = await database.db.select({ id: notification.id, readAt: notification.readAt }).from(notification);
+      return new Map(rows.map((row) => [row.id, row.readAt]));
+    };
+    const mark = (viewer: Viewer, body: object, scope: ApiTokenScope = 'read_write') =>
+      http().post('/api/notifications/read').set(auth(viewer, scope)).send(body);
+
+    it('is 403 for a read token, for everyone, and writes nothing', async () => {
+      const before = await lastSeq();
+      for (const viewer of viewers) {
+        const response = await mark(viewer, { ids: [notes()[0]?.id] }, 'read');
+        expect(response.status, label(viewer)).toBe(403);
+        expect(apiErrorSchema.parse(response.body).message).toBe('This API token can only read');
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it('marks nothing of anyone else’s, and nothing about a hidden issue, and answers them like ids that do not exist', async () => {
+      const before = await lastSeq();
+      const reads = await readAts();
+      const everyId = notes().map((row) => row.id);
+      for (const viewer of viewers) {
+        const missing = await mark(viewer, { ids: [MISSING] });
+        const response = await mark(viewer, {
+          ids: everyId.filter((id) => !notes().some((row) => row.id === id && row.to.includes(viewer))),
+        });
+        expect(response.status, label(viewer)).toBe(200);
+        expect(response.body, label(viewer)).toEqual(missing.body);
+        expect(response.body).toEqual({ marked_read: 0 });
+      }
+      expect(await lastSeq()).toEqual(before);
+      expect(await readAts()).toEqual(reads);
+    });
+
+    it('answers all for a workspace the person is not a member of with 404, and touches nothing', async () => {
+      const before = await lastSeq();
+      for (const viewer of OUTSIDE) {
+        const response = await mark(viewer, { all: true, workspace_id: world.workspaceId });
+        expect(response.status, label(viewer)).toBe(404);
+        expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        expectNothingHidden(viewer, response.text, 'mark all');
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it('marks, with all, only the person’s own notifications about issues they can see, and leaves the hidden ones unread', async () => {
+      const reads = await readAts();
+      const response = await mark('teamMember', { all: true, workspace_id: world.workspaceId });
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ marked_read: 1 });
+      const after = await readAts();
+      for (const row of notes()) {
+        const mine = row.to.includes('teamMember');
+        const wasUnread = reads.get(row.id) === null;
+        if (mine && wasUnread) expect(after.get(row.id), row.name).not.toBeNull();
+        else expect(after.get(row.id), row.name).toEqual(reads.get(row.id));
+      }
+      // The two about issues they can not see are still unread.
+      for (const name of ['hidden-secret', 'hidden-bee']) {
+        const hidden = notes().find((row) => row.name === `notification of teamMember about ${name}`);
+        expect(after.get(hidden?.id ?? ''), name).toBeNull();
+      }
+    });
   });
 
   it('keeps the rows tracked by the world as they were after all of the above', () => {

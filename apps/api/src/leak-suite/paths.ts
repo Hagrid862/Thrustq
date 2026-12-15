@@ -112,6 +112,13 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'issue-api-paths.spec.ts',
   },
   'POST /api/issues/{idOrKey}/comments': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
+  // The Inbox for tokens and agents (#439): the caller's own notifications, never one about an issue they can't see.
+  'GET /api/workspaces/{workspaceId}/notifications': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'POST /api/notifications/read': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/examples/{id}': { reach: 'cookie', kind: 'scaffold', testedIn: null },
   'POST /api/examples': { reach: 'cookie', kind: 'scaffold', testedIn: null },
 };

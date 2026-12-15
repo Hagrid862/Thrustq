@@ -24,6 +24,7 @@ const READ_TOOLS = [
   'list_issues',
   'list_labels',
   'list_members',
+  'list_notifications',
   'list_projects',
   'list_teams',
   'search_issues',
@@ -33,6 +34,7 @@ const WRITE_TOOLS = [
   'add_relation',
   'assign_issue',
   'create_issue',
+  'mark_notifications_read',
   'remove_relation',
   'set_issue_status',
   'update_issue',
@@ -761,6 +763,102 @@ describe('write tools', () => {
     );
     const result = await client.callTool({ name: 'set_issue_status', arguments: { issue: 'WEB-42', status: 'done' } });
     expect(textOf(result)).toMatch(/Try again in 17 seconds/);
+  });
+});
+
+describe('notification tools', () => {
+  const entry = (overrides: Record<string, unknown> = {}) => ({
+    id: ids.relation,
+    type: 'commented',
+    issue: { id: ids.issue, key: 'WEB-42', title: 'Fix the login redirect', status: 'in_progress' },
+    actor: { id: ids.other, name: null },
+    comment_id: ids.comment,
+    data: {},
+    read_at: null,
+    created_at: '2026-12-14T09:00:00.000Z',
+    ...overrides,
+  });
+
+  it('lists the Inbox of the workspace a page at a time, with the issue’s URL, and passes the cursor through', async () => {
+    const { client, fake } = await start(
+      api('read', (request) =>
+        path(request) === `${ws}/notifications`
+          ? {
+              body: {
+                items: [entry(), entry({ id: ids.label, type: 'status_changed', read_at: '2026-12-14T10:00:00.000Z' })],
+                next_cursor: 'next',
+              },
+            }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({ name: 'list_notifications', arguments: { limit: 2, cursor: 'abc' } });
+    const data = dataOf(result);
+    expect(data.next_cursor).toBe('next');
+    expect(data.items[0]).toEqual({
+      id: ids.relation,
+      type: 'commented',
+      issue: {
+        key: 'WEB-42',
+        title: 'Fix the login redirect',
+        status: 'in_progress',
+        url: `${fake.url}/acme/issue/WEB-42`,
+      },
+      by: { id: ids.other, name: null },
+      comment_id: ids.comment,
+      data: {},
+      read: false,
+      read_at: null,
+      created_at: '2026-12-14T09:00:00.000Z',
+    });
+    expect(data.items[1]).toMatchObject({ type: 'status_changed', read: true });
+    const sent = fake.seen.find((request) => path(request) === `${ws}/notifications`);
+    expect(sent && query(sent)).toEqual({ limit: '2', cursor: 'abc' });
+  });
+
+  it('says in its description that email-only notifications are not inbox items, and that a hidden issue is never listed', async () => {
+    const { client } = await start(api('read_write'));
+    const tools = (await client.listTools()).tools;
+    const listed = tools.find((tool) => tool.name === 'list_notifications');
+    expect(listed?.description).toMatch(/in-app switch/);
+    expect(listed?.description).toMatch(/no longer see is never listed/);
+    expect(listed?.annotations?.readOnlyHint).toBe(true);
+    const marked = tools.find((tool) => tool.name === 'mark_notifications_read');
+    expect(marked?.description).toMatch(/does not show/);
+    expect(marked?.annotations?.readOnlyHint).toBe(false);
+  });
+
+  it('marks ids read, and all with the workspace of the token, and refuses a call that names neither or both before any request', async () => {
+    const { client, fake } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST' && path(request) === '/api/notifications/read'
+          ? { body: { marked_read: 2 } }
+          : undefined,
+      ),
+    );
+    const named = await client.callTool({ name: 'mark_notifications_read', arguments: { ids: [ids.relation] } });
+    expect(dataOf(named)).toEqual({ marked_read: 2 });
+    const all = await client.callTool({ name: 'mark_notifications_read', arguments: { all: true } });
+    expect(dataOf(all)).toEqual({ marked_read: 2 });
+    const posts = fake.seen.filter((request) => request.method === 'POST');
+    expect(posts.map((request) => request.body)).toEqual([
+      { ids: [ids.relation] },
+      { all: true, workspace_id: ids.workspace },
+    ]);
+
+    for (const bad of [{}, { ids: [ids.relation], all: true }]) {
+      const result = await client.callTool({ name: 'mark_notifications_read', arguments: bad });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/Not sent/);
+    }
+    expect(fake.seen.filter((request) => request.method === 'POST')).toHaveLength(2);
+  });
+
+  it('has no mark tool for a read token, which still lists', async () => {
+    const { client } = await start(api('read'));
+    const names = await toolNames(client);
+    expect(names).toContain('list_notifications');
+    expect(names).not.toContain('mark_notifications_read');
   });
 });
 

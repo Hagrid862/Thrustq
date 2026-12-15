@@ -52,7 +52,7 @@ export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
 
 /**
  * `POST /api/notifications/read`: name the notifications (`ids`, at most `NOTIFICATION_API_IDS_MAX`), or send `all: true`
- * with the `workspace_id` to mark every unread notification of the caller in that workspace.
+ * with the `workspace_id` to mark every unread Inbox item of the caller in that workspace (a type whose in-app switch is off stays unread, #491).
  */
 export const markNotificationsReadBodySchema = z
   .strictObject({

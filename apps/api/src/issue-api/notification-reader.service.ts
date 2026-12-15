@@ -165,7 +165,10 @@ export class NotificationReader {
       .where(and(eq(notification.userId, userId), isNull(notification.readAt), isAnyUuid(notification.id, ids)));
   }
 
-  /** How many notifications `notification.mark_all_read` would mark now: the caller's unread ones about issues they see. */
+  /**
+   * How many notifications `notification.mark_all_read` would mark now: the caller's unread ones about issues they see
+   * whose type has the in-app switch on (the Inbox items, #491; a row kept for the email digest alone is left unread).
+   */
   async countMarkAll(client: Client, userId: string, workspaceId: string): Promise<number> {
     const [row] = await client
       .select({ count: sql<number>`count(*)::int` })
@@ -177,6 +180,7 @@ export class NotificationReader {
           eq(notification.workspaceId, workspaceId),
           isNull(notification.readAt),
           projectVisibleTo(userId, issue.projectId),
+          inAppNow(),
         ),
       );
     return row?.count ?? 0;

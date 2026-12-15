@@ -250,7 +250,7 @@ An agent can read its Inbox and mark it read. The two routes answer **what the I
 | Route | Token | What it does |
 | --- | --- | --- |
 | `GET /api/workspaces/{workspaceId}/notifications` | `read` | **Your** notifications in that workspace, unread first, then read, each group newest first (unlike the Inbox page of the web app, which keeps rows in time order so a row does not jump when you read it). `limit` (1 to 100, default 50) and `cursor` as every list |
-| `POST /api/notifications/read` | `read_write` | Marks notifications read: `{ "ids": ["…", …] }` (1 to 100), or `{ "all": true, "workspace_id": "…" }` for every unread one you have in that workspace. Answers `{ "marked_read": 2 }` |
+| `POST /api/notifications/read` | `read_write` | Marks notifications read: `{ "ids": ["…", …] }` (1 to 100), or `{ "all": true, "workspace_id": "…" }` for every unread Inbox item you have in that workspace (not the email-only ones). Answers `{ "marked_read": 2 }` |
 
 A notification is listed only when **all** of these hold, checked on every request:
 
@@ -271,7 +271,7 @@ curl -s -X POST "$TQ/api/notifications/read" -H "Authorization: Bearer $TOKEN" -
 An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented` or `status_changed`; `actor` is who did it (`name` is `null` for someone who left); `comment_id` is set for `commented` (and `mentioned`) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`; `read_at` is `null` while unread.
 
 - **Marking read** is the mutations `notification.mark_read` and `notification.mark_all_read`, run by the push service, so the change reaches your devices as a `notification` row. An id that is not yours, does not exist, or is about an issue you can't see is skipped and counts for nothing in `marked_read`; the answer is the same for all three, so an id says nothing about other people's notifications or hidden issues. Marking one that is read changes nothing. A bad body (neither `ids` nor `all`, both, `all` without `workspace_id`, more than 100 or repeated ids) is `400`; `all` for a workspace you are not a member of is `404`.
-- **`all` marks every unread notification you have in the workspace about an issue you can see, including the email-only ones that the list does not show**: it is the mutation `notification.mark_all_read`, which does not look at the in-app switch. `marked_read` counts them too.
+- **`all` marks every unread Inbox item you have in the workspace**: the unread ones the list shows, about an issue you can see and of a type whose in-app switch is on now. It is the mutation `notification.mark_all_read`, which leaves alone a notification kept only for the email digest (in-app off, email on): you never saw it, and marking it read would stop its email (#491). `marked_read` does not count those.
 - **No `Idempotency-Key`**: marking read twice is the same as once. A write counts against the [60 a minute](#limits) of the token.
 - **Paging.** A cursor says where the last row of the page was. If a notification is marked read between two pages (by you or by the web app), the next page can show one again or miss one; read the pages in one go, or list again.
 - A read token is `403` on `POST`; the session cookie works on both.

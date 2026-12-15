@@ -48,7 +48,9 @@ describe('api', () => {
     const kept = await request(app.getHttpServer()).get('/api/health').set('x-request-id', 'proxy-123');
     expect(kept.headers['x-request-id']).toBe('proxy-123');
     const replaced = await request(app.getHttpServer()).get('/api/health').set('x-request-id', 'bad id\twith spaces');
-    expect(replaced.headers['x-request-id']).not.toContain('bad');
+    // A generated ID is hex, so it may contain the letters of "bad": check its shape, not the absence of a word.
+    expect(replaced.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(replaced.headers['x-request-id']).not.toMatch(/\s/);
   });
 
   describe('the example routes', () => {

@@ -22,7 +22,6 @@ import {
 import type { Request, Response } from 'express';
 import { Public } from '../actor/actor.guard.js';
 import { clientIp } from '../common/client-ip.js';
-import { toApiIssues, ValidationException } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { UnsubscribeService } from './unsubscribe.service.js';
 

@@ -8,7 +8,6 @@ import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
-import { Database } from '../database/database.js';
 import { notification, workspaceMember } from '../database/schema.js';
 import { MailService } from '../mail/mail.service.js';
 import { MailDeliveryError } from '../mail/mail-transport.js';

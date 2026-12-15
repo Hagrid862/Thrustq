@@ -17,6 +17,7 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 import { writeActivity } from './activity.js';
 import { assertProjectNotArchived } from './checks.js';
 import { unassignLostAccess } from './lost-access.js';
+import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
@@ -152,6 +153,12 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
           type: 'assigned',
           to: { userId: assigneeId },
         });
+  const mentioned = await notifyMentions(context, {
+    issueId: id,
+    projectId,
+    before: '',
+    after: args.description ?? '',
+  });
 
   await changes.upsert(tx, 'issue', id);
   if (alias) await changes.upsert(tx, 'issue_alias', alias.id);
@@ -165,6 +172,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   if (markerId) await changes.upsert(tx, 'assignment_marker', markerId);
   await changes.upsert(tx, 'activity_event', eventId);
   await recordNotifications(tx, notified);
+  await recordMentions(tx, mentioned);
   return { number };
 };
 
@@ -266,7 +274,8 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
  * The conflict is checked before the no-op: a stale write is always rejected, even when its text happens to equal the
  * current one, so a client's `base_version` is never silently accepted. Only a write on the current version with the
  * text the issue already has is a no-op (no version bump, no Activity), and it answers the current version.
- * `description_changed` holds the new version, not the text.
+ * `description_changed` holds the new version, not the text. A person the new text mentions and the old one did not is told
+ * and subscribed (P9; `mention.ts`).
  */
 export const issueSetDescription: MutationHandler<'issue.set_description'> = async (
   { issue_id, description, base_version },
@@ -283,8 +292,15 @@ export const issueSetDescription: MutationHandler<'issue.set_description'> = asy
   const version = current.descriptionVersion + 1;
   await context.tx.update(issue).set({ description, descriptionVersion: version }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'description_changed', { version });
+  const mentioned = await notifyMentions(context, {
+    issueId: issue_id,
+    projectId: current.projectId,
+    before: current.description,
+    after: description,
+  });
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
+  await recordMentions(context.tx, mentioned);
   return { description_version: version };
 };
 

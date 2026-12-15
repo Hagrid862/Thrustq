@@ -2,8 +2,16 @@
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { memo, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ANA, id, rows, WEB } from '../local-db/testing';
-import { StoreProvider, useIssue, useIssueByKey, useIssueGroups, useNewAssignmentCount, useStoreStatus } from './hooks';
+import { ANA, BEN, id, rows, WEB } from '../local-db/testing';
+import {
+  StoreProvider,
+  useIssue,
+  useIssueByKey,
+  useIssueGroups,
+  useMentionNames,
+  useNewAssignmentCount,
+  useStoreStatus,
+} from './hooks';
 import { Store } from './store';
 
 const issueId = (n: number) => id(`d${n}`);
@@ -135,5 +143,38 @@ describe('store hooks', () => {
   it('needs a provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => renderHook(() => useStoreStatus())).toThrow('StoreProvider');
+  });
+
+  describe('useMentionNames', () => {
+    const mention = (userId: string) => `[@Typed](mention:${userId})`;
+
+    it('gives the current name of each mentioned person the copy knows, and follows a rename', () => {
+      const store = new Store();
+      store.batch((tx) => {
+        tx.replaceConfirmed({ user: [rows.user(ANA, 'Ana'), rows.user(BEN, null, 'ben@example.com')] });
+        tx.setStatus('ready');
+      });
+      const text = `${mention(ANA)} ${mention(BEN)} ${mention(id('ff'))} \`${mention(id('ee'))}\``;
+      const { result } = renderHook(() => useMentionNames(text), { wrapper: wrapper(store) });
+      // A person with no name is their email; one the copy doesn't know, and one in code, are left out.
+      expect(result.current).toEqual({ [ANA]: 'Ana', [BEN]: 'ben@example.com' });
+
+      const before = result.current;
+      act(() => {
+        store.batch((tx) =>
+          tx.replaceConfirmed({ user: [rows.user(ANA, 'Ana Smith'), rows.user(BEN, null, 'ben@example.com')] }),
+        );
+      });
+      expect(result.current).toEqual({ [ANA]: 'Ana Smith', [BEN]: 'ben@example.com' });
+      expect(result.current).not.toBe(before);
+    });
+
+    it('is empty for a text with no mention, and without a provider (no one is known)', () => {
+      const store = new Store();
+      const plain = renderHook(() => useMentionNames('no mention'), { wrapper: wrapper(store) });
+      expect(plain.result.current).toEqual({});
+      const bare = renderHook(() => useMentionNames(mention(ANA)));
+      expect(bare.result.current).toEqual({});
+    });
   });
 });

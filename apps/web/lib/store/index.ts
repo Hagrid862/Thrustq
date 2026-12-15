@@ -15,6 +15,7 @@ export {
   useIssueLabels,
   useIssueRelations,
   useLabels,
+  useMentionNames,
   useMoveTargets,
   useNewAssignmentCount,
   useNewAssignmentIssueIds,

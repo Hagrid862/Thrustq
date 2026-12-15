@@ -8,8 +8,8 @@ import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { safeReportError } from '../lib/report-error';
 import { useSyncEngine } from '../lib/sync/provider';
 import { IssueDescriptionConflict } from './issue-description-conflict';
-import { Markdown } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { MentionMarkdown } from './mention-markdown';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'description' | 'description_version'> };
 
@@ -166,9 +166,9 @@ export function IssueDescription({ issue }: Props) {
         // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the "Edit description" button is the keyboard way in.
         // biome-ignore lint/a11y/useKeyWithClickEvents: see above
         <div onClick={canEdit ? open : undefined} className={cx('px-8', canEdit && 'cursor-text')}>
-          <Markdown headingLevel={3} className="text-reading text-text-primary">
+          <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">
             {issue.description}
-          </Markdown>
+          </MentionMarkdown>
           {canEdit && (
             <button
               type="button"

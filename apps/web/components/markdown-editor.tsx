@@ -24,7 +24,8 @@ import {
 } from '../lib/markdown-editing';
 import { matchesShortcut, type ShortcutId } from '../lib/shortcuts/definitions';
 import { useFieldControl } from './field';
-import { Markdown, type MarkdownHeadingLevel } from './markdown';
+import type { MarkdownHeadingLevel } from './markdown';
+import { MentionMarkdown } from './mention-markdown';
 import { SegmentedControl } from './segmented-control';
 
 export type MarkdownEditorMode = 'write' | 'preview';
@@ -320,7 +321,7 @@ export function MarkdownEditor({
           className="max-h-480 min-h-120 overflow-y-auto rounded-6 border border-border-default px-12 py-8"
         >
           {value.trim() ? (
-            <Markdown headingLevel={headingLevel}>{value}</Markdown>
+            <MentionMarkdown headingLevel={headingLevel}>{value}</MentionMarkdown>
           ) : (
             <p className="text-reading text-text-tertiary">Nothing to preview</p>
           )}

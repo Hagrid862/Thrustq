@@ -161,7 +161,7 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
 | `POST /api/issues/{idOrKey}/relations` | `issue_relation.add` | `{ "type", "related_issue" }`, answers the issue with its [relations](#relations). Adding one that exists is fine |
 | `DELETE /api/issues/{idOrKey}/relations/{relationId}` | `issue_relation.remove` | The `id` the issue lists the relation with. Answers the issue. A relation that is not on this issue is `404` |
-| `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as |
+| `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as. A [mention](#mentions) in the body tells the person |
 | `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); any current member may make a label, as in the app |
 
 ```bash
@@ -194,6 +194,10 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer 
 - **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, and the first one the rules refuse stops the request: the fields before it stay changed, and the error says which rule. Send one field per request when that matters.
 - An assignee must be a current member who can see the project (`409` otherwise). Assigning someone else makes the "new" marker for them, as in the app; assigning yourself does not.
 - Writing to an issue or comment in a project you may not see is `404`, whatever the body.
+
+### Mentions
+
+A description or a comment mentions a person with `[@Name](mention:<user id>)` (roadmap rules P8, P9; `<user id>` is the person's `user_id` from `GET /api/workspaces/{workspaceId}/members`). The name in the text is only for readers of the raw Markdown: the web app shows the person's current name. A mention inside a code span, a code block or an image, and one whose id is not a UUID, is plain text. When a `POST` of an issue or of a comment, or a `PATCH` of a description, writes a text that mentions a person the old text did not, that person gets a `mentioned` notification (if they can see the issue and have not switched it off, P11) and is subscribed to the issue. Nobody is told twice for a mention that stays in the text, nobody who cannot see the issue is told, and nothing in the answer says who was told.
 
 ### Relations
 

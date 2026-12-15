@@ -23,8 +23,8 @@ import type { MutationContext } from '../mutation.js';
 //   email digest (#445) reads `notification` rows, so a person with in-app off and email on still needs the row. Whether
 //   the row shows in the Inbox is the reader's decision (the page and the badge, #436, filter by the current `in_app`).
 //
-// What it does not do: notify from a job (the rollover of a cycle, #425, and the cleanup write no notification), from
-// the unassigning that comes with losing access (D9), or for a mention (#437).
+// What it does not do: notify from a job (the rollover of a cycle, #425, and the cleanup write no notification) or from
+// the unassigning that comes with losing access (D9). Mentions go through the same statement (`mention.ts`).
 
 /** Rows `recordNotifications` logs per statement. */
 const RECORD_CHUNK = 5000;
@@ -34,7 +34,7 @@ export interface NotifySpec {
   readonly issueId: string;
   /** The project the issue is in now: the person has to see it. */
   readonly projectId: string;
-  readonly type: Exclude<NotificationType, 'mentioned'>;
+  readonly type: NotificationType;
   /** The comment, for `commented`. */
   readonly commentId?: string;
   /** Small, per type: `{ from, to }` for `status_changed`. */
@@ -42,14 +42,19 @@ export interface NotifySpec {
   /**
    * Who may get it. `subscribers` (default): the people subscribed to the issue. A user id: that person only, whether
    * or not they are subscribed (for `assigned`: P7 notifies the new assignee, and a person who unsubscribed from an
-   * issue by hand still wants to know it was given to them).
+   * issue by hand still wants to know it was given to them). `userIds`: those people, the same way (for `mentioned`:
+   * the mention is aimed at them).
    */
-  readonly to?: 'subscribers' | { readonly userId: string };
+  readonly to?: 'subscribers' | { readonly userId: string } | { readonly userIds: readonly string[] };
 }
 
 /** The people who may be notified: one set of user ids, as a derived table `c(user_id)`. */
-function candidates(spec: NotifySpec): SQL {
-  if (spec.to !== undefined && spec.to !== 'subscribers') return sql`select ${spec.to.userId}::uuid as user_id`;
+export function candidates(spec: Pick<NotifySpec, 'issueId' | 'to'>): SQL {
+  if (spec.to !== undefined && spec.to !== 'subscribers') {
+    if ('userId' in spec.to) return sql`select ${spec.to.userId}::uuid as user_id`;
+    // One bind parameter however many people: a text can mention thousands.
+    return sql`select e.id::uuid as user_id from jsonb_array_elements_text(${JSON.stringify(spec.to.userIds)}::jsonb) as e(id)`;
+  }
   const id = sql`${spec.issueId}::uuid`;
   return sql`
     select ${issue.creatorId} as user_id from ${issue} where ${issue.id} = ${id}

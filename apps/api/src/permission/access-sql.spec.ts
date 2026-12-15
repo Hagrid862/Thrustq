@@ -65,6 +65,8 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`) as the viewer who sees the public project only",
   'sync/handlers/issue-relation.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one side of a relation or both",
+  'sync/handlers/mention.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as who mentions and who is mentioned, and who can't see the private project",
   'sync/handlers/notification.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the owners of notifications and the viewers who see one project or both",
   'sync/handlers/notify.spec.ts':

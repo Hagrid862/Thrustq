@@ -61,7 +61,8 @@ describe('digestEmail', () => {
   it('cuts a long title by characters, so an emoji at the cut is not split in half', () => {
     const title = `${'a'.repeat(79)}😀 and the rest`;
     const email = digestEmail({ ...content, groups: [{ ...group, items: [{ ...first, title }] }] });
-    expect(email.subject.isWellFormed()).toBe(true);
+    // encodeURIComponent throws on a lone surrogate.
+    expect(() => encodeURIComponent(email.subject)).not.toThrow();
     expect(email.subject.endsWith(`${'a'.repeat(79)}😀`)).toBe(true);
   });
 

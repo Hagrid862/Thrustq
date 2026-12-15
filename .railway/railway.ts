@@ -51,5 +51,29 @@ export default defineRailway(() => {
     },
   });
 
-  return project('thrustq', { resources: [db, api, web] });
+  // Daily dump of the database to a Cloudflare R2 bucket (docs/guides/backups.md). A cron service: it starts at the
+  // schedule, runs `scripts/db-backup/backup.sh` and exits. No public domain, no port. It reads the database over the
+  // private network.
+  const dbBackup = service('db-backup', {
+    source,
+    deploy: {
+      cronSchedule: '0 3 * * *', // 03:00 UTC every day
+      restartPolicyType: 'NEVER', // a failed run shows as failed; the next one is the next night
+    },
+    env: {
+      RAILWAY_DOCKERFILE_PATH: 'scripts/db-backup/Dockerfile',
+      DATABASE_URL: db.env.DATABASE_URL,
+      // Set in the dashboard or with `railway variables`, never here (docs/guides/backups.md).
+      R2_ACCOUNT_ID: preserve(),
+      R2_BUCKET: preserve(),
+      R2_ACCESS_KEY_ID: preserve(),
+      R2_SECRET_ACCESS_KEY: preserve(),
+      // The public key of an age key pair: every dump is encrypted with it. Without it the run fails, unless
+      // BACKUP_ALLOW_UNENCRYPTED=1 says plain text is fine.
+      BACKUP_AGE_RECIPIENT: preserve(),
+      BACKUP_ALLOW_UNENCRYPTED: preserve(),
+    },
+  });
+
+  return project('thrustq', { resources: [db, api, web, dbBackup] });
 });

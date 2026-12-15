@@ -908,7 +908,7 @@ Every pull request needs his review and merge. These issues need more than that:
 | 084 | [#141](https://github.com/Hagrid862/Thrustq/issues/141) Deploy to Railway | Railway account and billing, GitHub app access, `railway login`, apply the config, generate the domain, merge `dev` into `main`. |
 | 085 | [#142](https://github.com/Hagrid862/Thrustq/issues/142) Production configuration and smoke test | Set the secrets and the allowlist in Railway variables (the agent provides the names and generates nothing that leaves your machine). |
 | 086 | [#143](https://github.com/Hagrid862/Thrustq/issues/143) Monitoring, logs and alerts | Choose and create the error tracking and uptime accounts, and decide where alerts go. |
-| 087 | [#144](https://github.com/Hagrid862/Thrustq/issues/144) Database backups and a restore drill | Turn on backups in Railway and run the restore (it creates a billed temporary service). |
+| 087 | [#144](https://github.com/Hagrid862/Thrustq/issues/144) Database backups and a restore drill | Create the R2 token for the nightly dump and run the restore drill on a local database ([database backups](guides/backups.md)). |
 | 089 | [#146](https://github.com/Hagrid862/Thrustq/issues/146) MVP acceptance and dogfooding | Invite a second person, run the two weeks, and make the final call. |
 
 021 (Resend) and 084 (Railway) have no code blockers: they can be done at any time and are listed where they are needed at the latest.

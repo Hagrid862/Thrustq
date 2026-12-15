@@ -62,6 +62,8 @@ export const routes = {
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
   /** The person's own API tokens (#404): not the workspace's, so every member has the page. */
   tokens: (workspace: string) => `/${segment(workspace)}/settings/tokens`,
+  /** The person's own notification switches for the workspace (#442): every member has the page. */
+  notifications: (workspace: string) => `/${segment(workspace)}/settings/notifications`,
 } as const;
 
 /** Marks the project page a person lands on right after creating the workspace (F1 step 7). */
@@ -91,4 +93,5 @@ export const routePatterns: Record<RouteName, string> = {
   settings: '/[workspace]/settings',
   members: '/[workspace]/settings/members',
   tokens: '/[workspace]/settings/tokens',
+  notifications: '/[workspace]/settings/notifications',
 };

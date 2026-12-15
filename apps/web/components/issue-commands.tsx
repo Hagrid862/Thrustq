@@ -2,6 +2,8 @@
 
 import {
   IconArrowsExchange,
+  IconBell,
+  IconBellOff,
   IconCircleDashed,
   IconCopy,
   IconFlag,
@@ -40,6 +42,7 @@ import {
 import { issueKey } from '../lib/issue/issue-key';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { subscriptionText, useIsSubscribed } from '../lib/notification/use-subscription';
 import {
   type MoveTargets,
   personLabel,
@@ -79,6 +82,10 @@ type Options = {
   applied: readonly SyncRow<'label'>[];
   send: Send;
   /**
+   * Whether the person is subscribed to the issue (#442), or `null` while that is not known: then the command isn't listed.
+   */
+  subscribed?: boolean | null;
+  /**
    * The cycles the issue can be put in and "today" in UTC (#426, `useCycleChoices`). Without cycles there is nothing
    * to add the issue to; "Remove from cycle" is listed whenever the issue is in one.
    */
@@ -114,6 +121,7 @@ export function issueCommands({
   labels,
   applied,
   send,
+  subscribed = null,
   cycleChoices,
   move,
 }: Options): Command[] {
@@ -392,6 +400,27 @@ export function issueCommands({
     });
   }
 
+  // "Subscribe" or "Unsubscribe", whichever the state is not (#442). It changes data on `Enter`, so only the start of its
+  // title finds it: `subscribe` is a word an issue's title can hold.
+  if (subscribed !== null) {
+    result.push({
+      id: 'issue-actions:subscribe',
+      title: subscribed ? 'Unsubscribe' : 'Subscribe',
+      group: 'issue',
+      icon: subscribed ? IconBellOff : IconBell,
+      reference: displayId,
+      titleStartOnly: true,
+      run: (menu) => {
+        menu.close();
+        send(
+          subscribed ? 'issue.unsubscribe' : 'issue.subscribe',
+          { issue_id: issue.id },
+          subscriptionText(!subscribed, displayId),
+        );
+      },
+    });
+  }
+
   return result;
 }
 
@@ -434,6 +463,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
   const labels = useLabels();
   const applied = useIssueLabels(issueId ?? '');
   const myId = useSyncIdentity()?.userId;
+  const subscribed = useIsSubscribed(myId, issue?.id);
   const { canEdit, mutate } = useIssueMutation();
   const moving = useMoveIssue(issueId ?? '');
   const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
@@ -450,7 +480,18 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
       : { targets: moving.targets, online: moving.online, request: moving.request };
     const edits = canEdit
       ? [
-          ...issueCommands({ issue, displayId, myId, viewers, labels, applied, send, cycleChoices: choices, move }),
+          ...issueCommands({
+            issue,
+            displayId,
+            myId,
+            viewers,
+            labels,
+            applied,
+            send,
+            subscribed,
+            cycleChoices: choices,
+            move,
+          }),
           ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
         ]
       : [];
@@ -464,6 +505,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     viewers,
     labels,
     applied,
+    subscribed,
     choices,
     copy,
     moving.targets,

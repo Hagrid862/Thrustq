@@ -71,5 +71,5 @@ The script ends with `restore-drill: OK` and the list of tables with their row c
 
 | Date | Dump | Result |
 | --- | --- | --- |
-| 2026-12-15 | A test database (50 rows) through the real `backup.sh` into a local S3 (MinIO), plain and encrypted | Passed: upload size check, `age` round trip, `restore-drill.sh` restored 7 tables with 50 issue rows. Not yet run against production: no production dump exists until the service is deployed and has run once. |
-| _next_ | First production dump | Record the date, the dump name and size, the row counts, and who did it. |
+| 2026-12-15 | A test database (50 rows) through the real `backup.sh` into a local S3 (MinIO), plain and encrypted | Passed: upload size check, `age` round trip, `restore-drill.sh` restored 7 tables with 50 issue rows. |
+| 2026-12-15 | Production, `daily/thrustq-20261215T095423Z.dump.age` (137,749 bytes encrypted, 136,058 decrypted, 273 entries), the first run of the `db-backup` service, started by hand | Passed. Nikodem downloaded it from R2, decrypted it with the private `age` key (a post-quantum `age1pq1…` key, age 1.3) and ran `restore-drill.sh`: it ended `restore-drill: OK`, with 13 `pgboss` and 26 `public` tables restored without an error, among them 1 workspace, 1 team, 1 project, 1 user, 1 issue, 3 sessions and 42 rate limit counters. Proves that the key pair works end to end. |

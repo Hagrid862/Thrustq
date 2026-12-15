@@ -34,17 +34,20 @@ type Engine = ReturnType<typeof fakeEngine>;
 
 /** What the sync engine's optimistic change does for `notification.mark_*`: the person's rows read or unread at once. */
 function applyOptimistically(store: Store, engine: Engine) {
-  (engine.mutate as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (name: string, args: never) => {
+  const setReadAt = (notificationId: string, readAt: string | null) => {
+    const row = store.row('notification', notificationId);
+    if (row) store.batch((tx) => tx.putConfirmed('notification', { ...row, read_at: readAt }));
+  };
+  (engine.mutate as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (name: string, args: unknown) => {
     const readAt = '2026-12-15T09:00:00.000Z';
-    const set = (row: { id: string }, value: string | null) =>
-      store.batch((tx) => tx.putConfirmed('notification', { ...(row as never), read_at: value }));
+    const notificationId = (args as { notification_id?: string }).notification_id ?? '';
     act(() => {
-      if (name === 'notification.mark_read')
-        set(store.row('notification', (args as { notification_id: string }).notification_id) as never, readAt);
-      if (name === 'notification.mark_unread')
-        set(store.row('notification', (args as { notification_id: string }).notification_id) as never, null);
+      if (name === 'notification.mark_read') setReadAt(notificationId, readAt);
+      if (name === 'notification.mark_unread') setReadAt(notificationId, null);
       if (name === 'notification.mark_all_read') {
-        for (const row of store.visible.notification.values()) if (row.user_id === BEN) set(row, row.read_at ?? readAt);
+        for (const row of [...store.visible.notification.values()]) {
+          if (row.user_id === BEN) setReadAt(row.id, row.read_at ?? readAt);
+        }
       }
     });
     return { mutationId: 'm1', settled: Promise.resolve({ status: 'applied', result: {} }) };

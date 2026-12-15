@@ -107,10 +107,7 @@ describe('the Inbox selectors', () => {
     const store = inboxStore();
     const before = ids(store);
     store.batch((tx) =>
-      tx.putConfirmed('notification', {
-        ...(store.row('notification', N1) as never),
-        read_at: '2026-12-13T09:00:00.000Z',
-      }),
+      tx.putConfirmed('notification', notification(N1, LOGIN, { read_at: '2026-12-13T09:00:00.000Z' })),
     );
     expect(ids(store)).toEqual(before);
     expect(unread(store)).toBe(1);

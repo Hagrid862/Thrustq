@@ -1,14 +1,18 @@
 import { expectNoSeriousAxeViolations } from '../support/axe';
 import { expect, test } from '../support/fixtures';
+import { requestSignInEmail, signInWithCode } from '../support/flows';
 import { listRow, quickCreate, runCommand } from '../support/issue-flows';
+import { mailbox } from '../support/mailbox';
 import { guardAgainstMouse, mouseEvents } from '../support/mouse-guard';
+import { newPerson } from '../support/people';
 import { expectAfterPull } from '../support/pull';
 import { twoPeople } from '../support/workspace-setup';
 
 // The Inbox (P7 to P11, #436): the second person comments on two issues Ada made, so Ada is told twice. She reads the
 // Inbox with the keyboard only: `⌘K` to open it, `J` and `Enter` to open an issue (which marks it read), `U` to take
-// that back, "Mark all as read" from `⌘K`. Axe runs on the list and on the empty state. A guard in Ada's page records
-// every mouse event.
+// that back, "Mark all as read" from `⌘K`. Ada's other device (a second browser, signed in as her) shows what she read on
+// the first one after a pull. Axe runs on the list and on the empty state. A guard in Ada's page records every mouse
+// event.
 
 test('the Inbox lists what others did, marks it read from the keyboard and passes axe', async ({ page, browser }) => {
   test.setTimeout(120_000);
@@ -38,7 +42,7 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
   // The sidebar counts them after a pull, and "Go to Inbox" in `⌘K` opens the page.
   const inbox = ada.getByRole('link', { name: /^Inbox/ });
   await expectAfterPull(ada, async () => {
-    await expect(inbox).toHaveAccessibleName('Inbox, 2 unread', { timeout: 1000 });
+    await expect(inbox).toHaveAccessibleName(/^Inbox\s*, 2 unread$/, { timeout: 1000 });
   });
   await runCommand(ada, 'go to inbox');
   await expect(ada).toHaveURL(/\/acme-rockets\/inbox$/);
@@ -54,12 +58,33 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
   await expect(ada.getByRole('button', { name: 'Mark all as read' })).toBeVisible();
   await expectNoSeriousAxeViolations(ada, 'Inbox: with notifications');
 
-  // `J`, `Enter`: the issue opens and the notification is read, here and in the sidebar.
+  // Ada's other device: a second browser of her own, signed in with a new code, with both notifications unread.
+  const signIns = await mailbox.count(owner.address, { subject: /sign in/i });
+  const phone = await newPerson(browser);
+  await phone.page.goto('/');
+  await requestSignInEmail(phone.page, owner.address);
+  await signInWithCode(phone.page, owner.address, { skip: signIns });
+  // The session cookie is set once the app lands in the workspace: opening the Inbox before that goes to sign-in.
+  await expect(phone.page.getByRole('link', { name: /^Inbox/ })).toBeVisible();
+  await phone.page.goto('/acme-rockets/inbox');
+  const phoneRows = phone.page.getByRole('main').getByRole('group');
+  await expect(phoneRows).toHaveCount(2);
+  await expect(phone.page.getByRole('link', { name: /^Inbox/ })).toHaveAccessibleName(/^Inbox\s*, 2 unread$/);
+
+  // `J`, `Enter`: the issue opens and the notification is read, here and in the sidebar...
   await ada.keyboard.press('j');
   await expect(rows.nth(0)).toBeFocused();
   await ada.keyboard.press('Enter');
   await expect(ada).toHaveURL(/\/acme-rockets\/issue\/ACM-2$/);
-  await expect(inbox).toHaveAccessibleName('Inbox, 1 unread');
+  await expect(inbox).toHaveAccessibleName(/^Inbox\s*, 1 unread$/);
+  // ...and on the other device after it pulls (the acceptance criterion).
+  await expectAfterPull(phone.page, async () => {
+    await expect(phoneRows.nth(0)).toHaveAccessibleName(/commented, ACM-2: Order more fuel, read, /, { timeout: 1000 });
+    await expect(phone.page.getByRole('link', { name: /^Inbox/ })).toHaveAccessibleName(/^Inbox\s*, 1 unread$/, {
+      timeout: 1000,
+    });
+  });
+  await expect(phoneRows.nth(1)).toHaveAccessibleName(/commented, ACM-1: Fix the login page, unread, /);
 
   // Back (`Esc`): the row is read and still the selected one. `U` makes it unread, and again read.
   await ada.keyboard.press('Escape');
@@ -68,10 +93,10 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
   await expect(rows.nth(0)).toBeFocused();
   await ada.keyboard.press('u');
   await expect(rows.nth(0)).toHaveAccessibleName(/, unread, /);
-  await expect(inbox).toHaveAccessibleName('Inbox, 2 unread');
+  await expect(inbox).toHaveAccessibleName(/^Inbox\s*, 2 unread$/);
   await ada.keyboard.press('u');
   await expect(rows.nth(0)).toHaveAccessibleName(/, read, /);
-  await expect(inbox).toHaveAccessibleName('Inbox, 1 unread');
+  await expect(inbox).toHaveAccessibleName(/^Inbox\s*, 1 unread$/);
 
   // "Mark all as read" from `⌘K`: nothing is unread, the button and the count go, and the list stays.
   await runCommand(ada, 'mark all as read');
@@ -87,5 +112,6 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
 
   // Nothing Ada did used a mouse.
   expect(await mouseEvents(ada)).toEqual([]);
+  await phone.context.close();
   await member.context.close();
 });

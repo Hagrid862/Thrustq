@@ -6,7 +6,7 @@
  */
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PushRequest } from '@thrustq/shared';
+import type { PushRequest, SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inboxRows, N1, N2 } from '../lib/inbox/inbox-fixture';
 import { openLocalDatabase } from '../lib/local-db';
@@ -133,8 +133,8 @@ describe('the Inbox on the sync engine', () => {
     const other = await device(true);
     expect(unreadDots()).toBe(2);
     const readAt = '2026-12-15T09:00:00.000Z';
-    const read = { ...(other.store.row('notification', N1) as never as Record<string, unknown>), read_at: readAt };
-    other.store.batch((tx) => tx.applyPull(pull('2', [upsert('notification', read as never)])));
+    const read = { ...inboxRows.notification[0], read_at: readAt } as SyncRow<'notification'>;
+    other.store.batch((tx) => tx.applyPull(pull('2', [upsert('notification', read)])));
     await waitFor(() => expect(unreadDots()).toBe(1));
     expect(document.querySelector(`[data-notification-id="${N1}"] [data-unread-dot]`)).toBeNull();
   });

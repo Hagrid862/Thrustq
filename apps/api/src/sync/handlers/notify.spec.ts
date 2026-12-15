@@ -1,7 +1,12 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { type MutationResultEntry, pushResponseSchema } from '@thrustq/shared';
+import {
+  defaultNotificationPreference,
+  type MutationResultEntry,
+  notificationTypeSchema,
+  pushResponseSchema,
+} from '@thrustq/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -9,7 +14,16 @@ import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { change, issue, notification, notificationPreference } from '../../database/schema.js';
+import {
+  change,
+  issue,
+  issueSubscription,
+  notification,
+  notificationPreference,
+  teamMember,
+  user,
+  workspaceMember,
+} from '../../database/schema.js';
 import { recordQueries } from '../../test/budget.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
@@ -172,7 +186,23 @@ describe.runIf(hasTestDatabase)('notification producers', () => {
       expect(await recipients(target.id, 'assigned')).toEqual([ben()]);
     });
 
-    it('is not made when the in-app switch for assigned is off, and the others are not affected', async () => {
+    it('is not made when both switches for assigned are off, and the others are not affected', async () => {
+      const target = await newIssue('public');
+      await createNotificationPreference(database.db, {
+        userId: carol,
+        workspaceId: fixture.workspace.id,
+        type: 'assigned',
+        inApp: false,
+        email: false,
+      });
+      await setAssignee(ana(), target.id, carol);
+      expect(await notesOf(target.id)).toEqual([]);
+      const other = await newIssue('public', { assigneeId: carol });
+      await commentOn(ana(), other.id);
+      expect(await recipients(other.id, 'commented')).toEqual(sorted(owner(), carol));
+    });
+
+    it('is made when in-app is off and email is on: the email digest reads the row, the Inbox hides it', async () => {
       const target = await newIssue('public');
       await createNotificationPreference(database.db, {
         userId: carol,
@@ -182,10 +212,7 @@ describe.runIf(hasTestDatabase)('notification producers', () => {
         email: true,
       });
       await setAssignee(ana(), target.id, carol);
-      expect(await notesOf(target.id)).toEqual([]);
-      const other = await newIssue('public', { assigneeId: carol });
-      await commentOn(ana(), other.id);
-      expect(await recipients(other.id, 'commented')).toEqual(sorted(owner(), carol));
+      expect(await recipients(target.id, 'assigned')).toEqual([carol]);
     });
   });
 
@@ -290,25 +317,86 @@ describe.runIf(hasTestDatabase)('notification producers', () => {
       expect(await recipients(target.id, 'commented')).toEqual(sorted(ana(), ben(), ben(), carol, carol));
     });
 
-    it('respect the in-app switch of the type: off for one type leaves the others alone, and a switch of another workspace counts for nothing', async () => {
+    it('are made when the in-app or the email switch of the type is on, and not when both are off', async () => {
       const target = await followedIssue();
-      const preference = (userId: string, type: 'commented' | 'status_changed', inApp: boolean) =>
-        createNotificationPreference(database.db, {
-          userId,
-          workspaceId: fixture.workspace.id,
-          type,
-          inApp,
-          email: true,
-        });
-      await preference(ben(), 'commented', false);
-      await preference(carol, 'status_changed', false);
-      await preference(owner(), 'commented', true);
+      const preference = (userId: string, type: 'commented' | 'status_changed', inApp: boolean, email: boolean) =>
+        createNotificationPreference(database.db, { userId, workspaceId: fixture.workspace.id, type, inApp, email });
+      await preference(ben(), 'commented', false, false); // both off: nothing
+      await preference(carol, 'commented', false, true); // in-app off, email on: a row for the digest
+      await preference(carol, 'status_changed', false, false); // both off, for the other type
+      await preference(ana(), 'commented', true, false); // in-app on, email off: a row
+      await preference(owner(), 'commented', true, true);
 
       await commentOn(dave, target.id);
       await setStatus(dave, target.id, 'done');
       expect(await recipients(target.id, 'commented')).toEqual(sorted(owner(), ana(), carol));
       expect(await recipients(target.id, 'status_changed')).toEqual(sorted(owner(), ana(), ben()));
     });
+
+    it('use the defaults of P11 when a person has set nothing: in-app on for every type, email on for assigned and mentioned only', async () => {
+      expect(notificationTypeSchema.options.map((type) => ({ type, ...defaultNotificationPreference(type) }))).toEqual([
+        { type: 'assigned', in_app: true, email: true },
+        { type: 'mentioned', in_app: true, email: true },
+        { type: 'commented', in_app: true, email: false },
+        { type: 'status_changed', in_app: true, email: false },
+      ]);
+      // With no preference row, every type the helper makes is written for a person who follows the issue.
+      const target = await followedIssue();
+      await commentOn(dave, target.id);
+      await setStatus(dave, target.id, 'done');
+      const other = await newIssue('public');
+      await setAssignee(dave, other.id, ben());
+      expect(await recipients(other.id, 'assigned')).toEqual([ben()]);
+      expect(await recipients(target.id, 'commented')).toEqual(sorted(owner(), ana(), ben(), carol));
+      expect(await recipients(target.id, 'status_changed')).toEqual(sorted(owner(), ana(), ben(), carol));
+    });
+
+    it('make nothing for the person who made the change even when their switches are on', async () => {
+      const target = await newIssue('public', { creatorId: dave });
+      await createNotificationPreference(database.db, {
+        userId: dave,
+        workspaceId: fixture.workspace.id,
+        type: 'commented',
+        inApp: true,
+        email: true,
+      });
+      await commentOn(dave, target.id);
+      await setStatus(dave, target.id, 'done');
+      expect(await notesOf(target.id)).toEqual([]);
+    });
+
+    it('log the change rows of more subscribers than one statement can hold (over 65,535 bind parameters), in chunks', async () => {
+      // 7,450 subscribers who see the public project; one `change` row each in one statement would pass Postgres' limit
+      // of 65,535 bind parameters (about 7,200 rows), so `recordNotifications` works in chunks of 5,000.
+      const COUNT = 7450;
+      const { id: workspaceId } = fixture.workspace;
+      const target = await newIssue('public');
+      const people: string[] = [];
+      for (let from = 0; from < COUNT; from += 1000) {
+        const size = Math.min(1000, COUNT - from);
+        const created = await database.db
+          .insert(user)
+          .values(Array.from({ length: size }, (_, i) => ({ email: `crowd-${from + i}@example.test` })))
+          .returning({ id: user.id });
+        const ids = created.map((row) => row.id);
+        await database.db
+          .insert(workspaceMember)
+          .values(ids.map((userId) => ({ workspaceId, userId, role: 'member' as const })));
+        await database.db.insert(teamMember).values(ids.map((userId) => ({ teamId: fixture.team.id, userId })));
+        await database.db
+          .insert(issueSubscription)
+          .values(ids.map((userId) => ({ issueId: target.id, userId, subscribed: true })));
+        people.push(...ids);
+      }
+      const before = await notificationChanges();
+
+      await commentOn(dave, target.id);
+
+      // The crowd and the creator (the owner); Dave made the comment.
+      expect((await recipients(target.id, 'commented')).length).toBe(COUNT + 1);
+      expect(await notificationChanges()).toBe(before + COUNT + 1);
+      expect(people).toHaveLength(COUNT);
+    }, 120_000);
 
     it('are not made for a mutation that is rejected: a comment.create with an id in use', async () => {
       const target = await followedIssue();

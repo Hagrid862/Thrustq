@@ -18,10 +18,16 @@ import type { MutationContext } from '../mutation.js';
 // - they are not the person who made the change (P7: your own changes never notify you);
 // - they can see the issue now, through its current project (P8; the visibility view leaves out people who left
 //   the workspace);
-// - their in-app switch for the type is on (P11; no row means the default, on).
+// - their in-app switch or their email switch for the type is on (P11; no row means the defaults: in-app on for every
+//   type, email on for `assigned` and `mentioned`). A row is written when either is on, and not when both are off: the
+//   email digest (#445) reads `notification` rows, so a person with in-app off and email on still needs the row. Whether
+//   the row shows in the Inbox is the reader's decision (the page and the badge, #436, filter by the current `in_app`).
 //
 // What it does not do: notify from a job (the rollover of a cycle, #425, and the cleanup write no notification), from
 // the unassigning that comes with losing access (D9), or for a mention (#437).
+
+/** Rows `recordNotifications` logs per statement. */
+const RECORD_CHUNK = 5000;
 
 /** What the helper needs to know about the change, besides who made it and the transaction. */
 export interface NotifySpec {
@@ -77,7 +83,7 @@ export async function createNotifications(
       : sql`and not exists (
         select 1 from ${issueSubscription} as s
         where s.user_id = c.user_id and s.issue_id = ${issueId} and not s.subscribed)`;
-  const defaultInApp = defaultNotificationPreference(spec.type).in_app;
+  const defaults = defaultNotificationPreference(spec.type);
   const result = await tx.execute<{ id: string }>(sql`
     insert into ${notification} (workspace_id, user_id, issue_id, type, actor_id, comment_id, data)
     select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${actor.userId}::uuid,
@@ -87,8 +93,9 @@ export async function createNotifications(
       and ${projectVisibleTo(sql`c.user_id`, sql`${spec.projectId}::uuid`)}
       ${unsubscribed}
       and coalesce((
-        select p.in_app from ${notificationPreference} as p
-        where p.user_id = c.user_id and p.workspace_id = ${workspaceId} and p.type = ${type}), ${defaultInApp})
+        select p.in_app or p.email from ${notificationPreference} as p
+        where p.user_id = c.user_id and p.workspace_id = ${workspaceId} and p.type = ${type}),
+        ${defaults.in_app || defaults.email})
     order by c.user_id
     returning id`);
   return result.rows.map((row) => row.id);
@@ -96,5 +103,9 @@ export async function createNotifications(
 
 /** Records the `upsert` of the notifications `createNotifications` made: each reaches its owner's devices only. */
 export async function recordNotifications(tx: Transaction, ids: readonly string[]): Promise<void> {
-  if (ids.length > 0) await changes.upsert(tx, 'notification', ids);
+  // In chunks: the change writer inserts one `change` row per id in one statement, which breaks at about 7,200 rows
+  // (Postgres' limit of 65,535 bind parameters). Same as `notification.mark_all_read`.
+  for (let from = 0; from < ids.length; from += RECORD_CHUNK) {
+    await changes.upsert(tx, 'notification', ids.slice(from, from + RECORD_CHUNK));
+  }
 }

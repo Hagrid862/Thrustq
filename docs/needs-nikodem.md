@@ -6,7 +6,9 @@ Secrets never go in the repository. Put them in your local `.env` (see `.env.exa
 
 ## #78 Resend account, sender domain and API key (021)
 
-Blocks: real sign-in and invitation emails in production, and the first deploy (#141): the production API does not start without `RESEND_API_KEY` and `EMAIL_FROM`. Local development uses the local mail transport that prints emails.
+**Done on 2026-12-14** (#78 is closed). The domain `thrustq.hagrido.com` is verified in Resend, a sending-only key is set on the Railway `api` service, and a real sign-in email logged you in on production. The steps stay below for a second environment or a key rotation.
+
+Blocks (for a new environment): real sign-in and invitation emails, and the first deploy: the API does not start without `RESEND_API_KEY` and `EMAIL_FROM`. Local development uses the local mail transport that prints emails.
 
 1. Create an account at <https://resend.com>.
 2. Domains → Add domain. Use a domain you own (a subdomain such as `mail.<your-domain>` is fine).
@@ -17,7 +19,9 @@ Blocks: real sign-in and invitation emails in production, and the first deploy (
 
 ## #141 Deploy to Railway (084)
 
-Blocks: #142 production configuration, #143 monitoring, #144 backups, and the release. Creating the project starts billing (about $5 a month on the Hobby plan).
+**Done on 2026-12-14** (#141 is closed). The Railway project has `postgres`, `api` (no public domain) and `web`, `https://thrustq.hagrido.com/api/health` answers status ok and database ok, and `dev` was merged into `main` in #401. The steps stay below for a second environment. Database backups are a Railway Pro plan feature: they belong to #144.
+
+Blocks (for a new environment): #142 production configuration, #143 monitoring, #144 backups, and the release. Creating the project starts billing (about $5 a month on the Hobby plan).
 
 1. Review `dev` and merge `dev` into `main` (agents never touch `main`).
 2. Follow "Deploy to Railway" in [the setup guide](guides/setup.md): `railway login`, create the project in EU West, `railway config apply`.
@@ -26,7 +30,7 @@ Blocks: #142 production configuration, #143 monitoring, #144 backups, and the re
 
 ## #171 Sign-in settings on the `api` service
 
-Blocks: the first deploy (#141): the production API does not start without `PUBLIC_APP_URL` and `SIGN_IN_CODE_SECRET`. Nothing blocks local development.
+Done on production: the API runs there, so both variables are set. Blocks (for a new environment): the first deploy: the production API does not start without `PUBLIC_APP_URL` and `SIGN_IN_CODE_SECRET`. Nothing blocks local development.
 
 1. Generate the `web` domain first (#141 step 3).
 2. On the `api` service in Railway, set `PUBLIC_APP_URL` to that origin, e.g. `https://thrustq-production.up.railway.app` (no trailing path).

@@ -87,7 +87,7 @@ export function digestEmail(content: DigestEmailContent): Pick<MailMessage, 'sub
 
   const subject =
     only && items.length === 1
-      ? `${only.what}: ${only.issueKey} ${only.title.slice(0, SUBJECT_TITLE_MAX)}`
+      ? `${only.what}: ${only.issueKey} ${Array.from(only.title).slice(0, SUBJECT_TITLE_MAX).join('')}`
       : `${items.length} new notifications on Thrustq`;
   const intro =
     items.length === 1

@@ -58,6 +58,13 @@ describe('digestEmail', () => {
     expect(email.subject).toBe('Ada commented: WEB-42 Fix the login page');
   });
 
+  it('cuts a long title by characters, so an emoji at the cut is not split in half', () => {
+    const title = `${'a'.repeat(79)}😀 and the rest`;
+    const email = digestEmail({ ...content, groups: [{ ...group, items: [{ ...first, title }] }] });
+    expect(email.subject.isWellFormed()).toBe(true);
+    expect(email.subject.endsWith(`${'a'.repeat(79)}😀`)).toBe(true);
+  });
+
   it('has an unsubscribe link per type and one for everything', () => {
     const { text, html } = digestEmail(content);
     for (const body of [text, html]) {

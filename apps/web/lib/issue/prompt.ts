@@ -3,9 +3,16 @@
  * and only from what the person copying can see (the permission rule): the issue's project, and for each related issue
  * its own project, are checked with `canSeeProject`, so a parent or sub-issue in a private project the person isn't in is
  * left out, never named, even if a stale row of it is still in the copy. The comments are the issue's own, so they are
- * visible with it. The format is fixed in the MVP (a template is Later); a snapshot test pins it.
+ * visible with it. A relation (P15) is listed only when the issue at its other end is one the person sees the same way,
+ * so a relation to a hidden issue is never in the prompt, and nothing counts it. The format is fixed in the MVP (a template is Later); a snapshot test pins it.
  */
-import type { SyncRow } from '@thrustq/shared';
+import {
+  type IssueRelationSide,
+  issueRelationSide,
+  issueRelationSideSchema,
+  otherIssueOfRelation,
+  type SyncRow,
+} from '@thrustq/shared';
 import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import {
@@ -19,6 +26,16 @@ import {
 import { issueKey } from './issue-key';
 
 type Related = { issue: SyncRow<'issue'>; key: string };
+
+/** How a relation is named in the prompt, the glossary's words: the side the issue itself reads it from. */
+const relationNames: Record<IssueRelationSide, string> = {
+  blocks: 'Blocks',
+  blocked_by: 'Blocked by',
+  related: 'Related to',
+  duplicate_of: 'Duplicate of',
+  duplicated_by: 'Duplicated by',
+};
+const relationOrder = issueRelationSideSchema.options;
 
 /** `2026-12-12 10:00 UTC`: the same text for everyone, whatever their time zone. */
 function when(timestamp: string): string {
@@ -107,6 +124,29 @@ export function buildIssuePrompt(
         `Status: ${statusNames[sub.issue.status]}`,
         '',
         quote(sub.issue.description),
+      );
+    }
+  }
+
+  const relations = query
+    .rows('issue_relation')
+    .flatMap((relation) => {
+      const side = issueRelationSide(relation, issue.id);
+      const otherId = otherIssueOfRelation(relation, issue.id);
+      const other = side && otherId ? visible(otherId) : null;
+      return side && other ? [{ side, other, relation }] : [];
+    })
+    .sort(
+      (a, b) =>
+        relationOrder.indexOf(a.side) - relationOrder.indexOf(b.side) ||
+        a.relation.created_at.localeCompare(b.relation.created_at) ||
+        a.relation.id.localeCompare(b.relation.id),
+    );
+  if (relations.length > 0) {
+    lines.push('', '## Relations', '');
+    for (const { side, other } of relations) {
+      lines.push(
+        `- ${relationNames[side]}: ${other.key}: ${other.issue.title.trim()} (${statusNames[other.issue.status]})`,
       );
     }
   }

@@ -20,9 +20,9 @@ import {
 // Success criterion 2, the server's half (#211): the read paths that have a route of their own, as every kind of
 // person. Pull is in `pull-paths.spec.ts`. The titles name the routes, and `coverage.spec.ts` checks that.
 //
-// There is no route that returns one issue, an alias, a comment, an Activity entry or search results: they all travel
-// through pull (the web client resolves a URL, an old ID and a search against its local copy). That is a path of this
-// suite too: `coverage.spec.ts` fails when a route appears that the inventory in `paths.ts` doesn't know.
+// The routes that return issues, comments, Activity or search results as JSON (#405) are in
+// `issue-api-paths.spec.ts`; the web client still resolves a URL, an old ID and a search against its local copy, from
+// pull. `coverage.spec.ts` fails when a route appears that the inventory in `paths.ts` doesn't know.
 
 /** What the owner of W alone may read in the export: the rows of the world that the owner may receive. */
 const exportedByOwner = (row: TrackedRow) =>
@@ -86,6 +86,27 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       for (const row of world.rows.filter((candidate) => candidate.workspace === 'X')) {
         for (const needle of row.needles) expectAbsent(response.text, needle, `${row.name} is another workspace's`);
         expectAbsent(response.text, row.id, 'answer');
+      }
+    });
+
+    it('lists every relation of the workspace once for the owner, who sees both ends of each, and no one else’s', async () => {
+      const response = await as_('owner').get(`/api/workspaces/${world.workspaceId}/export`);
+      const listed = (JSON.parse(response.text) as { relations: { id: string }[] }).relations.map((row) => row.id);
+      const expected = world.rows
+        .filter((row) => row.workspace === 'W' && row.entity === 'issue_relation' && row.to.includes('owner'))
+        .map((row) => row.id);
+      expect(expected.length).toBeGreaterThan(3);
+      expect(listed.sort()).toEqual(expected.sort());
+    });
+
+    it('gives no relation to a member who is not an owner: 403, and no relation id in the body', async () => {
+      const relationIds = world.rows.filter((row) => row.entity === 'issue_relation').map((row) => row.id);
+      expect(relationIds.length).toBeGreaterThan(3);
+      for (const viewer of ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
+        const response = await as_(viewer).get(`/api/workspaces/${world.workspaceId}/export`);
+        expect(response.status, label(viewer)).toBe(403);
+        for (const id of relationIds) expectAbsent(response.text, id, `${label(viewer)}: a relation`);
+        expectAbsent(response.text, '"relations"', label(viewer));
       }
     });
 

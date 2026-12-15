@@ -84,7 +84,14 @@ describe('SaveViewButton', () => {
       name: 'Urgent in Web',
       scope: 'project',
       project_id: WEB,
-      filters: { status: ['todo', 'in_progress'], priority: ['urgent'] },
+      filters: {
+        version: 2,
+        match: 'all',
+        conditions: [
+          { field: 'status', op: 'is_any_of', values: ['todo', 'in_progress'] },
+          { field: 'priority', op: 'is_any_of', values: ['urgent'] },
+        ],
+      },
       layout: 'board',
     });
     expect(router.push).toHaveBeenCalledWith(`/acme/views/${args.id}`);

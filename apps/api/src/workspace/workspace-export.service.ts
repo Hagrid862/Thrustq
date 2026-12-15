@@ -6,6 +6,7 @@ import {
   type WorkspaceExport,
 } from '@thrustq/shared';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { RateLimitedException } from '../common/errors.js';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
@@ -15,6 +16,7 @@ import {
   issue,
   issueAlias,
   issueLabel,
+  issueRelation,
   label,
   project,
   team,
@@ -212,7 +214,57 @@ export class WorkspaceExportService {
         if (rows.length < batchSize) break;
       }
     }
+    await write('\n  ],\n  "relations": [');
+    await this.writeRelations(tx, actor, write, batchSize);
     await write('\n  ]\n}\n');
+  }
+
+  /**
+   * The relations (P15) in batches by id, each once for both of its issues. Both ends go through the same view as the
+   * issues do (`projectVisibleTo`): for an owner that is every relation of the workspace, and a view that saw less
+   * would never export a relation to an issue it does not export.
+   */
+  private async writeRelations(
+    tx: Transaction,
+    { userId, workspaceId }: Actor,
+    write: ExportSink['write'],
+    batchSize: number,
+  ): Promise<void> {
+    const first = alias(issue, 'relation_first');
+    const second = alias(issue, 'relation_second');
+    let after: string | null = null;
+    let wrote = false;
+    for (;;) {
+      const rows: (typeof issueRelation.$inferSelect)[] = await tx
+        .select({ relation: issueRelation })
+        .from(issueRelation)
+        .innerJoin(first, eq(first.id, issueRelation.issueId))
+        .innerJoin(second, eq(second.id, issueRelation.relatedIssueId))
+        .where(
+          and(
+            eq(issueRelation.workspaceId, workspaceId),
+            projectVisibleTo(userId, first.projectId),
+            projectVisibleTo(userId, second.projectId),
+            after === null ? undefined : gt(issueRelation.id, after),
+          ),
+        )
+        .orderBy(asc(issueRelation.id))
+        .limit(batchSize)
+        .then((found) => found.map((row) => row.relation));
+      if (rows.length === 0) break;
+      after = rows[rows.length - 1]?.id ?? after;
+      const items = rows.map((row) => ({
+        id: row.id,
+        issueId: row.issueId,
+        relatedIssueId: row.relatedIssueId,
+        type: row.type,
+        createdBy: row.createdBy,
+        createdAt: iso(row.createdAt),
+      }));
+      await write(`${wrote ? ',' : ''}${items.map((item) => `\n    ${JSON.stringify(item)}`).join(',')}`);
+      wrote = true;
+      if (rows.length < batchSize) break;
+    }
   }
 
   /** The issues of one batch, with their labels, previous IDs, comments and Activity read for the whole batch at once. */
@@ -243,10 +295,13 @@ export class WorkspaceExportService {
       .from(activityEvent)
       .where(isAnyUuid(activityEvent.issueId, ids))
       .orderBy(asc(activityEvent.createdAt), asc(activityEvent.id));
+    // The projects a `moved` entry names, and the other issue a relation entry names: both are `activity_event_ref`s.
     const moves = new Map<string, Partial<Record<ActivityEventRefSide, MoveEnd>>>();
-    const moveIds = events.filter((event) => event.kind === 'moved').map((event) => event.id);
-    if (moveIds.length > 0) {
-      const refs = await tx.select().from(activityEventRef).where(isAnyUuid(activityEventRef.activityEventId, moveIds));
+    const refIds = events
+      .filter((event) => event.kind === 'moved' || event.kind === 'relation_added' || event.kind === 'relation_removed')
+      .map((event) => event.id);
+    if (refIds.length > 0) {
+      const refs = await tx.select().from(activityEventRef).where(isAnyUuid(activityEventRef.activityEventId, refIds));
       for (const ref of refs) {
         const sides = moves.get(ref.activityEventId) ?? {};
         sides[ref.side] = { projectId: ref.projectId, identifier: `${prefixes.get(ref.projectId)}-${ref.number}` };
@@ -298,7 +353,11 @@ export class WorkspaceExportService {
           kind: event.kind,
           data: event.data,
           commentId: event.commentId,
-          moved: moves.get(event.id) ?? null,
+          moved: event.kind === 'moved' ? (moves.get(event.id) ?? null) : null,
+          relatedIssue:
+            event.kind === 'relation_added' || event.kind === 'relation_removed'
+              ? (moves.get(event.id)?.other ?? null)
+              : null,
           createdAt: iso(event.createdAt),
         })),
       };

@@ -99,6 +99,10 @@
         "workspace_id": "01939000-0000-7000-8000-000000000001",
         "name": "Web",
         "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+        "cycles_enabled": false,
+        "cycle_length_weeks": 2,
+        "cycle_start_weekday": 1,
+        "cycle_settings_by": null,
         "created_at": "2026-12-01T08:00:00.000Z",
         "updated_at": "2026-12-01T08:00:00.000Z"
       }
@@ -156,6 +160,7 @@
         "creator_id": "01939000-0000-7000-8000-0000000000a0",
         "parent_id": null,
         "due_date": null,
+        "cycle_id": null,
         "created_at": "2026-12-02T08:00:00.000Z",
         "updated_at": "2026-12-02T08:00:00.000Z"
       },
@@ -172,6 +177,7 @@
         "creator_id": "01939000-0000-7000-8000-0000000000a0",
         "parent_id": null,
         "due_date": null,
+        "cycle_id": null,
         "created_at": "2026-12-02T08:00:00.000Z",
         "updated_at": "2026-12-02T08:00:00.000Z"
       }
@@ -367,6 +373,10 @@
                 "workspace_id": "01939000-0000-7000-8000-000000000001",
                 "name": "Web",
                 "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -448,6 +458,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -469,6 +480,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -673,6 +685,10 @@
                 "workspace_id": "01939000-0000-7000-8000-000000000001",
                 "name": "Web",
                 "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -754,6 +770,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -775,6 +792,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -979,6 +997,10 @@
                 "workspace_id": "01939000-0000-7000-8000-000000000001",
                 "name": "Web",
                 "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -1060,6 +1082,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -1081,6 +1104,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -1297,6 +1321,10 @@
                 "workspace_id": "01939000-0000-7000-8000-000000000001",
                 "name": "Web",
                 "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
                 "created_at": "2026-12-01T08:00:00.000Z",
                 "updated_at": "2026-12-01T08:00:00.000Z"
               }
@@ -1378,6 +1406,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -1399,6 +1428,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-02T08:00:00.000Z"
               }
@@ -2417,6 +2447,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }
@@ -2540,6 +2571,7 @@
                 "creator_id": "01939000-0000-7000-8000-0000000000a0",
                 "parent_id": null,
                 "due_date": null,
+                "cycle_id": null,
                 "created_at": "2026-12-02T08:00:00.000Z",
                 "updated_at": "2026-12-09T10:00:00.000Z"
               }

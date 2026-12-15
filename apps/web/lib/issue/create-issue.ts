@@ -30,11 +30,22 @@ export type Draft = {
   priority: IssuePriority;
   assigneeId: string | null;
   labelIds: readonly string[];
+  /** A cycle of the project's team (#426, P2), or `null` for none. */
+  cycleId: string | null;
 };
 
 /** A draft with only what the opener decided: the project, and a status when a board column's "+" set one. */
 export function emptyDraft(projectId: string, status: IssueStatus = 'backlog'): Draft {
-  return { title: '', description: '', projectId, status, priority: 'none', assigneeId: null, labelIds: [] };
+  return {
+    title: '',
+    description: '',
+    projectId,
+    status,
+    priority: 'none',
+    assigneeId: null,
+    labelIds: [],
+    cycleId: null,
+  };
 }
 
 /**
@@ -48,6 +59,7 @@ export function hasContent(draft: Draft, initial: Draft): boolean {
     draft.status !== initial.status ||
     draft.priority !== initial.priority ||
     draft.assigneeId !== initial.assigneeId ||
+    draft.cycleId !== initial.cycleId ||
     draft.labelIds.length > 0
   );
 }
@@ -75,6 +87,7 @@ export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create
     ...(draft.priority === 'none' ? {} : { priority: draft.priority }),
     ...(draft.assigneeId === null ? {} : { assignee_id: draft.assigneeId }),
     ...(draft.labelIds.length === 0 ? {} : { label_ids: [...draft.labelIds] }),
+    ...(draft.cycleId === null ? {} : { cycle_id: draft.cycleId }),
   };
 }
 

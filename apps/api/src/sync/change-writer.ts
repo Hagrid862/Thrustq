@@ -1,5 +1,5 @@
 import type { SyncChangeOp, SyncEntity } from '@thrustq/shared';
-import { and, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, eq, inArray, lte, or, sql } from 'drizzle-orm';
 import type { Transaction } from '../database/database.js';
 import {
   activityEvent,
@@ -10,6 +10,7 @@ import {
   issue,
   issueAlias,
   issueLabel,
+  issueRelation,
   workspaceCounter,
 } from '../database/schema.js';
 import { type ChangeTarget, changeTargetsOfRows, currentChangeTargets, type ScopeRows } from './change-scope.js';
@@ -119,6 +120,14 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
     ),
     issue_label: await ids(
       tx.select({ id: issueLabel.id }).from(issueLabel).where(eq(issueLabel.issueId, issueId)).orderBy(issueLabel.id),
+    ),
+    // Either end: the row's scope names the project of both issues, so a move changes it on both sides.
+    issue_relation: await ids(
+      tx
+        .select({ id: issueRelation.id })
+        .from(issueRelation)
+        .where(or(eq(issueRelation.issueId, issueId), eq(issueRelation.relatedIssueId, issueId)))
+        .orderBy(issueRelation.id),
     ),
     comment: await ids(
       tx.select({ id: comment.id }).from(comment).where(eq(comment.issueId, issueId)).orderBy(comment.id),

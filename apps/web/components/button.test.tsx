@@ -46,14 +46,18 @@ describe('Button', () => {
     );
     const button = screen.getByRole('button', { name: 'Create issue' });
     expect(button.getAttribute('aria-keyshortcuts')).toBe('C');
-    expect(screen.getByText('C').getAttribute('aria-hidden')).toBe('true');
+    const hint = button.querySelector('[data-shortcut-hint]');
+    expect(hint?.getAttribute('data-shortcut-hint')).toBe('C');
+    expect(hint?.getAttribute('aria-hidden')).toBe('true');
+    // The hint is not text content: the visible text is the label, so the name starts with it (WCAG 2.5.3).
+    expect(button.textContent).toBe('Create issue');
   });
 
   it('writes a ⌘ / Ctrl shortcut from the registry, for both platforms until it knows', () => {
     render(<Button shortcut="command-menu">Search</Button>);
     const button = screen.getByRole('button', { name: 'Search' });
     expect(button.getAttribute('aria-keyshortcuts')).toBe('Meta+K Control+K');
-    expect(screen.getByText('Ctrl K').getAttribute('aria-hidden')).toBe('true');
+    expect(button.querySelector('[data-shortcut-hint]')?.getAttribute('data-shortcut-hint')).toBe('Ctrl K');
   });
 
   it('activates with Enter and Space', async () => {

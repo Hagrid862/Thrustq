@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type MutationEnvelope,
   type MutationResultEntry,
@@ -7,6 +7,7 @@ import {
   type PushRequest,
 } from '@thrustq/shared';
 import { and, eq, ne, sql } from 'drizzle-orm';
+import { CLOCK, type Clock } from '../common/clock.js';
 import { errorForLog, toApiIssues } from '../common/errors.js';
 import { Database, type Transaction } from '../database/database.js';
 import { clientMutationResult } from '../database/schema.js';
@@ -52,6 +53,7 @@ export class PushService {
   constructor(
     private readonly database: Database,
     private readonly permissions: PermissionService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /** Throws `NotFoundException` (not a member) or `ConflictException` (the client is another person's). */
@@ -65,10 +67,12 @@ export class PushService {
       .limit(1);
     if (foreign) throw new ConflictException(CONFLICT_MESSAGE);
 
+    // One instant for the whole push, so a batch that crosses UTC midnight lays out its cycles on one day.
+    const now = this.clock.now();
     const results: MutationResultEntry[] = [];
     for (const mutation of request.mutations) {
       try {
-        results.push(await this.database.transaction((tx) => this.once(tx, actor, request.client_id, mutation)));
+        results.push(await this.database.transaction((tx) => this.once(tx, actor, request.client_id, mutation, now)));
       } catch (error) {
         if (error instanceof ConflictException) throw error;
         // Rolled back and not stored: the client sends it again. Later mutations are not run.
@@ -95,6 +99,7 @@ export class PushService {
     actor: Actor,
     clientId: string,
     mutation: MutationEnvelope,
+    now: Date,
   ): Promise<MutationResultEntry> {
     const { mutation_id: mutationId } = mutation;
     // Two pushes of the same mutation (a retry racing the original) run one after the other: the second waits here,
@@ -111,7 +116,7 @@ export class PushService {
       return mutationResultSchema.parse({ ...stored.result, mutation_id: mutationId, status: stored.outcome });
     }
 
-    const entry = await this.run(tx, actor, mutation);
+    const entry = await this.run(tx, actor, mutation, now);
     if (entry.status === 'error') throw new Error('A run never answers error');
     const { mutation_id: _, status, ...result } = entry;
     await tx.insert(clientMutationResult).values({
@@ -126,7 +131,12 @@ export class PushService {
   }
 
   /** The order of checks (sync-protocol.md): name, arguments, membership, then the handler's own checks. */
-  private async run(tx: Transaction, actor: Actor, mutation: MutationEnvelope): Promise<MutationResultEntry> {
+  private async run(
+    tx: Transaction,
+    actor: Actor,
+    mutation: MutationEnvelope,
+    now: Date,
+  ): Promise<MutationResultEntry> {
     const { mutation_id: mutationId, name } = mutation;
     const definition = mutationRegistry.get(name);
     const handler = handlerFor(name);
@@ -146,7 +156,12 @@ export class PushService {
       // A savepoint: a rejection undoes the handler's writes, and the rejection is still stored in `tx`.
       const result = await tx.transaction(async (savepoint) => {
         await this.permissions.assertMember(savepoint, actor);
-        const output = await handler(args.data, { tx: savepoint, actor, permissions: this.permissions });
+        const output = await handler(args.data, {
+          tx: savepoint,
+          actor,
+          permissions: this.permissions,
+          now,
+        });
         // A result that doesn't match the registry is a bug: thrown, so nothing is stored.
         return definition.result.parse(output) as Record<string, unknown>;
       });

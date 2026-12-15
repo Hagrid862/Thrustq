@@ -158,6 +158,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     rows.team_member.filter((row) => teams.has(row.team_id)),
   );
   add(
+    'cycle',
+    rows.cycle.filter((row) => teams.has(row.team_id)),
+  );
+  add(
     'project',
     rows.project.filter((row) => projects.has(row.id)),
   );
@@ -177,6 +181,11 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
   add(
     'issue_label',
     rows.issue_label.filter((row) => issues.has(row.issue_id)),
+  );
+  // A relation is received only by people who can see both of its issues.
+  add(
+    'issue_relation',
+    rows.issue_relation.filter((row) => issues.has(row.issue_id) && issues.has(row.related_issue_id)),
   );
   add(
     'comment',
@@ -261,6 +270,7 @@ export class LocalCopy {
     this.removeWhere('issue_alias', (row) => projects.has(row.project_id as string));
     this.removeWhere('team', (row) => teams.has(row.id as string));
     this.removeWhere('team_member', (row) => teams.has(row.team_id as string));
+    this.removeWhere('cycle', (row) => teams.has(row.team_id as string));
   }
 
   private removeWhere(entity: SyncEntity, test: (row: Row) => boolean): void {
@@ -279,6 +289,8 @@ export class LocalCopy {
       for (const child of ['issue_alias', 'issue_label', 'comment', 'activity_event', 'assignment_marker'] as const) {
         this.removeWhere(child, under);
       }
+      // Either end: a relation is held only while both issues are.
+      this.removeWhere('issue_relation', (row) => row.issue_id === id || row.related_issue_id === id);
     }
     this.table(entity).delete(id);
   }
@@ -339,6 +351,8 @@ function outOfScope(
       return seen.teams.has(row.id as string) ? null : 'a team the person cannot see';
     case 'team_member':
       return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
+    case 'cycle':
+      return seen.teams.has(row.team_id as string) ? null : 'a team the person cannot see';
     case 'project':
       return seen.projects.has(row.id as string) ? null : 'a project the person cannot see';
     case 'project_member':
@@ -349,6 +363,10 @@ function outOfScope(
       return issueSeen(row.issue_id) && seen.projects.has(row.project_id as string)
         ? null
         : 'an issue or a project the person cannot see';
+    case 'issue_relation':
+      return issueSeen(row.issue_id) && issueSeen(row.related_issue_id)
+        ? null
+        : 'an issue in a project the person cannot see';
     case 'issue_label':
     case 'comment':
     case 'activity_event':
@@ -543,6 +561,21 @@ export function checkActivity(before: World, after: World, actorIds: readonly st
     for (const labelId of was) {
       if (!is.has(labelId))
         expect(issue.id, 'label_removed', `label ${labelId} removed`, (data) => (data as Row)?.label_id === labelId);
+    }
+  }
+  // A relation added or removed has an entry on both of its issues (#424, P15).
+  const relationsBefore = byId(before.rows.issue_relation);
+  const relationsAfter = byId(after.rows.issue_relation);
+  for (const [id, row] of relationsAfter) {
+    if (relationsBefore.has(id)) continue;
+    for (const issueId of [row.issue_id, row.related_issue_id]) {
+      expect(issueId as string, 'relation_added', `relation ${id} added`);
+    }
+  }
+  for (const [id, row] of relationsBefore) {
+    if (relationsAfter.has(id)) continue;
+    for (const issueId of [row.issue_id, row.related_issue_id]) {
+      expect(issueId as string, 'relation_removed', `relation ${id} removed`);
     }
   }
   const commentsBefore = byId(before.rows.comment);

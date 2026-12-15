@@ -18,9 +18,11 @@ import {
   createActivityEvent,
   createActivityEventRef,
   createComment,
+  createCycle,
   createIssue,
   createIssueAlias,
   createIssueLabel,
+  createIssueRelation,
   createLabel,
   createProject,
   createProjectMember,
@@ -100,6 +102,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const owner = await createWorkspaceMember(db, { workspaceId, role: 'owner' });
       const team = await createTeam(db, { workspaceId });
       const member = await createTeamMember(db, { teamId: team.id });
+      const theCycle = await createCycle(db, { teamId: team.id });
       const project = await createProject(db, { teamId: team.id, access: 'private' });
       const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
       const theIssue = await createIssue(db, {
@@ -125,6 +128,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         owner,
         team,
         member,
+        cycle: theCycle,
         project,
         projectMember,
         issue: theIssue,
@@ -182,6 +186,9 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       team_member: async () => {
         expect(await upserted('team_member', f.member.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
       },
+      cycle: async () => {
+        expect(await upserted('cycle', f.cycle.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
       project: async () => {
         expect(await upserted('project', f.project.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
@@ -203,6 +210,21 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         expect(f.oldAlias.projectId).not.toBe(f.project.id);
         expect(await upserted('issue_alias', f.oldAlias.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id, refProjectId: f.oldAlias.projectId }),
+        );
+      },
+      issue_relation: async () => {
+        // The issue's project, and the other issue's project as a reference when it is another one.
+        const sameProject = await createIssue(database.db, { projectId: f.project.id, creatorId: f.owner.userId });
+        const within = await createIssueRelation(database.db, { issueId: f.issue.id, relatedIssueId: sameProject.id });
+        expect(await upserted('issue_relation', within.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+        // To an issue of another project: both projects, the issue's own first.
+        const elsewhere = await createIssueRelation(database.db, { issueId: f.issue.id });
+        const [theirs] = await database.db.select().from(issue).where(eq(issue.id, elsewhere.relatedIssueId));
+        expect(theirs?.projectId).not.toBe(f.project.id);
+        expect(await upserted('issue_relation', elsewhere.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, refProjectId: theirs?.projectId }),
         );
       },
       issue_label: async () => {
@@ -298,7 +320,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
     it('registers the data model scopes', () => {
       const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
       expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label']);
-      expect(byScope('team')).toEqual(['team', 'team_member']);
+      expect(byScope('team')).toEqual(['team', 'team_member', 'cycle']);
       expect(byScope('user')).toEqual(['assignment_marker', 'saved_view']);
       expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
     });

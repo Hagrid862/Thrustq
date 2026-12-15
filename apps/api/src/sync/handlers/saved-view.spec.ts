@@ -309,6 +309,71 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
     });
   });
 
+  describe('filters v2 (#420)', () => {
+    const v2 = {
+      version: 2,
+      match: 'any',
+      conditions: [
+        { field: 'status', op: 'is_none_of', values: ['done', 'canceled'] },
+        { field: 'assignee', op: 'is_any_of', values: [null] },
+        { field: 'label', op: 'is_empty' },
+      ],
+    };
+
+    it('stores a v2 filter as sent, under the same mutation names, and a pull brings it back as sent', async () => {
+      const before = await baseline(owner());
+      const id = await makeView(owner(), { filters: v2 });
+      expect(await rowOf(id)).toMatchObject({ filters: v2 });
+      expect(viewChanges(await since(owner(), before))).toEqual([
+        expect.objectContaining({ id, op: 'upsert', row: expect.objectContaining({ filters: v2 }) }),
+      ]);
+    });
+
+    it('keeps an MVP view as it was stored, and delivers it unchanged', async () => {
+      const mvp = { status: ['todo'], assignee_ids: [null, owner()] };
+      const before = await baseline(owner());
+      const id = await makeView(owner(), { filters: mvp });
+      expect(await rowOf(id)).toMatchObject({ filters: mvp });
+      expect(viewChanges(await since(owner(), before))).toEqual([
+        expect.objectContaining({ id, row: expect.objectContaining({ filters: mvp }) }),
+      ]);
+    });
+
+    it('replaces the MVP filters with v2 on an update, and an equal v2 after that is a no-op', async () => {
+      const id = await makeView(owner(), { filters: { status: ['todo'] } });
+      expect(await update(owner(), id, { filters: v2 })).toMatchObject({ status: 'applied' });
+      expect(await rowOf(id)).toMatchObject({ filters: v2 });
+      const logged = (await changesOf(id)).length;
+      // The same filter with its keys in another order is the same filter.
+      const reordered = { conditions: [...v2.conditions].map((c) => ({ ...c })), match: 'any', version: 2 };
+      expect(await update(owner(), id, { filters: reordered })).toMatchObject({ status: 'applied' });
+      expect(await changesOf(id)).toHaveLength(logged);
+      expect(await update(owner(), id, { filters: { ...v2, match: 'all' } })).toMatchObject({ status: 'applied' });
+      expect(await changesOf(id)).toHaveLength(logged + 1);
+    });
+
+    it('rejects a filter that is neither shape, mixes them, or has a bad condition', async () => {
+      const bad = [
+        { version: 2, match: 'some', conditions: [] },
+        { version: 2, match: 'all' },
+        { version: 3, match: 'all', conditions: [] },
+        { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: ['blocked'] }] },
+        { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: [] }] },
+        { version: 2, match: 'all', conditions: [{ field: 'label', op: 'is_empty', values: [] }] },
+        { version: 2, match: 'all', conditions: [{ field: 'due', op: 'is_empty' }] },
+        {
+          version: 2,
+          match: 'all',
+          conditions: Array.from({ length: 21 }, () => ({ field: 'label', op: 'is_empty' })),
+        },
+        { ...v2, status: ['todo'] },
+      ];
+      for (const filters of bad) {
+        expect(code(await create(owner(), { filters })), JSON.stringify(filters)).toBe('validation_failed');
+      }
+    });
+  });
+
   describe('saved_view.delete', () => {
     it('removes the view and sends a delete to the owner', async () => {
       const id = await makeView(teamMember());

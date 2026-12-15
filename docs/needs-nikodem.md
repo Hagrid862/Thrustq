@@ -63,3 +63,125 @@ Blocks: nothing. The Figwright plugin never connected while these screens were b
 
 1. Open the Thrustq file in Figma with the Figwright plugin running, or compare by eye. Screens: team settings (#180), project settings (#182), create project (#181), create issue (#105), invite people and pending invitations (#98), issue page with properties, description, comments, activity and sub-issues (#187, #188, #107, #120, #125, #203), project list (#189, #190), board (#111, #191, #192), My issues and team list (#110), filters (#198, #199), command menu and search (#193, #194, #195, #118, #131).
 2. Click through in a real browser: sign in, create a team and a project, create issues with `C`, edit one by keyboard, drag a card, filter, press `⌘K` and `/`, go offline and back. Open an issue for anything that is wrong.
+
+## #404 API tokens: compare the screen with Figma and try it on the live app
+
+Blocks: nothing. There is no Figma page for "API tokens" (the Figwright plugin was not connected either), so the page follows `docs/design`: the workspace menu has a new item **API tokens** (its own group, below Settings), the page is `/{workspace}/settings/tokens`.
+
+1. Decide whether the screen needs a design. If so, ask an agent for a Figma page, referencing #404. Otherwise nothing to do.
+2. After the first deploy with it (#141), make a token for yourself on the live app, call `GET /api/auth/me` with it (`curl -H 'Authorization: Bearer tq_pat_…'`), check **Last used** in the list, then revoke it and check the call answers 401. This also confirms on the real edge that `TRUSTED_PROXY_HOPS` counts failed token lookups per your own address.
+
+## #405 Try the issue API once against production
+
+Blocks: nothing. The endpoints work and are tested without it; this is the check that the production deploy, the proxy and a real token agree (#141 first).
+
+1. In the web app open **API tokens** (workspace menu), make a **Read only** token that expires in 7 days, and copy it.
+2. Run the first two examples of [the issue API guide](guides/api.md) against your domain (`GET /api/auth/me`, then `GET /api/workspaces/$WS/issues?limit=3`) and check that the answers are your own issues.
+3. Make a **Read and write** token only when an agent needs it (#406), and keep it out of the repository.
+
+## #407 Run the GitHub import against production
+
+Blocks: planning in Thrustq (#403): the issues of this repository are not in the production workspace until you run it. Needs the deploy (#141) and the workspace.
+
+1. In the workspace, make the team and the three projects of `scripts/import-github-issues/mapping.json` (team `Thrustq`, projects `Backend`, `Frontend`, `Infra`), or edit the file to the names you have. Issues with none of the labels `backend`, `frontend`, `infra` go to the team's Triage project.
+2. In the web app open **API tokens**, make a **Read and write** token that expires in 7 days, and keep it out of the repository.
+3. Log in to the GitHub CLI (`gh auth status`), then from the repository root, with your own domain (the `web` one):
+
+   ```bash
+   export THRUSTQ_URL=https://<web domain>
+   read -rs THRUSTQ_TOKEN && export THRUSTQ_TOKEN
+   node scripts/import-github-issues/src/main.ts --dry-run      # counts must match `gh issue list --state all`
+   node scripts/import-github-issues/src/main.ts --limit 10     # a trial
+   node scripts/import-github-issues/src/main.ts                # the import, about 10 minutes
+   node scripts/import-github-issues/src/main.ts                # again: must say 0 created
+   node scripts/import-github-issues/src/main.ts --verify       # all match; check the 20 listed issues by hand
+   ```
+
+4. Revoke the token. Details and what to do when it stops half way: [the import guide](guides/import-github.md).
+
+## #406 Connect Claude to Thrustq through the MCP server
+
+Blocks: nothing in development (the server is tested against the real API and has been run with Claude Code against a local stack). This is the one step that needs your account and your machine, after the deploy (#141); it blocks the switch of planning to Thrustq (#408).
+
+1. Build the server on your machine: `pnpm install && pnpm --filter '@thrustq/mcp...' build`.
+2. In the web app make a **Read only** token (7 to 30 days). Add the server to Claude Code with the line in [the MCP guide](guides/mcp.md#claude-code), `THRUSTQ_URL=https://thrustq.hagrido.com`. Never `--scope project`: that would commit the token.
+3. Ask Claude to "list my Thrustq teams and my open issues". Check `/mcp` says Connected.
+4. Only when the planning agents need to change issues, make a **Read and write** token, and replace the server (`claude mcp remove thrustq`, add it again). If a token ever leaks, follow [If a token leaks](guides/mcp.md#if-a-token-leaks).
+5. Decide whether the package should be published to npm (a public name, `npm publish` from `packages/mcp`). Nothing is published, and nothing needs it: the server runs from a clone.
+
+## #408 Switch planning from GitHub Issues to Thrustq
+
+Blocks: nothing in development. Until you set the switch date, GitHub Issues stay the source and the old rules (`gh issue`, `Closes #N`) apply. This is the last step of the epic #403 and needs #141 (deploy), #407 (import) and #406 (MCP). The rules for agents are written already ([How work is tracked](progress-mvp.md#how-work-is-tracked)); nothing on GitHub is frozen, locked or changed until you run the commands below. Nothing is deleted at any step.
+
+1. **Run the production import** ([#407 above](#407-run-the-github-import-against-production)). Open issues are imported as Todo, so the open work moves with it: the deploy follow-ups #142 to #146, the decisions in #373 and the accessibility follow-up #391 (the dry run lists each of them as `would #142 todo`, and so on). Nothing else is needed to move them. Closed issues come as Done or Canceled.
+2. **Check the open work is there.** In Thrustq open the team and look for the seven issues (search `Imported from GitHub #142`, and so on for #143 to #146, #373, #391). Check that the header link of one of them opens its GitHub issue.
+3. **Make the tokens and add two servers** ([#406 above](#406-connect-claude-to-thrustq-through-the-mcp-server)). Keep the tokens out of the repository. The server for everyone, workers included, is read only and in the user scope; the one that can write is added only for the orchestrator's own directory (the `local` scope of `claude mcp add` is per directory):
+
+   ```bash
+   # a Read only token: every session, so the workers read their issue with get_issue
+   claude mcp add thrustq --scope user -e THRUSTQ_URL=https://thrustq.hagrido.com -e THRUSTQ_TOKEN=<read token> -- node /absolute/path/to/Thrustq/packages/mcp/dist/index.js
+   # a Read and write token: run in the orchestrator's directory only (never --scope project)
+   claude mcp add thrustq-write -e THRUSTQ_URL=https://thrustq.hagrido.com -e THRUSTQ_TOKEN=<read and write token> -- node /absolute/path/to/Thrustq/packages/mcp/dist/index.js
+   ```
+
+   This is a convention, not isolation: do not start a worker in the directory that has `thrustq-write`.
+4. **Set the date.** In `docs/progress-mvp.md` replace `Planning moved to Thrustq on: not yet` by the date (`2026-MM-DD`), by hand or by telling the orchestrator, and say "the switch is on" in the thread. From then on the agents read, write and close issues in Thrustq.
+5. **Tell GitHub** (run these yourself on the switch date; an agent does not touch the issues). Set the date first: `SWITCH=2026-MM-DD`, and your Thrustq address in `THRUSTQ=https://thrustq.hagrido.com`.
+
+   Find the pinned issues (read only). Today they are the epic #403 and its five issues #404 to #408:
+
+   ```bash
+   gh api graphql -f query='query { repository(owner:"Hagrid862", name:"Thrustq") { pinnedIssues(first: 10) { nodes { issue { number title } } } } }' \
+     --jq '.data.repository.pinnedIssues.nodes[].issue | "#\(.number) \(.title)"'
+   ```
+
+   Put the note on the epic #403, as a comment (the pin stays, nothing is edited):
+
+   ```bash
+   gh issue comment 403 --body "Planning moved to Thrustq on $SWITCH. New work is planned in Thrustq ($THRUSTQ). The issues and the roadmap (docs/roadmap-mvp.md) here are frozen and stay readable: every issue in Thrustq that came from here starts with \`Imported from GitHub #N · <link>\`, which links back. GitHub stays for code, pull requests and CI."
+   ```
+
+   Lock the issues opened from the switch date on, each with a short message that points to Thrustq. First run the `gh issue list` line alone and look at what it lists (it leaves out locked issues, so running the loop again later only handles the new ones):
+
+   ```bash
+   gh issue list --state all --limit 200 --search "created:>=$SWITCH is:unlocked" --json number --jq '.[].number' | while read -r n; do
+     gh issue comment "$n" --body "Planning moved to Thrustq ($THRUSTQ). This issue is locked; please raise it there."
+     gh issue lock "$n" --reason resolved
+   done
+   ```
+
+   Optional, so that nobody opens a new issue by mistake: ask an agent for a pull request with `.github/ISSUE_TEMPLATE/config.yml` (`blank_issues_enabled: false` and a `contact_links` entry that points to Thrustq). Do **not** turn off Issues for the repository (`gh repo edit --enable-issues=false`): that would hide every existing issue, and the issues must stay readable.
+6. **Optional: make the pull request check required.** The workflow `Pull request body` (`.github/workflows/pr-body.yml`, [what it checks](guides/setup.md#pull-request-check)) runs on every pull request. Add `names-an-issue` to the required checks of `dev` in the repository settings (branch protection) if you want a failing check to block the merge; the orchestrator reads it anyway.
+
+If the switch goes wrong (the MCP does not work, a token leaks), set the date line back to `not yet`: the agents go back to GitHub issues, which were never changed.
+
+## Post-MVP plan
+
+Blocks: nothing. The [post-MVP roadmap](roadmap-post-mvp.md) is planned so that every issue can be built by an agent. These are the parts only you can do, whenever you like:
+
+1. **Decide** and tell an agent, referencing the issue:
+   - The sign-in wording: Figma's or the build's ([#373](https://github.com/Hagrid862/Thrustq/issues/373)). The other #373 items are decided (roadmap decision P18).
+   - Archived projects: should their issues leave My issues and search, and should archived projects be listed and unarchived (#204)?
+   - The first-user rule (D17, finding 1 of the [security review](guides/security-review-mvp.md)).
+   - Whether deleting issues is wanted (today Canceled covers it).
+   - Whether web push is ever wanted. It would need VAPID keys you generate and keep; it is not planned (roadmap decision P11).
+   - Fifteen cycle details the first cycles issues ([#419](https://github.com/Hagrid862/Thrustq/issues/419)) had to choose, listed in [cycles, open points](product/cycles.md#open-points) (points 11 to 15 are from [#426](https://github.com/Hagrid862/Thrustq/issues/426), the settings and the picker: the picker offers only the running and upcoming cycles of a team with cycles on, the Cycle row is hidden for an issue in no cycle of a team with cycles off, the row has no key of its own, the create form drops its cycle when the project is of another team, and an empty name takes a cycle's name off. There is no Figma frame for the cycle settings or the picker: they follow the settings pages and the existing pickers; points 6 to 10 are from [#421](https://github.com/Hagrid862/Thrustq/issues/421): an issue may be put in a cycle of a team with cycles off or in an ended cycle, the entry for a cycle cleared by a move names no cycle, the workspace export does not carry cycles yet, and an offline create in a cycle is dropped if its empty upcoming cycle is deleted first): days between two cycles after a start-day change, where the first cycle starts when cycles are turned on, turning off keeps the running cycle, number reuse, and a first cycle that is shorter than its length after cycles were off. Say so if one should differ.
+   - Three relation details the first relations issue ([#424](https://github.com/Hagrid862/Thrustq/issues/424)) had to choose, decision 48 of the [sync protocol](architecture/sync-protocol.md#decisions-made-here): a relation cannot be added or removed while either issue is in an archived project (the same rule as every issue change); `A blocks B` and `B blocks A` may both exist (nothing in P15 forbids a loop, and a cycle of blocks is not checked); and a person who sees only one issue reads "another issue" in its Activity, never the other's key. Say so if one should differ.
+   - Four relation details the relations-in-the-API issue ([#430](https://github.com/Hagrid862/Thrustq/issues/430)) had to choose, in [the API guide](guides/api.md#relations): adding a duplicate relation through the API or the MCP does **not** cancel the issue (P15's "mark as duplicate of" is the web screen's two mutations; an agent sends `set_issue_status` itself); the export gets a `relations` member and `version` stays `1`, because adding a member is not a break by the format's own rule; an issue answers at most 100 relations, oldest first, as it does for sub-issues; the MCP's `remove_relation` names a relation by its type and the other issue, not by an id. Say so if one should differ.
+   - Relations in the screens ([#429](https://github.com/Hagrid862/Thrustq/issues/429)): four details it had to choose, listed in [#429 Relations screens](#429-the-relations-screens-have-no-figma-frame). Say so if one should differ.
+2. **Look** at the new screens when they land. None has a Figma frame: inbox, notification settings, cycles, webhooks, relations, the bulk edit bar, the new filter controls. Draw them, or accept the build. The pixel comparison left in #373 needs the Figwright plugin open in Figma.
+3. **Run** the Linear ([#454](https://github.com/Hagrid862/Thrustq/issues/454)) and Jira ([#458](https://github.com/Hagrid862/Thrustq/issues/458)) importers against real accounts, with your own keys, only if you want that data in Thrustq. They are built and tested on recorded fixtures.
+4. **Production:** nothing new to set. Email notifications ([#445](https://github.com/Hagrid862/Thrustq/issues/445)) use the Resend setup of #78; webhook secrets ([#440](https://github.com/Hagrid862/Thrustq/issues/440)) are encrypted with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable means rotating every webhook secret.
+
+## #422 The new filter controls have no Figma frame
+
+Blocks: nothing. Filters v2 ([#422](https://github.com/Hagrid862/Thrustq/issues/422)) added a "Match all / any" switch, an "is / is not" switch per section, "No label" and "No assignee" rows, the operator in chips ("Label is not Bug") and the "+n" overflow chip. They are built from `segmented/control` and `filter/chip`, following the filter page of the design. Draw them in Figma (the Figwright plugin did not answer when this was built) or accept the build; what was built is in [components.md](design/components.md#filters-and-saved-views-24).
+
+## #429 The relations screens have no Figma frame
+
+Blocks: nothing. Relations in the issue view and the command menu ([#429](https://github.com/Hagrid862/Thrustq/issues/429)) are built from the design documents, not from a frame: the Relations block follows the sub-issues rows, the blocked icon is Tabler's `ban`, and the issue menu and `⌘K` use the same four commands. What was built is in [components.md](design/components.md#issue-view-blocks-38-page-components-21604) and [icons.md](design/icons.md). Draw it in Figma or accept the build. Four details the roadmap does not decide, so the build chose:
+
+1. **"Duplicated by" is shown.** P15 names "duplicate of" only. The other end of a duplicate (the issue that was duplicated) needs a place and a remove button, so its block has a fifth group "Duplicated by". Without it that side could not remove the relation.
+2. **"Mark as duplicate of" is two mutations, not atomic** (as decision 48 of the sync protocol says): the relation, then Canceled. If the server refuses the relation (an archived project, an issue that lost visibility) the issue is still canceled. Removing a duplicate relation later does not undo the cancel; the status is changed back like any status.
+3. **The blocked icon ignores the issue's own status.** It shows while a blocker is open, also on an issue that is Done or Canceled itself (P15 says "an open blocker", nothing else). Say so if closed issues should not show it.
+4. **Adding is from `⌘K` and the issue menu only** (the issue's scope). The Relations block has no "Add relation" button, and there is no shortcut key: P15 and the shortcut table name none.

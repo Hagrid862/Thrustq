@@ -1,0 +1,78 @@
+import { z } from 'zod';
+
+// Cycles (docs/product/cycles.md, decisions P1 to P3). A cycle belongs to one team, runs a whole number of weeks, and
+// starts and ends on whole days in UTC. This file holds the settings' limits and the pure date arithmetic, so the API
+// that creates cycles and any client that previews them agree on one rule.
+
+export const CYCLE_LENGTH_WEEKS_MIN = 1;
+export const CYCLE_LENGTH_WEEKS_MAX = 4;
+/** What a new team gets before an owner chooses: two weeks, starting on Monday. */
+export const CYCLE_DEFAULT_LENGTH_WEEKS = 2;
+export const CYCLE_DEFAULT_START_WEEKDAY = 1;
+/** Thrustq keeps the current cycle and this many after it (P1). */
+export const CYCLE_UPCOMING_COUNT = 2;
+
+/** 1 to 4 weeks. */
+export const cycleLengthWeeksSchema = z.int().min(CYCLE_LENGTH_WEEKS_MIN).max(CYCLE_LENGTH_WEEKS_MAX);
+
+/** The day a cycle starts on: 0 is Sunday, 1 Monday, … 6 Saturday (`Date#getUTCDay`, PostgreSQL `extract(dow …)`). */
+export const cycleStartWeekdaySchema = z.int().min(0).max(6);
+
+export type CycleSettings = {
+  readonly lengthWeeks: number;
+  readonly startWeekday: number;
+};
+
+const DAY_MS = 86_400_000;
+
+function toUtcMs(date: string): number {
+  const [year, month, day] = date.split('-').map(Number);
+  return Date.UTC(year as number, (month as number) - 1, day as number);
+}
+
+/** `YYYY-MM-DD` of an instant, in UTC. */
+export function utcDate(instant: Date): string {
+  return instant.toISOString().slice(0, 10);
+}
+
+/** The date `days` after `date` (before, when negative). */
+export function addDays(date: string, days: number): string {
+  return utcDate(new Date(toUtcMs(date) + days * DAY_MS));
+}
+
+/** 0 (Sunday) to 6 (Saturday). */
+export function weekdayOf(date: string): number {
+  return new Date(toUtcMs(date)).getUTCDay();
+}
+
+/** The first date on or after `date` that falls on `weekday`. */
+export function onOrAfterWeekday(date: string, weekday: number): string {
+  return addDays(date, (weekday - weekdayOf(date) + 7) % 7);
+}
+
+/** The last date on or before `date` that falls on `weekday`. */
+export function onOrBeforeWeekday(date: string, weekday: number): string {
+  return addDays(date, -((weekdayOf(date) - weekday + 7) % 7));
+}
+
+/** The last day of a cycle that starts on `startsOn`. The end day belongs to the cycle. */
+export function cycleEndsOn(startsOn: string, lengthWeeks: number): string {
+  return addDays(startsOn, lengthWeeks * 7 - 1);
+}
+
+/** The dates of a cycle that is already running on `today`: the latest start day on or before it, a full length long. */
+export function currentCycleDates(today: string, settings: CycleSettings): { startsOn: string; endsOn: string } {
+  const startsOn = onOrBeforeWeekday(today, settings.startWeekday);
+  return { startsOn, endsOn: cycleEndsOn(startsOn, settings.lengthWeeks) };
+}
+
+/** The dates of the cycle after one that ended on `previousEndsOn`: it starts on the first start day after it. */
+export function nextCycleDates(previousEndsOn: string, settings: CycleSettings): { startsOn: string; endsOn: string } {
+  const startsOn = onOrAfterWeekday(addDays(previousEndsOn, 1), settings.startWeekday);
+  return { startsOn, endsOn: cycleEndsOn(startsOn, settings.lengthWeeks) };
+}
+
+/** What people read for a cycle: its name, or "Cycle {number}" without one (docs/product/cycles.md, P1). */
+export function cycleLabel(cycle: { readonly number: number; readonly name: string | null }): string {
+  return cycle.name ?? `Cycle ${cycle.number}`;
+}

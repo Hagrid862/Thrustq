@@ -1,27 +1,21 @@
 // Rows on the wire (docs/architecture/sync-protocol.md#rows-on-the-wire): every synced table, every column sent.
 // Response schemas: unknown keys are dropped, so a newer server's extra columns don't break an older client.
 import { z } from 'zod';
+import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
+import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
+import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
-import {
-  dateSchema,
-  savedViewLayoutSchema,
-  savedViewScopeSchema,
-  timestampSchema,
-  uniqueList,
-  uuidSchema,
-} from './types.js';
+import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
 
-/** `saved_view.filters`: each key an array, `null` in `assignee_ids` for "Unassigned" (data model). */
-export const savedViewFiltersSchema = z.strictObject({
-  status: uniqueList(issueStatusSchema).optional(),
-  priority: uniqueList(issuePrioritySchema).optional(),
-  label_ids: uniqueList(uuidSchema).optional(),
-  assignee_ids: uniqueList(uuidSchema.nullable()).optional(),
-  project_ids: uniqueList(uuidSchema).optional(),
-});
+/**
+ * `saved_view.filters` as a request takes it: the v2 filter (`version: 2`, `match`, `conditions`, #420) or the MVP shape
+ * (each key an array, `null` in `assignee_ids` for "Unassigned"), which stored views and older clients still have. The
+ * mutations keep their names: this is a new optional shape of the same argument (sync-protocol.md, Versioning).
+ */
+export const savedViewFiltersSchema = z.union([issueFilterSchema, legacySavedViewFiltersSchema]);
 export type SavedViewFilters = z.infer<typeof savedViewFiltersSchema>;
 
 /** Text columns of rows are not re-checked for length: the server checked them on write. */
@@ -64,10 +58,28 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     default_project_id: uuidSchema,
+    /** Cycles (docs/product/cycles.md): off until an owner turns them on in team settings. */
+    cycles_enabled: z.boolean(),
+    cycle_length_weeks: cycleLengthWeeksSchema,
+    /** 0 is Sunday … 6 Saturday. */
+    cycle_start_weekday: cycleStartWeekdaySchema,
+    /** The owner who last changed the cycle settings, `null` before the first change. */
+    cycle_settings_by: uuidSchema.nullable(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
   team_member: z.object({ id, team_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  /** `starts_on` and `ends_on` are whole days in UTC; the end day belongs to the cycle. */
+  cycle: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema,
+    number: z.int().positive(),
+    name: z.string().nullable(),
+    starts_on: dateSchema,
+    ends_on: dateSchema,
+    created_at: timestampSchema,
+  }),
   /** Not `next_issue_number`. */
   project: z.object({
     id,
@@ -94,6 +106,8 @@ export const syncRowSchemas = {
     creator_id: uuidSchema,
     parent_id: uuidSchema.nullable(),
     due_date: dateSchema.nullable(),
+    /** The issue's cycle, in the team that owns its project (docs/product/cycles.md, P2). */
+    cycle_id: uuidSchema.nullable(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -105,6 +119,19 @@ export const syncRowSchemas = {
     created_at: timestampSchema,
   }),
   issue_label: z.object({ id, issue_id: uuidSchema, label_id: uuidSchema, created_at: timestampSchema }),
+  /**
+   * A relation between two issues (P15): `issue_id` blocks, or is a duplicate of, `related_issue_id`; `related` is
+   * stored once, in id order. Delivered only to people who can see both issues.
+   */
+  issue_relation: z.object({
+    id,
+    workspace_id: uuidSchema,
+    issue_id: uuidSchema,
+    related_issue_id: uuidSchema,
+    type: issueRelationTypeSchema,
+    created_by: uuidSchema,
+    created_at: timestampSchema,
+  }),
   comment: z.object({
     id,
     issue_id: uuidSchema,
@@ -145,7 +172,8 @@ export const syncRowSchemas = {
     scope: savedViewScopeSchema,
     project_id: uuidSchema.nullable(),
     team_id: uuidSchema.nullable(),
-    filters: z.object(savedViewFiltersSchema.shape),
+    // A response: a shape this build doesn't know reads as no filters rather than failing the pull.
+    filters: z.union([issueFilterSchema, z.object(legacySavedViewFiltersSchema.shape)]),
     layout: savedViewLayoutSchema,
     created_at: timestampSchema,
     updated_at: timestampSchema,

@@ -61,6 +61,10 @@ const READ_PATHS: readonly ReadPath[] = [
   { name: 'comments: under the issue’s current project', reads: entities('comment') },
   { name: 'labels on an issue: under the issue’s project', reads: entities('issue_label') },
   {
+    name: 'relations: the row reaches only people who can see both issues, and follows a move',
+    reads: entities('issue_relation'),
+  },
+  {
     name: 'My issues and the new marker: the person’s own, and only while they see the project',
     reads: entities('assignment_marker', 'issue'),
   },

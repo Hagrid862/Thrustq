@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { ApiTokenScope } from '@thrustq/shared';
 import type { Request, Response } from 'express';
 import { SessionService } from '../auth/session.service.js';
 import { SessionCookie } from '../auth/session-cookie.js';
@@ -6,6 +7,11 @@ import { SessionCookie } from '../auth/session-cookie.js';
 /** The signed-in person a request acts for. The workspace comes from the request itself (sync-protocol.md). */
 export interface RequestUser {
   readonly userId: string;
+  /**
+   * Set when the request came with an API token instead of the session cookie. It acts as the person and never has
+   * more than they do; `scope` only narrows what the route that opted in lets it do.
+   */
+  readonly credential?: { readonly kind: 'api_token'; readonly id: string; readonly scope: ApiTokenScope };
 }
 
 /**

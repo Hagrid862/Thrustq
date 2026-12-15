@@ -21,7 +21,7 @@ describe('the mutation registry', () => {
 
   it('has the named mutations of the data model, with the online ones marked', () => {
     const online = mutationRegistry.definitions.filter((definition) => definition.online).map((d) => d.name);
-    expect(mutationRegistry.names).toHaveLength(33);
+    expect(mutationRegistry.names).toHaveLength(38);
     expect(online).toEqual([
       'issue.move',
       'label.create',
@@ -32,6 +32,8 @@ describe('the mutation registry', () => {
       'team.rename',
       'team_member.add',
       'team_member.remove',
+      'team.set_cycle_settings',
+      'cycle.rename',
       'project.create',
       'project.rename',
       'project.set_access',
@@ -82,6 +84,19 @@ describe('mutation arguments', () => {
     expect(valid('issue.create', { id: id('d4'), project_id: id('c1'), title: 'A', description: null })).toBe(false);
   });
 
+  it('name a relation by two different issues and a known type, and refuse a relation of an issue to itself', () => {
+    const base = { issue_id: id('d1'), related_issue_id: id('d2'), type: 'blocks' };
+    for (const name of ['issue_relation.add', 'issue_relation.remove'] as const) {
+      expect(valid(name, base)).toBe(true);
+      expect(valid(name, { ...base, type: 'related' })).toBe(true);
+      expect(valid(name, { ...base, type: 'duplicate_of' })).toBe(true);
+      expect(valid(name, { ...base, type: 'parent' })).toBe(false);
+      expect(valid(name, { ...base, related_issue_id: id('d1') })).toBe(false);
+      // The row's id is the server's, never an argument.
+      expect(valid(name, { ...base, id: id('e2') })).toBe(false);
+    }
+  });
+
   it('tie saved view scopes to project_id and team_id', () => {
     const base = { id: id('f9'), name: 'Mine', filters: { status: ['todo'] }, layout: 'board' };
     expect(valid('saved_view.create', { ...base, scope: 'project', project_id: id('c1') })).toBe(true);
@@ -97,6 +112,34 @@ describe('mutation arguments', () => {
     expect(valid('saved_view.create', { ...base, filters: { assignee_ids: [null, id('a1')] } })).toBe(true);
     expect(valid('saved_view.create', { ...base, filters: { status: ['blocked'] } })).toBe(false);
     expect(valid('saved_view.create', { ...base, filters: { sort: 'title' } })).toBe(false);
+  });
+
+  it('take v2 saved view filters beside the MVP shape, under the same mutation names (#420)', () => {
+    const base = { id: id('f9'), name: 'Mine', scope: 'my_issues', layout: 'list' };
+    const v2 = (conditions: unknown[], match = 'any') => ({ version: 2, match, conditions });
+    const some = { field: 'status', op: 'is_none_of', values: ['done'] };
+    expect(valid('saved_view.create', { ...base, filters: v2([some]) })).toBe(true);
+    expect(valid('saved_view.create', { ...base, filters: v2([]) })).toBe(true);
+    expect(valid('saved_view.create', { ...base, filters: v2([{ field: 'label', op: 'is_empty' }]) })).toBe(true);
+    expect(
+      valid('saved_view.create', { ...base, filters: v2([{ field: 'assignee', op: 'is_any_of', values: [null] }]) }),
+    ).toBe(true);
+    expect(valid('saved_view.update', { saved_view_id: id('f9'), filters: v2([some], 'all') })).toBe(true);
+    // Mixed shapes, a wrong value for the field, values on an `is_empty`, and no values on `is_any_of` are refused.
+    expect(valid('saved_view.create', { ...base, filters: { ...v2([some]), status: ['todo'] } })).toBe(false);
+    expect(
+      valid('saved_view.create', { ...base, filters: v2([{ field: 'status', op: 'is_any_of', values: ['x'] }]) }),
+    ).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: v2([{ field: 'label', op: 'is_empty', values: [] }]) })).toBe(
+      false,
+    );
+    expect(
+      valid('saved_view.create', { ...base, filters: v2([{ field: 'status', op: 'is_any_of', values: [] }]) }),
+    ).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: v2([some], 'some') })).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: { version: 3, match: 'all', conditions: [] } })).toBe(false);
+    const many = Array.from({ length: 21 }, () => some);
+    expect(valid('saved_view.create', { ...base, filters: v2(many) })).toBe(false);
   });
 
   it('need at least one change in saved_view.update', () => {

@@ -6,6 +6,8 @@ import { MailModule } from '../mail/mail.module.js';
 import { PermissionModule } from '../permission/permission.module.js';
 import { RateLimitModule } from '../rate-limit/rate-limit.module.js';
 import { WorkspaceModule } from '../workspace/workspace.module.js';
+import { ApiTokenController } from './api-token.controller.js';
+import { ApiTokenService } from './api-token.service.js';
 import { AuthController } from './auth.controller.js';
 import { CurrentUserService } from './current-user.service.js';
 import { SessionService } from './session.service.js';
@@ -19,20 +21,22 @@ const codeKey = (config: Config): Buffer =>
 
 /**
  * Sign-in and sessions: `POST /api/auth/sign-in` asks for the email, `POST /api/auth/sign-in/confirm` uses it and sets
- * the session cookie, `GET /api/auth/me` says who is signed in and `POST /api/auth/sign-out` ends the session. The
- * session guard (`ActorModule`) uses the exported `SessionService` and `SessionCookie`.
+ * the session cookie, `GET /api/auth/me` says who is signed in and `POST /api/auth/sign-out` ends the session.
+ * `/api/tokens` makes, lists and revokes personal access tokens. The actor guard (`ActorModule`) uses the exported
+ * `SessionService`, `SessionCookie` and `ApiTokenService`.
  */
 @Module({
   imports: [InvitationModule, MailModule, PermissionModule, RateLimitModule, WorkspaceModule],
-  controllers: [AuthController],
+  controllers: [AuthController, ApiTokenController],
   providers: [
     SignInService,
     SignInConfirmService,
     SessionService,
+    ApiTokenService,
     SessionCookie,
     CurrentUserService,
     { provide: SIGN_IN_CODE_KEY, inject: [CONFIG], useFactory: codeKey },
   ],
-  exports: [SessionService, SessionCookie],
+  exports: [SessionService, ApiTokenService, SessionCookie],
 })
 export class AuthModule {}

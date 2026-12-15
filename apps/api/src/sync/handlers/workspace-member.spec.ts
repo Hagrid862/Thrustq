@@ -32,6 +32,7 @@ import {
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createComment,
+  createCycle,
   createIssue,
   createProject,
   createProjectMember,
@@ -82,6 +83,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
     const web = await createTeam(db, { workspaceId });
     const other = await createTeam(db, { workspaceId });
     const secret = await createProject(db, { teamId: web.id, access: 'private' });
+    const cycle = await createCycle(db, { teamId: web.id });
     await createTeamMember(db, { teamId: web.id, userId: ana });
     await createProjectMember(db, { projectId: secret.id, userId: ana });
     await createTeamMember(db, { teamId: other.id, userId: ana });
@@ -100,6 +102,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       web,
       other,
       secret,
+      cycle,
       anas: await assigned(ana),
       omars: await assigned(omar),
     };
@@ -578,9 +581,12 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'issue.set_assignee',
       'issue.set_due_date',
       'issue.set_parent',
+      'issue.set_cycle',
       'issue.move',
       'issue.add_label',
       'issue.remove_label',
+      'issue_relation.add',
+      'issue_relation.remove',
       'comment.create',
       'comment.edit',
       'comment.delete',
@@ -606,6 +612,8 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
         'workspace_member.remove': { user_id: w.ben },
         'team.create': { id: uuid7(), name: 'New', default_project: { id: uuid7(), prefix: 'NEWT' }, member_ids: [] },
         'team.rename': { team_id: w.web.id, name: 'Renamed' },
+        'team.set_cycle_settings': { team_id: w.web.id, cycles_enabled: true },
+        'cycle.rename': { cycle_id: w.cycle.id, name: 'Renamed' },
         'team_member.add': { team_id: w.web.id, user_id: w.ben },
         'team_member.remove': { team_id: w.web.id, user_id: w.omar },
         'project.create': { ...project, access: 'public' },

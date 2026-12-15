@@ -14,7 +14,10 @@ function deleteWhere(tx: StoreTransaction, entity: SyncEntity, matches: (row: An
   return ids;
 }
 
-/** Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers. */
+/**
+ * Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers, and the
+ * relations that name them on either end.
+ */
 function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void {
   if (issueIds.size === 0) return;
   const underIssue = (row: AnyRow) => issueIds.has(row.issue_id as string);
@@ -23,6 +26,11 @@ function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void
   for (const entity of ['issue_alias', 'issue_label', 'comment', 'assignment_marker'] as const) {
     deleteWhere(tx, entity, underIssue);
   }
+  deleteWhere(
+    tx,
+    'issue_relation',
+    (row) => issueIds.has(row.issue_id as string) || issueIds.has(row.related_issue_id as string),
+  );
   for (const id of issueIds) tx.deleteConfirmed('issue', id);
 }
 
@@ -42,6 +50,7 @@ function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
   const teams = new Set(purge.teams);
   if (teams.size > 0) {
     deleteWhere(tx, 'team_member', (row) => teams.has(row.team_id as string));
+    deleteWhere(tx, 'cycle', (row) => teams.has(row.team_id as string));
     for (const id of teams) tx.deleteConfirmed('team', id);
   }
 }

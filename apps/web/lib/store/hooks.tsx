@@ -12,6 +12,7 @@ import {
   countAssignedIssues,
   type IssueByKey,
   type IssueGroup,
+  type IssueRelationEntry,
   type IssueScope,
   LIST_STATUS_ORDER,
   type MoveTargets,
@@ -19,10 +20,15 @@ import {
   Query,
   Selection,
   selectCommentAuthor,
+  selectCycleProgress,
+  selectCyclesOf,
   selectHasNewAssignment,
+  selectIsBlocked,
   selectIssueByKey,
+  selectIssueCycle,
   selectIssueGroups,
   selectIssueLabels,
+  selectIssueRelations,
   selectLabels,
   selectMoveTargets,
   selectNewAssignmentCount,
@@ -159,6 +165,23 @@ export function useProjectsOf(teamId: string, options: { archived?: boolean } = 
   return useQuery(`projects:${teamId}:${archived}`, (query) => selectProjectsOf(query, teamId, { archived }));
 }
 
+/** A team's cycles, the earliest first. */
+export function useCyclesOf(teamId: string | null | undefined): SyncRow<'cycle'>[] {
+  return useQuery(`cycles:${teamId}`, (query) => (teamId ? selectCyclesOf(query, teamId) : []));
+}
+
+/** The cycle an issue is in, if any. */
+export function useIssueCycle(issueId: string | null | undefined): SyncRow<'cycle'> | undefined {
+  return useQuery(`issue-cycle:${issueId}`, (query) => (issueId ? selectIssueCycle(query, issueId) : undefined));
+}
+
+/** A cycle's progress: its issues in Done and its issues except the Canceled ones. */
+export function useCycleProgress(cycleId: string | null | undefined): { done: number; total: number } {
+  return useQuery(`cycle-progress:${cycleId}`, (query) =>
+    cycleId ? selectCycleProgress(query, cycleId) : { done: 0, total: 0 },
+  );
+}
+
 /** Every team in the local copy by name: the person's own, and all of them for an owner. */
 export function useTeams(): SyncRow<'team'>[] {
   return useQuery('teams', selectTeams);
@@ -249,6 +272,20 @@ export function useHasNewAssignment(issueId: string, userId: string): boolean {
 
 export function useIssueLabels(issueId: string): SyncRow<'label'>[] {
   return useQuery(`labels:${issueId}`, (query) => selectIssueLabels(query, issueId));
+}
+
+/** The relations of an issue the person may read, each seen from this issue (P15); none while there is no identity. */
+export function useIssueRelations(issueId: string, userId: string | null | undefined): IssueRelationEntry[] {
+  return useQuery(`relations:${issueId}:${userId}`, (query) =>
+    userId ? selectIssueRelations(query, issueId, userId) : [],
+  );
+}
+
+/** Whether an issue has an open blocker the person can see (the "blocked" icon of a row or a card). */
+export function useIsBlocked(issueId: string, userId: string | null | undefined): boolean {
+  return useQuery(`blocked:${issueId}:${userId}`, (query) =>
+    userId ? selectIsBlocked(query, issueId, userId) : false,
+  );
 }
 
 /** The name and former-member mark of a comment's author. `null` while the directory has no entry for them. */

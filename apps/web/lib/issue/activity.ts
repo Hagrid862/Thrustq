@@ -1,6 +1,6 @@
 'use client';
 
-import type { ActivityEventKind, SyncRow } from '@thrustq/shared';
+import { type ActivityEventKind, cycleLabel, type SyncRow } from '@thrustq/shared';
 import { type CommentAuthor, type Query, selectCommentAuthor, useQuery } from '../store';
 import { type ActivityNames, activityText, type MoveEnd } from './activity-text';
 import { issueKey } from './issue-key';
@@ -66,11 +66,15 @@ function namesOf(query: Query): ActivityNames {
       const project = issue ? query.row('project', issue.project_id) : undefined;
       return issue && project ? issueKey(project.prefix, issue) : null;
     },
+    cycle: (cycleId) => {
+      const cycle = query.row('cycle', cycleId);
+      return cycle ? cycleLabel(cycle) : null;
+    },
   };
 }
 
 /**
- * The end of a move the viewer holds a reference for. The pull sends an `activity_event_ref` only for a project the
+ * The end of a move, or the other issue of a relation entry, the viewer holds a reference for. The pull sends an `activity_event_ref` only for a project the
  * person can see (decision 30), so a side without one, or whose project row isn't in the copy, stays `null`: it is
  * "another project" and nothing of it is read from anywhere else.
  */
@@ -87,10 +91,13 @@ function moveEnd(query: Query, eventId: string, side: SyncRow<'activity_event_re
 export function selectActivityLine(query: Query, eventId: string): ActivityLine | null {
   const event = query.row('activity_event', eventId);
   if (!event) return null;
+  const none = { from: null, to: null, other: null };
   const ends =
     event.kind === 'moved'
-      ? { from: moveEnd(query, eventId, 'from'), to: moveEnd(query, eventId, 'to') }
-      : { from: null, to: null };
+      ? { ...none, from: moveEnd(query, eventId, 'from'), to: moveEnd(query, eventId, 'to') }
+      : event.kind === 'relation_added' || event.kind === 'relation_removed'
+        ? { ...none, other: moveEnd(query, eventId, 'other') }
+        : none;
   return {
     actor: selectCommentAuthor(query, event.actor_id),
     actorId: event.actor_id,

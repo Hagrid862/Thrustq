@@ -1,15 +1,24 @@
 import {
   type ActivityEventKind,
   type ActivityEventRefSide,
+  API_TOKEN_NAME_MAX_LENGTH,
+  type ApiTokenScope,
   activityEventKindSchema,
   activityEventRefSideSchema,
+  apiTokenScopeSchema,
   appliedResultSchema,
+  CYCLE_DEFAULT_LENGTH_WEEKS,
+  CYCLE_DEFAULT_START_WEEKDAY,
+  CYCLE_LENGTH_WEEKS_MAX,
+  CYCLE_LENGTH_WEEKS_MIN,
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
+  type IssueRelationType,
   type IssueStatus,
   invitationKindSchema,
   issuePrioritySchema,
+  issueRelationTypeSchema,
   issueStatusSchema,
   type LabelColor,
   labelColorSchema,
@@ -36,6 +45,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   check,
   customType,
   date,
@@ -165,11 +175,23 @@ export const team = pgTable(
       .references(() => workspace.id, { onDelete: 'restrict' }),
     name: text().notNull(),
     defaultProjectId: uuid().notNull(),
+    /** Cycles (docs/product/cycles.md, P1). Off until an owner turns them on: `team.set_cycle_settings`. */
+    cyclesEnabled: boolean().notNull().default(false),
+    cycleLengthWeeks: smallint().notNull().default(CYCLE_DEFAULT_LENGTH_WEEKS),
+    /** 0 is Sunday … 6 Saturday, as `extract(dow …)`. */
+    cycleStartWeekday: smallint().notNull().default(CYCLE_DEFAULT_START_WEEKDAY),
+    /** The owner who last changed the cycle settings: the person named by a rollover's Activity entry (P3). */
+    cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('team_default_project_id_unique').on(t.defaultProjectId),
+    check(
+      'team_cycle_length_weeks_check',
+      sql`${t.cycleLengthWeeks} between ${number(CYCLE_LENGTH_WEEKS_MIN)} and ${number(CYCLE_LENGTH_WEEKS_MAX)}`,
+    ),
+    check('team_cycle_start_weekday_check', sql`${t.cycleStartWeekday} between 0 and 6`),
     // The target of the composite foreign key that keeps a project in its team's workspace.
     unique('team_id_workspace_id_unique').on(t.id, t.workspaceId),
     // The Triage project belongs to this team. Deferred in the migration.
@@ -198,6 +220,42 @@ export const teamMember = pgTable(
   (t) => [
     unique('team_member_team_id_user_id_unique').on(t.teamId, t.userId),
     index('team_member_user_id_idx').on(t.userId),
+  ],
+);
+
+/**
+ * A team's cycle (docs/product/cycles.md, P1). `number` counts per team from 1 and never changes, so "Cycle 5" stays
+ * Cycle 5 when the dates of a cycle that has not started are laid out again. `starts_on` and `ends_on` are whole days in
+ * UTC and `ends_on` belongs to the cycle. Rows are created and removed only by the cycle service; issues join a cycle
+ * with `issue.cycle_id` (#421).
+ */
+export const cycle = pgTable(
+  'cycle',
+  {
+    id: id(),
+    /** Copied from the team, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    teamId: uuid().notNull(),
+    number: integer().notNull(),
+    /** Optional. Without one a cycle is shown as "Cycle {number}". */
+    name: text(),
+    startsOn: date({ mode: 'string' }).notNull(),
+    endsOn: date({ mode: 'string' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('cycle_team_id_number_unique').on(t.teamId, t.number),
+    // The team, in the same workspace as the cycle.
+    foreignKey({
+      name: 'cycle_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('restrict'),
+    index('cycle_team_id_starts_on_idx').on(t.teamId, t.startsOn),
+    check('cycle_name_check', isName(t.name)),
+    check('cycle_dates_check', sql`${t.endsOn} >= ${t.startsOn}`),
   ],
 );
 
@@ -351,11 +409,17 @@ export const issue = pgTable(
     parentId: uuid(),
     /** `YYYY-MM-DD`, without a time zone. */
     dueDate: date({ mode: 'string' }),
+    /**
+     * The issue's cycle, in the team that owns its project (P2). Set from #421 on; not on the wire until then.
+     * Restrict: a cycle with issues is never deleted.
+     */
+    cycleId: uuid().references(() => cycle.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('issue_project_id_number_unique').on(t.projectId, t.number),
+    index('issue_cycle_id_idx').on(t.cycleId).where(sql`${t.cycleId} is not null`),
     // The target of the parent foreign key.
     unique('issue_id_project_id_unique').on(t.id, t.projectId),
     foreignKey({
@@ -437,6 +501,42 @@ export const issueLabel = pgTable(
   ],
 );
 
+/**
+ * A relation between two issues (P15, docs/product/glossary.md "relation"): `issue_id` blocks, or is a duplicate of,
+ * `related_issue_id`. `related` is stored once, in id order (`issue_id` < `related_issue_id`), so one row is both
+ * sides. One row per pair and type. Rows are written and removed only by `issue_relation.add` and `.remove`; people
+ * who can see both issues receive the row, nobody else.
+ */
+export const issueRelation = pgTable(
+  'issue_relation',
+  {
+    id: id(),
+    /** Copied from the issues' project, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    relatedIssueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    type: text().$type<IssueRelationType>().notNull(),
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_relation_issue_id_related_issue_id_type_unique').on(t.issueId, t.relatedIssueId, t.type),
+    index('issue_relation_related_issue_id_idx').on(t.relatedIssueId),
+    check('issue_relation_type_check', isOneOf(t.type, issueRelationTypeSchema.options)),
+    check('issue_relation_distinct_check', sql`${t.issueId} <> ${t.relatedIssueId}`),
+    // `related` has no direction: one row, in id order.
+    check('issue_relation_related_order_check', sql`${t.type} <> 'related' or ${t.issueId} < ${t.relatedIssueId}`),
+  ],
+);
+
 /** Only the author edits or deletes. Deleting removes the row. */
 export const comment = pgTable(
   'comment',
@@ -485,7 +585,10 @@ export const activityEvent = pgTable(
   ],
 );
 
-/** The projects named by a `moved` entry, apart from it so each viewer gets only the ones they can see. */
+/**
+ * The projects named by a `moved` entry, and the other issue of a relation entry (`side` `other`: its project and
+ * number), apart from the entry so each viewer gets only the ones they can see.
+ */
 export const activityEventRef = pgTable(
   'activity_event_ref',
   {
@@ -823,6 +926,8 @@ export type NewWorkspaceMember = typeof workspaceMember.$inferInsert;
 export type Team = typeof team.$inferSelect;
 export type NewTeam = typeof team.$inferInsert;
 export type TeamMember = typeof teamMember.$inferSelect;
+export type Cycle = typeof cycle.$inferSelect;
+export type NewCycle = typeof cycle.$inferInsert;
 export type NewTeamMember = typeof teamMember.$inferInsert;
 export type Project = typeof project.$inferSelect;
 export type NewProject = typeof project.$inferInsert;
@@ -834,9 +939,49 @@ export type IssueAlias = typeof issueAlias.$inferSelect;
 export type NewIssueAlias = typeof issueAlias.$inferInsert;
 export type Label = typeof label.$inferSelect;
 export type NewLabel = typeof label.$inferInsert;
+export type IssueRelation = typeof issueRelation.$inferSelect;
+export type NewIssueRelation = typeof issueRelation.$inferInsert;
 export type IssueLabel = typeof issueLabel.$inferSelect;
 export type NewIssueLabel = typeof issueLabel.$inferInsert;
 export type Comment = typeof comment.$inferSelect;
+/**
+ * A personal access token (epic #403): the secret `tq_pat_<base64url>` is shown once at creation and only its SHA-256 is
+ * stored, like a session. Valid while `revoked_at` is null and `expires_at` is in the future. `last_used_at` is written
+ * at most once a minute. Server-only: it doesn't sync.
+ */
+export const apiToken = pgTable(
+  'api_token',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    /** SHA-256 of the whole token, prefix included. */
+    tokenHash: bytea().notNull(),
+    scope: text().$type<ApiTokenScope>().notNull(),
+    /** Required, at most a year after `created_at`. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('api_token_token_hash_unique').on(t.tokenHash),
+    index('api_token_user_id_idx').on(t.userId),
+    // The cleanup job's lookup (jobs/cleanup.ts).
+    index('api_token_expires_at_idx').on(t.expiresAt),
+    check('api_token_token_hash_check', sql`octet_length(${t.tokenHash}) = 32`),
+    check('api_token_scope_check', isOneOf(t.scope, apiTokenScopeSchema.options)),
+    check('api_token_name_check', sql`char_length(${t.name}) > 0 and ${isAtMost(t.name, API_TOKEN_NAME_MAX_LENGTH)}`),
+    // After it was made and 365 days at most, plus a day for a leap year. The API refuses more than 365.
+    check(
+      'api_token_expires_at_check',
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '366 days'`,
+    ),
+  ],
+);
+
 export type NewComment = typeof comment.$inferInsert;
 export type ActivityEvent = typeof activityEvent.$inferSelect;
 export type NewActivityEvent = typeof activityEvent.$inferInsert;
@@ -857,3 +1002,4 @@ export type Invitation = typeof invitation.$inferSelect;
 export type NewInvitation = typeof invitation.$inferInsert;
 export type RateLimitCounter = typeof rateLimitCounter.$inferSelect;
 export type SessionRow = typeof session.$inferSelect;
+export type ApiTokenRow = typeof apiToken.$inferSelect;

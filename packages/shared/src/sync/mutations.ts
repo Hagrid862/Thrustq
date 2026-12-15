@@ -1,8 +1,10 @@
 // Every named mutation of protocol version 1: arguments, result and the online-only flag
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
+import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
+import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
@@ -40,6 +42,7 @@ export const issueCreate = defineMutation({
     label_ids: uniqueList(uuidSchema).optional(),
     due_date: dateSchema.nullable().optional(),
     parent_id: uuidSchema.nullable().optional(),
+    cycle_id: uuidSchema.nullable().optional(),
   }),
   result: issueNumber,
   online: false,
@@ -108,12 +111,45 @@ export const issueSetParent = defineMutation({
   online: false,
 });
 
+/** A cycle of the team that owns the issue's project, or `null` to take the issue out of its cycle (P2). */
+export const issueSetCycle = defineMutation({
+  name: 'issue.set_cycle',
+  args: issueField({ cycle_id: uuidSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
 /** The result is the number in the new project. */
 export const issueMove = defineMutation({
   name: 'issue.move',
   args: issueField({ project_id: uuidSchema }),
   result: issueNumber,
   online: true,
+});
+
+/**
+ * A relation between two issues (P15). `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the
+ * order does not matter. Needs both issues visible; an issue is not related to itself. The row's id is the server's.
+ */
+const relationArgs = z
+  .strictObject({ issue_id: uuidSchema, related_issue_id: uuidSchema, type: issueRelationTypeSchema })
+  .refine((args) => args.issue_id !== args.related_issue_id, {
+    message: 'An issue is not related to itself',
+    path: ['related_issue_id'],
+  });
+
+export const issueRelationAdd = defineMutation({
+  name: 'issue_relation.add',
+  args: relationArgs,
+  result: empty,
+  online: false,
+});
+
+export const issueRelationRemove = defineMutation({
+  name: 'issue_relation.remove',
+  args: relationArgs,
+  result: empty,
+  online: false,
 });
 
 export const commentCreate = defineMutation({
@@ -260,6 +296,41 @@ export const teamMemberRemove = defineMutation({
   online: true,
 });
 
+// Cycles (docs/product/cycles.md): owners only, online. Issues join cycles with `issue.set_cycle`, any member who can see the issue, offline.
+
+/**
+ * Turns cycles on or off for a team and sets their length and start day. A key left out keeps its value. Turning on
+ * creates the current cycle and the next two; a new length or start day applies from the next cycle that has not
+ * started; turning off removes upcoming cycles that have no issues.
+ */
+export const teamSetCycleSettings = defineMutation({
+  name: 'team.set_cycle_settings',
+  args: z
+    .strictObject({
+      team_id: uuidSchema,
+      cycles_enabled: z.boolean().optional(),
+      cycle_length_weeks: cycleLengthWeeksSchema.optional(),
+      cycle_start_weekday: cycleStartWeekdaySchema.optional(),
+    })
+    .refine(
+      (args) =>
+        args.cycles_enabled !== undefined ||
+        args.cycle_length_weeks !== undefined ||
+        args.cycle_start_weekday !== undefined,
+      { message: 'Needs at least one of cycles_enabled, cycle_length_weeks, cycle_start_weekday' },
+    ),
+  result: empty,
+  online: true,
+});
+
+/** `name: null` removes the name: the cycle is then just "Cycle {number}". */
+export const cycleRename = defineMutation({
+  name: 'cycle.rename',
+  args: z.strictObject({ cycle_id: uuidSchema, name: syncNameSchema.nullable() }),
+  result: empty,
+  online: true,
+});
+
 const projectBase = { id: uuid7Schema, team_id: uuidSchema, name: syncNameSchema, prefix: projectPrefixSchema };
 
 /** `member_ids` only when `access` is `private`. */
@@ -324,7 +395,10 @@ export const mutationRegistry = createMutationRegistry([
   issueRemoveLabel,
   issueSetDueDate,
   issueSetParent,
+  issueSetCycle,
   issueMove,
+  issueRelationAdd,
+  issueRelationRemove,
   commentCreate,
   commentEdit,
   commentDelete,
@@ -341,6 +415,8 @@ export const mutationRegistry = createMutationRegistry([
   teamRename,
   teamMemberAdd,
   teamMemberRemove,
+  teamSetCycleSettings,
+  cycleRename,
   projectCreate,
   projectRename,
   projectSetAccess,

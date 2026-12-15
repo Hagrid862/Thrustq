@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import type { Client } from '../database/database.js';
 import {
   type ActivityEvent,
@@ -9,25 +9,31 @@ import {
   activityEventRef,
   assignmentMarker,
   type Comment,
+  type Cycle,
   comment,
+  cycle,
   type Invitation,
   type Issue,
   type IssueAlias,
   type IssueLabel,
+  type IssueRelation,
   invitation,
   issue,
   issueAlias,
   issueLabel,
+  issueRelation,
   type Label,
   label,
   type NewActivityEvent,
   type NewActivityEventRef,
   type NewAssignmentMarker,
   type NewComment,
+  type NewCycle,
   type NewInvitation,
   type NewIssue,
   type NewIssueAlias,
   type NewIssueLabel,
+  type NewIssueRelation,
   type NewLabel,
   type NewProject,
   type NewProjectMember,
@@ -156,6 +162,31 @@ export async function createTeamMember(db: Client, overrides: Partial<NewTeamMem
     await db
       .insert(teamMember)
       .values({ ...overrides, teamId, userId })
+      .returning(),
+  );
+}
+
+/** A cycle of a team (default: the team's next free number, 1 January for one week of 2026). */
+export async function createCycle(db: Client, overrides: Partial<NewCycle> = {}): Promise<Cycle> {
+  const teamId = overrides.teamId ?? (await createTeam(db, { workspaceId: overrides.workspaceId })).id;
+  const workspaceId = overrides.workspaceId ?? one(await db.select().from(team).where(eq(team.id, teamId))).workspaceId;
+  const [last] = await db
+    .select({ number: cycle.number })
+    .from(cycle)
+    .where(eq(cycle.teamId, teamId))
+    .orderBy(desc(cycle.number))
+    .limit(1);
+  return one(
+    await db
+      .insert(cycle)
+      .values({
+        number: (last?.number ?? 0) + 1,
+        startsOn: '2026-01-01',
+        endsOn: '2026-01-07',
+        ...overrides,
+        teamId,
+        workspaceId,
+      })
       .returning(),
   );
 }
@@ -326,6 +357,39 @@ export async function createIssueLabel(db: Client, overrides: Partial<NewIssueLa
     await db
       .insert(issueLabel)
       .values({ ...overrides, issueId, labelId })
+      .returning(),
+  );
+}
+
+/**
+ * A relation between two issues. Without `issueId` and `relatedIssueId`, between two new issues in the same workspace;
+ * with only one, to a new issue in that issue's workspace. A `related` pair is put in id order, as the handler does.
+ */
+export async function createIssueRelation(
+  db: Client,
+  overrides: Partial<NewIssueRelation> = {},
+): Promise<IssueRelation> {
+  const type = overrides.type ?? 'blocks';
+  let { issueId, relatedIssueId } = overrides;
+  const known = issueId ?? relatedIssueId;
+  const workspaceId = known
+    ? (await findProject(db, (await findIssue(db, known)).projectId)).workspaceId
+    : (await createWorkspace(db)).id;
+  const newIssue = async () => (await createIssue(db, { projectId: (await createProject(db, { workspaceId })).id })).id;
+  issueId ??= await newIssue();
+  relatedIssueId ??= await newIssue();
+  if (type === 'related' && issueId > relatedIssueId) [issueId, relatedIssueId] = [relatedIssueId, issueId];
+  return one(
+    await db
+      .insert(issueRelation)
+      .values({
+        workspaceId,
+        createdBy: (await createUser(db)).id,
+        ...overrides,
+        issueId,
+        relatedIssueId,
+        type,
+      })
       .returning(),
   );
 }

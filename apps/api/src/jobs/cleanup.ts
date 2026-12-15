@@ -1,10 +1,11 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
+import { SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
 import { type SQL, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Db } from '../database/database.js';
-import { clientMutationResult, invitation, session, signInRequest } from '../database/schema.js';
+import { apiToken, clientMutationResult, invitation, session, signInRequest } from '../database/schema.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
@@ -12,6 +13,8 @@ import { Jobs } from './jobs.js';
 export const CLEANUP_BATCH_SIZE = 1000;
 /** Batches per table and run. What is left waits for the next run, so one run can't go on for long. */
 export const CLEANUP_MAX_BATCHES = 100;
+/** How long an expired or revoked API token stays after that, so the list of tokens can still show what happened. */
+export const API_TOKEN_RETENTION_DAYS = 30;
 /** data-model.md, `client_mutation_result`: kept 30 days. */
 export const MUTATION_RESULT_RETENTION_DAYS = 30;
 
@@ -28,9 +31,10 @@ export const cleanupJob = defineJob({
 /**
  * What the cleanup removes, by data-model.md (Deletion and Retention): nothing else.
  * - sign-in requests past `expires_at` (used or not),
- * - sessions past `expires_at` (a revoked session stays until then),
+ * - sessions past `expires_at` or older than 90 days (a revoked session stays until then),
  * - invitations past `expires_at` that were not accepted (a revoked one goes with its expiry; an accepted one stays,
  *   as the record of who joined through whom),
+ * - API tokens expired or revoked more than 30 days ago,
  * - client mutation results older than 30 days.
  * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
@@ -40,7 +44,14 @@ export const CLEANUP_TARGETS = {
     table: invitation,
     expired: sql`${invitation.expiresAt} <= now() and ${invitation.acceptedAt} is null`,
   },
-  sessions: { table: session, expired: sql`${session.expiresAt} <= now()` },
+  sessions: {
+    table: session,
+    expired: sql`${session.expiresAt} <= now() or ${session.createdAt} <= now() - make_interval(days => ${SESSION_MAX_AGE_DAYS})`,
+  },
+  apiTokens: {
+    table: apiToken,
+    expired: sql`${apiToken.expiresAt} <= now() - make_interval(days => ${API_TOKEN_RETENTION_DAYS}) or ${apiToken.revokedAt} <= now() - make_interval(days => ${API_TOKEN_RETENTION_DAYS})`,
+  },
   mutationResults: {
     table: clientMutationResult,
     expired: sql`${clientMutationResult.createdAt} <= now() - make_interval(days => ${MUTATION_RESULT_RETENTION_DAYS})`,

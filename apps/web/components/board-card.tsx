@@ -10,10 +10,12 @@ import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
-import { personLabel, useIssue, useIssueLabels, useUser } from '../lib/store';
+import { personLabel, useIsBlocked, useIssue, useIssueLabels, useUser } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
-import { Icon } from './icon';
+import { BlockedMark } from './blocked-mark';
+import { CardDetail } from './card-detail';
 import { cellPicker } from './issue-row-cells';
 import { LabelChip } from './label-chip';
 import { LabelsPicker } from './labels-picker';
@@ -61,33 +63,24 @@ function CardLabels({ issueId }: { issueId: string }) {
   );
 }
 
-/** `Detail` 14 px icon and `type/small` text; the sentence for screen readers replaces both (accessibility.md). */
-function Detail({ icon, text, reading }: { icon: typeof IconCalendar; text: string; reading: string }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-4 text-small text-text-tertiary">
-      <Icon as={icon} size={14} className="text-text-secondary" />
-      <span aria-hidden>{text}</span>
-      <span className="sr-only">{reading}</span>
-    </span>
-  );
-}
-
 function CardDetails({ issueId, dueDate }: { issueId: string; dueDate: string | null }) {
   const progress = useSubIssueProgress(issueId);
   const comments = useCommentCount(issueId);
   if (dueDate === null && progress === null && comments === 0) return null;
   return (
     <div className="flex h-16 items-center gap-12 overflow-hidden">
-      {dueDate !== null && <Detail icon={IconCalendar} text={dueLabel(dueDate)} reading={`Due ${dueLabel(dueDate)}`} />}
+      {dueDate !== null && (
+        <CardDetail icon={IconCalendar} text={dueLabel(dueDate)} reading={`Due ${dueLabel(dueDate)}`} />
+      )}
       {progress && (
-        <Detail
+        <CardDetail
           icon={IconSubtask}
           text={`${progress.done}/${progress.total}`}
           reading={`${progress.done} of ${progress.total} sub-issues done`}
         />
       )}
       {comments > 0 && (
-        <Detail
+        <CardDetail
           icon={IconMessage}
           text={String(comments)}
           reading={`${comments} ${comments === 1 ? 'comment' : 'comments'}`}
@@ -147,6 +140,7 @@ export const BoardCard = memo(function BoardCard({
   const card = useRef<HTMLDivElement>(null);
   const issue = useIssue(issueId);
   const assignee = useUser(issue?.assignee_id);
+  const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
   if (!issue) return null;
   const key = issueKey(prefix, issue);
 
@@ -173,6 +167,7 @@ export const BoardCard = memo(function BoardCard({
         <div className="flex h-18 items-center gap-8">
           <PriorityIcon priority={issue.priority} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate text-small text-text-tertiary tabular-nums">{key}</span>
+          {blocked && <BlockedMark />}
           {assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} />}
         </div>
         <Link

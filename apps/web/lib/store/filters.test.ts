@@ -1,6 +1,6 @@
 import type { SyncRow } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FILTERS, NO_ASSIGNEE } from '../filters/model';
+import { EMPTY_FILTERS, type FilterField, filtersFromFields, NO_ASSIGNEE } from '../filters/model';
 import { id, rows, TEAM, WEB } from '../local-db/testing';
 import { slowdown, timeCalibration } from '../testing/budget';
 import { ANA_TASK, APP_TASK, KEYS, LOGIN, LOOSE, listStore, OLD_TASK } from './list-fixture';
@@ -33,11 +33,11 @@ const store = listStore({
 
 const idsOf = (
   scope: Parameters<typeof selectIssueGroups>[1],
-  filters: Partial<typeof EMPTY_FILTERS>,
+  filters: Partial<Record<FilterField, string[]>>,
   s: Store = store,
 ) =>
   new Set(
-    selectIssueGroups(new Query(s), scope, undefined, { ...EMPTY_FILTERS, ...filters }).flatMap(
+    selectIssueGroups(new Query(s), scope, undefined, filtersFromFields({ ...filters })).flatMap(
       (group) => group.issueIds,
     ),
   );
@@ -98,10 +98,12 @@ describe('filtered groups', () => {
   });
 
   it('keeps every column of a board, empty or not', () => {
-    const groups = selectIssueGroups(new Query(store), { assigneeId: BEN }, WORKFLOW_STATUS_ORDER, {
-      ...EMPTY_FILTERS,
-      status: ['todo'],
-    });
+    const groups = selectIssueGroups(
+      new Query(store),
+      { assigneeId: BEN },
+      WORKFLOW_STATUS_ORDER,
+      filtersFromFields({ status: ['todo'] }),
+    );
     expect(groups.map((group) => group.status)).toEqual(WORKFLOW_STATUS_ORDER);
     expect(new Set(groups.find((group) => group.status === 'todo')?.issueIds)).toEqual(new Set([KEYS, OLD_TASK]));
     expect(groups.filter((group) => group.issueIds.length === 0)).toHaveLength(5);
@@ -110,8 +112,8 @@ describe('filtered groups', () => {
   it('counts the matches in every status', () => {
     const query = new Query(store);
     expect(selectScopeMatchCount(query, { assigneeId: BEN }, EMPTY_FILTERS)).toBe(3);
-    expect(selectScopeMatchCount(query, { assigneeId: BEN }, { ...EMPTY_FILTERS, status: ['done'] })).toBe(0);
-    expect(selectScopeMatchCount(query, { assigneeId: BEN }, { ...EMPTY_FILTERS, status: ['todo'] })).toBe(2);
+    expect(selectScopeMatchCount(query, { assigneeId: BEN }, filtersFromFields({ status: ['done'] }))).toBe(0);
+    expect(selectScopeMatchCount(query, { assigneeId: BEN }, filtersFromFields({ status: ['todo'] }))).toBe(2);
   });
 });
 
@@ -122,7 +124,7 @@ describe('a filtered selection follows the data', () => {
   it('gains an issue when its assignee becomes a selected one, and loses it when it stops', () => {
     const s = listStore();
     const selection = new Selection(s, (query) =>
-      selectIssueGroups(query, { projectId: WEB }, undefined, { ...EMPTY_FILTERS, assignee: [ANA] }),
+      selectIssueGroups(query, { projectId: WEB }, undefined, filtersFromFields({ assignee: [ANA] })),
     );
     expect(ids(selection)).toEqual([ANA_TASK]);
     let heard = 0;
@@ -161,7 +163,7 @@ describe('a filtered selection follows the data', () => {
   it('follows a label added to an issue', () => {
     const s = listStore({ label: [label(BUG, 'Bug')], issue_label: [] });
     const selection = new Selection(s, (query) =>
-      selectIssueGroups(query, { assigneeId: BEN }, undefined, { ...EMPTY_FILTERS, label: [BUG] }),
+      selectIssueGroups(query, { assigneeId: BEN }, undefined, filtersFromFields({ label: [BUG] })),
     );
     expect(ids(selection)).toEqual([]);
     s.batch((tx) =>
@@ -178,7 +180,7 @@ describe('a filtered selection follows the data', () => {
   it('keeps its result, and tells nobody, when an unrelated field of an issue changes', () => {
     const s = listStore();
     const selection = new Selection(s, (query) =>
-      selectIssueGroups(query, { assigneeId: BEN }, undefined, { ...EMPTY_FILTERS, status: ['todo'] }),
+      selectIssueGroups(query, { assigneeId: BEN }, undefined, filtersFromFields({ status: ['todo'] })),
     );
     const before = selection.getSnapshot();
     s.batch((tx) =>
@@ -223,13 +225,12 @@ describe('1,000 issues', () => {
 
   it('filter within the budget, with every field set', () => {
     const s = bigStore();
-    const filters = {
-      ...EMPTY_FILTERS,
-      status: ['todo', 'in_progress', 'in_review'] as const,
-      priority: ['urgent', 'high', 'medium'] as const,
+    const filters = filtersFromFields({
+      status: ['todo', 'in_progress', 'in_review'],
+      priority: ['urgent', 'high', 'medium'],
       label: [id('e10'), id('e11'), id('e12')],
       assignee: [ANA, NO_ASSIGNEE],
-    };
+    });
     const times: number[] = [];
     const calibration: number[] = [];
     let matches = 0;

@@ -14,9 +14,12 @@ type Props = {
   onCreate?: () => void;
 };
 
-/** "Done, 8 issues": the header button's name (accessibility.md, "Issue list"). */
+/**
+ * "Done 8 issues": the header button's name (accessibility.md, "Issue list"). It starts with the visible text ("Done 8"),
+ * so a person who says the visible words is understood (WCAG 2.5.3, Label in Name).
+ */
 export function groupLabel(status: IssueStatus, count: number): string {
-  return `${statusNames[status]}, ${count} ${count === 1 ? 'issue' : 'issues'}`;
+  return `${statusNames[status]} ${count} ${count === 1 ? 'issue' : 'issues'}`;
 }
 
 /**
@@ -38,6 +41,7 @@ export function IssueGroupHeader({ status, count, expanded, onToggle, onCreate }
         >
           <StatusIcon status={status} aria-hidden />
           <span className="text-body-medium text-text-primary">{statusNames[status]}</span>
+          {/* A space between the flex items is not drawn, but it is in the text content, which is "In Progress 0" (Label in Name). */}{' '}
           <span className="text-small text-text-tertiary tabular-nums">{count}</span>
           <Icon
             as={IconChevronDown}

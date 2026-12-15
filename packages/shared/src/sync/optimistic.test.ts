@@ -4,6 +4,7 @@ import {
   hasIssueNumber,
   type MutatorContext,
   optimisticIssueLabelId,
+  optimisticIssueRelationId,
   optimisticMutators,
   type SyncView,
   UNASSIGNED_ISSUE_NUMBER,
@@ -58,6 +59,7 @@ const issue = (overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'issue'> => (
   creator_id: ANA,
   parent_id: null,
   due_date: null,
+  cycle_id: null,
   created_at: EARLIER,
   updated_at: EARLIER,
   ...overrides,
@@ -172,6 +174,81 @@ describe('optimistic mutators', () => {
     });
   });
 
+  describe('issue.set_cycle', () => {
+    const TEAM = id('b1');
+    const OTHER_TEAM = id('b2');
+    const CYCLE = id('9a');
+    const NEXT_CYCLE = id('9b');
+    const FOREIGN_CYCLE = id('9c');
+    const project = (projectId: string, teamId: string): SyncRow<'project'> => ({
+      id: projectId,
+      workspace_id: WORKSPACE,
+      team_id: teamId,
+      name: 'Web',
+      prefix: 'WEB',
+      access: 'public',
+      archived_at: null,
+      created_at: EARLIER,
+      updated_at: EARLIER,
+    });
+    const cycle = (cycleId: string, teamId: string, number: number): SyncRow<'cycle'> => ({
+      id: cycleId,
+      workspace_id: WORKSPACE,
+      team_id: teamId,
+      number,
+      name: null,
+      starts_on: '2026-12-14',
+      ends_on: '2026-12-27',
+      created_at: EARLIER,
+    });
+    const rows = (cycleId: string | null = null) => ({
+      project: [project(WEB, TEAM)],
+      cycle: [cycle(CYCLE, TEAM, 1), cycle(NEXT_CYCLE, TEAM, 2), cycle(FOREIGN_CYCLE, OTHER_TEAM, 1)],
+      issue: [issue({ cycle_id: cycleId })],
+    });
+    const set = (view: ReturnType<typeof mapView>, cycleId: string | null) =>
+      run(view, 'issue.set_cycle', { issue_id: ISSUE, cycle_id: cycleId });
+
+    it('puts the issue in a cycle of its team, moves it to another and takes it out', () => {
+      const view = mapView(rows());
+      set(view, CYCLE);
+      expect(view.get('issue', ISSUE)).toEqual(issue({ cycle_id: CYCLE, updated_at: AT }));
+      set(view, NEXT_CYCLE);
+      expect(view.get('issue', ISSUE)?.cycle_id).toBe(NEXT_CYCLE);
+      set(view, null);
+      expect(view.get('issue', ISSUE)?.cycle_id).toBeNull();
+    });
+
+    it('leaves the cycle it already has alone, as the server does', () => {
+      const view = mapView(rows(CYCLE));
+      set(view, CYCLE);
+      expect(view.get('issue', ISSUE)?.updated_at).toBe(EARLIER);
+    });
+
+    it('skips what the server rejects: a cycle of another team, or one the view does not have', () => {
+      const view = mapView(rows(CYCLE));
+      set(view, FOREIGN_CYCLE);
+      set(view, id('9d'));
+      expect(view.get('issue', ISSUE)).toEqual(issue({ cycle_id: CYCLE }));
+    });
+
+    it('still takes the issue out of its cycle whatever the view holds', () => {
+      const view = mapView({ issue: [issue({ cycle_id: CYCLE })] });
+      set(view, null);
+      expect(view.get('issue', ISSUE)?.cycle_id).toBeNull();
+    });
+
+    it('is set by issue.create only for a cycle of the project’s team', () => {
+      const created = (cycleId: string) => {
+        const view = mapView({ project: rows().project, cycle: rows().cycle });
+        run(view, 'issue.create', { id: ISSUE, project_id: WEB, title: 'New', cycle_id: cycleId });
+        return view.get('issue', ISSUE)?.cycle_id;
+      };
+      expect(created(CYCLE)).toBe(CYCLE);
+      expect(created(FOREIGN_CYCLE)).toBeNull();
+    });
+  });
+
   it('skip a target that is not in the view', () => {
     const view = mapView();
     run(view, 'issue.set_status', { issue_id: ISSUE, status: 'done' });
@@ -266,5 +343,84 @@ describe('optimistic mutators', () => {
     expect(view.get('saved_view', viewId)).toMatchObject({ name: 'Mine', layout: 'board' });
     run(view, 'saved_view.delete', { saved_view_id: viewId });
     expect(view.get('saved_view', viewId)).toBeUndefined();
+  });
+});
+
+describe('relation mutators', () => {
+  const OTHER = id('d2');
+  const LATER = id('d3');
+  const relation = (overrides: Partial<SyncRow<'issue_relation'>> = {}): SyncRow<'issue_relation'> => ({
+    id: id('e1'),
+    workspace_id: WORKSPACE,
+    issue_id: ISSUE,
+    related_issue_id: OTHER,
+    type: 'blocks',
+    created_by: ANA,
+    created_at: EARLIER,
+    ...overrides,
+  });
+  const both = () => mapView({ issue: [issue(), issue({ id: OTHER, number: 2 })] });
+
+  it('adds the relation in the direction given, as the mutation id, by the person, at the time of the mutation', () => {
+    const view = both();
+    run(view, 'issue_relation.add', { issue_id: ISSUE, related_issue_id: OTHER, type: 'blocks' });
+    expect(view.all('issue_relation')).toEqual([
+      {
+        id: optimisticIssueRelationId(MUTATION),
+        workspace_id: WORKSPACE,
+        issue_id: ISSUE,
+        related_issue_id: OTHER,
+        type: 'blocks',
+        created_by: ANA,
+        created_at: AT,
+      },
+    ]);
+    expect(optimisticIssueRelationId(MUTATION)).toBe(MUTATION);
+  });
+
+  it('stores `related` in id order, so both ways of naming the pair are one row', () => {
+    const view = both();
+    run(view, 'issue_relation.add', { issue_id: OTHER, related_issue_id: ISSUE, type: 'related' });
+    expect(view.all('issue_relation')).toMatchObject([{ issue_id: ISSUE, related_issue_id: OTHER, type: 'related' }]);
+    // The other way round, with a row already there: nothing is added.
+    const held = mapView({
+      issue: [issue(), issue({ id: OTHER, number: 2 })],
+      issue_relation: [relation({ type: 'related' })],
+    });
+    run(held, 'issue_relation.add', { issue_id: OTHER, related_issue_id: ISSUE, type: 'related' });
+    expect(held.all('issue_relation')).toEqual([relation({ type: 'related' })]);
+  });
+
+  it('keeps the two directions of blocks apart, and adds nothing that is there already', () => {
+    const view = mapView({ issue: [issue(), issue({ id: OTHER, number: 2 })], issue_relation: [relation()] });
+    run(view, 'issue_relation.add', { issue_id: ISSUE, related_issue_id: OTHER, type: 'blocks' });
+    expect(view.all('issue_relation')).toEqual([relation()]);
+    run(view, 'issue_relation.add', { issue_id: OTHER, related_issue_id: ISSUE, type: 'blocks' });
+    expect(view.all('issue_relation')).toHaveLength(2);
+  });
+
+  it('skips an issue the view does not hold, on either side: the server answers not_found', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'issue_relation.add', { issue_id: ISSUE, related_issue_id: LATER, type: 'blocks' });
+    run(view, 'issue_relation.add', { issue_id: LATER, related_issue_id: ISSUE, type: 'blocks' });
+    expect(view.all('issue_relation')).toEqual([]);
+  });
+
+  it('removes the row by its pair and type, either way round for `related`, and nothing else', () => {
+    const view = mapView({
+      issue: [issue(), issue({ id: OTHER, number: 2 })],
+      issue_relation: [
+        relation(),
+        relation({ id: id('e2'), type: 'related' }),
+        relation({ id: id('e3'), type: 'duplicate_of' }),
+      ],
+    });
+    run(view, 'issue_relation.remove', { issue_id: OTHER, related_issue_id: ISSUE, type: 'related' });
+    expect(view.all('issue_relation').map((row) => row.id)).toEqual([id('e1'), id('e3')]);
+    // The other direction of blocks is another relation: nothing to remove.
+    run(view, 'issue_relation.remove', { issue_id: OTHER, related_issue_id: ISSUE, type: 'blocks' });
+    expect(view.all('issue_relation')).toHaveLength(2);
+    run(view, 'issue_relation.remove', { issue_id: ISSUE, related_issue_id: OTHER, type: 'blocks' });
+    expect(view.all('issue_relation').map((row) => row.id)).toEqual([id('e3')]);
   });
 });

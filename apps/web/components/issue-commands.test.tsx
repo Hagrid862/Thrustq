@@ -75,6 +75,10 @@ describe('IssueCommands in the command menu', () => {
       'WEB-42Assign to me',
       'WEB-42Add labels…',
       'WEB-42Move to project…',
+      'WEB-42Mark as blocked by…',
+      'WEB-42Mark as blocking…',
+      'WEB-42Relate to…',
+      'WEB-42Mark as duplicate of…',
       'WEB-42Copy issue ID',
       'WEB-42Copy link',
       'WEB-42Copy prompt',
@@ -86,6 +90,10 @@ describe('IssueCommands in the command menu', () => {
       'A',
       'I',
       'L',
+      null,
+      null,
+      null,
+      null,
       null,
       null,
       null,
@@ -243,7 +251,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ store });
     await open(user);
     expect(titles().join(' ')).not.toContain('labels');
-    expect(titles()).toHaveLength(8);
+    expect(titles()).toHaveLength(12);
   });
 
   it('follows the issue in context: another issue gives its own ID and values', async () => {
@@ -259,7 +267,7 @@ describe('IssueCommands in the command menu', () => {
     await user.keyboard('status{Enter}');
     await user.keyboard('{Escape}');
     expect(chip()).toBeUndefined();
-    expect(titles()).toHaveLength(9);
+    expect(titles()).toHaveLength(13);
   });
 
   it('stops listing when the registering page goes away', async () => {

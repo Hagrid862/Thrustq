@@ -9,6 +9,7 @@
 | `apps/web` | Next.js. A UI client only (ADR 0001). |
 | `apps/api` | NestJS. All business logic and permission checks. |
 | `packages/shared` | zod schemas used by both. |
+| `packages/mcp` | The MCP server (stdio) for agents, a layer over the issue API ([MCP](mcp.md)). |
 | `.railway/railway.ts` | The Railway project as code. |
 | `spikes/` | Throwaway experiments, outside the workspace and the linter. |
 
@@ -74,15 +75,15 @@ Everyone else gets the invite-only answer and no email.
 
 ### Sessions
 
-A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour). Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
+A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour), but never past 90 days after the session was created (`session.created_at`, P19): then it answers 401 like an expired one, the web app sends the person to sign in, and the cleanup deletes it. Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
 
-Every API route needs a session unless it is public (the health check, sign-in, its confirmation and sign-out); without a valid one it answers 401, whatever the reason. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
+Every API route needs a session unless it is public (the health check, sign-in, its confirmation and sign-out); without a valid one it answers 401, whatever the reason. An [API token](api-tokens.md) reaches only `GET /api/auth/me` and `GET /api/tokens/self`; every other route answers a token 403. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
 
 Requests that may change data (anything but GET, HEAD and OPTIONS) must come from `PUBLIC_APP_URL`: an `Origin` header that differs from it in scheme, host or port, or is `null`, is refused with 403. So open the app at exactly that origin locally too (`http://localhost:3000`, not `http://127.0.0.1:3000`). A request without `Origin` (not a browser) passes unless its `Referer` or `Sec-Fetch-Site` names another origin.
 
 ### Rate limits
 
-Sign-in requests are limited per address and per client IP, and confirmations per client IP, with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header, sends nothing, and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
+Sign-in requests are limited per address and per client IP, confirmations per client IP, and signed-in requests per person (`person_request:<user id>`, one-minute windows), with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header. For sign-in it also sends nothing and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -92,6 +93,7 @@ Sign-in requests are limited per address and per client IP, and confirmations pe
 | `SIGN_IN_IP_LIMIT` | `30` | Requests per client IP per window: an IPv4 address, or an IPv6 /64. |
 | `SIGN_IN_IP_WINDOW_MINUTES` | `60` | That window. |
 | `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing per email is capped separately: 5 wrong codes use the email up. |
+| `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session, cookie or API token alike (`sync/push` and `sync/pull` too). Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. The counter is the person's, not the credential's: a script or agent with an API token that polls hard uses the same 600 as the browser, so the web app gets 429 too until the window ends (its queued changes are kept and retried). A valid token refused for its scope counts as well. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
@@ -298,7 +300,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry (a revoked session stays until then), invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### In tests
 
@@ -347,9 +349,11 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 **Accessibility checks (axe).** `support/axe.ts` runs [axe-core](https://github.com/dequelabs/axe-core) (`@axe-core/playwright`) with the WCAG 2.0 to 2.2 A and AA rules on the screen as it is, once in the light mode and once in the dark mode (`page.emulateMedia({ colorScheme })`, the app follows `prefers-color-scheme`), and fails the test on any **serious or critical** finding. Minor and moderate ones are not failures; the [testing checklist](../design/accessibility.md#testing-checklist) reviews them. `tests/accessibility.spec.ts` walks the sign-in screens, the first run and the workspace (list, board, issue view, pickers, filters, command menu, create dialogs, settings, not found).
 
 - A new spec that reaches a new screen or state calls `await expectNoSeriousAxeViolations(page, 'Name of the screen')` there. The name is what the failure message shows. The failure is soft, so one run lists the findings of every screen; each finding gives the rule, the impact, the colour mode, the element's selector and HTML, and the rule's help page.
-- Fix a finding in the app, in the same pull request. Disabling a rule needs a reason next to it in `support/axe.ts`; one is off now: `label-content-name-mismatch`, an experimental rule that flags the decorative shortcut hint and counts (its reasons are in `support/axe.ts`).
+- Fix a finding in the app, in the same pull request. No axe rule is disabled now. `label-content-name-mismatch` (Label in Name, WCAG 2.5.3, #391) is on: a control's name starts with its visible text. A decorative shortcut hint is drawn by a pseudo-element with an empty text alternative (`ShortcutHint`), and a group header's name is "In Progress 0 issues". Disabling a rule needs a reason next to it in `support/axe.ts`.
 - Axe ignores pseudo-elements, so a hit area made with `::before` (the `touch-target` utility) is not seen: a control that must be 24 px (WCAG 2.5.8) is 24 px itself, with negative margins if the layout needs it.
 - Axe checks what the DOM and CSS say, not whether the page reads well, so it does not replace the manual checklist.
+
+The global setup also builds `packages/mcp` (`pnpm --filter '@thrustq/mcp...' build`), because `tests/mcp.spec.ts` starts the built server over stdio ([MCP](mcp.md#for-developers)).
 
 CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change to the suite is merged only after it passed three times in a row, to catch flakiness.
 
@@ -370,6 +374,26 @@ The jobs run side by side, so a pull request waits for `check`, the slowest, and
 - **check:** commit messages, lint, types, tests against a real PostgreSQL, build, the [JavaScript bundle budget](performance.md#bundle-budget).
 - **images:** builds both Docker images, starts them with PostgreSQL, calls the API through the web app and checks that the API's job runner started.
 - **e2e:** builds the same images with `compose.e2e.yaml` and runs the Playwright tests of `apps/e2e` against them ([End-to-end tests](#end-to-end-tests)). It runs next to the other two, so it adds to the time of a pull request only when it is the slowest. Its time is recorded in that section.
+- **Pull request body** (`.github/workflows/pr-body.yml`, a workflow of its own): fails a pull request whose body names no issue, see [Pull request check](#pull-request-check).
+
+## How work is tracked
+
+GitHub holds the code, the pull requests and CI. The issues move from GitHub Issues to Thrustq itself ([#408](https://github.com/Hagrid862/Thrustq/issues/408), epic [#403](https://github.com/Hagrid862/Thrustq/issues/403)) on a **switch date** that Nikodem sets after the [production import](import-github.md), in the line `Planning moved to Thrustq on:` of [progress-mvp.md](../progress-mvp.md#how-work-is-tracked). The table there is the rule; this page only says how the pieces fit.
+
+- **Until the date:** a GitHub issue is read with `gh issue view`, a pull request says `Closes #N`, the orchestrator closes the issue on GitHub. Nothing about Thrustq is needed.
+- **From the date:** an issue is a Thrustq issue with a key (`WEB-42`: the prefix of its project and a number). A worker is started with the key, reads the issue with the [MCP server](mcp.md) (`get_issue`, the read-only server `thrustq`), and puts the key in the pull request title and body. The orchestrator, through a second server with a **Read and write** token (`thrustq-write`), closes the issue after the merge (`set_issue_status` `done`, then `add_comment` with the pull request link) and creates the issues the workers report (`create_issue`). Agents no longer use `gh issue` for planning.
+- **The old work:** the [import](import-github.md) copies every GitHub issue, open or closed, with its comments into Thrustq. Each starts with `Imported from GitHub #N · <link>`, so the GitHub issue stays one click away and `search_issues` finds the Thrustq issue of a GitHub number. The open work (#142 to #146, #373, #391) comes as Todo with the import; it is not moved by hand. The GitHub issues and the [roadmap](../roadmap-mvp.md) stay readable; on the date Nikodem locks new GitHub issues and leaves a note ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)). Nothing is deleted.
+- **The MCP and tokens:** set up as in [the MCP guide](mcp.md); tokens as in [API tokens](api-tokens.md). A token is a secret: never in the repository, a prompt, a pull request or a log.
+
+### Pull request check
+
+`.github/workflows/pr-body.yml` runs `scripts/check-pr-body/` on every pull request (opened, edited, pushed to, reopened), apart from the release pull request (`dev` into `main`). It passes when the body contains one of:
+
+- a Thrustq key: 2 to 5 capital letters, a dash and digits (`WEB-42`, `PLT-7`);
+- a GitHub reference with a keyword: `Closes #123`, `Fixes #123`, `Resolves #123` or `Part of #123` (any case), so nothing breaks before the switch date;
+- the words `No issue`, for a change with none (a typo, a dependency bump).
+
+Otherwise the job fails and its log says what to add. Editing the body re-runs only this check, not the build. The check is a reminder, not proof: the key pattern also matches `UTF-8` or `SHA-256`, and the reviewer reads the body. The body reaches the script through an environment variable (`PR_BODY`), never inside the shell command, because it is text from whoever opened the pull request. To try it: `PR_BODY='Closes #1' node scripts/check-pr-body/src/main.ts`. Tests: `pnpm --filter @thrustq/check-pr-body test` (part of `pnpm check`). Nobody has to make the check required; Nikodem may add it to the branch protection of `dev` ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)).
 
 ## Secrets
 

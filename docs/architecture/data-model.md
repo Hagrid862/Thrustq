@@ -43,6 +43,8 @@ erDiagram
   team ||--o{ team_member : has
   user ||--o{ team_member : "is in"
   team ||--o{ project : owns
+  team ||--o{ cycle : has
+  cycle ||--o{ issue : "holds (from #421)"
   team ||--|| project : "default project (Triage)"
   project ||--o{ project_member : "has (private only)"
   user ||--o{ project_member : "is in"
@@ -53,15 +55,17 @@ erDiagram
   workspace ||--o{ label : has
   issue ||--o{ issue_label : has
   label ||--o{ issue_label : "applied as"
+  issue ||--o{ issue_relation : "blocks, related, duplicate of"
   issue ||--o{ comment : has
   user ||--o{ comment : writes
   issue ||--o{ activity_event : has
   user ||--o{ activity_event : "acts in"
-  activity_event ||--o{ activity_event_ref : "projects of a move"
+  activity_event ||--o{ activity_event_ref : "projects of a move, other issue of a relation"
   issue ||--o| assignment_marker : "new marker"
   user ||--o{ assignment_marker : sees
   user ||--o{ saved_view : saves
   user ||--o{ session : has
+  user ||--o{ api_token : makes
   workspace ||--o{ invitation : has
   workspace ||--o{ change : "change log"
   user ||--o{ client_mutation_result : sent
@@ -124,9 +128,13 @@ Who is in a workspace, and their role (D3).
 | `workspace_id` | `uuid` | FK `workspace` |
 | `name` | `text` | Not unique |
 | `default_project_id` | `uuid` | U. The team's Triage project (D8, D21, glossary code name). FK `(default_project_id, id)` → `project (id, team_id)`, `DEFERRABLE INITIALLY DEFERRED`, so team and project are inserted in one transaction and the project must belong to this team |
+| `cycles_enabled` | `boolean` | Default `false`. Cycles are on for this team ([cycles](../product/cycles.md), P1). Set by `team.set_cycle_settings` |
+| `cycle_length_weeks` | `smallint` | Default `2`. 1 to 4 (check). Applies from the next cycle that has not started |
+| `cycle_start_weekday` | `smallint` | Default `1` (Monday). 0 (Sunday) to 6 (Saturday) (check), as `extract(dow …)` |
+| `cycle_settings_by` | `uuid` | Null until the settings are first changed. FK `user`. The owner who last changed the cycle settings: the person named by the Activity entry of a rollover (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
-- U `(id, workspace_id)`, the target of the composite foreign key from `project`.
+- U `(id, workspace_id)`, the target of the composite foreign key from `project` and from `cycle`.
 - Index `(workspace_id)`.
 
 #### `team_member`
@@ -139,6 +147,23 @@ Who is in a workspace, and their role (D3).
 | `created_at` | `timestamptz` | |
 
 U `(team_id, user_id)`. Index `(user_id)`. Removing someone deletes the row. Only current workspace members have rows.
+
+#### `cycle`
+
+A team's cycle ([cycles](../product/cycles.md), P1). Created and removed only by the cycle service: `team.set_cycle_settings` and, from [#425](https://github.com/Hagrid862/Thrustq/issues/425), the scheduler.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the database (`uuidv7()`); no mutation takes an `id` from the client |
+| `workspace_id` | `uuid` | FK `workspace`. Copied from the team, for the change log |
+| `team_id` | `uuid` | FK `(team_id, workspace_id)` → `team (id, workspace_id)`, so a cycle is in its team's workspace |
+| `number` | `integer` | Per team, from 1. Never changes. The highest existing number plus one for a new cycle |
+| `name` | `text` | Null. 1 to 80 characters after trimming (a check, as every name). Without one a cycle is "Cycle {number}" |
+| `starts_on`, `ends_on` | `date` | Whole days in UTC (P1). `ends_on` belongs to the cycle and is not before `starts_on` (check). Cycles of a team don't overlap: a service rule, since a cycle that has not started is laid out again when the settings change |
+| `created_at` | `timestamptz` | |
+
+- U `(team_id, number)`. Index `(team_id, starts_on)`.
+- A cycle that has started is never deleted. One that has not started and has no issue is deleted when cycles are turned off. `issue.cycle_id` is `ON DELETE RESTRICT`, so the database refuses to delete a cycle that still has an issue, whatever the code does. Whoever puts an issue in a cycle (`issue.set_cycle`, `issue.create` with a `cycle_id`) takes the team row's lock first, as `team.set_cycle_settings` does.
 
 #### `project`
 
@@ -190,10 +215,11 @@ U `(project_id, user_id)`. Index `(user_id)`. A project member is always also a 
 | `creator_id` | `uuid` | FK `user` |
 | `parent_id` | `uuid` | Null. Sub-issues (Should). FK `(parent_id, project_id)` → `issue (id, project_id)`, so a parent is always in the same project |
 | `due_date` | `date` | Null. Should. A date without time zone |
+| `cycle_id` | `uuid` | Null. FK `cycle`, `ON DELETE RESTRICT`. The issue's cycle, in the team that owns its project (P2). The column exists from [#419](https://github.com/Hagrid862/Thrustq/issues/419). `issue.set_cycle` sets it and it is in the `issue` row of the [sync protocol](sync-protocol.md#rows-on-the-wire) from [#421](https://github.com/Hagrid862/Thrustq/issues/421) on. Index `(cycle_id) WHERE cycle_id IS NOT NULL` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(project_id, number)`. U `(id, project_id)` for the parent foreign key.
-- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`.
+- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`, `(cycle_id) WHERE cycle_id IS NOT NULL`.
 - The issue ID (`WEB-42`) is not stored. It's `project.prefix || '-' || issue.number`.
 - One level of sub-issues: a parent can't have a parent. The mutation checks it.
 - Issues are never deleted in the MVP. Canceled replaces deleting.
@@ -240,6 +266,22 @@ U `(workspace_id, lower(name))`. Creating a label is online-only (ADR 0002), so 
 
 U `(issue_id, label_id)`. Index `(label_id)`. Labels change by add and remove operations, never by replacing the set (ADR 0002). Adding a label that is there, or removing one that isn't, is a no-op that succeeds.
 
+#### `issue_relation`
+
+A relation between two issues (post-MVP, decision P15 of the [roadmap](../roadmap-post-mvp.md#decisions); glossary: [relation](../product/glossary.md)). One row per pair of issues and type. It is stored once for both sides: the other side reads it turned around.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the server (`uuidv7()`), never by a client |
+| `workspace_id` | `uuid` | FK `workspace`. Copied from the issues' project, for the change log |
+| `issue_id` | `uuid` | FK `issue`. The issue that **blocks**, or that **is a duplicate of**, `related_issue_id` |
+| `related_issue_id` | `uuid` | FK `issue` |
+| `type` | `text` | `blocks`, `related`, `duplicate_of`. Check |
+| `created_by` | `uuid` | FK `user` |
+| `created_at` | `timestamptz` | |
+
+U `(issue_id, related_issue_id, type)`. Index `(related_issue_id)`. Checks: `issue_id <> related_issue_id` (an issue is not related to itself), and for `related` `issue_id < related_issue_id`: a related pair has no direction, so it is put in id order and `A related B` and `B related A` are one row. `blocks` and `duplicate_of` keep their direction, and the opposite direction is another row. The other side reads `blocks` as "blocked by" and `duplicate_of` as "duplicated by". Issues are in any project or team of the workspace; a person receives the row only when they can see **both** issues ([sync scopes](#sync-scopes)). The ids of the issues never change, so a move keeps the relations. Nothing deletes an issue, so the foreign keys restrict. `issue_relation.add` and `issue_relation.remove` write and delete the rows, each with an Activity entry on both issues.
+
 #### `comment`
 
 | Column | Type | Notes |
@@ -279,20 +321,22 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `label_added`, `label_removed` | `{ label_id }` |
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
 | `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
+| `cycle_changed` | `{ from, to }`: cycle IDs or null. When a move to a project of another team clears the cycle: `{ from: null, to: null, reason: 'moved' }`, with no cycle ID, because its readers are the new team's and cycle rows are team data |
+| `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
 | `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |
 
 #### `activity_event_ref`
 
-The projects named by a `moved` entry, stored apart so each viewer gets only the ones they can see ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). Without a ref, the UI shows "Moved from another project".
+The projects named by a `moved` entry, and the other issue of a `relation_added` or `relation_removed` entry, stored apart so each viewer gets only the ones they can see ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). Without a ref, the UI shows "Moved from another project" and "another issue".
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `activity_event_id` | `uuid` | FK `activity_event` |
-| `side` | `text` | `from`, `to` |
+| `side` | `text` | `from`, `to` for a move; `other` for a relation: the other issue |
 | `project_id` | `uuid` | FK `project` |
-| `number` | `integer` | The issue's number in that project |
+| `number` | `integer` | The issue's number in that project (for `other`, the other issue's number when the entry was written) |
 
 U `(activity_event_id, side)`. Index `(project_id)`.
 
@@ -329,13 +373,24 @@ Personal saved views (Should, F19).
 | `scope` | `text` | `project`, `team`, `my_issues` |
 | `project_id` | `uuid` | Null. FK `project`. Set only when `scope = project` |
 | `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
-| `filters` | `jsonb` | Validated by a shared zod schema: `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array. `assignee_ids` may contain `null` for "Unassigned" |
+| `filters` | `jsonb` | Validated by a shared zod schema, in one of two shapes. **v2** (written by every current client, #420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
 | `layout` | `text` | `list`, `board` |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - A check ties `scope` to exactly one of `project_id`, `team_id` or neither.
 - Index `(user_id)`.
 - IDs inside `filters` have no foreign keys. A view whose project or label the person can't see any more simply matches nothing (F19).
+
+##### Filters v2
+
+Post-MVP decision P4 ([roadmap](../roadmap-post-mvp.md#decisions)), model in `packages/shared/src/issue-filter.ts`, shared by the web app and (#428) the issue API.
+
+- `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions, no nested groups.
+- A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee` or `project`. `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
+- No condition keeps every issue, under `all` and `any`. A label is empty when the issue has none; "none of" a set of labels also keeps an issue with no labels.
+- The MVP shape is `match: all` with one `is_any_of` per field that has values. It is read that way, never rewritten by the server; the web app writes v2 the next time the person updates the view.
+- An older client reading a v2 row sees `filters: {}` (its schema ignores keys it doesn't know) until it updates. It never writes v2.
+
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) is post-MVP and gets its own table then.
 
@@ -378,7 +433,27 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 | `user_agent` | `text` | Null. For a later "your sessions" list |
 | `created_at` | `timestamptz` | |
 
-Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now()`. The token path for native clients (ADR 0003) adds its columns later, expand-only.
+Indexes `(user_id)` and `(expires_at)` (the cleanup job's lookup). A session is valid when `revoked_at IS NULL AND expires_at > now() AND created_at > now() - 90 days`: a use extends `expires_at` by 30 days but never past `created_at` plus 90 days (P19). The token path for native clients (ADR 0003) adds its columns later, expand-only.
+
+#### `api_token`
+
+A personal access token (epic #403, #404): a credential of its own for a script, an AI agent or the MCP server. The secret is `tq_pat_` and 32 random bytes as base64url (50 characters), shown once; only its SHA-256 is stored. **Not synced**, like `session`. Guide: [API tokens](../guides/api-tokens.md).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
+| `name` | `text` | 1 to 80 characters (check) |
+| `token_hash` | `bytea` | U. SHA-256 of the whole token, prefix included; exactly 32 bytes (check) |
+| `scope` | `text` | `read` or `read_write` (check) |
+| `expires_at` | `timestamptz` | Required. After `created_at` and at most 366 days later (check; the API takes 1 to 365 days) |
+| `last_used_at` | `timestamptz` | Null until first used. Written at most once a minute per token |
+| `revoked_at` | `timestamptz` | Null |
+| `created_at` | `timestamptz` | |
+
+Indexes `(user_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. A person has at most 20 valid tokens (the API refuses the 21st with `409`). The cleanup job deletes a token 30 days after it expired or was revoked.
+
+A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token is bound to the person, not to a workspace. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
 
 #### `rate_limit_counter`
 
@@ -482,14 +557,17 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | User, workspace, team, project, issue | Not deleted in the MVP. Projects are archived, issues are Canceled |
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
+| Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
 | Comment | Row deleted. `activity_event.comment_id` keeps the ID |
 | Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
 | Issue label | Row deleted by `issue.remove_label` |
+| Issue relation | Row deleted by `issue_relation.remove` |
 | Assignment marker | Deleted on unassign |
 | Saved view | Row deleted |
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
-| Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry |
+| Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
+| API token | Revoked (`revoked_at`). Deleted by the cleanup job 30 days after it expired or was revoked |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
 | Invitation | Revoked (`revoked_at`). Deleted by the cleanup job once past `expires_at`, unless accepted: an accepted one stays as the record of who joined |
@@ -601,19 +679,19 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | Scope | Columns set | Rows it carries | Who gets them |
 | --- | --- | --- | --- |
 | **Workspace** | none | `workspace`, `workspace_member` (current and former), `user` (current and former members: `id`, `email`, `name` only), `label` | Every current member |
-| **Team** | `team_id` | `team`, `team_member` | Members of the team, and owners |
+| **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
-| **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move) | People who can see both the issue's project and the named project |
+| **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers) | `saved_view`; `assignment_marker` (with the issue's project) | Only that person. A marker also needs its issue visible |
 
-Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
+Not synced: `sign_in_request`, `session`, `api_token`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
 
 Rules for the change writer, so the scopes stay right:
 
-- **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order.
+- **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order. The issue's relations, on either end, are written again too, because their scope names the issue's project; a client that no longer sees both ends drops them with the issue's `delete` (a relation is held only while both of its issues are).
 - **A `user` row change** is written once to every workspace where the person is a current or former member.
 - **Gaining access** (joined a team, added to a project, a project made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` and `issue_alias` rows of visible issues that name the new project, which the client didn't have before.
-- **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` and `issue_alias` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)).
+- **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` and `issue_alias` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). A relation goes with the issues of the project: the client deletes every `issue_relation` that names one of the deleted issues on either end.
 
 ## Named mutations
 
@@ -623,7 +701,7 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 
 | Mutation | Arguments | Offline | Notes |
 | --- | --- | --- | --- |
-| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
+| `issue.create` | `id`, `project_id`, `title`, and optional `description`, `status`, `priority`, `assignee_id`, `label_ids`, `due_date`, `parent_id`, `cycle_id` | yes | Server assigns `number`, writes the first `issue_alias` and `issue_created` |
 | `issue.set_title` | `issue_id`, `title` | yes | Last write wins |
 | `issue.set_description` | `issue_id`, `description`, `base_version` | yes | Rejected if `base_version` ≠ `description_version`; the client keeps a draft |
 | `issue.set_status` | `issue_id`, `status` | yes | |
@@ -633,7 +711,10 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `issue.remove_label` | `issue_id`, `label_id` | yes | No-op if absent |
 | `issue.set_due_date` | `issue_id`, `due_date` or null | yes | Should |
 | `issue.set_parent` | `issue_id`, `parent_id` or null | yes | Should. Same project, one level: `invalid_parent` for a parent in another project, the issue itself, a sub-issue, or an issue that has sub-issues (so no cycle). `parent_changed` with `{ from, to }`. No-op for the parent it has |
-| `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). Moving into the project it is in answers its number and writes nothing |
+| `issue.set_cycle` | `issue_id`, `cycle_id` or null | yes | P2. The cycle must belong to the team of the issue's project: `invalid_cycle` for a cycle of another team the person can see, `not_found` for one of a team they can't see or that doesn't exist. Cycles being off and a cycle that has ended are not refused. `cycle_changed` with `{ from, to }`. No-op for the cycle it has. Takes the cycle's team row lock first |
+| `issue.move` | `issue_id`, `project_id` | **online** | Needs the target visible. New number, new alias, `moved` with its refs. Applies D9. Clears `parent_id` and the sub-issues' `parent_id`, each with a `parent_changed` entry (the moved issue's own too, when it had a parent). A move to a project of another team clears `cycle_id` with a `cycle_changed` entry (P2, like D9 for the assignee; before `moved`, `{ from: null, to: null, reason: 'moved' }`). Moving into the project it is in answers its number and writes nothing |
+| `issue_relation.add` | `issue_id`, `related_issue_id`, `type` | yes | Post-MVP (P15). Needs **both** issues visible (`not_found` for either, as for an issue that does not exist) and neither project archived. `issue_id` blocks, or is a duplicate of, `related_issue_id`; for `related` the order does not matter. An issue is not related to itself (`validation_failed`). A relation that exists is a no-op. `relation_added` on both issues, with a ref to the other |
+| `issue_relation.remove` | `issue_id`, `related_issue_id`, `type` | yes | Same arguments and checks. A relation that is not there is a no-op. `relation_removed` on both issues |
 | `comment.create` | `id`, `issue_id`, `body` | yes | |
 | `comment.edit` | `comment_id`, `body` | yes | Author only. Rejected if deleted |
 | `comment.delete` | `comment_id` | yes | Author only |
@@ -660,6 +741,8 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `team.rename` | `team_id`, `name` | |
 | `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
 | `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Applies D9 |
+| `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 4), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started; turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
+| `cycle.rename` | `cycle_id`, `name` (`null` removes it) | The same name is a no-op. A cycle of a team the person can't see is `not_found` |
 | `project.create` | `id`, `team_id`, `name`, `prefix`, `access`, `member_ids` (private only) | |
 | `project.rename` | `project_id`, `name` | The Triage project too |
 | `project.set_access` | `project_id`, `access`, `member_ids` (who stays, when going private) | Refused for the Triage project. Going public deletes the `project_member` rows. Applies D9 |
@@ -686,12 +769,12 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 
 These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
-- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then the workspace row when owner counts matter, then `workspace_counter` last. The change writer takes `workspace_counter` just before inserting changes and holds it to commit. A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
+- **Lock order.** Lock project counter rows first (`issue.create`, `issue.move`), then, when a cycle is named (`issue.create` with `cycle_id`, `issue.set_cycle`), the cycle's team row (`FOR NO KEY UPDATE`, the lock `team.set_cycle_settings` takes before it removes empty upcoming cycles, so that the delete never meets the `restrict` foreign key; `issue.set_cycle` holds no project row, so the team row comes before its issue row), then the workspace row when owner counts matter, then `workspace_counter` last. `issue_relation.add` and `.remove` lock the two issue rows in one statement, in id order, like `issue.move`, and nothing before them. The change writer takes `workspace_counter` just before inserting changes and holds it to commit. A project row is locked `FOR NO KEY UPDATE`, not `FOR UPDATE`: rows that point at the project (a move's `from` reference) take `KEY SHARE` on it through their foreign key, and `FOR UPDATE` would make two moves in opposite directions deadlock.
 - **At least one owner (D10).** `workspace_member.set_role` and `workspace_member.remove` lock the `workspace` row, then refuse if no other current owner would remain.
 - **Losing access unassigns (D9).** After any change that can reduce access (`workspace_member.remove`, `workspace_member.set_role` from owner to member, `team_member.remove`, `project_member.remove`, `project.set_access` to private, `issue.move`), the same transaction finds the affected issues whose `assignee_id` no longer passes `visible_project`. For each it sets `assignee_id` to null, deletes the `assignment_marker`, and writes `assignee_changed` with `reason: lost_access` and the actor of the triggering change. Comments and Activity stay.
 - **Triage project (D8, D21).** `team.default_project_id` is never null and points to a project of the same team (deferred foreign key). `project.set_access` and `project.archive` refuse it. Nothing deletes it.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
-- **Archived projects** accept no issue or comment mutations, and can't be a move target.
+- **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
 - **One workspace per person (D13, D19).** Not a database constraint, so several workspaces stay possible later. Creating a workspace and accepting an invitation refuse when the person is a current member of another workspace.
 - **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views and markers are not issue data and have none.
 
@@ -703,7 +786,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D2 Project access | `project.access`, `project_member`, `visible_project` |
 | D3 Roles | `workspace_member.role` (`owner`, `member`); owner-only mutations |
 | D4 Issue IDs | `project.prefix` U per workspace, `issue.number`, `issue_alias` with U `(project_id, number)`, alias resolution through the current project |
-| D5 Auth | `sign_in_request`, `session`, `invitation` |
+| D5 Auth | `sign_in_request`, `session`, `api_token`, `invitation` |
 | D6 Platform and hosting | No data |
 | D7 Notifications | `assignment_marker` only. No notification tables |
 | D8 Issues without a project | `team.default_project_id` |

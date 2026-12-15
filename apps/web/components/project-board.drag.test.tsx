@@ -110,25 +110,25 @@ describe('the drop target', () => {
       issue(2, 'in_review', { priority: 'urgent' }),
       issue(3, 'in_review', { priority: 'none' }),
     ]);
-    expect(column('In Review, 2 issues').getAttribute('data-drop-target')).toBe('true');
-    const line = column('In Review, 2 issues').querySelector('[data-insertion-line]') as HTMLElement;
+    expect(column('In Review 2 issues').getAttribute('data-drop-target')).toBe('true');
+    const line = column('In Review 2 issues').querySelector('[data-insertion-line]') as HTMLElement;
     // One estimated slot of 112 px before it: the line is in the middle of the 8 px gap above the second card.
     expect(line.style.top).toBe('107px');
-    expect(column('Todo, 1 issue').getAttribute('data-drop-target')).toBeNull();
+    expect(column('Todo 1 issue').getAttribute('data-drop-target')).toBeNull();
   });
 
   it('shows no target over the card’s own status', () => {
     drag.source = cardOf(1);
     drag.over = 'todo';
     renderBoard([issue(1, 'todo')]);
-    expect(column('Todo, 1 issue').getAttribute('data-drop-target')).toBeNull();
+    expect(column('Todo 1 issue').getAttribute('data-drop-target')).toBeNull();
     expect(document.querySelector('[data-insertion-line]')).toBeNull();
   });
 });
 
 describe('a long column during a drag', () => {
   const many = Array.from({ length: 400 }, (_, index) => issue(index + 1, 'todo'));
-  const slots = () => within(column('Todo, 400 issues')).getAllByRole('listitem');
+  const slots = () => within(column('Todo 400 issues')).getAllByRole('listitem');
   const isDrawn = (title: string) => slots().some((slot) => slot.textContent?.includes(title));
 
   it('keeps the dragged card drawn when it is far from the window, without drawing what lies between', () => {

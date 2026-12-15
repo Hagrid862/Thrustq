@@ -111,6 +111,7 @@ type Maker = (p: Planner, userId: string) => Omit<Planned, 'userId'> | null;
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
+const RELATION_TYPES = ['blocks', 'related', 'duplicate_of'] as const;
 const COLORS = ['red', 'blue', 'purple', 'orange', 'green'] as const;
 const LABEL_NAMES = ['bug', 'Bug', 'feature', 'chore', 'Docs', 'docs'] as const;
 
@@ -270,6 +271,61 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       return { parent_id: parent?.id ?? null };
     }),
   ],
+  // Relations (#424): add between two issues (a person can see both nine times in ten), remove an existing one (mostly).
+  [
+    4,
+    (p, userId) => {
+      const first = p.issueFor(userId);
+      const second = p.issueFor(userId);
+      if (!first || !second) return null;
+      // Sometimes the same issue twice: refused as `validation_failed`.
+      return {
+        name: 'issue_relation.add',
+        args: { issue_id: first.id, related_issue_id: second.id, type: p.rng.pick(RELATION_TYPES) },
+      };
+    },
+  ],
+  [
+    2,
+    (p, userId) => {
+      const existing = p.world.rows.issue_relation;
+      const row = p.rng.maybePick(existing);
+      if (row && p.rng.chance(0.85)) {
+        // Either order for `related`: both name the one row.
+        const swap = row.type === 'related' && p.rng.chance(0.5);
+        return {
+          name: 'issue_relation.remove',
+          args: {
+            issue_id: swap ? row.related_issue_id : row.issue_id,
+            related_issue_id: swap ? row.issue_id : row.related_issue_id,
+            type: row.type,
+          },
+        };
+      }
+      const first = p.issueFor(userId);
+      const second = p.issueFor(userId);
+      return first && second
+        ? {
+            name: 'issue_relation.remove',
+            args: { issue_id: first.id, related_issue_id: second.id, type: p.rng.pick(RELATION_TYPES) },
+          }
+        : null;
+    },
+  ],
+  [
+    4,
+    field('issue.set_cycle', (p, issueId) => {
+      const issue = p.world.rows.issue.find((row) => row.id === issueId);
+      const teamId = p.world.rows.project.find((row) => row.id === issue?.project_id)?.team_id;
+      const ofTeam = p.world.rows.cycle.filter((row) => row.team_id === teamId);
+      const elsewhere = p.world.rows.cycle.filter((row) => row.team_id !== teamId);
+      // Mostly a cycle of the issue's team; some clears, some a cycle of another team (invalid_cycle or not_found).
+      const cycle = p.rng.chance(0.15)
+        ? null
+        : p.rng.maybePick(p.rng.chance(0.85) && ofTeam.length > 0 ? ofTeam : elsewhere.length > 0 ? elsewhere : ofTeam);
+      return { cycle_id: cycle?.id ?? null };
+    }),
+  ],
   [
     5,
     (p, userId) => {
@@ -344,7 +400,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    3,
+    5,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
@@ -359,7 +415,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    4,
+    6,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
@@ -452,6 +508,31 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
   ],
   [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
   [
+    2,
+    (p) => ({
+      name: 'team.set_cycle_settings',
+      args: {
+        team_id: p.rng.pick(p.teams()).id,
+        cycles_enabled: p.rng.chance(0.6),
+        cycle_length_weeks: p.rng.between(1, 4),
+        cycle_start_weekday: p.rng.between(0, 6),
+      },
+    }),
+  ],
+  [
+    3,
+    (p) => {
+      const teams = new Set(p.teams().map((row) => row.id));
+      const target = p.rng.maybePick(p.world.rows.cycle.filter((row) => teams.has(row.team_id)));
+      return target
+        ? {
+            name: 'cycle.rename',
+            args: { cycle_id: target.id, name: p.rng.chance(0.3) ? null : `Cycle ${p.rng.hex(3)}` },
+          }
+        : null;
+    },
+  ],
+  [
     3,
     (p) => {
       const team = p.rng.maybePick(p.teams());
@@ -519,6 +600,7 @@ const hostileMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [1, (p) => ({ name: 'team_member.add', args: { team_id: p.decoy.teamId, user_id: p.rng.pick(p.members) } })],
+  [1, (p) => ({ name: 'team.set_cycle_settings', args: { team_id: p.decoy.teamId, cycles_enabled: true } })],
   [1, (p) => ({ name: 'project_member.add', args: { project_id: p.decoy.projectId, user_id: p.decoy.ownerId } })],
   [1, (p) => ({ name: 'workspace_member.set_role', args: { user_id: p.decoy.ownerId, role: 'member' } })],
   [1, (p) => ({ name: 'workspace_member.remove', args: { user_id: p.decoy.ownerId } })],

@@ -33,7 +33,7 @@ import {
   signOutResultSchema,
 } from '@thrustq/shared';
 import type { Request, Response } from 'express';
-import { Public, SignedIn } from '../actor/actor.guard.js';
+import { AllowApiToken, Public, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { clientIp } from '../common/client-ip.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -109,6 +109,8 @@ export class AuthController {
    * one. `401` without a valid session, whatever the reason (none, unknown, expired or revoked).
    */
   @Get('me')
+  // One of the routes an API token reaches: with `GET /api/tokens/self` the two of #404, before the issue endpoints (#405).
+  @AllowApiToken('read')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: currentUserSchema })
   @ApiUnauthorizedResponse({ description: 'Not signed in' })

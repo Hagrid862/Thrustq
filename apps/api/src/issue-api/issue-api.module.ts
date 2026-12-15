@@ -1,0 +1,19 @@
+import { Module } from '@nestjs/common';
+import { ActorModule } from '../actor/actor.module.js';
+import { PermissionModule } from '../permission/permission.module.js';
+import { RateLimitModule } from '../rate-limit/rate-limit.module.js';
+import { SyncModule } from '../sync/sync.module.js';
+import { IssueApiController } from './issue-api.controller.js';
+import { IssueReader } from './issue-reader.service.js';
+import { IssueSearch } from './issue-search.service.js';
+import { IssueWriter } from './issue-writer.service.js';
+import { WorkspaceCatalogController } from './workspace-catalog.controller.js';
+import { WorkspaceCatalog } from './workspace-catalog.service.js';
+
+/** The HTTP endpoints for issues (#405): read and write for API tokens and agents, through the mutation registry. */
+@Module({
+  imports: [ActorModule, PermissionModule, RateLimitModule, SyncModule],
+  controllers: [IssueApiController, WorkspaceCatalogController],
+  providers: [IssueReader, IssueSearch, IssueWriter, WorkspaceCatalog],
+})
+export class IssueApiModule {}

@@ -292,6 +292,34 @@ export class PermissionService {
       .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id));
   }
 
+  /**
+   * The names of those of `userIds` who are current members of the workspace, by id (a member without a name is
+   * `null`). Someone who has left, or was never in it, is not in the map: their name is not for the workspace to read
+   * any more. For the people an issue endpoint shows.
+   */
+  async currentMemberNames(
+    client: Client,
+    workspaceId: string,
+    userIds: readonly string[],
+  ): Promise<Map<string, string | null>> {
+    const names = new Map<string, string | null>();
+    const ids = [...new Set(userIds)].filter(isUuid);
+    if (ids.length === 0 || !isUuid(workspaceId)) return names;
+    const rows = await client
+      .select({ id: user.id, name: user.name })
+      .from(workspaceMember)
+      .innerJoin(user, eq(user.id, workspaceMember.userId))
+      .where(
+        and(
+          eq(workspaceMember.workspaceId, workspaceId),
+          isNull(workspaceMember.removedAt),
+          isAnyUuid(workspaceMember.userId, ids),
+        ),
+      );
+    for (const row of rows) names.set(row.id, row.name);
+    return names;
+  }
+
   /** The people in each of `teamIds`, by team, in id order. A team without members is left out. For the export. */
   async teamMemberIds(client: Client, teamIds: readonly string[]): Promise<Map<string, string[]>> {
     const rows =

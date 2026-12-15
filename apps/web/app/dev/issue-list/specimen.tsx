@@ -64,6 +64,7 @@ export function demoStore(count: number): Store {
       creator_id: uuid(2, 1),
       parent_id: null,
       due_date: null,
+      cycle_id: null,
       created_at: new Date(Date.UTC(2026, 11, 1) - index * 3_600_000).toISOString(),
       updated_at: at,
     });

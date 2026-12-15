@@ -59,8 +59,12 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one project or both",
   'sync/handlers/assignment.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the assignees and the viewers who see one project or both",
+  'sync/handlers/issue-set-cycle.spec.ts':
+    "names the leak fixture's people (`teamMember`) as the viewer who sees the team's public project and its cycles",
   'sync/handlers/issue-set-parent.spec.ts':
     "names the leak fixture's people (`teamMember`) as the viewer who sees the public project only",
+  'sync/handlers/issue-relation.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one side of a relation or both",
   'sync/handlers/saved-view.spec.ts':
     "names the leak fixture's people, and removes a project member to test a view of a lost project",
   'seed/seed.ts': 'writes the seeded workspace, so it inserts the membership rows (no access decision)',
@@ -71,6 +75,10 @@ const allowed: Record<string, string> = {
   'leak-suite/owner-cases.ts': 'the owner mutations of the leak suite, which add and remove members, and its people',
   'leak-suite/pull-paths.spec.ts': "names the leak suite's people (`teamMember`, `projectMember`, …) as who pulls",
   'leak-suite/rest-paths.spec.ts': "names the leak suite's people as who calls the routes",
+  'leak-suite/issue-api-paths.spec.ts':
+    "names the leak suite's people (`teamMember`, `projectMember`, …) as the owners of the API tokens that call the issue routes",
+  'leak-suite/token-reach.spec.ts':
+    "names the leak suite's people as the owners of the API tokens that call the routes",
   'leak-suite/owner-actions.spec.ts': "names the leak suite's people as who sends the owner actions",
   'leak-suite/access-loss.spec.ts':
     "names the leak suite's people, and removes members through the real mutations to test losing access",

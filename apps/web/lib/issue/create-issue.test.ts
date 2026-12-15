@@ -27,6 +27,7 @@ describe('draft', () => {
     expect(hasContent({ ...initial, title: '  ' }, initial)).toBe(false);
     expect(hasContent({ ...initial, projectId: SECURITY }, initial)).toBe(false);
     expect(hasContent({ ...initial, title: 'Fix' }, initial)).toBe(true);
+    expect(hasContent({ ...initial, cycleId: id('e3') }, initial)).toBe(true);
     expect(hasContent({ ...initial, description: 'Steps' }, initial)).toBe(true);
     expect(hasContent({ ...initial, priority: 'high' }, initial)).toBe(true);
     expect(hasContent({ ...initial, assigneeId: BEN }, initial)).toBe(true);
@@ -70,6 +71,7 @@ describe('createArgs', () => {
         priority: 'urgent',
         assigneeId: BEN,
         labelIds: [id('e1'), id('e2')],
+        cycleId: id('e3'),
       },
       issueId,
     );
@@ -82,6 +84,7 @@ describe('createArgs', () => {
       priority: 'urgent',
       assignee_id: BEN,
       label_ids: [id('e1'), id('e2')],
+      cycle_id: id('e3'),
     });
   });
 

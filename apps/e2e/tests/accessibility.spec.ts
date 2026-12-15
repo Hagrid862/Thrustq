@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expectNoSeriousAxeViolations, seriousAxeFindings } from '../support/axe';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun, requestSignInEmail } from '../support/flows';
+import { runCommand } from '../support/issue-flows';
 import { signInFrom } from '../support/mail-parse';
 import { mailbox } from '../support/mailbox';
 
@@ -107,7 +108,31 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(page.getByRole('complementary', { name: 'Filters' })).toBeVisible();
   await page.getByRole('complementary', { name: 'Filters' }).getByText('Backlog', { exact: true }).click();
   await expectNoSeriousAxeViolations(page, 'Filters panel and chips');
-  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  // Filters v2 (#422): any or all, "is not", "No label", and the chips that read them.
+  const filters = page.getByRole('complementary', { name: 'Filters' });
+  await filters.getByText('Match any', { exact: true }).click();
+  await filters.getByText('is not', { exact: true }).first().click();
+  await filters.getByText('No label', { exact: true }).click();
+  await expect(
+    page.getByRole('list', { name: 'Filters' }).getByRole('button', { name: /^Status is not / }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Filters panel: any, is not and No label');
+  // The "+n" chip: four chips in a window too narrow for them.
+  await filters.getByRole('button', { name: 'Priority' }).click();
+  await filters.getByText('Urgent', { exact: true }).click();
+  await filters.getByRole('button', { name: 'Assignee' }).click();
+  await filters.getByText('No assignee', { exact: true }).click();
+  await page
+    .getByRole('banner')
+    .getByRole('button', { name: /^Filter/ })
+    .click();
+  await expect(filters).toHaveCount(0);
+  const wide = page.viewportSize() ?? { width: 1280, height: 720 };
+  await page.setViewportSize({ width: 760, height: wide.height });
+  await expect(page.getByRole('button', { name: /^\+\d+ more filters?$/ })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Filter bar: chips and "+n"');
+  await page.setViewportSize(wide);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
 
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('dialog', { name: 'Command menu' })).toBeVisible();
@@ -131,10 +156,22 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.getByRole('button', { name: 'Comment' }).click();
   await expect(page.getByRole('article').getByText('Pad 39A needs a new coat of paint.')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue view: with a comment');
+  // Relations (#429): the block under the sub-issues, the command menu's step that adds one, and the blocked icon.
+  await runCommand(page, 'mark as blocked by');
+  await page.keyboard.type('Order more');
+  await expect(page.getByRole('dialog', { name: 'Command menu' }).getByRole('option').first()).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('region', { name: 'Relations' }).getByRole('link', { name: /Order more fuel/ }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue view: relations');
   await page.getByRole('button', { name: 'More' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue menu');
   await page.keyboard.press('Escape');
+  await page.goBack();
+  await expect(page.getByRole('img', { name: 'Blocked by an open issue' }).first()).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue list: blocked icon');
 
   // My issues, the settings pages and the dialogs that open from the sidebar.
   await page.goto('/acme-rockets/my-issues');

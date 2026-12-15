@@ -2,10 +2,12 @@ import type { MutationHandlers, MutationName } from '@thrustq/shared';
 import type { MutationContext } from '../mutation.js';
 import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
 import { commentCreate, commentDelete, commentEdit } from './comment.js';
+import { cycleRename, teamSetCycleSettings } from './cycle.js';
 import {
   issueCreate,
   issueMove,
   issueSetAssignee,
+  issueSetCycle,
   issueSetDescription,
   issueSetDueDate,
   issueSetParent,
@@ -14,6 +16,7 @@ import {
   issueSetTitle,
 } from './issue.js';
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
+import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { labelCreate } from './label.js';
 import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
@@ -43,9 +46,12 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_assignee': issueSetAssignee,
   'issue.set_due_date': issueSetDueDate,
   'issue.set_parent': issueSetParent,
+  'issue.set_cycle': issueSetCycle,
   'issue.move': issueMove,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,
+  'issue_relation.add': issueRelationAdd,
+  'issue_relation.remove': issueRelationRemove,
   'comment.create': commentCreate,
   'comment.edit': commentEdit,
   'comment.delete': commentDelete,
@@ -66,4 +72,6 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team.rename': teamRename,
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,
+  'team.set_cycle_settings': teamSetCycleSettings,
+  'cycle.rename': cycleRename,
 };

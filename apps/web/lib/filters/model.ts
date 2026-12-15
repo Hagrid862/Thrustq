@@ -1,84 +1,99 @@
 /**
- * The filter model (F11, #198): which issues a list or a board shows. Pure data and functions, no React and no store, so
- * the same predicate serves the project list, a team's list, My issues and the board, and each part is tested alone.
+ * The filter model (F11, #198; v2 in #420, post-MVP roadmap P4): which issues a list or a board shows. Pure data and
+ * functions, no React and no store, so the same predicate serves the project list, a team's list, My issues and the
+ * board, and each part is tested alone.
  *
- * Filters combine with AND across fields and OR within a field (F11 step 2): `status: [todo, done]` and
- * `priority: [urgent]` keeps the urgent issues that are Todo or Done. An empty field filters nothing.
+ * A filter is `match` (`all` or `any`) and a list of conditions, defined in `@thrustq/shared` so the issue API reads the
+ * same one. What the MVP filters did is one shape of it: `match: all` and one `is_any_of` condition per field, which is
+ * how the filters panel still writes them: `status: [todo, done]` and `priority: [urgent]` keeps the urgent issues that
+ * are Todo or Done. An empty field filters nothing.
  */
-import { type IssuePriority, type IssueStatus, issuePrioritySchema, issueStatusSchema } from '@thrustq/shared';
+import {
+  compileIssueFilter,
+  EMPTY_ISSUE_FILTER,
+  type FilterableIssue,
+  ISSUE_FILTER_FIELDS,
+  ISSUE_FILTER_VERSION,
+  type IssueFilter,
+  type IssueFilterCondition,
+  type IssueFilterField,
+  type IssueFilterOperator,
+  type IssuePriority,
+  type IssueStatus,
+  isIssueFilterActive,
+  issueFilterKey,
+  issuePrioritySchema,
+  issueStatusSchema,
+  matchesIssueFilter,
+  normalizeIssueFilter,
+} from '@thrustq/shared';
+
+export type { FilterableIssue };
 
 /** The five fields of the filters panel, in the order the panel and the chips list them. */
-export const FILTER_FIELDS = ['status', 'priority', 'label', 'assignee', 'project'] as const;
-export type FilterField = (typeof FILTER_FIELDS)[number];
+export const FILTER_FIELDS = ISSUE_FILTER_FIELDS;
+export type FilterField = IssueFilterField;
 
-/** The value of the assignee filter that matches the issues nobody is assigned to. */
+/** The value of the assignee filter that matches the issues nobody is assigned to (the stored one is `null`). */
 export const NO_ASSIGNEE = 'none';
 
-export type IssueFilters = {
-  /** In workflow order, no repeats. */
-  readonly status: readonly IssueStatus[];
-  /** Highest first, no repeats. */
-  readonly priority: readonly IssuePriority[];
-  /** Label IDs. */
-  readonly label: readonly string[];
-  /** User IDs, or `NO_ASSIGNEE`. */
-  readonly assignee: readonly string[];
-  /** Project IDs. */
-  readonly project: readonly string[];
-};
+/**
+ * The value of the label filter that matches the issues with no label. Stored as the condition `is_empty` (labels are
+ * IDs, there is no `null` among them), and `is_not_empty` under "is not".
+ */
+export const NO_LABEL = 'none';
 
-export const EMPTY_FILTERS: IssueFilters = Object.freeze({
-  status: [],
-  priority: [],
-  label: [],
-  assignee: [],
-  project: [],
-});
+/** The "is" and "is not" switch of a panel section: `is_any_of` and `is_none_of` in the stored filter. */
+export type SectionOperator = 'is' | 'is_not';
 
-/** The part of an issue the predicate reads. */
-export type FilterableIssue = {
-  status: IssueStatus;
-  priority: IssuePriority;
-  assignee_id: string | null;
-  project_id: string;
-};
+/** The filters of a page. `match` and `conditions` as in `@thrustq/shared`. */
+export type IssueFilters = IssueFilter;
 
-/** How many values are selected across the fields: the number on the Filter toggle. */
+export const EMPTY_FILTERS: IssueFilters = EMPTY_ISSUE_FILTER;
+
+/** The values a condition names as the web reads them: the IDs, with "Unassigned" as `NO_ASSIGNEE`. None for `is_empty`. */
+export function conditionValues(condition: IssueFilterCondition): readonly string[] {
+  if (!('values' in condition)) return [];
+  return (condition.values as readonly (string | null)[]).map((value) => value ?? NO_ASSIGNEE);
+}
+
+/**
+ * How many values are selected across the conditions: the number on the Filter toggle. A condition with no values
+ * (`is empty`) counts one.
+ */
 export function filterCount(filters: IssueFilters): number {
-  return FILTER_FIELDS.reduce((sum, field) => sum + filters[field].length, 0);
+  return normalizeIssueFilter(filters).conditions.reduce(
+    (sum, condition) => sum + Math.max(1, conditionValues(condition).length),
+    0,
+  );
 }
 
 /** Whether any filter is set. */
 export function isFiltering(filters: IssueFilters): boolean {
-  return FILTER_FIELDS.some((field) => filters[field].length > 0);
+  return isIssueFilterActive(filters);
 }
 
 /**
- * The predicate. `labelIds` is read only when a label filter is set (and only for issues the other fields kept), so a
- * list with no label filter never looks at labels.
+ * The predicate. `labelIds` is read only when a label condition is reached (see `compileIssueFilter`), so a list with
+ * no label filter never looks at labels. To test many issues, `compileFilters` once.
  */
 export function matchesFilters(
   issue: FilterableIssue,
   filters: IssueFilters,
   labelIds: (issue: FilterableIssue) => readonly string[],
 ): boolean {
-  if (filters.status.length > 0 && !filters.status.includes(issue.status)) return false;
-  if (filters.priority.length > 0 && !filters.priority.includes(issue.priority)) return false;
-  if (filters.assignee.length > 0 && !filters.assignee.includes(issue.assignee_id ?? NO_ASSIGNEE)) return false;
-  if (filters.project.length > 0 && !filters.project.includes(issue.project_id)) return false;
-  if (filters.label.length > 0) {
-    const own = labelIds(issue);
-    return filters.label.some((id) => own.includes(id));
-  }
-  return true;
+  return matchesIssueFilter(issue, filters, labelIds);
 }
+
+/** The predicate of the filters, made once to run over many issues. */
+export const compileFilters = compileIssueFilter;
 
 /** A stable text for the filters, used as a cache key: the same filters always give the same text. */
 export function filtersKey(filters: IssueFilters): string {
-  return FILTER_FIELDS.map((field) => filters[field].join(',')).join('|');
+  return issueFilterKey(filters);
 }
 
-/** Same values in each field, which is the same filters once they are in canonical order. */
+/** Same match and conditions, which is the same filters once they are in canonical order. */
 export function sameFilters(a: IssueFilters, b: IssueFilters): boolean {
   return filtersKey(a) === filtersKey(b);
 }
@@ -89,71 +104,316 @@ const priorityOrder = issuePrioritySchema.options as readonly IssuePriority[];
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isId = (value: string) => uuidPattern.test(value);
 
-/** Each value once, in `order` where there is one (statuses, priorities), as given otherwise. */
-function canonical<T extends string>(values: readonly T[], order?: readonly T[]): T[] {
-  const unique = [...new Set(values)];
-  if (!order) return unique;
-  return unique.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+/** The values a field accepts, as the URL spells them. Anything else is dropped. */
+function validValue(field: FilterField, value: string): boolean {
+  switch (field) {
+    case 'status':
+      return statusOrder.includes(value as IssueStatus);
+    case 'priority':
+      return priorityOrder.includes(value as IssuePriority);
+    case 'assignee':
+      return value === NO_ASSIGNEE || isId(value);
+    case 'label':
+    case 'project':
+      return isId(value);
+  }
 }
 
-/** The URL parameters are the field names: `?status=todo,in_progress&priority=urgent`. */
+/** A condition from the values the web uses (`NO_ASSIGNEE` for "Unassigned"); `values` is ignored for `is_empty` and `is_not_empty`. */
+function makeCondition(field: FilterField, op: IssueFilterOperator, values: readonly string[]): IssueFilterCondition {
+  if (op === 'is_empty' || op === 'is_not_empty') return { field, op } as IssueFilterCondition;
+  const stored = field === 'assignee' ? values.map((value) => (value === NO_ASSIGNEE ? null : value)) : [...values];
+  return { field, op, values: stored } as IssueFilterCondition;
+}
+
+const OPERATOR_ORDER: readonly IssueFilterOperator[] = ['is_any_of', 'is_none_of', 'is_empty', 'is_not_empty'];
+
+/**
+ * The filters in canonical form: normalized, and the conditions in the panel's field order, with the "is any of" of a
+ * field before its other conditions (equal ones keep their order). That is the order the URL writes and reads them in,
+ * so a filter and its address are the same filter.
+ *
+ * `match` is kept as it is, also with fewer than two conditions where it makes no difference (`normalizeIssueFilter`
+ * would reset it): the "Match any" switch of the panel is set before the second condition is, and must still be on
+ * when that one arrives. Comparing filters (`filtersKey`) and storing them (`toStoredFilters`) normalize it.
+ */
+function filterOf(match: 'all' | 'any', conditions: IssueFilterCondition[]): IssueFilters {
+  const normal = normalizeIssueFilter({ version: ISSUE_FILTER_VERSION, match, conditions });
+  const rank = (condition: IssueFilterCondition) =>
+    FILTER_FIELDS.indexOf(condition.field) * OPERATOR_ORDER.length + OPERATOR_ORDER.indexOf(condition.op);
+  return { ...normal, match, conditions: [...normal.conditions].sort((a, b) => rank(a) - rank(b)) };
+}
+
+/**
+ * `match: all` filters with one `is any of` condition per field that has values, in the panel's order: what the MVP's
+ * filters were, and what the panel writes. `NO_ASSIGNEE` is "Unassigned". Values are put in canonical order.
+ */
+export function filtersFromFields(
+  values: Partial<Record<FilterField, readonly string[]>>,
+  match: 'all' | 'any' = 'all',
+): IssueFilters {
+  const conditions = FILTER_FIELDS.flatMap((field) => {
+    const wanted = values[field] ?? [];
+    return wanted.length > 0 ? [makeCondition(field, 'is_any_of', wanted)] : [];
+  });
+  return filterOf(match, conditions);
+}
+
+/**
+ * The filters with the conditions of the fields this page doesn't honour left out, in canonical form. Only under
+ * `match: all`: there a condition the page can't show would hide issues behind a chip that isn't there, and leaving it
+ * out only widens the result. Under `any` an extra condition can only add issues, and dropping one would narrow the
+ * result (`status is Done` or `assignee is me` on a page with no assignee filter must still keep my Todo issue), so all
+ * conditions stay.
+ */
+export function restrictFilters(filters: IssueFilters, fields: readonly FilterField[]): IssueFilters {
+  if (filters.match === 'any') return filterOf('any', filters.conditions);
+  return filterOf(
+    'all',
+    filters.conditions.filter((condition) => fields.includes(condition.field)),
+  );
+}
+
+/**
+ * The URL. The MVP wrote one parameter per field, `?status=todo,in_progress&priority=urgent`: that is "is any of", and
+ * it is still how v2 writes it, so a link from before opens with the same issues and a link written now opens in a build
+ * from before as long as it only uses what the MVP had. Every other condition is an `f` parameter,
+ * `f=<field>:<operator>:<values>`, and `match=any` says that any one condition will do (all is the default):
+ *
+ *     ?status=todo,done&f=label:nin:<id>&f=assignee:empty&match=any
+ *
+ * Operators: `in` is any of, `nin` is none of, `empty` is empty, `set` is not empty. Unassigned is `none`. A field's
+ * first "is any of" is the plain parameter; a second one, which the panel never makes, is an `f` too.
+ */
+export const FILTER_PARAM = 'f';
+export const MATCH_PARAM = 'match';
+/** Every address parameter the filters use, the MVP's per-field ones included, which are read and never written. */
+export const FILTER_PARAMS: readonly string[] = [...FILTER_FIELDS, FILTER_PARAM, MATCH_PARAM];
+
+const OPERATOR_CODES: Record<IssueFilterOperator, string> = {
+  is_any_of: 'in',
+  is_none_of: 'nin',
+  is_empty: 'empty',
+  is_not_empty: 'set',
+};
+const OPERATORS_BY_CODE = Object.fromEntries(
+  Object.entries(OPERATOR_CODES).map(([operator, code]) => [code, operator as IssueFilterOperator]),
+);
+
 type ParamsReader = { getAll(name: string): string[] };
 
-function values(params: ParamsReader, field: FilterField): string[] {
-  // `?status=todo&status=done` and `?status=todo,done` read the same.
-  return params.getAll(field).flatMap((value) => value.split(','));
+/** `?status=todo&status=done` and `?status=todo,done` read the same. */
+function splitValues(raw: string): string[] {
+  return raw.split(',').filter((value) => value !== '');
+}
+
+function legacyConditions(params: ParamsReader): IssueFilterCondition[] {
+  const conditions: IssueFilterCondition[] = [];
+  for (const field of FILTER_FIELDS) {
+    const values = params
+      .getAll(field)
+      .flatMap(splitValues)
+      .filter((value) => validValue(field, value));
+    if (values.length > 0) conditions.push(makeCondition(field, 'is_any_of', values));
+  }
+  return conditions;
+}
+
+function conditionOfParam(raw: string): IssueFilterCondition | undefined {
+  const [field, code, rest] = splitParam(raw);
+  if (!field || !code) return undefined;
+  if (!(FILTER_FIELDS as readonly string[]).includes(field)) return undefined;
+  const operator = OPERATORS_BY_CODE[code];
+  if (!operator) return undefined;
+  const filterField = field as FilterField;
+  if (operator === 'is_empty' || operator === 'is_not_empty') return makeCondition(filterField, operator, []);
+  const values = splitValues(rest).filter((value) => validValue(filterField, value));
+  return values.length > 0 ? makeCondition(filterField, operator, values) : undefined;
+}
+
+/** `a:b:c,d` as `['a', 'b', 'c,d']`: only the first two colons split. */
+function splitParam(raw: string): [string, string, string] {
+  const first = raw.indexOf(':');
+  if (first < 0) return [raw, '', ''];
+  const second = raw.indexOf(':', first + 1);
+  if (second < 0) return [raw.slice(0, first), raw.slice(first + 1), ''];
+  return [raw.slice(0, first), raw.slice(first + 1, second), raw.slice(second + 1)];
 }
 
 /**
- * The filters in a URL's search parameters. Values this build doesn't know (a status that was renamed, a malformed
- * ID, a link somebody edited) are dropped rather than failing the page; the rest still applies. `fields` limits which
- * fields a page honours: a project's list has no project filter and My issues no assignee filter, so a link carrying
- * one doesn't hide issues behind a chip the page can't show.
+ * The filters in a URL's search parameters, MVP or v2. Values this build doesn't know (a status that was renamed, a
+ * malformed ID, a link somebody edited) are dropped rather than failing the page; the rest still applies. `fields`
+ * limits which fields a page honours: a project's list has no project filter and My issues no assignee filter, so a link
+ * carrying one doesn't hide issues behind a chip the page can't show.
  */
-export function parseFilters(params: ParamsReader, fields: readonly FilterField[] = FILTER_FIELDS): IssueFilters {
-  const on = (field: FilterField) => fields.includes(field);
-  const status = on('status')
-    ? values(params, 'status').filter((v): v is IssueStatus => statusOrder.includes(v as never))
-    : [];
-  const priority = on('priority')
-    ? values(params, 'priority').filter((v): v is IssuePriority => priorityOrder.includes(v as never))
-    : [];
-  return {
-    status: canonical(status, statusOrder),
-    priority: canonical(priority, priorityOrder),
-    label: on('label') ? canonical(values(params, 'label').filter(isId)) : [],
-    assignee: on('assignee') ? canonical(values(params, 'assignee').filter((v) => v === NO_ASSIGNEE || isId(v))) : [],
-    project: on('project') ? canonical(values(params, 'project').filter(isId)) : [],
-  };
+export function parseFilters(
+  params: ParamsReader & { get?(name: string): string | null },
+  fields: readonly FilterField[] = FILTER_FIELDS,
+): IssueFilters {
+  const conditions = [
+    ...legacyConditions(params),
+    ...params.getAll(FILTER_PARAM).flatMap((raw) => {
+      const condition = conditionOfParam(raw);
+      return condition ? [condition] : [];
+    }),
+  ];
+  const match = params.getAll(MATCH_PARAM).includes('any') ? 'any' : 'all';
+  return restrictFilters(filterOf(match, conditions), fields);
 }
 
 /**
- * The URL's search parameters with the filters written into them: every filter parameter is replaced, anything else in
- * `base` (`?first-run`) stays. A field with no value leaves no parameter, so unfiltered pages keep their plain address.
+ * The URL's search parameters with the filters written into them, as v2: every filter parameter is replaced, anything
+ * else in `base` (`?first-run`) stays. No condition leaves no parameter, so unfiltered pages keep their plain address.
  */
 export function writeFilters(base: URLSearchParams | string, filters: IssueFilters): URLSearchParams {
   const params = new URLSearchParams(base);
-  for (const field of FILTER_FIELDS) {
-    params.delete(field);
-    if (filters[field].length > 0) params.set(field, filters[field].join(','));
+  for (const name of FILTER_PARAMS) params.delete(name);
+  const { match, conditions } = filterOf(filters.match, filters.conditions);
+  const plain = new Set<FilterField>();
+  for (const condition of conditions) {
+    const values = conditionValues(condition).join(',');
+    if (condition.op === 'is_any_of' && !plain.has(condition.field)) {
+      plain.add(condition.field);
+      params.set(condition.field, values);
+    } else {
+      params.append(FILTER_PARAM, `${condition.field}:${OPERATOR_CODES[condition.op]}${values ? `:${values}` : ''}`);
+    }
   }
+  if (match === 'any') params.set(MATCH_PARAM, 'any');
   return params;
 }
 
-/** The filters with `value` added to a field, or removed when it is there already (a checkmark in the panel). */
-export function toggleFilterValue(filters: IssueFilters, field: FilterField, value: string): IssueFilters {
-  const current = filters[field] as readonly string[];
-  const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
-  return setFilterValues(filters, field, next);
+/** Whether the field has a "none" row in the panel, and so reads `is_empty` and `is_not_empty` as that value. */
+const hasNoneValue = (field: FilterField) => field === 'label' || field === 'assignee';
+const noneValue = (field: FilterField) => (field === 'label' ? NO_LABEL : NO_ASSIGNEE);
+
+/** What a condition is in the panel's terms, or `undefined` for one the panel shows no checkmarks for. */
+function sectionOf(
+  condition: IssueFilterCondition,
+): { operator: SectionOperator; values: readonly string[] } | undefined {
+  switch (condition.op) {
+    case 'is_any_of':
+      return { operator: 'is', values: conditionValues(condition) };
+    case 'is_none_of':
+      return { operator: 'is_not', values: conditionValues(condition) };
+    case 'is_empty':
+      return hasNoneValue(condition.field) ? { operator: 'is', values: [noneValue(condition.field)] } : undefined;
+    case 'is_not_empty':
+      return hasNoneValue(condition.field) ? { operator: 'is_not', values: [noneValue(condition.field)] } : undefined;
+  }
 }
 
-/** The filters with one field replaced. Values are put in canonical order and repeats dropped. */
-export function setFilterValues(filters: IssueFilters, field: FilterField, next: readonly string[]): IssueFilters {
-  const order = field === 'status' ? statusOrder : field === 'priority' ? priorityOrder : undefined;
-  return { ...filters, [field]: canonical(next, order as readonly string[] | undefined) } as IssueFilters;
+/**
+ * The index of the condition the panel edits for a field: the first one it can show, which is "is any of" (the MVP's
+ * only kind), then "is none of", and for the label and the assignee "is empty" and "is not empty", the "No label" and
+ * "No assignee" rows. The panel makes at most one condition per field; a link may carry more, and the others keep
+ * their chips.
+ */
+function panelConditionIndex(filters: IssueFilters, field: FilterField): number {
+  return filters.conditions.findIndex((condition) => condition.field === field && sectionOf(condition) !== undefined);
 }
 
-/** The filters with one field emptied: the × on its chip. */
+/** The values the panel shows as checked for a field, and whether they are "is" or "is not". */
+function panelSection(
+  filters: IssueFilters,
+  field: FilterField,
+): { operator: SectionOperator; values: readonly string[] } | undefined {
+  const condition = filters.conditions[panelConditionIndex(filters, field)];
+  return condition && sectionOf(condition);
+}
+
+/**
+ * The values the panel shows as checked for a field: those of its first condition that has rows. Other conditions of
+ * the field ("is empty" on a status, a second "is any of") have chips and no checkmarks.
+ */
+export function filterValues(filters: IssueFilters, field: FilterField): readonly string[] {
+  return panelSection(filters, field)?.values ?? [];
+}
+
+/** Whether the panel shows the field as "is" or "is not": `undefined` when it has no condition to show. */
+export function filterOperator(filters: IssueFilters, field: FilterField): SectionOperator | undefined {
+  return panelSection(filters, field)?.operator;
+}
+
+/**
+ * The filters with `value` added to a field, or removed when it is there already (a checkmark in the panel). `operator`
+ * is what a new condition is: the one it has keeps its own.
+ *
+ * "No label" stands alone: checking it unchecks the labels, and checking a label unchecks it. A condition can't be "has
+ * label A or has no label" and still mean the same under "match any" and "match all", so the panel doesn't make one.
+ */
+export function toggleFilterValue(
+  filters: IssueFilters,
+  field: FilterField,
+  value: string,
+  operator: SectionOperator = 'is',
+): IssueFilters {
+  const current = filterValues(filters, field);
+  const kind = filterOperator(filters, field) ?? operator;
+  let next: readonly string[];
+  if (field === 'label' && value === NO_LABEL) {
+    next = current.includes(NO_LABEL) ? [] : [NO_LABEL];
+  } else {
+    const labels = field === 'label' ? current.filter((v) => v !== NO_LABEL) : current;
+    next = labels.includes(value) ? labels.filter((v) => v !== value) : [...labels, value];
+  }
+  return setFilterValues(filters, field, next, kind);
+}
+
+/** The stored condition of a section: `undefined` for no values (the field filters nothing). */
+function sectionCondition(
+  field: FilterField,
+  operator: SectionOperator,
+  values: readonly string[],
+): IssueFilterCondition | undefined {
+  if (values.length === 0) return undefined;
+  if (field === 'label' && values.includes(NO_LABEL)) {
+    return makeCondition(field, operator === 'is' ? 'is_empty' : 'is_not_empty', []);
+  }
+  return makeCondition(field, operator === 'is' ? 'is_any_of' : 'is_none_of', values);
+}
+
+/**
+ * The filters with the condition of one field's section replaced (added when the field had none, removed when `next`
+ * is empty), as "is" (`operator`, "is any of") or "is not" ("is none of"). Values are put in canonical order and
+ * repeats dropped; the field's other conditions stay as they are.
+ */
+export function setFilterValues(
+  filters: IssueFilters,
+  field: FilterField,
+  next: readonly string[],
+  operator: SectionOperator = 'is',
+): IssueFilters {
+  const index = panelConditionIndex(filters, field);
+  const conditions = [...filters.conditions];
+  const condition = sectionCondition(field, operator, next);
+  if (!condition) {
+    if (index >= 0) conditions.splice(index, 1);
+  } else if (index >= 0) {
+    conditions[index] = condition;
+  } else {
+    conditions.push(condition);
+  }
+  return filterOf(filters.match, conditions);
+}
+
+/** The filters with a field's section turned to "is" or "is not", keeping its values. Nothing to turn without values. */
+export function setFilterOperator(filters: IssueFilters, field: FilterField, operator: SectionOperator): IssueFilters {
+  const values = filterValues(filters, field);
+  if (values.length === 0 || filterOperator(filters, field) === operator) return filters;
+  return setFilterValues(filters, field, values, operator);
+}
+
+/** The filters with "Match all" or "Match any" chosen. */
+export function setFilterMatch(filters: IssueFilters, match: 'all' | 'any'): IssueFilters {
+  return filters.match === match ? filters : filterOf(match, filters.conditions);
+}
+
+/** The filters with every condition of one field removed: the × on its chip. */
 export function clearFilterField(filters: IssueFilters, field: FilterField): IssueFilters {
-  return filters[field].length === 0 ? filters : { ...filters, [field]: [] };
+  if (!filters.conditions.some((condition) => condition.field === field)) return filters;
+  return filterOf(
+    filters.match,
+    filters.conditions.filter((condition) => condition.field !== field),
+  );
 }

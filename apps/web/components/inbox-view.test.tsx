@@ -251,7 +251,8 @@ describe('the keyboard', () => {
     document.removeEventListener('click', followed);
     // The row's own link was followed, so `Enter` takes the road a click takes.
     expect(followed).toHaveBeenCalled();
-    expect((followed.mock.calls[0]?.[0].target as HTMLElement).getAttribute('href')).toBe('/acme/issue/SEC-1');
+    const target = followed.mock.calls[0]?.[0].target as HTMLElement | undefined;
+    expect(target?.getAttribute('href')).toBe('/acme/issue/SEC-1');
     expect(user.engine.mutate).toHaveBeenCalledTimes(1);
     expect(user.engine.mutate).toHaveBeenCalledWith('notification.mark_read', { notification_id: N2 });
     expect(row(N2).querySelector('[data-unread-dot]')).toBeNull();

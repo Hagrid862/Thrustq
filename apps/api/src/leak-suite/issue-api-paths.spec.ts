@@ -818,7 +818,7 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
   });
 
   it('keeps the rows tracked by the world as they were after all of the above', () => {
-    // A guard for this file: nothing it did was meant to change a row it tracked (the writes above were all refused).
+    // A guard for this file: nothing it did was meant to change a row it tracked (the writes above were refused; the one Inbox test that writes marks only the caller's own notifications).
     expect(world.rows.filter((row: TrackedRow) => row.entity === 'issue').length).toBeGreaterThan(5);
     expect(uuid7()).toMatch(/^0193f500-/);
   });

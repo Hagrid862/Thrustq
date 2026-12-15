@@ -70,6 +70,8 @@ describe('parseMentions', () => {
     expect(parseMentions(`\\[@Ana](mention:${ana})`)).toEqual([]);
     expect(parseMentions(`[@Ana](https://example.com/mention:${ana})`)).toEqual([]);
     expect(parseMentions(`[@Ana](mention: ${ana})`)).toEqual([]);
+    expect(parseMentions(`[@Ana](MENTION:${ana})`)).toEqual([]);
+    expect(parseMentions(`[@Ana](Mention:${ana})`)).toEqual([]);
     expect(parseMentions(`[@Ana] (mention:${ana})`)).toEqual([]);
     expect(parseMentions(`<mention:${ana}>`)).toEqual([]);
   });

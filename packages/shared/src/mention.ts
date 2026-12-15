@@ -21,9 +21,10 @@ export function isMentionUserId(value: string): boolean {
 
 /**
  * `[label](mention:<id>)`. The label holds no unescaped bracket (CommonMark's rule for link text too), which also keeps
- * the scan linear: a text of nothing but `[` fails at the second one.
+ * the scan linear: a text of nothing but `[` fails at the second one. The scheme is lower case only, as the renderer
+ * knows it (`MENTION:` shows as plain text, so it must notify nobody); the id may be upper case.
  */
-const mentionLink = /\[((?:\\.|[^[\]\\\n])*)\]\(mention:([0-9a-f-]{36})\)/iy;
+const mentionLink = /\[((?:\\.|[^[\]\\\n])*)\]\(mention:([0-9a-fA-F-]{36})\)/y;
 
 const fenceOpen = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const listMarker = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/;

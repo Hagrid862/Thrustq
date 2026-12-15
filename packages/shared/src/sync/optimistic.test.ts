@@ -481,6 +481,36 @@ describe('notification mutators', () => {
     expect(view.all('notification').map((row) => row.read_at)).toEqual([AT, EARLIER, null]);
   });
 
+  it('leaves the unread ones of a type whose in-app switch is off, as the server does (#491), but a named one is always read', () => {
+    const preference = (type: 'assigned' | 'commented', in_app: boolean, user_id = ANA) => ({
+      id: id(type === 'assigned' ? 'b1' : 'b2'),
+      workspace_id: WORKSPACE,
+      user_id,
+      type,
+      in_app,
+      email: true,
+    });
+    const view = mapView({
+      notification: [
+        note({ id: id('f3'), type: 'assigned' }),
+        note({ id: id('f4'), type: 'commented' }),
+        note({ id: id('f5'), type: 'status_changed' }),
+      ],
+      // Her own switch for assigned is off; the one of Ben for commented is off too and is not hers.
+      notification_preference: [preference('assigned', false), preference('commented', false, BEN)],
+    });
+    run(view, 'notification.mark_all_read', {});
+    expect(view.all('notification').map((row) => [row.type, row.read_at !== null])).toEqual([
+      ['assigned', false],
+      ['commented', true],
+      ['status_changed', true],
+    ]);
+
+    // One notification of a hidden type marked by its id (e.g. from the API) is marked.
+    run(view, 'notification.mark_read', { notification_id: id('f3') });
+    expect(view.all('notification').find((row) => row.id === id('f3'))?.read_at).toBe(AT);
+  });
+
   it('subscribes and unsubscribes as a row of the person, with the mutation id, and flips an existing one', () => {
     const view = mapView({ issue: [issue()] });
     run(view, 'issue.unsubscribe', { issue_id: ISSUE });

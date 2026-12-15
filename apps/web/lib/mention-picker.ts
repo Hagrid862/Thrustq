@@ -45,7 +45,7 @@ export function mentionQueryAt(text: string, { start: caret, end }: Selection): 
       const query = text.slice(index + 1, caret);
       if (query.length > MENTION_QUERY_MAX || /^\s/.test(query) || /\s{2}/.test(query)) return null;
       // The caret is inside the label of a mention that is already there: a new link would nest in the old one.
-      if (/^[^[\]\n]*\]\(mention:/.test(text.slice(caret, caret + 120))) return null;
+      if (/^(?:\\.|[^[\]\\\n])*\]\(mention:/.test(text.slice(caret, caret + 400))) return null;
       return { start: index, query };
     }
     if (endsQuery.test(char)) return null;

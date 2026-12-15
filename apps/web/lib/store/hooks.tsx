@@ -4,7 +4,7 @@
  * React access to the store: a provider and selector hooks on `useSyncExternalStore`. Each hook re-renders its
  * component only when the topics its selector read changed and the result differs.
  */
-import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
+import { type IssueStatus, parseMentions, type SyncEntity, type SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import { filtersKey, type IssueFilters } from '../filters/model';
 import {
@@ -30,6 +30,7 @@ import {
   selectIssueLabels,
   selectIssueRelations,
   selectLabels,
+  selectMentionNames,
   selectMoveTargets,
   selectNewAssignmentCount,
   selectNewAssignmentIssueIds,
@@ -194,6 +195,32 @@ export function useWorkspace(workspaceId: string): SyncRow<'workspace'> | undefi
 /** A directory entry, also of a former member. */
 export function useUser(userId: string | null | undefined): SyncRow<'user'> | undefined {
   return useQuery(`user:${userId}`, (query) => (userId ? selectUser(query, userId) : undefined));
+}
+
+const noNames: Readonly<Record<string, string>> = {};
+const noUnsubscribe = () => {};
+const subscribeToNothing = () => noUnsubscribe;
+const getNoNames = () => noNames;
+
+/**
+ * The current names of the people `markdown` mentions (P9), by user id, for `<Markdown mentions>`. Unlike the other
+ * hooks it works without a `StoreProvider` (a preview outside the app, a test): then nobody is known, and every
+ * mention shows "Unknown person". It follows the directory: a person who is renamed is renamed in the text.
+ */
+export function useMentionNames(markdown: string): Readonly<Record<string, string>> {
+  const store = useContext(StoreContext);
+  const ids = useMemo(() => parseMentions(markdown), [markdown]);
+  const key = ids.join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `ids` is a function of `key`
+  const selection = useMemo(
+    () => (store && ids.length > 0 ? new Selection(store, (query) => selectMentionNames(query, ids)) : null),
+    [store, key],
+  );
+  return useSyncExternalStore(
+    selection ? selection.subscribe : subscribeToNothing,
+    selection ? selection.getSnapshot : getNoNames,
+    selection ? selection.getSnapshot : getNoNames,
+  );
 }
 
 export function useWorkspaceMembers(workspaceId: string, options: { former?: boolean } = {}): Person[] {

@@ -13,8 +13,8 @@ import { toast } from '../lib/toast';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { Markdown } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { MentionMarkdown } from './mention-markdown';
 
 type Props = {
   comment: SyncRow<'comment'>;
@@ -139,9 +139,9 @@ export function IssueComment({ comment, myId, open }: Props) {
             </div>
           </div>
         ) : (
-          <Markdown headingLevel={3} className="text-reading text-text-primary">
+          <MentionMarkdown headingLevel={3} className="text-reading text-text-primary">
             {comment.body}
-          </Markdown>
+          </MentionMarkdown>
         )}
       </div>
       {own && (

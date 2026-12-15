@@ -14,6 +14,7 @@ export * from './issue-priority.js';
 export * from './issue-relation.js';
 export * from './issue-search.js';
 export * from './issue-status.js';
+export * from './mention.js';
 export * from './notification.js';
 export * from './organization.js';
 export * from './project.js';

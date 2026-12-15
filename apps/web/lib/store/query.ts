@@ -351,6 +351,19 @@ export function selectCommentAuthor(query: Query, userId: string): CommentAuthor
   return { name: personLabel(user), former: membership?.removed_at != null };
 }
 
+/**
+ * The current name of each person of `userIds` the copy knows, by id; one the directory has no entry for is left out
+ * (a mention of them shows "Unknown person"). A former member keeps their name.
+ */
+export function selectMentionNames(query: Query, userIds: readonly string[]): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const id of userIds) {
+    const user = query.row('user', id);
+    if (user) names[id] = personLabel(user);
+  }
+  return names;
+}
+
 /** A person of the workspace: the directory entry, the membership and whether they left. */
 export type Person = { user: SyncRow<'user'>; membership: SyncRow<'workspace_member'>; former: boolean };
 

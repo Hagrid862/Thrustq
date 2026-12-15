@@ -6,6 +6,7 @@ import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { writeActivity } from './activity.js';
 import { assertProjectNotArchived } from './checks.js';
+import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
 
 // Comments (#119; data-model.md "comment", sync-protocol.md "Order of checks"): append-only, only the author edits or
@@ -32,7 +33,7 @@ async function findDeletion(tx: Transaction, commentId: string) {
 
 type Located =
   /** The comment exists, its issue is visible and not archived, and the issue row is locked. */
-  | { readonly kind: 'live'; readonly row: Comment }
+  | { readonly kind: 'live'; readonly row: Comment; readonly projectId: string }
   /** The comment was deleted: its issue is visible, and `actorId` is the person who deleted it, the author. */
   | { readonly kind: 'deleted'; readonly actorId: string };
 
@@ -53,7 +54,7 @@ async function locate(context: MutationContext, commentId: string, whatTheAuthor
       const current = await permissions.assertCanSeeIssue(tx, actor, row.issueId);
       if (row.authorId !== actor.userId) throw new MutationRejection('forbidden', whatTheAuthorMay);
       await assertProjectNotArchived(tx, current.projectId);
-      return { kind: 'live', row };
+      return { kind: 'live', row, projectId: current.projectId };
     }
   }
   const deletion = await findDeletion(tx, commentId);
@@ -65,7 +66,8 @@ async function locate(context: MutationContext, commentId: string, whatTheAuthor
  * `comment.create` (offline). The issue must be visible (`not_found`: also the answer when the issue's own creation
  * was rejected, there is no row) and its project not archived. The author is the person, never an argument. An `id`
  * that a comment has, or had (a deleted comment's id is still in its Activity), is `id_conflict`: a deleted comment
- * can't come back. Writes `comment_created` with the comment's id, and a `commented` notification for each subscriber (P7).
+ * can't come back. Writes `comment_created` with the comment's id, a `commented` notification for each subscriber (P7)
+ * and a `mentioned` one, with a subscription, for each person the body mentions (P9; `mention.ts`).
  */
 export const commentCreate: MutationHandler<'comment.create'> = async ({ id, issue_id: issueId, body }, context) => {
   const { tx, actor, permissions } = context;
@@ -91,16 +93,25 @@ export const commentCreate: MutationHandler<'comment.create'> = async ({ id, iss
     type: 'commented',
     commentId: id,
   });
+  const mentioned = await notifyMentions(context, {
+    issueId,
+    projectId: current.projectId,
+    before: '',
+    after: body,
+    commentId: id,
+  });
   await changes.upsert(tx, 'comment', id);
   await changes.upsert(tx, 'activity_event', eventId);
   await recordNotifications(tx, notified);
+  await recordMentions(tx, mentioned);
   return {};
 };
 
 /**
  * `comment.edit` (offline). Author only (`forbidden`). A deleted comment is `comment_deleted`: delete wins over a later
  * edit, whoever sends it, and nothing is written. The same text is a [no-op](sync-protocol.md#no-ops): no `edited_at`,
- * no Activity. Otherwise the body and `edited_at` are written, with `comment_edited`.
+ * no Activity. Otherwise the body and `edited_at` are written, with `comment_edited`. A person the new body mentions and
+ * the old one did not is told and subscribed (P9; `mention.ts`); an edit tells nobody else.
  */
 export const commentEdit: MutationHandler<'comment.edit'> = async ({ comment_id: commentId, body }, context) => {
   const { tx } = context;
@@ -111,8 +122,16 @@ export const commentEdit: MutationHandler<'comment.edit'> = async ({ comment_id:
 
   await tx.update(comment).set({ body, editedAt: new Date() }).where(eq(comment.id, commentId));
   const eventId = await writeActivity(context, row.issueId, 'comment_edited', {}, { commentId });
+  const mentioned = await notifyMentions(context, {
+    issueId: row.issueId,
+    projectId: located.projectId,
+    before: row.body,
+    after: body,
+    commentId,
+  });
   await changes.upsert(tx, 'comment', commentId);
   await changes.upsert(tx, 'activity_event', eventId);
+  await recordMentions(tx, mentioned);
   return {};
 };
 

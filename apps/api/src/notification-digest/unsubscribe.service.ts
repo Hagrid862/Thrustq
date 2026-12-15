@@ -5,10 +5,11 @@ import {
   type NotificationUnsubscribeResult,
   notificationTypeSchema,
 } from '@thrustq/shared';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { ipRateLimitSubject } from '../common/client-ip.js';
 import { Database, type Transaction } from '../database/database.js';
-import { notificationPreference, workspaceMember } from '../database/schema.js';
+import { notificationPreference } from '../database/schema.js';
+import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { changes } from '../sync/change-writer.js';
 import { UNSUBSCRIBE_KEY, verifyUnsubscribeToken } from './unsubscribe-token.js';
@@ -34,6 +35,7 @@ export const UNSUBSCRIBE_LIMIT: RateLimit = { name: 'notification_unsubscribe:ip
 export class UnsubscribeService {
   constructor(
     private readonly database: Database,
+    private readonly permissions: PermissionService,
     private readonly rateLimiter: RateLimiter,
     @Inject(UNSUBSCRIBE_KEY) private readonly key: Buffer,
   ) {}
@@ -44,20 +46,14 @@ export class UnsubscribeService {
     if (!scope) throw new NotFoundException();
 
     const types: readonly NotificationType[] = scope.type === 'all' ? notificationTypeSchema.options : [scope.type];
-    const memberships = await this.database.db
-      .select({ workspaceId: workspaceMember.workspaceId })
-      .from(workspaceMember)
-      .where(
-        and(
-          eq(workspaceMember.userId, scope.userId),
-          isNull(workspaceMember.removedAt),
-          ...(scope.workspaceId === 'all' ? [] : [eq(workspaceMember.workspaceId, scope.workspaceId)]),
-        ),
-      )
-      .orderBy(workspaceMember.workspaceId);
+    const workspaceIds = await this.permissions.currentWorkspaceIds(
+      this.database.db,
+      scope.userId,
+      scope.workspaceId === 'all' ? undefined : scope.workspaceId,
+    );
 
     // One transaction per workspace: each takes its own change counter, so no transaction holds two.
-    for (const { workspaceId } of memberships) {
+    for (const workspaceId of workspaceIds) {
       await this.database.db.transaction((tx) => this.switchOff(tx, scope.userId, workspaceId, types));
     }
     return { status: 'unsubscribed' };

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ClockModule } from '../common/clock.js';
 import { CONFIG } from '../config/config.js';
 import { MailModule } from '../mail/mail.module.js';
+import { PermissionModule } from '../permission/permission.module.js';
 import { RateLimitModule } from '../rate-limit/rate-limit.module.js';
 import { NotificationDigest } from './notification-digest.js';
 import { UnsubscribeController } from './unsubscribe.controller.js';
@@ -13,7 +14,7 @@ import { deriveUnsubscribeKey, UNSUBSCRIBE_KEY } from './unsubscribe-token.js';
  * the route that checks them live here and share one key (`UNSUBSCRIBE_KEY`).
  */
 @Module({
-  imports: [ClockModule, MailModule, RateLimitModule],
+  imports: [ClockModule, MailModule, PermissionModule, RateLimitModule],
   controllers: [UnsubscribeController],
   providers: [
     NotificationDigest,

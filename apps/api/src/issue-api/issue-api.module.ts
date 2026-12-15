@@ -7,13 +7,16 @@ import { IssueApiController } from './issue-api.controller.js';
 import { IssueReader } from './issue-reader.service.js';
 import { IssueSearch } from './issue-search.service.js';
 import { IssueWriter } from './issue-writer.service.js';
+import { NotificationApiController } from './notification-api.controller.js';
+import { NotificationReader } from './notification-reader.service.js';
+import { NotificationWriter } from './notification-writer.service.js';
 import { WorkspaceCatalogController } from './workspace-catalog.controller.js';
 import { WorkspaceCatalog } from './workspace-catalog.service.js';
 
 /** The HTTP endpoints for issues (#405): read and write for API tokens and agents, through the mutation registry. */
 @Module({
   imports: [ActorModule, PermissionModule, RateLimitModule, SyncModule],
-  controllers: [IssueApiController, WorkspaceCatalogController],
-  providers: [IssueReader, IssueSearch, IssueWriter, WorkspaceCatalog],
+  controllers: [IssueApiController, WorkspaceCatalogController, NotificationApiController],
+  providers: [IssueReader, IssueSearch, IssueWriter, NotificationReader, NotificationWriter, WorkspaceCatalog],
 })
 export class IssueApiModule {}

@@ -4,6 +4,7 @@ import { type ApiToken, type ApiTokenScope, apiTokenSchema, currentUserSchema } 
 import { type ApiClient, makeApiClient, ThrustqError } from './api.js';
 import { makeContext } from './context.js';
 import { makeRedactor } from './redact.js';
+import { registerNotificationReadTools, registerNotificationWriteTools } from './tools/notifications.js';
 import { registerReadTools } from './tools/read.js';
 import { registerWriteTools } from './tools/write.js';
 
@@ -94,6 +95,10 @@ export async function createThrustqServer(options: ServerOptions): Promise<Thrus
   const ctx = makeContext(api, options.baseUrl);
   const setup = { log, redact, notice: () => expiryNotice(expiresAt, now()) };
   registerReadTools(server, ctx, setup);
-  if (scope === 'read_write') registerWriteTools(server, ctx, setup);
+  registerNotificationReadTools(server, ctx, setup);
+  if (scope === 'read_write') {
+    registerWriteTools(server, ctx, setup);
+    registerNotificationWriteTools(server, ctx, setup);
+  }
   return { server, scope };
 }

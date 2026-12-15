@@ -57,6 +57,7 @@ All need a token of either scope.
 | `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels |
 | `GET /api/workspaces/{workspaceId}/statuses` | The six statuses in workflow order and the five priorities, highest first |
 | `GET /api/workspaces/{workspaceId}/search?q=` | The command menu's search (below) |
+| `GET /api/workspaces/{workspaceId}/notifications` | Your [Inbox](#notifications-the-inbox): unread first, paged |
 
 A workspace you are not a current member of is `404`, the same as one that does not exist.
 
@@ -240,6 +241,41 @@ Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a wr
 - **Body size:** the write routes take up to **1 MB** of JSON (a description or a comment is at most 100,000 characters, which is more than 100 kB once it is escaped); every other route keeps 100 kB. Over the limit is `400`.
 - A list page is at most 100 items, a create names at most 100 labels, and an issue answers at most 100 sub-issues (read more with `parent_id=` on the list) and 100 relations.
 
+## Notifications (the Inbox)
+
+> Issue: [#439](https://github.com/Hagrid862/Thrustq/issues/439). The notifications are made by the server when someone assigns an issue to you, comments on or changes the status of an issue you follow ([#434](https://github.com/Hagrid862/Thrustq/issues/434)); see [who gets a notification](../architecture/data-model.md). Product rules: decisions P7 to P11 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions).
+
+An agent can read its Inbox and mark it read. The two routes answer **what the Inbox in the web app shows, and nothing else**:
+
+| Route | Token | What it does |
+| --- | --- | --- |
+| `GET /api/workspaces/{workspaceId}/notifications` | `read` | **Your** notifications in that workspace, unread first, then read, each group newest first (unlike the Inbox page of the web app, which keeps rows in time order so a row does not jump when you read it). `limit` (1 to 100, default 50) and `cursor` as every list |
+| `POST /api/notifications/read` | `read_write` | Marks notifications read: `{ "ids": ["…", …] }` (1 to 100), or `{ "all": true, "workspace_id": "…" }` for every unread one you have in that workspace. Answers `{ "marked_read": 2 }` |
+
+A notification is listed only when **all** of these hold, checked on every request:
+
+- It is yours. Nobody's notifications but your own are ever listed or touched, whatever the role.
+- It is about an issue you can **see now** (through its current project, P8). A notification about an issue you can no longer see, because you left the project or the issue moved into a private one, is not listed and cannot be marked: it answers like one that does not exist.
+- Its type has the **in-app** switch on **now** (P11). A notification can exist only for the email digest (in-app off, email on): the server writes it so the digest can send it, but it is not an Inbox item, so the API does not list it, exactly as the web app's Inbox and badge do not. With no setting, every type is in-app on.
+
+```bash
+# What do I have to look at? Unread first.
+curl -s "$TQ/api/workspaces/$WS/notifications?limit=20" -H "Authorization: Bearer $TOKEN"
+# Mark two of them read, or all of them
+curl -s -X POST "$TQ/api/notifications/read" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"ids":["019…","019…"]}'
+curl -s -X POST "$TQ/api/notifications/read" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"all":true,"workspace_id":"'$WS'"}'
+```
+
+An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented` or `status_changed`; `actor` is who did it (`name` is `null` for someone who left); `comment_id` is set for `commented` (and `mentioned`) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`; `read_at` is `null` while unread.
+
+- **Marking read** is the mutations `notification.mark_read` and `notification.mark_all_read`, run by the push service, so the change reaches your devices as a `notification` row. An id that is not yours, does not exist, or is about an issue you can't see is skipped and counts for nothing in `marked_read`; the answer is the same for all three, so an id says nothing about other people's notifications or hidden issues. Marking one that is read changes nothing. A bad body (neither `ids` nor `all`, both, `all` without `workspace_id`, more than 100 or repeated ids) is `400`; `all` for a workspace you are not a member of is `404`.
+- **`all` marks every unread notification you have in the workspace about an issue you can see, including the email-only ones that the list does not show**: it is the mutation `notification.mark_all_read`, which does not look at the in-app switch. `marked_read` counts them too.
+- **No `Idempotency-Key`**: marking read twice is the same as once. A write counts against the [60 a minute](#limits) of the token.
+- **Paging.** A cursor says where the last row of the page was. If a notification is marked read between two pages (by you or by the web app), the next page can show one again or miss one; read the pages in one go, or list again.
+- A read token is `403` on `POST`; the session cookie works on both.
+
 ## Who sees what
 
 Nothing here has a rule of its own: a project is visible to you when the sync pull would send it ([the permission rule](../architecture/data-model.md#the-permission-rule)), checked on every request, never cached on the token. So:
@@ -248,6 +284,7 @@ Nothing here has a rule of its own: a project is visible to you when the sync pu
 - An issue that moved out of a project you can't see can't be found by the key it had there; an issue that moved into one you can't see is `404`.
 - Someone who has left the workspace is not in `members`, has no name in an answer, and gets `404` everywhere.
 - The people and labels of a workspace are what every current member receives in a pull.
+- A notification is yours alone, about an issue you can see now ([Notifications](#notifications-the-inbox)); one about an issue you can't see is not listed and is not touched by marking read.
 
 The leak suite proves it per route, as every kind of person of its world and with a token: [`issue-api-paths.spec.ts`](../../apps/api/src/leak-suite/issue-api-paths.spec.ts) (see [the leak suite](leak-suite.md)).
 
@@ -293,7 +330,7 @@ cd perf && pnpm install --ignore-workspace && API_URL=http://127.0.0.1:3399 node
 
 ## For developers
 
-- Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `filter-sql.ts` (a filters v2 `filter` as SQL: the same meaning as `compileIssueFilter` in `packages/shared`, checked against it by `issue-filter.spec.ts` over fixed and random filters), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
+- Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `filter-sql.ts` (a filters v2 `filter` as SQL: the same meaning as `compileIssueFilter` in `packages/shared`, checked against it by `issue-filter.spec.ts` over fixed and random filters), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `notification-reader.service.ts`, `notification-writer.service.ts` and `notification-api.controller.ts` (the Inbox; `notification-api.spec.ts` has its contract tests), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
 - A write is `PushService.push` with one mutation. `client_id` is a hash of the person's id, `mutation_id` a hash of the person, the key and the mutation's name, so a retry meets the stored result in `client_mutation_result` and no second write happens; a request without a key gets random ids.
 - Every route has `@AllowApiToken('read')` or `@AllowApiToken('read_write')` and an entry in `apps/api/src/leak-suite/paths.ts`; `token-reach.spec.ts` and `coverage.spec.ts` fail if a route is missing or disagrees.
 - `apps/api/src/issue-api/issue-api.spec.ts` has the contract tests of every route, the idempotency tests, the limits and the **parity test** that applies the same writes through this API and through `POST /api/sync/push` and compares the change rows, the Activity, the markers and the notifications (who is told what, #434).

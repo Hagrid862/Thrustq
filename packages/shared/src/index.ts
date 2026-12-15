@@ -16,6 +16,7 @@ export * from './issue-search.js';
 export * from './issue-status.js';
 export * from './mention.js';
 export * from './notification.js';
+export * from './notification-api.js';
 export * from './organization.js';
 export * from './project.js';
 export * from './sync/index.js';

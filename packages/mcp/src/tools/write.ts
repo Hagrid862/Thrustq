@@ -44,7 +44,7 @@ const idempotencyKey = z
   );
 
 /** Checks a body with the shared schema, so a mistake is told to the agent before any request goes out. */
-function checked<T>(schema: z.ZodType<T>, value: unknown): T {
+export function checked<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   throw new ThrustqError(

@@ -2,6 +2,7 @@
 
 import {
   IconBell,
+  IconBellCog,
   IconChevronDown,
   IconEdit,
   IconFilter2,
@@ -62,7 +63,7 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Settings for an owner, API tokens (the person's own, #404, in a group of its own), then Sign out last behind
+ * The workspace menu (components.md, `menu` `workspace`): Members, Settings for an owner, Notifications and API tokens (the person's own, #442 and #404, in a group of their own), then Sign out last behind
  * a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
  * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
  */
@@ -88,7 +89,15 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
     {
       // Personal, so for every member and apart from the workspace's own pages above (#404).
       id: 'personal',
-      items: [{ id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) }],
+      items: [
+        {
+          id: 'notifications',
+          label: 'Notifications',
+          icon: IconBellCog,
+          onSelect: open(routes.notifications(workspace)),
+        },
+        { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
+      ],
     },
     {
       id: 'session',

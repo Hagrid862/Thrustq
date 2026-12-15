@@ -2,6 +2,8 @@
 
 import {
   IconArrowsExchange,
+  IconBell,
+  IconBellOff,
   IconCopy,
   IconDots,
   IconInbox,
@@ -12,6 +14,7 @@ import {
 import { useState } from 'react';
 import { relationActions } from '../lib/issue/relations';
 import { useIssueCopy } from '../lib/issue/use-issue-copy';
+import { useIssueSubscription } from '../lib/notification/use-subscription';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
@@ -30,7 +33,8 @@ type Props = {
 };
 
 /**
- * The row above the title (components.md, "Issue view blocks"): the issue ID in `text/tertiary`, the secondary "Copy
+ * The row above the title (components.md, "Issue view blocks"): the issue ID in `text/tertiary`, the secondary "Subscribe" /
+ * "Unsubscribe" button (#442: the person's own state, offline too) and the secondary "Copy
  * prompt" button and the "⋯" menu with Copy issue ID, Copy link and Copy prompt (F18, #127; the same three are in `⌘K`).
  * Each copy confirms with a polite toast, and a blocked clipboard says so. They read the local copy, so they work
  * offline; the ID can only be copied once the server has numbered the issue.
@@ -38,6 +42,7 @@ type Props = {
 export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const [open, setOpen] = useState(false);
   const copy = useIssueCopy(issueId, workspace);
+  const subscription = useIssueSubscription(issueId, issueKey);
   const { targets, canEdit, online, request, dialog } = useMoveIssue(issueId);
   const relationSteps = useRelationSteps(issueId);
   const openStep = useOpenCommandStep();
@@ -101,6 +106,19 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   return (
     <div className="flex h-24 items-center gap-8">
       <p className="flex-1 text-small text-text-tertiary">{issueKey}</p>
+      {subscription.subscribed !== null && (
+        // The label is the action and changes with the state, so the button needs no pressed state of its own. It stays
+        // the same element, so focus stays on it after it is pressed. Without a running sync it is `aria-disabled`.
+        <Button
+          variant="secondary"
+          size="small"
+          icon={subscription.subscribed ? IconBellOff : IconBell}
+          aria-disabled={subscription.canEdit ? undefined : true}
+          onClick={subscription.toggle}
+        >
+          {subscription.subscribed ? 'Unsubscribe' : 'Subscribe'}
+        </Button>
+      )}
       <Button variant="secondary" size="small" icon={IconSparkles} onClick={() => copy?.copyPrompt()}>
         Copy prompt
       </Button>

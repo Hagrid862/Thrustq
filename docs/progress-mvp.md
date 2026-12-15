@@ -39,7 +39,7 @@ For the orchestrator, after a restart:
 | 002 | #59 Data model and permission rule | #225 | `docs/architecture/data-model.md` |
 | 003 | #60 API skeleton | #226 | |
 | 011 | #68 Design tokens in code | #227 | Values from `tokens.md`, not compared with the Figma file |
-| 004 | #61 Drizzle, migrations and the database test harness | #228 | Railway `preDeploy` not verified until #141 |
+| 004 | #61 Drizzle, migrations and the database test harness | #228 | Railway `preDeploy` verified on the first deploy (2026-12-14) |
 | 005 | #62 Schema: users, workspace, teams, projects | #231 | |
 | 008.1 | #150 Sync protocol spec document | #230 | `docs/architecture/sync-protocol.md`, protocol version 1 |
 | 012.1 | #158 Button, icon button, keycap, segmented control | #229 | Not compared with Figma by eye |
@@ -174,7 +174,7 @@ For the orchestrator, after a restart:
 
 Nothing. All code and test issues of the MVP are merged; no open pull requests, no running worker.
 
-Production is live since 2026-12-14: #78 (Resend, domain `thrustq.hagrido.com`) and #141 (Railway deploy, `dev` merged into `main` in #401) are done. Left, all needing Nikodem: #142 production configuration and smoke test, #143 monitoring, #144 backups and restore drill (backups need the Railway Pro plan), #145 release checklist, #146 acceptance and dogfooding; and the two checks after the first deploy in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed) (#172, #183). Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
+Production is live since 2026-12-14: #78 (Resend, domain `thrustq.hagrido.com`) and #141 (Railway deploy, `dev` merged into `main` in #401) are done. Left, all needing Nikodem: #142 production configuration and smoke test, #143 monitoring, #144 backups and restore drill (backups need the Railway Pro plan), #145 release checklist, #146 acceptance and dogfooding; and the checks that need the live deploy, in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed): #172, #183 (the `Job runner started` log line is there: done), #404 (a token on the live app) and #405 (the issue API against production). Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
 
 Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push). The issue and pull request rules are in [How work is tracked](#how-work-is-tracked).
 

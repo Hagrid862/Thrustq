@@ -48,6 +48,15 @@ const relations = pull('1043', [
   upsert('issue_relation', rows.issueRelation(id('df'), ISSUE_WEB, ISSUE_WEB_TWO, 'related')),
 ]);
 
+/** Ana's notification and subscription for each of WEB-1 and SEC-1, and her switches, which are about no issue. */
+const notifications = pull('1044', [
+  upsert('notification', rows.notification(id('e5'), ISSUE_WEB)),
+  upsert('notification', rows.notification(id('e6'), ISSUE_SEC)),
+  upsert('issue_subscription', rows.subscription(id('e7'), ISSUE_WEB)),
+  upsert('issue_subscription', rows.subscription(id('e8'), ISSUE_SEC)),
+  upsert('notification_preference', rows.preference(id('e9'))),
+]);
+
 async function ids(db: LocalDatabase) {
   const result: Record<string, string[]> = {};
   for (const table of db.tables) {
@@ -144,6 +153,29 @@ describe('applyPullChanges', () => {
     expect((await ids(db)).issue_relation).toEqual([id('df')]);
     await applyPullChanges(db, pull('1058', [], { purge: { projects: [WEB] } }), { resultMarkAtSend: 0 });
     expect((await ids(db)).issue_relation).toBeUndefined();
+  });
+
+  it('takes the notifications and subscriptions of a deleted issue along, and keeps the switches', async () => {
+    await applyPullChanges(db, firstSync, { resultMarkAtSend: 0 });
+    await applyPullChanges(db, notifications, { resultMarkAtSend: 0 });
+    await applyPullChanges(db, pull('1057', [remove('issue', ISSUE_SEC)]), { resultMarkAtSend: 0 });
+    const left = await ids(db);
+    expect(left.notification).toEqual([id('e5')]);
+    expect(left.issue_subscription).toEqual([id('e7')]);
+    expect(left.notification_preference).toEqual([id('e9')]);
+  });
+
+  it('drops them with a project the person lost (P8), and keeps the ones about issues they still see', async () => {
+    await applyPullChanges(db, firstSync, { resultMarkAtSend: 0 });
+    await applyPullChanges(db, notifications, { resultMarkAtSend: 0 });
+    await applyPullChanges(db, pull('1057', [], { purge: { projects: [SEC] } }), { resultMarkAtSend: 0 });
+    expect((await ids(db)).notification).toEqual([id('e5')]);
+    expect((await ids(db)).issue_subscription).toEqual([id('e7')]);
+    await applyPullChanges(db, pull('1058', [], { purge: { projects: [WEB] } }), { resultMarkAtSend: 0 });
+    const left = await ids(db);
+    expect(left.notification).toBeUndefined();
+    expect(left.issue_subscription).toBeUndefined();
+    expect(left.notification_preference).toEqual([id('e9')]);
   });
 
   it('applies upserts and deletes in order, and ignores deletes of rows it lacks', async () => {

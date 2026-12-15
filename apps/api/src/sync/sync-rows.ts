@@ -12,7 +12,10 @@ import {
   issueAlias,
   issueLabel,
   issueRelation,
+  issueSubscription,
   label,
+  notification,
+  notificationPreference,
   project,
   projectMember,
   savedView,
@@ -47,6 +50,9 @@ export const syncTables: Partial<Record<SyncEntity, PgTable>> = {
   activity_event_ref: activityEventRef,
   assignment_marker: assignmentMarker,
   saved_view: savedView,
+  notification,
+  issue_subscription: issueSubscription,
+  notification_preference: notificationPreference,
 };
 
 export function syncTableOf(entity: SyncEntity): PgTable {

@@ -23,7 +23,10 @@ import {
   createIssueAlias,
   createIssueLabel,
   createIssueRelation,
+  createIssueSubscription,
   createLabel,
+  createNotification,
+  createNotificationPreference,
   createProject,
   createProjectMember,
   createSavedView,
@@ -121,6 +124,9 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const fromRef = await createActivityEventRef(db, { activityEventId: moved.id, side: 'from' });
       const toRef = await createActivityEventRef(db, { activityEventId: moved.id, side: 'to' });
       const view = await createSavedView(db, { userId: member.userId, workspaceId });
+      const theNotification = await createNotification(db, { issueId: theIssue.id, userId: member.userId });
+      const subscription = await createIssueSubscription(db, { issueId: theIssue.id, userId: member.userId });
+      const preference = await createNotificationPreference(db, { userId: member.userId, workspaceId });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
       if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
       return {
@@ -142,6 +148,9 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         toRef,
         marker,
         view,
+        notification: theNotification,
+        subscription,
+        preference,
       };
     }
 
@@ -262,6 +271,23 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ userId: f.member.userId }),
         );
       },
+      // The person's own, like a marker: `user_id` and the issue's project.
+      notification: async () => {
+        expect(await upserted('notification', f.notification.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, userId: f.member.userId }),
+        );
+      },
+      issue_subscription: async () => {
+        expect(await upserted('issue_subscription', f.subscription.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, userId: f.member.userId }),
+        );
+      },
+      // The user scope only, like a saved view: a setting names no issue.
+      notification_preference: async () => {
+        expect(await upserted('notification_preference', f.preference.id, f.workspaceId)).toMatchObject(
+          scope({ userId: f.member.userId }),
+        );
+      },
     };
 
     for (const entity of syncEntities) {
@@ -321,7 +347,13 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
       expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label']);
       expect(byScope('team')).toEqual(['team', 'team_member', 'cycle']);
-      expect(byScope('user')).toEqual(['assignment_marker', 'saved_view']);
+      expect(byScope('user')).toEqual([
+        'assignment_marker',
+        'saved_view',
+        'notification',
+        'issue_subscription',
+        'notification_preference',
+      ]);
       expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
     });
 
@@ -388,6 +420,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const label = await createIssueLabel(db, { issueId: moving.id });
       const note = await createComment(db, { issueId: moving.id, authorId: owner.userId });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, moving.id));
+      const theNotification = await createNotification(db, { issueId: moving.id, userId: owner.userId });
+      const subscription = await createIssueSubscription(db, { issueId: moving.id, userId: owner.userId });
       const before = await lastSeq(workspaceId);
 
       // What `issue.move` writes, then its changes.
@@ -447,6 +481,8 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
             entry('activity_event_ref', ref.id, 'upsert', scope({ projectId: to.id, refProjectId: ref.projectId })),
           ),
         entry('assignment_marker', marker?.id, 'upsert', scope({ projectId: to.id, userId: owner.userId })),
+        entry('notification', theNotification.id, 'upsert', scope({ projectId: to.id, userId: owner.userId })),
+        entry('issue_subscription', subscription.id, 'upsert', scope({ projectId: to.id, userId: owner.userId })),
       ]);
       expect(written.map((row) => row.seq)).toEqual(written.map((_, i) => before + 1 + i));
 

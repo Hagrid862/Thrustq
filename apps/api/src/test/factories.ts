@@ -17,11 +17,13 @@ import {
   type IssueAlias,
   type IssueLabel,
   type IssueRelation,
+  type IssueSubscription,
   invitation,
   issue,
   issueAlias,
   issueLabel,
   issueRelation,
+  issueSubscription,
   type Label,
   label,
   type NewActivityEvent,
@@ -34,7 +36,10 @@ import {
   type NewIssueAlias,
   type NewIssueLabel,
   type NewIssueRelation,
+  type NewIssueSubscription,
   type NewLabel,
+  type NewNotification,
+  type NewNotificationPreference,
   type NewProject,
   type NewProjectMember,
   type NewSavedView,
@@ -43,6 +48,10 @@ import {
   type NewUser,
   type NewWorkspace,
   type NewWorkspaceMember,
+  type Notification,
+  type NotificationPreference,
+  notification,
+  notificationPreference,
   type Project,
   type ProjectMember,
   project,
@@ -489,6 +498,62 @@ export async function createSavedView(
     await db
       .insert(savedView)
       .values({ name: `View ${nextSequence()}`, scope: 'my_issues', filters: {}, layout: 'list', ...overrides })
+      .returning(),
+  );
+}
+
+/**
+ * A notification of a person about an issue: of type `assigned`, unread, made by another new person. Without `userId` it
+ * is for a new person who can see the issue's project. The workspace is the issue's.
+ */
+export async function createNotification(db: Client, overrides: Partial<NewNotification> = {}): Promise<Notification> {
+  const issueId = overrides.issueId ?? (await createIssue(db)).id;
+  const target = await findIssue(db, issueId);
+  const { workspaceId } = await findProject(db, target.projectId);
+  return one(
+    await db
+      .insert(notification)
+      .values({
+        workspaceId,
+        userId: overrides.userId ?? (await createViewer(db, target.projectId)),
+        actorId: (await createUser(db)).id,
+        type: 'assigned',
+        ...overrides,
+        issueId,
+      })
+      .returning(),
+  );
+}
+
+/** A manual subscribe of a person to an issue (`subscribed: false` for an unsubscribe). */
+export async function createIssueSubscription(
+  db: Client,
+  overrides: Partial<NewIssueSubscription> = {},
+): Promise<IssueSubscription> {
+  const issueId = overrides.issueId ?? (await createIssue(db)).id;
+  const target = await findIssue(db, issueId);
+  return one(
+    await db
+      .insert(issueSubscription)
+      .values({
+        userId: overrides.userId ?? (await createViewer(db, target.projectId)),
+        subscribed: true,
+        ...overrides,
+        issueId,
+      })
+      .returning(),
+  );
+}
+
+/** The switches of a person for one type in a workspace: in-app on, email off, for `commented`. */
+export async function createNotificationPreference(
+  db: Client,
+  overrides: Partial<NewNotificationPreference> & Pick<NewNotificationPreference, 'userId' | 'workspaceId'>,
+): Promise<NotificationPreference> {
+  return one(
+    await db
+      .insert(notificationPreference)
+      .values({ type: 'commented', inApp: true, email: false, ...overrides })
       .returning(),
   );
 }

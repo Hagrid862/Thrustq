@@ -42,8 +42,11 @@ const FIRST_SYNC_BYTES = 8 * 1024 * 1024;
 const BENCHMARK_ROWS = 16_020;
 const BYTES_PER_ROW = FIRST_SYNC_BYTES / BENCHMARK_ROWS;
 const BYTES_HEADROOM = 1.1;
-/** Statements of one pull, whatever the size of the workspace: the transaction, the checks, one read per entity. */
-const MAX_STATEMENTS = 25;
+/**
+ * Statements of one pull, whatever the size of the workspace: the transaction, the checks, one read per entity. It
+ * grows with the synced entities, not with the data: 25 for the 18 of the MVP, 28 with the notifications' three (#431).
+ */
+const MAX_STATEMENTS = 28;
 /** Bind parameters of the largest statement of a pull, whatever the size of the workspace or of the held lists. */
 const MAX_PARAMETERS = 12;
 

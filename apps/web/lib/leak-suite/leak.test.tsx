@@ -45,6 +45,7 @@ import {
   EVE,
   ISSUES,
   type LeakServer,
+  NOTIFICATIONS,
   OLGA,
   OPEN,
   OTHER,
@@ -545,6 +546,20 @@ describe('client leak suite: losing access and being removed', () => {
       { ...ana, person: BEN } as Client,
       'My issues of Ana after the removal',
     );
+  });
+
+  it('the notifications of a lost project (P8): Ana holds only her own, they go with the project, her switches stay', async () => {
+    const ana = await openClient(server, ANA);
+    expect([...ana.store.confirmed.notification.keys()]).toEqual([NOTIFICATIONS.anaSecret]);
+    expect([...ana.store.confirmed.issue_subscription.keys()]).toEqual([NOTIFICATIONS.anaSubscription]);
+    expect([...ana.store.confirmed.notification_preference.keys()]).toEqual([NOTIFICATIONS.anaSwitch]);
+    expect(textOf(ana.store)).not.toContain('zq-note-ben');
+    server.removeFromProject(SECRET, ANA);
+    expect((await ana.engine.pull()).status).toBe('pulled');
+    expect([...ana.store.confirmed.notification.values()]).toEqual([]);
+    expect([...ana.store.confirmed.issue_subscription.values()]).toEqual([]);
+    expect([...ana.store.confirmed.notification_preference.keys()]).toEqual([NOTIFICATIONS.anaSwitch]);
+    expect(textOf(ana.store)).not.toContain('zq-note-secret');
   });
 
   it('a queued change to a private project is dropped with the purge, and never reaches the server', async () => {

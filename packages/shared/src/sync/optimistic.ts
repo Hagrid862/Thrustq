@@ -2,6 +2,7 @@
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
+import { notificationPreferenceOf } from '../notification.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
 import type { SyncEntity, SyncRow } from './rows.js';
 
@@ -75,6 +76,14 @@ export function optimisticIssueLabelId(mutationId: string, labelId: string): str
  * which replaces it.
  */
 export function optimisticIssueRelationId(mutationId: string): string {
+  return mutationId;
+}
+
+/**
+ * The local ID of an `issue_subscription` or a `notification_preference` row a mutation creates: the mutation's own id,
+ * which is a `uuid7` and so a valid row id. The pull brings the server's row, which replaces it.
+ */
+export function optimisticNotificationSettingId(mutationId: string): string {
   return mutationId;
 }
 
@@ -157,6 +166,47 @@ function markSeen(view: SyncView, userId: string, at: string, issueId?: string):
     if (issueId === undefined || marker.issue_id === issueId) unseen.push(marker);
   }
   for (const marker of unseen) view.put('assignment_marker', { ...marker, assignment_seen_at: at });
+}
+
+/** Sets `read_at` of the person's own notifications: `notificationId` alone, or every unread one. Others are left. */
+function setRead(view: SyncView, userId: string, readAt: string | null, notificationId?: string): void {
+  const changed: SyncRow<'notification'>[] = [];
+  for (const row of view.rows('notification')) {
+    if (row.user_id !== userId || (notificationId !== undefined && row.id !== notificationId)) continue;
+    // Marking as read touches only unread ones, marking as unread only read ones: the same value is a no-op.
+    if ((readAt === null) !== (row.read_at === null)) changed.push(row);
+  }
+  for (const row of changed) view.put('notification', { ...row, read_at: readAt });
+}
+
+/** The person's own manual choice about an issue, if the view has one. */
+function subscriptionOf(view: SyncView, userId: string, issueId: string): SyncRow<'issue_subscription'> | undefined {
+  for (const row of view.rows('issue_subscription')) {
+    if (row.user_id === userId && row.issue_id === issueId) return row;
+  }
+  return undefined;
+}
+
+/** `issue.subscribe` and `issue.unsubscribe`: the choice is a row, so the same one again is a no-op. */
+function setSubscribed(
+  view: SyncView,
+  { userId, mutationId, at }: Pick<MutatorContext, 'userId' | 'mutationId' | 'at'>,
+  issueId: string,
+  subscribed: boolean,
+): void {
+  if (!view.get('issue', issueId)) return;
+  const current = subscriptionOf(view, userId, issueId);
+  if (!current) {
+    view.put('issue_subscription', {
+      id: optimisticNotificationSettingId(mutationId),
+      user_id: userId,
+      issue_id: issueId,
+      subscribed,
+      created_at: at,
+    });
+  } else if (current.subscribed !== subscribed) {
+    view.put('issue_subscription', { ...current, subscribed });
+  }
 }
 
 /**
@@ -281,4 +331,33 @@ export const optimisticMutators: OptimisticMutators = {
     });
   },
   'saved_view.delete': (view, args) => view.delete('saved_view', args.saved_view_id),
+  // Notifications: only the person's own rows, and only the ones the view has: a notification the person can't see is
+  // not in it, and the server answers `not_found` for it.
+  'notification.mark_read': (view, args, { userId, at }) => setRead(view, userId, at, args.notification_id),
+  'notification.mark_unread': (view, args, { userId }) => setRead(view, userId, null, args.notification_id),
+  'notification.mark_all_read': (view, _args, { userId, at }) => setRead(view, userId, at),
+  'issue.subscribe': (view, args, context) => setSubscribed(view, context, args.issue_id, true),
+  'issue.unsubscribe': (view, args, context) => setSubscribed(view, context, args.issue_id, false),
+  'notification_preference.set': (view, args, { userId, workspaceId, mutationId }) => {
+    let current: SyncRow<'notification_preference'> | undefined;
+    for (const row of view.rows('notification_preference')) {
+      if (row.user_id === userId && row.workspace_id === workspaceId && row.type === args.type) current = row;
+    }
+    const next = notificationPreferenceOf(args.type, {
+      in_app: args.in_app ?? current?.in_app,
+      email: args.email ?? current?.email,
+    });
+    if (current) {
+      if (current.in_app === next.in_app && current.email === next.email) return;
+      view.put('notification_preference', { ...current, ...next });
+      return;
+    }
+    view.put('notification_preference', {
+      id: optimisticNotificationSettingId(mutationId),
+      workspace_id: workspaceId,
+      user_id: userId,
+      type: args.type,
+      ...next,
+    });
+  },
 };

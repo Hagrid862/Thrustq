@@ -617,7 +617,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -994,6 +994,58 @@ export interface components {
                     created_at: string;
                     /** Format: date-time */
                     updated_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "notification";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    user_id: string;
+                    issue_id: string;
+                    /** @enum {string} */
+                    type: "assigned" | "mentioned" | "commented" | "status_changed";
+                    actor_id: string;
+                    comment_id: string | null;
+                    data: {
+                        [key: string]: unknown;
+                    };
+                    /** Format: date-time */
+                    read_at: string | null;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "issue_subscription";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    user_id: string;
+                    issue_id: string;
+                    subscribed: boolean;
+                    /** Format: date-time */
+                    created_at: string;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "notification_preference";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    user_id: string;
+                    /** @enum {string} */
+                    type: "assigned" | "mentioned" | "commented" | "status_changed";
+                    in_app: boolean;
+                    email: boolean;
                 };
             }))[];
         } | {
@@ -1488,6 +1540,31 @@ export interface components {
             saved_view_id: string;
         };
         "SyncMutationResult.saved_view.delete": Record<string, never>;
+        "SyncMutationArgs.notification.mark_read": {
+            notification_id: string;
+        };
+        "SyncMutationResult.notification.mark_read": Record<string, never>;
+        "SyncMutationArgs.notification.mark_unread": {
+            notification_id: string;
+        };
+        "SyncMutationResult.notification.mark_unread": Record<string, never>;
+        "SyncMutationArgs.notification.mark_all_read": Record<string, never>;
+        "SyncMutationResult.notification.mark_all_read": Record<string, never>;
+        "SyncMutationArgs.issue.subscribe": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.subscribe": Record<string, never>;
+        "SyncMutationArgs.issue.unsubscribe": {
+            issue_id: string;
+        };
+        "SyncMutationResult.issue.unsubscribe": Record<string, never>;
+        "SyncMutationArgs.notification_preference.set": {
+            /** @enum {string} */
+            type: "assigned" | "mentioned" | "commented" | "status_changed";
+            in_app?: boolean;
+            email?: boolean;
+        };
+        "SyncMutationResult.notification_preference.set": Record<string, never>;
         "SyncMutationArgs.workspace.rename": {
             name: string;
         };

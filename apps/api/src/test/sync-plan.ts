@@ -3,7 +3,10 @@ import {
   createComment,
   createIssue,
   createIssueLabel,
+  createIssueSubscription,
   createLabel,
+  createNotification,
+  createNotificationPreference,
   createProject,
   createProjectMember,
   createTeam,
@@ -71,8 +74,31 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
         const issue = await createIssue(db, { projectId, creatorId: rng.pick(owners) });
         if (rng.chance(0.4)) await createComment(db, { issueId: issue.id, authorId: rng.pick(owners) });
         if (rng.chance(0.3)) await createIssueLabel(db, { issueId: issue.id, labelId: rng.pick(labels) });
+        // Notifications and subscriptions of members, whether or not they can see the issue: made by the server
+        // (#434) and not by a mutation, so the runs have some to read, mark and lose.
+        for (const userId of rng.subset(members, 0.25)) {
+          await createNotification(db, {
+            issueId: issue.id,
+            userId,
+            type: rng.pick(NOTIFICATION_TYPES),
+            readAt: rng.chance(0.4) ? new Date() : null,
+          });
+        }
+        for (const userId of rng.subset(members, 0.2)) {
+          await createIssueSubscription(db, { issueId: issue.id, userId, subscribed: rng.chance(0.6) });
+        }
       }
     }
+  }
+
+  for (const userId of rng.subset(members, 0.4)) {
+    await createNotificationPreference(db, {
+      userId,
+      workspaceId,
+      type: rng.pick(NOTIFICATION_TYPES),
+      inApp: rng.chance(0.7),
+      email: rng.chance(0.5),
+    });
   }
 
   const other = await createWorkspace(db);
@@ -112,6 +138,7 @@ type Maker = (p: Planner, userId: string) => Omit<Planned, 'userId'> | null;
 const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
 const RELATION_TYPES = ['blocks', 'related', 'duplicate_of'] as const;
+const NOTIFICATION_TYPES = ['assigned', 'mentioned', 'commented', 'status_changed'] as const;
 const COLORS = ['red', 'blue', 'purple', 'orange', 'green'] as const;
 const LABEL_NAMES = ['bug', 'Bug', 'feature', 'chore', 'Docs', 'docs'] as const;
 
@@ -380,6 +407,35 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [1, () => ({ name: 'assignment.mark_all_seen', args: {} })],
+  // Notifications (#431): mostly the person's own, sometimes another's (not_found) or one that does not exist.
+  [
+    4,
+    (p, userId) => {
+      const all = p.world.rows.notification;
+      const own = all.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(p.rng.chance(0.85) && own.length > 0 ? own : all);
+      const name = p.rng.pick(['notification.mark_read', 'notification.mark_unread'] as const);
+      return { name, args: { notification_id: target?.id ?? p.rng.uuid7() } };
+    },
+  ],
+  [1, () => ({ name: 'notification.mark_all_read', args: {} })],
+  [
+    3,
+    (p, userId) => {
+      const target = p.issueFor(userId);
+      const name = p.rng.pick(['issue.subscribe', 'issue.unsubscribe'] as const);
+      return target ? { name, args: { issue_id: target.id } } : null;
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const args: Record<string, unknown> = { type: p.rng.pick(NOTIFICATION_TYPES) };
+      if (p.rng.chance(0.6)) args.in_app = p.rng.chance(0.5);
+      if (p.rng.chance(0.6) || args.in_app === undefined) args.email = p.rng.chance(0.5);
+      return { name: 'notification_preference.set', args };
+    },
+  ],
   [
     3,
     (p, userId) => {
@@ -415,7 +471,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    6,
+    10,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);
@@ -572,6 +628,16 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
 
 /** Things that name rows of another workspace, or are not valid at all. None may ever be applied. */
 const hostileMakers: readonly (readonly [weight: number, maker: Maker])[] = [
+  // Someone else's notification: not_found, as for one that does not exist.
+  [
+    1,
+    (p, userId) => {
+      const theirs = p.world.rows.notification.filter((row) => row.user_id !== userId);
+      const target = p.rng.maybePick(theirs);
+      const name = p.rng.pick(['notification.mark_read', 'notification.mark_unread'] as const);
+      return target ? { name, args: { notification_id: target.id } } : null;
+    },
+  ],
   [1, (p) => ({ name: 'issue.set_title', args: { issue_id: p.decoy.issueId, title: 'taken over' } })],
   [1, (p) => ({ name: 'issue.create', args: { id: p.rng.uuid7(), project_id: p.decoy.projectId, title: 'smuggled' } })],
   [1, (p) => ({ name: 'comment.create', args: { id: p.rng.uuid7(), issue_id: p.decoy.issueId, body: 'smuggled' } })],

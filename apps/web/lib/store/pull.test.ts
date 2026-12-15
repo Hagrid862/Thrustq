@@ -56,6 +56,15 @@ const relations = pull('1043', [
   upsert('issue_relation', rows.issueRelation(id('df'), ISSUE_WEB, ISSUE_WEB_TWO, 'related')),
 ]);
 
+/** Ana's notification and subscription for each of WEB-1 and SEC-1, and her switches, which are about no issue. */
+const notifications = pull('1044', [
+  upsert('notification', rows.notification(id('e5'), ISSUE_WEB)),
+  upsert('notification', rows.notification(id('e6'), ISSUE_SEC)),
+  upsert('issue_subscription', rows.subscription(id('e7'), ISSUE_WEB)),
+  upsert('issue_subscription', rows.subscription(id('e8'), ISSUE_SEC)),
+  upsert('notification_preference', rows.preference(id('e9'))),
+]);
+
 /** Every row on disk, per entity, sorted by ID. */
 async function onDisk(db: LocalDatabase) {
   const result: Record<string, unknown[]> = {};
@@ -127,6 +136,18 @@ describe('applyPull', () => {
     expect(store.rows('issue_relation').map((row) => row.id)).toEqual([id('df')]);
     await both(pull('1058', [], { purge: { projects: [WEB] } }));
     expect(store.rows('issue_relation')).toHaveLength(0);
+  });
+
+  it('takes the notifications and subscriptions of an issue along, and of a lost project, in memory as on disk', async () => {
+    await both(notifications);
+    expect(store.rows('notification')).toHaveLength(2);
+    await both(pull('1057', [remove('issue', ISSUE_SEC)]));
+    expect(store.rows('notification').map((row) => row.id)).toEqual([id('e5')]);
+    expect(store.rows('issue_subscription').map((row) => row.id)).toEqual([id('e7')]);
+    await both(pull('1058', [], { purge: { projects: [WEB] } }));
+    expect(store.rows('notification')).toHaveLength(0);
+    expect(store.rows('issue_subscription')).toHaveLength(0);
+    expect(store.rows('notification_preference')).toHaveLength(1);
   });
 
   it('takes the rows under an issue along with its delete', async () => {

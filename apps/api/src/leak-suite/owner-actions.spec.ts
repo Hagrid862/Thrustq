@@ -3,7 +3,7 @@ import { apiErrorSchema } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assignmentMarker, workspace, workspaceCounter } from '../database/schema.js';
+import { assignmentMarker, notification, workspace, workspaceCounter } from '../database/schema.js';
 import { notImplementedMutations } from '../sync/handlers/index.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation } from '../test/factories.js';
@@ -12,6 +12,7 @@ import {
   as,
   createWorld,
   expectAbsent,
+  notificationNamed,
   push,
   startApp,
   uuid7,
@@ -245,6 +246,17 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'comment.create', args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, body: 'zq-planted comment' }) },
       { name: 'comment.edit', args: (w) => ({ comment_id: w.ids.commentS, body: 'zq-planted edit' }) },
       { name: 'comment.delete', args: (w) => ({ comment_id: w.ids.commentS }) },
+      { name: 'issue.subscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.unsubscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
+      // Someone else's notification (the project member's, about the private issue): not_found, as for one that is not there.
+      {
+        name: 'notification.mark_read',
+        args: (w) => ({ notification_id: notificationNamed(w, 'projectMember', 'secret') }),
+      },
+      {
+        name: 'notification.mark_unread',
+        args: (w) => ({ notification_id: notificationNamed(w, 'projectMember', 'secret') }),
+      },
       {
         name: 'saved_view.create',
         args: (w) => ({
@@ -328,6 +340,59 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         expect(await lastSeq()).toEqual(before);
       },
     );
+
+    it('notification.mark_read and mark_unread: someone else’s notification is not_found, to the owner of the workspace too', async () => {
+      const before = await lastSeq();
+      for (const viewer of ['owner', 'teamMember', 'nonMember'] as const) {
+        for (const name of ['notification.mark_read', 'notification.mark_unread'] as const) {
+          const [result] = await push(app, world.people[viewer], world.workspaceId, [
+            { name, args: { notification_id: notificationNamed(world, 'projectMember', 'secret') } },
+          ]);
+          expect(result, `${label(viewer)} ${name}`).toMatchObject({ status: 'rejected', code: 'not_found' });
+        }
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it('notification.mark_read and mark_all_read: a notification about an issue the person can’t see is not_found, and is left alone (P8)', async () => {
+      const hidden = notificationNamed(world, 'teamMember', 'hidden-secret');
+      const before = await lastSeq();
+      const [read, all] = await push(app, world.people.teamMember, world.workspaceId, [
+        { name: 'notification.mark_read', args: { notification_id: hidden } },
+        { name: 'notification.mark_all_read', args: {} },
+      ]);
+      expect(read, JSON.stringify(read)).toMatchObject({ status: 'rejected', code: 'not_found' });
+      expect(all, JSON.stringify(all)).toMatchObject({ status: 'applied' });
+      // Their own notification about the open issue was marked; the hidden one was not, and no change names it.
+      expect(await lastSeq()).toEqual((before ?? 0) + 1);
+      const rows = await database.db
+        .select()
+        .from(notification)
+        .where(eq(notification.userId, world.people.teamMember));
+      expect(rows.map((row) => [row.data, row.readAt === null])).toEqual(
+        expect.arrayContaining([
+          [{ note: 'zq-notification-hidden-secret' }, true],
+          [{ note: 'zq-notification-hidden-bee' }, true],
+          [{ note: 'zq-notification-open' }, false],
+        ]),
+      );
+    });
+
+    it('notification.mark_all_read and issue.subscribe: write nothing for another person’s rows', async () => {
+      const before = await lastSeq();
+      for (const viewer of ['owner', 'nonMember', 'otherTeamMember'] as const) {
+        const [result] = await push(app, world.people[viewer], world.workspaceId, [
+          { name: 'notification.mark_all_read', args: {} },
+        ]);
+        expect(result, label(viewer)).toMatchObject({ status: 'applied' });
+      }
+      expect(await lastSeq()).toEqual(before);
+      const [secretNote] = await database.db
+        .select()
+        .from(notification)
+        .where(eq(notification.id, notificationNamed(world, 'projectMember', 'secret')));
+      expect(secretNote?.readAt).toBeNull();
+    });
 
     it('saved_view.update and saved_view.delete: someone else’s view is not_found, to the owner of the workspace too', async () => {
       const [view] = world.rows.filter((row) => row.entity === 'saved_view' && row.to.includes('projectMember'));

@@ -12,7 +12,10 @@ import {
   issueAlias,
   issueLabel,
   issueRelation,
+  issueSubscription,
   label,
+  notification,
+  notificationPreference,
   project,
   projectMember,
   savedView,
@@ -88,6 +91,9 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   activity_event_ref: 'project',
   assignment_marker: 'user',
   saved_view: 'user',
+  notification: 'user',
+  issue_subscription: 'user',
+  notification_preference: 'user',
 };
 
 /** The columns of `scope` that `entity`'s scope doesn't allow: set where it is `never`, or unset where `always`. */
@@ -140,6 +146,10 @@ export interface ScopeRows {
   activity_event_ref: { id: string; activityEventId: string; projectId: string };
   assignment_marker: { id: string; issueId: string; userId: string };
   saved_view: { id: string; workspaceId: string; userId: string };
+  /** The issue's project comes from `issueId`; the row is the person's own. */
+  notification: { id: string; issueId: string; userId: string };
+  issue_subscription: { id: string; issueId: string; userId: string };
+  notification_preference: { id: string; workspaceId: string; userId: string };
 }
 
 // Every synced entity has a scope rule: this fails to compile when the shared list gains one.
@@ -249,6 +259,21 @@ function underIssue<E extends 'issue_label' | 'comment' | 'activity_event'>(
       });
     },
   };
+}
+
+/** A row of one person about an issue: that person's user scope, and the issue's current project. */
+async function underIssueOfUser(
+  client: Client,
+  rows: readonly { id: string; issueId: string; userId: string }[],
+): Promise<ChangeTarget[]> {
+  const issues = await issuesById(
+    client,
+    rows.map((row) => row.issueId),
+  );
+  return rows.map((row) => {
+    const { workspaceId, projectId } = found(issues, row.issueId, 'issue');
+    return target(row.id, workspaceId, { projectId, userId: row.userId });
+  });
 }
 
 const byIds = (ids: readonly string[]) => unique(ids);
@@ -484,6 +509,37 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(inArray(savedView.id, byIds(ids))),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
   },
+  // User scope, like a marker: `user_id`, and the issue's project, so a person who can't see the issue (any more) is not
+  // sent the row and a pull purges it (P8).
+  notification: {
+    load: (client, ids) =>
+      client
+        .select({ id: notification.id, issueId: notification.issueId, userId: notification.userId })
+        .from(notification)
+        .where(inArray(notification.id, byIds(ids))),
+    targets: (client, rows) => underIssueOfUser(client, rows),
+  },
+  issue_subscription: {
+    load: (client, ids) =>
+      client
+        .select({ id: issueSubscription.id, issueId: issueSubscription.issueId, userId: issueSubscription.userId })
+        .from(issueSubscription)
+        .where(inArray(issueSubscription.id, byIds(ids))),
+    targets: (client, rows) => underIssueOfUser(client, rows),
+  },
+  // User scope only, like a saved view: a setting names no issue.
+  notification_preference: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: notificationPreference.id,
+          workspaceId: notificationPreference.workspaceId,
+          userId: notificationPreference.userId,
+        })
+        .from(notificationPreference)
+        .where(inArray(notificationPreference.id, byIds(ids))),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
+  },
 };
 
 /**
@@ -586,6 +642,18 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
     })} ${fromUnderIssue(assignmentMarker, assignmentMarker.issueId)}`,
   saved_view: () =>
     sql`${scopeColumns(savedView.id, savedView.workspaceId, { userId: savedView.userId })} from ${savedView}`,
+  notification: () =>
+    sql`${scopeColumns(notification.id, project.workspaceId, {
+      projectId: issue.projectId,
+      userId: notification.userId,
+    })} ${fromUnderIssue(notification, notification.issueId)}`,
+  issue_subscription: () =>
+    sql`${scopeColumns(issueSubscription.id, project.workspaceId, {
+      projectId: issue.projectId,
+      userId: issueSubscription.userId,
+    })} ${fromUnderIssue(issueSubscription, issueSubscription.issueId)}`,
+  notification_preference: () =>
+    sql`${scopeColumns(notificationPreference.id, notificationPreference.workspaceId, { userId: notificationPreference.userId })} from ${notificationPreference}`,
 };
 
 /**

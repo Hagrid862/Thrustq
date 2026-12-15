@@ -1,11 +1,19 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
 import { SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
-import { type SQL, sql } from 'drizzle-orm';
+import { asc, inArray, type SQL, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Db } from '../database/database.js';
-import { apiToken, clientMutationResult, invitation, session, signInRequest } from '../database/schema.js';
+import {
+  apiToken,
+  clientMutationResult,
+  invitation,
+  notification,
+  session,
+  signInRequest,
+} from '../database/schema.js';
+import { changes } from '../sync/change-writer.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
@@ -17,6 +25,8 @@ export const CLEANUP_MAX_BATCHES = 100;
 export const API_TOKEN_RETENTION_DAYS = 30;
 /** data-model.md, `client_mutation_result`: kept 30 days. */
 export const MUTATION_RESULT_RETENTION_DAYS = 30;
+/** P10: a notification is deleted 90 days after it was made, read or not. */
+export const NOTIFICATION_RETENTION_DAYS = 90;
 
 /** The scheduled cleanup of expired rows (data-model.md, Deletion). No payload: each run looks at the clock. */
 export const cleanupJob = defineJob({
@@ -35,7 +45,8 @@ export const cleanupJob = defineJob({
  * - invitations past `expires_at` that were not accepted (a revoked one goes with its expiry; an accepted one stays,
  *   as the record of who joined through whom),
  * - API tokens expired or revoked more than 30 days ago,
- * - client mutation results older than 30 days.
+ * - client mutation results older than 30 days,
+ * - notifications older than 90 days (P10), each with a `delete` change, so a client that holds one drops it.
  * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
 export const CLEANUP_TARGETS = {
@@ -58,7 +69,7 @@ export const CLEANUP_TARGETS = {
   },
 } satisfies Record<string, { table: PgTable; expired: SQL }>;
 
-export type CleanupResult = Record<keyof typeof CLEANUP_TARGETS, number>;
+export type CleanupResult = Record<keyof typeof CLEANUP_TARGETS | 'notifications', number>;
 
 /**
  * Deletes rows matching `expired` in batches of `batchSize`, each its own statement. Rows another transaction holds
@@ -83,6 +94,49 @@ export async function deleteInBatches(
   return deleted;
 }
 
+/**
+ * Deletes the notifications older than `NOTIFICATION_RETENTION_DAYS` (P10), in batches that each commit on their own.
+ * Unlike the tables above a notification is synced, so the delete is written to the change log in the same
+ * transaction (`changes.delete`): a client that holds the row gets a `delete` and drops it, instead of keeping it for
+ * ever. Rows another transaction holds (a person marking one as read) are skipped and go in the next run. Unlike
+ * the other targets a batch does wait for the workspace's change counter,
+ * which the change writer takes last, as everywhere, and holds to the end of that one batch. A push that holds the
+ * counter and waits for a row the cleanup holds can deadlock with it: Postgres aborts one of the two, and the job
+ * retries (pg-boss), so the run is delayed, never wrong.
+ */
+export async function deleteExpiredNotifications(
+  db: Db,
+  { batchSize = CLEANUP_BATCH_SIZE, maxBatches = CLEANUP_MAX_BATCHES, signal }: CleanupOptions = {},
+): Promise<number> {
+  let deleted = 0;
+  for (let batch = 0; batch < maxBatches && !signal?.aborted; batch++) {
+    const count = await db.transaction(async (tx) => {
+      const expired = await tx
+        .select({ id: notification.id })
+        .from(notification)
+        .where(sql`${notification.createdAt} <= now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS})`)
+        .orderBy(asc(notification.id))
+        .limit(batchSize)
+        .for('update', { skipLocked: true });
+      if (expired.length === 0) return 0;
+      const removed = await tx
+        .delete(notification)
+        .where(
+          inArray(
+            notification.id,
+            expired.map((row) => row.id),
+          ),
+        )
+        .returning();
+      await changes.delete(tx, 'notification', removed);
+      return removed.length;
+    });
+    deleted += count;
+    if (count < batchSize) break;
+  }
+  return deleted;
+}
+
 export interface CleanupOptions {
   readonly batchSize?: number;
   readonly maxBatches?: number;
@@ -94,8 +148,9 @@ export interface CleanupOptions {
 export async function cleanUp(db: Db, options: CleanupOptions = {}): Promise<CleanupResult> {
   const result = {} as CleanupResult;
   for (const [name, { table, expired }] of Object.entries(CLEANUP_TARGETS)) {
-    result[name as keyof CleanupResult] = await deleteInBatches(db, table, expired, options);
+    result[name as keyof typeof CLEANUP_TARGETS] = await deleteInBatches(db, table, expired, options);
   }
+  result.notifications = await deleteExpiredNotifications(db, options);
   return result;
 }
 

@@ -441,6 +441,6 @@ The API's `mail/` module has two transports, chosen by `MAIL_TRANSPORT`:
 Production refuses to start with `local`, or without `RESEND_API_KEY` and `EMAIL_FROM`. So set both **before the first deploy** of `api`:
 
 1. Create a Resend account.
-2. Add a domain you own, and add the DNS records Resend shows (SPF, DKIM). Leave click tracking off (the default): it would send the sign-in link, and the unsubscribe links of the notification email, through a redirect that stops the one-click unsubscribe from working. Resend signs the `List-Unsubscribe` headers of the notification digest with DKIM, which RFC 8058 requires.
+2. Add a domain you own, and add the DNS records Resend shows (SPF, DKIM). Leave click tracking off (the default): it would send the sign-in link, and the links in the notification email that carry a token in `#token=…` (the unsubscribe page's), through a redirect that hands the whole link to the tracking server. RFC 8058 wants the `List-Unsubscribe` and `List-Unsubscribe-Post` headers of the notification digest covered by the DKIM signature: after the first real digest, look at the received message's `DKIM-Signature` header and check that its `h=` tag lists both ([needs-nikodem](../needs-nikodem.md)); Gmail and Yahoo show the one-click unsubscribe button only then.
 3. Create an API key with sending access only.
 4. Set `RESEND_API_KEY` and `EMAIL_FROM` on the `api` service in Railway. To send real email from your machine, add both and `MAIL_TRANSPORT=resend` to your local `.env`.

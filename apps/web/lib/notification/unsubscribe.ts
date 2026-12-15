@@ -37,7 +37,8 @@ export type UnsubscribeOutcome =
 /** `POST /api/notifications/unsubscribe` with the token in the body. Never throws. */
 export async function unsubscribe(token: string, send: Send = quietApi): Promise<UnsubscribeOutcome> {
   try {
-    await send('post', '/api/notifications/unsubscribe', { body: { token } });
+    // The token goes in the body, never in the URL: the contract also lists it as a query parameter (the header's URL).
+    await send('post', '/api/notifications/unsubscribe', { query: {}, body: { token } });
     return { kind: 'done' };
   } catch (error) {
     if (!(error instanceof ApiRequestError)) return { kind: 'failed' };

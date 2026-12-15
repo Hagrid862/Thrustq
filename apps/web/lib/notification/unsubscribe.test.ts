@@ -39,7 +39,7 @@ describe('unsubscribe', () => {
     const send = vi.fn().mockResolvedValue({ status: 'unsubscribed' });
     const value = token('assigned');
     expect(await unsubscribe(value, send)).toEqual({ kind: 'done' });
-    expect(send).toHaveBeenCalledExactlyOnceWith('post', '/api/notifications/unsubscribe', { body: { token: value } });
+    expect(send).toHaveBeenCalledExactlyOnceWith('post', '/api/notifications/unsubscribe', { query: {}, body: { token: value } });
   });
 
   it.each([

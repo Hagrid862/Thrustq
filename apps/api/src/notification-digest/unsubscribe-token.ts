@@ -12,8 +12,9 @@ import type { Config } from '../config/config.js';
 // - The key is derived with HKDF-SHA-256 from `SIGN_IN_CODE_SECRET` and a purpose of its own (`KEY_PURPOSE`), so no
 //   new variable is needed and the HMAC key of sign-in codes (the secret itself) and the key of the webhooks (#440,
 //   another purpose) are different keys. Leaking one derived key does not give the others, or the secret.
-// - The token has no expiry: an unsubscribe link must keep working for as long as the email exists (P11). Using it twice
-//   is harmless, since all it does is turn email switches off.
+// - The token has no expiry. That is a choice of #445, not a rule of P11 (which only asks for a one-click unsubscribe in
+//   every email): an unsubscribe link should keep working for as long as the email exists. Using it twice is harmless,
+//   since all it does is turn email switches off, and whoever holds a forwarded email can do no more than that.
 // - What it can do is small by design: turn the email switch of a type (or of every type) off. It never reads anything.
 
 /** Separates this key from every other key derived from the same secret. Change the version and every old link stops. */

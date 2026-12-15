@@ -18,6 +18,14 @@ import {
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { labelCreate } from './label.js';
+import {
+  issueSubscribe,
+  issueUnsubscribe,
+  notificationMarkAllRead,
+  notificationMarkRead,
+  notificationMarkUnread,
+  notificationPreferenceSet,
+} from './notification.js';
 import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { savedViewCreate, savedViewDelete, savedViewUpdate } from './saved-view.js';
@@ -59,6 +67,12 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'saved_view.create': savedViewCreate,
   'saved_view.update': savedViewUpdate,
   'saved_view.delete': savedViewDelete,
+  'notification.mark_read': notificationMarkRead,
+  'notification.mark_unread': notificationMarkUnread,
+  'notification.mark_all_read': notificationMarkAllRead,
+  'issue.subscribe': issueSubscribe,
+  'issue.unsubscribe': issueUnsubscribe,
+  'notification_preference.set': notificationPreferenceSet,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,

@@ -11,6 +11,8 @@ import {
   issueAlias,
   issueLabel,
   issueRelation,
+  issueSubscription,
+  notification,
   workspaceCounter,
 } from '../database/schema.js';
 import { type ChangeTarget, changeTargetsOfRows, currentChangeTargets, type ScopeRows } from './change-scope.js';
@@ -157,6 +159,22 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
         .from(assignmentMarker)
         .where(eq(assignmentMarker.issueId, issueId))
         .orderBy(assignmentMarker.id),
+    ),
+    // The person's own rows about the issue: each follows the issue to its new project, so someone who can't see it
+    // there has them purged and someone who can sees them (P8).
+    notification: await ids(
+      tx
+        .select({ id: notification.id })
+        .from(notification)
+        .where(eq(notification.issueId, issueId))
+        .orderBy(notification.id),
+    ),
+    issue_subscription: await ids(
+      tx
+        .select({ id: issueSubscription.id })
+        .from(issueSubscription)
+        .where(eq(issueSubscription.issueId, issueId))
+        .orderBy(issueSubscription.id),
     ),
   } satisfies Partial<Record<SyncEntity, string[]>>;
 

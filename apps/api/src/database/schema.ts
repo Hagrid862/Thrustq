@@ -24,6 +24,8 @@ import {
   labelColorSchema,
   MARKDOWN_MAX_LENGTH,
   NAME_MAX_LENGTH,
+  type NotificationType,
+  notificationTypeSchema,
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
   projectAccessSchema,
@@ -675,6 +677,102 @@ export const savedView = pgTable(
   ],
 );
 
+// Notifications (P7 to P11, data-model.md "notification"). All three tables are in the user scope: only their owner
+// receives a row. Nothing here writes a notification yet (#434): the tables, the subscription and preference
+// mutations and the sync rows are the foundation.
+
+/**
+ * One line of a person's Inbox. Written by the server only. `comment_id` has no foreign key, so a notification
+ * survives the deletion of its comment (as `activity_event.comment_id` does). `emailed_at` is the email digest's own
+ * record (P11) and never leaves the server. A row is deleted by the cleanup 90 days after it was made (P10).
+ */
+export const notification = pgTable(
+  'notification',
+  {
+    id: id(),
+    /** Copied from the issue's project, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    type: text().$type<NotificationType>().notNull(),
+    /** Who did it. */
+    actorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** For `mentioned` and `commented`. No foreign key. */
+    commentId: uuid(),
+    /** Small, per type: `{ from, to }` for `status_changed`. */
+    data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /** Null while unread. */
+    readAt: timestamp({ withTimezone: true }),
+    /** When the email digest took it in. Server only. */
+    emailedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('notification_user_id_created_at_idx').on(t.userId, t.createdAt),
+    index('notification_issue_id_idx').on(t.issueId),
+    index('notification_created_at_idx').on(t.createdAt),
+    check('notification_type_check', isOneOf(t.type, notificationTypeSchema.options)),
+    check('notification_data_check', sql`jsonb_typeof(${t.data}) = 'object'`),
+  ],
+);
+
+/**
+ * A manual subscribe (`true`) or unsubscribe (`false`) of one person to one issue (P7). A manual unsubscribe wins over
+ * subscribing automatically, so the row is what the automatic rules (#434) look at first. No row: the automatic rules
+ * decide. At most one row per person and issue.
+ */
+export const issueSubscription = pgTable(
+  'issue_subscription',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    subscribed: boolean().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_subscription_user_id_issue_id_unique').on(t.userId, t.issueId),
+    // The subscribers of an issue (#434).
+    index('issue_subscription_issue_id_idx').on(t.issueId),
+  ],
+);
+
+/**
+ * The in-app and the email switch of one person for one notification type in one workspace (P11). No row: the
+ * defaults of the shared `defaultNotificationPreference`. The workspace is there because every change names one.
+ */
+export const notificationPreference = pgTable(
+  'notification_preference',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    type: text().$type<NotificationType>().notNull(),
+    inApp: boolean().notNull(),
+    email: boolean().notNull(),
+  },
+  (t) => [
+    unique('notification_preference_user_id_workspace_id_type_unique').on(t.userId, t.workspaceId, t.type),
+    check('notification_preference_type_check', isOneOf(t.type, notificationTypeSchema.options)),
+  ],
+);
+
 // Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
 // `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
 
@@ -991,6 +1089,12 @@ export type AssignmentMarker = typeof assignmentMarker.$inferSelect;
 export type NewAssignmentMarker = typeof assignmentMarker.$inferInsert;
 export type SavedView = typeof savedView.$inferSelect;
 export type NewSavedView = typeof savedView.$inferInsert;
+export type Notification = typeof notification.$inferSelect;
+export type NewNotification = typeof notification.$inferInsert;
+export type IssueSubscription = typeof issueSubscription.$inferSelect;
+export type NewIssueSubscription = typeof issueSubscription.$inferInsert;
+export type NotificationPreference = typeof notificationPreference.$inferSelect;
+export type NewNotificationPreference = typeof notificationPreference.$inferInsert;
 export type WorkspaceCounter = typeof workspaceCounter.$inferSelect;
 export type Change = typeof change.$inferSelect;
 export type NewChange = typeof change.$inferInsert;

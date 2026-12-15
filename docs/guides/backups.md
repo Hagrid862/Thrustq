@@ -1,0 +1,73 @@
+# Database backups and the restore drill
+
+> Issue: [#144](https://github.com/Hagrid862/Thrustq/issues/144). Code: `scripts/db-backup/`, the `db-backup` service in `.railway/railway.ts`.
+
+Railway's own volume backups are a Pro plan feature and this project runs on Hobby, so the database is backed up with `pg_dump` instead: a Railway **cron service** dumps `postgres` every night and uploads the dump to a private **Cloudflare R2** bucket. R2 is a different provider from the database on purpose: losing the Railway project or account must not lose the backups with it. If the project moves to Pro later, volume backups become a second layer; this one stays.
+
+## How it works
+
+| Part | Value |
+| --- | --- |
+| Service | `db-backup` in the Railway project, built from `scripts/db-backup/Dockerfile` (PostgreSQL 18 client, `rclone`, `age`). No public domain. |
+| Schedule | `0 3 * * *`: every day at 03:00 UTC. Railway starts the service, it runs `backup.sh` and exits. |
+| Source | `DATABASE_URL` of the `postgres` service, over the private network. The database has no public address. |
+| Format | `pg_dump --format=custom` of the whole database (`public` and `pgboss`), without owners and grants. |
+| Checks before upload | the dump lists with `pg_restore --list` and has at least 10 entries; after upload the object size in R2 equals the local size. A run that fails a check exits non-zero and shows as failed in Railway. |
+| Bucket | `thrustq-db-backups` in the Cloudflare account "Personal", location hint `weur`, private. |
+| Object name | `daily/thrustq-<UTC time>.dump`, or `.dump.age` when encrypted. |
+| Retention | **30 days**: a lifecycle rule on the bucket deletes older objects. One dump a day means about 30 dumps. Stale multipart uploads are aborted after a day. |
+| Recovery point | up to 24 hours of data can be lost (no point-in-time recovery). Change the cron schedule for a smaller window. |
+| Cost | R2 includes 10 GB-month of storage, free egress and 1 million writes a month. The service runs for seconds a day. |
+
+A failed run is not reported anywhere yet: look at the service's deployments in Railway, or wait for monitoring ([#143](https://github.com/Hagrid862/Thrustq/issues/143)).
+
+## Variables of the `db-backup` service
+
+Set them in Railway, never in the repository. `DATABASE_URL` is wired by `.railway/railway.ts`.
+
+| Variable | What |
+| --- | --- |
+| `R2_ACCOUNT_ID` | The Cloudflare account id (not a secret): the endpoint is `https://<id>.r2.cloudflarestorage.com`. |
+| `R2_BUCKET` | `thrustq-db-backups` |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | An R2 API token, **Object Read & Write**, limited to that one bucket. Cloudflare dashboard, R2, Manage API tokens. |
+| `BACKUP_AGE_RECIPIENT` | Optional. The **public** key of an [age](https://age-encryption.org) key pair; with it set, every dump is encrypted before upload. Without it the dump is uploaded as it is (the log says so). |
+
+To encrypt (recommended: a dump holds every email address and issue text), make a key pair once on your own machine, keep the private key in a password manager, and put only the public key (`age1…`) in `BACKUP_AGE_RECIPIENT`:
+
+```bash
+age-keygen -o thrustq-backup.key      # prints "Public key: age1…"; the file holds the private key
+```
+
+A lost private key makes every encrypted dump unreadable. Never put the private key in Railway or in the repository.
+
+## Run a backup now
+
+In Railway, open the `db-backup` service, Deployments, and use the redeploy action on the latest deployment (a cron service runs once per start). Then check the log for `backup: done …` and the bucket for the new object.
+
+## Restore drill
+
+Restore into a throwaway local database, never into production. The drill needs Docker and a dump from the bucket.
+
+```bash
+# 1. Fetch the newest dump. A token with Object Read is enough (rclone from https://rclone.org, or the Cloudflare dashboard).
+export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+export RCLONE_CONFIG_R2_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+export RCLONE_CONFIG_R2_ACCESS_KEY_ID=<key id> RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=<secret>
+newest=$(rclone lsf r2:thrustq-db-backups/daily/ | sort | tail -1)
+rclone copyto "r2:thrustq-db-backups/daily/$newest" "./$newest"
+
+# 2. If it ends in .age, decrypt it with the private key (brew install age).
+age -d -i thrustq-backup.key -o restore.dump "$newest"      # skip when the file is a plain .dump
+
+# 3. Restore it into a fresh PostgreSQL 18 in Docker, print the tables and row counts, remove the container.
+scripts/db-backup/restore-drill.sh restore.dump
+```
+
+The script ends with `restore-drill: OK` and the list of tables with their row counts. Compare them with what you expect (for example the issue count shown in the app). To try the application on the restored data, run `docker run -p 5433:5432 …` yourself with the same steps, then start the API with that `DATABASE_URL`.
+
+### Drill log
+
+| Date | Dump | Result |
+| --- | --- | --- |
+| 2026-12-15 | A test database (50 rows) through the real `backup.sh` into a local S3 (MinIO), plain and encrypted | Passed: upload size check, `age` round trip, `restore-drill.sh` restored 7 tables with 50 issue rows. Not yet run against production: no production dump exists until the service is deployed and has run once. |
+| _next_ | First production dump | Record the date, the dump name and size, the row counts, and who did it. |

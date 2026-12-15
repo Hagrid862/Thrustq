@@ -121,7 +121,7 @@ The build must fail if a schema can't be converted to OpenAPI: the contract is n
 - Because the API sits behind a proxy, check during implementation that it reads the real client IP, or the per-IP rate limit counts everyone as one.
 - **Environments:** `local` (PostgreSQL in Docker) and `production` (deployed from `main`). Pull request environments are an optional switch, off by default because they cost money.
 - **Migrations** run as a pre-deploy step of `api`, and follow expand, then contract (ADR 0002).
-- **Backups:** turn on Railway's volume backups before real data goes in.
+- **Backups:** back up before real data goes in. Railway's volume backups need the Pro plan, so on Hobby a cron service runs `pg_dump` every night into a Cloudflare R2 bucket, kept 30 days ([database backups](../../guides/backups.md)). On Pro, volume backups become a second layer.
 - **Secrets** live in Railway variables and in a local `.env` file that git ignores. Never in the repository.
 
 ### Required auth tests

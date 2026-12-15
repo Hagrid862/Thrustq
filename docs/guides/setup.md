@@ -413,7 +413,7 @@ Nothing is deployed yet, because creating the project starts billing.
 6. Preview with `railway config plan`. Check that it lists `postgres`, `api` and `web`, then run `railway config apply`.
 7. Give `web` a domain (service, Settings, Networking, Generate Domain). Do **not** give `api` one.
 8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok"}`.
-9. Turn on volume backups for `postgres` before real data goes in.
+9. Back up `postgres` before real data goes in: the `db-backup` cron service dumps it to Cloudflare R2 every night (Hobby has no volume backups). Setup and the restore drill: [database backups](backups.md).
 10. Optional: turn on pull request environments (project settings). They are billed like production.
 
 The Railway file type-checks but has not been applied to a real project. If `plan` rejects the region name or the `API_URL` reference, fix it there.

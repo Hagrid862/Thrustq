@@ -73,6 +73,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'DELETE /api/invitations/{invitationId}': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/invitations/lookup': { reach: 'public', kind: 'token', testedIn: 'rest-paths.spec.ts' },
   'POST /api/invitations/accept': { reach: 'cookie', kind: 'token', testedIn: 'rest-paths.spec.ts' },
+  // The one-click unsubscribe of the email digest (#445): a signed token, no session, and nothing but `{ status }` back.
+  'POST /api/notifications/unsubscribe': { reach: 'public', kind: 'token', testedIn: 'rest-paths.spec.ts' },
   // The issue endpoints for tokens and agents (#405). Reads open to any token, writes to a `read_write` token.
   'GET /api/workspaces/{workspaceId}/issues': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'POST /api/workspaces/{workspaceId}/issues': {

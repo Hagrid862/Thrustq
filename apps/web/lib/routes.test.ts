@@ -78,7 +78,19 @@ describe('isWorkspaceSlug', () => {
   });
 
   it('refuses anything else, and the segments the app uses itself', () => {
-    for (const value of ['', 'Acme', '-acme', 'a'.repeat(41), 'favicon.ico', 'a b', 'api', 'dev', 'sign-in', '_next']) {
+    for (const value of [
+      '',
+      'Acme',
+      '-acme',
+      'a'.repeat(41),
+      'favicon.ico',
+      'a b',
+      'api',
+      'dev',
+      'sign-in',
+      'unsubscribe',
+      '_next',
+    ]) {
       expect(isWorkspaceSlug(value), value).toBe(false);
     }
   });

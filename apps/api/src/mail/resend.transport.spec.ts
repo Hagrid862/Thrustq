@@ -39,6 +39,26 @@ describe('ResendMailTransport', () => {
     fetchMock.mockReset();
   });
 
+  it('passes extra headers, such as List-Unsubscribe, to Resend', async () => {
+    fetchMock.mockResolvedValue(answer(200, { id: '49a3999c-0ce1-4ea6-ab68-afcd6dc2e794' }));
+    const headers = {
+      'List-Unsubscribe': '<https://app.example.com/u?token=t>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    };
+
+    await transport.send({ ...message, headers });
+
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    expect(JSON.parse(init?.body as string)).toMatchObject({ headers });
+  });
+
+  it('sends no headers field when there are none', async () => {
+    fetchMock.mockResolvedValue(answer(200, { id: '49a3999c-0ce1-4ea6-ab68-afcd6dc2e794' }));
+    await send();
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    expect(JSON.parse(init?.body as string)).not.toHaveProperty('headers');
+  });
+
   it('sends one request in the shape Resend documents', async () => {
     fetchMock.mockResolvedValue(answer(200, { id: '49a3999c-0ce1-4ea6-ab68-afcd6dc2e794' }));
 

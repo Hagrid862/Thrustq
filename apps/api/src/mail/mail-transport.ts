@@ -4,6 +4,8 @@ export interface MailMessage {
   subject: string;
   text: string;
   html: string;
+  /** Extra headers, such as `List-Unsubscribe`. Names and values are one line each (checked by the digest email). */
+  headers?: Readonly<Record<string, string>>;
 }
 
 /** Delivers a message. Also the injection token: `MailModule` picks the implementation from the configuration. */

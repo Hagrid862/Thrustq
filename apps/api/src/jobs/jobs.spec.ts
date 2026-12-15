@@ -10,7 +10,19 @@ import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { Database, transaction } from '../database/database.js';
 import { signInRequest } from '../database/schema.js';
+import { notificationDigestJob } from '../notification-digest/digest.job.js';
 import { hasTestDatabase, setupTestDatabase, type TestDatabase } from '../test/database.js';
+import {
+  createIssue,
+  createNotification,
+  createProject,
+  createTeam,
+  createTeamMember,
+  createUser,
+  createWorkspace,
+  createWorkspaceMember,
+} from '../test/factories.js';
+import { sentEmails } from '../test/mail.js';
 import { cleanupJob } from './cleanup.js';
 import { Jobs } from './jobs.js';
 
@@ -59,6 +71,57 @@ describe.runIf(hasTestDatabase)('background jobs in the API', { timeout: 20_000 
 
     await app.close();
     expect(jobs.running).toBe(false);
+  });
+
+  it('schedule the notification digest every 5 minutes, one run at a time', async () => {
+    const app = await startApp(database);
+    try {
+      const jobs = app.get(Jobs);
+      expect(await jobs.jobRunner?.queue.getSchedule(notificationDigestJob.name)).toMatchObject({
+        cron: '*/5 * * * *',
+        timezone: 'UTC',
+      });
+      expect(await jobs.jobRunner?.queue.getQueue(notificationDigestJob.name)).toMatchObject({
+        policy: 'singleton',
+        retryLimit: 0,
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('send the digest when its job runs, and not again when it runs a second time', async () => {
+    const app = await startApp(database);
+    try {
+      const jobs = app.get(Jobs);
+      const db = app.get(Database).db;
+      const workspace = await createWorkspace(db);
+      const team = await createTeam(db, { workspaceId: workspace.id });
+      const project = await createProject(db, { teamId: team.id });
+      const person = await createUser(db);
+      await createWorkspaceMember(db, { workspaceId: workspace.id, userId: person.id });
+      await createTeamMember(db, { teamId: team.id, userId: person.id });
+      const issue = await createIssue(db, { projectId: project.id });
+      await createNotification(db, {
+        userId: person.id,
+        issueId: issue.id,
+        type: 'assigned',
+        createdAt: new Date(Date.now() - 20 * 60_000),
+      });
+      const sent = () => sentEmails(app).filter((message) => message.to === person.email).length;
+
+      for (let run = 0; run < 2; run++) {
+        const id = await transaction(db, (tx) => jobs.enqueue(tx, notificationDigestJob, {}));
+        await eventually(
+          async () =>
+            (await jobs.jobRunner?.queue.findJobs(notificationDigestJob.name, { id }))?.[0]?.state === 'completed',
+        );
+      }
+
+      expect(sent()).toBe(1);
+    } finally {
+      await app.close();
+    }
   });
 
   it('run the cleanup when it is enqueued, and a second run changes nothing', async () => {

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CONFIG, type Config } from '../config/config.js';
+import { type DigestEmailContent, digestEmail } from './digest-email.js';
 import { type InvitationEmailContent, invitationEmail } from './invitation-email.js';
 import { MailTransport } from './mail-transport.js';
 import { type SignInEmailContent, signInEmail } from './sign-in-email.js';
@@ -10,6 +11,11 @@ export interface SignInEmail extends SignInEmailContent {
 }
 
 export interface InvitationEmail extends InvitationEmailContent {
+  /** One address, already validated by the caller. */
+  to: string;
+}
+
+export interface NotificationDigestEmail extends DigestEmailContent {
   /** One address, already validated by the caller. */
   to: string;
 }
@@ -43,5 +49,13 @@ export class MailService {
    */
   async sendInvitationEmail({ to, ...content }: InvitationEmail): Promise<void> {
     await this.transport.send({ from: this.from, to, ...invitationEmail(content) });
+  }
+
+  /**
+   * Sends the digest of unread notifications (P11). Sent by the digest job, which puts the notifications back for the
+   * next run when this throws `MailDeliveryError`.
+   */
+  async sendNotificationDigest({ to, ...content }: NotificationDigestEmail): Promise<void> {
+    await this.transport.send({ from: this.from, to, ...digestEmail(content) });
   }
 }

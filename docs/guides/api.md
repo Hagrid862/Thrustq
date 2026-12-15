@@ -250,7 +250,7 @@ An agent can read its Inbox and mark it read. The two routes answer **what the I
 | Route | Token | What it does |
 | --- | --- | --- |
 | `GET /api/workspaces/{workspaceId}/notifications` | `read` | **Your** notifications in that workspace, unread first, then read, each group newest first (unlike the Inbox page of the web app, which keeps rows in time order so a row does not jump when you read it). `limit` (1 to 100, default 50) and `cursor` as every list |
-| `POST /api/notifications/read` | `read_write` | Marks notifications read: `{ "ids": ["…", …] }` (1 to 100), or `{ "all": true, "workspace_id": "…" }` for every unread one you have in that workspace. Answers `{ "marked_read": 2 }` |
+| `POST /api/notifications/read` | `read_write` | Marks notifications read: `{ "ids": ["…", …] }` (1 to 100), or `{ "all": true, "workspace_id": "…" }` for every unread Inbox item you have in that workspace (not the email-only ones). Answers `{ "marked_read": 2 }` |
 
 A notification is listed only when **all** of these hold, checked on every request:
 

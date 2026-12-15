@@ -42,7 +42,7 @@ describe('mentionQueryAt', () => {
   it('does not open inside the label of a mention that is already there', () => {
     expect(at(`[@Ad|a](mention:${ADA})`)).toBeNull();
     expect(at(`Hi [@Ada|](mention:${ADA}) there`)).toBeNull();
-    expect(at(`[@Ada](mention:${ADA}) and @be|`)).toEqual({ start: 51, query: 'be' });
+    expect(at(`[@Ada](mention:${ADA}) and @be|`)).toEqual({ start: 57, query: 'be' });
   });
 
   it('is not a mention in an e-mail address or a word', () => {

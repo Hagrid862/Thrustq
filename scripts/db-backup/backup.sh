@@ -31,7 +31,8 @@ pg_dump --format=custom --no-owner --no-privileges --file="$dump" "$DATABASE_URL
 
 # A dump that cannot be listed cannot be restored. Better to fail here than at 3 a.m. in a restore.
 pg_restore --list "$dump" > "$work/toc.txt"
-entries="$(wc -l < "$work/toc.txt" | tr -d ' ')"
+# Lines starting with ";" are the header, not entries (an empty database still has about 15 of them).
+entries="$(grep -vc '^;' "$work/toc.txt" || true)"
 if [ "$entries" -lt 10 ]; then
   echo "backup: the dump has only $entries entries, refusing to upload it" >&2
   exit 1
@@ -45,7 +46,12 @@ if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
   name="$name.age"
   echo "backup: encrypted with age"
 else
-  echo "backup: WARNING the dump is NOT encrypted (set BACKUP_AGE_RECIPIENT)"
+  # The dump holds every email address and all issue text: plain text is an explicit choice, not a forgotten variable.
+  if [ "${BACKUP_ALLOW_UNENCRYPTED:-}" != "1" ]; then
+    echo "backup: BACKUP_AGE_RECIPIENT is not set; set it, or set BACKUP_ALLOW_UNENCRYPTED=1 to upload plain text" >&2
+    exit 1
+  fi
+  echo "backup: WARNING the dump is NOT encrypted"
 fi
 
 size="$(wc -c < "$upload" | tr -d ' ')"

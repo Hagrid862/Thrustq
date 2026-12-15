@@ -68,8 +68,10 @@ export default defineRailway(() => {
       R2_BUCKET: preserve(),
       R2_ACCESS_KEY_ID: preserve(),
       R2_SECRET_ACCESS_KEY: preserve(),
-      // Optional: the public key of an age key pair. Without it the dump is uploaded unencrypted.
+      // The public key of an age key pair: every dump is encrypted with it. Without it the run fails, unless
+      // BACKUP_ALLOW_UNENCRYPTED=1 says plain text is fine.
       BACKUP_AGE_RECIPIENT: preserve(),
+      BACKUP_ALLOW_UNENCRYPTED: preserve(),
     },
   });
 

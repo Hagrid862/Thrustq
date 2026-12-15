@@ -115,7 +115,7 @@ The build must fail if a schema can't be converted to OpenAPI: the contract is n
 
 ### Hosting
 
-- **One Railway project, three services:** `web` (Next.js), `api` (NestJS) and PostgreSQL, in the EU region.
+- **One Railway project, four services:** `web` (Next.js), `api` (NestJS), PostgreSQL and `db-backup` (a nightly cron service), in the EU region.
 - **One public origin.** Only `web` has a public domain. It forwards `/api/*` to `api` over Railway's private network. `up.railway.app` is on the [Public Suffix List](https://publicsuffix.org/), so two generated Railway domains would count as two sites and the `SameSite=Lax` cookie would not be sent. One origin also means no CORS and works before a custom domain exists. Native clients later call the same `/api` paths.
 - The forwarding is plain configuration. It holds no business logic, so ADR 0001 still holds.
 - Because the API sits behind a proxy, check during implementation that it reads the real client IP, or the per-IP rate limit counts everyone as one.

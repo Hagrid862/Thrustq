@@ -12,14 +12,15 @@ Railway's own volume backups are a Pro plan feature and this project runs on Hob
 | Schedule | `0 3 * * *`: every day at 03:00 UTC. Railway starts the service, it runs `backup.sh` and exits. |
 | Source | `DATABASE_URL` of the `postgres` service, over the private network. The database has no public address. |
 | Format | `pg_dump --format=custom` of the whole database (`public` and `pgboss`), without owners and grants. |
-| Checks before upload | the dump lists with `pg_restore --list` and has at least 10 entries; after upload the object size in R2 equals the local size. A run that fails a check exits non-zero and shows as failed in Railway. |
+| Checks before upload | the dump lists with `pg_restore --list` and has at least 10 entries (the header lines do not count); after upload the object size in R2 equals the local size. A run that fails a check exits non-zero and shows as failed in Railway. |
 | Bucket | `thrustq-db-backups` in the Cloudflare account "Personal", location hint `weur`, private. |
 | Object name | `daily/thrustq-<UTC time>.dump`, or `.dump.age` when encrypted. |
 | Retention | **30 days**: a lifecycle rule on the bucket deletes older objects. One dump a day means about 30 dumps. Stale multipart uploads are aborted after a day. |
+| Bucket lock | A lock rule keeps every object for **14 days**: nobody can delete or overwrite a dump younger than that, not even with the token stored in Railway. Someone who gets into Railway cannot wipe the recent backups. The lock is shorter than the 30 days of retention, so the lifecycle rule still deletes. |
 | Recovery point | up to 24 hours of data can be lost (no point-in-time recovery). Change the cron schedule for a smaller window. |
 | Cost | R2 includes 10 GB-month of storage, free egress and 1 million writes a month. The service runs for seconds a day. |
 
-A failed run is not reported anywhere yet: look at the service's deployments in Railway, or wait for monitoring ([#143](https://github.com/Hagrid862/Thrustq/issues/143)).
+A new environment: set the R2 variables **before** the first 03:00 UTC run, or that run fails. A failed run is not reported anywhere yet: look at the service's deployments in Railway, or wait for monitoring ([#143](https://github.com/Hagrid862/Thrustq/issues/143)).
 
 ## Variables of the `db-backup` service
 
@@ -30,9 +31,10 @@ Set them in Railway, never in the repository. `DATABASE_URL` is wired by `.railw
 | `R2_ACCOUNT_ID` | The Cloudflare account id (not a secret): the endpoint is `https://<id>.r2.cloudflarestorage.com`. |
 | `R2_BUCKET` | `thrustq-db-backups` |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | An R2 API token, **Object Read & Write**, limited to that one bucket. Cloudflare dashboard, R2, Manage API tokens. |
-| `BACKUP_AGE_RECIPIENT` | Optional. The **public** key of an [age](https://age-encryption.org) key pair; with it set, every dump is encrypted before upload. Without it the dump is uploaded as it is (the log says so). |
+| `BACKUP_AGE_RECIPIENT` | The **public** key of an [age](https://age-encryption.org) key pair; with it set, every dump is encrypted before upload. |
+| `BACKUP_ALLOW_UNENCRYPTED` | Set to `1` to upload plain text when there is no `BACKUP_AGE_RECIPIENT`. Without both, the run fails: a forgotten variable must not turn into plain-text dumps. |
 
-To encrypt (recommended: a dump holds every email address and issue text), make a key pair once on your own machine, keep the private key in a password manager, and put only the public key (`age1…`) in `BACKUP_AGE_RECIPIENT`:
+Encrypt (a dump holds every email address, issue text and hashed sign-in tokens): make a key pair once on your own machine, keep the private key in a password manager, and put only the public key (`age1…`) in `BACKUP_AGE_RECIPIENT`:
 
 ```bash
 age-keygen -o thrustq-backup.key      # prints "Public key: age1…"; the file holds the private key

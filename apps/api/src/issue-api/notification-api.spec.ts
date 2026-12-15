@@ -7,7 +7,7 @@ import {
   type NotificationPage,
   notificationPageSchema,
 } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
@@ -277,7 +277,7 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
       });
     });
 
-    it('marks a notification read that the Inbox does not list (in-app off), as the web app’s "mark all" does', async () => {
+    it('leaves a notification unread that the Inbox does not list (in-app off, email on), and does not count it, as the web app’s "mark all" does (#491)', async () => {
       await createNotificationPreference(database.db, {
         userId: member,
         workspaceId,
@@ -287,7 +287,15 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
       });
       const emailOnly = await note(member);
       expect((await list()).body.items).toEqual([]);
-      await markRead({ all: true, workspace_id: workspaceId });
+      expect((await markRead({ all: true, workspace_id: workspaceId })).body).toEqual({ marked_read: 0 });
+      expect(await stored(emailOnly.id)).toBeNull();
+
+      // Turned back on, the row is an Inbox item, listed and part of "all".
+      await database.db
+        .update(notificationPreference)
+        .set({ inApp: true })
+        .where(and(eq(notificationPreference.userId, member), eq(notificationPreference.type, 'status_changed')));
+      expect((await markRead({ all: true, workspace_id: workspaceId })).body).toEqual({ marked_read: 1 });
       expect(await stored(emailOnly.id)).not.toBeNull();
     });
 

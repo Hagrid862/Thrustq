@@ -38,3 +38,17 @@ export function notificationPreferenceOf(
   const defaults = defaultNotificationPreference(type);
   return { in_app: row?.in_app ?? defaults.in_app, email: row?.email ?? defaults.email };
 }
+
+/**
+ * The types whose in-app switch the person has off, given their preference rows (the ones of one person in one
+ * workspace). A type with no row has its default (on for every type). These are the rows the Inbox hides, so "Mark all
+ * as read" leaves them alone (#491): the server (`notification.mark_all_read`) and the client's optimistic change both
+ * call this, so they cannot disagree about what "all" means.
+ */
+export function typesWithInAppOff(rows: Iterable<{ type: NotificationType; in_app: boolean }>): NotificationType[] {
+  const set = new Map<NotificationType, boolean>();
+  for (const row of rows) set.set(row.type, row.in_app);
+  return notificationTypeSchema.options.filter(
+    (type) => !notificationPreferenceOf(type, { in_app: set.get(type) }).in_app,
+  );
+}

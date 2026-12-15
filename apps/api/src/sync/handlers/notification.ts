@@ -1,5 +1,5 @@
-import { notificationPreferenceOf } from '@thrustq/shared';
-import { and, asc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { notificationPreferenceOf, typesWithInAppOff } from '@thrustq/shared';
+import { and, asc, eq, inArray, isNull, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import { issue, issueSubscription, notification, notificationPreference, project } from '../../database/schema.js';
 import { projectVisibleTo } from '../../permission/visibility.js';
 import { changes } from '../change-writer.js';
@@ -62,8 +62,18 @@ export const notificationMarkUnread: MutationHandler<'notification.mark_unread'>
 };
 
 /**
- * `notification.mark_all_read`, offline: every unread notification of the person in the workspace whose issue they can
- * see (P8: one about an issue they can't see is not theirs to touch), one `upsert` each. None left is a no-op.
+ * `notification.mark_all_read`, offline: every unread notification of the person in the workspace that the Inbox shows,
+ * one `upsert` each. None left is a no-op.
+ *
+ * "That the Inbox shows" (#491) is two rules. The person must see the issue (P8: one about an issue they can't see is
+ * not theirs to touch). And the **current** in-app switch of the notification's type must be on, read from the
+ * person's preference rows in this transaction, with the defaults of P11 for a type with no row (`typesWithInAppOff`,
+ * the rule the client's optimistic change and the Inbox selector use too). A row kept only for the email digest (in-app
+ * off, email on) stays unread: the person never saw it, and the digest (#445) mails only what is still unread.
+ *
+ * The preference rows are not locked: a switch changed in another transaction a moment later decides for the next
+ * "mark all", not this one. Unlike the client, which reads its local copy, the server reads the truth, so a device whose
+ * copy of a switch is stale gets the server's answer at the next pull.
  *
  * It names no row, so there is nothing to check but the membership the push has already checked. The rows are locked in
  * id order before they are updated, as `assignment.mark_all_seen` does, so two transactions that take several of them
@@ -71,6 +81,13 @@ export const notificationMarkUnread: MutationHandler<'notification.mark_unread'>
  */
 export const notificationMarkAllRead: MutationHandler<'notification.mark_all_read'> = async (_args, context) => {
   const { tx, actor, now } = context;
+  const switches = await tx
+    .select({ type: notificationPreference.type, in_app: notificationPreference.inApp })
+    .from(notificationPreference)
+    .where(
+      and(eq(notificationPreference.userId, actor.userId), eq(notificationPreference.workspaceId, actor.workspaceId)),
+    );
+  const hidden = typesWithInAppOff(switches);
   const unread = await tx
     .select({ id: notification.id })
     .from(notification)
@@ -81,6 +98,7 @@ export const notificationMarkAllRead: MutationHandler<'notification.mark_all_rea
         eq(notification.userId, actor.userId),
         eq(notification.workspaceId, actor.workspaceId),
         isNull(notification.readAt),
+        hidden.length > 0 ? notInArray(notification.type, hidden) : undefined,
         projectVisibleTo(actor.userId, issue.projectId),
       ),
     )

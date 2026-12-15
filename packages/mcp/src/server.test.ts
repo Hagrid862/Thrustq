@@ -824,7 +824,7 @@ describe('notification tools', () => {
     expect(listed?.description).toMatch(/no longer see is never listed/);
     expect(listed?.annotations?.readOnlyHint).toBe(true);
     const marked = tools.find((tool) => tool.name === 'mark_notifications_read');
-    expect(marked?.description).toMatch(/does not show/);
+    expect(marked?.description).toMatch(/stays unread/);
     expect(marked?.annotations?.readOnlyHint).toBe(false);
   });
 

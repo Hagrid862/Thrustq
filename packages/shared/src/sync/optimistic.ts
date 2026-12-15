@@ -2,7 +2,7 @@
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
-import { notificationPreferenceOf } from '../notification.js';
+import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
 import type { SyncEntity, SyncRow } from './rows.js';
 
@@ -168,15 +168,35 @@ function markSeen(view: SyncView, userId: string, at: string, issueId?: string):
   for (const marker of unseen) view.put('assignment_marker', { ...marker, assignment_seen_at: at });
 }
 
-/** Sets `read_at` of the person's own notifications: `notificationId` alone, or every unread one. Others are left. */
-function setRead(view: SyncView, userId: string, readAt: string | null, notificationId?: string): void {
+/**
+ * Sets `read_at` of the person's own notifications: `notificationId` alone, or, without it, every unread one **that the
+ * Inbox shows** (#491): a type whose in-app switch is off is left alone, as on the server, because the person never
+ * sees those rows and marking them read would stop their email digest. A named notification is always touched.
+ */
+function setRead(
+  view: SyncView,
+  userId: string,
+  readAt: string | null,
+  notificationId?: string,
+  hiddenTypes: readonly string[] = [],
+): void {
   const changed: SyncRow<'notification'>[] = [];
   for (const row of view.rows('notification')) {
     if (row.user_id !== userId || (notificationId !== undefined && row.id !== notificationId)) continue;
+    if (hiddenTypes.includes(row.type)) continue;
     // Marking as read touches only unread ones, marking as unread only read ones: the same value is a no-op.
     if ((readAt === null) !== (row.read_at === null)) changed.push(row);
   }
   for (const row of changed) view.put('notification', { ...row, read_at: readAt });
+}
+
+/** The types the person's Inbox hides in the workspace: their in-app switch is off in the view (the queue before it included). */
+function hiddenTypes(view: SyncView, userId: string, workspaceId: string) {
+  const own: SyncRow<'notification_preference'>[] = [];
+  for (const row of view.rows('notification_preference')) {
+    if (row.user_id === userId && row.workspace_id === workspaceId) own.push(row);
+  }
+  return typesWithInAppOff(own);
 }
 
 /** The person's own manual choice about an issue, if the view has one. */
@@ -335,7 +355,9 @@ export const optimisticMutators: OptimisticMutators = {
   // not in it, and the server answers `not_found` for it.
   'notification.mark_read': (view, args, { userId, at }) => setRead(view, userId, at, args.notification_id),
   'notification.mark_unread': (view, args, { userId }) => setRead(view, userId, null, args.notification_id),
-  'notification.mark_all_read': (view, _args, { userId, at }) => setRead(view, userId, at),
+  // Only what the Inbox shows: a type with in-app off stays unread, as on the server (#491).
+  'notification.mark_all_read': (view, _args, { userId, workspaceId, at }) =>
+    setRead(view, userId, at, undefined, hiddenTypes(view, userId, workspaceId)),
   'issue.subscribe': (view, args, context) => setSubscribed(view, context, args.issue_id, true),
   'issue.unsubscribe': (view, args, context) => setSubscribed(view, context, args.issue_id, false),
   'notification_preference.set': (view, args, { userId, workspaceId, mutationId }) => {

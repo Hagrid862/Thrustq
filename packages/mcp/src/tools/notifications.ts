@@ -82,7 +82,7 @@ export function registerNotificationWriteTools(server: McpServer, ctx: Context, 
       description:
         `Mark notifications read: the ids you name (from list_notifications, at most ${NOTIFICATION_API_IDS_MAX}), or all: true for every unread notification of yours in the workspace. ` +
         'Answers marked_read, how many were unread and are read now. An id that is not yours, does not exist or is about an issue you can not see counts for nothing, and is answered like one that does not exist. ' +
-        'all: true also marks the ones that list_notifications does not show (a type whose in-app switch is off), as the notification.mark_all_read mutation does. Marking one that is read changes nothing.',
+        'all: true marks the unread Inbox items, the ones list_notifications shows: a notification of a type whose in-app switch is off is not shown and stays unread, as with the notification.mark_all_read mutation. Marking one that is read changes nothing.',
       inputSchema: {
         ids: z
           .array(uuidSchema)
@@ -90,7 +90,10 @@ export function registerNotificationWriteTools(server: McpServer, ctx: Context, 
           .max(NOTIFICATION_API_IDS_MAX)
           .optional()
           .describe('Notification ids from list_notifications'),
-        all: z.literal(true).optional().describe('Mark every unread notification of yours in the workspace read'),
+        all: z
+          .literal(true)
+          .optional()
+          .describe('Mark every unread Inbox item of yours in the workspace read (not the email-only ones)'),
       },
       annotations: WRITE_IDEMPOTENT,
     },

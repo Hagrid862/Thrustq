@@ -234,6 +234,82 @@ describe.runIf(hasTestDatabase)('notification mutations', () => {
       expect(logged).toHaveLength(COUNT);
     }, 60_000);
 
+    it('leaves unread the rows of a type whose in-app switch is off (the Inbox hides them; the email digest needs them unread), #491', async () => {
+      const person = (await createTeamMember(database.db, { teamId: fixture.team.id })).userId;
+      const { id: workspaceId } = fixture.workspace;
+      const make = (type: 'assigned' | 'mentioned' | 'commented' | 'status_changed') =>
+        createNotification(database.db, { issueId: openIssue(), userId: person, actorId: owner(), type });
+      const emailOnly = await make('assigned');
+      const both = await make('commented');
+      const defaultOn = await make('status_changed');
+      const alsoEmailOnly = await make('mentioned');
+      // In-app off and email on (what the digest reads), in-app off and email off, and one row that has in-app on.
+      await createNotificationPreference(database.db, {
+        userId: person,
+        workspaceId,
+        type: 'assigned',
+        inApp: false,
+        email: true,
+      });
+      await createNotificationPreference(database.db, {
+        userId: person,
+        workspaceId,
+        type: 'mentioned',
+        inApp: false,
+        email: false,
+      });
+      await createNotificationPreference(database.db, {
+        userId: person,
+        workspaceId,
+        type: 'commented',
+        inApp: true,
+        email: true,
+      });
+
+      expect(await run(person, 'notification.mark_all_read', {})).toEqual(applied);
+
+      expect((await noteOf(emailOnly.id))?.readAt).toBeNull();
+      expect((await noteOf(alsoEmailOnly.id))?.readAt).toBeNull();
+      expect((await noteOf(both.id))?.readAt).toBeInstanceOf(Date);
+      expect((await noteOf(defaultOn.id))?.readAt).toBeInstanceOf(Date);
+      expect(await changesOf(emailOnly.id)).toEqual([]);
+      expect(await changesOf(alsoEmailOnly.id)).toEqual([]);
+
+      // The switch decides at the time of the mutation: with it back on, the same row is part of "all".
+      expect(await run(person, 'notification_preference.set', { type: 'assigned', in_app: true })).toEqual(applied);
+      expect(await run(person, 'notification.mark_all_read', {})).toEqual(applied);
+      expect((await noteOf(emailOnly.id))?.readAt).toBeInstanceOf(Date);
+      expect((await noteOf(alsoEmailOnly.id))?.readAt).toBeNull();
+    });
+
+    it('reads the switches of this workspace and this person only', async () => {
+      const person = (await createTeamMember(database.db, { teamId: fixture.team.id })).userId;
+      const other = (await createTeamMember(database.db, { teamId: fixture.team.id })).userId;
+      const target = await createNotification(database.db, {
+        issueId: openIssue(),
+        userId: person,
+        actorId: owner(),
+        type: 'commented',
+      });
+      // Somebody else's switch, and the same person's switch in another workspace: neither hides this row.
+      await createNotificationPreference(database.db, {
+        userId: other,
+        workspaceId: fixture.workspace.id,
+        type: 'commented',
+        inApp: false,
+      });
+      const elsewhere = await createNotification(database.db, { userId: person, actorId: owner() });
+      await createNotificationPreference(database.db, {
+        userId: person,
+        workspaceId: elsewhere.workspaceId,
+        type: 'commented',
+        inApp: false,
+      });
+
+      expect(await run(person, 'notification.mark_all_read', {})).toEqual(applied);
+      expect((await noteOf(target.id))?.readAt).toBeInstanceOf(Date);
+    });
+
     it('is a no-op that writes no change when nothing is unread', async () => {
       const person = (await createWorkspaceMember(database.db, { workspaceId: fixture.workspace.id })).userId;
       const seqBefore = (await database.db.select().from(change).where(eq(change.workspaceId, fixture.workspace.id)))

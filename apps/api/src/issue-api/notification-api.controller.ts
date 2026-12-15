@@ -59,7 +59,8 @@ export class NotificationApiController {
 
   /**
    * Marks notifications read (`notification.mark_read`): the `ids` named, or, with `all: true` and a `workspace_id`,
-   * every unread notification of the caller in that workspace (`notification.mark_all_read`). A notification that is not
+   * every unread notification of the caller that the Inbox shows in that workspace (`notification.mark_all_read`: a
+   * type whose in-app switch is off stays unread, #491). A notification that is not
    * the caller's, does not exist or is about an issue they can't see is skipped and counts for nothing: the answer is the
    * same as for one that does not exist. Marking one that is read is fine.
    */

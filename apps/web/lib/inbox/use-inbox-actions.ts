@@ -12,7 +12,7 @@ export type InboxActions = {
   markRead: (notificationId: string) => Promise<void>;
   /** `U`: unread becomes read and read becomes unread, and says which. */
   toggleRead: (notificationId: string) => Promise<void>;
-  /** "Mark all as read": every unread notification of the person. */
+  /** "Mark all as read": every unread notification the Inbox shows (a type whose in-app switch is off stays unread, #491). */
   markAllRead: () => Promise<void>;
 };
 

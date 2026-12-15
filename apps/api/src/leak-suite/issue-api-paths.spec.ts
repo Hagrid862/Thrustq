@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { type ApiTokenScope, apiErrorSchema } from '@thrustq/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
@@ -9,6 +9,7 @@ import {
   issueAlias,
   issueRelation,
   notification,
+  notificationPreference,
   project,
   rateLimitCounter,
   workspaceCounter,
@@ -795,6 +796,48 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         expectNothingHidden(viewer, response.text, 'mark all');
       }
       expect(await lastSeq()).toEqual(before);
+    });
+
+    it('leaves unread, with all, an own visible notification whose type has the in-app switch off (#491), and writes nothing', async () => {
+      // The types of the notifications teamMember sees and has unread: turn the in-app switch of every one of them off.
+      const own = notes().filter((row) => row.to.includes('teamMember') && !row.name.includes('hidden'));
+      const rows = await database.db
+        .select({ userId: notification.userId, type: notification.type, readAt: notification.readAt })
+        .from(notification)
+        .where(
+          inArray(
+            notification.id,
+            own.map((row) => row.id),
+          ),
+        );
+      const unread = rows.filter((row) => row.readAt === null);
+      expect(unread.length).toBeGreaterThan(0);
+      const userId = unread[0]?.userId ?? '';
+      const types = [...new Set(unread.map((row) => row.type))];
+      const switches = await database.db
+        .insert(notificationPreference)
+        .values(types.map((type) => ({ userId, workspaceId: world.workspaceId, type, inApp: false, email: true })))
+        .returning({ id: notificationPreference.id });
+      try {
+        const before = await lastSeq();
+        const reads = await readAts();
+        const response = await mark('teamMember', { all: true, workspace_id: world.workspaceId });
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({ marked_read: 0 });
+        expect(await readAts()).toEqual(reads);
+        expect(await lastSeq()).toEqual(before);
+      } finally {
+        // The rest of the file reads the declared world: put it back.
+        await database.db.delete(notificationPreference).where(
+          and(
+            eq(notificationPreference.userId, userId),
+            inArray(
+              notificationPreference.id,
+              switches.map((row) => row.id),
+            ),
+          ),
+        );
+      }
     });
 
     it('marks, with all, only the person’s own notifications about issues they can see, and leaves the hidden ones unread', async () => {

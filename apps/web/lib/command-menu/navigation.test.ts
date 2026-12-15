@@ -23,6 +23,7 @@ describe('navigation commands', () => {
     const { commands } = build(BEN);
     const source = [{ id: 'nav', commands }];
     expect(resolveResults({ sources: source, query: '' }).flat.map((entry) => entry.title)).toEqual([
+      'Go to Inbox',
       'Go to My issues',
       'Go to team…',
       'Go to project…',
@@ -56,7 +57,7 @@ describe('navigation commands', () => {
 
   it('has no steps for someone in no team, and never lists inviting', () => {
     const { commands } = build(CAL);
-    expect(titles(commands)).toEqual(['Go to My issues', 'Go to Members']);
+    expect(titles(commands)).toEqual(['Go to Inbox', 'Go to My issues', 'Go to Members']);
     for (const entry of build(ANA, true).commands) {
       expect(`${entry.id} ${entry.title} ${entry.keywords?.join(' ') ?? ''}`).not.toMatch(/invit/i);
     }
@@ -68,6 +69,8 @@ describe('navigation commands', () => {
     commands.find((entry) => entry.id === 'go:my-issues')?.run(run);
     expect(run.close).toHaveBeenCalled();
     expect(go).toHaveBeenCalledWith('/acme/my-issues');
+    commands.find((entry) => entry.id === 'go:inbox')?.run(menu());
+    expect(go).toHaveBeenLastCalledWith('/acme/inbox');
     commands.find((entry) => entry.title === 'Go to project Security')?.run(menu());
     expect(go).toHaveBeenLastCalledWith('/acme/project/SEC');
   });

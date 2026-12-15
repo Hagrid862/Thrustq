@@ -1,0 +1,105 @@
+'use client';
+
+import { hasIssueNumber } from '@thrustq/shared';
+import Link from 'next/link';
+import { memo } from 'react';
+import { cx } from '../lib/cx';
+import { inboxTime, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
+import { issueKey } from '../lib/issue/issue-key';
+import { fullDate } from '../lib/list/format-date';
+import { routes } from '../lib/routes';
+import { personLabel, useIssue, useRow, useUser } from '../lib/store';
+import type { SelectionItemProps } from '../lib/use-selection';
+import { Avatar } from './avatar';
+
+type Props = {
+  notificationId: string;
+  /** The workspace slug of the address: the row's link. */
+  workspace: string;
+  /** The keyboard selection's props for this row (`useSelection().itemProps`): the roving tab stop, the marks, focus. */
+  item: SelectionItemProps;
+  /** The person opened the issue from this row (a click, or `Enter`): the Inbox marks it read. Stable. */
+  onOpen: (notificationId: string) => void;
+};
+
+/**
+ * One notification of the Inbox (P7, #436), drawn like a row of the issue list (`list/issue-row`, 36 px, 44 on
+ * phones): who did it (avatar and name), what ("commented", "assigned you", "mentioned you", "Status: In Review"),
+ * the issue ID and title, and the time on the right. No Figma frame exists, so this follows the list row.
+ *
+ * Unread has a 6 px dot in the left padding, like a new assignment (D24), and the name and title in the primary color;
+ * a read row is quieter. The dot is decoration: the row's accessible name says "unread", which is what the keyboard
+ * selection reads. The title is the row's link, stretched over the row; following it (click or `Enter`) calls
+ * `onOpen`. It reads its own notification, issue and person, so a change to one re-renders one row.
+ */
+export const InboxRow = memo(function InboxRow({ notificationId, workspace, item, onOpen }: Props) {
+  const notification = useRow('notification', notificationId);
+  const issue = useIssue(notification?.issue_id);
+  const project = useRow('project', issue?.project_id);
+  const actor = useUser(notification?.actor_id);
+  // The list leaves out what the person can't see; a row that went in the meantime is left out here too.
+  if (!notification || !issue || !project) return null;
+  const key = issueKey(project.prefix, issue);
+  const who = actor ? personLabel(actor) : 'Someone';
+  const unread = notification.read_at === null;
+  const summary = [
+    notificationPhrase(who, notification),
+    `${key}: ${issue.title}`,
+    unread ? 'unread' : 'read',
+    fullDate(notification.created_at),
+  ].join(', ');
+
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled row of the list, not a form control group (a `fieldset`).
+    <div
+      {...item}
+      role="group"
+      aria-label={summary}
+      aria-current={item['data-selected'] === undefined ? undefined : 'true'}
+      data-notification-id={notificationId}
+      data-unread={unread ? '' : undefined}
+      className={cx(
+        'group/row @container relative flex h-row items-center gap-12 rounded-6 px-16 outline-none max-md:h-44',
+        'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
+        'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
+      )}
+    >
+      {unread && (
+        // `New` (components.md): 6 px, `accent/text`, centred in the 16 px left padding.
+        <span
+          aria-hidden
+          data-unread-dot=""
+          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
+        />
+      )}
+      <span className="flex max-w-[45%] shrink-0 items-center gap-8 text-body">
+        {actor && <Avatar name={who} userId={actor.id} size={18} />}
+        <span className="flex min-w-0 items-baseline gap-4 whitespace-nowrap">
+          <span className={cx('truncate', unread ? 'text-text-primary' : 'text-text-secondary')}>{who}</span>
+          <span className="shrink-0 text-text-secondary">{notificationWhat(notification)}</span>
+        </span>
+      </span>
+      <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums max-md:hidden">
+        {key}
+      </span>
+      <Link
+        href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+        tabIndex={-1}
+        onClick={() => onOpen(notificationId)}
+        className={cx(
+          "block min-w-0 flex-1 truncate text-body outline-none after:absolute after:inset-0 after:content-['']",
+          unread ? 'text-text-primary' : 'text-text-tertiary',
+        )}
+      >
+        {issue.title}
+      </Link>
+      <time
+        dateTime={notification.created_at}
+        title={fullDate(notification.created_at)}
+        className="w-col-date shrink-0 whitespace-nowrap text-right text-small text-text-tertiary"
+      >
+        {inboxTime(notification.created_at)}
+      </time>
+    </div>
+  );
+});

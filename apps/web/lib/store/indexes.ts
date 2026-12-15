@@ -143,6 +143,20 @@ export const INDEX_DEFINITIONS = {
     entity: 'assignment_marker',
     key: (row) => (row.assignment_seen_at === null ? row.user_id : null),
   }),
+  // The Inbox (#436). `user_id`, `issue_id` and `type` of a notification never change, so these groups change only
+  // when a row comes or goes (or, for the unread one, is read).
+  /** A person's notifications, newest first: the Inbox's list. */
+  notificationsByUser: group({
+    entity: 'notification',
+    key: (row) => row.user_id,
+    compare: (a, b) => compareText(b.created_at, a.created_at) || compareText(b.id, a.id),
+    watch: ['created_at'],
+  }),
+  /** A person's unread notifications: the Inbox's count. */
+  unreadNotificationsByUser: group({
+    entity: 'notification',
+    key: (row) => (row.read_at === null ? row.user_id : null),
+  }),
 } as const;
 
 export type IndexName = keyof typeof INDEX_DEFINITIONS;

@@ -252,6 +252,17 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 **Filters:** the `filter/bar` sits inside the list card, above the first group (not as a band between the two cards).
 
+### Inbox (#436)
+
+**No Figma frame exists for the Inbox.** It is built from the issue list row above, and the build is what to accept or redraw.
+
+- **Sidebar:** "Inbox" (`icon/bell`) above My issues, with the `badge/count` of unread notifications ("Inbox, 3 unread" for a screen reader). In the phone drawer like the other items.
+- **Row (`inbox/row`):** the `list/issue-row` frame, 36 px (44 on phones), without the priority, status, labels and assignee cells: avatar 18 and the name of who did it (`text/primary` while unread, `text/secondary` after), what they did (`text/secondary`: "commented", "assigned you", "mentioned you", "Status: In Review"), the issue ID (`text/tertiary`, hidden on phones), the title (the row's link, `text/primary` while unread and `text/tertiary` after) and the time on the right (`type/small`, `text/tertiary`: "now", "5m", "3h", "2d", then "Dec 6"; the full date on hover).
+- **Unread:** the 6 px `accent/text` dot in the left padding, as for a new assignment ("New" marker). Its accessible name is part of the row's: "Ada commented, WEB-42: Fix the login, unread, Dec 10, 2026, 9:00 AM".
+- **Header:** the title "Inbox" and, only while something is unread, the small text button "Mark all as read" (as "Mark all as seen" in My issues). No filter, no view switch.
+- **Empty:** "You're all caught up." (`empty/state`, no action).
+- **Keys:** `J` `K` and the arrows move, `Enter` opens the issue and marks it read, `U` toggles read and unread.
+
 ### Issue view prototype (#20, ready for approval)
 
 Page "Prototype: Issue view" (`18:21338`), flow "Issue view" (starts on a copy of the issue list, `19:27312`; Figma can't link across pages). Built only from existing components and tokens: default Dark `18:21339` and Light `18:22312`, editing, the four pickers, comments, issue menu, move to project, rollback, loading, empty, Not found, below 1024 px.

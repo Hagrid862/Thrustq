@@ -3,8 +3,10 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
+import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
@@ -107,6 +109,62 @@ describe('Sidebar', () => {
     const link = screen.getByRole('link', { name: 'My issues' });
     expect(link.getAttribute('href')).toBe('/acme/my-issues');
     expect(link.getAttribute('aria-current')).toBe('page');
+  });
+
+  describe('Inbox (#436)', () => {
+    // The list fixture adds issues to the sidebar's workspace: a notification is about one.
+    const withNotifications = (...list: ReturnType<typeof notification>[]) => listStore({ notification: list });
+
+    it('links Inbox above My issues and marks it on its page', () => {
+      navigation.pathname = '/acme/inbox';
+      renderSidebar(BEN);
+      const link = screen.getByRole('link', { name: 'Inbox' });
+      expect(link.getAttribute('href')).toBe('/acme/inbox');
+      expect(link.getAttribute('aria-current')).toBe('page');
+      expect(screen.getByRole('link', { name: 'My issues' }).getAttribute('aria-current')).toBeNull();
+      const links = screen.getAllByRole('link').map((item) => item.textContent);
+      expect(links.indexOf('Inbox')).toBeLessThan(links.indexOf('My issues'));
+    });
+
+    it('shows the count of the person’s unread notifications, named "Inbox, 2 unread"', () => {
+      renderSidebar(
+        BEN,
+        withNotifications(
+          notification(id('f1'), LOGIN),
+          notification(id('f2'), LOGIN),
+          notification(id('f3'), LOGIN, { read_at: '2026-12-09T09:00:00.000Z' }),
+          notification(id('f4'), LOGIN, { user_id: ANA }),
+        ),
+      );
+      const link = screen.getByRole('link', { name: 'Inbox, 2 unread' });
+      expect(link.textContent).toBe('Inbox2, 2 unread');
+      expect(within(link).getByText('2').getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('counts only what the Inbox shows: not a type with its in-app switch off, not an issue the person can’t see', () => {
+      const store = withNotifications(
+        notification(id('f1'), LOGIN),
+        notification(id('f2'), LOGIN, { type: 'assigned' }),
+        notification(id('f3'), OPS_TASK),
+      );
+      store.batch((tx) =>
+        tx.putConfirmed('notification_preference', preference(id('p1'), 'assigned', { in_app: false, email: true })),
+      );
+      renderSidebar(BEN, store);
+      expect(screen.getByRole('link', { name: 'Inbox, 1 unread' })).toBeTruthy();
+    });
+
+    it('shows nothing when everything is read, and follows the store', () => {
+      const store = withNotifications(notification(id('f1'), LOGIN));
+      renderSidebar(BEN, store);
+      expect(screen.getByRole('link', { name: 'Inbox, 1 unread' })).toBeTruthy();
+      act(() =>
+        store.batch((tx) =>
+          tx.putConfirmed('notification', notification(id('f1'), LOGIN, { read_at: '2026-12-09T09:00:00.000Z' })),
+        ),
+      );
+      expect(screen.getByRole('link', { name: 'Inbox' }).textContent).toBe('Inbox');
+    });
   });
 
   describe('new assignments (F16, D24)', () => {
@@ -455,6 +513,7 @@ describe('Sidebar', () => {
         'AAcme',
         'Create issue',
         'Search issues…',
+        'Inbox',
         'My issues',
         'Create team',
         'Apps',

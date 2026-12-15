@@ -70,6 +70,8 @@ export const shortcuts = defineShortcuts({
   'list.next': { scope: 'list', label: 'Move down', keys: [{ key: 'j' }, { key: 'ArrowDown' }], repeat: true },
   'list.previous': { scope: 'list', label: 'Move up', keys: [{ key: 'k' }, { key: 'ArrowUp' }], repeat: true },
   'list.open': { scope: 'list', label: 'Open issue', keys: [{ key: 'Enter' }] },
+  /** The Inbox (#436): the selected notification, unread to read and read to unread. */
+  'inbox.toggle-read': letter('list', 'u', 'Mark notification as read or unread'),
 
   'board.down': { scope: 'board', label: 'Move down', keys: [{ key: 'ArrowDown' }, { key: 'j' }], repeat: true },
   'board.up': { scope: 'board', label: 'Move up', keys: [{ key: 'ArrowUp' }, { key: 'k' }], repeat: true },

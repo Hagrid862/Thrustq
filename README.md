@@ -54,6 +54,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `J` / `↓` | Move down                                             | In a list                     |
 | `K` / `↑` | Move up                                               | In a list                     |
 | `Enter`   | Open issue                                            | In a list                     |
+| `U`       | Mark notification as read or unread                   | In a list                     |
 | `↓` / `J` | Move down                                             | On the board                  |
 | `↑` / `K` | Move up                                               | On the board                  |
 | `←`       | Move left                                             | On the board                  |

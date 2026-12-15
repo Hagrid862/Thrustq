@@ -14,6 +14,9 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 // does one about an issue the person can't see (P8). None of them checks the archived state of the project: reading
 // the Inbox is not an edit, as with "mark as seen".
 
+/** Notifications `notification.mark_all_read` updates and logs per statement. */
+const MARK_ALL_READ_CHUNK = 5000;
+
 /**
  * The person's own notification, locked after its issue row (the order `issue.move` and `assignment.mark_seen` use, so a
  * move is either before this mutation, and the issue's project is already the new one, or after it). `not_found` for a
@@ -85,9 +88,14 @@ export const notificationMarkAllRead: MutationHandler<'notification.mark_all_rea
     .for('update', { of: notification });
   if (unread.length === 0) return {};
 
+  // In chunks: the change writer inserts one `change` row per notification in one statement, and a person with more
+  // than about 7,000 unread ones would pass Postgres' limit of 65,535 bind parameters and never be able to finish.
   const ids = unread.map((row) => row.id);
-  await tx.update(notification).set({ readAt: now }).where(inArray(notification.id, ids));
-  await changes.upsert(tx, 'notification', ids);
+  for (let from = 0; from < ids.length; from += MARK_ALL_READ_CHUNK) {
+    const chunk = ids.slice(from, from + MARK_ALL_READ_CHUNK);
+    await tx.update(notification).set({ readAt: now }).where(inArray(notification.id, chunk));
+    await changes.upsert(tx, 'notification', chunk);
+  }
   return {};
 };
 

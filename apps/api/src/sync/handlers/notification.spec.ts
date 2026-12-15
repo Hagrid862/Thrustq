@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { type MutationEnvelope, type MutationResultEntry, pushResponseSchema } from '@thrustq/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
@@ -26,6 +26,7 @@ import {
   createIssueSubscription,
   createNotification,
   createNotificationPreference,
+  createTeamMember,
   createWorkspaceMember,
 } from '../../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../../test/leak.js';
@@ -204,6 +205,34 @@ describe.runIf(hasTestDatabase)('notification mutations', () => {
       expect(await changesOf(hidden.id)).toEqual([]);
       expect(await changesOf(benNote.id)).toEqual([]);
     });
+
+    it('marks more unread notifications than one statement can log (over 65,535 bind parameters), all in one mutation', async () => {
+      // A new member of the team, who sees the public project.
+      const person = (await createTeamMember(database.db, { teamId: fixture.team.id })).userId;
+      const target = await createIssue(database.db, { projectId: fixture.public.project.id });
+      const { id: workspaceId } = fixture.workspace;
+      const COUNT = 8000;
+      await database.db.insert(notification).values(
+        Array.from({ length: COUNT }, () => ({
+          workspaceId,
+          userId: person,
+          issueId: target.id,
+          actorId: owner(),
+          type: 'commented' as const,
+        })),
+      );
+      expect(await run(person, 'notification.mark_all_read', {})).toEqual(applied);
+      const unread = await database.db
+        .select({ id: notification.id })
+        .from(notification)
+        .where(and(eq(notification.userId, person), isNull(notification.readAt)));
+      expect(unread).toEqual([]);
+      const logged = await database.db
+        .select({ id: change.entityId })
+        .from(change)
+        .where(and(eq(change.workspaceId, workspaceId), eq(change.entity, 'notification'), eq(change.userId, person)));
+      expect(logged).toHaveLength(COUNT);
+    }, 60_000);
 
     it('is a no-op that writes no change when nothing is unread', async () => {
       const person = (await createWorkspaceMember(database.db, { workspaceId: fixture.workspace.id })).userId;

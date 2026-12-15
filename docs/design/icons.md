@@ -127,6 +127,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/board` | View switcher: Board | `layout-kanban` (`IconLayoutKanban`) | `rectangle.split.3x1` | The icon name is fine; the UI says "Board" (glossary) |
 | `icon/project` | Project in the sidebar | `square-rounded` (`IconSquareRounded`) | `square` | Neutral placeholder until projects get colors |
 | `icon/triage` | Triage project | `inbox` (`IconInbox`) | `tray` | The icon only; the word "inbox" is reserved (glossary) |
+| `icon/notifications` | Inbox (sidebar, `⌘K`) | `bell` (`IconBell`) | `bell` | Not `inbox`: that icon is the Triage project's. Not in Figma (#436), SF Symbol to verify |
 | `icon/invite` | Invite people | `user-plus` (`IconUserPlus`) | `person.badge.plus` | |
 | `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |

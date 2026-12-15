@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  IconBell,
   IconChevronDown,
   IconEdit,
   IconFilter2,
@@ -21,6 +22,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { useUnreadInboxCount } from '../lib/inbox/use-inbox';
 import { useInviteScope } from '../lib/invitation/scope';
 import { routes } from '../lib/routes';
 import {
@@ -358,7 +360,7 @@ function SavedViewsSection({ workspace, userId }: { workspace: string; userId: s
  * The Shell C sidebar (layout.md, "Shell C anatomy"): side padding 12, filling the box it is shown in. The dock
  * (`SidebarDock`, bare on `surface/bg`, 240 wide from 1280 px and 220 below) and the overlay or phone drawer
  * (`SidebarDrawer`) set its width. Top to bottom: the workspace menu and Create issue (in a 44 px row on the header
- * card's center line), Search issues and My issues, the teams with the projects the person can see, and Invite
+ * card's center line), Search issues, Inbox (with its unread count, #436) and My issues, the teams with the projects the person can see, and Invite
  * people (owners) with the sync indicator at the bottom.
  *
  * It reads the person's teams, projects and role from the local copy (#91): a private project the person isn't in
@@ -375,6 +377,7 @@ export function Sidebar({ workspace, className }: Props) {
   const identity = useSyncIdentity();
   const userId = identity?.userId ?? null;
   const newAssignments = useNewAssignmentCount(userId ?? '');
+  const unreadNotifications = useUnreadInboxCount(userId);
   const row = useWorkspace(identity?.workspaceId ?? '');
   const role = useWorkspaceRole(userId);
   const teams = useSidebarTeams(userId);
@@ -410,6 +413,13 @@ export function Sidebar({ workspace, className }: Props) {
             sidebar?.setDrawerOpen(false);
             openSearch?.();
           }}
+        />
+        <SidebarItem
+          icon={IconBell}
+          label="Inbox"
+          href={routes.inbox(workspace)}
+          selected={isAt(pathname, routes.inbox(workspace))}
+          trailing={<CountBadge count={unreadNotifications} label="unread" />}
         />
         <SidebarItem
           icon={IconUserCircle}

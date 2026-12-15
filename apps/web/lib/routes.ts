@@ -47,6 +47,8 @@ const segment = encodeURIComponent;
 export const routes = {
   /** The workspace root. It sends the person on to My issues, the start page. */
   workspace: (workspace: string) => `/${segment(workspace)}`,
+  /** The person's notifications (P7 to P11, #436). */
+  inbox: (workspace: string) => `/${segment(workspace)}/inbox`,
   myIssues: (workspace: string) => `/${segment(workspace)}/my-issues`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
@@ -78,6 +80,7 @@ export type RouteName = keyof typeof routes;
  */
 export const routePatterns: Record<RouteName, string> = {
   workspace: '/[workspace]',
+  inbox: '/[workspace]/inbox',
   myIssues: '/[workspace]/my-issues',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',

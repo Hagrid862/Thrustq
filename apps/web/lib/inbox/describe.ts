@@ -1,0 +1,42 @@
+import { type IssueStatus, issueStatusSchema, type NotificationType, type SyncRow } from '@thrustq/shared';
+import { statusNames } from '../../components/status-icon';
+import { listDate } from '../list/format-date';
+
+/**
+ * What a notification says after who did it (P7): "commented", "assigned you", "mentioned you", "Status: In Review".
+ * The status is the one the change set (`data.to`, written by the server); a row whose `data` isn't that, which a
+ * newer server could send, says "Status changed" rather than failing.
+ */
+export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'type' | 'data'>): string {
+  const labels: Record<Exclude<NotificationType, 'status_changed'>, string> = {
+    assigned: 'assigned you',
+    mentioned: 'mentioned you',
+    commented: 'commented',
+  };
+  if (notification.type !== 'status_changed') return labels[notification.type];
+  const to = issueStatusSchema.safeParse(notification.data.to);
+  return to.success ? `Status: ${statusNames[to.data as IssueStatus]}` : 'Status changed';
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** The time of a row: "now", "5m", "3h", "2d" and, from a week on, the date of a list row ("Dec 6"). */
+export function inboxTime(iso: string, now: Date = new Date()): string {
+  const age = now.getTime() - new Date(iso).getTime();
+  if (age < MINUTE) return 'now';
+  if (age < HOUR) return `${Math.floor(age / MINUTE)}m`;
+  if (age < DAY) return `${Math.floor(age / HOUR)}h`;
+  if (age < 7 * DAY) return `${Math.floor(age / DAY)}d`;
+  return listDate(iso, now);
+}
+
+/**
+ * The row as one phrase, for the row's accessible name and the announcements: "Ada commented", "Ada assigned you",
+ * and with a comma before a status, which isn't a verb: "Ada, Status: In Review".
+ */
+export function notificationPhrase(who: string, notification: Pick<SyncRow<'notification'>, 'type' | 'data'>): string {
+  const what = notificationWhat(notification);
+  return notification.type === 'status_changed' ? `${who}, ${what}` : `${who} ${what}`;
+}

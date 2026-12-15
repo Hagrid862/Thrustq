@@ -17,6 +17,7 @@ const appDir = path.join(import.meta.dirname, '../app/(app)');
 describe('routes', () => {
   it('builds every address under the workspace', () => {
     expect(routes.workspace('acme')).toBe('/acme');
+    expect(routes.inbox('acme')).toBe('/acme/inbox');
     expect(routes.myIssues('acme')).toBe('/acme/my-issues');
     expect(routes.team('acme', 't1')).toBe('/acme/team/t1');
     expect(routes.teamSettings('acme', 't1')).toBe('/acme/team/t1/settings');
@@ -53,6 +54,7 @@ describe('routes', () => {
     const values = { workspace: 'acme', teamId: 't1', prefix: 'WEB', issue: 'WEB-42', viewId: 'v1' };
     const fill = (pattern: string) => pattern.replace(/\[(\w+)\]/g, (_, name: keyof typeof values) => values[name]);
     expect(routes.workspace('acme')).toBe(fill(routePatterns.workspace));
+    expect(routes.inbox('acme')).toBe(fill(routePatterns.inbox));
     expect(routes.myIssues('acme')).toBe(fill(routePatterns.myIssues));
     expect(routes.team('acme', 't1')).toBe(fill(routePatterns.team));
     expect(routes.teamSettings('acme', 't1')).toBe(fill(routePatterns.teamSettings));

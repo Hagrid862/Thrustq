@@ -90,6 +90,7 @@ const PUBLIC_ROUTES = [
   'POST /api/auth/sign-in/confirm',
   'POST /api/auth/sign-out',
   'POST /api/invitations/lookup',
+  'POST /api/notifications/unsubscribe',
 ];
 
 describe.runIf(hasTestDatabase)('sessions on the API', () => {

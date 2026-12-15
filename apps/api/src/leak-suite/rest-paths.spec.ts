@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { apiErrorSchema, currentUserSchema } from '@thrustq/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
+import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation } from '../test/factories.js';
 import {
@@ -237,6 +238,36 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       const guessed = await as_('stranger').post('/api/invitations/accept', { token: createInvitationToken() });
       expect(guessed.status).toBe(404);
       expectNothingHidden('stranger', guessed.text);
+    });
+  });
+
+  describe('POST /api/notifications/unsubscribe', () => {
+    const key = deriveUnsubscribeKey({ SIGN_IN_CODE_SECRET: 'test-only-sign-in-code-secret-0123456789' });
+
+    it('answers a genuine token with a status only, and a forged or foreign one with nothing about the world', async () => {
+      const link = signUnsubscribeToken(key, { userId: world.people.nonMember, workspaceId: 'all', type: 'all' });
+      const genuine = await as_(null).post(`/api/notifications/unsubscribe?token=${link}`, {});
+      expect(genuine.status).toBe(200);
+      expect(genuine.body).toEqual({ status: 'unsubscribed' });
+      for (const row of world.rows) {
+        for (const needle of row.needles) expectAbsent(genuine.text, needle, row.name);
+        expectAbsent(genuine.text, row.id, 'answer');
+      }
+      // A link made for the person of another workspace, a member of a private project, or nobody: the same 404.
+      for (const userId of [world.people.owner, world.people.outsider, world.people.projectMember]) {
+        const forged = `v1.${userId}.all.all.${'A'.repeat(43)}`;
+        const response = await as_(null).post(`/api/notifications/unsubscribe?token=${forged}`, {});
+        expect(response.status).toBe(404);
+        expectAbsent(response.text, 'zq-', 'answer');
+      }
+    });
+
+    it('is not opened to a signed-in person by their session or by someone else’s user id', async () => {
+      const own = signUnsubscribeToken(key, { userId: world.people.owner, workspaceId: 'all', type: 'all' });
+      // The token, not the session, decides: the outsider holding the owner's link acts as that link says, and a
+      // session without a link has nothing to act on.
+      expect((await as_('outsider').post('/api/notifications/unsubscribe', {})).status).toBe(400);
+      expect((await as_('outsider').post(`/api/notifications/unsubscribe?token=${own}`, {})).status).toBe(200);
     });
   });
 

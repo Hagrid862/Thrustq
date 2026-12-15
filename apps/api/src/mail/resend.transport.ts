@@ -27,7 +27,7 @@ export class ResendMailTransport extends MailTransport {
     super();
   }
 
-  async send({ from, to, subject, text, html }: MailMessage): Promise<void> {
+  async send({ from, to, subject, text, html, headers }: MailMessage): Promise<void> {
     let response: Response;
     try {
       response = await fetch(ENDPOINT, {
@@ -38,7 +38,7 @@ export class ResendMailTransport extends MailTransport {
           // Resend answers 403 to a request without one.
           'user-agent': 'thrustq-api',
         },
-        body: JSON.stringify({ from, to: [to], subject, text, html }),
+        body: JSON.stringify({ from, to: [to], subject, text, html, ...(headers && { headers }) }),
         redirect: 'error',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

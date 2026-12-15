@@ -124,6 +124,26 @@ export class PermissionService {
     return other !== undefined;
   }
 
+  /**
+   * The ids of the workspaces the person is a current member of, in id order; with `workspaceId`, that one if they are a
+   * member of it and none otherwise. For what acts for a person with no request, such as the unsubscribe link (#445).
+   */
+  async currentWorkspaceIds(client: Client, userId: string, workspaceId?: string): Promise<string[]> {
+    if (!isUuid(userId) || (workspaceId !== undefined && !isUuid(workspaceId))) return [];
+    const rows = await client
+      .select({ workspaceId: workspaceMember.workspaceId })
+      .from(workspaceMember)
+      .where(
+        and(
+          eq(workspaceMember.userId, userId),
+          isNull(workspaceMember.removedAt),
+          ...(workspaceId === undefined ? [] : [eq(workspaceMember.workspaceId, workspaceId)]),
+        ),
+      )
+      .orderBy(asc(workspaceMember.workspaceId));
+    return rows.map((row) => row.workspaceId);
+  }
+
   /** The actor is a current member of the workspace; else not found, as if the workspace didn't exist. */
   async assertMember(client: Client, actor: Actor): Promise<WorkspaceMember> {
     const membership = await this.findMembership(client, actor);

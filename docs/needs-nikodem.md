@@ -19,7 +19,7 @@ Blocks (for a new environment): real sign-in and invitation emails, and the firs
 
 ## #141 Deploy to Railway (084)
 
-**Done on 2026-12-14** (#141 is closed). The Railway project has `postgres`, `api` (no public domain) and `web`, `https://thrustq.hagrido.com/api/health` answers status ok and database ok, and `dev` was merged into `main` in #401. The steps stay below for a second environment. Database backups are a Railway Pro plan feature: they belong to #144.
+**Done on 2026-12-14** (#141 is closed). The Railway project has `postgres`, `api` (no public domain) and `web`, `https://thrustq.hagrido.com/api/health` answers status ok and database ok, and `dev` was merged into `main` in #401. The steps stay below for a second environment. Database backups run as the `db-backup` cron service, not as Railway volume backups, which are a Pro plan feature (#144, [backups](guides/backups.md)).
 
 Blocks (for a new environment): #142 production configuration, #143 monitoring, #144 backups, and the release. Creating the project starts billing (about $5 a month on the Hobby plan).
 

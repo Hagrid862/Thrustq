@@ -98,8 +98,11 @@ export async function deleteInBatches(
  * Deletes the notifications older than `NOTIFICATION_RETENTION_DAYS` (P10), in batches that each commit on their own.
  * Unlike the tables above a notification is synced, so the delete is written to the change log in the same
  * transaction (`changes.delete`): a client that holds the row gets a `delete` and drops it, instead of keeping it for
- * ever. Rows another transaction holds (a person marking one as read) are skipped and go in the next run. The change
- * writer locks the workspace's counter last, as everywhere, and one batch holds it only for that one commit.
+ * ever. Rows another transaction holds (a person marking one as read) are skipped and go in the next run. Rows another
+ * transaction holds are skipped, but unlike the other targets a batch does wait for the workspace's change counter,
+ * which the change writer takes last, as everywhere, and holds to the end of that one batch. A push that holds the
+ * counter and waits for a row the cleanup holds can deadlock with it: Postgres aborts one of the two, and the job
+ * retries (pg-boss), so the run is delayed, never wrong.
  */
 export async function deleteExpiredNotifications(
   db: Db,

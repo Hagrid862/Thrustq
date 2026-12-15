@@ -263,6 +263,15 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - **Empty:** "You're all caught up." (`empty/state`, no action).
 - **Keys:** `J` `K` and the arrows move, `Enter` opens the issue and marks it read, `U` toggles read and unread.
 
+### Subscribe and the Notifications page (#442)
+
+**No Figma frame exists for either.** They are built from the issue view's header row and from the settings pages (the `Toggle` and the page layout of API tokens), and the build is what to accept or redraw.
+
+- **Subscribe (issue view header, `⌘K`):** a secondary small button in the row above the title, left of "Copy prompt": "Subscribe" with `icon/subscribe` (`bell`) while you are not subscribed, "Unsubscribe" with `icon/unsubscribe` (`bell-off`) while you are. The label is the action and changes with the state, so the button has no pressed state of its own; it is the same element, so focus stays on it. The state is the same rule the server uses for who is told ([data model](../architecture/data-model.md#issue_subscription)): your manual choice if there is one, else you created the issue, it is assigned to you, or you wrote a comment that still exists. `⌘K` has "Subscribe" / "Unsubscribe" with the issue ID, found only from the start of the word. Both are offline-capable (the change queues). Unsubscribing does not stop `assigned` and `mentioned`: they are aimed at you.
+- **Workspace menu:** "Notifications" (`icon/notification-settings`, `bell-cog`) in the group of your own pages, above "API tokens".
+- **Page `/{workspace}/settings/notifications`:** the header title "Notifications", then a short text (`text/secondary`, 560 px wide): what "In-app" and "Email" mean and that both off means you are not told, and a line in `text/tertiary` that the choices are yours and for this workspace only. Then one row per type in the order of P7 (assigned to you, mentions, new comments, status changes): the name (`text-body-medium`, `text/primary`) and a line of what it is (`text-small`, `text/tertiary`) on the left, two `Toggle`s "In-app" and "Email" on the right, 1 px `border/default` between rows. On a narrow screen the switches go under the text. Each row is a group named by its type, so "In-app" and "Email" are told apart.
+- **Behaviour:** a switch applies at once (`notification_preference.set`, only that switch is sent) and works offline. While sync is stopped the switches stay focusable (`aria-disabled`) and a line says why.
+
 ### Issue view prototype (#20, ready for approval)
 
 Page "Prototype: Issue view" (`18:21338`), flow "Issue view" (starts on a copy of the issue list, `19:27312`; Figma can't link across pages). Built only from existing components and tokens: default Dark `18:21339` and Light `18:22312`, editing, the four pickers, comments, issue menu, move to project, rollback, loading, empty, Not found, below 1024 px.

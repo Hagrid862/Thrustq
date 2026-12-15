@@ -97,7 +97,7 @@ The server makes no other change: no archiving, deleting, moving to another proj
 
 **Read tokens.** The server asks Thrustq what the token may do (`GET /api/tokens/self`) and registers the write tools only for a **Read and write** token. With a read token the eight write tools do not exist: the client does not list them and a call is answered "Tool create_issue not found", and the server's instructions tell the agent the token is read-only. If a write still reaches the API (an older Thrustq that cannot tell the scope), the API's `403` is turned into "This API token can only read…".
 
-**Pages.** Lists answer at most 50 items (25 when `limit` is left out for issues, comments and search; 50 for the small lists). A page that has more gives `next_cursor`: pass it back as `cursor`.
+**Pages.** Lists answer at most 50 items (25 when `limit` is left out for issues, comments, search and notifications; 50 for the small lists). A page that has more gives `next_cursor`: pass it back as `cursor`.
 
 **Retrying a write.** `create_issue` and `add_comment` take an optional `idempotency_key`. After a timeout, call again with the same key: Thrustq answers the first result and writes nothing twice ([details](api.md#retrying-safely-idempotency-key)). Without a key, a repeated create makes a second issue.
 

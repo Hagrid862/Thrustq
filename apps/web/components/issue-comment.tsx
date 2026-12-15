@@ -1,7 +1,7 @@
 'use client';
 
 import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { takePendingPost } from '../lib/issue/comment-drafts';
 import { relativeTime } from '../lib/issue/relative-time';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
@@ -10,6 +10,7 @@ import { fullDate } from '../lib/list/format-date';
 import { useCommentAuthor } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -23,6 +24,17 @@ type Props = {
   /** The comment may be changed: the project isn't archived. */
   open: boolean;
 };
+
+/** The editor of a comment being edited. Looks up who the `@` picker lists only now, not for every comment on the page. */
+function CommentEditor({
+  issueId,
+  ...props
+}: { issueId: string } & Pick<ComponentProps<typeof MarkdownEditor>, 'ref' | 'value' | 'onChange' | 'onSubmit'>) {
+  const mentionPeople = useIssueMentionPeople(issueId);
+  return (
+    <MarkdownEditor aria-label="Edit comment" mentionPeople={mentionPeople} previewToggle headingLevel={3} {...props} />
+  );
+}
 
 /**
  * One comment (components.md `issue/comment`, F13): avatar, name, relative time, "edited" and the Markdown body.
@@ -120,15 +132,7 @@ export function IssueComment({ comment, myId, open }: Props) {
         </header>
         {editing ? (
           <div className="flex flex-col gap-8">
-            <MarkdownEditor
-              ref={field}
-              aria-label="Edit comment"
-              value={draft}
-              onChange={setDraft}
-              onSubmit={save}
-              previewToggle
-              headingLevel={3}
-            />
+            <CommentEditor ref={field} issueId={comment.issue_id} value={draft} onChange={setDraft} onSubmit={save} />
             <div className="flex items-center gap-8">
               <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
                 Save comment

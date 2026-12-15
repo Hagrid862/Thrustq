@@ -198,11 +198,19 @@ const cellAlign = (style: ComponentPropsWithoutRef<'td'>['style']) =>
   style?.textAlign && { textAlign: style.textAlign };
 
 /**
- * The link of a mention is not a link: it shows the person's name, as text, and goes nowhere (a mention never navigates).
+ * The link of a mention is not a link: it shows the person's name, as a chip of text, and goes nowhere (a mention never navigates).
  * `remarkMentions` has already put the name in as the text of the link, so what the writer typed is not shown.
  */
 function Anchor({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) {
-  if (mentionIdOf(href) !== null) return <span className="font-medium text-accent-text">{children}</span>;
+  if (mentionIdOf(href) !== null) {
+    // A chip (P9): `@Name` on `surface/selected` in `accent/text` (9.15 / 4.84), as the "New" chip. Not focusable: it goes
+    // nowhere. Its accessible name is its text, "@Ada Lovelace" (or "@Unknown person").
+    return (
+      <span className="rounded-4 bg-surface-selected px-4 py-px font-medium text-accent-text [box-decoration-break:clone]">
+        {children}
+      </span>
+    );
+  }
   return (
     <Link href={href} title={title}>
       {children}

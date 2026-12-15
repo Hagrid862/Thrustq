@@ -15,6 +15,7 @@ import { uuid7 } from '../lib/local-db/uuid7';
 import { useCommentIds, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Button } from './button';
 import { MarkdownEditor } from './markdown-editor';
 
@@ -33,6 +34,7 @@ type Props = {
 export function CommentComposer({ issueId, archived = false }: Props) {
   const identity = useSyncIdentity();
   const { canEdit, mutate } = useIssueMutation();
+  const mentionPeople = useIssueMentionPeople(issueId);
   const owner = useMemo(
     () => (identity ? { userId: identity.userId, workspaceId: identity.workspaceId, issueId } : null),
     [identity, issueId],
@@ -139,6 +141,7 @@ export function CommentComposer({ issueId, archived = false }: Props) {
         onChange={change}
         onSubmit={() => void post()}
         readOnly={!writable}
+        mentionPeople={mentionPeople}
         previewToggle
         headingLevel={3}
       />

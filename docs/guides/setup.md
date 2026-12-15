@@ -410,10 +410,10 @@ Nothing is deployed yet, because creating the project starts billing.
 3. In Railway, give the GitHub app access to `Hagrid862/Thrustq`.
 4. Install the Railway CLI, then in the repository run `railway login`.
 5. Create an empty project named `thrustq` and link it: `railway init --name thrustq`.
-6. Preview with `railway config plan`. Check that it lists `postgres`, `api` and `web`, then run `railway config apply`.
+6. Preview with `railway config plan`. Check that it lists `postgres`, `api`, `web` and `db-backup`, then run `railway config apply`. Set the `db-backup` variables ([backups](backups.md#variables-of-the-db-backup-service)) before its first 03:00 UTC run, or that run fails.
 7. Give `web` a domain (service, Settings, Networking, Generate Domain). Do **not** give `api` one.
 8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok"}`.
-9. Turn on volume backups for `postgres` before real data goes in.
+9. Back up `postgres` before real data goes in: the `db-backup` cron service dumps it to Cloudflare R2 every night (Hobby has no volume backups). Setup and the restore drill: [database backups](backups.md).
 10. Optional: turn on pull request environments (project settings). They are billed like production.
 
 The Railway file type-checks but has not been applied to a real project. If `plan` rejects the region name or the `API_URL` reference, fix it there.

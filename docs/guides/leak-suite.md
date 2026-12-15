@@ -21,7 +21,7 @@ One workspace (W) has everything a person could be kept from, and one person for
 | `outsider` | owner of another workspace X, acting in X or naming W's rows | nothing of W |
 | `stranger` | has an account, is in no workspace | nothing |
 
-Rows that name something hidden carry `zq-` text (titles, bodies, names), so a leak is a plain substring of an answer. The world also has two issues that move (S to P, P to S), so old IDs and Activity references that name a private project are in it, and an assigned issue and a saved view for each of the user-scope rows.
+Rows that name something hidden carry `zq-` text (titles, bodies, names), so a leak is a plain substring of an answer. The world also has two issues that move (S to P, P to S), so old IDs and Activity references that name a private project are in it, and an assigned issue, a saved view, a notification, a subscription and a notification switch for each of the user-scope rows (a notification and a subscription about an issue the person can't see are in it too, and must never be delivered).
 
 ## The files
 

@@ -300,7 +300,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, and notifications older than 90 days (P10). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### In tests
 

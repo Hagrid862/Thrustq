@@ -23,7 +23,7 @@ Everything is in the one file; there is no per-issue Markdown export. The descri
 
 Everything of the workspace, private projects and archived projects included (an owner sees all of them). The contents are one moment: the file is read in a single repeatable-read transaction, so it never mixes the state before and after a change made while it is being written.
 
-Not in the file: invitations, the "new" markers of assigned issues, sign-in and session data, and the sync change log. They are not workspace content.
+Not in the file: invitations, the "new" markers of assigned issues, notifications, subscriptions and notification switches (personal to each person), sign-in and session data, and the sync change log. They are not workspace content.
 
 Not in the file yet: cycles (the team's cycle settings, the `cycle` rows and each issue's `cycle_id`). Issues can be in a cycle since [#421](https://github.com/Hagrid862/Thrustq/issues/421); the file still leaves it out, and an issue's `cycle_changed` Activity entries carry cycle ids that the file cannot resolve. They arrive as a new `version` of the format (open point 9 of [cycles](../product/cycles.md#open-points)).
 

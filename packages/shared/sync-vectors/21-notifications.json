@@ -1552,8 +1552,33 @@
       "pending": 0
     },
     {
+      "do": "act",
+      "note": "Ana, offline: marks the SEC-1 notification unread again.",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-00000000040f",
+        "name": "notification.mark_unread",
+        "args": {
+          "notification_id": "01939000-0000-7000-8000-0000000000e2"
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "notification": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000e2",
+            "read_at": null
+          }
+        ]
+      },
+      "pending": 1
+    },
+    {
       "do": "push",
-      "note": "Nora removes Ana from SEC.",
+      "note": "Nora removes Ana from SEC while Ana is offline.",
       "actor": "nora",
       "request": {
         "protocol_version": 1,
@@ -1579,6 +1604,39 @@
               "mutation_id": "0193a000-0000-7000-8000-00000000040e",
               "status": "applied",
               "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "push",
+      "note": "Ana is online again. She lost SEC, so her change on the notification about SEC-1 is rejected: P8, such a notification is not hers to touch.",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-00000000040f",
+            "name": "notification.mark_unread",
+            "args": {
+              "notification_id": "01939000-0000-7000-8000-0000000000e2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-00000000040f",
+              "status": "rejected",
+              "code": "not_found",
+              "message": "Not found"
             }
           ]
         }
@@ -1613,7 +1671,7 @@
           "changes": []
         }
       },
-      "note": "SEC is purged. Her notification about SEC-1 and her subscription to it go with the issue: P8, a notification about an issue she can no longer see never shows."
+      "note": "SEC is purged. Her notification about SEC-1 and her subscription to it go with the issue; a notification about an issue she can no longer see never shows."
     },
     {
       "do": "expect_client",
@@ -1646,24 +1704,6 @@
         "01939000-0000-7000-8000-0000000000e6"
       ],
       "pending": 0
-    },
-    {
-      "do": "act",
-      "note": "Ana's device still has a queued tap on the SEC-1 notification, made before she lost it.",
-      "actor": "ana",
-      "mutation": {
-        "mutation_id": "0193a000-0000-7000-8000-00000000040f",
-        "name": "notification.mark_read",
-        "args": {
-          "notification_id": "01939000-0000-7000-8000-0000000000e2"
-        }
-      }
-    },
-    {
-      "do": "expect_client",
-      "actor": "ana",
-      "pending": 0,
-      "note": "The queued mutation names a row the purge removed: it is dropped with it."
     },
     {
       "do": "expect_server",

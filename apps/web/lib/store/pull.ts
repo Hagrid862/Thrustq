@@ -15,15 +15,22 @@ function deleteWhere(tx: StoreTransaction, entity: SyncEntity, matches: (row: An
 }
 
 /**
- * Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers, and the
- * relations that name them on either end.
+ * Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers, the person's
+ * notifications and subscriptions, and the relations that name them on either end.
  */
 function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void {
   if (issueIds.size === 0) return;
   const underIssue = (row: AnyRow) => issueIds.has(row.issue_id as string);
   const events = new Set(deleteWhere(tx, 'activity_event', underIssue));
   if (events.size > 0) deleteWhere(tx, 'activity_event_ref', (row) => events.has(row.activity_event_id as string));
-  for (const entity of ['issue_alias', 'issue_label', 'comment', 'assignment_marker'] as const) {
+  for (const entity of [
+    'issue_alias',
+    'issue_label',
+    'comment',
+    'assignment_marker',
+    'notification',
+    'issue_subscription',
+  ] as const) {
     deleteWhere(tx, entity, underIssue);
   }
   deleteWhere(

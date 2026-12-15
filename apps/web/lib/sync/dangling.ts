@@ -14,6 +14,7 @@ const ANCHORS = [
   ['issue_id', 'issue'],
   ['related_issue_id', 'issue'],
   ['comment_id', 'comment'],
+  ['notification_id', 'notification'],
   ['project_id', 'project'],
   ['team_id', 'team'],
   ['cycle_id', 'cycle'],

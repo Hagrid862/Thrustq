@@ -69,6 +69,14 @@ export const ISSUES = {
 
 export const VIEWS = { anaSecret: nid(95), benTeam: nid(96) } as const;
 
+/** Notifications (#431): Ana's about the private project's issue, Ben's about the open one, and Ana's switches. */
+export const NOTIFICATIONS = {
+  anaSecret: nid(97),
+  benOpen: nid(98),
+  anaSubscription: nid(99),
+  anaSwitch: nid(100),
+} as const;
+
 /** A row of the world, and where it is: the scope columns the server filters by. */
 interface Entry {
   readonly entity: SyncEntity;
@@ -374,6 +382,27 @@ export function createWorld(): LeakServer {
   });
   server.add('saved_view', view(VIEWS.anaSecret, ANA, 'View zq-view-secret', 'project', SECRET), { user: ANA });
   server.add('saved_view', view(VIEWS.benTeam, BEN, 'View zq-view-ben', 'team', T), { user: BEN });
+
+  // Notifications, subscriptions and switches (P7, P8): personal, in the user scope; the first two also need the issue.
+  server.add(
+    'notification',
+    {
+      ...base.notification(NOTIFICATIONS.anaSecret, ISSUES.mineSecret),
+      type: 'assigned',
+      data: { note: 'zq-note-secret' },
+    },
+    { user: ANA, project: SECRET },
+  );
+  server.add(
+    'notification',
+    { ...base.notification(NOTIFICATIONS.benOpen, ISSUES.mineOpen), user_id: BEN, data: { note: 'zq-note-ben' } },
+    { user: BEN, project: OPEN },
+  );
+  server.add('issue_subscription', base.subscription(NOTIFICATIONS.anaSubscription, ISSUES.mineSecret), {
+    user: ANA,
+    project: SECRET,
+  });
+  server.add('notification_preference', base.preference(NOTIFICATIONS.anaSwitch), { user: ANA });
 
   // Moves: an issue that left the private project for the open one, and one that went the other way. Its old ID is an
   // alias that names the other project (a reference scope), and its move entry has a reference per side.

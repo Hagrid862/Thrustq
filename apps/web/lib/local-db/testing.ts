@@ -150,6 +150,36 @@ export const rows = {
     created_by: ANA,
     created_at: at,
   }),
+  /** Ana's unread notification about `issueId`. */
+  notification: (rowId: string, issueId: string): SyncRow<'notification'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    issue_id: issueId,
+    type: 'commented',
+    actor_id: BEN,
+    comment_id: null,
+    data: {},
+    read_at: null,
+    created_at: at,
+  }),
+  /** Ana's manual unsubscribe from `issueId`. */
+  subscription: (rowId: string, issueId: string, subscribed = false): SyncRow<'issue_subscription'> => ({
+    id: rowId,
+    user_id: ANA,
+    issue_id: issueId,
+    subscribed,
+    created_at: at,
+  }),
+  /** Ana's switches for comments in the workspace. */
+  preference: (rowId: string): SyncRow<'notification_preference'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    type: 'commented',
+    in_app: true,
+    email: true,
+  }),
   comment: (commentId: string, issueId: string): SyncRow<'comment'> => ({
     id: commentId,
     issue_id: issueId,

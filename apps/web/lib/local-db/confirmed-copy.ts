@@ -41,8 +41,9 @@ function tables(db: LocalDatabase) {
 }
 
 /**
- * Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers, and the
- * relations that name them on either end (a relation is held only while both of its issues are).
+ * Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers, the person's
+ * notifications and subscriptions, and the relations that name them on either end (a relation is held only while
+ * both of its issues are).
  */
 async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void> {
   if (issueIds.length === 0) return;
@@ -55,6 +56,8 @@ async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void
   await db.issue_relation.where('related_issue_id').anyOf(issueIds).delete();
   await db.comment.where('issue_id').anyOf(issueIds).delete();
   await db.assignment_marker.where('issue_id').anyOf(issueIds).delete();
+  await db.notification.where('issue_id').anyOf(issueIds).delete();
+  await db.issue_subscription.where('issue_id').anyOf(issueIds).delete();
   await db.issue.bulkDelete(issueIds);
 }
 

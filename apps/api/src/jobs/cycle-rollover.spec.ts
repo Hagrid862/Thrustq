@@ -11,6 +11,7 @@ import { AppModule } from '../app.module.js';
 import { CLOCK } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { activityEvent, change, cycle, issue, notification, team, workspaceCounter } from '../database/schema.js';
+import { changes } from '../sync/change-writer.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createCycle,
@@ -386,6 +387,41 @@ describe.runIf(hasTestDatabase)('the cycle job', () => {
         expect(await entriesOf(moved.id)).toHaveLength(1);
       }
       expect(await cyclesOf(w.teamId)).toHaveLength(4);
+    });
+
+    it('does not wait for an issue a person holds, and does not block their write', async () => {
+      // The job creates the cycles first (it takes the workspace counter), then skips the locked issue. Without
+      // `skip locked` it would wait for the issue while the person's write waits for the counter: a deadlock.
+      const w = await world();
+      const ended = await createCycle(database.db, {
+        workspaceId: w.workspaceId,
+        teamId: w.teamId,
+        startsOn: '2026-12-07',
+        endsOn: '2026-12-13',
+      });
+      const row = await createIssue(database.db, { projectId: w.projectId, cycleId: ended.id });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let locked!: () => void;
+      const holding = new Promise<void>((resolve) => {
+        locked = resolve;
+      });
+      const person = database.db.transaction(async (tx) => {
+        await tx.select().from(issue).where(eq(issue.id, row.id)).for('update');
+        locked();
+        await gate;
+        await changes.upsert(tx, 'issue', [row.id]); // takes the counter, as a push does
+      });
+      await holding;
+      const job = run();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      release();
+      await expect(Promise.all([person, job])).resolves.toBeDefined();
+
+      expect(await cycleOfIssue(row.id)).toBe(ended.id); // left for the next run
+      expect((await run()).issuesMoved).toBe(1);
     });
   });
 

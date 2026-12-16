@@ -3,8 +3,8 @@ import { expect } from '@playwright/test';
 
 /**
  * The browser says it has no connection (`navigator.onLine` is false, the `offline` event fires), and every request
- * fails: a person on a plane or in a lift (F17). A page cannot be loaded meanwhile, so a test that reloads uses
- * `blockSync` instead.
+ * fails: a person on a plane or in a lift (F17). A page that is not kept by the shell worker (`expectShellKept`,
+ * #457) cannot be loaded meanwhile; a test that must load one uses `blockSync` instead.
  */
 export async function goOffline(context: BrowserContext): Promise<void> {
   await context.setOffline(true);

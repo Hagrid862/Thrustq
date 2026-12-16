@@ -20,8 +20,8 @@ test('Ben works through a dropped connection and every change reaches Ada when i
   });
   await expectSynced(ben);
 
-  // Ben has the issue open when the connection drops: a calm line says so, and nothing blocks (step 1). The app has no
-  // service worker, so a page that is not loaded yet cannot be opened offline; the work is on the page he is on.
+  // Ben has the issue open when the connection drops: a calm line says so, and nothing blocks (step 1). The work is on
+  // the page he is on (a reload while offline is tested in offline-reload.spec.ts).
   await issueRow(ben, 'ACM-1').getByRole('link', { name: 'Fix the login page' }).click();
   await expect(ben.getByRole('heading', { level: 1, name: 'Fix the login page' })).toBeVisible();
   await goOffline(member.context);

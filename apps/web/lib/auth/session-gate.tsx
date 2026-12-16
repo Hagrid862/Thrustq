@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect } from 'react';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { registerShellWorker } from '../offline/register';
 import { safeReportError } from '../report-error';
 import { signInRoute } from './return-to';
 import { retryPendingSignOut } from './sign-out';
@@ -16,6 +17,8 @@ type Props = {
   check?: () => Promise<unknown>;
   /** For tests. Opens the start page for someone who is not in a workspace, and sign-in after a sign-out in another tab. */
   navigate?: (path: string) => void;
+  /** For tests. Starts the offline shell (#457) for a confirmed session. Defaults to `registerShellWorker`. */
+  keepShell?: () => unknown;
   children: ReactNode;
 };
 
@@ -38,15 +41,24 @@ export async function checkSession() {
  * Wraps the pages that need a session, so a signed-out visitor is sent to sign-in even by a page that loads
  * nothing else. Someone signed in but in no workspace goes to the start page, which has the first run (F1), so a
  * `returnTo` can't skip it. It renders its children at once: a local-first app opens from its local copy, also offline.
- * A sign-out in another tab of this browser sends this one to sign-in too (F21).
+ * A sign-out in another tab of this browser sends this one to sign-in too (F21). Once the session is confirmed it
+ * starts the shell worker, which keeps the app for a reload without the network (#457).
  * This is not access control. The API checks every request; the pages hold no data of their own.
  */
-export function SessionGate({ check = checkSession, navigate = replace, children }: Props) {
+export function SessionGate({
+  check = checkSession,
+  navigate = replace,
+  keepShell = registerShellWorker,
+  children,
+}: Props) {
   useEffect(() => {
     let active = true;
     check().then(
       (me) => {
-        if (active && hasNoWorkspace(me)) navigate('/');
+        if (!active) return;
+        if (hasNoWorkspace(me)) navigate('/');
+        // Signed in, in a workspace: from now on a reload opens this app without the network (#457).
+        else keepShell();
       },
       (error: unknown) => {
         // Signed out is handled by the client. Offline or a server error must not lock the person out.
@@ -56,7 +68,7 @@ export function SessionGate({ check = checkSession, navigate = replace, children
     return () => {
       active = false;
     };
-  }, [check, navigate]);
+  }, [check, navigate, keepShell]);
 
   // Signed out in another tab: this tab's copy is deleted under it, so leave at once instead of at the next request.
   useEffect(() => onSignedOutElsewhere(() => navigate(signInRoute)), [navigate]);

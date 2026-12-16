@@ -134,7 +134,7 @@ For the orchestrator, after a restart:
 | 065.1 | #198 Filter model, URL state, chips | #336 | Attempts #331 and #333 closed (conflicts) |
 | 058.2 | #194 Command menu issue actions | #335 | Attempt #330 closed (conflict). No Create label in the label step |
 | 065.2 | #199 Filters panel | #338 | |
-| 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; no highlighting of matched words |
+| 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; matched words are marked since #460 |
 | 067.1 | #200 Offline and syncing indicator in the shell | #339 | Sidebar footer only; nothing visible when the sidebar is collapsed or below 1024 px |
 | 067.2 | #201 One needs-a-connection guard, rejected and purged notices | #345 | |
 | 070 | #127 Copy issue ID, link and prompt | #349 | Also mounts the toast viewport in the root layout (toasts never showed before) |

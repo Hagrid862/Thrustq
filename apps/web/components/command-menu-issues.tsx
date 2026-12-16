@@ -1,7 +1,7 @@
 'use client';
 
 import { IconSearch } from '@tabler/icons-react';
-import { hasIssueNumber } from '@thrustq/shared';
+import { hasIssueNumber, type MatchRange } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import type { Command, CommandSource, CommandStep } from '../lib/command-menu/commands';
@@ -12,6 +12,12 @@ import { Query, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useCommandMenu, useProvideIssueSearch, useRegisterCommands } from './command-menu-provider';
 import { StatusIcon } from './status-icon';
+
+/** Said before a snippet that is from a comment; it is no match, so the marks of the snippet move past it. */
+const COMMENT_LABEL = 'Comment: ';
+
+const shifted = (ranges: readonly MatchRange[], by: number): MatchRange[] =>
+  ranges.map(({ start, end }) => ({ start: start + by, end: end + by }));
 
 /**
  * Finds issues in the command menu (F11, F12, #195, #118), from one search over the local copy (`searchIssues`).
@@ -24,6 +30,7 @@ import { StatusIcon } from './status-icon';
  *   "moved to API-7"; `Enter` opens it by its current ID.
  * - Words that only the description or a comment has find the issue too, below the title and ID matches, with the
  *   snippet around the match after the title ("Comment: …" when it is in a comment) (#131).
+ * - The typed words are marked in the title and in the snippet (`<mark>`, #460).
  *
  * The search reads the copy when the query changes, so it works offline and lists what the person may see and no more;
  * it lists at most `ISSUE_JUMP_LIMIT` issues, because the menu's list isn't virtualized. An issue the server hasn't
@@ -38,14 +45,17 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
   const find = useMemo<((text: string) => Command[]) | null>(() => {
     if (!userId) return null;
     return (text) =>
-      searchIssues(new Query(store), userId, text).map(({ issue, key, movedFrom, match }) => ({
+      searchIssues(new Query(store), userId, text).map(({ issue, key, movedFrom, match, titleRanges }) => ({
         id: `issue:${issue.id}`,
         title: issue.title,
+        titleRanges,
         // An old ID is what was typed, so it shows first; where the issue lives now follows the title.
         reference: movedFrom ?? key,
         description: movedFrom
           ? `moved to ${key}`
-          : match && (match.field === 'comment' ? `Comment: ${match.snippet}` : match.snippet),
+          : match && (match.field === 'comment' ? `${COMMENT_LABEL}${match.snippet}` : match.snippet),
+        descriptionRanges:
+          match && match.field === 'comment' ? shifted(match.ranges, COMMENT_LABEL.length) : match?.ranges,
         group: 'issues',
         leading: <StatusIcon status={issue.status} />,
         run: (context) => {

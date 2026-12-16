@@ -494,19 +494,64 @@ describe('ProjectSettings', () => {
         return screen.findByRole('alertdialog', { name: 'Remove Ben from the project?' });
       }
 
-      it('says what the person loses, with the issues counted in the local copy', async () => {
+      it('says what the person loses, with the issues the server counts', async () => {
+        // The local copy holds two of Ben's issues, the server counts seven: the server wins.
+        vi.mocked(api).mockResolvedValue({ unassignedIssues: 7 } as never);
         const { user } = setup({ prefix: 'SEC' });
         const dialog = await openDialog(user);
-        expect(dialog.textContent).toContain(
-          'Ben will lose access to Security. 2 issues assigned to Ben will be unassigned.',
+        await waitFor(() =>
+          expect(dialog.textContent).toContain(
+            'Ben will lose access to Security. 7 issues assigned to Ben will be unassigned.',
+          ),
         );
-        // The access-impact endpoint answers nothing for a project whose access does not change.
-        expect(api).not.toHaveBeenCalled();
+        expect(api).toHaveBeenCalledExactlyOnceWith(
+          'get',
+          '/api/projects/{projectId}/members/{userId}/removal-impact',
+          { path: { projectId: SECURITY, userId: BEN }, signal: expect.any(AbortSignal) },
+        );
+      });
+
+      it('waits for the server before Remove can be used', async () => {
+        vi.mocked(api).mockReturnValue(new Promise(() => {}) as never);
+        const { user, mutate } = setup({ prefix: 'SEC' });
+        const dialog = await openDialog(user);
+        expect(dialog.textContent).toContain('Checking what Ben will lose…');
+        const confirm = within(dialog).getByRole('button', { name: 'Remove Ben' });
+        expect(confirm.getAttribute('aria-disabled')).toBe('true');
+        await user.click(confirm);
+        expect(mutate).not.toHaveBeenCalled();
+      });
+
+      it('says it could not check, offers Try again, and does not remove meanwhile', async () => {
+        vi.mocked(api).mockRejectedValueOnce(new Error('boom'));
+        vi.mocked(api).mockResolvedValueOnce({ unassignedIssues: 1 } as never);
+        const { user, mutate } = setup({ prefix: 'SEC' });
+        const dialog = await openDialog(user);
+        await within(dialog).findByText(/Couldn’t check what Ben will lose\./);
+        await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+        expect(mutate).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+        await waitFor(() => expect(dialog.textContent).toContain('1 issue assigned to Ben will be unassigned.'));
+      });
+
+      it('falls back to the local count when the connection drops before the server has answered', async () => {
+        vi.mocked(api).mockReturnValue(new Promise(() => {}) as never);
+        const { user, tracker } = setup({ prefix: 'SEC' });
+        const dialog = await openDialog(user);
+        act(() => tracker.update({ online: false }));
+        await waitFor(() =>
+          expect(dialog.textContent).toContain(
+            'Ben will lose access to Security. 2 issues assigned to Ben will be unassigned.',
+          ),
+        );
+        expect(within(dialog).getByRole('button', { name: 'Remove Ben' }).getAttribute('aria-disabled')).toBe('true');
       });
 
       it('starts on Cancel, then removes with project_member.remove', async () => {
+        vi.mocked(api).mockResolvedValue({ unassignedIssues: 2 } as never);
         const { user, mutate } = setup({ prefix: 'SEC' });
         const dialog = await openDialog(user);
+        await waitFor(() => expect(dialog.textContent).toContain('2 issues'));
         expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
         await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
         expect(mutate).toHaveBeenCalledExactlyOnceWith('project_member.remove', { project_id: SECURITY, user_id: BEN });
@@ -515,8 +560,10 @@ describe('ProjectSettings', () => {
       });
 
       it('stays open with a notice when the server refuses it', async () => {
+        vi.mocked(api).mockResolvedValue({ unassignedIssues: 2 } as never);
         const { user } = setup({ prefix: 'SEC', answer: rejected('not_found') });
         const dialog = await openDialog(user);
+        await waitFor(() => expect(dialog.textContent).toContain('2 issues'));
         await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
         await waitFor(() =>
           expect(toast).toHaveBeenCalledWith('This project no longer exists, or you can no longer see it.'),
@@ -525,8 +572,10 @@ describe('ProjectSettings', () => {
       });
 
       it('closes with a notice when the connection drops after Confirm', async () => {
+        vi.mocked(api).mockResolvedValue({ unassignedIssues: 2 } as never);
         const { user, tracker } = setup({ prefix: 'SEC', answer: new Promise(() => {}) as never });
         const dialog = await openDialog(user);
+        await waitFor(() => expect(dialog.textContent).toContain('2 issues'));
         await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
         act(() => tracker.update({ online: false }));
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
@@ -545,6 +594,9 @@ describe('ProjectSettings', () => {
         await user.click(await screen.findByRole('menuitem', { name: 'Remove Ana' }));
         const dialog = await screen.findByRole('alertdialog', { name: 'Remove Ana from the project?' });
         expect(dialog.textContent).toContain('Ana is an owner and keeps access to Security.');
+        // Nothing of an owner is unassigned: there is nothing to ask, and Remove is not held up.
+        expect(api).not.toHaveBeenCalled();
+        expect(within(dialog).getByRole('button', { name: 'Remove Ana' }).getAttribute('aria-disabled')).toBeNull();
       });
 
       it('is disabled offline with "Needs a connection"', async () => {

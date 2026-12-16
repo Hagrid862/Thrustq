@@ -5,6 +5,7 @@ import {
   type MutationEnvelope,
   type MutationResultEntry,
   type PullResponse,
+  projectMemberRemovalImpactSchema,
   pullResponseSchema,
   pushResponseSchema,
 } from '@thrustq/shared';
@@ -324,6 +325,96 @@ describe.runIf(hasTestDatabase)('project member mutations', () => {
       // The moved issue is in a project they see; the sub-issue stayed behind.
       expect(await issueRow(parent.id)).toMatchObject({ projectId: fixture.public.project.id, assigneeId: ana });
       expect(await issueRow(child.id)).toMatchObject({ parentId: null, assigneeId: null });
+    });
+  });
+
+  describe('GET /api/projects/:projectId/members/:userId/removal-impact', () => {
+    const impact = (userId: string, projectId: string, memberId: string) =>
+      request(app.getHttpServer())
+        .get(`/api/projects/${projectId}/members/${memberId}/removal-impact`)
+        .set(TEST_USER_HEADER, userId);
+    const unassigned = async (projectId: string, memberId: string) =>
+      projectMemberRemovalImpactSchema.parse((await impact(owner(), projectId, memberId).expect(200)).body)
+        .unassignedIssues;
+
+    it('counts what the removal then unassigns, and changes nothing itself', async () => {
+      const target = await privateProject();
+      const ana = (await createProjectMember(database.db, { projectId: target.id })).userId;
+      const ben = (await createProjectMember(database.db, { projectId: target.id })).userId;
+      const assigned = [
+        await issueIn(target.id, { assigneeId: ana }),
+        await issueIn(target.id, { assigneeId: ana, status: 'done' }),
+        await issueIn(target.id, { assigneeId: ana, status: 'canceled' }),
+      ];
+      await issueIn(target.id, { assigneeId: ben });
+      await issueIn(target.id);
+      await issueIn(fixture.public.project.id, { assigneeId: ana });
+      const before = await changeCount();
+
+      const said = await unassigned(target.id, ana);
+
+      // A dry run: no row, marker, Activity entry or change was written.
+      expect(await changeCount()).toBe(before);
+      expect((await memberIdsOf(target.id)).sort()).toEqual([ana, ben].sort());
+      for (const { id } of assigned) {
+        expect((await issueRow(id))?.assigneeId).toBe(ana);
+        expect(await markersOf(id)).toHaveLength(1);
+        expect(await unassignmentsOf(id)).toEqual([]);
+      }
+
+      expect(await remove(owner(), target.id, ana)).toMatchObject({ status: 'applied' });
+      const done = (await Promise.all(assigned.map(({ id }) => unassignmentsOf(id)))).flat();
+      expect(said).toBe(3);
+      expect(done).toHaveLength(said);
+      // Asked again after the removal, there is nothing left to say, and Ben's count is his own.
+      expect(await unassigned(target.id, ana)).toBe(0);
+      expect(await unassigned(target.id, ben)).toBe(1);
+    });
+
+    it('counts nothing for someone who is not a member, and nothing for an owner, who keeps seeing the project', async () => {
+      const web = await createTeam(database.db, { workspaceId: workspaceId() });
+      const target = await createProject(database.db, { teamId: web.id, access: 'private' });
+      await createTeamMember(database.db, { teamId: web.id, userId: owner() });
+      await createProjectMember(database.db, { projectId: target.id, userId: owner() });
+      await issueIn(target.id, { assigneeId: owner() });
+      const stranger = await inTeam(web.id);
+
+      expect(await unassigned(target.id, owner())).toBe(0);
+      expect(await unassigned(target.id, stranger)).toBe(0);
+      expect(await unassigned(target.id, uuid7())).toBe(0);
+    });
+
+    it('answers owners only: 403 for a member who sees the project, 404 for anyone who does not', async () => {
+      const target = await privateProject();
+      const victim = (await createProjectMember(database.db, { projectId: target.id })).userId;
+      const foreign = await createProject(database.db, { access: 'private' });
+      const closed = fixture.private.project;
+      const inside = (await createProjectMember(database.db, { projectId: closed.id })).userId;
+
+      await impact(owner(), target.id, victim).expect(200);
+      await impact(projectMemberId(), closed.id, inside).expect(403);
+      for (const userId of [teamMemberId(), nonMember()]) {
+        const response = await impact(userId, closed.id, inside).expect(404);
+        expect(response.body.code).toBe('not_found');
+      }
+      for (const userId of [removedMember(), outsider()]) await impact(userId, closed.id, inside).expect(404);
+      await impact(owner(), uuid7(), victim).expect(404);
+      await impact(owner(), foreign.id, victim).expect(404);
+      await impact(owner(), 'not-a-uuid', victim).expect(400);
+      await impact(owner(), target.id, 'someone').expect(400);
+    });
+
+    it('is a conflict on a public project, the Triage project too, which has no member list (D20, D21)', async () => {
+      for (const projectId of [fixture.public.project.id, fixture.team.defaultProjectId]) {
+        await impact(owner(), projectId, teamMemberId()).expect(409);
+      }
+    });
+
+    it('needs a session', async () => {
+      const target = await privateProject();
+      await request(app.getHttpServer())
+        .get(`/api/projects/${target.id}/members/${teamMemberId()}/removal-impact`)
+        .expect(401);
     });
   });
 

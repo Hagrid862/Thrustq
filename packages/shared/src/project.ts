@@ -3,7 +3,8 @@ import { uniqueList, uuidSchema } from './sync/types.js';
 
 // Projects (F5, F15). Creating, renaming, changing the access and the members of a project are sync mutations
 // (`project.create`, `project.rename`, `project.set_access`, `project_member.add`, `project_member.remove`); the
-// confirm dialog of an access change asks a plain endpoint first what the change would do.
+// confirm dialog of an access change, and the one of a member's removal, ask a plain endpoint first what the change
+// would do.
 
 /** `POST /api/projects/{projectId}/access-impact`. */
 export const projectParamsSchema = z.object({ projectId: z.uuid() });
@@ -33,3 +34,20 @@ export const projectAccessImpactSchema = z.object({
 });
 
 export type ProjectAccessImpact = z.infer<typeof projectAccessImpactSchema>;
+
+/** `GET /api/projects/{projectId}/members/{userId}/removal-impact`. */
+export const projectMemberParamsSchema = z.object({ projectId: z.uuid(), userId: z.uuid() });
+
+export type ProjectMemberParams = z.infer<typeof projectMemberParamsSchema>;
+
+/**
+ * What `project_member.remove` would do now, for its confirm dialog (F15: "Ana will lose access to Web. 12 issues
+ * assigned to Ana will be unassigned."). Zero for someone who isn't a member of the project, and for an owner, who
+ * keeps seeing it.
+ */
+export const projectMemberRemovalImpactSchema = z.object({
+  /** The issues that would be unassigned, each with an Activity entry (D9). */
+  unassignedIssues: z.number().int().nonnegative(),
+});
+
+export type ProjectMemberRemovalImpact = z.infer<typeof projectMemberRemovalImpactSchema>;

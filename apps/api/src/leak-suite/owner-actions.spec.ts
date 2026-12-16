@@ -123,6 +123,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: ['owner', 'projectMember'],
         namesRow: true,
       },
+      {
+        route: 'GET /api/projects/{projectId}/members/{userId}/removal-impact',
+        send: (who, w) => who.get(`/api/projects/${w.ids.projectS}/members/${w.people.projectMember}/removal-impact`),
+        ok: 200,
+        // The project is looked up first: someone who can't see it gets 404, someone who can gets 403.
+        sees: ['owner', 'projectMember'],
+        namesRow: true,
+      },
     ];
 
     let pendingInvitationId = '';

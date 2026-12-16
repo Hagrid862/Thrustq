@@ -257,6 +257,53 @@ describe('read tools', () => {
     expect(JSON.stringify(tool?.inputSchema)).toContain('is_none_of');
   });
 
+  it('sends the date, creator and cycle conditions, with the time zone they are read in', async () => {
+    const { client, fake } = await start(
+      api('read', (request) =>
+        path(request) === `${ws}/issues` ? { body: { items: [], next_cursor: null } } : undefined,
+      ),
+    );
+    const filter = {
+      version: 2,
+      match: 'all',
+      conditions: [
+        { field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] },
+        { field: 'created', op: 'is_any_of', values: ['last_7d'] },
+        { field: 'updated', op: 'is_none_of', values: ['last_24h'] },
+        { field: 'creator', op: 'is_any_of', values: [ids.project] },
+        { field: 'cycle', op: 'is_any_of', values: ['current', 'upcoming', ids.cycle] },
+        { field: 'cycle', op: 'is_not_empty' },
+      ],
+    };
+    const call = async (args: Record<string, unknown>) => {
+      const before = fake.seen.length;
+      const result = await client.callTool({ name: 'list_issues', arguments: args });
+      expect(result.isError, JSON.stringify(args)).toBeFalsy();
+      return query(fake.seen.slice(before).find((request) => path(request) === `${ws}/issues`) as Seen);
+    };
+    const withZone = await call({ filter, time_zone: 'Pacific/Auckland' });
+    expect(JSON.parse(withZone.filter as string)).toEqual(filter);
+    expect(withZone.time_zone).toBe('Pacific/Auckland');
+    // Without one, a filter is read on this machine's calendar; no filter, no zone.
+    expect(
+      new Intl.DateTimeFormat(undefined, { timeZone: (await call({ filter })).time_zone as string }),
+    ).toBeDefined();
+    expect((await call({ status: ['todo'] })).time_zone).toBeUndefined();
+    for (const bad of [
+      { version: 2, match: 'all', conditions: [{ field: 'due_date', op: 'is_any_of', values: ['yesterday'] }] },
+      { version: 2, match: 'all', conditions: [{ field: 'cycle', op: 'is_any_of', values: ['none'] }] },
+      { version: 2, match: 'all', conditions: [{ field: 'creator', op: 'is_any_of', values: [null] }] },
+    ]) {
+      const refused = await client.callTool({ name: 'list_issues', arguments: { filter: bad } });
+      expect(refused.isError, JSON.stringify(bad)).toBe(true);
+    }
+    const refusedZone = await client.callTool({ name: 'list_issues', arguments: { time_zone: 'Mars/Olympus' } });
+    expect(refusedZone.isError).toBe(true);
+    const tool = (await client.listTools()).tools.find((entry) => entry.name === 'list_issues');
+    expect(tool?.description).toContain('due_this_week');
+    expect(JSON.stringify(tool?.inputSchema)).toContain('time_zone');
+  });
+
   it('shows the cycle of an issue by the id other tools take and the name a person reads, and filters by cycle', async () => {
     const running = {
       id: ids.cycle,

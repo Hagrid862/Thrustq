@@ -4,19 +4,19 @@ import {
   cycleLabel,
   cycleListSchema,
   issueDetailSchema,
-  isTimeZone,
   issueFilterSchema,
-  timeZoneSchema,
   issuePageSchema,
   issuePrioritySchema,
   issueRefSchema,
   issueSortSchema,
   issueStatusSchema,
+  isTimeZone,
   labelListSchema,
   memberListSchema,
   projectListSchema,
   searchResultSchema,
   teamListSchema,
+  timeZoneSchema,
   uuidSchema,
 } from '@thrustq/shared';
 import { z } from 'zod';
@@ -57,7 +57,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       title: 'List issues',
       description:
         'List issues you can see, newest changes first, with optional filters (all of them must match). Returns key, title, status, priority, assignee, labels, project, parent, cycle and a URL, no descriptions: use get_issue for the text. ' +
-        'Use assignee_id "me" for your own issues, and cycle "current" for the issues of the cycles that are running now (list_cycles has the ids of the others). For more than "all of these": filter takes {version: 2, match: "all" | "any", conditions: [{field, op, values}]} with field status, priority, label, assignee, creator, project, cycle, due_date, created or updated and op is_any_of, is_none_of, is_empty or is_not_empty (is_empty and is_not_empty have no values; null in assignee values is unassigned). Values: creator user ids from list_members; cycle "current", "upcoming" or a cycle id from list_cycles, and is_empty is no cycle; due_date "overdue" or "due_this_week", and is_empty is no due date; created and updated "last_24h", "last_7d" or "last_30d". Dates are read on the calendar of time_zone (an IANA name such as Europe/Warsaw; this machine's zone when you send a filter and leave it out). It is joined with the other filters by AND. Examples: not Done: {version: 2, match: "all", conditions: [{field: "status", op: "is_none_of", values: ["done", "canceled"]}]}; no label or label Bug: {version: 2, match: "any", conditions: [{field: "label", op: "is_empty"}, {field: "label", op: "is_any_of", values: ["<Bug id>"]}]}; overdue and not Done: {version: 2, match: "all", conditions: [{field: "due_date", op: "is_any_of", values: ["overdue"]}, {field: "status", op: "is_none_of", values: ["done", "canceled"]}]}. Ids for team_id, project_id, label_id and assignee_id come from list_teams, list_projects, list_labels and list_members. A page is at most 50 issues; pass next_cursor as cursor for more.',
+        'Use assignee_id "me" for your own issues, and cycle "current" for the issues of the cycles that are running now (list_cycles has the ids of the others). For more than "all of these": filter takes {version: 2, match: "all" | "any", conditions: [{field, op, values}]} with field status, priority, label, assignee, creator, project, cycle, due_date, created or updated and op is_any_of, is_none_of, is_empty or is_not_empty (is_empty and is_not_empty have no values; null in assignee values is unassigned). Values: creator user ids from list_members; cycle "current", "upcoming" or a cycle id from list_cycles, and is_empty is no cycle; due_date "overdue" or "due_this_week", and is_empty is no due date; created and updated "last_24h", "last_7d" or "last_30d". Dates are read on the calendar of time_zone (an IANA name such as Europe/Warsaw; the zone of this machine when you send a filter and leave it out). It is joined with the other filters by AND. Examples: not Done: {version: 2, match: "all", conditions: [{field: "status", op: "is_none_of", values: ["done", "canceled"]}]}; no label or label Bug: {version: 2, match: "any", conditions: [{field: "label", op: "is_empty"}, {field: "label", op: "is_any_of", values: ["<Bug id>"]}]}; overdue and not Done: {version: 2, match: "all", conditions: [{field: "due_date", op: "is_any_of", values: ["overdue"]}, {field: "status", op: "is_none_of", values: ["done", "canceled"]}]}. Ids for team_id, project_id, label_id and assignee_id come from list_teams, list_projects, list_labels and list_members. A page is at most 50 issues; pass next_cursor as cursor for more.',
       inputSchema: {
         team_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these teams'),
         project_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these projects'),

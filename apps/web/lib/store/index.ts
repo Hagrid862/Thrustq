@@ -74,6 +74,7 @@ export {
   Selection,
   sameResult,
   selectCommentAuthor,
+  selectCyclesOf,
   selectHasNewAssignment,
   selectIsBlocked,
   selectIssueByKey,

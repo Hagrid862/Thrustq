@@ -392,10 +392,26 @@ Personal saved views (Should, F19).
 Post-MVP decision P4 ([roadmap](../roadmap-post-mvp.md#decisions)), model in `packages/shared/src/issue-filter.ts`, shared by the web app and (#428) the issue API.
 
 - `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions, no nested groups.
-- A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee` or `project`. `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
+- A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee`, `creator`, `project`, `cycle`, `due_date`, `created` or `updated` (the last five came with [#433](https://github.com/Hagrid862/Thrustq/issues/433), see [the date, creator and cycle fields](#filters-v2-the-date-creator-and-cycle-fields)). `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
 - No condition keeps every issue, under `all` and `any`. A label is empty when the issue has none; "none of" a set of labels also keeps an issue with no labels.
 - The MVP shape is `match: all` with one `is_any_of` per field that has values. It is read that way, never rewritten by the server; the web app writes v2 the next time the person updates the view.
-- An older client reading a v2 row sees `filters: {}` (its schema ignores keys it doesn't know) until it updates. It never writes v2.
+- An older client reading a v2 row sees `filters: {}` (its schema ignores keys it doesn't know) until it updates. It never writes v2. The same is true of a view that uses a field of #433 read by a client from before it: `version` stays 2, because nothing is rewritten and an old client already degrades to "no filters" for a shape it can't read.
+
+###### Filters v2: the date, creator and cycle fields
+
+Added by [#433](https://github.com/Hagrid862/Thrustq/issues/433). No migration (`filters` is `jsonb`), no sync change: a saved view can store them because the shared schema accepts them.
+
+| Field | Values | `is_empty` | What it reads |
+| --- | --- | --- | --- |
+| `creator` | user ids | never (always set) | `issue.creator_id` |
+| `cycle` | `current`, `upcoming`, cycle ids | no cycle | `issue.cycle_id` and the cycle's `starts_on`, `ends_on` |
+| `due_date` | `overdue`, `due_this_week` | no due date | `issue.due_date` |
+| `created`, `updated` | `last_24h`, `last_7d`, `last_30d` | never | `issue.created_at`, `issue.updated_at` |
+
+- **One clock.** `issueFilterClock(now, timeZone)` (shared) works out once the person's date, the Monday and Sunday of its week, today in UTC and the three cutoff instants. The shared predicate (`compileIssueFilter(filter, { clock, cycleOf })`) and the API's SQL (`issueFilterWhere(filter, { clock, userId })`) both read it, and the SQL binds its values as parameters instead of asking the database for `now()`, so the two can't read a date differently.
+- **Time zone.** A due date is a plain date, so "overdue" (before today) and "due this week" (Monday to Sunday of the week that today is in) use the person's calendar: the web app reads the browser's zone, the API a `time_zone` parameter (UTC without it), the MCP server the machine's. The time zone is never stored in a saved view. `last_24h`, `last_7d` and `last_30d` are instants counted back from now, and a cycle's days are UTC (P1), so a zone moves neither.
+- **Cycle.** `current` is a cycle with `starts_on <= today (UTC) <= ends_on`, `upcoming` one with `starts_on > today`; an ID matches by `issue.cycle_id`. The API only matches a cycle of the issue's own team that the caller sees (the rule of the `cycle` parameter); the web reads the cycle rows of its copy, so a cycle it doesn't hold matches by ID only.
+- **Values.** The date and cycle conditions have one `none` row in the panel, read as `is_empty` ("No cycle", "No due date"); Created and Updated take one window in the panel (the stored filter may hold several, which is the widest).
 
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) is post-MVP and gets its own table then.

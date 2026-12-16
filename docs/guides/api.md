@@ -97,7 +97,8 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `label_id` | Issues with any of these labels |
 | `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
 | `cycle` | The issues in a [cycle](#cycles): `current` (the cycle that is running today, of every team you see), a cycle id, or `none` for issues in no cycle. A cycle of a team you may not see matches nothing, exactly like an id that does not exist |
-| `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty" |
+| `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created or updated of an issue |
+| `time_zone` | The IANA time zone (`Europe/Warsaw`) whose calendar the `filter` reads "overdue" and "due this week" in; `UTC` when left out. `400` for a name that is not a time zone |
 | `q` | Up to 8 words that must all be in the title or the first 50,000 characters of the description (case and accents don't count) |
 | `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first, no date last); `order=asc\|desc` |
 | `limit`, `cursor` | Page size (1 to 100) and the cursor of the last answer |
@@ -113,8 +114,12 @@ All the filters of the table are joined with AND, `filter` included: `assignee_i
 ```
 
 - `match` is `all` (every condition holds) or `any` (at least one does). No condition at all keeps every issue. There are no nested groups.
-- `field` is `status`, `priority`, `label`, `assignee` or `project`. `values` are statuses, priorities, label ids, user ids (`null` is "Unassigned") or project ids. `"me"` is **not** a value here (it is a shortcut of `assignee_id`): use `assignee_id=me` next to the filter, or the user's id from `GET …/members`.
-- `op` is `is_any_of`, `is_none_of` (both need at least one value, no repeats), `is_empty` or `is_not_empty` (no `values` key). `label` is empty when the issue has none. Status, priority and project are always set, so `is_empty` on them matches nothing and `is_not_empty` everything.
+- `field` is `status`, `priority`, `label`, `assignee`, `creator`, `project`, `cycle`, `due_date`, `created` or `updated`. `values` are statuses, priorities, label ids, user ids (`null` is "Unassigned" for the assignee; the creator is always a person), project ids, and for the fields of [#433](https://github.com/Hagrid862/Thrustq/issues/433) the words below. `"me"` is **not** a value here (it is a shortcut of `assignee_id`): use `assignee_id=me` next to the filter, or the user's id from `GET …/members`.
+- `op` is `is_any_of`, `is_none_of` (both need at least one value, no repeats), `is_empty` or `is_not_empty` (no `values` key). `label` is empty when the issue has none. Status, priority, project, creator, created and updated are always set, so `is_empty` on them matches nothing and `is_not_empty` everything. "Is none of" keeps the issues that have no value at all (no label, no cycle, no due date).
+- `due_date` values are `overdue` (a due date before today) and `due_this_week` (a due date from the Monday to the Sunday of the week today is in); `is_empty` is "no due date". "Today" is the date on the calendar of the `time_zone` parameter, UTC without it; a due date is a plain date with no zone, so the same issue is overdue from midnight in Warsaw and later in Los Angeles. Past days of this week count as this week, so an overdue issue due on Monday is also "due this week" on Wednesday.
+- `created` and `updated` values are `last_24h`, `last_7d` and `last_30d`, counted back from the moment of the request (rolling windows, not calendar days), so the time zone does not move them. Several values are the widest of them; "is none of" is "older than". They are the issue's `created_at` and `updated_at`.
+- `cycle` values are `current` (a cycle that today, in UTC, is in), `upcoming` (a cycle that has not started) or a cycle id from `GET …/cycles`; `is_empty` is "no cycle". Cycles are whole days in UTC, as in [cycles](#cycles), so `time_zone` does not move them. The cycle of a team you may not see matches nothing, like the `cycle` parameter.
+- `creator` values are user ids (`GET …/members`).
 - A project you may not see and an id that does not exist are alike: "is any of" matches nothing and "is none of" excludes nothing. Visibility is applied first, as for every list.
 - A filter that is not JSON, not this shape, has more than 20 conditions or is longer than 8,000 characters is `400` with what is wrong in `issues` (a URL past Node's 16 KB header limit never reaches the API: `431`). The old parameters keep working as they did.
 
@@ -126,6 +131,15 @@ curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" \
 
 # No label, or the label Bug
 FILTER='{"version":2,"match":"any","conditions":[{"field":"label","op":"is_empty"},{"field":"label","op":"is_any_of","values":["'$BUG_LABEL_ID'"]}]}'
+curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" --data-urlencode "filter=$FILTER"
+
+# Overdue and not Done, read on Warsaw's calendar
+FILTER='{"version":2,"match":"all","conditions":[{"field":"due_date","op":"is_any_of","values":["overdue"]},{"field":"status","op":"is_none_of","values":["done","canceled"]}]}'
+curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode "filter=$FILTER" --data-urlencode "time_zone=Europe/Warsaw"
+
+# Created in the last 7 days by Ada, in the running cycle
+FILTER='{"version":2,"match":"all","conditions":[{"field":"created","op":"is_any_of","values":["last_7d"]},{"field":"creator","op":"is_any_of","values":["'$ADA'"]},{"field":"cycle","op":"is_any_of","values":["current"]}]}'
 curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" --data-urlencode "filter=$FILTER"
 
 # Unassigned or assigned to Ada, urgent or high, newest first
@@ -334,6 +348,10 @@ Measured with [`perf/issue-api.ts`](../../perf/issue-api.ts) over HTTP, on a dat
 | list, filter v2: no label or a label | 16.9 | 19.6 |
 | list, filter v2: any of three conditions | 18.5 | 24.4 |
 | list, filter v2: all of four conditions, sorted by priority | 18.1 | 21.0 |
+| list, filter v2: overdue and not Done (`time_zone`) (#433) | 9.7 | 12.6 |
+| list, filter v2: created in 30 days by the creator (#433) | 10.1 | 12.9 |
+| list, filter v2: in a running or upcoming cycle (#433) | 5.7 | 7.4 |
+| list, filter v2: any of five of the new fields (#433) | 12.6 | 17.5 |
 | list, sort by priority | 17.5 | 20.2 |
 | list, text query | 32.5 | 36.4 |
 | list, deep page (the cursor of page 20) | 17.0 | 20.3 |
@@ -343,7 +361,9 @@ Measured with [`perf/issue-api.ts`](../../perf/issue-api.ts) over HTTP, on a dat
 | one issue by key (comments and Activity) | 16.4 | 18.2 |
 | teams, projects, members, labels | 6.3 | 7.8 |
 
-The worst p95 is 64 ms against the budget of 300 ms, and the four [filters v2](#filters-v2-the-filter-parameter) scenarios (a negation, an empty-or-label `any`, three conditions under `any`, four under `all` with a sort) are 19 to 24 ms, no slower than the simple filters (#428). The table was measured again for #428 (100 requests per scenario, on a machine that was also in use, so every row is slower than the first measurement of #405, which had 8 to 53 ms; the rows are comparable with each other). These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
+The worst p95 is 64 ms against the budget of 300 ms, and the four [filters v2](#filters-v2-the-filter-parameter) scenarios (a negation, an empty-or-label `any`, three conditions under `any`, four under `all` with a sort) are 19 to 24 ms, no slower than the simple filters (#428). The table was measured again for #428 (100 requests per scenario, on a machine that was also in use, so every row is slower than the first measurement of #405, which had 8 to 53 ms; the rows are comparable with each other). The four #433 rows (the due date, created, creator and cycle conditions) were measured in a second run of the same script, on a freshly seeded database of the same size and the same machine, 100 requests per scenario; that run's worst p95 was 58 ms, and its "any of three conditions" row was 17.3 ms p95, so the new rows (7 to 18 ms) are no slower than the filters before them. **The seed has no cycles,** so the cycle row measures the empty case (the partial index `issue_cycle_id_idx` finds no row). A team with issues in cycles adds one indexed `exists` per issue, which `issue-filter.spec.ts` checks for the same answer as the predicate but this table does not time.
+
+These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
 
 `EXPLAIN (ANALYZE, BUFFERS)` of the exact statement the API sends for the first page of the list as that member (taken from the database log, `prepare` and `execute`): a nested loop of the 7 visible projects over `issue_project_id_status_idx`, 6,154 rows, a top-N heapsort for the 51 newest, **3.6 ms** execution, 2,144 buffers, all hits (the plan is in the pull request of #405). The same query for one project, the next page by keyset (`(updated_at, id) < cursor`), by assignee, and the sub-issues of an issue ran in 0.3, 1.7, 1.1 and 0.04 ms.
 

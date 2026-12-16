@@ -195,7 +195,11 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
           match: 'all',
           conditions: [{ field: 'creator', op: 'is_any_of', values: [world.people.projectMember, world.people.owner] }],
         },
-        { version: 2, match: 'all', conditions: [{ field: 'creator', op: 'is_none_of', values: [world.people.owner] }] },
+        {
+          version: 2,
+          match: 'all',
+          conditions: [{ field: 'creator', op: 'is_none_of', values: [world.people.owner] }],
+        },
         {
           version: 2,
           match: 'any',

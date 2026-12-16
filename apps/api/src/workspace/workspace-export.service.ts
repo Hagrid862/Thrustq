@@ -13,6 +13,7 @@ import {
   activityEvent,
   activityEventRef,
   comment,
+  cycle,
   issue,
   issueAlias,
   issueLabel,
@@ -131,6 +132,15 @@ export class WorkspaceExportService {
       .from(label)
       .where(eq(label.workspaceId, workspaceId))
       .orderBy(asc(label.createdAt), asc(label.id));
+    // Every cycle still stored of a team the person can see: the rows an issue's `cycleId` and its `cycle_changed` and
+    // `cycle_rollover` entries name. Through the same view as the teams.
+    const teamOrder = new Map(teams.map((row, index) => [row.id, index]));
+    const cycles = (
+      await tx
+        .select()
+        .from(cycle)
+        .where(and(eq(cycle.workspaceId, workspaceId), teamVisibleTo(userId, cycle.teamId)))
+    ).sort((a, b) => (teamOrder.get(a.teamId) ?? 0) - (teamOrder.get(b.teamId) ?? 0) || a.number - b.number);
     const teamMembers = await this.permissions.teamMemberIds(
       tx,
       teams.map((row) => row.id),
@@ -171,6 +181,9 @@ export class WorkspaceExportService {
             name: row.name,
             defaultProjectId: row.defaultProjectId,
             memberIds: teamMembers.get(row.id) ?? [],
+            cyclesEnabled: row.cyclesEnabled,
+            cycleLengthWeeks: row.cycleLengthWeeks,
+            cycleStartWeekday: row.cycleStartWeekday,
             createdAt: iso(row.createdAt),
           })),
         )}\n  ],`,
@@ -189,6 +202,17 @@ export class WorkspaceExportService {
         `\n  "labels": [${lines(
           labels.map((row) => ({ id: row.id, name: row.name, color: row.color, createdAt: iso(row.createdAt) })),
         )}\n  ],`,
+        `\n  "cycles": [${lines(
+          cycles.map((row) => ({
+            id: row.id,
+            teamId: row.teamId,
+            number: row.number,
+            name: row.name,
+            startsOn: row.startsOn,
+            endsOn: row.endsOn,
+            createdAt: iso(row.createdAt),
+          })),
+        )}\n  ],`,
         '\n  "issues": [',
       ].join(''),
     );
@@ -196,6 +220,9 @@ export class WorkspaceExportService {
     // Prefixes of every project, for the IDs an issue had in another project (aliases, moves). Another project's
     // prefix is visible to an owner, who sees them all.
     const prefixes = new Map(projects.map((row) => [row.id, row.prefix]));
+    // An issue's cycle is its team's, and the team is visible whenever the project is; the set makes the file refer
+    // only to cycles it contains, whatever the data.
+    const cycleIds = new Set(cycles.map((row) => row.id));
     let first = true;
     for (const { id: projectId } of projects) {
       let after = 0;
@@ -208,7 +235,7 @@ export class WorkspaceExportService {
           .limit(batchSize);
         if (rows.length === 0) break;
         after = rows[rows.length - 1]?.number ?? after;
-        const items = await this.exportIssues(tx, rows, prefixes);
+        const items = await this.exportIssues(tx, rows, prefixes, cycleIds);
         await write(`${first ? '' : ','}${lines(items)}`);
         first = false;
         if (rows.length < batchSize) break;
@@ -272,6 +299,7 @@ export class WorkspaceExportService {
     tx: Transaction,
     rows: readonly (typeof issue.$inferSelect)[],
     prefixes: ReadonlyMap<string, string>,
+    cycleIds: ReadonlySet<string>,
   ): Promise<WorkspaceExport['issues']> {
     const ids = rows.map((row) => row.id);
     // One after the other: a transaction has one connection, which runs one query at a time.
@@ -338,6 +366,7 @@ export class WorkspaceExportService {
         parentId: row.parentId,
         dueDate: row.dueDate,
         labelIds: (labelsOf.get(row.id) ?? []).map((item) => item.labelId),
+        cycleId: row.cycleId && cycleIds.has(row.cycleId) ? row.cycleId : null,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),
         comments: (commentsOf.get(row.id) ?? []).map((item) => ({

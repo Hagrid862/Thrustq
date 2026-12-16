@@ -14,11 +14,21 @@ import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp, openApiDocument } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
-import { activityEvent, comment, issue, issueAlias, issueLabel, project, workspaceMember } from '../database/schema.js';
+import {
+  activityEvent,
+  comment,
+  issue,
+  issueAlias,
+  issueLabel,
+  project,
+  team as team_,
+  workspaceMember,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createActivityEventRef,
   createComment,
+  createCycle,
   createIssue,
   createIssueLabel,
   createIssueRelation,
@@ -232,6 +242,96 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
       from: { projectId: from.id, identifier: 'OLDP-7' },
       to: { projectId: home.id, identifier: moved?.identifier },
     });
+  });
+
+  it("carries the cycles and each issue's cycle, also in a private project, and none of another workspace", async () => {
+    const fixture = await createLeakFixture(database.db);
+    const other = await createLeakFixture(database.db);
+    const { workspace, team } = fixture;
+    const marker = `Secret sprint ${team.id}`;
+    const past = await createCycle(database.db, {
+      teamId: team.id,
+      name: marker,
+      startsOn: '2026-11-30',
+      endsOn: '2026-12-13',
+    });
+    const running = await createCycle(database.db, { teamId: team.id, startsOn: '2026-12-14', endsOn: '2026-12-27' });
+    const otherCycle = await createCycle(database.db, { teamId: other.team.id, name: `Other sprint ${other.team.id}` });
+    await database.db
+      .update(team_)
+      .set({ cyclesEnabled: true, cycleLengthWeeks: 2, cycleStartWeekday: 1 })
+      .where(eq(team_.id, team.id));
+    // An issue in the private project, in the running cycle, and one in the public project with none.
+    await database.db.update(issue).set({ cycleId: running.id }).where(eq(issue.id, fixture.private.issue.id));
+    // An old entry names a past cycle by id: the file must hold that cycle to make it resolvable.
+    await database.db.insert(activityEvent).values({
+      issueId: fixture.private.issue.id,
+      actorId: fixture.viewers.owner.actor.userId,
+      kind: 'cycle_changed',
+      data: { from: past.id, to: running.id },
+    });
+
+    const answer = await download(workspace.id, fixture.viewers.owner.actor.userId);
+    expect(answer.status, answer.text).toBe(200);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.version).toBe(2);
+    expect(file.cycles).toEqual([
+      {
+        id: past.id,
+        teamId: team.id,
+        number: past.number,
+        name: marker,
+        startsOn: '2026-11-30',
+        endsOn: '2026-12-13',
+        createdAt: past.createdAt.toISOString(),
+      },
+      {
+        id: running.id,
+        teamId: team.id,
+        number: running.number,
+        name: null,
+        startsOn: '2026-12-14',
+        endsOn: '2026-12-27',
+        createdAt: running.createdAt.toISOString(),
+      },
+    ]);
+    expect(file.teams.find((row) => row.id === team.id)).toMatchObject({
+      cyclesEnabled: true,
+      cycleLengthWeeks: 2,
+      cycleStartWeekday: 1,
+    });
+    const issues = new Map(file.issues.map((row) => [row.id, row]));
+    expect(issues.get(fixture.private.issue.id)?.cycleId).toBe(running.id);
+    expect(issues.get(fixture.public.issue.id)?.cycleId).toBeNull();
+    // Every cycle an issue or its Activity names is in the file.
+    const cycleIds = new Set(file.cycles.map((row) => row.id));
+    for (const row of file.issues) {
+      if (row.cycleId) expect(cycleIds.has(row.cycleId)).toBe(true);
+      for (const event of row.activity) {
+        if (event.kind !== 'cycle_changed') continue;
+        expect(cycleIds.has(event.data.from as string)).toBe(true);
+        expect(cycleIds.has(event.data.to as string)).toBe(true);
+      }
+    }
+    // The cycles come before the issues, so the file still ends as the guide says.
+    expect(answer.text.indexOf('"cycles"')).toBeLessThan(answer.text.indexOf('"issues"'));
+    expect(answer.text.endsWith('\n  ]\n}\n')).toBe(true);
+    // Nothing of the other workspace's cycle.
+    expect(answer.text).not.toContain(otherCycle.id);
+    expect(answer.text).not.toContain(`Other sprint ${other.team.id}`);
+  });
+
+  it('gives nobody but an owner a cycle: every other person of the fixture gets an error with none of it', async () => {
+    const fixture = await createLeakFixture(database.db);
+    const marker = `Secret sprint ${fixture.team.id}`;
+    const cycle = await createCycle(database.db, { teamId: fixture.team.id, name: marker });
+    await database.db.update(issue).set({ cycleId: cycle.id }).where(eq(issue.id, fixture.private.issue.id));
+    for (const viewer of Object.values(fixture.viewers)) {
+      if (viewer === fixture.viewers.owner) continue;
+      const answer = await download(fixture.workspace.id, viewer.actor.userId);
+      expect(answer.status, viewer.name).toBeGreaterThanOrEqual(400);
+      for (const secret of [cycle.id, marker]) expect(answer.text, viewer.name).not.toContain(secret);
+    }
   });
 
   it('lists each relation once, in batches, with its type and both issues, and none of another workspace', async () => {

@@ -1,0 +1,533 @@
+// Atlassian Document Format (ADF), the JSON tree Jira Cloud returns for descriptions and comments, to the Markdown the
+// Thrustq renderer shows (apps/web/components/markdown.tsx: CommonMark and GFM, no raw HTML, links only to http, https and
+// mailto). A pure function: no input and no clock but the document, the same document gives the same text, and it never
+// throws. What it cannot keep is named in `losses`. What is supported: docs/guides/import-github.md#adf-to-markdown.
+//
+// Rules the output keeps:
+// - Text is escaped, so a word of the document can never become Markdown syntax, a raw HTML tag or a character entity.
+// - A link is kept only when its address is http, https or mailto; any other scheme drops the link and keeps its text.
+// - A mention is the plain text `@Name` (not a `mention:` link: the author of a Jira mention is not a Thrustq user).
+// - An image is never an image: a file of Jira becomes the note "Attachment not imported", an external one a link.
+// - A node this file does not know becomes its text, never an error.
+
+export interface AdfResult {
+  /** The Markdown, without a trailing newline; empty when the document has no text. */
+  readonly markdown: string;
+  /** What the Markdown no longer says, one line each, without repeats, in the order it was met. Empty when nothing was lost. */
+  readonly losses: readonly string[];
+}
+
+type Json = unknown;
+interface AdfNode {
+  readonly type: string;
+  readonly text?: string;
+  readonly content?: readonly Json[];
+  readonly attrs?: Readonly<Record<string, unknown>>;
+  readonly marks?: readonly Json[];
+}
+
+/** How deep the tree may nest before the rest is read as text; a real document nests a dozen levels at most. */
+const MAX_DEPTH = 40;
+/** How far down the words of a node are collected once it nests too deep to keep its structure. */
+const MAX_TEXT_DEPTH = 400;
+const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
+
+/** Nodes that sit inside a paragraph (a line of text). Everything else starts a block. */
+const INLINE = new Set([
+  'text',
+  'hardBreak',
+  'mention',
+  'emoji',
+  'date',
+  'status',
+  'inlineCard',
+  'mediaInline',
+  'inlineExtension',
+  'placeholder',
+]);
+
+/** Converts an ADF document (the object, or the JSON text of it) to Markdown. Anything else gives empty text and a loss. */
+export function adfToMarkdown(input: unknown): AdfResult {
+  const losses = new Set<string>();
+  const lose = (what: string) => losses.add(what);
+  const root = parseDocument(input, lose);
+  const markdown = root === null ? '' : joinBlocks(blocksOf(root.content, 0, { lose, flat: false }));
+  return { markdown, losses: [...losses] };
+}
+
+interface Context {
+  readonly lose: (what: string) => void;
+  /** On one line only (a table cell, a heading): a line break is a space. */
+  readonly flat: boolean;
+}
+
+function parseDocument(input: unknown, lose: (what: string) => void): AdfNode | null {
+  let value = input;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      lose('not an ADF document');
+      return null;
+    }
+  }
+  if (value === null || value === undefined) return null;
+  const node = asNode(value);
+  if (node === null || node.type !== 'doc') {
+    lose('not an ADF document');
+    return null;
+  }
+  return node;
+}
+
+function asNode(value: unknown): AdfNode | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.type !== 'string') return null;
+  return record as unknown as AdfNode;
+}
+
+const childrenOf = (node: AdfNode): readonly AdfNode[] =>
+  (Array.isArray(node.content) ? node.content : []).flatMap((child) => {
+    const found = asNode(child);
+    return found === null ? [] : [found];
+  });
+
+const attr = (node: AdfNode, name: string): unknown =>
+  typeof node.attrs === 'object' && node.attrs !== null ? node.attrs[name] : undefined;
+const stringAttr = (node: AdfNode, name: string): string => {
+  const value = attr(node, name);
+  return typeof value === 'string' ? value : '';
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Text
+
+/** Control characters other than the tab and the line feed (a carriage return too) are dropped: a stray byte must not reach a description. */
+const CONTROL = /[^\P{Cc}\t\n]/gu;
+
+/**
+ * Escapes what Markdown would read as syntax. A backslash before an ASCII punctuation mark is always a literal mark
+ * (CommonMark), so this holds in every context. `|` is left to the table cell, line starts to `escapeLineStarts`.
+ */
+function escapeText(value: string): string {
+  return value.replace(CONTROL, '').replace(/[\\`*_[\]<>~&]/g, '\\$&');
+}
+
+/** A line that starts with `#`, `>`, `-`, `+`, `=` or `1.` would start a heading, quote, list or rule: put a backslash in front. */
+function escapeLineStarts(value: string): string {
+  return value
+    .split('\n')
+    .map((line) => line.replace(/^([#>+\-=])/, '\\$1').replace(/^(\d{1,9})([.)])/, '$1\\$2'))
+    .join('\n');
+}
+
+const BREAK = '\\\n';
+
+/** A code span: the fence is longer than any run of backticks inside, and padded when the text starts or ends with one. */
+function codeSpan(value: string): string {
+  const text = value.replace(CONTROL, '').replace(/\n/g, ' ');
+  if (text.trim() === '') return text;
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const pad = text.startsWith('`') || text.endsWith('`') || (text.startsWith(' ') && text.endsWith(' ')) ? ' ' : '';
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
+
+/** A link target that is safe to print inside `(...)`, or null when the scheme is not http, https or mailto. */
+function safeHref(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if (!SAFE_PROTOCOLS.has(url.protocol)) return null;
+  return url.href.replace(
+    /[()\\<>\s]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Inline
+
+interface Piece {
+  /** The Markdown of the piece, marks included. */
+  readonly text: string;
+  /** The marks this piece was made with, to merge neighbours that share them. */
+  readonly key: string;
+  /** The text with no marks yet, only for a `text` node. */
+  readonly raw: string | null;
+  readonly marks: readonly Mark[];
+}
+
+interface Mark {
+  readonly type: string;
+  readonly href?: string | null;
+}
+
+const markKey = (marks: readonly Mark[]): string => marks.map((mark) => `${mark.type}:${mark.href ?? ''}`).join('|');
+
+function marksOf(node: AdfNode, ctx: Context): readonly Mark[] {
+  const found: Mark[] = [];
+  for (const raw of Array.isArray(node.marks) ? node.marks : []) {
+    const mark = asNode(raw);
+    if (mark === null) continue;
+    switch (mark.type) {
+      case 'code':
+      case 'em':
+      case 'strong':
+      case 'strike':
+        found.push({ type: mark.type });
+        break;
+      case 'link': {
+        const href = safeHref(attr(mark, 'href'));
+        if (href === null) ctx.lose('link dropped (not an http, https or mailto address)');
+        else found.push({ type: 'link', href });
+        break;
+      }
+      default:
+        ctx.lose(`mark "${mark.type}" dropped`);
+    }
+  }
+  // One order whatever the document says: code inside, then emphasis, then the link around it all.
+  const order = ['code', 'em', 'strong', 'strike', 'link'];
+  return found
+    .filter((mark, index) => found.findIndex((other) => other.type === mark.type) === index)
+    .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+}
+
+/** Emphasis markers must hug the text, so the spaces around the text stay outside them. */
+function wrap(open: string, text: string, close = open): string {
+  const lead = /^\s*/.exec(text)?.[0] ?? '';
+  const trail = text.trim() === '' ? '' : (/\s*$/.exec(text)?.[0] ?? '');
+  const body = text.trim();
+  return body === '' ? text : `${lead}${open}${body}${close}${trail}`;
+}
+
+function applyMarks(raw: string, marks: readonly Mark[], ctx: Context): string {
+  const hasCode = marks.some((mark) => mark.type === 'code');
+  let text = hasCode ? codeSpan(raw) : escapeText(raw);
+  if (ctx.flat) text = text.replace(/\n/g, ' ');
+  for (const mark of marks) {
+    if (mark.type === 'em') text = wrap('*', text);
+    else if (mark.type === 'strong') text = wrap('**', text);
+    else if (mark.type === 'strike') text = wrap('~~', text);
+    else if (mark.type === 'link') text = wrap('[', text, `](${mark.href})`);
+  }
+  return text;
+}
+
+function emojiText(node: AdfNode): string {
+  return stringAttr(node, 'text') || stringAttr(node, 'shortName');
+}
+
+/** The day of a Jira date node: a millisecond timestamp in a string, as `YYYY-MM-DD` in UTC. */
+function dateText(node: AdfNode): string {
+  const raw = attr(node, 'timestamp');
+  const millis = typeof raw === 'string' ? Number(raw) : typeof raw === 'number' ? raw : Number.NaN;
+  const date = new Date(millis);
+  return Number.isFinite(millis) && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : '';
+}
+
+/** The words of a node and everything below it, for the nodes this file does not know. */
+function plainText(node: AdfNode, depth = 0): string {
+  if (typeof node.text === 'string') return node.text;
+  if (depth > MAX_TEXT_DEPTH) return '';
+  const own = ['text', 'title', 'url', 'shortName', 'alt'].map((name) => stringAttr(node, name)).find((v) => v !== '');
+  const children = childrenOf(node);
+  if (children.length === 0) return own ?? '';
+  const block = children.some((child) => !INLINE.has(child.type));
+  return children.map((child) => plainText(child, depth + 1)).join(block ? '\n' : '');
+}
+
+function mediaNote(node: AdfNode, ctx: Context): string {
+  if (attr(node, 'type') === 'external') {
+    const href = safeHref(attr(node, 'url'));
+    if (href !== null) {
+      const label = stringAttr(node, 'alt') || stringAttr(node, 'url');
+      return `[${escapeText(label)}](${href})`;
+    }
+  }
+  ctx.lose('attachment not imported');
+  const name = stringAttr(node, 'alt');
+  return name === '' ? '_Attachment not imported_' : `_Attachment not imported: ${escapeText(name)}_`;
+}
+
+/** The pieces of one inline node (a text node with its marks is one piece; a node with children can be several). */
+function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
+  const plain = (text: string): Piece[] => [{ text, key: '', raw: null, marks: [] }];
+  switch (node.type) {
+    case 'text': {
+      const marks = marksOf(node, ctx);
+      const raw = typeof node.text === 'string' ? node.text : '';
+      return raw === '' ? [] : [{ text: '', key: markKey(marks), raw, marks }];
+    }
+    case 'hardBreak':
+      return plain(ctx.flat ? ' ' : BREAK);
+    case 'mention': {
+      const name = stringAttr(node, 'text').replace(/^@/, '').trim();
+      return plain(`@${name === '' ? 'unknown' : escapeText(name)}`);
+    }
+    case 'emoji':
+      return plain(escapeText(emojiText(node)));
+    case 'date':
+      return plain(escapeText(dateText(node)));
+    case 'status':
+      return plain(escapeText(stringAttr(node, 'text')));
+    case 'inlineCard':
+    case 'blockCard':
+    case 'embedCard': {
+      const href = safeHref(attr(node, 'url'));
+      if (href !== null) return plain(`[${escapeText(stringAttr(node, 'url'))}](${href})`);
+      ctx.lose(`${node.type} without an address dropped`);
+      return [];
+    }
+    case 'mediaInline':
+    case 'media':
+      return plain(mediaNote(node, ctx));
+    case 'placeholder':
+      return plain(escapeText(stringAttr(node, 'text')));
+    default: {
+      // Not known: its text, and a note that it was not understood.
+      ctx.lose(`node "${node.type}" read as text`);
+      if (depth >= MAX_DEPTH) return plain(escapeText(plainText(node)));
+      const inner = childrenOf(node);
+      if (inner.length === 0) return plain(escapeText(typeof node.text === 'string' ? node.text : plainText(node)));
+      return inner.flatMap((child) => inlinePieces(child, depth + 1, ctx));
+    }
+  }
+}
+
+/** One line of text from a run of inline nodes: neighbouring text with the same marks is one piece, so `**a****b**` never happens. */
+function inlineOf(nodes: readonly AdfNode[], depth: number, ctx: Context): string {
+  const pieces: Piece[] = [];
+  for (const node of nodes) {
+    for (const piece of inlinePieces(node, depth, ctx)) {
+      const last = pieces[pieces.length - 1];
+      if (piece.raw !== null && last !== undefined && last.raw !== null && last.key === piece.key) {
+        pieces[pieces.length - 1] = { ...last, raw: `${last.raw}${piece.raw}` };
+      } else pieces.push(piece);
+    }
+  }
+  const text = pieces
+    .map((piece) => (piece.raw === null ? piece.text : applyMarks(piece.raw, piece.marks, ctx)))
+    .join('');
+  // A break at the start or the end of a block says nothing, and a line may not start with spaces (four make code).
+  const lines = text
+    .split('\n')
+    .map((line) => line.replace(/^[ \t]+/, ''))
+    .join('\n');
+  return lines
+    .replace(/(\\\n)+$/, '')
+    .replace(/^(\\\n)+/, '')
+    .trim();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Blocks
+
+const joinBlocks = (blocks: readonly string[]): string => blocks.filter((block) => block !== '').join('\n\n');
+
+/** Block nodes of a container; inline nodes met on the way are gathered into paragraphs. */
+function blocksOf(nodes: readonly Json[] | undefined, depth: number, ctx: Context): string[] {
+  const out: string[] = [];
+  let run: AdfNode[] = [];
+  const flush = () => {
+    if (run.length > 0) out.push(escapeLineStarts(inlineOf(run, depth, ctx)));
+    run = [];
+  };
+  for (const raw of nodes ?? []) {
+    const node = asNode(raw);
+    if (node === null) continue;
+    if (INLINE.has(node.type)) {
+      run.push(node);
+      continue;
+    }
+    flush();
+    out.push(...blockOf(node, depth + 1, ctx));
+  }
+  flush();
+  return out.filter((block) => block !== '');
+}
+
+const indentLines = (text: string, prefix: string, firstPrefix = prefix): string =>
+  text
+    .split('\n')
+    .map((line, index) => (line === '' ? '' : `${index === 0 ? firstPrefix : prefix}${line}`))
+    .join('\n');
+
+/** A paragraph's line, as a block of its own. Used for the content of headings, cells and items. */
+const paragraphText = (node: AdfNode, depth: number, ctx: Context): string =>
+  escapeLineStarts(inlineOf(childrenOf(node), depth, ctx));
+
+function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
+  const { lose } = ctx;
+  if (depth > MAX_DEPTH) {
+    lose('nesting too deep, read as text');
+    return [escapeLineStarts(escapeText(plainText(node)).trim())];
+  }
+  const kids = () => childrenOf(node);
+  switch (node.type) {
+    case 'paragraph': {
+      const text = paragraphText(node, depth, ctx);
+      return text === '' ? [] : [text];
+    }
+    case 'heading': {
+      const raw = attr(node, 'level');
+      const level = typeof raw === 'number' ? Math.min(6, Math.max(1, Math.trunc(raw))) : 1;
+      const text = inlineOf(kids(), depth, { ...ctx, flat: true }).replace(/\n/g, ' ');
+      return text === '' ? [] : [`${'#'.repeat(level)} ${text}`];
+    }
+    case 'bulletList':
+    case 'orderedList':
+    case 'taskList':
+    case 'decisionList':
+      return listOf(node, depth, ctx);
+    case 'codeBlock': {
+      const text = childrenOf(node)
+        .map((child) => (typeof child.text === 'string' ? child.text : plainText(child)))
+        .join('')
+        .replace(CONTROL, '')
+        .replace(/\n+$/, '');
+      const language = stringAttr(node, 'language').toLowerCase();
+      const info = /^[a-z0-9_+-]{1,30}$/.test(language) ? language : '';
+      const longest = Math.max(2, ...(text.match(/^ {0,3}`{3,}/gm) ?? []).map((run) => run.trim().length));
+      const fence = '`'.repeat(longest + 1);
+      return [`${fence}${info}\n${text}\n${fence}`];
+    }
+    case 'blockquote':
+      return quote(blocksOf(node.content, depth, ctx));
+    case 'panel':
+      lose('panel shown as a quote');
+      return quote(blocksOf(node.content, depth, ctx));
+    case 'rule':
+      return ['---'];
+    case 'table':
+      return tableOf(node, depth, ctx);
+    case 'mediaSingle':
+    case 'mediaGroup':
+      return blocksOf(node.content, depth, ctx);
+    case 'media':
+      return [mediaNote(node, ctx)];
+    case 'caption':
+      return blocksOf([{ type: 'paragraph', content: node.content }], depth, ctx);
+    case 'blockCard':
+    case 'embedCard': {
+      const text = inlineOf([node], depth, ctx);
+      return text === '' ? [] : [text];
+    }
+    case 'expand':
+    case 'nestedExpand': {
+      const title = stringAttr(node, 'title');
+      const head = title === '' ? [] : [wrap('**', escapeLineStarts(escapeText(title)))];
+      return [...head, ...blocksOf(node.content, depth, ctx)];
+    }
+    case 'layoutSection':
+    case 'layoutColumn':
+    case 'bodiedExtension':
+      if (node.type === 'bodiedExtension')
+        lose(`macro "${stringAttr(node, 'extensionKey') || 'unknown'}" read as text`);
+      return blocksOf(node.content, depth, ctx);
+    case 'extension': {
+      lose(`macro "${stringAttr(node, 'extensionKey') || 'unknown'}" read as text`);
+      const text = stringAttr(node, 'text');
+      return text === '' ? [] : [escapeLineStarts(escapeText(text))];
+    }
+    default: {
+      lose(`node "${node.type}" read as text`);
+      const inner = childrenOf(node);
+      if (inner.length > 0) return blocksOf(node.content, depth, ctx);
+      const text = escapeText(plainText(node)).trim();
+      return text === '' ? [] : [escapeLineStarts(text)];
+    }
+  }
+}
+
+const quote = (blocks: readonly string[]): string[] => {
+  const text = joinBlocks(blocks);
+  if (text === '') return [];
+  return [
+    text
+      .split('\n')
+      .map((line) => (line === '' ? '>' : `> ${line}`))
+      .join('\n'),
+  ];
+};
+
+function listOf(node: AdfNode, depth: number, ctx: Context): string[] {
+  const ordered = node.type === 'orderedList';
+  const rawStart = attr(node, 'order');
+  const start = typeof rawStart === 'number' && rawStart >= 0 && rawStart <= 999_999_999 ? Math.trunc(rawStart) : 1;
+  const items: string[] = [];
+  let number = start;
+  let any = false;
+  for (const item of childrenOf(node)) {
+    const isTask = item.type === 'taskItem';
+    if (item.type !== 'listItem' && item.type !== 'taskItem' && item.type !== 'decisionItem') {
+      // A task list may hold a nested task list next to its items: it goes under the item before it.
+      if (item.type === 'taskList' && items.length > 0) {
+        const nested = listOf(item, depth + 1, ctx).join('\n');
+        items[items.length - 1] = `${items[items.length - 1]}\n${indentLines(nested, '  ')}`;
+        continue;
+      }
+      ctx.lose(`node "${item.type}" read as text`);
+    }
+    const body = itemBody(item, depth, ctx);
+    let marker = '- ';
+    if (ordered) marker = `${number}. `;
+    if (isTask) marker = `- [${stringAttr(item, 'state') === 'DONE' ? 'x' : ' '}] `;
+    number += 1;
+    any = true;
+    items.push(body === '' ? marker.trimEnd() : indentLines(body, ' '.repeat(marker.length), marker));
+  }
+  return any ? [items.join('\n')] : [];
+}
+
+/** The text of one list item: its paragraphs, a nested list straight under the line before it. */
+function itemBody(item: AdfNode, depth: number, ctx: Context): string {
+  const blocks = blocksOf(item.content, depth, ctx);
+  const isList = (block: string) => /^(?:[-+*]|\d+[.)]) /.test(block);
+  let text = '';
+  blocks.forEach((block, index) => {
+    if (index === 0) text = block;
+    else text += `${isList(block) && !isList(blocks[index - 1] ?? '') ? '\n' : '\n\n'}${block}`;
+  });
+  return text;
+}
+
+/** One line from the blocks of a table cell: a cell holds a line of text in Markdown. */
+function cellText(cell: AdfNode, depth: number, ctx: Context): string {
+  const blocks = blocksOf(cell.content, depth, { ...ctx, flat: true });
+  return blocks
+    .join(' ')
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/\|/g, '\\|')
+    .trim();
+}
+
+function tableOf(node: AdfNode, depth: number, ctx: Context): string[] {
+  const rows = childrenOf(node)
+    .filter((row) => row.type === 'tableRow')
+    .map((row) => childrenOf(row).filter((cell) => cell.type === 'tableCell' || cell.type === 'tableHeader'));
+  if (rows.length === 0) return blocksOf(node.content, depth, ctx);
+  const grid = rows.map((cells) =>
+    cells.flatMap((cell) => {
+      const colspan = attr(cell, 'colspan');
+      const rowspan = attr(cell, 'rowspan');
+      const span = typeof colspan === 'number' && colspan > 1 ? Math.min(Math.trunc(colspan), 50) : 1;
+      if (span > 1 || (typeof rowspan === 'number' && rowspan > 1)) ctx.lose('merged table cells split');
+      return [cellText(cell, depth + 1, ctx), ...Array.from({ length: span - 1 }, () => '')];
+    }),
+  );
+  const width = Math.max(1, ...grid.map((row) => row.length));
+  const full = grid.map((row) => [...row, ...Array.from({ length: width - row.length }, () => '')]);
+  // GFM wants a header row. A first row of header cells is it; otherwise the header is empty and every row is a body row.
+  const firstIsHeader = (rows[0] ?? []).length > 0 && (rows[0] ?? []).every((cell) => cell.type === 'tableHeader');
+  const header = firstIsHeader ? (full[0] ?? []) : Array.from({ length: width }, () => '');
+  const body = firstIsHeader ? full.slice(1) : full;
+  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`.replace(/ {2,}\|/g, ' |');
+  return [[line(header), line(Array.from({ length: width }, () => '---')), ...body.map(line)].join('\n')];
+}

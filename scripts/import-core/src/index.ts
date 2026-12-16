@@ -1,5 +1,6 @@
 // The shared importer core (#452). A source builds an `ImportSource` (see source.ts); `runImport`, `runVerify` and
 // `formatReport` do the rest. How to add a source: docs/guides/import-github.md#for-developers.
+export * from './adf.ts';
 export * from './client.ts';
 export * from './report.ts';
 export * from './run.ts';

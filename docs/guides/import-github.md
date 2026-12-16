@@ -140,6 +140,7 @@ The importer has two parts. **`scripts/import-core/`** (`@thrustq/import-core`, 
 | --- | --- |
 | `client.ts` | The API client: the token only in the `Authorization` header and scrubbed from every message, pacing under the write limit (50 writes a minute), a `429` waits for `Retry-After`, a network error or `5xx` is retried up to 5 times with a growing wait, `idempotencyKey(prefix, scope, item)`, `parseBaseUrl`, `checkToken` |
 | `text.ts` | The limits of the API, `clip`, `labelColor`, the mapping file (`parseMapping`), and the header that is the identity: `headerLine(source, id, url)` and `parseHeader(source, description)` |
+| `adf.ts` | `adfToMarkdown(adf)`: Jira's description format (ADF) to the Markdown Thrustq shows, and a list of what it lost ([below](#adf-to-markdown)) |
 | `structure.ts` | `planStructure`: the [one level rule](#one-level-of-sub-issues), parent before sub-issues, loops broken |
 | `source.ts` | The interface a source implements (below) |
 | `run.ts` | `prepare` and `runImport`: workspace, team and projects of the mapping, what is already there, labels, issues, comments, the report, the stop after 10 failures in a row or a `401`/`403` |
@@ -169,3 +170,38 @@ Then a source needs a command like `scripts/import-github-issues/src/main.ts`: r
 - Tests: `pnpm --filter @thrustq/import-core test` and `pnpm --filter @thrustq/import-github-issues test`. Both are part of `pnpm check` (`pnpm test` runs every package), with a fake `gh` and a fake API; no network. The core's own tests cover pacing, retries, the header, the idempotency key, the structure rule and a whole run with a source that is not GitHub.
 - The files of the core are imported by relative path (`../../import-core/src/index.ts`), not as a package dependency: Node strips the types of a `.ts` file only outside `node_modules`, and these scripts run straight from the source.
 - The one thing the issue API lacked is creating a label: `POST /api/workspaces/{workspaceId}/labels` (`label.create`) was added for this script, through the mutation registry, with contract tests and in the [leak suite](leak-suite.md). See [the issue API](api.md#write).
+
+### ADF to Markdown
+
+Jira Cloud returns descriptions and comments as ADF, a JSON tree. `adfToMarkdown(adf)` in `import-core/src/adf.ts` ([#455](https://github.com/Hagrid862/Thrustq/issues/455)) is the pure converter the Jira source ([#458](https://github.com/Hagrid862/Thrustq/issues/458)) uses. It takes the document (the object, or its JSON text) and returns `{ markdown, losses }`. It never throws and never calls anything: the same document gives the same text. `losses` lists, once each and in the order met, what the Markdown no longer says; an importer can count them in its report. The text is not cut here: the importer clips it to `TEXT_MAX` as it does for any description.
+
+| ADF | Markdown | Loss noted |
+| --- | --- | --- |
+| `paragraph`, `text`, `hardBreak` | paragraphs, a `\` line break (a space inside a heading or a table cell); an empty paragraph is dropped | |
+| `heading` (1 to 6) | `#` to `######` | |
+| `strong`, `em`, `strike`, `code` marks | `**`, `*`, `~~`, a code span (its fence is longer than any backticks inside) | |
+| `link` mark | `[text](url)` for `http:`, `https:` and `mailto:` only; the address is normalised and `(`, `)`, `<`, `>` and spaces are percent-encoded | other schemes (`javascript:`, `data:`, `file:`, a relative address): the text stays, the link goes |
+| `bulletList`, `orderedList` (with `order`), nested | `-` and `1.` lists, nested by indentation | |
+| `taskList`, `taskItem` | `- [ ]` and `- [x]` | |
+| `decisionList`, `decisionItem` | a bullet list | |
+| `codeBlock` | a fenced block, the language kept when it is plain letters, digits, `_`, `+` or `-` | |
+| `blockquote` | `>` quote | |
+| `panel` | a quote (its type, `info`, `warning`, ..., is dropped) | `panel shown as a quote` |
+| `rule` | `---` | |
+| `table`, `tableRow`, `tableHeader`, `tableCell` | a GFM table. A first row of header cells is the header; with none the header row is empty. A cell is one line (its paragraphs joined by a space, a `\|` for a pipe) | `merged table cells split` (a `colspan` becomes empty cells, a `rowspan` is lost) |
+| `mention` | the plain text `@Name`. Not a `mention:` link ([P9](../roadmap-post-mvp.md#decisions)): the author of a Jira mention is not a Thrustq user, and the account id is never written | |
+| `emoji` | the character, else its `:short_name:` | |
+| `date` | `YYYY-MM-DD` (UTC) | |
+| `status` | its text | |
+| `inlineCard`, `blockCard`, `embedCard` | a link to its address, when it is `http`, `https` or `mailto` | `inlineCard without an address dropped` (also for a card with an unsafe address) |
+| `mediaSingle`, `mediaGroup`, `media`, `mediaInline`, `caption` | a file of Jira (an attachment: the importer does not copy files) is the line _Attachment not imported: name_; an external image is a link, never an image; a caption is a paragraph | `attachment not imported` |
+| `expand`, `nestedExpand` | the title in bold, then the content (the folding is lost) | |
+| `layoutSection`, `layoutColumn` | the columns one after the other | |
+| `extension`, `bodiedExtension`, `inlineExtension` (macros) | the `text` of the macro, or its content | `macro "<key>" read as text` |
+| other marks (`underline`, `textColor`, `subsup`, `backgroundColor`, `annotation`, ...) | the text without the mark | `mark "<type>" dropped` |
+| any other node | its content as blocks or inline text, else its `text`, `title`, `url` or `alt` attribute | `node "<type>" read as text` |
+| not an ADF document (a string that is not JSON, a node that is not `doc`) | empty text | `not an ADF document` |
+
+What the output never holds, so the [safe renderer](../../apps/web/components/markdown.tsx) shows it as written: raw HTML or an entity (`<`, `&` and the characters Markdown reads as syntax are escaped, so a word of the document is never a tag or a link), an image, a footnote, a `mention:` link, or a link to anything but `http`, `https` or `mailto`. A line that would start a heading, list or quote gets a backslash, and a line never starts with four spaces. Nesting deeper than 40 levels is read as text.
+
+Tests: `import-core/src/adf.test.ts` runs one hand-made, Jira-shaped document per node and mark (`adf.fixtures.ts`, each with its Markdown, its losses and what the renderer shows of it), plus hostile and broken input. `apps/web/components/markdown-adf.test.tsx` renders every fixture through the real `Markdown` component and checks the words, the elements and the links. No fixture was fetched from Jira, and no test calls it.

@@ -25,7 +25,7 @@ Everything of the workspace, private projects and archived projects included (an
 
 Not in the file: webhooks (#440; their secrets, even encrypted, never leave the server) and their deliveries, invitations, the "new" markers of assigned issues, notifications, subscriptions and notification switches (personal to each person), sign-in and session data, and the sync change log. They are not workspace content.
 
-Not in the file yet: cycles (the team's cycle settings, the `cycle` rows and each issue's `cycle_id`). Issues can be in a cycle since [#421](https://github.com/Hagrid862/Thrustq/issues/421); the file still leaves it out, and an issue's `cycle_changed` Activity entries carry cycle ids that the file cannot resolve. They arrive as a new `version` of the format (open point 9 of [cycles](../product/cycles.md#open-points)).
+Cycles are in the file ([#473](https://github.com/Hagrid862/Thrustq/issues/473), [cycles](../product/cycles.md)): each team's cycle settings, the `cycles` list and each issue's `cycleId`. This made the file `version` `2`; see [`format`, `version`](#format-version).
 
 Relations between issues are in the file ([#430](https://github.com/Hagrid862/Thrustq/issues/430), roadmap rule P15): the `relations` list at the end. It is a new member, so `version` stays `1`: a reader that knows version 1 ignores it, as the format promises.
 
@@ -34,25 +34,28 @@ The schemas are `workspaceExportSchema` and its parts in [`packages/shared/src/e
 ```jsonc
 {
   "format": "thrustq-workspace-export",
-  "version": 1,
+  "version": 2,
   "exportedAt": "2026-12-13T09:30:00.000Z",
   "workspace": { "id": "…", "name": "Acme", "slug": "acme", "createdAt": "…" },
   "members": [ /* … */ ],
   "teams": [ /* … */ ],
   "projects": [ /* … */ ],
   "labels": [ /* … */ ],
+  "cycles": [ /* … */ ],
   "issues": [ /* … */ ],
   "relations": [ /* … */ ]
 }
 ```
 
-The file starts with the small lists and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
+The file starts with the small lists (`members`, `teams`, `projects`, `labels`, `cycles`) and ends with `issues`, the large one, and `relations`, which can be long too. Each element of an array is on a line of its own, so the file can be read with `jq`, or line by line, as well as with a JSON parser.
 
 All ids are UUIDs. All timestamps are UTC, ISO 8601 with milliseconds. A reference to a person or a row is its `id`.
 
 ### `format`, `version`
 
-`format` is always `thrustq-workspace-export`. `version` is `1`. A later version that renames, removes or changes the meaning of a member bumps it; adding a member does not. Read the members you know and ignore the others.
+`format` is always `thrustq-workspace-export`. `version` is `2`. A later version that renames, removes or changes the meaning of a member bumps it; adding a member does not. Read the members you know and ignore the others.
+
+Version 2 added cycles (#473) and is the one exception to "adding a member does not bump": a version 1 file has no `cycleId`, and that must not be read as "the issue is in no cycle". Everything else in version 2 is as in version 1, so a reader of version 1 that ignores the new members reads a version 2 file, but it should check `version` before it treats a missing `cycleId` as "none". `workspaceExportSchema` accepts both versions: for a version 1 file `cycles` is `[]`, `cycleId` is `null` and the team's cycle settings read as the defaults. Relations (#430) are older than this and arrived without a bump.
 
 ### `members`
 
@@ -74,6 +77,9 @@ Everyone who has been in the workspace, in the order they joined, former members
 | `id`, `name`, `createdAt` | | |
 | `defaultProjectId` | uuid | The team's Triage project |
 | `memberIds` | uuid[] | Current members of the team (`userId`s) |
+| `cyclesEnabled` | boolean | Cycles are on for the team (version 2) |
+| `cycleLengthWeeks` | integer | 1 to 4. Stored also while cycles are off, for the next time (version 2) |
+| `cycleStartWeekday` | integer | 0 (Sunday) to 6 (Saturday) (version 2) |
 
 ### `projects`
 
@@ -91,6 +97,19 @@ In the order of their prefixes.
 ### `labels`
 
 Workspace-wide: `id`, `name`, `color` (`red`, `blue`, `purple`, `orange`, `green`), `createdAt`.
+
+### `cycles`
+
+Version 2. Every cycle that is still stored, of every team, past and upcoming ones too, in the order of `teams` and then by `number`. It is there so that `cycleId` and the cycle ids in `cycle_changed` and `cycle_rollover` Activity entries (`data.from`, `data.to`) resolve. A cycle that was removed (an empty upcoming one, when cycles were turned off) is gone, and an old entry can still name it. Cycles are team data: they are read through the same view as `teams`, so a cycle of a team the person cannot see is left out. The export is for owners, who see every team, so the filter changes nothing for them today; it is there because the file must never carry what the person cannot see.
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid | |
+| `teamId` | uuid | An entry of `teams` |
+| `number` | integer | The team's own, from 1; never changes |
+| `name` | string or null | Null: shown as "Cycle {number}" |
+| `startsOn`, `endsOn` | `YYYY-MM-DD` | Whole days in UTC; the last day belongs to the cycle |
+| `createdAt` | timestamp | |
 
 ### `issues`
 
@@ -110,6 +129,7 @@ Grouped by project in the order of `projects`, then by number.
 | `parentId` | uuid or null | The parent issue's `id`, in the same project |
 | `dueDate` | `YYYY-MM-DD` or null | No time zone |
 | `labelIds` | uuid[] | |
+| `cycleId` | uuid or null | The `id` of an entry of `cycles` (version 2). Null: in no cycle |
 | `createdAt`, `updatedAt` | timestamp | |
 | `comments` | array | Oldest first, below |
 | `activity` | array | Oldest first, below |

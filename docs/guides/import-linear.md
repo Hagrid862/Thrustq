@@ -38,7 +38,9 @@ node scripts/import-linear/src/main.ts
 node scripts/import-linear/src/main.ts --verify
 ```
 
-Options: `--dry-run`, `--verify`, `--limit N`, `--team KEY` (a Linear team by its key, `ENG`; repeat it for more teams; default: every team the key can see), `--workspace ID` (the Thrustq workspace, default: the one of the token's person), `--mapping FILE` (default: `scripts/import-linear/mapping.json`), `--sample N` (with `--verify`, how many issues to list, default 20), `--help`. The exit code is `0` when nothing failed and `1` otherwise.
+Options: `--dry-run`, `--verify`, `--limit N` (applied after Linear is read, which is always in full), `--team KEY` (a Linear team by its key, `ENG`; repeat it for more teams; default: every team the key can see), `--workspace ID` (the Thrustq workspace, default: the one of the token's person), `--mapping FILE` (default: `scripts/import-linear/mapping.json`), `--sample N` (with `--verify`, how many issues to list, default 20), `--help`. The exit code is `0` when nothing failed and `1` otherwise.
+
+`--limit` is applied after Linear has been read, so the dry run, the trial, the real run, the second run and `--verify` each read the whole workspace first: a trial of 10 issues writes only 10, but it does not start sooner on a big workspace.
 
 A real run prints one line per issue (`created  ENG-12 → WEB-7`, `skip     ENG-12 is WEB-7`) and ends with the report of the core (issues, comments and labels created, skipped and failed, new issues by project, every failure), then [what could not be mapped](#what-could-not-be-mapped).
 
@@ -113,7 +115,7 @@ Linear nests sub-issues as deep as it likes. Thrustq has one level: an issue is 
 - Every other top-level issue goes to the **Triage** project of the team named in `triageTeam`.
 - A sub-issue is always in its parent's project.
 - The run **stops before writing anything** when the team or a project is not found, with all the problems in one message. Make them first, or point the file at the ones you have.
-- A name in the file that no Linear team or project has is a **warning** (it is almost always a typo, and the issues would go to Triage instead).
+- A name in the file that no Linear team or project has is a **warning** (it is almost always a typo, and the issues would go to Triage instead). With `--team` the warning is off, because only the issues of those teams are read and a project of another team could not be told from a typo.
 
 ## What could not be mapped
 

@@ -27,7 +27,8 @@ const USAGE = `Imports a Linear workspace into Thrustq, once and safely to repea
 Options:
   --dry-run          Print what would be done, write nothing (a Read only token is enough)
   --verify           Compare Thrustq with Linear and list differences (a Read only token is enough)
-  --limit N          Only the first N issues (a parent always comes before its sub-issues)
+  --limit N          Only the first N issues (a parent always comes before its sub-issues). Linear is still read in full
+                     first, every time, so a trial is not quicker to start on a big workspace
   --team KEY         Only the issues of this Linear team (its key, for example ENG). Repeat it for more teams.
                      Default: every team the key can see
   --workspace ID     The Thrustq workspace (default: the one of the token's person)
@@ -52,8 +53,13 @@ export interface Connections {
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
-/** The mapping names a Linear team or project that the workspace does not have: almost always a typo. */
-export function mappingWarnings(mappingKeys: readonly string[], data: LinearData): string[] {
+/**
+ * The mapping names a Linear team or project that the workspace does not have: almost always a typo. The project names
+ * come from the issues that were read, and with `--team` (`onlyTeams`) those are the issues of the chosen teams only: a
+ * project of another team would be called a typo, so nothing is judged then.
+ */
+export function mappingWarnings(mappingKeys: readonly string[], data: LinearData, onlyTeams = false): string[] {
+  if (onlyTeams) return [];
   const names = new Set<string>();
   for (const team of data.teams) {
     names.add(team.key.toLowerCase());
@@ -110,8 +116,9 @@ export async function main(
   try {
     const mapping = parseMapping(JSON.parse(await readFile(values.mapping ?? DEFAULT_MAPPING, 'utf8')));
     write('Reading Linear…');
-    const data = await readLinear(linear, values.team === undefined || values.team.length === 0 ? null : values.team);
-    for (const line of mappingWarnings(Object.keys(mapping.projects), data)) write(clean(line));
+    const teams = values.team === undefined || values.team.length === 0 ? null : values.team;
+    const data = await readLinear(linear, teams);
+    for (const line of mappingWarnings(Object.keys(mapping.projects), data, teams !== null)) write(clean(line));
     const { source, notes } = linearSource(data, mapping);
     const options: ImportOptions = {
       dryRun: values['dry-run'] === true,

@@ -72,6 +72,18 @@ describe('the command', () => {
     expect(text).not.toContain('warning: the mapping has "Platform"');
   });
 
+  it('does not call a project of another team a typo when --team limits the issues read', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'import-linear-')), 'mapping.json');
+    writeFileSync(file, JSON.stringify({ triageTeam: 'Core', projects: { 'Mobile app': 'WEB', Platfrom: 'API' } }));
+    // "Mobile app" is a project of the MOB team, and only ENG is read.
+    const team = await run(['--dry-run', '--team', 'ENG', '--mapping', file]);
+    expect(team.text).not.toContain('warning: the mapping has');
+    // Without --team the same file is checked, and the typo is found.
+    const all = await run(['--dry-run', '--mapping', file]);
+    expect(all.text).toContain('warning: the mapping has "Platfrom"');
+    expect(all.text).not.toContain('warning: the mapping has "Mobile app"');
+  });
+
   it('never prints either key, not even when Linear text or an error holds them', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'import-linear-fixtures-'));
     cpSync(FIXTURES, dir, { recursive: true });

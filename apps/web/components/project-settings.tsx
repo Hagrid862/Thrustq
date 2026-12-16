@@ -8,7 +8,6 @@ import {
   addProjectMember,
   archiveProject,
   projectFailureText,
-  removalImpactText,
   removeProjectMember,
   renameProject,
   renameProjectMessage,
@@ -33,6 +32,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { MakePrivateDialog } from './make-private-dialog';
+import { RemoveProjectMemberDialog } from './remove-project-member-dialog';
 import { RenameForm } from './rename-form';
 import { SegmentedControl } from './segmented-control';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
@@ -326,7 +326,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                     isYou={user.id === identity?.userId}
                     unavailable={unavailable}
                     onRemove={(returnFocus) =>
-                      // Counted when the dialog opens, in the local copy: the sentence doesn't change under the person.
+                      // Counted when the dialog opens, in the local copy: what it says offline. Online, the server counts.
                       setFlow({
                         kind: 'remove',
                         userId: user.id,
@@ -426,24 +426,20 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         </ConfirmDialog>
       )}
       {removing && (
-        <ConfirmDialog
+        <RemoveProjectMemberDialog
           key={removing.userId}
-          open
-          tone="danger"
-          title={`Remove ${removingName} from the project?`}
-          confirmLabel={`Remove ${removingName}`}
+          projectId={project.id}
+          projectName={project.name}
+          userId={removing.userId}
+          name={removingName}
+          owner={roleOf(removing.userId) === 'owner'}
+          localAssigned={removing.assignedIssues}
+          online={online}
           unavailable={unavailable ?? undefined}
           returnFocus={removing.returnFocus}
           onConfirm={() => remove(removing.userId)}
-          onOpenChange={(open) => {
-            if (!open) setFlow(null);
-          }}
-        >
-          {removalImpactText(removingName, project.name, {
-            owner: roleOf(removing.userId) === 'owner',
-            assignedIssues: removing.assignedIssues,
-          })}
-        </ConfirmDialog>
+          onClose={() => setFlow(null)}
+        />
       )}
     </>
   );

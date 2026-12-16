@@ -92,17 +92,22 @@ describe('the project contract', () => {
     ]);
   });
 
-  it('has one project route, the dry run of an access change, and no route that takes a prefix besides creating a workspace', () => {
+  it('has two project routes, the dry runs of an access change and of a member’s removal, and no route that takes a prefix besides creating a workspace', () => {
     const document = JSON.parse(readFileSync(new URL('../../../openapi.json', import.meta.url), 'utf8')) as {
       paths: Record<string, Record<string, { requestBody?: unknown }>>;
       components: { schemas: Record<string, unknown> };
     };
-    // Besides the dry run, the read-only list of the projects a token or a session may see (#405): it takes no prefix.
+    // Besides the dry runs (of an access change, of a member's removal), the read-only list of the projects a token or a
+    // session may see (#405): it takes no prefix.
     expect(
       Object.keys(document.paths)
         .filter((path) => /project|prefix|triage/i.test(path))
         .sort(),
-    ).toEqual(['/api/projects/{projectId}/access-impact', '/api/workspaces/{workspaceId}/projects']);
+    ).toEqual([
+      '/api/projects/{projectId}/access-impact',
+      '/api/projects/{projectId}/members/{userId}/removal-impact',
+      '/api/workspaces/{workspaceId}/projects',
+    ]);
     const resolve = (node: unknown): unknown => {
       const ref = (node as { $ref?: string } | undefined)?.$ref;
       return ref ? document.components.schemas[ref.slice(ref.lastIndexOf('/') + 1)] : node;

@@ -67,6 +67,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'owner-actions.spec.ts',
   },
   'POST /api/projects/{projectId}/access-impact': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'GET /api/projects/{projectId}/members/{userId}/removal-impact': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   'GET /api/invitations': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'POST /api/invitations': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/invitations/link': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },

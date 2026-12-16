@@ -146,10 +146,11 @@ export function accessImpactText(projectName: string, names: readonly string[], 
 
 /**
  * The body of the remove dialog for a member of a private project (F15, step 1): "Ana will lose access to Web. 3 issues
- * assigned to Ana will be unassigned." There is no impact endpoint for it (`access-impact` answers nothing for a project
- * whose access doesn't change), so the number is counted in the local copy: every issue of a project an owner can see
- * is in it, and D9 unassigns exactly the issues assigned to someone who can no longer see the project. An owner keeps
- * seeing every project, so removing one from the list changes nothing for them.
+ * assigned to Ana will be unassigned." `assignedIssues` is the number
+ * `GET /api/projects/{id}/members/{userId}/removal-impact` answered, which counts every issue; with no connection it is
+ * the count in the local copy, which may miss issues (#182). D9 unassigns exactly the issues assigned to someone who
+ * can no longer see the project. An owner keeps seeing every project, so removing one from the list changes nothing for
+ * them.
  */
 export function removalImpactText(
   name: string,

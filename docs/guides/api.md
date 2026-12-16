@@ -167,7 +167,7 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 | `POST /api/issues/{idOrKey}/relations` | `issue_relation.add` | `{ "type", "related_issue" }`, answers the issue with its [relations](#relations). Adding one that exists is fine |
 | `DELETE /api/issues/{idOrKey}/relations/{relationId}` | `issue_relation.remove` | The `id` the issue lists the relation with. Answers the issue. A relation that is not on this issue is `404` |
 | `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as. A [mention](#mentions) in the body tells the person |
-| `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); any current member may make a label, as in the app |
+| `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); the MCP tool `create_label` uses it too; any current member may make a label, as in the app |
 
 ```bash
 # Make an issue in a project, assigned, with a label

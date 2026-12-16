@@ -14,6 +14,7 @@ import {
   memberListSchema,
   projectListSchema,
   searchResultSchema,
+  statusListSchema,
   teamListSchema,
   uuidSchema,
 } from '@thrustq/shared';
@@ -335,6 +336,24 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       const { workspaceId } = await ctx.me();
       const { labels } = await ctx.api.get(`/api/workspaces/${workspaceId}/labels`, labelListSchema);
       return pageOf(labels, args.limit, args.cursor);
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'list_statuses',
+    {
+      title: 'List statuses',
+      description:
+        'List the statuses an issue can have, in workflow order, with their display names, and the priorities, highest first. ' +
+        'The ids are the values that list_issues (status, priority), create_issue and set_issue_status take. The workflow is the same for every team and project.',
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    async () => {
+      const { workspaceId } = await ctx.me();
+      return ctx.api.get(`/api/workspaces/${workspaceId}/statuses`, statusListSchema);
     },
   );
 }

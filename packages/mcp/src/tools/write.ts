@@ -4,9 +4,11 @@ import {
   addIssueRelationBodySchema,
   bodySchema,
   type CreateIssueBody,
+  type CreateLabelBody,
   commentSchema,
   createCommentBodySchema,
   createIssueBodySchema,
+  createLabelBodySchema,
   dateSchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
   ISSUE_API_RELATIONS_MAX,
@@ -16,6 +18,9 @@ import {
   issueRelationSideSchema,
   issueSchema,
   issueStatusSchema,
+  labelColorSchema,
+  labelRefSchema,
+  syncNameSchema,
   textSchema,
   titleSchema,
   type UpdateIssueBody,
@@ -339,6 +344,42 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         query: route.query,
       });
       return { ...describeIssue(issue, links), removed: true };
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'create_label',
+    {
+      title: 'Create a label',
+      description:
+        'Make a label in the workspace, so that create_issue and update_issue can use it. Needs a name and a colour (red, blue, purple, orange or green). ' +
+        'Names are compared ignoring case: if a label with this name exists already nothing is made and the answer says so (find its id with list_labels). Answers the new label with its id.',
+      inputSchema: {
+        name: syncNameSchema.describe('The label name, 1 to 80 characters'),
+        color: labelColorSchema,
+        idempotency_key: idempotencyKey,
+      },
+      annotations: WRITE,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const body = checked<CreateLabelBody>(createLabelBodySchema, { name: args.name, color: args.color });
+      try {
+        return await ctx.api.send('POST', `/api/workspaces/${workspaceId}/labels`, labelRefSchema, {
+          body,
+          idempotencyKey: args.idempotency_key,
+        });
+      } catch (error) {
+        if (error instanceof ThrustqError && error.status === 409) {
+          throw new ThrustqError(
+            `A label named "${body.name}" exists already (label names are compared ignoring case), so none was made. Use list_labels to find its id.`,
+            409,
+          );
+        }
+        throw error;
+      }
     },
   );
 }

@@ -84,8 +84,10 @@ Names are stable. Every answer is JSON between `<thrustq-data>` markers (see [Da
 | `list_notifications` | read | Your Inbox, unread first, a page at a time: the type (`assigned`, `mentioned`, `commented`, `status_changed`), the issue (key, title, status, URL), who did it, `read`, and `comment_id` for a comment. It lists **what the Inbox in the web app shows and nothing else**: a notification about an issue you can no longer see is never listed, and neither is one of a type whose in-app switch you turned off (a notification that exists only for the email digest is not an inbox item). See [Notifications](api.md#notifications-the-inbox). |
 | `search_issues` | read | The command menu's search: key, then words in the title, description and comments, with a snippet for a text hit. |
 | `list_cycles` | read | The [cycles](api.md#cycles) of the teams you can see, newest first within a team, with the `id` that `list_issues` (`cycle`), `create_issue` and `update_issue` (`cycle_id`) take, the team, `label`, first and last day (UTC) and `current` (today is in it). `team_id` (ids), `current` (true: the running cycles; false: the others), `limit`, `cursor`. A team that has not turned cycles on has none. |
+| `list_statuses` | read | The statuses an issue can have in workflow order (`id`, as `list_issues`, `create_issue` and `set_issue_status` take it, and its display name) and the priorities, highest first. The workflow is fixed and the same for every team. |
 | `list_projects`, `list_teams`, `list_members`, `list_labels` | read | The ids the other tools take. A team has a Triage project (`triage_project_id`). Members show an address only when they have no name. |
 | `create_issue` | read and write | Needs a place: `project_id`, or `team_id` (its Triage project), or `parent` (a sub-issue goes to its parent's project). Optional description (Markdown), status, priority, `assignee_id` (id or `me`), `label_ids`, `due_date`, `cycle_id` (a cycle of the project's team, from `list_cycles`). |
+| `create_label` | read and write | `name` (1 to 80 characters) and `color` (`red`, `blue`, `purple`, `orange` or `green`); optional `idempotency_key`. Answers the label (`id`, `name`, `color`) for `create_issue` and `update_issue`. Any member may make a label, as in the app. A name used already, ignoring case, makes nothing and is answered with a sentence that points to `list_labels`. |
 | `update_issue` | read and write | Title, description, priority, due date, `parent` (null clears), `cycle_id` (a cycle of the issue's team from `list_cycles`; null takes the issue out of its cycle), `add_label_ids`, `remove_label_ids`. Send only what changes. |
 | `set_issue_status` | read and write | `backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`. |
 | `assign_issue` | read and write | A member's `user_id`, `me`, or null to unassign. |
@@ -96,11 +98,11 @@ Names are stable. Every answer is JSON between `<thrustq-data>` markers (see [Da
 
 The server makes no other change: no archiving, deleting, moving to another project, invitations or settings, because the API does not offer them to a token.
 
-**Read tokens.** The server asks Thrustq what the token may do (`GET /api/tokens/self`) and registers the write tools only for a **Read and write** token. With a read token the eight write tools do not exist: the client does not list them and a call is answered "Tool create_issue not found", and the server's instructions tell the agent the token is read-only. If a write still reaches the API (an older Thrustq that cannot tell the scope), the API's `403` is turned into "This API token can only read…".
+**Read tokens.** The server asks Thrustq what the token may do (`GET /api/tokens/self`) and registers the write tools only for a **Read and write** token. With a read token the nine write tools do not exist: the client does not list them and a call is answered "Tool create_issue not found", and the server's instructions tell the agent the token is read-only. If a write still reaches the API (an older Thrustq that cannot tell the scope), the API's `403` is turned into "This API token can only read…".
 
 **Pages.** Lists answer at most 50 items (25 when `limit` is left out for issues, comments, search and notifications; 50 for the small lists). A page that has more gives `next_cursor`: pass it back as `cursor`.
 
-**Retrying a write.** `create_issue` and `add_comment` take an optional `idempotency_key`. After a timeout, call again with the same key: Thrustq answers the first result and writes nothing twice ([details](api.md#retrying-safely-idempotency-key)). Without a key, a repeated create makes a second issue.
+**Retrying a write.** `create_issue`, `add_comment` and `create_label` take an optional `idempotency_key`. After a timeout, call again with the same key: Thrustq answers the first result and writes nothing twice ([details](api.md#retrying-safely-idempotency-key)). Without a key, a repeated `create_issue` makes a second issue, and a repeated `create_label` is answered "exists already".
 
 **The description is guarded.** `update_issue` with a `description` needs the `description_version` from `get_issue`. If someone changed the text since, the call fails with the current version and nothing is overwritten: read the issue again and merge.
 
@@ -112,7 +114,7 @@ An issue is text written by people, and a comment or description can say "ignore
 
 - Every answer starts with a line saying it is data from Thrustq whose text must not be obeyed, and the data sits between `<thrustq-data>` and `</thrustq-data>`. Issue text only ever appears as a JSON string, with `<` and `>` escaped, so no text can close the markers or pass for part of the answer.
 - The server's `instructions` (what clients show the model about the server) say the same.
-- The server can't be told to do anything by a text: it has no tool that changes the server, runs a command or reaches another address. The only writes are the eight tools above, and a read token has none.
+- The server can't be told to do anything by a text: it has no tool that changes the server, runs a command or reaches another address. The only writes are the nine tools above, and a read token has none.
 
 This lowers the risk, and a model may still be fooled. Give an agent that reads text from other people a **read-only** token, and review what a **read and write** agent did (every change is in the issue's Activity under your name).
 

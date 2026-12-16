@@ -118,3 +118,16 @@ export function viewNameMessage(name: string): string | undefined {
   if (length > NAME_MAX_LENGTH) return `Use ${NAME_MAX_LENGTH} characters or fewer.`;
   return undefined;
 }
+
+/**
+ * The team a view can be shared with (P5): the team of a team view, or of its project's, as far as the local copy knows.
+ * `null` for My issues and for a project that isn't in the copy. The server decides; this is only whether to offer it.
+ */
+export function shareableTeamId(
+  view: Pick<SyncRow<'saved_view'>, 'scope' | 'project_id' | 'team_id'>,
+  projectTeamId: string | null,
+): string | null {
+  if (view.scope === 'team') return view.team_id;
+  if (view.scope === 'project') return projectTeamId;
+  return null;
+}

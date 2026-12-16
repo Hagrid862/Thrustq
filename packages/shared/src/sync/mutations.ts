@@ -291,6 +291,17 @@ export const savedViewDelete = defineMutation({
   online: false,
 });
 
+/**
+ * Shares a saved view with a team, or makes it personal again (`team_id: null`). P5, #444. The team is the view's own
+ * team, or the team of its project: the server refuses another. Creator only.
+ */
+export const savedViewSetSharing = defineMutation({
+  name: 'saved_view.set_sharing',
+  args: z.strictObject({ saved_view_id: uuidSchema, team_id: uuidSchema.nullable() }),
+  result: empty,
+  online: false,
+});
+
 // Workspace, teams, projects, members: owners only, all online.
 
 /** The workspace is the push's `workspace_id`. */
@@ -461,6 +472,7 @@ export const mutationRegistry = createMutationRegistry([
   savedViewCreate,
   savedViewUpdate,
   savedViewDelete,
+  savedViewSetSharing,
   notificationMarkRead,
   notificationMarkUnread,
   notificationMarkAllRead,

@@ -67,7 +67,18 @@ export const ISSUES = {
   movedIn: nid(8), // was OPEN-4, now SECR-4
 } as const;
 
-export const VIEWS = { anaSecret: nid(95), benTeam: nid(96) } as const;
+/**
+ * Saved views. `anaSecret` and `benTeam` are personal (the user scope). The shared ones (#444, P5) are in the team scope:
+ * `sharedOpen` is Ben's view of the team, shared with it; `sharedSecret` is Ana's view of the private project, shared
+ * with the team, so it also needs the project; `sharedOther` is shared with the other team, whose only reader is the owner.
+ */
+export const VIEWS = {
+  anaSecret: nid(95),
+  benTeam: nid(96),
+  sharedOpen: nid(101),
+  sharedSecret: nid(102),
+  sharedOther: nid(103),
+} as const;
 
 /** Notifications (#431): Ana's about the private project's issue, Ben's about the open one, and Ana's switches. */
 export const NOTIFICATIONS = {
@@ -366,7 +377,8 @@ export function createWorld(): LeakServer {
   });
   server.add('label', { id: id('f1'), workspace_id: W, name: 'Bug', color: 'red', created_at: at, updated_at: at });
 
-  // Saved views: personal, in the user scope. Ana's is a view of the private project, Ben's of the team.
+  // Saved views: personal ones in the user scope (Ana's is a view of the private project, Ben's of the team), and ones
+  // shared with a team in the team scope (#444).
   const view = (viewId: string, userId: string, name: string, scope: 'project' | 'team', target: string) => ({
     id: viewId,
     user_id: userId,
@@ -375,6 +387,7 @@ export function createWorld(): LeakServer {
     scope,
     project_id: scope === 'project' ? target : null,
     team_id: scope === 'team' ? target : null,
+    shared_with_team_id: null as string | null,
     filters: {},
     layout: 'list' as const,
     created_at: at,
@@ -382,6 +395,21 @@ export function createWorld(): LeakServer {
   });
   server.add('saved_view', view(VIEWS.anaSecret, ANA, 'View zq-view-secret', 'project', SECRET), { user: ANA });
   server.add('saved_view', view(VIEWS.benTeam, BEN, 'View zq-view-ben', 'team', T), { user: BEN });
+  server.add(
+    'saved_view',
+    { ...view(VIEWS.sharedOpen, BEN, 'View zq-view-shared-open', 'team', T), shared_with_team_id: T },
+    { team: T },
+  );
+  server.add(
+    'saved_view',
+    { ...view(VIEWS.sharedSecret, ANA, 'View zq-view-shared-secret', 'project', SECRET), shared_with_team_id: T },
+    { team: T, project: SECRET },
+  );
+  server.add(
+    'saved_view',
+    { ...view(VIEWS.sharedOther, OLGA, 'View zq-view-shared-other', 'team', T2), shared_with_team_id: T2 },
+    { team: T2 },
+  );
 
   // Notifications, subscriptions and switches (P7, P8): personal, in the user scope; the first two also need the issue.
   server.add(

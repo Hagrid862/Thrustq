@@ -211,6 +211,22 @@ export const rows = {
     assigned_at: at,
     assignment_seen_at: null,
   }),
+  /** A saved view of Ana's: personal unless `shared_with_team_id` is given. */
+  savedView: (viewId: string, overrides: Partial<SyncRow<'saved_view'>> = {}): SyncRow<'saved_view'> => ({
+    id: viewId,
+    user_id: ANA,
+    workspace_id: WORKSPACE,
+    name: 'A view',
+    scope: 'team',
+    project_id: null,
+    team_id: TEAM,
+    shared_with_team_id: null,
+    filters: {},
+    layout: 'list',
+    created_at: at,
+    updated_at: at,
+    ...overrides,
+  }),
 };
 
 /** An upsert change of a row. */

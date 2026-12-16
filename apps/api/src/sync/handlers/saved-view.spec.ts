@@ -14,21 +14,29 @@ import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { activityEvent, change, projectMember, savedView } from '../../database/schema.js';
+import {
+  activityEvent,
+  change,
+  projectMember,
+  savedView,
+  teamMember as teamMemberTable,
+} from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createProject,
   createProjectMember,
   createSavedView,
   createTeam,
+  createTeamMember,
   createWorkspace,
   createWorkspaceMember,
 } from '../../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../../test/leak.js';
 
-// The saved view mutations through the real endpoint (#128): personal views in the user scope. `saved_view.create`,
-// `.update` and `.delete` (offline), their changes, what a pull brings to whom, and the leak test: a view is visible
-// only to its owner, and a view of a project the person lost keeps working.
+// The saved view mutations through the real endpoint (#128, #444): personal views in the user scope, and views shared
+// with a team in the team scope. `saved_view.create`, `.update`, `.delete` and `.set_sharing` (offline), their changes,
+// what a pull brings to whom, and the leak test: a personal view is visible only to its owner, a shared one only to the
+// people of its team, and a personal view of a project the person lost keeps working.
 
 let counter = 0;
 const uuid7 = () => `0193f600-0000-7000-8000-${(++counter).toString(16).padStart(12, '0')}`;
@@ -498,9 +506,229 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
     });
   });
 
+  // Shared views (#444, P5): a view is the creator's until they share it with its team. Then everybody who sees the team
+  // (and the project, for a view of one) receives it, and only the creator changes it.
+  describe('saved_view.set_sharing', () => {
+    const share = (userId: string, savedViewId: string, teamId: string | null) =>
+      run(userId, 'saved_view.set_sharing', { saved_view_id: savedViewId, team_id: teamId });
+    const teamId = () => fixture.team.id;
+    const idsOf = (pulled: Awaited<ReturnType<typeof pull>>, op: 'upsert' | 'delete' = 'upsert') =>
+      viewChanges(pulled)
+        .filter((entry) => entry.op === op)
+        .map((entry) => entry.id);
+
+    it('is offline in the registry, and is an own-rows mutation of the leak suite', async () => {
+      const { mutationRegistry } = await import('@thrustq/shared');
+      expect(mutationRegistry.get('saved_view.set_sharing').online).toBe(false);
+    });
+
+    it('shares a team view: one upsert in the team scope, delivered to the team and to the owners, to nobody else', async () => {
+      const id = await makeView(teamMember(), { name: 'zq-shared team view', scope: 'team', team_id: teamId() });
+      const people = [teamMember(), projectMemberId(), owner(), nonMember()];
+      const before = new Map(
+        await Promise.all(people.map(async (userId) => [userId, await baseline(userId)] as const)),
+      );
+
+      expect(await share(teamMember(), id, teamId())).toMatchObject({ status: 'applied', result: {} });
+      expect(await rowOf(id)).toMatchObject({ sharedWithTeamId: teamId(), userId: teamMember() });
+      const last = (await changesOf(id)).at(-1);
+      expect(last).toMatchObject({ op: 'upsert', teamId: teamId(), userId: null, projectId: null });
+
+      for (const userId of [teamMember(), projectMemberId(), owner()]) {
+        const pulled = await since(userId, before.get(userId) as never);
+        expect(idsOf(pulled), userId).toEqual([id]);
+        expect(viewChanges(pulled)[0]).toMatchObject({ row: { shared_with_team_id: teamId(), user_id: teamMember() } });
+      }
+      // A person who doesn't see the team never receives it: not the row, not the name, not the id.
+      const pulled = await since(nonMember(), before.get(nonMember()) as never);
+      expect(JSON.stringify(pulled)).not.toContain(id);
+      expect(JSON.stringify(pulled)).not.toContain('zq-shared team view');
+      expect(JSON.stringify(await pull(nonMember(), null))).not.toContain(id);
+      // A first sync of a member brings it too.
+      expect(idsOf(await pull(projectMemberId(), null))).toContain(id);
+    });
+
+    it('keeps a personal view personal: nobody but its creator receives it, before and after others share theirs', async () => {
+      const personal = await makeView(teamMember(), { scope: 'team', team_id: teamId(), name: 'zq-still personal' });
+      const shared = await makeView(owner(), { scope: 'team', team_id: teamId() });
+      await share(owner(), shared, teamId());
+      const first = await pull(projectMemberId(), null);
+      expect(idsOf(first)).toContain(shared);
+      expect(idsOf(first)).not.toContain(personal);
+      expect(JSON.stringify(first)).not.toContain('zq-still personal');
+    });
+
+    it('shares a view of a project with its team: delivered only to people who also see the project', async () => {
+      const id = await makeView(projectMemberId(), {
+        name: 'zq-shared secret view',
+        scope: 'project',
+        project_id: privateProjectId(),
+      });
+      const before = {
+        member: await baseline(projectMemberId()),
+        team: await baseline(teamMember()),
+        owner: await baseline(owner()),
+      };
+      expect(await share(projectMemberId(), id, teamId())).toMatchObject({ status: 'applied' });
+      expect((await changesOf(id)).at(-1)).toMatchObject({
+        op: 'upsert',
+        teamId: teamId(),
+        projectId: privateProjectId(),
+        userId: null,
+      });
+      expect(idsOf(await since(projectMemberId(), before.member))).toEqual([id]);
+      expect(idsOf(await since(owner(), before.owner))).toEqual([id]);
+      // In the team, not in the private project: not the id of the project, not the name of the view.
+      const hidden = await since(teamMember(), before.team);
+      expect(JSON.stringify(hidden)).not.toContain(id);
+      expect(JSON.stringify(hidden)).not.toContain('zq-shared secret view');
+      expect(JSON.stringify(await pull(teamMember(), null))).not.toContain('zq-shared secret view');
+    });
+
+    it('makes a shared view personal again: the people who held it get a delete, nobody else is sent anything', async () => {
+      const id = await makeView(teamMember(), { scope: 'team', team_id: teamId(), name: 'zq-unshared view' });
+      await share(teamMember(), id, teamId());
+      // Pulled while it was shared: they hold it.
+      const heldBy = { member: await baseline(projectMemberId()), owner: await baseline(owner()) };
+      const outside = await baseline(nonMember());
+      const creator = await baseline(teamMember());
+
+      expect(await share(teamMember(), id, null)).toMatchObject({ status: 'applied', result: {} });
+      expect(await rowOf(id)).toMatchObject({ sharedWithTeamId: null });
+      const [shared, dropped, personal] = (await changesOf(id)).slice(-3);
+      expect(shared).toMatchObject({ op: 'upsert', teamId: teamId(), userId: null });
+      // First the delete in the scope the team held it under, then the creator's own.
+      expect(dropped).toMatchObject({ op: 'delete', teamId: teamId(), userId: null });
+      expect(personal).toMatchObject({ op: 'upsert', teamId: null, userId: teamMember() });
+
+      expect(idsOf(await since(projectMemberId(), heldBy.member), 'delete')).toEqual([id]);
+      expect(idsOf(await since(owner(), heldBy.owner), 'delete')).toEqual([id]);
+      expect(viewChanges(await since(nonMember(), outside))).toEqual([]);
+      // The creator keeps their view, as an upsert in the user scope.
+      expect(idsOf(await since(teamMember(), creator))).toEqual([id]);
+      expect(idsOf(await pull(teamMember(), null))).toContain(id);
+      expect(idsOf(await pull(projectMemberId(), null))).not.toContain(id);
+    });
+
+    it('drops a person who pulled between the share and the unshare, even when both are in one pull window', async () => {
+      const id = await makeView(teamMember(), { scope: 'team', team_id: teamId() });
+      const before = await baseline(projectMemberId());
+      await share(teamMember(), id, teamId());
+      await share(teamMember(), id, null);
+      // The window holds the share and the unshare: the last change is the creator's, but the team's delete is in it.
+      const pulled = await since(projectMemberId(), before);
+      expect(idsOf(pulled, 'upsert')).toEqual([]);
+      expect(idsOf(pulled, 'delete')).toEqual([id]);
+    });
+
+    it('writes nothing for what is already so', async () => {
+      const id = await makeView(teamMember(), { scope: 'team', team_id: teamId() });
+      const logged = (await changesOf(id)).length;
+      expect(await share(teamMember(), id, null)).toMatchObject({ status: 'applied' });
+      expect(await changesOf(id)).toHaveLength(logged);
+      await share(teamMember(), id, teamId());
+      expect(await changesOf(id)).toHaveLength(logged + 1);
+      expect(await share(teamMember(), id, teamId())).toMatchObject({ status: 'applied' });
+      expect(await changesOf(id)).toHaveLength(logged + 1);
+    });
+
+    it('refuses My issues, and a team that is not the view’s own, with validation_failed', async () => {
+      const mine = await makeView(teamMember());
+      const other = await createTeam(database.db, { workspaceId: workspaceId() });
+      const home = await makeView(owner(), { scope: 'team', team_id: teamId() });
+      const ofProject = await makeView(owner(), { scope: 'project', project_id: publicProjectId() });
+      // The owner sees every team, so the team is visible and the rule is what refuses.
+      for (const [view, userId, team] of [
+        [mine, teamMember(), teamId()],
+        [home, owner(), other.id],
+        [ofProject, owner(), other.id],
+      ] as const) {
+        expect(await share(userId, view, team), view).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+        expect((await rowOf(view))?.sharedWithTeamId).toBeNull();
+      }
+      // A view of a project is shared with the team of the project.
+      expect(await share(owner(), ofProject, teamId())).toMatchObject({ status: 'applied' });
+    });
+
+    it('is not_found for a team the person cannot see, and for another person’s personal view', async () => {
+      const other = await createTeam(database.db, { workspaceId: workspaceId() });
+      const view = await makeView(teamMember(), { scope: 'team', team_id: teamId() });
+      expect(code(await share(teamMember(), view, other.id))).toBe('not_found');
+      expect(code(await share(teamMember(), view, uuid7()))).toBe('not_found');
+      for (const userId of [owner(), projectMemberId(), nonMember()]) {
+        expect(code(await share(userId, view, teamId())), userId).toBe('not_found');
+        expect(code(await share(userId, view, null)), userId).toBe('not_found');
+      }
+      expect(code(await share(teamMember(), uuid7(), teamId()))).toBe('not_found');
+      expect((await rowOf(view))?.sharedWithTeamId).toBeNull();
+    });
+
+    it('lets only the creator share, change or delete a shared view: forbidden for the people it is shared with', async () => {
+      const id = await makeView(teamMember(), { scope: 'team', team_id: teamId(), name: 'Shared' });
+      await share(teamMember(), id, teamId());
+      const logged = (await changesOf(id)).length;
+      for (const userId of [projectMemberId(), owner()]) {
+        expect(code(await update(userId, id, { name: 'zq-planted' })), userId).toBe('forbidden');
+        expect(code(await remove(userId, id)), userId).toBe('forbidden');
+        expect(code(await share(userId, id, null)), userId).toBe('forbidden');
+        expect(code(await share(userId, id, teamId())), userId).toBe('forbidden');
+      }
+      // Somebody who doesn't see the team has no view of it to refuse: the answer is the one for a missing row.
+      for (const name of ['saved_view.update', 'saved_view.delete'] as const) {
+        const [result] = await pushAs(nonMember(), [
+          {
+            mutation_id: uuid7(),
+            name,
+            args: { saved_view_id: id, ...(name === 'saved_view.update' ? { name: 'x' } : {}) },
+          },
+        ]);
+        expect(code(result as MutationResultEntry), name).toBe('not_found');
+      }
+      expect(code(await share(nonMember(), id, null))).toBe('not_found');
+      expect(await rowOf(id)).toMatchObject({ name: 'Shared', sharedWithTeamId: teamId() });
+      expect(await changesOf(id)).toHaveLength(logged);
+    });
+
+    it('sends the team the creator’s edits and the delete of a shared view', async () => {
+      const id = await makeView(teamMember(), { scope: 'team', team_id: teamId(), name: 'Before' });
+      await share(teamMember(), id, teamId());
+      const member = await baseline(projectMemberId());
+      expect(await update(teamMember(), id, { name: 'After' })).toMatchObject({ status: 'applied' });
+      expect(viewChanges(await since(projectMemberId(), member))).toEqual([
+        expect.objectContaining({ id, op: 'upsert', row: expect.objectContaining({ name: 'After' }) }),
+      ]);
+      const later = await baseline(projectMemberId());
+      expect(await remove(teamMember(), id)).toMatchObject({ status: 'applied' });
+      expect((await changesOf(id)).at(-1)).toMatchObject({ op: 'delete', teamId: teamId(), userId: null });
+      expect(idsOf(await since(projectMemberId(), later), 'delete')).toEqual([id]);
+    });
+
+    it('is lost with the team: a person who leaves it is told to purge it, and is not sent it again', async () => {
+      const creator = await createTeamMember(database.db, { teamId: teamId() });
+      const person = await createTeamMember(database.db, { teamId: teamId() });
+      const id = await makeView(creator.userId, { scope: 'team', team_id: teamId(), name: 'zq-team-only view' });
+      await share(creator.userId, id, teamId());
+      const held = await baseline(person.userId);
+      expect(idsOf(await pull(person.userId, null))).toContain(id);
+
+      await database.db.delete(teamMemberTable).where(eq(teamMemberTable.id, person.id));
+      const pulled = await since(person.userId, held);
+      expect(pulled.purge.teams).toEqual([teamId()]);
+      const first = await pull(person.userId, null);
+      expect(JSON.stringify(first)).not.toContain(id);
+      expect(JSON.stringify(first)).not.toContain('zq-team-only view');
+      // The creator, who stays, still has it; and so does the person who joins the team later, in the bootstrap.
+      expect(idsOf(await pull(creator.userId, null))).toContain(id);
+      await database.db.insert(teamMemberTable).values({ teamId: teamId(), userId: person.userId });
+      const back = await pull(person.userId, null);
+      expect(idsOf(back)).toContain(id);
+    });
+  });
+
   describe('the table', () => {
     it('refuses rows the checks forbid, whatever wrote them', async () => {
       const valid = { userId: owner(), workspaceId: workspaceId() };
+      const otherTeamId = (await createTeam(database.db, { workspaceId: workspaceId() })).id;
       const bad: Record<string, Parameters<typeof createSavedView>[1]> = {
         'a name of spaces': { ...valid, name: '   ' },
         'a name over 80 characters': { ...valid, name: 'x'.repeat(81) },
@@ -516,12 +744,27 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
           teamId: fixture.team.id,
         },
         'a team scope with a project': { ...valid, scope: 'team', projectId: publicProjectId() },
+        'My issues shared with a team': { ...valid, scope: 'my_issues', sharedWithTeamId: fixture.team.id },
+        'a team view shared with another team': {
+          ...valid,
+          scope: 'team',
+          teamId: fixture.team.id,
+          sharedWithTeamId: otherTeamId,
+        },
       };
       for (const [name, row] of Object.entries(bad)) {
         await expect(createSavedView(database.db, row), name).rejects.toThrow();
       }
       await expect(
         createSavedView(database.db, { ...valid, scope: 'team', teamId: fixture.team.id }),
+      ).resolves.toBeDefined();
+      await expect(
+        createSavedView(database.db, {
+          ...valid,
+          scope: 'team',
+          teamId: fixture.team.id,
+          sharedWithTeamId: fixture.team.id,
+        }),
       ).resolves.toBeDefined();
     });
   });

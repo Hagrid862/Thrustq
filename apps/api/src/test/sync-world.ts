@@ -201,9 +201,17 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'assignment_marker',
     rows.assignment_marker.filter((row) => row.user_id === userId && issues.has(row.issue_id)),
   );
+  // A saved view (P5): the person's own while it is personal; shared with a team, everybody who sees the team, and the
+  // project of a view of one.
   add(
     'saved_view',
-    rows.saved_view.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
+    rows.saved_view.filter(
+      (row) =>
+        row.workspace_id === workspaceId &&
+        (row.shared_with_team_id === null
+          ? row.user_id === userId
+          : teams.has(row.shared_with_team_id) && (row.project_id === null || projects.has(row.project_id))),
+    ),
   );
   // Notifications (P7, P8): the person's own, and only while they can see the issue.
   add(
@@ -403,7 +411,13 @@ function outOfScope(
         ? null
         : "someone else's marker, or one on an issue the person cannot see";
     case 'saved_view':
-      return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's saved view";
+      if (row.workspace_id !== workspaceId) return 'another workspace';
+      if (row.user_id === userId && row.shared_with_team_id === null) return null;
+      return row.shared_with_team_id !== null &&
+        seen.teams.has(row.shared_with_team_id as string) &&
+        (row.project_id === null || seen.projects.has(row.project_id as string))
+        ? null
+        : "someone else's saved view, or one shared with a team or project the person cannot see";
     case 'notification':
     case 'issue_subscription':
       return row.user_id === userId && issueSeen(row.issue_id)

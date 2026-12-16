@@ -24,7 +24,8 @@ The world: a team with a public project (`OPEN`), a private project (`SECR`, mem
 | Old-ID redirect | The old ID of an issue that left a private project, and of one that went into it: not found for Ben, followed for Ana |
 | Activity, comments | Move entries read "moved the issue from another project" for Ben; no thread, comment or Activity text of a hidden issue |
 | Copied prompt | `buildIssuePrompt` is `null` for a hidden issue, has nothing hidden for a visible one, and builds nothing in the name of someone who may not see the project |
-| Saved views | A view is its owner's only: nobody else holds it, its address is Not found for the owner of the workspace too; a view of a lost project stays, lists no issue and names nothing of the project |
+| Saved views | A personal view is its owner's only: nobody else holds it, its address is Not found for the owner of the workspace too; a personal view of a lost project stays, lists no issue and names nothing of the project |
+| Shared views (#444) | A view shared with a team is held by that team's people and the owners only, and the one of a private project only by those who also see the project; a person outside has no address for it (Not found, nothing of it on the page); leaving the team purges it, the creator's own too; losing the project purges a shared view of it but keeps the personal one |
 | Losing access | Removed from the private project, from the team, a project made private: the next pull purges, and every path above comes back empty; a queued change to a lost project is dropped with a notice and never sent |
 | Removed, other workspace | A 404 `not_found` stops the engine once and says so; what the app then does (delete the database) leaves nothing; a member of another workspace asking for this one gets the same 404 |
 

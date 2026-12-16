@@ -85,6 +85,7 @@ describe('the project contract', () => {
     expect(takers('team_id')).toEqual([
       'project.create',
       'saved_view.create',
+      'saved_view.set_sharing',
       'team.rename',
       'team.set_cycle_settings',
       'team_member.add',

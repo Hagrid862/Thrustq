@@ -28,6 +28,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `20-issue-cycles.json`               | Put an issue in a cycle, concurrent sets, clear it; a cycle of another team is refused; a move to another team clears the cycle (#421)          |
 | `21-notifications.json`              | Notifications: only the person's own rows, read and unread, subscribe and unsubscribe, switches, and the rows of an issue they lose (#431)      |
 | `22-notification-mark-all-read.json` | Mark all as read leaves the rows the Inbox hides (in-app off) unread, on the client and the server, until the switch is on (#491)               |
+| `23-shared-views.json`               | A saved view shared with its team: share, unshare, leaving the team purges, a person outside the team or the project never receives it (#444)   |
 
 ## Format
 

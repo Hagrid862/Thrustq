@@ -53,10 +53,12 @@ import {
   selectTeamOfPerson,
   selectTeams,
   selectTeamsOf,
+  selectTeamViews,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
   selectWorkspaceRole,
+  type TeamView,
 } from './query';
 import type { Store, StoreStatus } from './store';
 
@@ -287,6 +289,11 @@ export function useSidebarTeams(userId: string | null | undefined): SyncRow<'tea
 /** The person's saved views by name: the sidebar's "Saved views" (F19). */
 export function useSavedViews(userId: string | null | undefined): SyncRow<'saved_view'>[] {
   return useQuery(`saved-views:${userId}`, (query) => (userId ? selectSavedViews(query, userId) : []));
+}
+
+/** The views shared with the person's teams, by name: the sidebar's "Team views" (#444). */
+export function useTeamViews(userId: string | null | undefined): TeamView[] {
+  return useQuery(`team-views:${userId}`, (query) => (userId ? selectTeamViews(query, userId) : []));
 }
 
 /** A team's projects in the sidebar: visible to the person, not archived, Triage first. */

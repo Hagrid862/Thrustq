@@ -155,6 +155,13 @@
       "when": 1797414458110,
       "tag": "0021_add-webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797418493023,
+      "tag": "0022_add-shared-saved-views",
+      "breakpoints": true
     }
   ]
 }

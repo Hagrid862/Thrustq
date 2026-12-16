@@ -507,6 +507,30 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     });
   });
 
+  it('saved_view.update, .delete and .set_sharing on a view shared with T: forbidden to those who receive it, not_found to the rest, nothing written', async () => {
+    // Shared with T, so the people of T and the owners name it (P5); only its creator changes it (#444).
+    const [view] = world.rows.filter(
+      (row) => row.entity === 'saved_view' && row.name === 'saved view of T shared with T',
+    );
+    const before = await lastSeq();
+    const calls = [
+      ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
+      ['saved_view.delete', { saved_view_id: view?.id }],
+      ['saved_view.set_sharing', { saved_view_id: view?.id, team_id: null }],
+    ] as const;
+    for (const viewer of ['owner', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
+      for (const [name, args] of calls) {
+        const [result] = await push(app, world.people[viewer], world.workspaceId, [{ name, args }]);
+        const named = view?.to.includes(viewer);
+        expect(result, `${label(viewer)} ${name}`).toMatchObject({
+          status: 'rejected',
+          code: named ? 'forbidden' : 'not_found',
+        });
+      }
+    }
+    expect(await lastSeq()).toEqual(before);
+  });
+
   describe('the owner and nobody else', () => {
     it('is not vacuous: someone who is not the owner is refused the same thing the owner gets, and the owner did apply it', async () => {
       expect(ownerCases.length).toBeGreaterThan(10);

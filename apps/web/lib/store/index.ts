@@ -43,6 +43,7 @@ export {
   useTeamOfPerson,
   useTeams,
   useTeamsOf,
+  useTeamViews,
   useUser,
   useWorkspace,
   useWorkspaceMembers,
@@ -103,10 +104,12 @@ export {
   selectTeamOfPerson,
   selectTeams,
   selectTeamsOf,
+  selectTeamViews,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
   selectWorkspaceRole,
+  type TeamView,
   WORKFLOW_STATUS_ORDER,
 } from './query';
 export { type BatchResult, Store, type StoreStatus, type StoreSubscriber, type StoreTransaction } from './store';

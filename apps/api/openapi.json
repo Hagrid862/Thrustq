@@ -13553,6 +13553,12 @@
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
+                                "shared_with_team_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
                                 "filters": {
                                   "anyOf": [
                                     {
@@ -14271,6 +14277,7 @@
                                 "scope",
                                 "project_id",
                                 "team_id",
+                                "shared_with_team_id",
                                 "filters",
                                 "layout",
                                 "created_at",
@@ -18348,6 +18355,30 @@
         "additionalProperties": false
       },
       "SyncMutationResult.saved_view.delete": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.saved_view.set_sharing": {
+        "type": "object",
+        "properties": {
+          "saved_view_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "team_id": {
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "saved_view_id",
+          "team_id"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.saved_view.set_sharing": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

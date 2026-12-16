@@ -639,7 +639,9 @@ export const assignmentMarker = pgTable(
 );
 
 /**
- * A personal saved view (F19, Should). Visible only to its owner: the user scope of the sync. `project_id` and
+ * A saved view (F19, Should). Personal: visible only to its owner, the user scope of the sync. Shared with a team
+ * (P5, #444): `shared_with_team_id` is set, the row is in the team scope and every person who sees the team (and, for a
+ * view of a project, the project) receives it, while only its creator, `user_id`, changes it. `project_id` and
  * `team_id` have foreign keys, but the IDs inside `filters` have none: a view whose project or label the person can't
  * see any more simply matches nothing. `project` and `team` rows are never deleted, so the keys never block.
  */
@@ -659,6 +661,11 @@ export const savedView = pgTable(
     projectId: uuid().references(() => project.id, { onDelete: 'restrict' }),
     /** Set only when `scope` is `team`. */
     teamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
+    /**
+     * The team the view is shared with, null while it is personal. Only the view's own team, or the team of its
+     * project, which `saved_view.set_sharing` checks (the database can't see through `project_id`).
+     */
+    sharedWithTeamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
     /** Validated by the shared `savedViewFiltersSchema` before it is written. */
     filters: jsonb().$type<SavedViewFilters>().notNull(),
     layout: text().$type<SavedViewLayout>().notNull(),
@@ -667,6 +674,8 @@ export const savedView = pgTable(
   },
   (t) => [
     index('saved_view_user_id_idx').on(t.userId),
+    // The team scope's snapshot and purge read the views of a team.
+    index('saved_view_shared_with_team_id_idx').on(t.sharedWithTeamId).where(sql`${t.sharedWithTeamId} is not null`),
     check('saved_view_name_check', isName(t.name)),
     check('saved_view_scope_check', isOneOf(t.scope, savedViewScopeSchema.options)),
     check('saved_view_layout_check', isOneOf(t.layout, savedViewLayoutSchema.options)),
@@ -677,6 +686,13 @@ export const savedView = pgTable(
       sql`(${t.scope} = 'project' and ${t.projectId} is not null and ${t.teamId} is null)
         or (${t.scope} = 'team' and ${t.teamId} is not null and ${t.projectId} is null)
         or (${t.scope} = 'my_issues' and ${t.projectId} is null and ${t.teamId} is null)`,
+    ),
+    // My issues is the person's own list: it can't be shared. A team view is shared with its own team only.
+    check(
+      'saved_view_shared_with_team_check',
+      sql`${t.sharedWithTeamId} is null
+        or (${t.scope} = 'project')
+        or (${t.scope} = 'team' and ${t.sharedWithTeamId} = ${t.teamId})`,
     ),
   ],
 );

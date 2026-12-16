@@ -55,6 +55,7 @@ const notifications = pull('1044', [
   upsert('issue_subscription', rows.subscription(id('e7'), ISSUE_WEB)),
   upsert('issue_subscription', rows.subscription(id('e8'), ISSUE_SEC)),
   upsert('notification_preference', rows.preference(id('e9'))),
+  upsert('group_collapse', rows.collapse(id('ea'))),
 ]);
 
 async function ids(db: LocalDatabase) {
@@ -163,6 +164,7 @@ describe('applyPullChanges', () => {
     expect(left.notification).toEqual([id('e5')]);
     expect(left.issue_subscription).toEqual([id('e7')]);
     expect(left.notification_preference).toEqual([id('e9')]);
+    expect(left.group_collapse).toEqual([id('ea')]);
   });
 
   it('drops them with a project the person lost (P8), and keeps the ones about issues they still see', async () => {
@@ -176,6 +178,7 @@ describe('applyPullChanges', () => {
     expect(left.notification).toBeUndefined();
     expect(left.issue_subscription).toBeUndefined();
     expect(left.notification_preference).toEqual([id('e9')]);
+    expect(left.group_collapse).toEqual([id('ea')]);
   });
 
   it('applies upserts and deletes in order, and ignores deletes of rows it lacks', async () => {

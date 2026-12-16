@@ -43,6 +43,7 @@ import {
   createWorld,
   DEE,
   EVE,
+  GROUP_COLLAPSE,
   ISSUES,
   type LeakServer,
   NOTIFICATIONS,
@@ -635,6 +636,14 @@ describe('client leak suite: losing access and being removed', () => {
     expect([...ana.store.confirmed.issue_subscription.values()]).toEqual([]);
     expect([...ana.store.confirmed.notification_preference.keys()]).toEqual([NOTIFICATIONS.anaSwitch]);
     expect(textOf(ana.store)).not.toContain('zq-note-secret');
+  });
+
+  it('the collapsed list groups (#449): Ana holds her own row and never Ben’s, and a lost project does not touch it', async () => {
+    const ana = await openClient(server, ANA);
+    expect([...ana.store.confirmed.group_collapse.keys()]).toEqual([GROUP_COLLAPSE.ana]);
+    server.removeFromProject(SECRET, ANA);
+    expect((await ana.engine.pull()).status).toBe('pulled');
+    expect([...ana.store.confirmed.group_collapse.keys()]).toEqual([GROUP_COLLAPSE.ana]);
   });
 
   it('a queued change to a private project is dropped with the purge, and never reaches the server', async () => {

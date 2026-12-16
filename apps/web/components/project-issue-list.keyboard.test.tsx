@@ -440,12 +440,14 @@ describe('the selection across pages', () => {
     expect(screen.getByRole('button', { name: /^Done/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('starts again from Done and Canceled collapsed after a reload', async () => {
+  it('starts a reloaded list from what the account saved (#449): Done stays open, Todo stays closed', async () => {
     const { user, view, tree } = await open([issue(1), issue(2, { status: 'done' })]);
     await user.click(screen.getByRole('button', { name: /^Done/ }));
+    await user.click(screen.getByRole('button', { name: /^Todo/ }));
     view.unmount();
     clearSelectionMemory();
     render(tree);
-    expect(screen.getByRole('button', { name: /^Done/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /^Done/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /^Todo/ }).getAttribute('aria-expanded')).toBe('false');
   });
 });

@@ -21,7 +21,7 @@ describe('the mutation registry', () => {
 
   it('has the named mutations of the data model, with the online ones marked', () => {
     const online = mutationRegistry.definitions.filter((definition) => definition.online).map((d) => d.name);
-    expect(mutationRegistry.names).toHaveLength(45);
+    expect(mutationRegistry.names).toHaveLength(46);
     expect(online).toEqual([
       'issue.move',
       'label.create',
@@ -117,6 +117,17 @@ describe('mutation arguments', () => {
     expect(valid('notification_preference.set', { type: 'unknown', email: true })).toBe(false);
     expect(valid('notification_preference.set', { type: 'commented', email: 'yes' })).toBe(false);
     expect(valid('notification_preference.set', { type: 'commented', email: true, user_id: id('a1') })).toBe(false);
+  });
+
+  it('need a status and a boolean in preference.set_group_collapsed, and never the person (#449)', () => {
+    expect(valid('preference.set_group_collapsed', { status: 'backlog', collapsed: true })).toBe(true);
+    expect(valid('preference.set_group_collapsed', { status: 'done', collapsed: false })).toBe(true);
+    expect(valid('preference.set_group_collapsed', { status: 'backlog' })).toBe(false);
+    expect(valid('preference.set_group_collapsed', { status: 'open', collapsed: true })).toBe(false);
+    expect(valid('preference.set_group_collapsed', { status: 'backlog', collapsed: 'yes' })).toBe(false);
+    expect(valid('preference.set_group_collapsed', { status: 'backlog', collapsed: true, user_id: id('a1') })).toBe(
+      false,
+    );
   });
 
   it('tie saved view scopes to project_id and team_id', () => {

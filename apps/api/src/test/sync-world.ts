@@ -226,6 +226,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'notification_preference',
     rows.notification_preference.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
   );
+  add(
+    'group_collapse',
+    rows.group_collapse.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
+  );
   return out;
 }
 
@@ -425,6 +429,8 @@ function outOfScope(
         : "someone else's notification or subscription, or one about an issue the person cannot see";
     case 'notification_preference':
       return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's preference";
+    case 'group_collapse':
+      return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's group collapse";
   }
 }
 

@@ -97,6 +97,11 @@ export function optimisticNotificationSettingId(mutationId: string): string {
   return mutationId;
 }
 
+/** The local ID of a `group_collapse` row a mutation creates: the mutation's own id (a `uuid7`). The pull brings the server's row. */
+export function optimisticGroupCollapseId(mutationId: string): string {
+  return mutationId;
+}
+
 type IssueRow = SyncRow<'issue'>;
 type IssueField = 'title' | 'status' | 'priority' | 'assignee_id' | 'due_date' | 'parent_id' | 'cycle_id';
 
@@ -404,6 +409,25 @@ export const optimisticMutators: OptimisticMutators = {
       user_id: userId,
       type: args.type,
       ...next,
+    });
+  },
+  // One row per person and status; the same value again is a no-op, as on the server (#449).
+  'preference.set_group_collapsed': (view, args, { userId, workspaceId, mutationId }) => {
+    let current: SyncRow<'group_collapse'> | undefined;
+    for (const row of view.rows('group_collapse')) {
+      if (row.user_id === userId && row.workspace_id === workspaceId && row.status === args.status) current = row;
+    }
+    if (current) {
+      if (current.collapsed === args.collapsed) return;
+      view.put('group_collapse', { ...current, collapsed: args.collapsed });
+      return;
+    }
+    view.put('group_collapse', {
+      id: optimisticGroupCollapseId(mutationId),
+      workspace_id: workspaceId,
+      user_id: userId,
+      status: args.status,
+      collapsed: args.collapsed,
     });
   },
 };

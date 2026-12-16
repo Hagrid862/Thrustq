@@ -1,4 +1,4 @@
-// Measures the issue endpoints (#405, and the filters v2 of #428, docs/guides/api.md#how-fast-it-is) over HTTP against a running API, as a member
+// Measures the issue endpoints (#405, the filters v2 of #428 and the date, creator and cycle fields of #433, docs/guides/api.md#how-fast-it-is) over HTTP against a running API, as a member
 // who is NOT an owner: an owner skips the project-visibility filtering that costs the most. The database is filled by
 // `pnpm --filter @thrustq/api seed --issues 10000`.
 //
@@ -86,6 +86,34 @@ const allOfFour = filterOf('all', [
   condition({ field: 'label', op: 'is_none_of', values: someLabels.slice(0, 2).map((row) => row.id) }),
   condition({ field: 'assignee', op: 'is_not_empty' }),
 ]);
+// The date, creator and cycle conditions of #433: a date window, a cycle, and four of them under `any`.
+const latestCycle = (await (async () => {
+  const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
+  const { rows } = await pool.query<{ id: string }>(
+    'select c.id from cycle c join team t on t.id = c.team_id where t.workspace_id = $1 order by c.starts_on desc limit 1',
+    [workspaceId],
+  );
+  await pool.end();
+  return rows[0]?.id;
+})()) as string | undefined;
+const overdueNotDone = filterOf('all', [
+  condition({ field: 'due_date', op: 'is_any_of', values: ['overdue'] }),
+  condition({ field: 'status', op: 'is_none_of', values: ['done', 'canceled'] }),
+]);
+const createdByMeRecently = filterOf('all', [
+  condition({ field: 'created', op: 'is_any_of', values: ['last_30d'] }),
+  condition({ field: 'creator', op: 'is_any_of', values: [userId] }),
+]);
+const inCurrentCycle = filterOf('all', [
+  condition({ field: 'cycle', op: 'is_any_of', values: ['current', 'upcoming'] }),
+]);
+const fiveNew = filterOf('any', [
+  condition({ field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] }),
+  condition({ field: 'updated', op: 'is_none_of', values: ['last_7d'] }),
+  condition({ field: 'creator', op: 'is_none_of', values: [userId] }),
+  condition({ field: 'cycle', op: 'is_none_of', values: latestCycle ? ['current', latestCycle] : ['current'] }),
+  condition({ field: 'created', op: 'is_any_of', values: ['last_24h'] }),
+]);
 const scenarios: [string, (round: number) => string][] = [
   ['list, first page (50)', () => `${base}/issues`],
   ['list, 100 per page', () => `${base}/issues?limit=100`],
@@ -96,6 +124,19 @@ const scenarios: [string, (round: number) => string][] = [
   [
     'list, filter v2: all of four conditions, sorted by priority',
     () => `${base}/issues?${filterParam(allOfFour)}&sort=priority&limit=50`,
+  ],
+  [
+    'list, filter v2: overdue and not Done (time_zone)',
+    () => `${base}/issues?${filterParam(overdueNotDone)}&time_zone=Europe%2FWarsaw&limit=50`,
+  ],
+  [
+    'list, filter v2: created in 30 days by the creator',
+    () => `${base}/issues?${filterParam(createdByMeRecently)}&limit=50`,
+  ],
+  ['list, filter v2: in a running or upcoming cycle', () => `${base}/issues?${filterParam(inCurrentCycle)}&limit=50`],
+  [
+    'list, filter v2: any of five of the new fields',
+    () => `${base}/issues?${filterParam(fiveNew)}&time_zone=Europe%2FWarsaw&limit=50`,
   ],
   ['list, sort by priority', () => `${base}/issues?sort=priority&limit=50`],
   ['list, text query', () => `${base}/issues?q=${['fix', 'login', 'sync', 'board'][0]}&limit=50`],

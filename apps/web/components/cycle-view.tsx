@@ -7,7 +7,7 @@ import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { useNow } from '../lib/issue/use-now';
 import { teamViewState } from '../lib/list/view-state';
 import { useProjectLayout } from '../lib/project/layout-preference';
-import { TEAM_FILTER_FIELDS } from '../lib/saved-views/model';
+import { CYCLE_PAGE_FILTER_FIELDS } from '../lib/saved-views/model';
 import {
   useCycleByNumber,
   useScopeIssueCount,
@@ -65,7 +65,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
   const shown = team && cycle?.team_id === team.id ? cycle : undefined;
   const scope = useMemo(() => ({ cycleId: shown?.id ?? '', viewerId: userId }), [shown?.id, userId]);
   const issueCount = useScopeIssueCount(scope);
-  const filterState = useIssueFilters(TEAM_FILTER_FIELDS);
+  const filterState = useIssueFilters(CYCLE_PAGE_FILTER_FIELDS);
   const panel = useFiltersPanel();
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
   const [chosenLayout, setLayout] = useProjectLayout(`cycle:${teamId}`);

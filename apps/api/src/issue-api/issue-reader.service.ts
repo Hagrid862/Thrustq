@@ -14,6 +14,7 @@ import {
   type IssuePage,
   type IssueRelationEntry,
   type IssueRelationKey,
+  issueFilterClock,
   issuePrioritySchema,
   issueRelationSide,
   parseIssueFilterParam,
@@ -600,7 +601,11 @@ function filters(userId: string, workspaceId: string, query: IssueListQuery): SQ
     // The filters v2 model (#428). The schema has checked it already; it is read again here, not trusted twice.
     const parsed = parseIssueFilterParam(query.filter);
     if ('error' in parsed) throw new BadRequestException(parsed.error);
-    const clause = issueFilterWhere(parsed.filter);
+    // "Now" and the person's calendar are worked out once, here, and bound as parameters.
+    const clause = issueFilterWhere(parsed.filter, {
+      clock: issueFilterClock(new Date(), query.time_zone ?? 'UTC'),
+      userId,
+    });
     if (clause) where.push(clause);
   }
   if (query.q) {

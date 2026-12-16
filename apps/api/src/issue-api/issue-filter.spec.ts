@@ -6,8 +6,10 @@ import {
   ISSUE_FILTER_VERSION,
   type IssueFilter,
   type IssueFilterCondition,
+  type IssueFilterContext,
   type IssueFilterField,
   type IssueFilterOperator,
+  issueFilterClock,
   issueFilterSchema,
   issuePageSchema,
   issuePrioritySchema,
@@ -17,10 +19,11 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { issue, issueLabel, project } from '../database/schema.js';
+import { cycle, issue, issueLabel, project } from '../database/schema.js';
 import { startApp } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createCycle,
   createIssue,
   createLabel,
   createProject,
@@ -43,11 +46,16 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
   let ben: string;
   let projects: string[];
   let labels: { bug: string; docs: string; chore: string };
+  let cycles: { now: string; next: string; old: string; elsewhere: string };
   let token: string;
   let memberToken: string;
 
   const ids = new Map<string, string>();
   const labelsOf = new Map<string, string[]>();
+  const spans = new Map<string, { starts_on: string; ends_on: string }>();
+  /** The time zones the filters below are read in: UTC, the two extremes of the world, and one with daylight saving. */
+  const ZONES = ['UTC', 'Pacific/Kiritimati', 'Etc/GMT+12', 'Europe/Warsaw'] as const;
+  const hours = (count: number) => new Date(Date.now() - count * 3_600_000);
   let rows: (FilterableIssue & { id: string; title: string })[] = [];
 
   beforeAll(async () => {
@@ -72,13 +80,35 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     token = (await service.create(owner, { name: 'owner', scope: 'read', expiresInDays: 30 })).secret;
     memberToken = (await service.create(ada, { name: 'ada', scope: 'read', expiresInDays: 30 })).secret;
 
+    // Cycles (#433): one running now (UTC), one that has not started, one that is over, and one of another team.
+    const today = issueFilterClock(new Date(), 'UTC').utcToday;
+    const shifted = (days: number) =>
+      new Date(Date.parse(`${today}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    const other = await createTeam(db, { workspaceId, name: 'Other team' });
+    const made = {
+      old: await createCycle(db, { teamId: team.id, startsOn: shifted(-30), endsOn: shifted(-17) }),
+      now: await createCycle(db, { teamId: team.id, startsOn: shifted(-3), endsOn: shifted(10) }),
+      next: await createCycle(db, { teamId: team.id, startsOn: shifted(11), endsOn: shifted(24) }),
+      elsewhere: await createCycle(db, { teamId: other.id, startsOn: shifted(-3), endsOn: shifted(10) }),
+    };
+    cycles = { old: made.old.id, now: made.now.id, next: made.next.id, elsewhere: made.elsewhere.id };
+    for (const row of Object.values(made)) spans.set(row.id, { starts_on: row.startsOn, ends_on: row.endsOn });
+
     // 90 issues that cover every combination of what the filters look at, in a fixed order.
     const assignees = [null, ada, ben, owner];
+    const creators = [owner, ada, ben];
+    const cycleOf = [null, null, cycles.now, cycles.next, cycles.old, cycles.now];
+    // From two days in the future to ten days back, so "today" in every zone and the week's edges are among them.
+    const ageHours = [1, 5, 23, 25, 47, 24 * 6, 24 * 8, 24 * 20, 24 * 40, 3];
     const labelSets = [[], [labels.bug], [labels.docs], [labels.bug, labels.docs], [labels.chore], []];
     for (let index = 0; index < 90; index++) {
       const created = await createIssue(db, {
         projectId: projects[index % 3] as string,
-        creatorId: owner,
+        creatorId: creators[(index * 7) % 3] as string,
+        dueDate: index % 5 === 4 ? null : shifted(((index * 3) % 17) - 5),
+        cycleId: cycleOf[(index * 5) % cycleOf.length] ?? null,
+        createdAt: hours(ageHours[(index * 3) % ageHours.length] as number),
+        updatedAt: hours(ageHours[(index * 7) % ageHours.length] as number),
         title: `Filtered ${index}`,
         status: issueStatusSchema.options[index % 6],
         priority: issuePrioritySchema.options[(index * 7) % 5],
@@ -98,11 +128,22 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
           priority: issue.priority,
           assignee_id: issue.assigneeId,
           project_id: issue.projectId,
+          creator_id: issue.creatorId,
+          due_date: issue.dueDate,
+          cycle_id: issue.cycleId,
+          created_at: issue.createdAt,
+          updated_at: issue.updatedAt,
         })
         .from(issue)
         .innerJoin(project, eq(project.id, issue.projectId))
         .where(eq(project.workspaceId, workspaceId))
-    ).map((row) => ({ ...row, status: row.status as FilterableIssue['status'], priority: row.priority as never }));
+    ).map((row) => ({
+      ...row,
+      status: row.status as FilterableIssue['status'],
+      priority: row.priority as never,
+      created_at: row.created_at.toISOString(),
+      updated_at: row.updated_at.toISOString(),
+    }));
   });
   afterAll(() => app?.close());
 
@@ -110,7 +151,8 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     request(app.getHttpServer())
       .get(`/api/workspaces/${workspaceId}/issues?${query}`)
       .set('Authorization', `Bearer ${secret}`);
-  const asParam = (filter: unknown) => `filter=${encodeURIComponent(JSON.stringify(filter))}`;
+  const asParam = (filter: unknown, zone?: string) =>
+    `filter=${encodeURIComponent(JSON.stringify(filter))}${zone ? `&time_zone=${encodeURIComponent(zone)}` : ''}`;
 
   /** Every id the API lists for a query, over all its pages. */
   async function listed(query: string, secret = token): Promise<string[]> {
@@ -126,8 +168,11 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     return found;
   }
 
-  const expectedIds = (filter: IssueFilter) => {
-    const keep = compileIssueFilter(filter);
+  const expectedIds = (filter: IssueFilter, zone = 'UTC') => {
+    // The clock of the request: "now" is read here a moment after the server read it, and the data keeps hours away
+    // from every window's edge, so the two agree.
+    const context: IssueFilterContext = { clock: issueFilterClock(new Date(), zone), cycleOf: (id) => spans.get(id) };
+    const keep = compileIssueFilter(filter, context);
     return rows
       .filter((row) => keep(row, (found) => labelsOf.get((found as unknown as { id: string }).id) ?? []))
       .map((row) => row.id);
@@ -151,6 +196,11 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       label: [labels.bug, labels.docs, labels.chore, randomUUID()],
       assignee: [null, ada, ben, owner, randomUUID()],
       project: [...projects, randomUUID()],
+      creator: [ada, ben, owner, randomUUID()],
+      cycle: ['current', 'upcoming', cycles.now, cycles.next, cycles.old, cycles.elsewhere, randomUUID()],
+      due_date: ['overdue', 'due_this_week'],
+      created: ['last_24h', 'last_7d', 'last_30d'],
+      updated: ['last_24h', 'last_7d', 'last_30d'],
     };
     const fields = Object.keys(pools) as IssueFilterField[];
     const operators: IssueFilterOperator[] = ['is_any_of', 'is_none_of', 'is_empty', 'is_not_empty'];
@@ -200,6 +250,32 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
       one({ field: 'project', op: 'is_none_of', values: [projects[0] as string] }),
       one({ field: 'project', op: 'is_empty' }),
       one({ field: 'project', op: 'is_not_empty' }),
+      // #433: the creator, the cycle, the due date, created and updated.
+      one({ field: 'creator', op: 'is_any_of', values: [ada, ben] }),
+      one({ field: 'creator', op: 'is_none_of', values: [owner] }),
+      one({ field: 'creator', op: 'is_empty' }),
+      one({ field: 'creator', op: 'is_not_empty' }),
+      one({ field: 'cycle', op: 'is_any_of', values: ['current'] }),
+      one({ field: 'cycle', op: 'is_any_of', values: ['upcoming'] }),
+      one({ field: 'cycle', op: 'is_any_of', values: ['current', 'upcoming', cycles.old] }),
+      one({ field: 'cycle', op: 'is_any_of', values: [cycles.now, none] }),
+      one({ field: 'cycle', op: 'is_none_of', values: ['current'] }),
+      one({ field: 'cycle', op: 'is_none_of', values: [cycles.next, cycles.old] }),
+      one({ field: 'cycle', op: 'is_empty' }),
+      one({ field: 'cycle', op: 'is_not_empty' }),
+      one({ field: 'due_date', op: 'is_any_of', values: ['overdue'] }),
+      one({ field: 'due_date', op: 'is_any_of', values: ['due_this_week'] }),
+      one({ field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] }),
+      one({ field: 'due_date', op: 'is_none_of', values: ['overdue'] }),
+      one({ field: 'due_date', op: 'is_empty' }),
+      one({ field: 'due_date', op: 'is_not_empty' }),
+      one({ field: 'created', op: 'is_any_of', values: ['last_24h'] }),
+      one({ field: 'created', op: 'is_any_of', values: ['last_7d'] }),
+      one({ field: 'created', op: 'is_none_of', values: ['last_30d'] }),
+      one({ field: 'created', op: 'is_empty' }),
+      one({ field: 'updated', op: 'is_any_of', values: ['last_24h', 'last_30d'] }),
+      one({ field: 'updated', op: 'is_none_of', values: ['last_7d'] }),
+      one({ field: 'updated', op: 'is_not_empty' }),
       // "No label or label Bug", and "my issues that are not Done".
       {
         version: ISSUE_FILTER_VERSION,
@@ -224,10 +300,12 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     const filters = [...fixed, ...Array.from({ length: 200 }, () => randomFilter(next))];
 
     let narrowing = 0;
-    for (const filter of filters) {
-      const expected = expectedIds(filter);
-      const actual = await listed(asParam(filter));
-      expect(sorted(actual), JSON.stringify(filter)).toEqual(sorted(expected));
+    for (const [index, filter] of filters.entries()) {
+      // Every filter in one of the zones, in turn: a date that is "overdue" in one is not in another.
+      const zone = ZONES[index % ZONES.length] as string;
+      const expected = expectedIds(filter, zone);
+      const actual = await listed(asParam(filter, zone));
+      expect(sorted(actual), `${zone} ${JSON.stringify(filter)}`).toEqual(sorted(expected));
       expect(new Set(actual).size, 'no issue twice').toBe(actual.length);
       if (expected.length > 0 && expected.length < rows.length) narrowing++;
     }
@@ -316,7 +394,7 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
         'Not a valid filter',
       ],
       [
-        JSON.stringify({ version: 2, match: 'all', conditions: [{ field: 'cycle', op: 'is_empty' }] }),
+        JSON.stringify({ version: 2, match: 'all', conditions: [{ field: 'estimate', op: 'is_empty' }] }),
         'Not a valid filter',
       ],
       [JSON.stringify({ version: 2, match: 'some', conditions: [] }), 'Not a valid filter'],
@@ -340,5 +418,70 @@ describe.runIf(hasTestDatabase)('the filter parameter of the issue list', () => 
     expect((await get('filter=')).status).toBe(400);
     const empty = await get(asParam({ version: 2, match: 'all', conditions: [] }));
     expect(empty.status).toBe(200);
+  });
+
+  it('reads "overdue" and "due this week" on the calendar of the time_zone, UTC without one', async () => {
+    const overdue = asParam({
+      version: ISSUE_FILTER_VERSION,
+      match: 'all',
+      conditions: [{ field: 'due_date', op: 'is_any_of', values: ['overdue'] }],
+    });
+    const parsed = (query: string) => query.split('&')[0] as string;
+    const inZone = async (zone?: string) =>
+      sorted(await listed(zone ? `${parsed(overdue)}&time_zone=${encodeURIComponent(zone)}` : overdue));
+    // The two ends of the world are one or two calendar days apart at any instant, so their overdue issues differ.
+    const ahead = await inZone('Pacific/Kiritimati');
+    const behind = await inZone('Etc/GMT+12');
+    expect(ahead.length).toBeGreaterThan(behind.length);
+    expect(await inZone()).toEqual(await inZone('UTC'));
+    for (const zone of ZONES) {
+      const expected = expectedIds(JSON.parse(decodeURIComponent(parsed(overdue).slice('filter='.length))), zone);
+      expect(await inZone(zone), zone).toEqual(sorted(expected));
+    }
+    // The windows are instants and the cycles are UTC days: no time zone moves them.
+    const age = asParam({
+      version: ISSUE_FILTER_VERSION,
+      match: 'all',
+      conditions: [
+        { field: 'created', op: 'is_any_of', values: ['last_7d'] },
+        { field: 'cycle', op: 'is_any_of', values: ['current'] },
+      ],
+    });
+    expect(sorted(await listed(`${age}&time_zone=Pacific/Kiritimati`))).toEqual(
+      sorted(await listed(`${age}&time_zone=Etc/GMT%2B12`)),
+    );
+  });
+
+  it('is 400 for a time_zone that is not an IANA name', async () => {
+    for (const zone of ['Mars/Olympus', 'UTC+2', '']) {
+      const response = await get(`time_zone=${encodeURIComponent(zone)}`);
+      expect(response.status, zone).toBe(400);
+      expect(response.body.code).toBe('validation_failed');
+    }
+    expect((await get('time_zone=Europe%2FWarsaw')).status).toBe(200);
+  });
+
+  // Last: it adds an issue the other tests' counts don't expect.
+  it('does not match a cycle of another team, whether named by its id or by "current"', async () => {
+    const db = database.db;
+    // Not a state P2 allows, but a left-over one is possible, and the list must not show an issue by a cycle that is not its team's.
+    const stray = await createIssue(db, {
+      projectId: projects[0] as string,
+      creatorId: owner,
+      title: 'Filtered stray',
+      cycleId: cycles.elsewhere,
+    });
+    for (const values of [[cycles.elsewhere], ['current']]) {
+      const filter: IssueFilter = {
+        version: ISSUE_FILTER_VERSION,
+        match: 'all',
+        conditions: [{ field: 'cycle', op: 'is_any_of', values }],
+      };
+      expect(await listed(asParam(filter))).not.toContain(stray.id);
+      expect(await listed(asParam(filter), memberToken)).not.toContain(stray.id);
+    }
+    // And the cycle it names is not lost to the filter on a cycle of its own team.
+    expect(cycles.now).not.toBe(cycles.elsewhere);
+    expect(await db.select().from(cycle)).not.toHaveLength(0);
   });
 });

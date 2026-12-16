@@ -42,9 +42,10 @@ function PortalRows({ onPick }: { onPick: () => void }) {
           {id}
           {id === 'b'
             ? createPortal(
-                <button type="button" role="menuitem" onClick={onPick}>
+                // Not a button: the handler already skips those, so only the row-contains check can pass this click.
+                <div role="menuitem" tabIndex={-1} ref={(element) => element?.addEventListener('click', onPick)}>
                   pick
-                </button>,
+                </div>,
                 document.body,
               )
             : null}

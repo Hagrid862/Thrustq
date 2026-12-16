@@ -56,6 +56,7 @@ const FIELDS: readonly {
   { field: 'assignee_id', name: 'issue.set_assignee', args: (b) => ({ assignee_id: b.assignee_id }) },
   { field: 'due_date', name: 'issue.set_due_date', args: (b) => ({ due_date: b.due_date }) },
   { field: 'parent_id', name: 'issue.set_parent', args: (b) => ({ parent_id: b.parent_id }) },
+  { field: 'cycle_id', name: 'issue.set_cycle', args: (b) => ({ cycle_id: b.cycle_id }) },
 ];
 
 /**
@@ -102,6 +103,7 @@ export class IssueWriter {
       label_ids: body.label_ids,
       due_date: body.due_date,
       parent_id: body.parent_id,
+      cycle_id: body.cycle_id,
     };
     const replayed = await this.run(user, workspaceId, ids, 'issue.create', 'issue.create', args);
     return { value: await this.reader.issueNow(user.userId, id, workspaceId), replayed };

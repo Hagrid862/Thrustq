@@ -18,6 +18,7 @@ export const ids = {
   label: '019b0000-0000-7000-8000-000000000007',
   comment: '019b0000-0000-7000-8000-000000000008',
   relation: '019b0000-0000-7000-8000-000000000009',
+  cycle: '019b0000-0000-7000-8000-00000000000a',
 };
 
 export const at = '2026-12-14T09:00:00.000Z';
@@ -35,6 +36,7 @@ export function issueSummary(overrides: Record<string, unknown> = {}) {
     labels: [{ id: ids.label, name: 'Bug', color: 'red' }],
     project: { id: ids.project, name: 'Web', prefix: 'WEB', team_id: ids.team, archived: false },
     parent: null,
+    cycle: null,
     due_date: null,
     created_at: at,
     updated_at: at,

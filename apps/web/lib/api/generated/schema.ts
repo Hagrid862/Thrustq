@@ -449,6 +449,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspaceId}/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WorkspaceCatalogController_cycles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/members": {
         parameters: {
             query?: never;
@@ -916,7 +932,7 @@ export interface components {
                     issue_id: string;
                     actor_id: string;
                     /** @enum {string} */
-                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
+                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                     data: {
                         [key: string]: unknown;
                     };
@@ -3070,6 +3086,7 @@ export interface operations {
                 assignee_id?: string;
                 label_id?: string;
                 parent_id?: string | "none";
+                cycle?: string | "current" | "none";
                 /** @description The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"project","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Joined with the other filters by AND. */
                 filter?: string;
                 q?: string;
@@ -3129,6 +3146,17 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
                             } | null;
                             /** Format: date */
                             due_date: string | null;
@@ -3207,6 +3235,7 @@ export interface operations {
                     /** Format: date */
                     due_date?: string | null;
                     parent_id?: string | null;
+                    cycle_id?: string | null;
                 };
             };
         };
@@ -3253,6 +3282,17 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             key: string;
+                        } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
                         } | null;
                         /** Format: date */
                         due_date: string | null;
@@ -3304,6 +3344,17 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
                             } | null;
                             /** Format: date */
                             due_date: string | null;
@@ -3365,7 +3416,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The assignee can not see the project, the parent is not valid, or the project is archived */
+            /** @description The assignee can not see the project, the parent is not valid, the cycle is not one of the project’s team (`invalid_cycle`), or the project is archived */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3609,6 +3660,17 @@ export interface operations {
                             id: string;
                             key: string;
                         } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
@@ -3660,6 +3722,17 @@ export interface operations {
                                 id: string;
                                 key: string;
                             } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
+                            } | null;
                             /** Format: date */
                             due_date: string | null;
                             /** Format: date-time */
@@ -3705,7 +3778,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 /** @enum {string} */
-                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
+                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                                 actor: {
                                     /** Format: uuid */
                                     id: string;
@@ -3794,6 +3867,7 @@ export interface operations {
                     /** Format: date */
                     due_date?: string | null;
                     parent_id?: string | null;
+                    cycle_id?: string | null;
                 };
             };
         };
@@ -3840,6 +3914,17 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             key: string;
+                        } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
                         } | null;
                         /** Format: date */
                         due_date: string | null;
@@ -3891,6 +3976,17 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
                             } | null;
                             /** Format: date */
                             due_date: string | null;
@@ -3952,7 +4048,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The description changed since `description_version` (the body has `current_version`), or another rule of the data */
+            /** @description The description changed since `description_version` (the body has `current_version`), the cycle is not one of the issue’s team (`invalid_cycle`), or another rule of the data */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4186,7 +4282,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
+                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                             actor: {
                                 /** Format: uuid */
                                 id: string;
@@ -4302,6 +4398,17 @@ export interface operations {
                             id: string;
                             key: string;
                         } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
@@ -4352,6 +4459,17 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
                             } | null;
                             /** Format: date */
                             due_date: string | null;
@@ -4493,6 +4611,17 @@ export interface operations {
                             id: string;
                             key: string;
                         } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
@@ -4543,6 +4672,17 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
                             } | null;
                             /** Format: date */
                             due_date: string | null;
@@ -4682,6 +4822,17 @@ export interface operations {
                             id: string;
                             key: string;
                         } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
@@ -4732,6 +4883,17 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
                             } | null;
                             /** Format: date */
                             due_date: string | null;
@@ -4882,6 +5044,17 @@ export interface operations {
                             id: string;
                             key: string;
                         } | null;
+                        cycle: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                        } | null;
                         /** Format: date */
                         due_date: string | null;
                         /** Format: date-time */
@@ -4932,6 +5105,17 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 key: string;
+                            } | null;
+                            cycle: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                                name: string | null;
+                                /** Format: date */
+                                starts_on: string;
+                                /** Format: date */
+                                ends_on: string;
+                                current: boolean;
                             } | null;
                             /** Format: date */
                             due_date: string | null;
@@ -5104,6 +5288,82 @@ export interface operations {
                             created_at: string;
                         }[];
                     };
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, or the caller is not a current member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    WorkspaceCatalogController_cycles: {
+        parameters: {
+            query?: {
+                team_id?: string;
+                current?: "true" | "false";
+            };
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cycles: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            name: string | null;
+                            /** Format: date */
+                            starts_on: string;
+                            /** Format: date */
+                            ends_on: string;
+                            current: boolean;
+                            /** Format: uuid */
+                            team_id: string;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description `team_id` or `current` is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Not signed in, or the token is unknown, revoked or expired */
@@ -5309,6 +5569,17 @@ export interface operations {
                                     /** Format: uuid */
                                     id: string;
                                     key: string;
+                                } | null;
+                                cycle: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                    name: string | null;
+                                    /** Format: date */
+                                    starts_on: string;
+                                    /** Format: date */
+                                    ends_on: string;
+                                    current: boolean;
                                 } | null;
                                 /** Format: date */
                                 due_date: string | null;

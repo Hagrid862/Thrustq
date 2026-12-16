@@ -2,9 +2,11 @@ import type { INestApplication } from '@nestjs/common';
 import {
   type ApiTokenScope,
   activityPageSchema,
+  addDays,
   apiErrorSchema,
   commentPageSchema,
   commentSchema,
+  cycleListSchema,
   type Issue,
   type IssueRelationEntry,
   issueDetailSchema,
@@ -17,6 +19,7 @@ import {
   searchResultSchema,
   statusListSchema,
   teamListSchema,
+  utcDate,
 } from '@thrustq/shared';
 import { and, asc, count, eq, gt } from 'drizzle-orm';
 import request from 'supertest';
@@ -34,6 +37,7 @@ import {
 import { as, startApp, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createCycle,
   createIssue,
   createLabel,
   createProject,
@@ -61,6 +65,10 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
   let owner: string;
   let member: string;
   let other: string;
+  /** A team the members are not in, and the cycles of the two teams: the one running today, one past, one next. */
+  let hiddenTeamId: string;
+  const cycles = {} as Record<'past' | 'current' | 'next' | 'hidden', string>;
+  const today = utcDate(new Date());
   const tokens = {} as Record<string, string>;
 
   beforeAll(async () => {
@@ -75,6 +83,12 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     projectId = (await createProject(db, { teamId, prefix: 'API', name: 'Contract project' })).id;
     member = (await createTeamMember(db, { teamId })).userId;
     other = (await createTeamMember(db, { teamId })).userId;
+    hiddenTeamId = (await createTeam(db, { workspaceId, name: 'Hidden team' })).id;
+    const dates = (from: number, to: number) => ({ startsOn: addDays(today, from), endsOn: addDays(today, to) });
+    cycles.past = (await createCycle(db, { teamId, ...dates(-16, -3) })).id;
+    cycles.current = (await createCycle(db, { teamId, name: 'Launch', ...dates(-2, 11) })).id;
+    cycles.next = (await createCycle(db, { teamId, ...dates(12, 25) })).id;
+    cycles.hidden = (await createCycle(db, { teamId: hiddenTeamId, ...dates(-2, 11) })).id;
     labelId = (await createLabel(db, { workspaceId, name: 'Bug', color: 'red' })).id;
     otherLabelId = (await createLabel(db, { workspaceId, name: 'Docs', color: 'blue' })).id;
     const service = app.get(ApiTokenService);
@@ -143,6 +157,45 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         sub_issues: [],
       });
       expect(issue.labels.map((entry) => entry.name)).toEqual(['Bug']);
+    });
+
+    it('puts the issue in a cycle of the team with cycle_id, and answers the cycle with it', async () => {
+      const issue = await create({ title: 'Sprint work', cycle_id: cycles.current });
+      expect(issue.cycle).toEqual({
+        id: cycles.current,
+        number: 2,
+        name: 'Launch',
+        starts_on: addDays(today, -2),
+        ends_on: addDays(today, 11),
+        current: true,
+      });
+      const unplanned = await create({ title: 'Loose work', cycle_id: null });
+      expect(unplanned.cycle).toBeNull();
+      const next = await create({ title: 'Later', cycle_id: cycles.next });
+      expect(next.cycle).toMatchObject({ id: cycles.next, name: null, current: false });
+      expect((await get(`/api/issues/${issue.key}`)).body.cycle.id).toBe(cycles.current);
+    });
+
+    it('refuses a cycle of another team: 409 invalid_cycle for a person who sees both, 404 for one who sees the cycle’s team not', async () => {
+      const both = await post(
+        `${base()}/issues`,
+        { title: 'Wrong team', project_id: projectId, cycle_id: cycles.hidden },
+        'owner',
+      );
+      expect(both.status, JSON.stringify(both.body)).toBe(409);
+      expect(apiErrorSchema.parse(both.body).message).toMatch(/cycle/i);
+      const hidden = await post(`${base()}/issues`, {
+        title: 'Hidden team',
+        project_id: projectId,
+        cycle_id: cycles.hidden,
+      });
+      expect(hidden.status).toBe(404);
+      const missing = await post(`${base()}/issues`, { title: 'No such', project_id: projectId, cycle_id: uuid7() });
+      expect(missing.status).toBe(404);
+      expect({ ...hidden.body, requestId: null }).toEqual({ ...missing.body, requestId: null });
+      expect((await post(`${base()}/issues`, { title: 'x', project_id: projectId, cycle_id: 'nope' })).status).toBe(
+        400,
+      );
     });
 
     it('makes the issue in the Triage project of a team, and a sub-issue in its parent’s project', async () => {
@@ -277,8 +330,35 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(none.body.items).toHaveLength(1);
     });
 
+    it('filters by cycle: the running one, a cycle id, or none, with the cycle in every item', async () => {
+      const inCurrent = await create({ title: 'Cyc current', cycle_id: cycles.current });
+      const inNext = await create({ title: 'Cyc next', cycle_id: cycles.next });
+      const inNone = await create({ title: 'Cyc none' });
+      const ids = async (query: string, who = 'member') =>
+        issuePageSchema
+          .parse((await get(`${base()}/issues?q=cyc&${query}`, who)).body)
+          .items.map((entry) => entry.id)
+          .sort();
+      expect(await ids('cycle=current')).toEqual([inCurrent.id]);
+      expect(await ids(`cycle=${cycles.next}`)).toEqual([inNext.id]);
+      expect(await ids('cycle=none')).toEqual([inNone.id]);
+      expect(await ids('')).toEqual([inCurrent.id, inNext.id, inNone.id].sort());
+      // Joined with the other filters by AND, like the rest.
+      expect(await ids(`cycle=current&status=done`)).toEqual([]);
+      expect(await ids(`cycle=current&team_id=${teamId}`)).toEqual([inCurrent.id]);
+      const page = issuePageSchema.parse((await get(`${base()}/issues?q=cyc&sort=created_at&order=asc`)).body);
+      expect(page.items.map((entry) => entry.cycle?.id ?? null)).toEqual([cycles.current, cycles.next, null]);
+      // A cycle of a team the person doesn't see answers like a cycle that is not there: an empty page.
+      const hidden = await get(`${base()}/issues?cycle=${cycles.hidden}`);
+      const missing = await get(`${base()}/issues?cycle=${uuid7()}`);
+      expect(hidden.status).toBe(200);
+      expect(hidden.body).toEqual(missing.body);
+      expect(hidden.body.items).toEqual([]);
+    });
+
     it('is 400 for a limit over 100, an unknown sort or filter, and a cursor for another sort or one that is not ours', async () => {
       for (const query of [
+        'cycle=next',
         'limit=101',
         'limit=0',
         'limit=x',
@@ -737,6 +817,87 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     });
   });
 
+  describe('PATCH /api/issues/{idOrKey}, the cycle', () => {
+    it('sets and clears the cycle of an issue with issue.set_cycle, writing a cycle_changed entry each time', async () => {
+      const issue = await create({ title: 'Cycle me' });
+      const set = await patch(`/api/issues/${issue.key}`, { cycle_id: cycles.current });
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(issueSchema.parse(set.body).cycle).toMatchObject({ id: cycles.current, current: true });
+      const moved = await patch(`/api/issues/${issue.id}`, { cycle_id: cycles.next });
+      expect(moved.body.cycle).toMatchObject({ id: cycles.next, current: false });
+      const cleared = await patch(`/api/issues/${issue.id}`, { cycle_id: null });
+      expect(cleared.body.cycle).toBeNull();
+      // Putting it back where it is writes nothing more.
+      expect((await patch(`/api/issues/${issue.id}`, { cycle_id: null })).status).toBe(200);
+      const entries = await database.db
+        .select({ kind: activityEvent.kind, data: activityEvent.data })
+        .from(activityEvent)
+        .where(and(eq(activityEvent.issueId, issue.id), eq(activityEvent.kind, 'cycle_changed')))
+        .orderBy(asc(activityEvent.createdAt), asc(activityEvent.id));
+      expect(entries.map((entry) => entry.data)).toEqual([
+        { from: null, to: cycles.current },
+        { from: cycles.current, to: cycles.next },
+        { from: cycles.next, to: null },
+      ]);
+    });
+
+    it('is 409 for a cycle of another team to a person who sees both teams, 404 to one who does not, and 400 for a bad id', async () => {
+      const issue = await create({ title: 'Wrong cycle' });
+      const both = await patch(`/api/issues/${issue.id}`, { cycle_id: cycles.hidden }, 'owner');
+      expect(both.status, JSON.stringify(both.body)).toBe(409);
+      const hidden = await patch(`/api/issues/${issue.id}`, { cycle_id: cycles.hidden });
+      const missing = await patch(`/api/issues/${issue.id}`, { cycle_id: uuid7() });
+      expect(hidden.status).toBe(404);
+      expect({ ...hidden.body, requestId: null }).toEqual({ ...missing.body, requestId: null });
+      expect((await patch(`/api/issues/${issue.id}`, { cycle_id: 'nope' })).status).toBe(400);
+      expect((await get(`/api/issues/${issue.id}`)).body.cycle).toBeNull();
+    });
+
+    it('stops at the cycle when the earlier fields are fine, and leaves them changed', async () => {
+      const issue = await create({ title: 'Partial cycle' });
+      const response = await patch(`/api/issues/${issue.id}`, { priority: 'urgent', cycle_id: cycles.hidden }, 'owner');
+      expect(response.status).toBe(409);
+      expect((await get(`/api/issues/${issue.id}`)).body).toMatchObject({ priority: 'urgent', cycle: null });
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/cycles', () => {
+    it('lists the cycles of the teams the person sees, newest first, with whether each is running', async () => {
+      const list = cycleListSchema.parse((await get(`${base()}/cycles`)).body).cycles;
+      expect(list.map((entry) => entry.id)).toEqual([cycles.next, cycles.current, cycles.past]);
+      expect(list.map((entry) => entry.number)).toEqual([3, 2, 1]);
+      expect(list.map((entry) => entry.current)).toEqual([false, true, false]);
+      expect(list.every((entry) => entry.team_id === teamId)).toBe(true);
+      expect(list.find((entry) => entry.id === cycles.current)).toMatchObject({
+        name: 'Launch',
+        starts_on: addDays(today, -2),
+        ends_on: addDays(today, 11),
+      });
+    });
+
+    it('narrows to the running cycles, to the others, and to teams; a team the person does not see is an empty list', async () => {
+      const ids = async (query: string, who = 'member') =>
+        cycleListSchema.parse((await get(`${base()}/cycles?${query}`, who)).body).cycles.map((entry) => entry.id);
+      expect(await ids('current=true')).toEqual([cycles.current]);
+      expect(await ids('current=false')).toEqual([cycles.next, cycles.past]);
+      expect(await ids(`team_id=${teamId}`)).toEqual([cycles.next, cycles.current, cycles.past]);
+      expect(await ids(`team_id=${hiddenTeamId}`)).toEqual([]);
+      expect(await ids(`team_id=${hiddenTeamId}`, 'owner')).toEqual([cycles.hidden]);
+      expect(await ids(`team_id=${teamId},${hiddenTeamId}&current=true`, 'owner')).toEqual(
+        expect.arrayContaining([cycles.current, cycles.hidden]),
+      );
+      expect(await ids('current=true', 'owner')).toHaveLength(2);
+    });
+
+    it('is 400 for a team id or a current that is not valid, 401 without a token, and 404 for a workspace the person is not in', async () => {
+      for (const query of ['team_id=nope', 'current=maybe', 'nope=1']) {
+        expect((await get(`${base()}/cycles?${query}`)).status, query).toBe(400);
+      }
+      expect((await http().get(`${base()}/cycles`)).status).toBe(401);
+      expect((await get(`/api/workspaces/${uuid7()}/cycles`)).status).toBe(404);
+    });
+  });
+
   describe('GET /api/workspaces/{workspaceId}/teams', () => {
     it('lists the teams the person may see with the Triage project of each', async () => {
       const teams = teamListSchema.parse((await get(`${base()}/teams`)).body).teams;
@@ -1188,6 +1349,70 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect((await leftBy(viaApiId)).notifications.map((note) => [note.to, note.type, note.by])).toEqual([
         [other, 'assigned', member],
       ]);
+    });
+
+    it('leave the same change rows and Activity when issue.set_cycle sets, moves and clears the cycle', async () => {
+      const viaApi = await create({ title: 'Parity cycle' });
+      const viaWeb = await create({ title: 'Parity cycle' });
+      const trail = (issueId: string) => [
+        { name: 'issue.set_cycle', args: { issue_id: issueId, cycle_id: cycles.current } },
+        { name: 'issue.set_cycle', args: { issue_id: issueId, cycle_id: cycles.next } },
+        { name: 'issue.set_cycle', args: { issue_id: issueId, cycle_id: null } },
+      ];
+      const api = await trace(async () => {
+        for (const cycle_id of [cycles.current, cycles.next, null]) {
+          expect((await patch(`/api/issues/${viaApi.id}`, { cycle_id })).status).toBe(200);
+        }
+      });
+      const web = await trace(async () => {
+        const response = await as(app, member).post('/api/sync/push', {
+          protocol_version: 1,
+          workspace_id: workspaceId,
+          client_id: uuid7(),
+          mutations: trail(viaWeb.id).map(({ name, args }) => ({ mutation_id: uuid7(), name, args })),
+        });
+        for (const result of response.body.results) expect(result.status, JSON.stringify(result)).toBe('applied');
+      });
+      expect(api.map(scope)).toEqual(web.map(scope));
+      expect(api.length).toBeGreaterThanOrEqual(3);
+      const [fromApi, fromWeb] = [await leftBy(viaApi.id), await leftBy(viaWeb.id)];
+      expect(fromApi).toEqual(fromWeb);
+      expect(fromApi.activity.map((entry) => entry.kind)).toEqual([
+        'issue_created',
+        'cycle_changed',
+        'cycle_changed',
+        'cycle_changed',
+      ]);
+    });
+
+    it('leave the same rows when an issue is created in a cycle', async () => {
+      let viaApiId = '';
+      const api = await trace(async () => {
+        const response = await post(`${base()}/issues`, {
+          title: 'Parity cycle new',
+          project_id: projectId,
+          cycle_id: cycles.current,
+        });
+        viaApiId = response.body.id;
+      });
+      const webId = uuid7();
+      const web = await trace(async () => {
+        const response = await as(app, member).post('/api/sync/push', {
+          protocol_version: 1,
+          workspace_id: workspaceId,
+          client_id: uuid7(),
+          mutations: [
+            {
+              mutation_id: uuid7(),
+              name: 'issue.create',
+              args: { id: webId, project_id: projectId, title: 'Parity cycle new', cycle_id: cycles.current },
+            },
+          ],
+        });
+        expect(response.body.results[0].status).toBe('applied');
+      });
+      expect(api.map(scope)).toEqual(web.map(scope));
+      expect(await leftBy(viaApiId)).toEqual(await leftBy(webId));
     });
   });
 

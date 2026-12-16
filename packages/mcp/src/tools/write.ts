@@ -78,6 +78,10 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         assignee_id: person.nullable().optional(),
         label_ids: z.array(uuidSchema).max(100).optional().describe('Label ids from list_labels'),
         due_date: dateSchema.nullable().optional().describe('YYYY-MM-DD'),
+        cycle_id: uuidSchema
+          .nullable()
+          .optional()
+          .describe('Put the issue in this cycle (list_cycles). It must be a cycle of the project’s team'),
         idempotency_key: idempotencyKey,
       },
       annotations: WRITE,
@@ -95,6 +99,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         assignee_id: await resolvePerson(ctx, args.assignee_id),
         label_ids: args.label_ids,
         due_date: args.due_date,
+        cycle_id: args.cycle_id,
         parent_id: args.parent ? await resolveIssueId(ctx, args.parent) : undefined,
       });
       const issue = await ctx.api.send('POST', `/api/workspaces/${workspaceId}/issues`, issueSchema, {
@@ -112,9 +117,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     {
       title: 'Update an issue',
       description:
-        'Change the title, description, priority, due date, parent or labels of an issue. Send only what changes. ' +
+        'Change the title, description, priority, due date, parent, cycle or labels of an issue. Send only what changes. ' +
         'To change the description send the whole new text and the description_version you read with get_issue: if someone changed it since, the call fails and nothing is overwritten, so read the issue again and merge. ' +
-        'Use set_issue_status for the status and assign_issue for the assignee. due_date and parent set to null clear them.',
+        'Use set_issue_status for the status and assign_issue for the assignee. due_date, parent and cycle_id set to null clear them. cycle_id is a cycle of the issue’s team from list_cycles; the issue is in at most one cycle.',
       inputSchema: {
         issue: issueRef,
         title: titleSchema.optional(),
@@ -130,6 +135,10 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
           .nullable()
           .optional()
           .describe('Make this a sub-issue of this issue (key or id), or null to make it a top-level issue'),
+        cycle_id: uuidSchema
+          .nullable()
+          .optional()
+          .describe('Put the issue in this cycle (list_cycles), or null to take it out of its cycle'),
         add_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to add (list_labels)'),
         remove_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to remove'),
       },
@@ -147,6 +156,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         due_date: args.due_date,
         parent_id:
           args.parent === undefined ? undefined : args.parent === null ? null : await resolveIssueId(ctx, args.parent),
+        cycle_id: args.cycle_id,
       };
       const hasFields = Object.values(fields).some((value) => value !== undefined);
       const labels = [

@@ -17,6 +17,7 @@ import {
   issuePrioritySchema,
   issueRelationSide,
   parseIssueFilterParam,
+  utcDate,
 } from '@thrustq/shared';
 import { and, eq, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -25,6 +26,7 @@ import {
   activityEvent,
   activityEventRef,
   comment,
+  cycle,
   issue,
   issueAlias,
   issueLabel,
@@ -32,7 +34,7 @@ import {
   project,
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
-import { projectVisibleTo } from '../permission/visibility.js';
+import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 import { issueFilterWhere } from './filter-sql.js';
 import { containing, foldedTexts, READ_TIMEOUT_MS } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
@@ -578,6 +580,21 @@ function filters(userId: string, workspaceId: string, query: IssueListQuery): SQ
     where.push(
       query.parent_id === 'none' ? sql`${issue.parentId} is null` : sql`${issue.parentId} = ${query.parent_id}`,
     );
+  }
+  if (query.cycle) {
+    // A cycle the caller can't see (another team's) is read as one that does not exist: nothing is in it for them, and
+    // an id says nothing. `current` is the running cycle of every team they see, today in UTC as the cycles are laid out.
+    // Only the issues the caller sees are listed at all, so `none` is "no cycle" among those.
+    if (query.cycle === 'none') where.push(sql`${issue.cycleId} is null`);
+    else {
+      const which =
+        query.cycle === 'current'
+          ? sql`${cycle.startsOn} <= ${utcDate(new Date())}::date and ${cycle.endsOn} >= ${utcDate(new Date())}::date`
+          : sql`${cycle.id} = ${query.cycle}`;
+      where.push(
+        sql`exists (select 1 from ${cycle} where ${cycle.id} = ${issue.cycleId} and ${cycle.teamId} = ${project.teamId} and ${teamVisibleTo(userId, cycle.teamId)} and ${which})`,
+      );
+    }
   }
   if (query.filter) {
     // The filters v2 model (#428). The schema has checked it already; it is read again here, not trusted twice.

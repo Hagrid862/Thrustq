@@ -9,6 +9,7 @@ import { apiLog, appUrl } from '../support/stack';
 const READ_TOOLS = [
   'get_issue',
   'list_comments',
+  'list_cycles',
   'list_issues',
   'list_labels',
   'list_members',

@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type CycleList,
+  type CycleListQuery,
   issuePrioritySchema,
   issueStatusSchema,
   type LabelList,
@@ -7,10 +9,11 @@ import {
   type ProjectList,
   type StatusList,
   type TeamList,
+  utcDate,
 } from '@thrustq/shared';
-import { and, asc, eq } from 'drizzle-orm';
-import { Database } from '../database/database.js';
-import { label, project, team } from '../database/schema.js';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { Database, isAnyUuid } from '../database/database.js';
+import { cycle, label, project, team } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 
@@ -24,6 +27,12 @@ const STATUS_NAMES = {
 } as const;
 
 const PRIORITY_NAMES = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', none: 'No priority' } as const;
+
+/** The cycles that are running today (`yes`), or the ones that are not. `today` is a UTC date. */
+const running = (yes: boolean, today: string) => {
+  const inside = sql`(${cycle.startsOn} <= ${today}::date and ${cycle.endsOn} >= ${today}::date)`;
+  return yes ? inside : sql`not ${inside}`;
+};
 
 /**
  * The lists a client needs to name things in a write: the teams, projects, people and labels of a workspace, and the
@@ -87,6 +96,51 @@ export class WorkspaceCatalog {
           prefix: row.prefix,
           access: row.access,
           archived: row.archivedAt !== null,
+          created_at: row.createdAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  /**
+   * The cycles of the teams the caller can see (`teamVisibleTo`, the pull's filter for team rows: a team's members and
+   * the workspace's owners), newest first within a team. A team the caller can't see has none in the answer, and naming
+   * it in `team_id` is an empty list, as for the projects. `current` keeps the running cycle of each team (today in UTC).
+   */
+  cycles(userId: string, workspaceId: string, query: CycleListQuery): Promise<CycleList> {
+    return this.database.snapshot(async (tx) => {
+      await this.permissions.assertMember(tx, { userId, workspaceId });
+      const today = utcDate(new Date());
+      const rows = await tx
+        .select({
+          id: cycle.id,
+          teamId: cycle.teamId,
+          number: cycle.number,
+          name: cycle.name,
+          startsOn: cycle.startsOn,
+          endsOn: cycle.endsOn,
+          createdAt: cycle.createdAt,
+        })
+        .from(cycle)
+        .innerJoin(team, eq(team.id, cycle.teamId))
+        .where(
+          and(
+            eq(cycle.workspaceId, workspaceId),
+            teamVisibleTo(userId, cycle.teamId),
+            query.team_id === undefined ? undefined : isAnyUuid(cycle.teamId, query.team_id.split(',')),
+            query.current === undefined ? undefined : running(query.current === 'true', today),
+          ),
+        )
+        .orderBy(asc(team.name), asc(cycle.teamId), desc(cycle.number));
+      return {
+        cycles: rows.map((row) => ({
+          id: row.id,
+          team_id: row.teamId,
+          number: row.number,
+          name: row.name,
+          starts_on: row.startsOn,
+          ends_on: row.endsOn,
+          current: row.startsOn <= today && today <= row.endsOn,
           created_at: row.createdAt.toISOString(),
         })),
       };

@@ -1,6 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   commentPageSchema,
+  cycleLabel,
+  cycleListSchema,
   issueDetailSchema,
   issueFilterSchema,
   issuePageSchema,
@@ -46,8 +48,8 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     {
       title: 'List issues',
       description:
-        'List issues you can see, newest changes first, with optional filters (all of them must match). Returns key, title, status, priority, assignee, labels, project, parent and a URL, no descriptions: use get_issue for the text. ' +
-        'Use assignee_id "me" for your own issues. For more than "all of these": filter takes {version: 2, match: "all" | "any", conditions: [{field, op, values}]} with field status, priority, label, assignee or project and op is_any_of, is_none_of, is_empty or is_not_empty (is_empty and is_not_empty have no values; null in assignee values is unassigned). It is joined with the other filters by AND. Examples: not Done: {version: 2, match: "all", conditions: [{field: "status", op: "is_none_of", values: ["done", "canceled"]}]}; no label or label Bug: {version: 2, match: "any", conditions: [{field: "label", op: "is_empty"}, {field: "label", op: "is_any_of", values: ["<Bug id>"]}]}. Ids for team_id, project_id, label_id and assignee_id come from list_teams, list_projects, list_labels and list_members. A page is at most 50 issues; pass next_cursor as cursor for more.',
+        'List issues you can see, newest changes first, with optional filters (all of them must match). Returns key, title, status, priority, assignee, labels, project, parent, cycle and a URL, no descriptions: use get_issue for the text. ' +
+        'Use assignee_id "me" for your own issues, and cycle "current" for the issues of the cycles that are running now (list_cycles has the ids of the others). For more than "all of these": filter takes {version: 2, match: "all" | "any", conditions: [{field, op, values}]} with field status, priority, label, assignee or project and op is_any_of, is_none_of, is_empty or is_not_empty (is_empty and is_not_empty have no values; null in assignee values is unassigned). It is joined with the other filters by AND. Examples: not Done: {version: 2, match: "all", conditions: [{field: "status", op: "is_none_of", values: ["done", "canceled"]}]}; no label or label Bug: {version: 2, match: "any", conditions: [{field: "label", op: "is_empty"}, {field: "label", op: "is_any_of", values: ["<Bug id>"]}]}. Ids for team_id, project_id, label_id and assignee_id come from list_teams, list_projects, list_labels and list_members. A page is at most 50 issues; pass next_cursor as cursor for more.',
       inputSchema: {
         team_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these teams'),
         project_id: z.array(uuidSchema).max(20).optional().describe('Only issues in these projects'),
@@ -63,6 +65,12 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
           .optional()
           .describe(
             'Filters v2: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty"',
+          ),
+        cycle: z
+          .union([uuidSchema, z.literal('current'), z.literal('none')])
+          .optional()
+          .describe(
+            'Only issues in this cycle: a cycle id from list_cycles, "current" for the cycles running today, or "none" for issues in no cycle',
           ),
         parent: issueRef.optional().describe('Only the sub-issues of this issue (key or id)'),
         only_top_level: z.boolean().optional().describe('Only issues that are not sub-issues'),
@@ -95,6 +103,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
         label_id: csv(args.label_id),
         filter: args.filter ? JSON.stringify(args.filter) : undefined,
         parent_id: parentId,
+        cycle: args.cycle,
         q: args.q,
         sort: args.sort,
         order: args.order,
@@ -213,6 +222,49 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
           team_id: p.team_id,
           access: p.access,
           archived: p.archived,
+        })),
+        args.limit,
+        args.cursor,
+      );
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'list_cycles',
+    {
+      title: 'List cycles',
+      description:
+        'List the cycles (sprints) of the teams you can see, newest first within a team, with the id that list_issues (cycle), create_issue and update_issue (cycle_id) take. ' +
+        'A cycle runs for whole days in UTC, the last day included; current is true while today is in it. Teams that have not turned cycles on have none. Without team_id you get every team you see.',
+      inputSchema: {
+        team_id: z.array(uuidSchema).max(20).optional().describe('Only the cycles of these teams (list_teams)'),
+        current: z
+          .boolean()
+          .optional()
+          .describe('true: only the cycles running today; false: only the others; leave out for all'),
+        limit: listLimit,
+        cursor,
+      },
+      annotations: READ_ONLY,
+    },
+    async (args) => {
+      const { workspaceId } = await ctx.me();
+      const { cycles } = await ctx.api.get(`/api/workspaces/${workspaceId}/cycles`, cycleListSchema, {
+        team_id: csv(args.team_id),
+        current: args.current === undefined ? undefined : String(args.current),
+      });
+      return pageOf(
+        cycles.map((c) => ({
+          id: c.id,
+          team_id: c.team_id,
+          number: c.number,
+          name: c.name,
+          label: cycleLabel(c),
+          starts_on: c.starts_on,
+          ends_on: c.ends_on,
+          current: c.current,
         })),
         args.limit,
         args.cursor,

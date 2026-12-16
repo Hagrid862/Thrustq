@@ -65,7 +65,7 @@ describe('reading the fixtures', () => {
     const search = fake.requests.filter((request) => request.method === 'POST');
     expect(search[0]?.body.jql).toBe('project in ("PLAT", "MOB", "OPS") ORDER BY created ASC');
     expect(search[0]?.body.nextPageToken).toBeUndefined();
-    expect(search[1]?.body.nextPageToken).toBe('CAEaAggGIjVwcm9qZWN0IGluICgiUExBVCIsICJNT0IiKQ');
+    expect(search[1]?.body.nextPageToken).toBe('second-page');
     // The sprint, epic link and story point fields of this site were found by their schema, not by a fixed id.
     expect(search[0]?.body.fields).toEqual(
       expect.arrayContaining(['customfield_10020', 'customfield_10014', 'customfield_10016']),
@@ -79,6 +79,35 @@ describe('reading the fixtures', () => {
       'Grace Hopper',
       'Ada Lovelace',
     ]);
+  });
+
+  it('stops at a page token that comes back, instead of asking for the same page for ever', async () => {
+    fake.requests.length = 0;
+    let searches = 0;
+    // Everything but the search goes to the fake server; the search always says "there is more" with the same token.
+    const repeating: typeof fetch = async (input, init) => {
+      if (String(input).endsWith('/rest/api/3/search/jql') && init?.method === 'POST') {
+        searches += 1;
+        // Fail at once instead of looping, if the reader ever asks for the same page again and again.
+        if (searches > 5) throw new Error('the reader asked for the same page again');
+        return new Response(JSON.stringify({ issues: [], nextPageToken: 'same-page', isLast: false }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return fetch(input, init);
+    };
+    const stubborn = new JiraClient({
+      baseUrl: fake.url,
+      email: FAKE_JIRA_EMAIL,
+      apiToken: FAKE_JIRA_TOKEN,
+      fetch: repeating,
+      sleep: async () => {},
+    });
+    const data = await readJira(stubborn, fake.url, everything);
+    // The first search has no token and gets one; the second sends it and gets the same one back: that is the end.
+    expect(searches).toBe(2);
+    expect(data.issues).toEqual([]);
   });
 
   it('normalises an issue: status category, resolution, priority, people, parent, sprints, points, links, attachments', async () => {

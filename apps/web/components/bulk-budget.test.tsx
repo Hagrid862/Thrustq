@@ -99,5 +99,7 @@ describe('bulk edit of 50 issues in a project of 1,000', () => {
           .map(([name, ms]) => `${name} ${ms.toFixed(0)} ms`)
           .join(', '),
     );
-  });
+    // The whole walk (1,000 issues, three pickers, user-event) takes more than the default 5 s on a loaded CI runner. The
+    // budget it checks is `HANG_LIMIT_MS` per step, not the length of the test.
+  }, 60_000);
 });

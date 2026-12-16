@@ -47,6 +47,8 @@ describe('state', () => {
     expect(status('Todo', 'unstarted')).toBe('todo');
     expect(status('In Progress', 'started')).toBe('in_progress');
     expect(status('In Review', 'started')).toBe('in_review');
+    // A word that only contains "review" is not a review state.
+    expect(status('In Preview', 'started')).toBe('in_progress');
     expect(status('Code review', 'started')).toBe('in_review');
     expect(status('Peer REVIEW', 'started')).toBe('in_review');
     expect(status('Done', 'completed')).toBe('done');

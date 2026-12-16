@@ -31,7 +31,7 @@ export function importStatus(state: { readonly name: string; readonly type: stri
     case 'unstarted':
       return { status: 'todo', guessed: false };
     case 'started':
-      return { status: /review/i.test(state.name) ? 'in_review' : 'in_progress', guessed: false };
+      return { status: /\breview/i.test(state.name) ? 'in_review' : 'in_progress', guessed: false };
     case 'completed':
       return { status: 'done', guessed: false };
     case 'canceled':

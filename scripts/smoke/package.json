@@ -1,0 +1,18 @@
+{
+  "name": "@thrustq/smoke",
+  "private": true,
+  "type": "module",
+  "description": "Post-deploy smoke test of a running Thrustq: health, the web origin, optionally a sign-in email and a sync pull (#142). docs/guides/setup.md#smoke-test",
+  "scripts": {
+    "smoke": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@thrustq/shared": "workspace:*",
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

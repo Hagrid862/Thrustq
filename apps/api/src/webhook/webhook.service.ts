@@ -1,5 +1,12 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { CreateWebhook, UpdateWebhook, Webhook, WebhookList, WebhookWithSecret } from '@thrustq/shared';
+import {
+  type CreateWebhook,
+  type UpdateWebhook,
+  WEBHOOK_URL_MAX_LENGTH,
+  type Webhook,
+  type WebhookList,
+  type WebhookWithSecret,
+} from '@thrustq/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { ValidationException } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -151,6 +158,11 @@ export class WebhookService {
     const parsed = problem ? null : URL.parse(url);
     if (problem || !parsed)
       throw new ValidationException([{ path: ['url'], message: problem ?? 'Must be an absolute URL' }]);
+    // The stored form can be longer than the input (non-ASCII is percent-encoded), and the column's check is on it.
+    if (parsed.href.length > WEBHOOK_URL_MAX_LENGTH)
+      throw new ValidationException([
+        { path: ['url'], message: `Must be at most ${WEBHOOK_URL_MAX_LENGTH} characters once encoded` },
+      ]);
     return parsed.href;
   }
 

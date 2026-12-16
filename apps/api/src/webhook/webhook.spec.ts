@@ -130,6 +130,17 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
       }
     });
 
+    it('refuses an address that is longer than 2,048 characters once encoded, on create and on update', async () => {
+      const w = await setup();
+      const long = `https://hooks.example.test/${'ж'.repeat(600)}`;
+      expect(long.length).toBeLessThan(2048);
+      const response = await as(w.owner).create({ url: long, events: ['issue.created'] });
+      expect(response.status, JSON.stringify(response.body)).toBe(400);
+      const { webhook: made } = await make(w.owner);
+      const patched = await as(w.owner).update(made.id, { url: long });
+      expect(patched.status, JSON.stringify(patched.body)).toBe(400);
+    });
+
     it('stores the secret encrypted only: the key derived from SIGN_IN_CODE_SECRET opens it, the row shows nothing', async () => {
       const w = await setup();
       const { webhook: made, secret } = await make(w.owner);

@@ -71,6 +71,10 @@ erDiagram
   user ||--o{ notification_preference : "sets"
   user ||--o{ session : has
   user ||--o{ api_token : makes
+  workspace ||--o{ webhook : has
+  user ||--o{ webhook : "creates (acts with their visibility)"
+  team ||--o{ webhook : "limits (optional)"
+  webhook ||--o{ webhook_delivery : "attempts (from #443)"
   workspace ||--o{ invitation : has
   workspace ||--o{ change : "change log"
   user ||--o{ client_mutation_result : sent
@@ -518,6 +522,48 @@ Indexes `(user_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (
 
 A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token is bound to the person, not to a workspace. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
 
+#### `webhook`
+
+A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions)): an owner's request to be told about changes of the workspace, or of one team. **Not synced**, like `api_token`: owners manage webhooks through plain online endpoints ([Webhooks in the API guide](../guides/api.md#webhooks-management-only-so-far)). Management is built (#440); delivery is #443 and the settings page #446.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace`, `ON DELETE RESTRICT` |
+| `created_by` | `uuid` | FK `user`, `ON DELETE RESTRICT`. The owner whose visibility the webhook acts with at delivery (P12) |
+| `url` | `text` | 1 to 2,048 characters (check). `https`, or `http://localhost` outside production: checked by the API when it is saved, not by the database |
+| `events` | `text[]` | 1 to 6 of `issue.created`, `issue.updated`, `issue.moved`, `comment.created`, `comment.updated`, `comment.deleted` (check). Not repeated: the API refuses a repeat |
+| `team_id` | `uuid` | Null. Null is the whole workspace. Composite FK `(team_id, workspace_id)` to `team`, so the team is in the webhook's workspace |
+| `secret_encrypted` | `bytea` | The signing secret, encrypted (below). Never returned by any route |
+| `enabled` | `boolean` | Default `true` |
+| `disabled_reason` | `text` | Null. At most 500 characters; only on a disabled webhook (check). Written by the server when it turns a webhook off (P12, P13: #443); turning a webhook on clears it, and a pause by an owner leaves it null |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+Index `(workspace_id, created_at)`.
+
+- **The secret (P14).** `whsec_` and 32 random bytes as base64url (49 characters), returned **only** by `POST /api/webhooks` and `POST /api/webhooks/{id}/rotate-secret`. It is stored as `0x01 | IV (12) | AES-256-GCM ciphertext | tag (16)`. The key is derived with HKDF-SHA-256 from `SIGN_IN_CODE_SECRET` and a purpose of its own, so it is a different key from the sign-in code key and the unsubscribe key, and production needs no new variable. The webhook's id is the GCM additional data, so a ciphertext copied into another row does not decrypt. It has to be decryptable, unlike a token's hash, because delivery signs every body with it. **Rotating `SIGN_IN_CODE_SECRET` makes every stored secret unreadable** (decryption fails, never a wrong secret): every webhook secret must then be rotated by an owner, and delivery (#443) has to decide what a webhook whose secret cannot be read does (it cannot sign). Setup guide: [the webhook secret key](../guides/setup.md#webhooks).
+- **Deleting** a webhook deletes its deliveries.
+
+#### `webhook_delivery`
+
+One attempt to deliver one event to one webhook. **#440 makes the table only; #443 writes and reads it.** Not synced.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `webhook_id` | `uuid` | FK `webhook`, `ON DELETE CASCADE` |
+| `event_id` | `uuid` | The id of the event, the same for every attempt of it (what the receiver deduplicates on) |
+| `event_type` | `text` | One of the six events (check) |
+| `attempt` | `integer` | 1 for the first try (check `>= 1`). U `(webhook_id, event_id, attempt)` |
+| `status_code` | `integer` | Null when there was no answer. 100 to 599 (check) |
+| `error` | `text` | Null. Why an attempt failed. Never the secret or a signature |
+| `duration_ms` | `integer` | Null. At least 0 (check) |
+| `next_attempt_at` | `timestamptz` | Null once delivered or given up |
+| `delivered_at` | `timestamptz` | Null until delivered |
+| `created_at` | `timestamptz` | |
+
+Indexes `(webhook_id, created_at)` and a partial one on `(next_attempt_at)` where it is set and `delivered_at` is null (the retry pickup).
+
 #### `rate_limit_counter`
 
 Fixed-window counters in PostgreSQL (ADR 0003). The limits and their defaults are in the [setup guide](../guides/setup.md#rate-limits).
@@ -750,7 +796,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view`; `notification_preference`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 
-Not synced: `sign_in_request`, `session`, `api_token`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
+Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
 
 Rules for the change writer, so the scopes stay right:
 
@@ -887,6 +933,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D24 "New" marker | `assignment_marker.assignment_seen_at`, the user scope |
 | D25 Transactional email | No table. The invitation job carries only `invitation.id` |
 | D26 Copy prompt | No table. Built from visible rows only (read paths) |
+| P12 to P14 Webhooks | `webhook`, `webhook_delivery`; the secret is `webhook.secret_encrypted` (post-MVP #440) |
 
 ## Decisions made here
 

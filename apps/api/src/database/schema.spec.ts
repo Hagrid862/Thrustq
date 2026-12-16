@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -384,6 +384,10 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
+        key('webhook_created_by_user_id_fk', 'r'),
+        key('webhook_delivery_webhook_id_webhook_id_fk', 'c'),
+        key('webhook_team_fk', 'r'),
+        key('webhook_workspace_id_workspace_id_fk', 'r'),
         key('workspace_counter_workspace_id_workspace_id_fk', 'r'),
         key('workspace_member_user_id_user_id_fk', 'r'),
         key('workspace_member_workspace_id_workspace_id_fk', 'r'),
@@ -426,6 +430,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'sign_in_request USING btree (expires_at)',
         'team_member USING btree (user_id)',
         'team USING btree (workspace_id)',
+        'webhook_delivery USING btree (next_attempt_at) WHERE ((next_attempt_at IS NOT NULL) AND (delivered_at IS NULL))',
+        'webhook_delivery USING btree (webhook_id, created_at)',
+        'webhook USING btree (workspace_id, created_at)',
         'workspace_member USING btree (user_id) WHERE (removed_at IS NULL)',
       ]);
     });

@@ -132,6 +132,40 @@ Make a **Read and write** token for the seeded owner on the **API tokens** page 
 
 ## For developers
 
-- `src/plan.ts` is the pure part (status, label colour, parent rule, header, description), `src/github.ts` reads GitHub with `gh api --paginate --slurp`, `src/thrustq.ts` is the API client (pacing, retries, `Idempotency-Key`, token scrubbing), `src/import.ts` is the run, `src/verify.ts` and `src/report.ts` are the check and the summary, `src/main.ts` is the command.
-- Tests: `pnpm --filter @thrustq/import-github-issues test`. They are part of `pnpm check` (`pnpm test` runs every package), with a fake `gh` and a fake API; no network.
+The importer has two parts. **`scripts/import-core/`** (`@thrustq/import-core`, [#452](https://github.com/Hagrid862/Thrustq/issues/452)) is everything every importer needs, and knows nothing of GitHub. **`scripts/import-github-issues/`** is the GitHub source on top of it. Linear and Jira ([post-MVP decision P17](../roadmap-post-mvp.md#decisions)) are two more sources.
+
+### What the core does
+
+| File | What it holds |
+| --- | --- |
+| `client.ts` | The API client: the token only in the `Authorization` header and scrubbed from every message, pacing under the write limit (50 writes a minute), a `429` waits for `Retry-After`, a network error or `5xx` is retried up to 5 times with a growing wait, `idempotencyKey(prefix, scope, item)`, `parseBaseUrl`, `checkToken` |
+| `text.ts` | The limits of the API, `clip`, `labelColor`, the mapping file (`parseMapping`), and the header that is the identity: `headerLine(source, id, url)` and `parseHeader(source, description)` |
+| `structure.ts` | `planStructure`: the [one level rule](#one-level-of-sub-issues), parent before sub-issues, loops broken |
+| `source.ts` | The interface a source implements (below) |
+| `run.ts` | `prepare` and `runImport`: workspace, team and projects of the mapping, what is already there, labels, issues, comments, the report, the stop after 10 failures in a row or a `401`/`403` |
+| `verify.ts`, `report.ts` | `runVerify` (`--verify`) and the text of the report |
+| `test-support.ts` | `FakeThrustq`, an in-memory stand-in for the issue API, for the tests of a source |
+
+### Add a source
+
+A source reads its own system with its own credentials (never stored, never printed), and hands the core one **`ImportSource`** (`import-core/src/source.ts`). The core never reads the source. It needs:
+
+| What | How |
+| --- | --- |
+| `name` | As in the header: `Linear` gives `Imported from Linear ENG-42 · <url>` |
+| `keyPrefix`, `scope` | The first part of every `Idempotency-Key`, and what the issues come from (the repository, a team). The key is `<keyPrefix>-<12 hex of the scope>-<item>`: another source or scope never shares a key. **Never change a prefix after a real run**: a retry would no longer find the earlier write |
+| `issues` | The issues to make, **a parent before its sub-issues** (`planStructure` gives that order). Each is a `PlannedIssue`: `ref` (its id in the source, stable), `title`, `description` (starts with `headerLine(...)`), `status` (`backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`), `priority` (leave it out when the source has none: the key is then not sent), `labels` (name and one of the five colours), `parentRef`, `projectKey` (a key of `mapping.projects`, or null for Triage), `comments` (oldest first) |
+| `droppedLinks` | The parent links the one level rule could not keep (only counted in the report) |
+| `labelOf(ref)`, `refOfHeader(description)` | How a person names an issue (`#42`), and the ref a description's header is the import of (`null` when the header is not of this source and scope: this is how a run finds what an earlier run made) |
+| `summary` | The report line about what the source had |
+
+A comment is a `PlannedComment` with `id`, `body` and a `marker`: the first line of `body`. The run adds a comment only when no comment of the issue starts with its marker, so the marker names the author and the date (the author is not a Thrustq user), and must come out the same on every run.
+
+Then a source needs a command like `scripts/import-github-issues/src/main.ts`: read the token from `THRUSTQ_TOKEN` (`checkToken`) and the address from `THRUSTQ_URL` (`parseBaseUrl`), make a `ThrustqClient`, build the source, call `runImport(source, options, { client, mapping, out })` (or `runVerify(await prepare(source, options, deps), n)`), print `formatReport` and exit `1` when `hasFailed`. Ground rules from [P17](../roadmap-post-mvp.md#decisions): a source is built and tested on **recorded fixtures**, so no account is needed to build it, and nothing here calls a live service in a test.
+
+### The GitHub source
+
+- `src/github.ts` reads GitHub with `gh api --paginate --slurp`; `src/plan.ts` is the pure part (status, the header and comment text, the `Part of #N` line, the structure through `planStructure`); `src/source.ts` hands the plan to the core as an `ImportSource` (`githubSource`); `src/import.ts`, `src/verify.ts`, `src/report.ts` and `src/thrustq.ts` are the core's `runImport`, `runVerify`, `formatReport` and client with the GitHub settings (`gh-import` keys, the `GitHub` header); `src/main.ts` is the command.
+- Tests: `pnpm --filter @thrustq/import-core test` and `pnpm --filter @thrustq/import-github-issues test`. Both are part of `pnpm check` (`pnpm test` runs every package), with a fake `gh` and a fake API; no network. The core's own tests cover pacing, retries, the header, the idempotency key, the structure rule and a whole run with a source that is not GitHub.
+- The files of the core are imported by relative path (`../../import-core/src/index.ts`), not as a package dependency: Node strips the types of a `.ts` file only outside `node_modules`, and these scripts run straight from the source.
 - The one thing the issue API lacked is creating a label: `POST /api/workspaces/{workspaceId}/labels` (`label.create`) was added for this script, through the mutation registry, with contract tests and in the [leak suite](leak-suite.md). See [the issue API](api.md#write).

@@ -184,6 +184,7 @@ Follow-ups collected from reviews:
 - Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
 - F15 remove dialog for private projects has no impact endpoint and no issue yet.
+- Project view: `not-found` is shown while offline or in error for a project whose pull has not landed yet (a project created, then the connection drops before the pull).
 
 ## Blocked
 

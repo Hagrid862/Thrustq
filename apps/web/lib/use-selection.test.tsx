@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SelectionColumns } from './selection';
 import { useSelection } from './use-selection';
@@ -131,5 +132,35 @@ describe('useSelection', () => {
 
     render(<Issues columns={list} memoryKey="api" />);
     expect(selected()).toBeNull();
+  });
+
+  it('leaves a Shift+click inside a popup of the row to the popup, and marks the row for a Shift+click on it', async () => {
+    const picked = vi.fn();
+    function Rows() {
+      const { itemProps } = useSelection({ kind: 'list', columns: list, multi: true });
+      return (
+        <div role="listbox" aria-label="Issues">
+          {list[0]?.map((id) => (
+            // biome-ignore lint/a11y/useFocusableInteractive: `itemProps` carries the roving `tabIndex`.
+            <div key={id} role="option" aria-selected={false} {...itemProps(id)}>
+              {id}
+              {id === 'b' ? createPortal(<div role="menuitem">pick</div>, document.body) : null}
+            </div>
+          ))}
+        </div>
+      );
+    }
+    render(<Rows />);
+    const user = userEvent.setup();
+    await user.keyboard('{Shift>}');
+    // The popup is rendered outside the row's DOM, but its events reach the row through the React tree.
+    const item = screen.getByRole('menuitem', { name: 'pick' });
+    item.addEventListener('click', picked);
+    await user.click(item);
+    expect(picked).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('[data-marked]')).toHaveLength(0);
+    await user.click(screen.getByRole('option', { name: /^c/ }));
+    await user.keyboard('{/Shift}');
+    expect(document.querySelectorAll('[data-marked]').length).toBeGreaterThan(0);
   });
 });

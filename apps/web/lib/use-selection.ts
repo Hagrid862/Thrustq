@@ -275,6 +275,8 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
           // Only the plain `Shift+click` on the item itself: a cell's button, a modified click (a new tab) and a
           // phone keep what they do.
           if (!latest.current.multi || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+          // A click in a picker's popup bubbles through the React tree too (a portal), but is not on this row.
+          if (!event.currentTarget.contains(event.target as Node)) return;
           if ((event.target as Element).closest('button, input, [role="combobox"]')) return;
           event.preventDefault();
           event.stopPropagation();

@@ -9,7 +9,7 @@
 // a session row, so point it only at a local database). Every run changes the data: seed again with `--reset`.
 import { createHash, randomBytes } from 'node:crypto';
 import pg from 'pg';
-import { chromium, type Page } from 'playwright-core';
+import { chromium } from 'playwright-core';
 
 const appUrl = process.env.APP_URL ?? 'http://localhost:3319';
 const profile = process.env.PROFILE ?? 'desktop';

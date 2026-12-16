@@ -37,6 +37,7 @@ import {
   REASON_CREATOR_NOT_OWNER,
   REASON_SECRET_UNREADABLE,
   reasonTooManyFailures,
+  WEBHOOK_ATTEMPTS_PER_VISIT,
   WEBHOOK_CHANGE_BATCH,
   WEBHOOK_SENDER,
   WebhookDelivery,
@@ -97,11 +98,15 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
           at: now,
         };
         hits.push(hit);
-        try {
-          await answer(hit, response);
-        } finally {
-          response.on('close', () => inFlight--);
-        }
+        // The request ends when its answer is written, before the sender can make the next one.
+        let ended = false;
+        const end = () => {
+          if (!ended) inFlight--;
+          ended = true;
+        };
+        response.on('finish', end);
+        response.on('close', end);
+        await answer(hit, response);
       });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -872,6 +877,18 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       expect((await rows(second.id)).every((row) => row.deliveredAt !== null)).toBe(true);
     });
 
+    it('sends a long backlog of one webhook in turns of a few, all within one run', async () => {
+      const w = await world();
+      const { id } = await hook(w, { events: ['issue.created'] });
+      for (let index = 0; index < WEBHOOK_ATTEMPTS_PER_VISIT * 2 + 2; index++) await newIssue(w);
+      expect(await delivery.run()).toMatchObject({
+        queued: WEBHOOK_ATTEMPTS_PER_VISIT * 2 + 2,
+        attempted: WEBHOOK_ATTEMPTS_PER_VISIT * 2 + 2,
+      });
+      expect((await rows(id)).every((row) => row.deliveredAt !== null)).toBe(true);
+      expect(maxInFlight).toBe(1);
+    });
+
     it('does not let a leased row be sent twice', async () => {
       const w = await world();
       const { id } = await hook(w);
@@ -885,6 +902,35 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       expect(hits).toHaveLength(1);
       expect((await rows(id))[0]?.deliveredAt).not.toBeNull();
     });
+  });
+
+  it('does not touch updated_at of a webhook when it moves its cursor, or counts a failed event', async () => {
+    const w = await world();
+    const { id } = await hook(w);
+    const read = async () => (await database.db.select().from(webhook).where(eq(webhook.id, id)))[0];
+    const before = await read();
+    await newIssue(w);
+    await delivery.run(); // the cursor moves, and the event is delivered
+    expect((await read())?.changeSeq).toBeGreaterThan(before?.changeSeq ?? 0);
+
+    // An event on its last attempt, failing: the webhook counts one failed event.
+    answer = (_, response) => {
+      response.statusCode = 500;
+      response.end();
+    };
+    const created = await createIssue(database.db, { projectId: w.open.id, creatorId: w.owner });
+    const [entry] = await database.db.select().from(activityEvent).where(eq(activityEvent.issueId, created.id));
+    await database.db.insert(webhookDelivery).values({
+      webhookId: id,
+      eventId: entry?.id ?? '',
+      eventType: 'issue.created',
+      attempt: WEBHOOK_MAX_ATTEMPTS,
+      nextAttemptAt: now,
+    });
+    await delivery.run();
+    const after = await read();
+    expect(after?.consecutiveFailures).toBe(1);
+    expect(after?.updatedAt).toEqual(before?.updatedAt);
   });
 
   it('writes no change of its own: delivery adds nothing to the change log', async () => {

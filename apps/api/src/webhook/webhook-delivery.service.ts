@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { WebhookEvent } from '@thrustq/shared';
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, min, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock } from '../common/clock.js';
 import type { Config } from '../config/config.js';
@@ -49,7 +49,8 @@ export const webhookDispatchJob = defineJob({
   payload: z.strictObject({}),
   // The next run is the retry: it picks up whatever is due.
   retry: { limit: 0, delaySeconds: 10, backoff: false },
-  timeoutSeconds: 120,
+  // The budget (5 seconds) and one more request (10), with room.
+  timeoutSeconds: 30,
   // Two runs at once would race for the same rows and the same cursors.
   concurrency: 'singleton',
 });
@@ -62,8 +63,14 @@ export const WEBHOOK_CHANGE_BATCH = 500;
 export const WEBHOOK_FAN_OUT_STEPS = 4;
 /** Webhooks that send at the same time. */
 export const WEBHOOK_LANES = 8;
-/** A run starts no new attempt after this long: the job's timeout is 120 seconds. */
-export const WEBHOOK_RUN_BUDGET_MS = 60_000;
+/**
+ * A run starts no new attempt after this long (real time). Shorter than the 10 seconds between two runs, so that runs do
+ * not pile up in the queue (a `singleton` queue holds any number of waiting jobs), and a run ends within a request's
+ * timeout of it.
+ */
+export const WEBHOOK_RUN_BUDGET_MS = 5_000;
+/** Attempts of one webhook in one visit of a lane. A webhook with more due goes to the back of the line, so a backlog can't hold every lane. */
+export const WEBHOOK_ATTEMPTS_PER_VISIT = 5;
 /** How long an attempt that was started owns its row. A crashed run's row is picked up again after it. */
 export const WEBHOOK_LEASE_SECONDS = 120;
 
@@ -100,6 +107,12 @@ interface DueDelivery {
   readonly attempt: number;
 }
 
+/**
+ * The delivery's bookkeeping (the cursor, the failure count) is not a change of the webhook: `updated_at` is when an
+ * owner, or a server turning it off, last changed it, so it must not move on every run.
+ */
+const keepUpdatedAt = sql`${webhook.updatedAt}`;
+
 const hostOf = (url: string) => URL.parse(url)?.hostname ?? 'the receiver';
 
 @Injectable()
@@ -128,7 +141,7 @@ export class WebhookDelivery implements OnModuleInit {
 
   /** One run of the job. Idempotent: a second run right after finds nothing to do. */
   async run(signal?: AbortSignal): Promise<DispatchResult> {
-    const deadline = this.clock.now().getTime() + WEBHOOK_RUN_BUDGET_MS;
+    const deadline = performance.now() + WEBHOOK_RUN_BUDGET_MS;
     const creatorsDisabled = await this.disableWebhooksOfNonOwners();
     const queued = await this.fanOut(signal);
     const attempted = await this.sendDue(signal, deadline);
@@ -208,7 +221,7 @@ export class WebhookDelivery implements OnModuleInit {
       const last = counter?.lastSeq ?? 0;
       // A webhook from before delivery existed starts now, never at the beginning of the history.
       if (hook.changeSeq === null) {
-        await tx.update(webhook).set({ changeSeq: last }).where(eq(webhook.id, hook.id));
+        await tx.update(webhook).set({ changeSeq: last, updatedAt: keepUpdatedAt }).where(eq(webhook.id, hook.id));
         return { queued: 0, more: false };
       }
       const from = hook.changeSeq;
@@ -263,7 +276,7 @@ export class WebhookDelivery implements OnModuleInit {
           )
           .onConflictDoNothing();
       }
-      await tx.update(webhook).set({ changeSeq: to }).where(eq(webhook.id, hook.id));
+      await tx.update(webhook).set({ changeSeq: to, updatedAt: keepUpdatedAt }).where(eq(webhook.id, hook.id));
       return { queued: inScope.length, more: to < last };
     });
   }
@@ -303,8 +316,10 @@ export class WebhookDelivery implements OnModuleInit {
 
   private async sendDue(signal: AbortSignal | undefined, deadline: number): Promise<number> {
     const now = this.clock.now();
+    const oldest = min(webhookDelivery.nextAttemptAt);
+    // The webhook that has waited longest first, so a few busy ones don't keep the rest waiting.
     const due = await this.database.db
-      .selectDistinct({ webhookId: webhookDelivery.webhookId })
+      .select({ webhookId: webhookDelivery.webhookId })
       .from(webhookDelivery)
       .where(
         and(
@@ -313,26 +328,34 @@ export class WebhookDelivery implements OnModuleInit {
           isNull(webhookDelivery.deliveredAt),
         ),
       )
-      .orderBy(asc(webhookDelivery.webhookId));
+      .groupBy(webhookDelivery.webhookId)
+      .orderBy(asc(oldest), asc(webhookDelivery.webhookId));
     const queue = due.map((row) => row.webhookId);
     let attempted = 0;
-    // A lane takes the next webhook and sends its due rows one after the other: one request in flight per webhook.
+    // A lane takes a webhook off the line, sends a few of its due rows one after the other, and puts it at the back if
+    // it has more: one request in flight per webhook (nobody else has it while a lane does), the webhooks in parallel.
     const lane = async () => {
       for (let webhookId = queue.shift(); webhookId; webhookId = queue.shift()) {
-        for (;;) {
-          if (signal?.aborted || this.clock.now().getTime() > deadline) return;
+        let more = true;
+        for (let sent = 0; sent < WEBHOOK_ATTEMPTS_PER_VISIT; sent++) {
+          if (signal?.aborted || performance.now() > deadline) return;
           const claimed = await this.claim(webhookId);
-          if (!claimed) break;
+          if (!claimed) {
+            more = false;
+            break;
+          }
           attempted++;
           try {
             await this.attempt(claimed);
           } catch (error) {
-            // The row keeps its lease and is tried again after it. The message is Node's or the database's, not a body.
+            // The row keeps its lease and is tried again after it. Only the kind of error is logged: its message is
+            // Node's or the database's, and could name an address.
             this.logger.error(
               `webhook ${webhookId}: attempt failed to run: ${error instanceof Error ? error.constructor.name : 'error'}`,
             );
           }
         }
+        if (more) queue.push(webhookId);
       }
     };
     await Promise.all(Array.from({ length: Math.min(WEBHOOK_LANES, queue.length) }, lane));
@@ -463,12 +486,15 @@ export class WebhookDelivery implements OnModuleInit {
           .onConflictDoNothing();
       }
       if (delivered && hook.consecutiveFailures > 0) {
-        await tx.update(webhook).set({ consecutiveFailures: 0 }).where(eq(webhook.id, hook.id));
+        await tx
+          .update(webhook)
+          .set({ consecutiveFailures: 0, updatedAt: keepUpdatedAt })
+          .where(eq(webhook.id, hook.id));
         failures = 0;
       } else if (givenUp) {
         const [updated] = await tx
           .update(webhook)
-          .set({ consecutiveFailures: sql`${webhook.consecutiveFailures} + 1` })
+          .set({ consecutiveFailures: sql`${webhook.consecutiveFailures} + 1`, updatedAt: keepUpdatedAt })
           .where(eq(webhook.id, hook.id))
           .returning({ consecutiveFailures: webhook.consecutiveFailures });
         failures = updated?.consecutiveFailures ?? failures + 1;

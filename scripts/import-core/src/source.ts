@@ -1,0 +1,65 @@
+import type { IssuePriority, IssueStatus, LabelColor } from './text.ts';
+
+// What a source gives the core. A source reads its own system (with its own credentials, never stored), maps state,
+// priority, labels and parent links to the values of Thrustq, and hands over one `ImportSource`. The core does the
+// rest: the workspace, the labels, the writes with their keys and pacing, what is already there, the report.
+
+export interface PlannedLabel {
+  /** The name as the source has it. The core cuts it to the limit of the API and matches it ignoring case. */
+  readonly name: string;
+  /** One of Thrustq's five colours (`labelColor` makes it from a hex colour). The first issue that has a label sets it. */
+  readonly color: LabelColor;
+}
+
+export interface PlannedComment {
+  /** Stable id of the comment in the source: part of the `Idempotency-Key`. */
+  readonly id: string;
+  /** What the failure list says about it, for example its url. */
+  readonly label: string;
+  /** The text of the Thrustq comment. */
+  readonly body: string;
+  /**
+   * The first line of `body`: how the run finds out a comment is already there, so the same line must come out every
+   * time. It names the author and the date, since the author is not a Thrustq user.
+   */
+  readonly marker: string;
+}
+
+export interface PlannedIssue {
+  /** The id of the issue in the source, stable between runs (`42`, `ENG-42`). Part of the `Idempotency-Key`. */
+  readonly ref: string;
+  readonly title: string;
+  /** Starts with the header line (`headerLine`), which is the identity of the imported issue. */
+  readonly description: string;
+  readonly status: IssueStatus;
+  /** Leave it out when the source has no priority: the key is then not sent at all. */
+  readonly priority?: IssuePriority;
+  readonly labels: readonly PlannedLabel[];
+  /** The sub-issue link Thrustq keeps (see `planStructure`), or null for a top-level issue. */
+  readonly parentRef: string | null;
+  /** A key of `mapping.projects` (any case) that picks the project of a top-level issue, or null for Triage. */
+  readonly projectKey: string | null;
+  /** Oldest first. */
+  readonly comments: readonly PlannedComment[];
+  /** Something the verify sample says about the issue in the source's words, such as `, GitHub parent #5`. */
+  readonly sampleNote?: string;
+}
+
+export interface ImportSource {
+  /** Capitalised, as in the header: `GitHub` gives `Imported from GitHub #42 · <url>`. */
+  readonly name: string;
+  /** The first part of every `Idempotency-Key`: `gh-import`. Keep it under 40 characters. */
+  readonly keyPrefix: string;
+  /** What the issues are imported from, for the keys and the report: `owner/name`, a Linear team. */
+  readonly scope: string;
+  /** The line of the report that counts what the source had, such as `GitHub: 8 issues (...)`. */
+  readonly summary: string;
+  /** In the order they are made: a parent before its sub-issues (`planStructure` gives it). */
+  readonly issues: readonly PlannedIssue[];
+  /** Issues whose parent link Thrustq could not keep (`planStructure`). Only the count is reported. */
+  readonly droppedLinks: readonly string[];
+  /** How a person knows an issue: `#42`. For the progress lines and the failure list. */
+  labelOf(ref: string): string;
+  /** The ref of the issue an imported description is the import of, when its header is one of this source and scope. */
+  refOfHeader(description: string): string | null;
+}

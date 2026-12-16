@@ -1,0 +1,459 @@
+import {
+  ApiError,
+  type CommentItem,
+  type IssueDetail,
+  type IssueSummary,
+  idempotencyKey,
+  type LabelRef,
+  type Me,
+  type Page,
+  type Project,
+  type Team,
+  type ThrustqClient,
+} from './client.ts';
+import type { ImportSource, PlannedIssue } from './source.ts';
+import { clip, existingQuery, firstLine, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
+
+// The run every importer shares: it resolves the workspace, team and projects, finds what an earlier run made by the
+// header, makes the labels, issues and comments that are missing, and counts. It writes only through the API and
+// never reads the source: that is done by the time it gets an `ImportSource`.
+
+export interface ImportOptions {
+  readonly dryRun: boolean;
+  /** Import only the first N issues (a parent always comes before its sub-issues). */
+  readonly limit: number | null;
+  /** Default: the workspace the token's person is in. */
+  readonly workspaceId: string | null;
+}
+
+export interface Deps {
+  readonly client: ThrustqClient;
+  readonly mapping: Mapping;
+  /** One line of progress. */
+  readonly out: (line: string) => void;
+}
+
+export interface Failure {
+  readonly what: string;
+  readonly message: string;
+}
+
+export interface Report {
+  readonly dryRun: boolean;
+  /** The name of the source: `GitHub`. */
+  readonly source: string;
+  /** What was imported from: `owner/name`. */
+  readonly from: string;
+  readonly workspace: string;
+  /** The line the source gives about what it had (`ImportSource.summary`). */
+  readonly sourceSummary: string;
+  /** In scope: the issues this run looks at (all of them, or the first `--limit`). */
+  readonly scope: number;
+  issues: { created: number; skipped: number; failed: number };
+  comments: { created: number; skipped: number; failed: number };
+  labels: { created: number; existing: number; failed: number };
+  /** Labels added to issues an earlier run had made without them. */
+  labelsAttached: number;
+  /** Issues made as the sub-issue of another. */
+  subIssues: number;
+  /** Links of the source that Thrustq has no place for: the refs (see `planStructure`). */
+  droppedLinks: readonly string[];
+  byProject: Map<string, number>;
+  failures: Failure[];
+  /** Set when the run stopped before the end. */
+  aborted: string | null;
+}
+
+/** Something that makes going on pointless: a bad token, or many failures in a row. */
+export class FatalError extends Error {}
+
+export class PreflightError extends Error {
+  readonly problems: readonly string[];
+  constructor(problems: readonly string[]) {
+    super(`The import cannot start:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
+    this.name = 'PreflightError';
+    this.problems = problems;
+  }
+}
+
+const MAX_FAILURES_IN_A_ROW = 10;
+
+/** The `/api` path with an id or text made safe for it. */
+const q = encodeURIComponent;
+
+export interface Context {
+  readonly options: ImportOptions;
+  readonly deps: Deps;
+  readonly source: ImportSource;
+  readonly workspaceId: string;
+  readonly workspaceName: string;
+  readonly scope: readonly PlannedIssue[];
+}
+
+export function scopeOf(source: ImportSource, limit: number | null): readonly PlannedIssue[] {
+  return limit === null ? source.issues : source.issues.slice(0, limit);
+}
+
+/** Resolves the workspace and the scope. Only reads. */
+export async function prepare(source: ImportSource, options: ImportOptions, deps: Deps): Promise<Context> {
+  const me = await deps.client.get<Me>('/api/auth/me');
+  const workspaceId = options.workspaceId ?? me.workspace?.id ?? null;
+  if (workspaceId === null) throw new PreflightError(['The token’s person is in no workspace: pass --workspace <id>']);
+  return {
+    options,
+    deps,
+    source,
+    workspaceId,
+    workspaceName: me.workspace?.id === workspaceId ? me.workspace.name : workspaceId,
+    scope: scopeOf(source, options.limit),
+  };
+}
+
+export interface Existing {
+  readonly detail: IssueDetail;
+  readonly comments: readonly CommentItem[];
+}
+
+/** The issues of the workspace that an earlier run made from this source and scope, by ref. */
+export async function loadExisting(context: Context): Promise<Map<string, Existing>> {
+  const { client } = context.deps;
+  const { source } = context;
+  const found = new Map<string, Existing>();
+  let cursor: string | null = null;
+  do {
+    const page: Page<IssueSummary> = await client.get(
+      `/api/workspaces/${context.workspaceId}/issues?q=${q(existingQuery(source.name))}&sort=created_at&order=asc&limit=100${cursor ? `&cursor=${q(cursor)}` : ''}`,
+    );
+    for (const item of page.items) {
+      const detail = await client.get<IssueDetail>(`/api/issues/${item.id}?comments_limit=100&activity_limit=1`);
+      const ref = source.refOfHeader(detail.description);
+      if (ref === null) continue;
+      if (found.has(ref)) {
+        context.deps.out(
+          `warning: ${source.name} ${source.labelOf(ref)} is in Thrustq twice (${found.get(ref)?.detail.key}, ${detail.key}); the first is used`,
+        );
+        continue;
+      }
+      const comments = [...detail.comments.items];
+      let more = detail.comments.next_cursor;
+      while (more) {
+        const next: Page<CommentItem> = await client.get(
+          `/api/issues/${detail.id}/comments?limit=100&cursor=${q(more)}`,
+        );
+        comments.push(...next.items);
+        more = next.next_cursor;
+      }
+      found.set(ref, { detail, comments });
+    }
+    cursor = page.next_cursor;
+  } while (cursor);
+  return found;
+}
+
+interface Targets {
+  readonly triageTeamId: string;
+  /** Project id by lowercase key of the mapping. */
+  readonly projectIds: ReadonlyMap<string, { id: string; name: string }>;
+}
+
+/** Finds the team and projects of the mapping. All the problems at once, so the owner fixes the file in one go. */
+export function resolveTargets(mapping: Mapping, teams: readonly Team[], projects: readonly Project[]): Targets {
+  const problems: string[] = [];
+  const team = teams.find((entry) => entry.name.toLowerCase() === mapping.triageTeam.toLowerCase());
+  if (!team) {
+    problems.push(
+      `no team called "${mapping.triageTeam}" (teams you can see: ${teams.map((entry) => entry.name).join(', ') || 'none'})`,
+    );
+  }
+  const projectIds = new Map<string, { id: string; name: string }>();
+  for (const [label, wanted] of Object.entries(mapping.projects)) {
+    const lower = wanted.toLowerCase();
+    const live = projects.filter((entry) => !entry.archived);
+    const byPrefix = live.filter((entry) => entry.prefix.toLowerCase() === lower);
+    const matches = byPrefix.length > 0 ? byPrefix : live.filter((entry) => entry.name.toLowerCase() === lower);
+    if (matches.length === 0) problems.push(`label "${label}": no project called "${wanted}" (name or prefix)`);
+    else if (matches.length > 1) problems.push(`label "${label}": "${wanted}" is several projects; use the prefix`);
+    else if (matches[0]) projectIds.set(label.toLowerCase(), { id: matches[0].id, name: matches[0].name });
+  }
+  if (problems.length > 0 || !team) throw new PreflightError(problems);
+  return { triageTeamId: team.id, projectIds };
+}
+
+function newReport(context: Context): Report {
+  const { source } = context;
+  return {
+    dryRun: context.options.dryRun,
+    source: source.name,
+    from: source.scope,
+    workspace: context.workspaceName,
+    sourceSummary: source.summary,
+    scope: context.scope.length,
+    issues: { created: 0, skipped: 0, failed: 0 },
+    comments: { created: 0, skipped: 0, failed: 0 },
+    labels: { created: 0, existing: 0, failed: 0 },
+    labelsAttached: 0,
+    subIssues: 0,
+    droppedLinks: source.droppedLinks,
+    byProject: new Map(),
+    failures: [],
+    aborted: null,
+  };
+}
+
+/** Keeps count of failures in a row, and stops at the ones that can't get better. */
+class Tracker {
+  private streak = 0;
+  private readonly report: Report;
+  constructor(report: Report) {
+    this.report = report;
+  }
+
+  ok(): void {
+    this.streak = 0;
+  }
+
+  fail(kind: 'issues' | 'comments' | 'labels', what: string, error: unknown): void {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      throw new FatalError(
+        `${what}: ${error.message}. The token is not accepted for writing: stop here and check it (scope, expiry).`,
+      );
+    }
+    this.report[kind].failed++;
+    this.report.failures.push({ what, message: error instanceof Error ? error.message : String(error) });
+    this.streak++;
+    if (this.streak >= MAX_FAILURES_IN_A_ROW) {
+      throw new FatalError(
+        `Stopped after ${MAX_FAILURES_IN_A_ROW} failures in a row (the last: ${what}). Run it again after fixing the cause.`,
+      );
+    }
+  }
+}
+
+/** The import itself, or with `dryRun` what it would do. It writes only through the API and never reads the source. */
+export async function runImport(source: ImportSource, options: ImportOptions, deps: Deps): Promise<Report> {
+  const context = await prepare(source, options, deps);
+  const { client, out } = deps;
+  const ws = `/api/workspaces/${context.workspaceId}`;
+  const [teams, projects, labels] = await Promise.all([
+    client.get<{ teams: Team[] }>(`${ws}/teams`),
+    client.get<{ projects: Project[] }>(`${ws}/projects`),
+    client.get<{ labels: LabelRef[] }>(`${ws}/labels`),
+  ]);
+  const targets = resolveTargets(deps.mapping, teams.teams, projects.projects);
+  const existing = await loadExisting(context);
+  const report = newReport(context);
+  const tracker = new Tracker(report);
+
+  try {
+    const labelIds = await ensureLabels(context, labels.labels, report, tracker);
+    const made = new Map<string, string>();
+    for (const [ref, entry] of existing) made.set(ref, entry.detail.id);
+    const projectNames = projectNamesOf(context.scope, deps.mapping, targets);
+
+    for (const planned of context.scope) {
+      const already = existing.get(planned.ref);
+      if (already) {
+        report.issues.skipped++;
+        out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}`);
+        await attachLabels(context, planned, already.detail, labelIds, report, tracker);
+        await importComments(context, planned, already.detail.id, already.comments, report, tracker);
+        continue;
+      }
+      if (options.dryRun) {
+        report.issues.created++;
+        if (planned.parentRef !== null) report.subIssues++;
+        bump(report.byProject, projectNames.get(planned.ref) ?? 'Triage');
+        out(
+          `would    ${source.labelOf(planned.ref)} ${planned.status} ${planned.parentRef !== null ? `(sub-issue of ${source.labelOf(planned.parentRef)})` : ''}`.trimEnd(),
+        );
+        await importComments(context, planned, null, [], report, tracker);
+        continue;
+      }
+      const parentId = planned.parentRef === null ? null : (made.get(planned.parentRef) ?? null);
+      if (planned.parentRef !== null && parentId === null) {
+        tracker.fail(
+          'issues',
+          source.labelOf(planned.ref),
+          new Error(`its parent ${source.labelOf(planned.parentRef)} is not in Thrustq (it failed above)`),
+        );
+        continue;
+      }
+      try {
+        const body: Record<string, unknown> = {
+          title: planned.title,
+          description: planned.description,
+          status: planned.status,
+          label_ids: uniqueIds(
+            planned.labels
+              .map((label) => labelIds.get(label.name.toLowerCase()))
+              .filter((id): id is string => id !== undefined),
+          ),
+        };
+        // A source with no priority leaves the key out, so the API's default stands.
+        if (planned.priority !== undefined) body.priority = planned.priority;
+        if (parentId !== null) body.parent_id = parentId;
+        else {
+          const project =
+            planned.projectKey === null ? undefined : targets.projectIds.get(planned.projectKey.toLowerCase());
+          if (project) body.project_id = project.id;
+          else body.team_id = targets.triageTeamId;
+        }
+        const created = await client.post<IssueDetail>(
+          `${ws}/issues`,
+          body,
+          idempotencyKey(source.keyPrefix, source.scope, `i${planned.ref}`),
+        );
+        made.set(planned.ref, created.id);
+        report.issues.created++;
+        if (parentId !== null) report.subIssues++;
+        bump(report.byProject, created.project.name);
+        tracker.ok();
+        out(
+          `created  ${source.labelOf(planned.ref)} → ${created.key}${planned.comments.length > 0 ? ` (${planned.comments.length} comments)` : ''}`,
+        );
+        await importComments(context, planned, created.id, [], report, tracker);
+      } catch (error) {
+        if (error instanceof FatalError) throw error;
+        tracker.fail('issues', source.labelOf(planned.ref), error);
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof FatalError)) throw error;
+    report.aborted = error.message;
+  }
+  return report;
+}
+
+const bump = (counts: Map<string, number>, key: string): void => void counts.set(key, (counts.get(key) ?? 0) + 1);
+const uniqueIds = (ids: readonly string[]): string[] => [...new Set(ids)];
+
+/** The project each issue of the scope lands in, for the dry run's counts: a sub-issue is in its parent's. */
+function projectNamesOf(scope: readonly PlannedIssue[], mapping: Mapping, targets: Targets): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const planned of scope) {
+    if (planned.parentRef !== null) names.set(planned.ref, names.get(planned.parentRef) ?? 'Triage');
+    else
+      names.set(
+        planned.ref,
+        (planned.projectKey === null ? undefined : targets.projectIds.get(planned.projectKey.toLowerCase()))?.name ??
+          `Triage (${mapping.triageTeam})`,
+      );
+  }
+  return names;
+}
+
+/** Makes the labels of the scope that the workspace lacks. Answers label id by lowercase GitHub name. */
+async function ensureLabels(
+  context: Context,
+  existing: readonly LabelRef[],
+  report: Report,
+  tracker: Tracker,
+): Promise<Map<string, string>> {
+  const { client, out } = context.deps;
+  const byName = new Map(existing.map((label) => [label.name.toLowerCase(), label.id]));
+  const ids = new Map<string, string>();
+  // The first issue that has a label sets its colour, so the same label always gets the same one.
+  const colors = new Map<string, LabelColor>();
+  const names = new Map<string, string>();
+  for (const issue of context.scope) {
+    for (const label of issue.labels) {
+      if (!colors.has(label.name.toLowerCase())) colors.set(label.name.toLowerCase(), label.color);
+      names.set(label.name.toLowerCase(), label.name);
+    }
+  }
+  for (const [lower, name] of [...names].sort(([a], [b]) => a.localeCompare(b))) {
+    const thrustqName = clip(name, LABEL_NAME_MAX);
+    const have = byName.get(thrustqName.toLowerCase());
+    if (have) {
+      ids.set(lower, have);
+      report.labels.existing++;
+      continue;
+    }
+    if (context.options.dryRun) {
+      report.labels.created++;
+      out(`would    label "${thrustqName}"`);
+      continue;
+    }
+    try {
+      const made = await client.post<LabelRef>(
+        `/api/workspaces/${context.workspaceId}/labels`,
+        { name: thrustqName, color: colors.get(lower) ?? 'blue' },
+        idempotencyKey(context.source.keyPrefix, context.source.scope, `l-${lower}`),
+      );
+      ids.set(lower, made.id);
+      byName.set(made.name.toLowerCase(), made.id);
+      report.labels.created++;
+      tracker.ok();
+      out(`created  label "${made.name}" (${made.color})`);
+    } catch (error) {
+      tracker.fail('labels', `label "${thrustqName}"`, error);
+    }
+  }
+  return ids;
+}
+
+/** Adds the labels an issue of an earlier run lacks (a label that failed to be made, then was). Never removes one. */
+async function attachLabels(
+  context: Context,
+  planned: PlannedIssue,
+  detail: IssueDetail,
+  labelIds: ReadonlyMap<string, string>,
+  report: Report,
+  tracker: Tracker,
+): Promise<void> {
+  const have = new Set(detail.labels.map((label) => label.id));
+  const missing = uniqueIds(
+    planned.labels
+      .map((label) => labelIds.get(label.name.toLowerCase()))
+      .filter((id): id is string => id !== undefined),
+  ).filter((id) => !have.has(id));
+  for (const labelId of missing) {
+    if (context.options.dryRun) {
+      report.labelsAttached++;
+      continue;
+    }
+    try {
+      await context.deps.client.post(
+        `/api/issues/${detail.id}/labels`,
+        { label_id: labelId },
+        idempotencyKey(context.source.keyPrefix, context.source.scope, `a${planned.ref}-${labelId}`),
+      );
+      report.labelsAttached++;
+      tracker.ok();
+    } catch (error) {
+      tracker.fail('labels', `label of ${context.source.labelOf(planned.ref)}`, error);
+    }
+  }
+}
+
+/** Adds the comments of an issue that Thrustq lacks, oldest first. `issueId` is null in a dry run of a new issue. */
+async function importComments(
+  context: Context,
+  planned: PlannedIssue,
+  issueId: string | null,
+  existing: readonly CommentItem[],
+  report: Report,
+  tracker: Tracker,
+): Promise<void> {
+  for (const comment of planned.comments) {
+    if (existing.some((entry) => firstLine(entry.body).trimEnd() === comment.marker)) {
+      report.comments.skipped++;
+      continue;
+    }
+    if (context.options.dryRun || issueId === null) {
+      report.comments.created++;
+      continue;
+    }
+    try {
+      await context.deps.client.post(
+        `/api/issues/${issueId}/comments`,
+        { body: comment.body },
+        idempotencyKey(context.source.keyPrefix, context.source.scope, `c${comment.id}`),
+      );
+      report.comments.created++;
+      tracker.ok();
+    } catch (error) {
+      tracker.fail('comments', `comment ${comment.label}`, error);
+    }
+  }
+}

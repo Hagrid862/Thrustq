@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import { ThrustqClient } from './client.ts';
+import { formatReport, formatVerify, hasFailed } from './report.ts';
+import { type ImportOptions, PreflightError, prepare, runImport } from './run.ts';
+import type { ImportSource, PlannedIssue } from './source.ts';
+import { FakeThrustq, TOKEN } from './test-support.ts';
+import { headerLine, type Mapping, parseHeader } from './text.ts';
+import { runVerify } from './verify.ts';
+
+// A source that is not GitHub: ids are keys like ENG-1, there is a priority, and the key prefix is its own. If the core
+// leaned on anything of GitHub, these tests would not pass.
+
+const SCOPE = 'acme-team';
+const MAPPING: Mapping = { triageTeam: 'Core', projects: { Platform: 'API' } };
+const OPTIONS: ImportOptions = { dryRun: false, limit: null, workspaceId: null };
+
+const url = (ref: string) => `https://tracker.example/${SCOPE}/${ref}`;
+
+function issue(ref: string, patch: Partial<PlannedIssue> = {}): PlannedIssue {
+  return {
+    ref,
+    title: `Issue ${ref}`,
+    description: `${headerLine('Tracker', ref, url(ref))}\n\nBody of ${ref}`,
+    status: 'todo',
+    labels: [],
+    parentRef: null,
+    projectKey: null,
+    comments: [],
+    ...patch,
+  };
+}
+
+const comment = (id: string, who = 'ada') => ({
+  id,
+  label: `comment ${id}`,
+  body: `**${who}** commented · ${id}\n\nText ${id}`,
+  marker: `**${who}** commented · ${id}`,
+});
+
+const ISSUES: PlannedIssue[] = [
+  issue('ENG-1', { priority: 'high', labels: [{ name: 'Bug', color: 'red' }], projectKey: 'platform' }),
+  issue('ENG-2', {
+    parentRef: 'ENG-1',
+    status: 'in_progress',
+    priority: 'urgent',
+    labels: [{ name: 'Bug', color: 'blue' }],
+    comments: [comment('c1'), comment('c2')],
+  }),
+  issue('ENG-3', { status: 'canceled', priority: 'none' }),
+];
+
+function source(issues: readonly PlannedIssue[] = ISSUES, droppedLinks: readonly string[] = ['ENG-9']): ImportSource {
+  return {
+    name: 'Tracker',
+    keyPrefix: 'trk-import',
+    scope: SCOPE,
+    summary: `Tracker: ${issues.length} issues`,
+    issues,
+    droppedLinks,
+    labelOf: (ref) => ref,
+    refOfHeader: (description) => {
+      const found = parseHeader('Tracker', description);
+      return found && found.url === url(found.id) ? found.id : null;
+    },
+  };
+}
+
+function setup() {
+  const fake = new FakeThrustq();
+  const lines: string[] = [];
+  const client = new ThrustqClient({
+    baseUrl: 'http://localhost:3000',
+    token: TOKEN,
+    fetch: fake.fetch,
+    sleep: async () => {},
+  });
+  const deps = { client, mapping: MAPPING, out: (line: string) => lines.push(line) };
+  return { fake, lines, deps };
+}
+
+const writes = (fake: FakeThrustq) => fake.requests.filter((request) => request.method === 'POST');
+
+describe('the run, with a source that is not GitHub', () => {
+  it('makes the issues with their status, priority, labels, parent, project and comments, under the source’s own keys', async () => {
+    const { fake, lines, deps } = setup();
+    const report = await runImport(source(), OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    expect(report.comments).toEqual({ created: 2, skipped: 0, failed: 0 });
+    expect(report.labels).toEqual({ created: 1, existing: 0, failed: 0 });
+    expect(report.subIssues).toBe(1);
+    expect(Object.fromEntries(report.byProject)).toEqual({ API: 2, Triage: 1 });
+
+    const byTitle = (title: string) => fake.issues.find((entry) => entry.title === title);
+    expect(byTitle('Issue ENG-2')?.parent?.key).toBe(byTitle('Issue ENG-1')?.key);
+    expect(byTitle('Issue ENG-1')?.project.name).toBe('API');
+    expect(byTitle('Issue ENG-2')?.status).toBe('in_progress');
+    expect(byTitle('Issue ENG-1')?.priority).toBe('high');
+    expect(byTitle('Issue ENG-3')?.status).toBe('canceled');
+    // The first issue with a label sets its colour.
+    expect(fake.labels).toMatchObject([{ name: 'Bug', color: 'red' }]);
+    expect(lines.filter((line) => line.startsWith('created  ENG-'))).toHaveLength(3);
+    expect(writes(fake).every((request) => /^trk-import-[0-9a-f]{12}-\S+$/.test(request.key ?? ''))).toBe(true);
+    expect(writes(fake).some((request) => /^trk-import-[0-9a-f]{12}-iENG-1$/.test(request.key ?? ''))).toBe(true);
+  });
+
+  it('sends no priority when the source has none', async () => {
+    const { fake, deps } = setup();
+    await runImport(source([issue('ENG-1')]), OPTIONS, deps);
+    const created = fake.requests.find((request) => request.path.endsWith('/issues') && request.method === 'POST');
+    expect(created?.body).not.toHaveProperty('priority');
+  });
+
+  it('finds what an earlier run made by the header, and a second run writes nothing', async () => {
+    const { fake, lines, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const before = fake.requests.filter((request) => request.method === 'POST').length;
+    const again = await runImport(source(), OPTIONS, deps);
+    expect(again.issues).toEqual({ created: 0, skipped: 3, failed: 0 });
+    expect(again.comments).toEqual({ created: 0, skipped: 2, failed: 0 });
+    expect(fake.requests.filter((request) => request.method === 'POST').length).toBe(before);
+    expect(lines).toContain('skip     ENG-2 is API-2');
+  });
+
+  it('keeps the writes of another scope apart: other keys, and an issue it does not recognise is not skipped', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const other = { ...source(), scope: 'other-team', refOfHeader: () => null };
+    const report = await runImport(other, OPTIONS, deps);
+    expect(report.issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    expect(fake.issues).toHaveLength(6);
+  });
+
+  it('writes nothing in a dry run, and says what it would do', async () => {
+    const { fake, lines, deps } = setup();
+    const report = await runImport(source(), { ...OPTIONS, dryRun: true }, deps);
+    expect(fake.requests.filter((request) => request.method === 'POST')).toEqual([]);
+    expect(report.issues.created).toBe(3);
+    expect(lines).toContain('would    ENG-2 in_progress (sub-issue of ENG-1)');
+    const text = formatReport(report).join('\n');
+    expect(text).toContain('DRY RUN, nothing was written. Import of acme-team into Acme');
+    expect(text).toContain('Tracker: 3 issues');
+    expect(text).toContain("Parent links Tracker has that Thrustq's one level cannot keep");
+  });
+
+  it('keeps to --limit, and a repeat finishes the rest', async () => {
+    const { fake, deps } = setup();
+    const first = await runImport(source(), { ...OPTIONS, limit: 2 }, deps);
+    expect(first.issues.created).toBe(2);
+    expect(fake.issues).toHaveLength(2);
+    const second = await runImport(source(), OPTIONS, deps);
+    expect(second.issues).toEqual({ created: 1, skipped: 2, failed: 0 });
+  });
+
+  it('stops before writing when the team or a project of the mapping is missing', async () => {
+    const { fake, deps } = setup();
+    const bad = { ...deps, mapping: { triageTeam: 'Nobody', projects: { Platform: 'NOPE' } } };
+    await expect(runImport(source(), OPTIONS, bad)).rejects.toBeInstanceOf(PreflightError);
+    expect(writes(fake)).toEqual([]);
+  });
+
+  it('stops at a token that is refused, and at ten failures in a row', async () => {
+    const refused = setup();
+    refused.fake.failWhen = (method) =>
+      method === 'POST'
+        ? new Response(JSON.stringify({ code: 'forbidden', message: 'Read only' }), { status: 403 })
+        : null;
+    const stopped = await runImport(source(), OPTIONS, refused.deps);
+    expect(stopped.aborted).toContain('The token is not accepted for writing');
+    expect(hasFailed(stopped)).toBe(true);
+    expect(stopped.aborted).not.toContain(TOKEN);
+
+    const broken = setup();
+    broken.fake.failWhen = (method, path) =>
+      method === 'POST' && path.endsWith('/issues')
+        ? new Response(JSON.stringify({ code: 'validation_failed', message: 'No' }), { status: 400 })
+        : null;
+    const many = Array.from({ length: 12 }, (_, index) => issue(`ENG-${index + 1}`));
+    const aborted = await runImport(source(many, []), OPTIONS, broken.deps);
+    expect(aborted.issues.failed).toBe(10);
+    expect(aborted.aborted).toMatch(/10 failures in a row/);
+  });
+
+  it('checks the result against the plan, and lists what differs', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const clean = await runVerify(await prepare(source(), OPTIONS, deps), 20);
+    expect(clean).toMatchObject({ source: 'Tracker', checked: 3, mismatches: [] });
+    expect(formatVerify(clean).join('\n')).toContain('Checked 3 issues against Tracker: all match');
+
+    const changed = fake.issues.find((entry) => entry.title === 'Issue ENG-1');
+    if (changed) {
+      changed.status = 'done';
+      changed.priority = 'low';
+    }
+    const result = await runVerify(await prepare(source(), OPTIONS, deps), 20);
+    expect(result.mismatches.map((mismatch) => mismatch.issue)).toEqual(['ENG-1', 'ENG-1']);
+    expect(result.mismatches.map((mismatch) => mismatch.problem).join('\n')).toMatch(
+      /status is done, expected todo[\s\S]*priority is low, expected high/,
+    );
+    expect(result.sample.length).toBeGreaterThan(0);
+  });
+});

@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest';
+import { adfAddressCases, adfFixtures } from './adf.fixtures.ts';
+import { adfToMarkdown } from './adf.ts';
+
+const doc = (...content: unknown[]) => ({ version: 1, type: 'doc', content });
+const text = (value: string, ...marks: unknown[]) => ({ type: 'text', text: value, marks });
+
+describe('ADF to Markdown, one fixture per node and mark type', () => {
+  it.each(adfFixtures.map((fixture) => [fixture.name, fixture] as const))('%s', (_name, fixture) => {
+    const result = adfToMarkdown(fixture.adf);
+    expect(result.markdown).toBe(fixture.markdown);
+    expect(result.losses).toEqual(fixture.losses ?? []);
+  });
+
+  it('gives the same text for the same document, and does not change its input', () => {
+    for (const fixture of adfFixtures) {
+      const before = JSON.stringify(fixture.adf);
+      expect(adfToMarkdown(fixture.adf)).toEqual(adfToMarkdown(JSON.parse(before)));
+      expect(JSON.stringify(fixture.adf)).toBe(before);
+    }
+  });
+
+  it('reads the JSON text of a document as the document', () => {
+    const fixture = adfFixtures[0];
+    expect(adfToMarkdown(JSON.stringify(fixture?.adf)).markdown).toBe(fixture?.markdown);
+  });
+});
+
+describe('addresses in plain text', () => {
+  it.each(adfAddressCases.map((fixture) => [fixture.name, fixture] as const))('%s', (_name, fixture) => {
+    const result = adfToMarkdown(fixture.adf);
+    expect(result.markdown).toBe(fixture.markdown);
+    expect(result.losses).toEqual([]);
+  });
+
+  it('never leaves a backslash of the escaping in a link target', () => {
+    for (const fixture of adfAddressCases) {
+      for (const target of adfToMarkdown(fixture.adf).markdown.matchAll(/\]\(([^\s]*?)\)(?=[^\w]|$)/g)) {
+        expect(target[1], fixture.name).not.toMatch(/\\[_*~[\]<>`]/);
+      }
+    }
+  });
+
+  it('keeps an address that could end or open something inside it from doing either', () => {
+    const run = (value: string) => adfToMarkdown(doc({ type: 'paragraph', content: [text(value)] })).markdown;
+    // The text of the link is escaped, the target has no raw `<`, `>`, space or unbalanced parenthesis.
+    expect(run('https://e.test/a<b')).toBe('[https://e.test/a](https://e.test/a)\\<b');
+    expect(run('https://e.test/a)b')).toBe('[https://e.test/a)b](https://e.test/a\\)b)');
+    expect(run('https://e.test/a>b')).toBe('[https://e.test/a\\>b](https://e.test/a%3Eb)');
+    expect(run('https://e.test/"x"')).toBe('[https://e.test/"x](https://e.test/%22x)"');
+    expect(run('javascript:alert(1)//https://e.test')).toBe('javascript:alert(1)//[https://e.test](https://e.test/)');
+  });
+
+  it('does not make a link of an address it cannot read', () => {
+    for (const value of ['https://', 'http://.', 'https:// x.test', 'www.', 'www. x.test', 'ftp://x.test/a_b']) {
+      expect(adfToMarkdown(doc({ type: 'paragraph', content: [text(value)] })).markdown).not.toContain('](');
+    }
+  });
+});
+
+describe('what is not a document, or is a hostile one', () => {
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['an empty doc', { type: 'doc', content: [] }],
+    ['a doc with no content', { type: 'doc' }],
+  ])('%s is empty text and says nothing was lost', (_name, input) => {
+    expect(adfToMarkdown(input)).toEqual({ markdown: '', losses: [] });
+  });
+
+  it.each([
+    ['a number', 42],
+    ['an array', [{ type: 'doc' }]],
+    ['plain text', 'just words'],
+    ['an object that is not a doc', { type: 'paragraph', content: [] }],
+    ['an object with no type', { content: [] }],
+  ])('%s is empty text and a loss, never an error', (_name, input) => {
+    expect(adfToMarkdown(input)).toEqual({ markdown: '', losses: ['not an ADF document'] });
+  });
+
+  it('skips what is not a node and reads wrong attributes as absent', () => {
+    const result = adfToMarkdown({
+      type: 'doc',
+      content: [
+        null,
+        42,
+        'text',
+        { type: 'heading', attrs: { level: 'two' }, content: [{ type: 'text', text: 'Title' }] },
+        { type: 'heading', attrs: { level: 99 }, content: [{ type: 'text', text: 'Deep' }] },
+        { type: 'orderedList', attrs: { order: -3 }, content: [{ type: 'listItem', content: 'nope' }] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 7 },
+            { type: 'text', text: 'ok', marks: 'x' },
+          ],
+        },
+        { type: 'mention', attrs: { text: { not: 'a string' } } },
+      ],
+    });
+    expect(result.markdown).toBe('# Title\n\n###### Deep\n\n1.\n\nok\n\n@unknown');
+  });
+
+  it('reads a document nested too deep as text, and never overflows the stack', () => {
+    const nested = (levels: number) => {
+      let node: unknown = { type: 'paragraph', content: [{ type: 'text', text: 'bottom' }] };
+      for (let level = 0; level < levels; level += 1) node = { type: 'blockquote', content: [node] };
+      return doc(node);
+    };
+    const result = adfToMarkdown(nested(300));
+    expect(result.markdown).toContain('bottom');
+    expect(result.losses).toContain('nesting too deep, read as text');
+    expect(() => adfToMarkdown(nested(50_000))).not.toThrow();
+  });
+
+  it('makes no raw HTML, entity, image or unsafe link out of any text', () => {
+    const hostile = [
+      '<img src=x onerror=alert(1)>',
+      '<script>alert(1)</script>',
+      '<!-- comment -->',
+      '&lt;b&gt; &#x3C;i&#x3E; &copy;',
+      '![x](javascript:alert(1))',
+      '[x](javascript:alert(1))',
+      '<javascript:alert(1)>',
+      'x\u0000y\u0007z',
+    ];
+    const { markdown } = adfToMarkdown(
+      doc({ type: 'paragraph', content: hostile.flatMap((value) => [text(value), { type: 'hardBreak' }]) }),
+    );
+    // Every `<`, `&`, `[` and `!` that is not part of the text is escaped: none starts anything.
+    expect(markdown).not.toMatch(/(^|[^\\])[<&]/);
+    expect(markdown).not.toMatch(/(^|[^\\])\[/);
+    expect(markdown).not.toMatch(/(^|[^\\])\]\(/);
+    expect(markdown).not.toContain('\u0000');
+    expect(markdown).not.toContain('\u0007');
+  });
+
+  it('keeps only http, https and mailto links, whatever the case or the spaces', () => {
+    const link = (href: unknown) =>
+      adfToMarkdown(doc({ type: 'paragraph', content: [text('x', { type: 'link', attrs: { href } })] })).markdown;
+    expect(link('HTTP://Example.com/a b')).toBe('[x](http://example.com/a%20b)');
+    expect(link('  https://example.com  ')).toBe('[x](https://example.com/)');
+    expect(link('mailto:a@example.com')).toBe('[x](mailto:a@example.com)');
+    for (const unsafe of [
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'vbscript:x',
+      'file:///x',
+      'ftp://x.test',
+      '//evil.test',
+      'x',
+      '',
+      null,
+      5,
+    ]) {
+      expect(link(unsafe)).toBe('x');
+    }
+  });
+
+  it('cannot break out of a link with the parentheses, brackets or angle brackets of its address', () => {
+    const { markdown } = adfToMarkdown(
+      doc({
+        type: 'paragraph',
+        content: [text('x', { type: 'link', attrs: { href: 'https://e.test/a)(b>c<d\\e]f[g' } })],
+      }),
+    );
+    expect(markdown).toBe('[x](https://e.test/a%29%28b%3Ec%3Cd/e]f[g)');
+  });
+});
+
+describe('the losses', () => {
+  it('names each loss once, in the order it was met', () => {
+    const result = adfToMarkdown(
+      doc(
+        {
+          type: 'paragraph',
+          content: [
+            text('a', { type: 'underline' }),
+            text('b', { type: 'underline' }),
+            text('c', { type: 'subsup', attrs: { type: 'sup' } }),
+          ],
+        },
+        { type: 'mystery', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'd' }] }] },
+        { type: 'mystery', content: [] },
+      ),
+    );
+    expect(result.losses).toEqual(['mark "underline" dropped', 'mark "subsup" dropped', 'node "mystery" read as text']);
+    expect(result.markdown).toBe('abc\n\nd');
+  });
+
+  it('says nothing about a document that lost nothing', () => {
+    for (const fixture of adfFixtures.filter((candidate) => candidate.losses === undefined)) {
+      expect(adfToMarkdown(fixture.adf).losses).toEqual([]);
+    }
+  });
+});
+
+describe('Markdown that has to be valid whatever the text', () => {
+  const paragraph = (...content: unknown[]) => adfToMarkdown(doc({ type: 'paragraph', content })).markdown;
+
+  it('keeps emphasis marks tight to the words and leaves the spaces outside', () => {
+    expect(paragraph(text(' spaced ', { type: 'strong' }), text('x'))).toBe('**spaced** x');
+    expect(paragraph(text('   ', { type: 'strong' }), text('x'))).toBe('x');
+  });
+
+  it('merges neighbouring text with the same marks, and keeps different marks apart', () => {
+    expect(paragraph(text('a', { type: 'strong' }), text('b', { type: 'strong' }))).toBe('**ab**');
+    expect(paragraph(text('a', { type: 'strong' }), text('b', { type: 'em' }))).toBe('**a**_b_');
+  });
+
+  it('nests neighbours that share bold, italic or strike into one span, and prints no run of asterisks', () => {
+    const strong = { type: 'strong' };
+    const em = { type: 'em' };
+    const code = { type: 'code' };
+    const strike = { type: 'strike' };
+    // Bold, then bold and italic: one `**` span with the italic inside (the reviewed case).
+    expect(paragraph(text('Hello', strong), text('World', strong, em))).toBe('**Hello*World***');
+    expect(paragraph(text('World', strong, em), text('Hello', strong))).toBe('***World*Hello**');
+    expect(paragraph(text('a ', strong), text('b', strong, em), text(' c', strong))).toBe('**a *b* c**');
+    expect(paragraph(text('a', strong, code), text('b', strong))).toBe('**`a`b**');
+    expect(paragraph(text('a', strong), text('b', strong, code))).toBe('**a`b`**');
+    expect(paragraph(text('a', strike), text('b', strike, em), text('c', strike))).toBe('~~a*b*c~~');
+    expect(paragraph(text('a', em), text('b', em, code))).toBe('*a`b`*');
+    // A mark of the pieces between is kept apart, never glued to a neighbour that is not bold.
+    expect(paragraph(text('a', strong), text('b', strong, em), text('c', strike))).toBe('**a*b***~~c~~');
+    const literal = (markdown: string) => markdown.replace(/\\[\\`*_[\]<>~&]/g, '');
+    for (const markdown of [
+      paragraph(text('Hello', strong), text('World', strong, em)),
+      paragraph(text('a', strong, code), text('b', strong)),
+    ]) {
+      expect(literal(markdown)).not.toMatch(/\*\*\*\*/);
+    }
+  });
+
+  it('renders the members of a dropped span next to what is really there, so no inner mark is left as an asterisk', () => {
+    const strong = { type: 'strong' };
+    const em = { type: 'em' };
+    expect(paragraph(text('a.', strong), text('b.', strong, em), text('c'))).toBe('a.b.c');
+    expect(paragraph(text('a.', strong), text('b.', strong, em), text(' c'))).toBe('**a.*b.*** c');
+    expect(paragraph(text('x', strong), text('y', strong, em), text('z'))).toBe('x*y*z');
+  });
+
+  it('reads a long run of address characters in about the time of a short one', () => {
+    const started = performance.now();
+    for (const unit of ['a', 'a.', 'a-', 'a_', 'a+', 'a.a-_', '0.']) {
+      const markdown = paragraph(text(unit.repeat(Math.ceil(100_000 / unit.length))));
+      expect(markdown.replace(/\\/g, '')).toContain(unit);
+    }
+    // 100,000 characters took seconds with the quadratic scan, and a few milliseconds each without it.
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
+  it('still finds an address that follows a long run, and one that is glued to nothing', () => {
+    expect(paragraph(text(`${'a.'.repeat(1000)} mail_me@x.test`))).toContain(
+      '[mail\\_me@x.test](mailto:mail_me@x.test)',
+    );
+    expect(paragraph(text('(mail_me@x.test)'))).toBe('([mail\\_me@x.test](mailto:mail_me@x.test))');
+  });
+
+  it('does not start a code block with leading spaces, and does not start a list or heading by itself', () => {
+    expect(paragraph(text('      indented'))).toBe('indented');
+    expect(paragraph(text('first'), { type: 'hardBreak' }, text('- second'))).toBe('first\\\n\\- second');
+    expect(paragraph(text('2024. a year'))).toBe('2024\\. a year');
+  });
+
+  it('keeps a table of one line per row whatever the cell holds', () => {
+    const { markdown } = adfToMarkdown(
+      doc({
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [{ type: 'tableHeader', content: [{ type: 'paragraph', content: [text('h')] }] }],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                content: [
+                  {
+                    type: 'bulletList',
+                    content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [text('a|b')] }] }],
+                  },
+                  { type: 'codeBlock', content: [text('x\ny')] },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(markdown.split('\n')).toHaveLength(3);
+    expect(markdown).toContain('a\\|b');
+  });
+});

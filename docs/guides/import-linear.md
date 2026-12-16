@@ -1,0 +1,187 @@
+# Import a Linear workspace into Thrustq
+
+> Issue: [#454](https://github.com/Hagrid862/Thrustq/issues/454), part of the import epic [#57](https://github.com/Hagrid862/Thrustq/issues/57), roadmap decision [P17](../roadmap-post-mvp.md#decisions). The script is `scripts/import-linear/`. It is a source on top of the shared importer core (`scripts/import-core/`, [#452](https://github.com/Hagrid862/Thrustq/issues/452)), as the [GitHub importer](import-github.md) is.
+
+A one-off, **idempotent** script that copies the issues of a Linear workspace (every team, or the ones you pick; open, closed and archived; with comments, labels and sub-issues) into a Thrustq workspace. It reads Linear through its GraphQL API with a **personal API key** that you give it, and writes to Thrustq **only through the [issue API](api.md)** with a personal access token. Neither is stored. Run it twice and the second run changes nothing.
+
+It is built and tested on **recorded fixtures** (see [the tests](#tests-and-the-fake-linear-server)): no Linear account was needed to build it, and running it for real is your step ([needs-nikodem.md](../needs-nikodem.md#454-run-the-linear-import-against-a-real-workspace)).
+
+## What you need
+
+- Node 24 or newer, and `pnpm install` once in the repository.
+- A **personal API key** of Linear: Settings → Account → Security & access → Personal API keys → New. It starts with `lin_api_` and reads everything you can see. It is read from `LINEAR_API_KEY` only, never from an argument, and never printed. Revoke it when the import is done.
+- A Thrustq token ([API tokens](api-tokens.md#make-a-token)): **Read only** is enough for `--dry-run` and `--verify`, **Read and write** for the real run. It is read from `THRUSTQ_TOKEN` only.
+- The team and projects of [the mapping](#the-mapping-file) must exist in the Thrustq workspace.
+
+## The commands
+
+Run them from the repository root. `THRUSTQ_URL` is the address of the **web** domain (the API has no public domain in production, the web app forwards `/api/*`). It must be `https`, except for `localhost`.
+
+```bash
+export THRUSTQ_URL=https://thrustq.example.com
+read -rs THRUSTQ_TOKEN && export THRUSTQ_TOKEN        # paste the Thrustq token; it is not echoed and not in the shell history
+read -rs LINEAR_API_KEY && export LINEAR_API_KEY      # paste the Linear key the same way
+
+# 1. Dry run: reads Linear and Thrustq, writes nothing. Check the counts against Linear (below).
+node scripts/import-linear/src/main.ts --dry-run
+
+# 2. A trial with the first 10 issues (a parent always comes before its sub-issues).
+node scripts/import-linear/src/main.ts --limit 10
+
+# 3. The real run. The API allows 60 writes a minute per token and the script stays under it (50): every issue, comment and label is a write, so 1,000 issues with 3 comments each take about 80 minutes.
+node scripts/import-linear/src/main.ts
+
+# 4. Run it again: it must say "0 created".
+node scripts/import-linear/src/main.ts
+
+# 5. Compare Thrustq with Linear (a Read only token is enough) and list 20 issues with their links to check by hand.
+node scripts/import-linear/src/main.ts --verify
+```
+
+Options: `--dry-run`, `--verify`, `--limit N`, `--team KEY` (a Linear team by its key, `ENG`; repeat it for more teams; default: every team the key can see), `--workspace ID` (the Thrustq workspace, default: the one of the token's person), `--mapping FILE` (default: `scripts/import-linear/mapping.json`), `--sample N` (with `--verify`, how many issues to list, default 20), `--help`. The exit code is `0` when nothing failed and `1` otherwise.
+
+A real run prints one line per issue (`created  ENG-12 → WEB-7`, `skip     ENG-12 is WEB-7`) and ends with the report of the core (issues, comments and labels created, skipped and failed, new issues by project, every failure), then [what could not be mapped](#what-could-not-be-mapped).
+
+The counts to check the dry run against: in Linear, the issue count of each team with the filter that shows archived issues too. The line `Linear: 9 issues in 2 teams (6 open, 2 completed, 1 canceled; 1 archived), 7 comments` is what the script read.
+
+## What it makes
+
+| Linear | Thrustq |
+| --- | --- |
+| Title | The title, cut at 255 characters |
+| Description | The description, Markdown kept, after a header (below), cut at 100,000 characters. Images and files stay links to Linear's upload host, which asks for a login to Linear |
+| State of type backlog | Backlog |
+| State of type unstarted | Todo |
+| State of type started | In Progress; **In Review** when the state's name has "review" in it (`In Review`, `Code review`) |
+| State of type completed | Done |
+| State of type canceled (`Canceled`, `Duplicate`) | Canceled |
+| State of type triage | Backlog, and counted in the report ([open point](#open-points)) |
+| Priority 1, 2, 3, 4 | Urgent, High, Medium, Low |
+| Priority 0 (no priority) | No priority |
+| Labels | The workspace's labels, with the same **name** (ignoring case). Missing ones are created, with the colour closest to the Linear colour (red, orange, green, blue, purple). Labels of different teams with the same name become one label |
+| Comments | Comments, oldest first, each starting with `**Ada Lovelace** commented on 2026-12-02 · [Linear](url)`: the author is not a Thrustq user, so the name and the date are in the first line. A bot or an external user (Slack, Intercom) is named as Linear names it |
+| Parent and sub-issues | The parent link, see [one level](#one-level-of-sub-issues) |
+| Assignee, estimate, cycle, due date, relations | In the header, as text: [below](#the-header) |
+| Linear project, team | In the header, and they pick the Thrustq project: [the mapping](#the-mapping-file) |
+| Created, completed and canceled dates | In the header: the API sets the dates of an issue to the moment it is made |
+
+### The header
+
+Every description starts with the line the importer finds its own issues by, then the facts Thrustq has no field for:
+
+```markdown
+Imported from Linear ENG-12 · https://linear.app/acme/issue/ENG-12/set-up-the-pipeline
+
+- Opened 2026-12-01 by Ada Lovelace
+- Completed 2026-12-04
+- Linear state: In Review
+- Linear team: Engineering (ENG)
+- Linear project: Platform
+- Linear parents: ENG-3
+- Assignee: Grace Hopper
+- Estimate: 5
+- Cycle: Cycle 3 (2026-11-30 to 2026-12-14)
+- Due 2026-12-20
+- Blocks: ENG-14, ENG-15
+- Blocked by: ENG-9
+- Duplicate of: ENG-2
+- Related: MOB-1
+
+---
+
+(the description of the Linear issue, unchanged)
+```
+
+A line is only there when the issue has it. **Relations are text, not Thrustq relations** ([open point](#open-points)): the shared core makes issues, labels and comments, and has no step that adds a relation between two issues after both exist. Both ends of a relation carry it (`Blocks` on one issue, `Blocked by` on the other), and the identifiers are searchable (`Imported from Linear ENG-14`).
+
+### One level of sub-issues
+
+Linear nests sub-issues as deep as it likes. Thrustq has one level: an issue is top-level or the sub-issue of a top-level issue, in the same project. So an issue that has sub-issues of its own stays **top-level**, and its parent is only named in its header (`Linear parents: ENG-3 › ENG-1`, nearest first). Every other link is kept. A parent that is not in the import (another team you did not ask for with `--team`) is named in the header too, and the issue is top-level. The report says how many links could not be kept.
+
+### The mapping file
+
+`scripts/import-linear/mapping.json` says where a top-level issue goes. Edit it before the run:
+
+```json
+{
+  "triageTeam": "Thrustq",
+  "projects": { "Platform": "Backend", "Mobile app": "Frontend", "OPS": "Infra" }
+}
+```
+
+- `projects` maps a **Linear project (by name) or a Linear team (by key, then by name)**, any case, to the **name or prefix** of a Thrustq project. An issue goes by its Linear project if that is listed, else by its Linear team if that is listed.
+- Every other top-level issue goes to the **Triage** project of the team named in `triageTeam`.
+- A sub-issue is always in its parent's project.
+- The run **stops before writing anything** when the team or a project is not found, with all the problems in one message. Make them first, or point the file at the ones you have.
+- A name in the file that no Linear team or project has is a **warning** (it is almost always a typo, and the issues would go to Triage instead).
+
+## What could not be mapped
+
+The report ends with the counts of what Thrustq has no place for, for example:
+
+```text
+Linear data Thrustq has no place for (kept in the description header where it says so):
+  Issues with an assignee: 3. Named in the header, nobody is assigned (the people of Linear are not users of Thrustq)
+  Issues with an estimate: 2. In the header, Thrustq has no estimates
+  Issues in a cycle: 1. In the header, the cycles of Linear are not recreated
+  Relations (each is on both issues): 6. In the header as text, no Thrustq relation is made
+  Issues with a due date: 1. In the header, Thrustq has no due dates
+  Issues in a Triage state (or one this script does not know): 1. Imported as Backlog
+  Comments that are replies in a thread: 1. Imported as ordinary comments, oldest first
+  Labels in a label group: 2. Imported by their own name, the group is dropped
+  Parent links that need a second level of sub-issues: 1. The parent is in the header only
+```
+
+Not imported at all (the script does not read them): attachments and link previews (GitHub pull requests, Figma), reactions, subscribers, issue history, SLAs, customer requests, documents, project updates and milestones, initiatives, views, templates. Draft and deleted (trashed) issues are not in Linear's issue list.
+
+## How it stays safe to repeat
+
+It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to-repeat), with Linear's identity:
+
+- **The header is the identity.** Before it writes, the script reads the issues of the workspace whose description starts with `Imported from Linear ENG-12 · https://linear.app/<workspace>/issue/ENG-12…` for this Linear workspace, and skips those. It adds only the comments that are missing, found by their first line, and the labels an imported issue lacks (it never removes one). The part of the link after the identifier is the slug of the title, which changes when the title does, so it is not compared: an issue renamed in Linear is not imported twice. An issue **moved to another team** gets a new identifier in Linear (`ENG-12` becomes `OPS-3`), and the next run would import it again: do not move issues between teams while you import.
+- **Every write has an `Idempotency-Key`** (`linear-import-<hash of the workspace>-<item>`) made from the Linear workspace and the identifier or comment id, so a retry of a write that the server did run answers with the first result. **Never change the key prefix after a real run.**
+- **Pacing:** at most 50 writes a minute. A `429` waits for `Retry-After`; a network error or a `5xx` is retried up to 5 times. After 10 failures in a row, or a `401` or `403`, it stops and the report says why.
+- **Reading Linear** is paced by Linear: a rate limit (`429`, or the `RATELIMITED` error) waits for `Retry-After` or the reset time Linear sends, up to 5 times. Pages are small (20 issues, 25 comments) because Linear limits the cost of one query; a comment list or a label list that is longer is read to the end in follow-up queries.
+- **Order:** a parent is made before its sub-issues, so `--limit N` never leaves a sub-issue without its parent.
+- **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
+
+## Check the result
+
+`--verify` compares every issue with what the plan says it should be (title, description, status, priority, labels, parent, comments) and lists the differences; then it prints 20 issues with a parent or sub-issues, evenly spaced, as `ENG-12 → WEB-7: status, parent, Linear parent, labels, comments`, to open and check by hand. A row whose parent is `top-level` while `Linear parent` is shown is a link of the [one level rule](#one-level-of-sub-issues).
+
+## Secrets
+
+- The Linear key goes only into the `Authorization` header of requests to `https://api.linear.app/graphql`, and the Thrustq token only into the `Authorization` header of requests to `THRUSTQ_URL`. Neither is in an argument, a file or a log: every line the script prints, and every error, is scrubbed of both. Use `read -rs` as above, or a password manager; do not put them in a `.env` of the repository.
+- The script prints the identifiers of issues and the names of teams, projects and labels, never a title, description or comment.
+- `THRUSTQ_URL` must be `https` (the token is sent to it), except for `localhost`. `LINEAR_API_URL` (only for the fake server below) follows the same rule.
+- Revoke both keys when the import is done.
+
+## Tests and the fake Linear server
+
+Nothing in the tests or in CI calls Linear. `pnpm --filter @thrustq/import-linear test` (part of `pnpm check`) runs the whole command against **recorded fixtures**, served over HTTP by a **fake Linear server** (`src/fake-linear.ts`), into the core's in-memory Thrustq.
+
+- **The fixtures** (`scripts/import-linear/fixtures/`) are the JSON of the GraphQL answers the script asks for: `workspace.json` (the organization and its teams), `issues-1.json` and `issues-2.json` (two pages of the `issues` connection, linked by `pageInfo.endCursor`) and `more-ENG-4-comments.json` (the rest of the comments of one issue). They are **hand-made**, not exported from an account: the shapes follow Linear's public GraphQL schema (an `Issue` with `identifier`, `state { name type }`, `priority` 0 to 4, `estimate`, `cycle { number name startsAt endsAt }`, `parent { identifier }`, `labels`, `comments`, and `relations` / `inverseRelations` of an `IssueRelation { type issue relatedIssue }`, where the types are `blocks`, `duplicate`, `related`), with the connection and `pageInfo { hasNextPage endCursor }` envelope of every list. The data covers the cases of the rules: a parent with two sub-issues, a three-level chain, a parent outside the import, a Triage state, an `In Review` state, a `Duplicate` canceled state, a label group, a bot and an external user as authors, a comment reply, an archived issue, an issue with no description, a title with non-ASCII characters, and a second page of issues and of comments. The first real run may show a field the fixtures do not have: say so, and the fixture grows with it.
+- **The fake server** answers by the `operationName` of the request (`Workspace`, `Issues`, `IssueMore_comments`…), checks the `Authorization` key (a wrong one is a `401`), applies the `filter` of a team, and can answer with the rate limit error. It does not parse GraphQL: it is not Linear, it serves the recorded answers.
+- **A local stack:** start the fake server, then run the commands above with its two values (a [local stack](setup.md) with a seeded workspace, and a `--mapping` file naming its team and projects; `scripts/import-linear/fixtures/mapping.json` names the test team `Core` with the projects `API` and `WEB`):
+
+```bash
+pnpm --filter @thrustq/import-linear fake-linear           # prints LINEAR_API_URL and LINEAR_API_KEY, keeps running
+export LINEAR_API_URL=http://127.0.0.1:4410/graphql LINEAR_API_KEY=lin_api_FAKEFAKEFAKEFAKEFAKE00
+THRUSTQ_URL=http://127.0.0.1:3407 node scripts/import-linear/src/main.ts --dry-run --mapping my-mapping.json
+```
+
+## For developers
+
+`scripts/import-linear/` is a source on the [core](import-github.md#for-developers): `src/linear.ts` reads Linear (the GraphQL client with its rate-limit wait and the key scrubbed, the queries, paging, and the normalisation to plain shapes: relations are read from both `relations` and `inverseRelations`, and a person is a name); `src/plan.ts` is the pure part (state and priority rules, the header, the comment text, the project of an issue, the structure through `planStructure`); `src/source.ts` hands the plan to the core as an `ImportSource` (`linearSource`, with the keys `linear-import-…`, and the lines of [what could not be mapped](#what-could-not-be-mapped)); `src/main.ts` is the command, with the core's `runImport`, `runVerify` and `formatReport`. `src/fake-linear.ts` and `src/fake-linear-cli.ts` are the fake server.
+
+## Open points
+
+Decided here because the issue and the roadmap do not say; say so if one should differ:
+
+1. **Triage state** (Linear's inbox state, type `triage`) is not in the list of the issue: it is imported as **Backlog**, and counted in the report.
+2. **Relations are header text**, not Thrustq relations, although relations exist now ([#424](https://github.com/Hagrid862/Thrustq/issues/424), [#430](https://github.com/Hagrid862/Thrustq/issues/430)): the core has no step that makes a relation after both issues exist. A follow-up to the core (a `relations` list on a planned issue, made after all issues, with the API's `POST /api/issues/{id}/relations`, which accepts a repeat) would let every importer do it.
+3. **Archived issues are imported** (Linear leaves them out of its list unless asked): an import that skipped them would lose closed work. They come with their state (Done or Canceled) and a header line `Archived in Linear <date>`.
+4. **One Thrustq project per Linear project or team**, project first. The issue says "team or project"; where an issue's project and team are both in the file, the project wins.
+5. **Same-named labels merge** across teams (Thrustq labels are per workspace, matched by name), and the first issue that has a label sets its colour. The group of a Linear label group is dropped.
+6. **Comment replies are flat**, oldest first, and a comment by a bot or an external user is named as Linear names it.
+7. **The page sizes and the shape of the queries are not tried against Linear** (no account, [P17](../roadmap-post-mvp.md#decisions)): they follow its schema and its documented limits. The first real run is `--dry-run --limit 10`.

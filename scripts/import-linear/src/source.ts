@@ -1,0 +1,137 @@
+import {
+  type PlannedIssue as CoreIssue,
+  type ImportSource,
+  labelColor,
+  type Mapping,
+} from '../../import-core/src/index.ts';
+import type { LinearData } from './linear.ts';
+import { buildPlan, commentBody, commentLine, importStatus, type PlannedIssue, parseHeader } from './plan.ts';
+
+// The Linear side of the shared importer core (`scripts/import-core`): what Linear gave, in the shape the core takes.
+
+/** `linear-import-…` keys. Never change it after a real run: a retry would no longer find the earlier writes. */
+export const KEY_PREFIX = 'linear-import';
+
+const plural = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`;
+
+export interface LinearCounts {
+  readonly issues: number;
+  readonly open: number;
+  readonly completed: number;
+  readonly canceled: number;
+  readonly archived: number;
+  readonly comments: number;
+  readonly teams: number;
+}
+
+export function countLinear({ issues, teams }: LinearData): LinearCounts {
+  const type = (name: string) => issues.filter((issue) => issue.state.type === name).length;
+  return {
+    issues: issues.length,
+    open: issues.length - type('completed') - type('canceled'),
+    completed: type('completed'),
+    canceled: type('canceled'),
+    archived: issues.filter((issue) => issue.archivedAt !== null).length,
+    comments: issues.reduce((sum, issue) => sum + issue.comments.length, 0),
+    teams: new Set(issues.map((issue) => issue.team.key)).size || teams.length,
+  };
+}
+
+/**
+ * What Thrustq has no place for, as lines for the end of the report: it is in the description header (or, for what is
+ * not even there, only in Linear) and the person running the import should know how much of it there is.
+ */
+export function unmappedNotes(data: LinearData, droppedLinks: number): string[] {
+  const { issues } = data;
+  const lines: string[] = [];
+  const add = (n: number, what: string, handling: string) => {
+    if (n > 0) lines.push(`  ${what}: ${n}. ${handling}`);
+  };
+  const sum = (count: (issue: LinearData['issues'][number]) => number) =>
+    issues.reduce((total, issue) => total + count(issue), 0);
+  add(
+    issues.filter((issue) => issue.assignee !== null).length,
+    'Issues with an assignee',
+    'Named in the header, nobody is assigned (the people of Linear are not users of Thrustq)',
+  );
+  add(
+    issues.filter((issue) => issue.estimate !== null).length,
+    'Issues with an estimate',
+    'In the header, Thrustq has no estimates',
+  );
+  add(
+    issues.filter((issue) => issue.cycle !== null).length,
+    'Issues in a cycle',
+    'In the header, the cycles of Linear are not recreated',
+  );
+  add(
+    sum((issue) => issue.relations.length),
+    'Relations (each is on both issues)',
+    'In the header as text, no Thrustq relation is made',
+  );
+  add(
+    issues.filter((issue) => issue.dueDate !== null).length,
+    'Issues with a due date',
+    'In the header, Thrustq has no due dates',
+  );
+  add(
+    issues.filter((issue) => importStatus(issue.state).guessed).length,
+    'Issues in a Triage state (or one this script does not know)',
+    'Imported as Backlog',
+  );
+  add(
+    sum((issue) => issue.comments.filter((comment) => comment.parentId !== null).length),
+    'Comments that are replies in a thread',
+    'Imported as ordinary comments, oldest first',
+  );
+  add(
+    sum((issue) => issue.labels.filter((label) => label.group !== null).length),
+    'Labels in a label group',
+    'Imported by their own name, the group is dropped',
+  );
+  add(droppedLinks, 'Parent links that need a second level of sub-issues', 'The parent is in the header only');
+  return lines;
+}
+
+const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
+  ref: planned.identifier,
+  title: planned.title,
+  description: planned.description,
+  status: planned.status,
+  priority: planned.priority,
+  labels: planned.labels.map((label) => ({ name: label.name, color: labelColor(label.color) })),
+  parentRef: planned.parentIdentifier,
+  projectKey: planned.projectKey,
+  comments: planned.comments.map((comment) => ({
+    id: comment.id,
+    label: comment.url || `${planned.identifier} comment ${comment.id}`,
+    body: commentBody(comment),
+    marker: commentLine(comment),
+  })),
+  sampleNote: planned.source.parentIdentifier === null ? '' : `, Linear parent ${planned.source.parentIdentifier}`,
+});
+
+export interface LinearSource {
+  readonly source: ImportSource;
+  readonly counts: LinearCounts;
+  /** What could not be mapped, for the end of the report. Empty when everything was. */
+  readonly notes: readonly string[];
+}
+
+/** The Linear issues of `data` as an `ImportSource`. The scope of the keys is the workspace (its url key). */
+export function linearSource(data: LinearData, mapping: Mapping): LinearSource {
+  const plan = buildPlan(data.issues, mapping);
+  const counts = countLinear(data);
+  const { urlKey } = data.organization;
+  const source: ImportSource = {
+    name: 'Linear',
+    keyPrefix: KEY_PREFIX,
+    scope: urlKey,
+    summary: `Linear: ${plural(counts.issues, 'issue')} in ${plural(counts.teams, 'team')} (${counts.open} open, ${counts.completed} completed, ${counts.canceled} canceled; ${counts.archived} archived), ${plural(counts.comments, 'comment')}`,
+    issues: plan.issues.map(toCoreIssue),
+    droppedLinks: plan.droppedLinks,
+    labelOf: (ref) => ref,
+    refOfHeader: (description) => parseHeader(description, urlKey),
+  };
+  return { source, counts, notes: unmappedNotes(data, plan.droppedLinks.length) };
+}

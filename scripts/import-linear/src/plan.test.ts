@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import type { LinearComment, LinearIssue } from './linear.ts';
+import {
+  buildPlan,
+  commentBody,
+  commentLine,
+  describe as describeIssue,
+  headerLine,
+  importPriority,
+  importStatus,
+  parseHeader,
+  projectKeyOf,
+} from './plan.ts';
+
+const issue = (identifier: string, patch: Partial<LinearIssue> = {}): LinearIssue => ({
+  id: `id-${identifier}`,
+  identifier,
+  title: `Title of ${identifier}`,
+  description: `Body of ${identifier}`,
+  url: `https://linear.app/acme/issue/${identifier}/title`,
+  createdAt: '2026-12-01T09:00:00.000Z',
+  completedAt: null,
+  canceledAt: null,
+  archivedAt: null,
+  dueDate: null,
+  priority: 0,
+  estimate: null,
+  state: { name: 'Todo', type: 'unstarted' },
+  team: { key: 'ENG', name: 'Engineering' },
+  project: null,
+  cycle: null,
+  assignee: null,
+  creator: null,
+  parentIdentifier: null,
+  labels: [],
+  relations: [],
+  comments: [],
+  ...patch,
+});
+
+const mapping = { triageTeam: 'Core', projects: { Platform: 'API', MOB: 'WEB', engineering: 'API' } };
+
+describe('state', () => {
+  it('maps a state by its type, and a started state named like a review to In Review', () => {
+    const status = (name: string, type: string) => importStatus({ name, type }).status;
+    expect(status('Backlog', 'backlog')).toBe('backlog');
+    expect(status('Todo', 'unstarted')).toBe('todo');
+    expect(status('In Progress', 'started')).toBe('in_progress');
+    expect(status('In Review', 'started')).toBe('in_review');
+    expect(status('Code review', 'started')).toBe('in_review');
+    expect(status('Peer REVIEW', 'started')).toBe('in_review');
+    expect(status('Done', 'completed')).toBe('done');
+    expect(status('Reviewed and shipped', 'completed')).toBe('done');
+    expect(status('Canceled', 'canceled')).toBe('canceled');
+    expect(status('Duplicate', 'canceled')).toBe('canceled');
+  });
+
+  it('puts Triage and a type it does not know in Backlog and says it guessed', () => {
+    expect(importStatus({ name: 'Triage', type: 'triage' })).toEqual({ status: 'backlog', guessed: true });
+    expect(importStatus({ name: 'Paused', type: 'paused' })).toEqual({ status: 'backlog', guessed: true });
+    expect(importStatus({ name: 'Backlog', type: 'backlog' }).guessed).toBe(false);
+  });
+});
+
+describe('priority', () => {
+  it('maps 1 to 4 to urgent, high, medium, low and 0 to none', () => {
+    expect([0, 1, 2, 3, 4].map(importPriority)).toEqual(['none', 'urgent', 'high', 'medium', 'low']);
+    expect(importPriority(9)).toBe('none');
+  });
+});
+
+describe('the header', () => {
+  it('is Imported from Linear, the identifier and the url, and is read back for the same workspace only', () => {
+    const one = issue('ENG-12');
+    expect(headerLine(one)).toBe('Imported from Linear ENG-12 · https://linear.app/acme/issue/ENG-12/title');
+    expect(parseHeader(describeIssue(one, []), 'acme')).toBe('ENG-12');
+    expect(parseHeader(describeIssue(one, []), 'other')).toBeNull();
+    // The slug of the title changes with the title, the identifier does not.
+    expect(
+      parseHeader('Imported from Linear ENG-12 · https://linear.app/acme/issue/ENG-12/new-title\n\nx', 'acme'),
+    ).toBe('ENG-12');
+    expect(parseHeader('Imported from Linear ENG-12 · https://linear.app/acme/issue/ENG-123/x', 'acme')).toBeNull();
+    expect(parseHeader('Imported from Linear ENG-12 · https://linear.app/acme/issue/ENG-12', 'acme')).toBe('ENG-12');
+    expect(parseHeader('Imported from GitHub #12 · https://github.com/a/b/issues/12', 'acme')).toBeNull();
+    expect(parseHeader('Imported from Linear 12 · https://linear.app/acme/issue/12/x', 'acme')).toBeNull();
+    expect(parseHeader('something else', 'acme')).toBeNull();
+  });
+
+  it('holds the facts Thrustq has no field for, then the Linear description unchanged', () => {
+    const text = describeIssue(
+      issue('ENG-1', {
+        creator: 'Ada Lovelace',
+        completedAt: '2026-12-04T16:00:00.000Z',
+        archivedAt: '2026-12-10T10:00:00.000Z',
+        state: { name: 'Done', type: 'completed' },
+        project: 'Platform',
+        assignee: 'Grace Hopper',
+        estimate: 5,
+        cycle: { number: 3, name: null, startsAt: '2026-11-30T00:00:00.000Z', endsAt: '2026-12-14T00:00:00.000Z' },
+        dueDate: '2026-12-20',
+        relations: [
+          { type: 'blocks', identifier: 'ENG-4' },
+          { type: 'blocks', identifier: 'ENG-5' },
+          { type: 'blocked_by', identifier: 'ENG-9' },
+          { type: 'duplicate_of', identifier: 'ENG-2' },
+          { type: 'duplicated_by', identifier: 'ENG-3' },
+          { type: 'related', identifier: 'MOB-1' },
+          { type: 'related', identifier: 'MOB-1' },
+        ],
+        description: '## Heading\n\n- [ ] item',
+      }),
+      ['ENG-100', 'ENG-50'],
+    );
+    expect(text).toBe(
+      [
+        'Imported from Linear ENG-1 · https://linear.app/acme/issue/ENG-1/title',
+        '',
+        '- Opened 2026-12-01 by Ada Lovelace',
+        '- Completed 2026-12-04',
+        '- Archived in Linear 2026-12-10',
+        '- Linear state: Done',
+        '- Linear team: Engineering (ENG)',
+        '- Linear project: Platform',
+        '- Linear parents: ENG-100 › ENG-50',
+        '- Assignee: Grace Hopper',
+        '- Estimate: 5',
+        '- Cycle: Cycle 3 (2026-11-30 to 2026-12-14)',
+        '- Due 2026-12-20',
+        '- Blocks: ENG-4, ENG-5',
+        '- Blocked by: ENG-9',
+        '- Duplicate of: ENG-2',
+        '- Duplicated by: ENG-3',
+        '- Related: MOB-1',
+        '',
+        '---',
+        '',
+        '## Heading',
+        '',
+        '- [ ] item',
+      ].join('\n'),
+    );
+  });
+
+  it('is only the header for an issue with no description, names a cycle by its name, and is cut at the limit', () => {
+    const bare = describeIssue(
+      issue('ENG-2', { description: '', cycle: { number: 4, name: 'Polish', startsAt: null, endsAt: null } }),
+      [],
+    );
+    expect(bare).not.toContain('---');
+    expect(bare.endsWith('- Cycle: Polish')).toBe(true);
+    expect([...describeIssue(issue('ENG-3', { description: 'x'.repeat(200_000) }), [])]).toHaveLength(100_000);
+  });
+});
+
+describe('comments', () => {
+  const comment = (patch: Partial<LinearComment> = {}): LinearComment => ({
+    id: 'c1',
+    body: 'Hello',
+    createdAt: '2026-12-02T10:15:00.000Z',
+    url: 'https://linear.app/acme/issue/ENG-1#comment-c1',
+    author: 'Ada Lovelace',
+    parentId: null,
+    ...patch,
+  });
+
+  it('starts with the author and the date, and the first line is the marker the run finds it by', () => {
+    expect(commentLine(comment())).toBe(
+      '**Ada Lovelace** commented on 2026-12-02 · [Linear](https://linear.app/acme/issue/ENG-1#comment-c1)',
+    );
+    expect(commentBody(comment({ body: '# a heading\n\n- list' }))).toBe(
+      `${commentLine(comment())}\n\n# a heading\n\n- list`,
+    );
+    expect(commentBody(comment({ body: '  ' }))).toContain('_(no text)_');
+  });
+});
+
+describe('the project', () => {
+  it('is the mapped Linear project, else the mapped team (key, then name), else Triage', () => {
+    const key = (project: string | null, team: { key: string; name: string }) =>
+      projectKeyOf({ project, team }, mapping);
+    expect(key('platform', { key: 'ENG', name: 'Engineering' })).toBe('Platform');
+    expect(key('Other', { key: 'MOB', name: 'Mobile' })).toBe('MOB');
+    expect(key(null, { key: 'OPS', name: 'Engineering' })).toBe('engineering');
+    expect(key('Other', { key: 'OPS', name: 'Operations' })).toBeNull();
+  });
+});
+
+describe('the plan', () => {
+  it('lists a parent before its sub-issues, keeps one level, and names a parent it could not keep', () => {
+    const plan = buildPlan(
+      [
+        issue('ENG-3', { parentIdentifier: 'ENG-1' }),
+        issue('ENG-1'),
+        issue('ENG-2', { parentIdentifier: 'ENG-3' }),
+        issue('ENG-4', { parentIdentifier: 'OPS-9' }),
+        issue('ENG-5', { title: '   ' }),
+      ],
+      mapping,
+    );
+    // ENG-2 under ENG-3 under ENG-1: ENG-3 has a sub-issue, so it is top-level and only names ENG-1.
+    expect(plan.issues.map((entry) => [entry.identifier, entry.parentIdentifier])).toEqual([
+      ['ENG-3', null],
+      ['ENG-2', 'ENG-3'],
+      ['ENG-1', null],
+      ['ENG-4', null],
+      ['ENG-5', null],
+    ]);
+    expect(plan.droppedLinks).toEqual(['ENG-3']);
+    const byId = new Map(plan.issues.map((entry) => [entry.identifier, entry]));
+    expect(byId.get('ENG-3')?.description).toContain('- Linear parents: ENG-1');
+    expect(byId.get('ENG-2')?.description).toContain('- Linear parents: ENG-3 › ENG-1');
+    expect(byId.get('ENG-4')?.description).toContain('- Linear parents: OPS-9');
+    expect(byId.get('ENG-5')?.title).toBe('Linear issue ENG-5');
+  });
+
+  it('gives a sub-issue no project of its own', () => {
+    const plan = buildPlan(
+      [issue('ENG-1', { project: 'Platform' }), issue('ENG-2', { parentIdentifier: 'ENG-1', project: 'Platform' })],
+      mapping,
+    );
+    expect(plan.issues.map((entry) => entry.projectKey)).toEqual(['Platform', null]);
+  });
+});

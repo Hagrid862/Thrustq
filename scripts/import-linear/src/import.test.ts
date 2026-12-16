@@ -1,0 +1,203 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  formatReport,
+  type ImportOptions,
+  prepare,
+  runImport,
+  runVerify,
+  ThrustqClient,
+} from '../../import-core/src/index.ts';
+import { linearSource } from './source.ts';
+import { FAKE_LINEAR_KEY, FakeThrustq, MAPPING, readFixtures, startFakeLinear, TOKEN } from './test-support.ts';
+
+// The whole import: the recorded fixtures behind the fake Linear server, written into the in-memory Thrustq of the core.
+
+let linear: Awaited<ReturnType<typeof startFakeLinear>>;
+beforeAll(async () => {
+  linear = await startFakeLinear();
+});
+afterAll(() => linear.close());
+
+const OPTIONS: ImportOptions = { dryRun: false, limit: null, workspaceId: null };
+
+async function setup(teams: readonly string[] | null = null) {
+  const fake = new FakeThrustq();
+  const client = new ThrustqClient({
+    baseUrl: 'http://127.0.0.1:3000',
+    token: TOKEN,
+    fetch: fake.fetch,
+    sleep: async () => {},
+  });
+  const lines: string[] = [];
+  const deps = { client, mapping: MAPPING, out: (line: string) => lines.push(line) };
+  const { source, notes } = linearSource(await readFixtures(linear.url, FAKE_LINEAR_KEY, teams), MAPPING);
+  return { fake, deps, lines, source, notes };
+}
+
+describe('the import of the fixtures', () => {
+  it('makes every issue with its state, priority, labels, parent, project, comments and header', async () => {
+    const { fake, deps, source } = await setup();
+    const report = await runImport(source, OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.issues).toEqual({ created: 9, skipped: 0, failed: 0 });
+    expect(report.comments).toEqual({ created: 7, skipped: 0, failed: 0 });
+    expect(report.labels).toMatchObject({ created: 3, existing: 0 });
+    expect(report.subIssues).toBe(3);
+    expect(report.droppedLinks).toEqual(['ENG-5']);
+
+    const byTitle = (title: string) => fake.issues.find((entry) => entry.title === title);
+    expect(fake.issues.map((entry) => [entry.title, entry.status, entry.priority])).toEqual([
+      ['Set up the build pipeline', 'done', 'high'],
+      ['Cache the install step', 'in_review', 'medium'],
+      ['Cache installs per branch', 'canceled', 'none'],
+      ['Login page is slow', 'backlog', 'urgent'],
+      ['Speed up the avatar request', 'todo', 'high'],
+      ['Resize avatars on upload', 'backlog', 'low'],
+      ['Czy migracje działają? Ünïcode — title', 'backlog', 'none'],
+      ['App crashes on launch', 'in_progress', 'low'],
+      ['Old splash screen', 'done', 'medium'],
+    ]);
+    // A sub-issue is in its parent's project; a top-level one in the project of its Linear project, else of its team, else in Triage.
+    expect(byTitle('Set up the build pipeline')?.project.name).toBe('API');
+    expect(byTitle('Cache the install step')?.parent?.key).toBe(byTitle('Set up the build pipeline')?.key);
+    expect(byTitle('Cache the install step')?.project.name).toBe('API');
+    expect(byTitle('Login page is slow')?.project.name).toBe('Triage');
+    expect(byTitle('App crashes on launch')?.project.name).toBe('Web app');
+    expect(byTitle('Old splash screen')?.project.name).toBe('API');
+    // ENG-5 has a sub-issue (ENG-6), so it is top-level whatever Linear says.
+    expect(byTitle('Speed up the avatar request')?.parent).toBeNull();
+    expect(byTitle('Resize avatars on upload')?.parent?.key).toBe(byTitle('Speed up the avatar request')?.key);
+    expect(
+      byTitle('Cache the install step')
+        ?.labels.map((entry) => entry.name)
+        .sort(),
+    ).toEqual(['Bug', 'Infra']);
+    // The first issue that has a label sets its colour: Bug is red on ENG-2 and orange on MOB-1.
+    expect(fake.labels.find((entry) => entry.name === 'Bug')?.color).toBe('red');
+    expect(byTitle('Set up the build pipeline')?.comments.map((entry) => entry.body.split('\n')[0])).toEqual([
+      expect.stringMatching(
+        /^\*\*Ada Lovelace\*\* commented on 2026-12-02 · \[Linear\]\(https:\/\/linear\.app\/acme\/issue\/ENG-1#comment-/,
+      ),
+      expect.stringMatching(/^\*\*Grace Hopper\*\* commented on 2026-12-03 /),
+      expect.stringMatching(/^\*\*Release bot\*\* commented on 2026-12-03 /),
+    ]);
+    expect(byTitle('Login page is slow')?.comments).toHaveLength(3);
+    const description = byTitle('Set up the build pipeline')?.description ?? '';
+    expect(description.split('\n')[0]).toBe('Imported from Linear ENG-1 · https://linear.app/acme/issue/ENG-1/eng-1');
+    expect(description).toContain('- Assignee: Ada Lovelace');
+    expect(description).toContain('- Estimate: 5');
+    expect(description).toContain('- Cycle: Cycle 3 (2026-11-30 to 2026-12-14)');
+    expect(description).toContain('- Blocks: ENG-4');
+    expect(byTitle('Login page is slow')?.description).toContain('- Blocked by: ENG-1');
+    expect(byTitle('Czy migracje działają? Ünïcode — title')?.description).toContain('- Linear parents: OPS-9');
+    expect(byTitle('Old splash screen')?.description).toContain('- Archived in Linear 2026-12-10');
+  });
+
+  it('creates nothing on a second run, and a verify finds no difference', async () => {
+    const { fake, deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    const issues = fake.issues.length;
+    const comments = fake.issues.flatMap((entry) => entry.comments).length;
+    const labels = fake.labels.length;
+    fake.requests.length = 0;
+
+    // Read again from Linear, as a second run of the command does.
+    const again = await runImport(
+      linearSource(await readFixtures(linear.url, FAKE_LINEAR_KEY), MAPPING).source,
+      OPTIONS,
+      deps,
+    );
+    expect(again.issues).toEqual({ created: 0, skipped: 9, failed: 0 });
+    expect(again.comments).toEqual({ created: 0, skipped: 7, failed: 0 });
+    expect(again.labels).toMatchObject({ created: 0, existing: 3 });
+    expect(fake.requests.filter((request) => request.method !== 'GET')).toEqual([]);
+    expect(fake.issues).toHaveLength(issues);
+    expect(fake.issues.flatMap((entry) => entry.comments)).toHaveLength(comments);
+    expect(fake.labels).toHaveLength(labels);
+
+    const verified = await runVerify(await prepare(source, OPTIONS, deps), 20);
+    expect(verified.mismatches).toEqual([]);
+    expect(verified.checked).toBe(9);
+    expect(verified.sample.length).toBeGreaterThan(0);
+    expect(verified.sample.join('\n')).toContain('ENG-2 →');
+    expect(verified.sample.join('\n')).toContain('Linear parent ENG-1');
+  });
+
+  it('finishes a run that stopped half way, with no duplicate', async () => {
+    const { fake, deps, source } = await setup();
+    await runImport(source, { ...OPTIONS, limit: 4 }, deps);
+    expect(fake.issues).toHaveLength(4);
+    const rest = await runImport(source, OPTIONS, deps);
+    expect(rest.issues).toEqual({ created: 5, skipped: 4, failed: 0 });
+    expect(fake.issues).toHaveLength(9);
+    expect(new Set(fake.issues.map((entry) => entry.title)).size).toBe(9);
+  });
+
+  it('does not duplicate an issue whose title changed in Linear since the first run', async () => {
+    const { fake, deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    const renamed = {
+      ...data,
+      issues: data.issues.map((issue) =>
+        issue.identifier === 'ENG-1'
+          ? { ...issue, title: 'Renamed', url: issue.url.replace('/eng-1', '/renamed') }
+          : issue,
+      ),
+    };
+    const again = await runImport(linearSource(renamed, MAPPING).source, OPTIONS, deps);
+    expect(again.issues.created).toBe(0);
+    expect(fake.issues).toHaveLength(9);
+  });
+
+  it('keeps one scope per workspace: the issues of another Linear workspace are not taken for these', async () => {
+    const { fake, deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    const other = linearSource({ ...data, organization: { name: 'Other', urlKey: 'other' } }, MAPPING).source;
+    const report = await runImport(other, { ...OPTIONS, dryRun: true }, deps);
+    expect(report.issues).toMatchObject({ created: 9, skipped: 0 });
+    expect(fake.issues).toHaveLength(9);
+  });
+
+  it('imports one team on its own', async () => {
+    const { fake, deps, source } = await setup(['MOB']);
+    const report = await runImport(source, OPTIONS, deps);
+    expect(report.issues.created).toBe(2);
+    expect(fake.issues.map((entry) => entry.title)).toEqual(['App crashes on launch', 'Old splash screen']);
+  });
+
+  it('writes nothing in a dry run and says what it would do', async () => {
+    const { fake, deps, lines, source } = await setup();
+    const report = await runImport(source, { ...OPTIONS, dryRun: true }, deps);
+    expect(report.issues.created).toBe(9);
+    expect(fake.requests.filter((request) => request.method !== 'GET')).toEqual([]);
+    expect(lines).toContain('would    ENG-2 in_review (sub-issue of ENG-1)');
+    expect(formatReport(report).join('\n')).toContain(
+      'Linear: 9 issues in 2 teams (6 open, 2 completed, 1 canceled; 1 archived), 7 comments',
+    );
+  });
+
+  it('lists a parent before its sub-issues, so --limit never cuts a sub-issue from its parent', async () => {
+    const { source } = await setup();
+    const position = new Map(source.issues.map((issue, index) => [issue.ref, index]));
+    for (const issue of source.issues) {
+      if (issue.parentRef !== null) expect(position.get(issue.parentRef)).toBeLessThan(position.get(issue.ref) ?? 0);
+    }
+  });
+
+  it('says what it could not map', async () => {
+    const { notes } = await setup();
+    expect(notes).toEqual([
+      '  Issues with an assignee: 3. Named in the header, nobody is assigned (the people of Linear are not users of Thrustq)',
+      '  Issues with an estimate: 2. In the header, Thrustq has no estimates',
+      '  Issues in a cycle: 1. In the header, the cycles of Linear are not recreated',
+      '  Relations (each is on both issues): 6. In the header as text, no Thrustq relation is made',
+      '  Issues with a due date: 1. In the header, Thrustq has no due dates',
+      '  Issues in a Triage state (or one this script does not know): 1. Imported as Backlog',
+      '  Comments that are replies in a thread: 1. Imported as ordinary comments, oldest first',
+      '  Labels in a label group: 2. Imported by their own name, the group is dropped',
+      '  Parent links that need a second level of sub-issues: 1. The parent is in the header only',
+    ]);
+  });
+});

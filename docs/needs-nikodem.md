@@ -176,7 +176,7 @@ Blocks: nothing. The [post-MVP roadmap](roadmap-post-mvp.md) is planned so that 
    - Relations in the screens ([#429](https://github.com/Hagrid862/Thrustq/issues/429)): four details it had to choose, listed in [#429 Relations screens](#429-the-relations-screens-have-no-figma-frame). Say so if one should differ.
    - Five notification details the first notifications issue ([#431](https://github.com/Hagrid862/Thrustq/issues/431)) had to choose, decision 50 of the [sync protocol](architecture/sync-protocol.md#decisions-made-here): the in-app switch is **on** for every type when a person has set nothing (P11 only gives the email defaults); the switches are **per workspace**, not per account; a notification about an issue the person lost is hidden, not deleted, and comes back if access does; a notification keeps its comment's id after the comment is deleted (what the Inbox then shows is #436's); and subscribing, unsubscribing and reading ignore the archived state of the project. Say so if one should differ.
 2. **Look** at the new screens when they land. None has a Figma frame: inbox, notification settings, cycles, webhooks, relations, the bulk edit bar, the new filter controls. Draw them, or accept the build. The pixel comparison left in #373 needs the Figwright plugin open in Figma.
-3. **Run** the Linear ([#454](https://github.com/Hagrid862/Thrustq/issues/454)) and Jira ([#458](https://github.com/Hagrid862/Thrustq/issues/458)) importers against real accounts, with your own keys, only if you want that data in Thrustq. They are built and tested on recorded fixtures.
+3. **Run** the Linear ([#454](https://github.com/Hagrid862/Thrustq/issues/454), [steps](#454-run-the-linear-import-against-a-real-workspace)) and Jira ([#458](https://github.com/Hagrid862/Thrustq/issues/458)) importers against real accounts, with your own keys, only if you want that data in Thrustq. They are built and tested on recorded fixtures.
 4. **Production:** nothing new to set. Email notifications ([#445](https://github.com/Hagrid862/Thrustq/issues/445)) use the Resend setup of #78 (keep click tracking off in Resend: tracked links would hand the `#token=…` of the unsubscribe page to the tracking server; and after the first real digest check that the `DKIM-Signature` of the received message lists `List-Unsubscribe` and `List-Unsubscribe-Post` in its `h=` tag, which RFC 8058 needs for the mail client's Unsubscribe button), and their unsubscribe links are signed with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable also voids the unsubscribe links already sent; webhook secrets ([#440](https://github.com/Hagrid862/Thrustq/issues/440)) are encrypted with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable means rotating every webhook secret.
 
 ## #422 The new filter controls have no Figma frame
@@ -200,3 +200,22 @@ Blocks: nothing. "Add existing issue…" in the Sub-issues block, "Set parent…
 2. **"Set parent…" is not listed while the issue has sub-issues, and "Add existing issue…" is not drawn on a sub-issue.** Both would only be answered with `invalid_parent` (one level); the rule is checked before the request, so the rejection only appears after a race with someone else's change, with the usual notice "it can’t be a sub-issue there".
 3. **Nothing is added to the other issue's Activity beyond what the server already writes.** A change is one `parent_changed` entry on the issue that moved; the parent's own Activity does not mention it (the existing rule of `issue.set_parent`).
 4. **The words a screen reader hears after a pick** are mine: "WEB-43 added as a sub-issue", "Parent set to WEB-43" and "Parent removed".
+
+## #454 Run the Linear import against a real workspace
+
+Blocks: nothing in development. The importer is built and tested on recorded fixtures ([guide](guides/import-linear.md)); only run it if you want the Linear data in Thrustq.
+
+1. In Linear make a **personal API key** (Settings → Account → Security & access → Personal API keys). In Thrustq make a **Read and write** token on the API tokens page. Keep both out of the repository.
+2. In the Thrustq workspace make the team and the projects that [`scripts/import-linear/mapping.json`](../scripts/import-linear/mapping.json) names (it maps a Linear project or team to a Thrustq project, and everything else goes to the Triage project of `triageTeam`), or edit the file to the names you have.
+3. Run, with the two keys in the environment (`read -rs`, as in the guide):
+
+   ```bash
+   node scripts/import-linear/src/main.ts --dry-run --limit 10   # reads Linear: if it fails on a field, the queries need a fix (the fixtures are hand-made)
+   node scripts/import-linear/src/main.ts --dry-run             # the counts must match Linear's, per team
+   node scripts/import-linear/src/main.ts --limit 10            # a trial
+   node scripts/import-linear/src/main.ts                       # the import
+   node scripts/import-linear/src/main.ts                       # again: must say 0 created
+   node scripts/import-linear/src/main.ts --verify              # all match; check the 20 listed issues by hand
+   ```
+
+4. Decide the [open points](guides/import-linear.md#open-points) (Triage as Backlog, relations as header text, archived issues included) if one should differ, then revoke both keys.

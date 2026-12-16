@@ -26,7 +26,7 @@ export function parseMapping(value: unknown): Mapping {
   if (triageTeam === '') problems.push('"triageTeam" must be the name of a team');
   const projects: Record<string, string> = {};
   if (typeof record.projects !== 'object' || record.projects === null || Array.isArray(record.projects)) {
-    problems.push('"projects" must map a GitHub label to the name or prefix of a project');
+    problems.push('"projects" must map a label of the source to the name or prefix of a project');
   } else {
     for (const [label, project] of Object.entries(record.projects)) {
       if (typeof project !== 'string' || project.trim() === '') problems.push(`"projects.${label}" must be a name`);
@@ -39,7 +39,7 @@ export function parseMapping(value: unknown): Mapping {
   return { triageTeam, projects };
 }
 
-// Thrustq has five label colours. A GitHub label gets the one of its hue (yellow counts as orange, pink as purple,
+// Thrustq has five label colours. A label of the source gets the one of its hue (yellow counts as orange, pink as purple,
 // grey and white as blue), so the same label always gets the same colour.
 export function labelColor(hex: string): LabelColor {
   const found = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());

@@ -99,6 +99,19 @@ export async function prepare(source: ImportSource, options: ImportOptions, deps
   const me = await deps.client.get<Me>('/api/auth/me');
   const workspaceId = options.workspaceId ?? me.workspace?.id ?? null;
   if (workspaceId === null) throw new PreflightError(['The token’s person is in no workspace: pass --workspace <id>']);
+  // The run makes issues in list order and finds a parent by what it has made, so a source that lists a sub-issue before
+  // its parent would fail on the child. Say so before anything is written, in a dry run too. A parent that is not in the
+  // list at all is fine: the run treats it as missing.
+  const position = new Map(source.issues.map((planned, index) => [planned.ref, index]));
+  const misplaced = source.issues.filter(
+    (planned) =>
+      planned.parentRef !== null && (position.get(planned.parentRef) ?? -1) > (position.get(planned.ref) ?? 0),
+  );
+  if (misplaced.length > 0) {
+    throw new PreflightError([
+      `${source.name}: issues must list a parent before its sub-issues (first wrong: ${misplaced[0]?.ref})`,
+    ]);
+  }
   return {
     options,
     deps,
@@ -342,7 +355,7 @@ function projectNamesOf(scope: readonly PlannedIssue[], mapping: Mapping, target
   return names;
 }
 
-/** Makes the labels of the scope that the workspace lacks. Answers label id by lowercase GitHub name. */
+/** Makes the labels of the scope that the workspace lacks. Answers label id by lowercase name. */
 async function ensureLabels(
   context: Context,
   existing: readonly LabelRef[],

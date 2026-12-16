@@ -159,6 +159,24 @@ describe('the run, with a source that is not GitHub', () => {
     expect(writes(fake)).toEqual([]);
   });
 
+  it('refuses a source that lists a sub-issue before its parent, before writing, in a dry run too', async () => {
+    const wrong = [issue('ENG-2', { parentRef: 'ENG-1' }), issue('ENG-1')];
+    for (const dryRun of [true, false]) {
+      const { fake, deps } = setup();
+      const error = await runImport(source(wrong), { ...OPTIONS, dryRun }, deps).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(PreflightError);
+      expect((error as PreflightError).problems.join(' ')).toMatch(
+        /parent before its sub-issues \(first wrong: ENG-2\)/,
+      );
+      expect(writes(fake)).toEqual([]);
+    }
+  });
+
+  it('accepts a parent that is not in the list', async () => {
+    const { deps } = setup();
+    await expect(prepare(source([issue('ENG-2', { parentRef: 'ENG-9' })]), OPTIONS, deps)).resolves.toBeDefined();
+  });
+
   it('stops at a token that is refused, and at ten failures in a row', async () => {
     const refused = setup();
     refused.fake.failWhen = (method) =>

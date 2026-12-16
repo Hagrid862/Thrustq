@@ -232,6 +232,31 @@ describe('Markdown that has to be valid whatever the text', () => {
     }
   });
 
+  it('renders the members of a dropped span next to what is really there, so no inner mark is left as an asterisk', () => {
+    const strong = { type: 'strong' };
+    const em = { type: 'em' };
+    expect(paragraph(text('a.', strong), text('b.', strong, em), text('c'))).toBe('a.b.c');
+    expect(paragraph(text('a.', strong), text('b.', strong, em), text(' c'))).toBe('**a.*b.*** c');
+    expect(paragraph(text('x', strong), text('y', strong, em), text('z'))).toBe('x*y*z');
+  });
+
+  it('reads a long run of address characters in about the time of a short one', () => {
+    const started = performance.now();
+    for (const unit of ['a', 'a.', 'a-', 'a_', 'a+', 'a.a-_', '0.']) {
+      const markdown = paragraph(text(unit.repeat(Math.ceil(100_000 / unit.length))));
+      expect(markdown.replace(/\\/g, '')).toContain(unit);
+    }
+    // 100,000 characters took seconds with the quadratic scan, and a few milliseconds each without it.
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
+  it('still finds an address that follows a long run, and one that is glued to nothing', () => {
+    expect(paragraph(text(`${'a.'.repeat(1000)} mail_me@x.test`))).toContain(
+      '[mail\\_me@x.test](mailto:mail_me@x.test)',
+    );
+    expect(paragraph(text('(mail_me@x.test)'))).toBe('([mail\\_me@x.test](mailto:mail_me@x.test))');
+  });
+
   it('does not start a code block with leading spaces, and does not start a list or heading by itself', () => {
     expect(paragraph(text('      indented'))).toBe('indented');
     expect(paragraph(text('first'), { type: 'hardBreak' }, text('- second'))).toBe('first\\\n\\- second');

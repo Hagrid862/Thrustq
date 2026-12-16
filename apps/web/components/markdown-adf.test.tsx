@@ -66,6 +66,15 @@ describe('Markdown shows the output of the Jira ADF converter', () => {
     expect([...container.querySelectorAll('code')].map((element) => element.textContent)).toEqual(['a', 'y']);
   });
 
+  it('shows a run whose bold, italic or strike span is dropped with no asterisk or tilde left over', () => {
+    const fixture = adfFixtures.find((candidate) => candidate.name.startsWith('a run that shares bold'));
+    const { container } = render(<Markdown>{adfToMarkdown(fixture?.adf).markdown}</Markdown>);
+    expect((container.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe(fixture?.visible);
+    expect(container.textContent).not.toMatch(/[*~]/);
+    // The span is dropped, the italic that stands on its own in the last paragraph is kept.
+    expect([...container.querySelectorAll('em')].map((element) => element.textContent)).toEqual(['b.', 'y']);
+  });
+
   it('keeps the structure: headings, lists, a table, a quote, a code block and a rule', () => {
     const fixture = (name: string) => adfFixtures.find((candidate) => candidate.name.startsWith(name));
     const html = (name: string) => render(<Markdown>{adfToMarkdown(fixture(name)?.adf).markdown}</Markdown>).container;

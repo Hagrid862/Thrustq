@@ -129,10 +129,11 @@ function escapeLineStarts(value: string): string {
  * addresses, and e-mail addresses. It ends an address at a space or `<`, then gives back the closing punctuation. The
  * escaping of `escapeText` would end up inside the link target (`a\_b` is the target `a%5C_b`), so these are found
  * first and written as links with an explicit target. Like the renderer, `http` after an ASCII letter is not an address,
- * and `www.` is one only at the start or after a space or punctuation.
+ * and `www.` is one only at the start or after a space or punctuation. An e-mail address starts where its run of address
+ * characters starts (the look-behind), so a long word with no `@` is read once, not from every position.
  */
 const ADDRESS =
-  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[A-Za-z0-9])[^\s<]+|[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
+  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[A-Za-z0-9])[^\s<]+|(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
 /** What the renderer does not count into an address when it comes last, and `]`, which would only be misread. */
 const TRAILING = '?!.,:;*_~\'"]>';
 
@@ -278,6 +279,8 @@ function wrap(open: string, text: string, close = open): string {
   return body === '' ? text : `${lead}${open}${body}${close}${trail}`;
 }
 
+const EMPHASIS_DROPPED = 'emphasis dropped next to a letter and a punctuation mark';
+
 const isPunctuation = (char: string): boolean => /[\p{P}\p{S}]/u.test(char);
 const isSpace = (char: string): boolean => char === '' || /\s/u.test(char);
 
@@ -299,7 +302,7 @@ function emphasis(text: string, open: string, before: string, after: string, ctx
   const opens = (!isPunctuation(first) && !strict) || isSpace(lead) || isPunctuation(lead);
   const closes = (!isPunctuation(last) && !strict) || isSpace(trail) || isPunctuation(trail);
   if (!opens || !closes) {
-    ctx.lose('emphasis dropped next to a letter and a punctuation mark');
+    ctx.lose(EMPHASIS_DROPPED);
     return text;
   }
   return wrap(open, text);
@@ -445,7 +448,8 @@ const without = (piece: Piece, type: string): Piece => {
  * into one `**` (`*`, `~~`) span instead.
  * `outerBefore` and `outerAfter` are the characters around the run.
  */
-function renderPieces(pieces: readonly Piece[], ctx: Context, outerBefore: string, outerAfter: string): string {
+function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string, outerAfter: string): string {
+  let pieces = input;
   let text = '';
   let last = outerBefore;
   const add = (part: string) => {
@@ -470,15 +474,25 @@ function renderPieces(pieces: readonly Piece[], ctx: Context, outerBefore: strin
     const next = pieces[end];
     const after = next === undefined ? outerAfter : firstChar(next);
     if (span !== null && end - index > 1) {
-      const inner = renderPieces(
-        pieces.slice(index, end).map((member) => without(member, span)),
-        ctx,
-        '',
-        '',
-      );
+      const members = pieces.slice(index, end).map((member) => without(member, span));
+      // The inner run is judged next to the span's own marks, so its losses are kept until the span is known to stay.
+      const inside: string[] = [];
+      const scratch: Context = { ...ctx, lose: (what) => inside.push(what) };
+      const inner = renderPieces(members, scratch, '', '');
       // Next to a `*`, `*...*` and `**...**` run together into `***`, which is read the wrong way round.
       const open = span === 'strong' ? '**' : span === 'strike' ? '~~' : last === '*' || after === '*' ? '_' : '*';
-      add(emphasis(inner, open, last, after, ctx));
+      const wrapped = emphasis(inner, open, last, after, scratch);
+      if (wrapped === inner && inner.trim() !== '') {
+        // The span does not work here (a letter right after it). The members go back into the run without it, so what is
+        // left of their marks is judged next to what is really there, and next to the pieces that follow. Each member has
+        // one mark less, so this ends.
+        ctx.lose(EMPHASIS_DROPPED);
+        pieces = [...pieces.slice(0, index), ...members, ...pieces.slice(end)];
+        continue;
+      } else {
+        for (const what of inside) ctx.lose(what);
+        add(wrapped);
+      }
     } else {
       add(applyMarks(piece.raw, piece.marks, ctx, last, after));
     }

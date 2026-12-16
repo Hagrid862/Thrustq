@@ -418,6 +418,19 @@ export const adfFixtures: readonly AdfFixture[] = [
     visible: 'HelloWorld and ab then xyz',
   },
   {
+    name: 'a run that shares bold, italic or strike and has a letter right after it drops the span and keeps no asterisk of the inner marks',
+    adf: doc(
+      p(t('a.', mark('strong')), t('b.', mark('strong'), mark('em')), t('c')),
+      p(t('a.', mark('strike')), t('b.', mark('strike'), mark('em')), t('c')),
+      p(t('a.', mark('em')), t('b.', mark('em'), mark('code')), t('c')),
+      p(t('a.', mark('strong')), t('b.', mark('strong'), mark('em')), t(' c')),
+      p(t('x', mark('strong')), t('y', mark('strong'), mark('em')), t('z')),
+    ),
+    markdown: ['a.b.c', 'a.b.c', 'a.`b.`c', '**a.*b.*** c', 'x*y*z'].join('\n\n'),
+    visible: 'a.b.c a.b.c a.b.c a.b. c xyz',
+    losses: ['emphasis dropped next to a letter and a punctuation mark'],
+  },
+  {
     name: 'a real-shaped Jira description: heading, text, list, code, table and an attachment together',
     adf: doc(
       { type: 'heading', attrs: { level: 2 }, content: [t('Steps to reproduce')] },

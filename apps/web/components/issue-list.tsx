@@ -17,7 +17,7 @@ import {
 import { type IssueScope, useIssueGroups, useNewAssignmentIssueIds, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useSelection } from '../lib/use-selection';
-import { useCreateIssue } from './create-issue-provider';
+import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider';
 import { IssueCommands } from './issue-commands';
 import { IssueGroupHeader } from './issue-group-header';
 import { IssueRow } from './issue-row';
@@ -29,6 +29,11 @@ type Props = {
   workspace: string;
   /** The filters (#198): only the matching issues show, and groups with no match are hidden. Without any every status shows, empty or not. */
   filters?: IssueFilters;
+  /**
+   * What a group header's "+" opens the create form with, besides the group's status. The default is the scope's project,
+   * or a team's Triage; a cycle's page passes its team's Triage and the cycle (#427).
+   */
+  create?: Omit<CreateIssueOptions, 'status'>;
 };
 
 /** The header is `h-32`, a row `h-row` (`size/row`, 36) and `max-md:h-44` on phones (layout.md): the CSS and these must agree. */
@@ -74,7 +79,7 @@ function isPhone() {
  * a row that isn't drawn yet scrolls to it. The selection is remembered per list, so `Esc` from the issue brings the
  * list back with it (F9), and it follows its issue when a pull reorders or regroups the rows.
  */
-export function IssueList({ scope, workspace, filters }: Props) {
+export function IssueList({ scope, workspace, filters, create }: Props) {
   const mine = 'assigneeId' in scope;
   const filtered = filters !== undefined && isFiltering(filters);
   const groups = useIssueGroups(scope, undefined, filters);
@@ -85,7 +90,7 @@ export function IssueList({ scope, workspace, filters }: Props) {
   const createIssue = useCreateIssue();
   const team = useRow('team', 'teamId' in scope ? scope.teamId : null);
   // Where a "+" on a group header creates: the project, or a team's Triage. My issues has none: the form picks (F7).
-  const createIn = 'projectId' in scope ? scope.projectId : team?.default_project_id;
+  const createIn = create ?? { projectId: 'projectId' in scope ? scope.projectId : team?.default_project_id };
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<IssueStatus>>(() => new Set(COLLAPSED_AT_START));
 
@@ -149,7 +154,7 @@ export function IssueList({ scope, workspace, filters }: Props) {
             count={item.count}
             expanded={item.expanded}
             onToggle={() => toggle(item.status)}
-            onCreate={() => createIssue.open({ projectId: createIn, status: item.status })}
+            onCreate={() => createIssue.open({ ...createIn, status: item.status })}
           />
         ) : (
           <IssueRow

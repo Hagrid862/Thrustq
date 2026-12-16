@@ -13,6 +13,7 @@ import { IconButton } from './icon-button';
  */
 export function ListActions({
   projectId,
+  cycleId,
   filters,
   onToggleFilters,
   panelOpen = false,
@@ -20,6 +21,8 @@ export function ListActions({
   children,
 }: {
   projectId?: string;
+  /** A cycle's page: the new issue starts in this cycle (#427). */
+  cycleId?: string;
   /** The page's filters: their count shows on the toggle, and the toggle looks selected while any is set. */
   filters?: Pick<IssueFiltersState, 'count'> & Partial<Pick<IssueFiltersState, 'active'>>;
   /** Opens and closes the filters panel (#199). Without it the toggle is drawn and can't be used. */
@@ -48,7 +51,7 @@ export function ListActions({
         shortcut="create-issue"
         aria-haspopup="dialog"
         className="max-md:size-44"
-        onClick={() => createIssue.open({ projectId })}
+        onClick={() => createIssue.open({ projectId, cycleId })}
       />
       {children}
     </>

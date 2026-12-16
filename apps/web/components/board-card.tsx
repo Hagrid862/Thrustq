@@ -10,7 +10,7 @@ import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
-import { personLabel, useIsBlocked, useIssue, useIssueLabels, useUser } from '../lib/store';
+import { personLabel, useIsBlocked, useIssue, useIssueLabels, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
@@ -26,8 +26,7 @@ import { StatusPicker } from './status-picker';
 
 type Props = {
   issueId: string;
-  /** The project prefix and the workspace slug of the address: the card's link. */
-  prefix: string;
+  /** The workspace slug of the address: the card's link. The ID's prefix is the issue's own project's. */
   workspace: string;
   /** Keyboard selection (#191): `surface/selected` and the inner `accent/focus` outline, and the card's pickers. */
   selected?: boolean;
@@ -130,7 +129,6 @@ function CardPickers({
  */
 export const BoardCard = memo(function BoardCard({
   issueId,
-  prefix,
   workspace,
   selected = false,
   picker = null,
@@ -139,10 +137,12 @@ export const BoardCard = memo(function BoardCard({
 }: Props) {
   const card = useRef<HTMLDivElement>(null);
   const issue = useIssue(issueId);
+  const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
   const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
-  if (!issue) return null;
-  const key = issueKey(prefix, issue);
+  // A cycle's board spans projects, so each card reads its own. A project that isn't in the copy leaves the card out, as the row does.
+  if (!issue || !project) return null;
+  const key = issueKey(project.prefix, issue);
 
   return (
     <div

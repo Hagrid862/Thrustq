@@ -11,7 +11,7 @@ import { issueKey } from '../lib/issue/issue-key';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { drawnRuns, listHeight, offsetAt } from '../lib/list/windowing';
-import { personLabel, useIssue, useStore, useUser } from '../lib/store';
+import { personLabel, useIssue, useRow, useStore, useUser } from '../lib/store';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { BoardCard } from './board-card';
 import { IconButton } from './icon-button';
@@ -24,7 +24,6 @@ type Props = {
   status: IssueStatus;
   /** The column's issues in display order: priority, then newest. */
   issueIds: readonly string[];
-  prefix: string;
   workspace: string;
   /** Opens the create issue form with this status. */
   onCreate: () => void;
@@ -49,7 +48,6 @@ type Props = {
  */
 function CardSlot({
   issueId,
-  prefix,
   workspace,
   index,
   count,
@@ -61,7 +59,6 @@ function CardSlot({
   onHeight,
 }: {
   issueId: string;
-  prefix: string;
   workspace: string;
   index: number;
   count: number;
@@ -73,8 +70,9 @@ function CardSlot({
   onHeight: (issueId: string, height: number) => void;
 }) {
   const issue = useIssue(issueId);
+  const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
-  const key = issue ? issueKey(prefix, issue) : '';
+  const key = issue && project ? issueKey(project.prefix, issue) : '';
   const status = issue?.status;
   const data = useMemo<DragData | undefined>(
     () => (status ? { issueId, key, status } : undefined),
@@ -129,7 +127,6 @@ function CardSlot({
     >
       <BoardCard
         issueId={issueId}
-        prefix={prefix}
         workspace={workspace}
         selected={selected}
         picker={picker}
@@ -180,7 +177,6 @@ function InsertionLine({
 export function BoardColumn({
   status,
   issueIds,
-  prefix,
   workspace,
   onCreate,
   canDrag,
@@ -258,7 +254,6 @@ export function BoardColumn({
                   <CardSlot
                     key={issueId}
                     issueId={issueId}
-                    prefix={prefix}
                     workspace={workspace}
                     index={run.start + offset}
                     count={issueIds.length}

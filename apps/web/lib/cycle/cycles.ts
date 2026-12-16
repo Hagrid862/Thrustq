@@ -3,8 +3,7 @@
  * is in time, how its dates read, which cycles an issue may be put in and what a refused change tells the person.
  * The dates are whole days in UTC (P1), so "today" is the UTC date, not the person's.
  */
-import { cycleLabel, type MutationArgs, type SyncRow, utcDate } from '@thrustq/shared';
-import type { MutationOutcome, SyncEngine } from '../sync';
+import { cycleLabel, type SyncRow, utcDate } from '@thrustq/shared';
 
 export type CycleStage = 'current' | 'upcoming' | 'past';
 
@@ -38,6 +37,28 @@ export function liveCycles(cycles: readonly SyncRow<'cycle'>[], today: string): 
   return cycles.filter((cycle) => cycleStage(cycle, today) !== 'past');
 }
 
+/** The running cycle, if one runs on `today`: with days between two cycles (open point 1) there can be none. */
+export function currentCycleOf(cycles: readonly SyncRow<'cycle'>[], today: string): SyncRow<'cycle'> | undefined {
+  return cycles.find((cycle) => cycleStage(cycle, today) === 'current');
+}
+
+export type CycleGroups = {
+  current: SyncRow<'cycle'>[];
+  upcoming: SyncRow<'cycle'>[];
+  past: SyncRow<'cycle'>[];
+};
+
+/**
+ * A team's cycles as the Cycles page lists them (#427): the running one, the upcoming ones soonest first and the past
+ * ones newest first, so the cycle you most likely want is at the top of each. `cycles` come in date order.
+ */
+export function groupCycles(cycles: readonly SyncRow<'cycle'>[], today: string): CycleGroups {
+  const groups: CycleGroups = { current: [], upcoming: [], past: [] };
+  for (const cycle of cycles) groups[cycleStage(cycle, today)].push(cycle);
+  groups.past.reverse();
+  return groups;
+}
+
 /**
  * The cycles an issue can be put in. P2 only asks for a cycle of the issue's team; the picker offers less, to keep to
  * what people plan with (docs/product/cycles.md, open point 11): the running and the upcoming cycles of a team that
@@ -64,60 +85,3 @@ export const cycleChangeText = (cycle: Pick<SyncRow<'cycle'>, 'number' | 'name'>
 
 /** The weekdays' names, Sunday first, as `cycle_start_weekday` counts them. */
 export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
-
-/** The settings a change carries; one left out keeps its value (`team.set_cycle_settings`). */
-export type CycleSettingsChange = Omit<MutationArgs<'team.set_cycle_settings'>, 'team_id'>;
-
-export type CycleSettingsOutcome =
-  | { kind: 'applied' }
-  | { kind: 'elsewhere' }
-  | { kind: 'not-owner' }
-  | { kind: 'failed' };
-
-/**
- * Sends the online `team.set_cycle_settings` (owners only) and waits for the server's answer: an online mutation has no
- * optimistic effect, so the page shows what the server decided. Never throws.
- */
-export async function setCycleSettings(
-  engine: Pick<SyncEngine, 'mutate'>,
-  teamId: string,
-  settings: CycleSettingsChange,
-): Promise<CycleSettingsOutcome> {
-  return outcomeOf(() => engine.mutate('team.set_cycle_settings', { team_id: teamId, ...settings }));
-}
-
-/** Renames a cycle (`cycle.rename`, owners, online); `null` removes the name. Never throws. */
-export async function renameCycle(
-  engine: Pick<SyncEngine, 'mutate'>,
-  cycleId: string,
-  name: string | null,
-): Promise<CycleSettingsOutcome> {
-  return outcomeOf(() => engine.mutate('cycle.rename', { cycle_id: cycleId, name }));
-}
-
-async function outcomeOf(send: () => Promise<{ settled: Promise<MutationOutcome> }>): Promise<CycleSettingsOutcome> {
-  try {
-    const outcome = await (await send()).settled;
-    if (outcome.status === 'applied') return { kind: 'applied' };
-    if (outcome.status === 'elsewhere') return { kind: 'elsewhere' };
-    if (outcome.status === 'rejected' && outcome.code === 'forbidden') return { kind: 'not-owner' };
-    return { kind: 'failed' };
-  } catch {
-    return { kind: 'failed' };
-  }
-}
-
-/** The line for a change the server didn't apply. No blame, no exclamation mark (glossary). `null` when nothing is to be said. */
-export function cycleFailureText(outcome: CycleSettingsOutcome, what: 'settings' | 'name'): string | null {
-  switch (outcome.kind) {
-    case 'applied':
-    case 'elsewhere':
-      return null;
-    case 'not-owner':
-      return 'Only owners can change cycles.';
-    default:
-      return what === 'settings'
-        ? 'Couldn’t change the cycle settings. Try again.'
-        : 'Couldn’t rename the cycle. Try again.';
-  }
-}

@@ -3,6 +3,7 @@
 import {
   IconBell,
   IconBellCog,
+  IconCalendarEvent,
   IconChevronDown,
   IconEdit,
   IconFilter2,
@@ -11,6 +12,7 @@ import {
   IconLock,
   IconLogout,
   IconPlus,
+  IconRefresh,
   IconSearch,
   IconSettings,
   IconSquareRounded,
@@ -23,10 +25,13 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { currentCycleOf, todayOf } from '../lib/cycle/cycles';
 import { useUnreadInboxCount } from '../lib/inbox/use-inbox';
 import { useInviteScope } from '../lib/invitation/scope';
+import { useNow } from '../lib/issue/use-now';
 import { routes } from '../lib/routes';
 import {
+  useCyclesOf,
   useNewAssignmentCount,
   useSavedViews,
   useSidebarProjects,
@@ -277,6 +282,45 @@ function ProjectRow({
   );
 }
 
+/**
+ * "Current cycle" and "Cycles" under a team that has cycles turned on (#427). "Current cycle" is the running cycle's page,
+ * and is left out on a day no cycle runs (days can sit between two cycles, cycles.md open point 1): a row that opened
+ * the list under that name would say something else than it does. A past cycle's page keeps "Cycles" selected.
+ */
+function TeamCycleLinks({ workspace, team }: { workspace: string; team: SyncRow<'team'> }) {
+  const pathname = usePathname();
+  const cycles = useCyclesOf(team.cycles_enabled ? team.id : null);
+  const current = currentCycleOf(cycles, todayOf(useNow()));
+  if (!team.cycles_enabled) return null;
+  const currentHref = current ? routes.cycle(workspace, team.id, current.number) : null;
+  const listHref = routes.cycles(workspace, team.id);
+  const inCycle = pathname?.startsWith(`${routes.team(workspace, team.id)}/cycle/`) ?? false;
+  return (
+    <>
+      {currentHref && (
+        <li className="flex flex-col">
+          <SidebarItem
+            icon={IconRefresh}
+            label="Current cycle"
+            indent
+            href={currentHref}
+            selected={pathname === currentHref}
+          />
+        </li>
+      )}
+      <li className="flex flex-col">
+        <SidebarItem
+          icon={IconCalendarEvent}
+          label="Cycles"
+          indent
+          href={listHref}
+          selected={pathname === listHref || (inCycle && pathname !== currentHref)}
+        />
+      </li>
+    </>
+  );
+}
+
 /** One team and the projects the person can see in it. A team without any still shows (F9), with a quiet line. */
 function TeamSection({
   workspace,
@@ -315,6 +359,7 @@ function TeamSection({
           </Link>
         )}
       </li>
+      <TeamCycleLinks workspace={workspace} team={team} />
       {projects.map((project) => (
         <li key={project.id} className="group/row relative flex flex-col">
           <ProjectRow

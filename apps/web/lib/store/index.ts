@@ -4,6 +4,7 @@ export {
   useAssignedIssueCounter,
   useCommentAuthor,
   useCommentIds,
+  useCycleByNumber,
   useCycleProgress,
   useCyclesOf,
   useHasNewAssignment,

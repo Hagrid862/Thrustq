@@ -387,13 +387,13 @@ CI runs the suite in the `e2e` job, next to `check` and `images`, with traces ke
 
 | Job | Time | Of which |
 | --- | --- | --- |
-| `e2e` | about 2.5 to 3 min | install and browser 30 s, build and start the images 80 s, the tests 40 s |
-| `check` (for comparison) | about 3.5 min | tests 2.5 min |
+| `e2e` | about 8 min (2026-12-16, 43 tests; 2.5 to 3 min on 2026-12-13 with 14 tests) | install and browser 30 s, build and start the images 80 s, the tests the rest |
+| `check` (for comparison) | about 6 to 7.5 min (2026-12-16; 3.5 min on 2026-12-13) | tests the most of it |
 | `images` (for comparison) | about 1 min | |
 
-**Since the post-MVP screens** (2026-12-16, [#459](https://github.com/Hagrid862/Thrustq/issues/459)): the suite has 43 tests and takes 3.6 minutes whole on a fast laptop with the images already running (3.3 minutes with 38 tests, before this branch was rebased onto the newer `dev`). The tests of #459 add about 12 seconds on that machine: the unsubscribe test 2 s, the saved view, the new filter fields and the tokens page in the workspace walk 7 s, the empty cycle page and the cycle filter 3 s; they use no extra first run. The CI time of the `e2e` job was not measured for this change: read it from the first run of the pull request and update the table when the suite grows again.
+**Since the post-MVP screens** (2026-12-16, [#459](https://github.com/Hagrid862/Thrustq/issues/459)): the suite has 43 tests and takes 3.6 minutes whole on a fast laptop with the images already running (3.3 minutes with 38 tests, before this branch was rebased onto the newer `dev`). The tests of #459 add about 12 seconds on that machine: the unsubscribe test 2 s, the saved view, the new filter fields and the tokens page in the workspace walk 7 s, the empty cycle page and the cycle filter 3 s; they use no extra first run. In CI the first run of the pull request took `e2e` 8 min 3 s, `check` 7 min 17 s and `images` 1 min 27 s (the run of #528: `e2e` 7 min 40 s, `check` 6 min 1 s); update the table when the suite grows again.
 
-The jobs run side by side, so a pull request waits for `check`, the slowest, and the suite adds nothing to the wait for now. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each (14 tests: 40 s).
+The jobs run side by side, so a pull request waits for `e2e`, now the slowest (`check` is close), and the suite adds a little to the wait. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each (14 tests: 40 s).
 
 ## CI
 

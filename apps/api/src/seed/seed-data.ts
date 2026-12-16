@@ -610,8 +610,8 @@ export function generateSeed(options: SeedOptions = DEFAULT_SEED_OPTIONS): SeedD
     return found ? { ...row, cycleId: found.id } : row;
   });
 
-  // Relations, between issues of one project, so whoever sees one sees the other. `blocks` and `duplicate_of` go from
-  // the later issue to the earlier one, so no chain of them loops back.
+  // Relations, between issues of one project, so whoever sees one sees the other. `blocks` goes from the earlier issue
+  // to the later one and `duplicate_of` from the later one to the earlier one, so no chain of either type loops back.
   const issueRelations: SeedData['issueRelations'][number][] = [];
   const related = new Set<string>();
   const byProject = new Map<string, SeedData['issues'][number][]>();

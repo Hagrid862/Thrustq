@@ -8,7 +8,7 @@
  * notifications (32 times as many), each the fastest of several runs, alternated so a busy moment of the machine hits
  * both. Linear work is about 32 to 40 times as long; an accidental O(n^2) about 1,000 times. The limit is halfway
  * between on a log scale, as there. The 100 ms of success criterion 7 is for a real browser and is measured by
- * `perf/measure.ts` (docs/guides/performance.md, "Inbox and filters of the post-MVP screens"). The measured times are printed.
+ * `perf/measure.ts` (docs/guides/performance.md, "The screens after the MVP"). The measured times are printed.
  */
 import { describe, expect, it } from 'vitest';
 import { ANA, BEN, inboxStore, KEYS, LOGIN, notification } from '../inbox/inbox-fixture';

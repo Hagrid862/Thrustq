@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { expectNoSeriousAxeViolations } from '../support/axe';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
@@ -5,6 +6,21 @@ import { choose, openCommandMenu, quickCreate, runCommand, selectIssue } from '.
 import { guardAgainstMouse, mouseEvents } from '../support/mouse-guard';
 import { expectAfterPull } from '../support/pull';
 import { twoPeople } from '../support/workspace-setup';
+
+/**
+ * Focus on the row of a property and `Enter` opens its picker. A page that has just loaded may not listen yet, or may
+ * draw the row again and drop the focus, so the focus and the key are repeated until the picker is there (the same
+ * reason as `pressUntilOpen`), and never pressed into an open picker.
+ */
+async function openPickerFromRow(page: Page, row: Locator, picker: Locator): Promise<void> {
+  await expect(async () => {
+    if (!(await picker.isVisible())) {
+      await row.focus();
+      await page.keyboard.press('Enter');
+    }
+    await expect(picker).toBeVisible({ timeout: 500 });
+  }).toPass({ intervals: [100, 250, 500], timeout: 10_000 });
+}
 
 // #426: an owner turns cycles on in team settings and sees three cycles; a member does not see the settings; an issue
 // is put in a cycle and taken out of it with the keyboard, in the picker and in the command menu.
@@ -56,10 +72,8 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
   const row = ada.getByRole('button', { name: 'Cycle: No cycle' });
   await expect(row).toBeVisible();
   await guardAgainstMouse(ada);
-  await row.focus();
-  await ada.keyboard.press('Enter');
   const picker = ada.getByRole('dialog', { name: 'Set cycle' });
-  await expect(picker).toBeVisible();
+  await openPickerFromRow(ada, row, picker);
   await expect(picker.getByRole('option')).toHaveCount(4);
   await expectNoSeriousAxeViolations(ada, 'Issue view: cycle picker');
   await ada.keyboard.type('launch');
@@ -116,9 +130,7 @@ test('the cycle pages show a cycle’s issues with their progress, and pass axe'
     await page.goto(`/acme-rockets/issue/${key}`);
     const row = page.getByRole('button', { name: 'Cycle: No cycle' });
     await expect(row).toBeVisible();
-    await row.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog', { name: 'Set cycle' })).toBeVisible();
+    await openPickerFromRow(page, row, page.getByRole('dialog', { name: 'Set cycle' }));
     await page.keyboard.type('cycle 1');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: /^Cycle: Cycle 1, / })).toBeVisible();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adfFixtures } from './adf.fixtures.ts';
+import { adfAddressCases, adfFixtures } from './adf.fixtures.ts';
 import { adfToMarkdown } from './adf.ts';
 
 const doc = (...content: unknown[]) => ({ version: 1, type: 'doc', content });
@@ -23,6 +23,38 @@ describe('ADF to Markdown, one fixture per node and mark type', () => {
   it('reads the JSON text of a document as the document', () => {
     const fixture = adfFixtures[0];
     expect(adfToMarkdown(JSON.stringify(fixture?.adf)).markdown).toBe(fixture?.markdown);
+  });
+});
+
+describe('addresses in plain text', () => {
+  it.each(adfAddressCases.map((fixture) => [fixture.name, fixture] as const))('%s', (_name, fixture) => {
+    const result = adfToMarkdown(fixture.adf);
+    expect(result.markdown).toBe(fixture.markdown);
+    expect(result.losses).toEqual([]);
+  });
+
+  it('never leaves a backslash of the escaping in a link target', () => {
+    for (const fixture of adfAddressCases) {
+      for (const target of adfToMarkdown(fixture.adf).markdown.matchAll(/\]\(([^\s]*?)\)(?=[^\w]|$)/g)) {
+        expect(target[1], fixture.name).not.toMatch(/\\[_*~[\]<>`]/);
+      }
+    }
+  });
+
+  it('keeps an address that could end or open something inside it from doing either', () => {
+    const run = (value: string) => adfToMarkdown(doc({ type: 'paragraph', content: [text(value)] })).markdown;
+    // The text of the link is escaped, the target has no raw `<`, `>`, space or unbalanced parenthesis.
+    expect(run('https://e.test/a<b')).toBe('[https://e.test/a](https://e.test/a)\\<b');
+    expect(run('https://e.test/a)b')).toBe('[https://e.test/a)b](https://e.test/a\\)b)');
+    expect(run('https://e.test/a>b')).toBe('[https://e.test/a\\>b](https://e.test/a%3Eb)');
+    expect(run('https://e.test/"x"')).toBe('[https://e.test/"x](https://e.test/%22x)"');
+    expect(run('javascript:alert(1)//https://e.test')).toBe('javascript:alert(1)//[https://e.test](https://e.test/)');
+  });
+
+  it('does not make a link of an address it cannot read', () => {
+    for (const value of ['https://', 'http://.', 'https:// x.test', 'www.', 'www. x.test', 'ftp://x.test/a_b']) {
+      expect(adfToMarkdown(doc({ type: 'paragraph', content: [text(value)] })).markdown).not.toContain('](');
+    }
   });
 });
 
@@ -90,7 +122,6 @@ describe('what is not a document, or is a hostile one', () => {
       '![x](javascript:alert(1))',
       '[x](javascript:alert(1))',
       '<javascript:alert(1)>',
-      '<https://evil.example>',
       'x\u0000y\u0007z',
     ];
     const { markdown } = adfToMarkdown(
@@ -175,6 +206,30 @@ describe('Markdown that has to be valid whatever the text', () => {
   it('merges neighbouring text with the same marks, and keeps different marks apart', () => {
     expect(paragraph(text('a', { type: 'strong' }), text('b', { type: 'strong' }))).toBe('**ab**');
     expect(paragraph(text('a', { type: 'strong' }), text('b', { type: 'em' }))).toBe('**a**_b_');
+  });
+
+  it('nests neighbours that share bold, italic or strike into one span, and prints no run of asterisks', () => {
+    const strong = { type: 'strong' };
+    const em = { type: 'em' };
+    const code = { type: 'code' };
+    const strike = { type: 'strike' };
+    // Bold, then bold and italic: one `**` span with the italic inside (the reviewed case).
+    expect(paragraph(text('Hello', strong), text('World', strong, em))).toBe('**Hello*World***');
+    expect(paragraph(text('World', strong, em), text('Hello', strong))).toBe('***World*Hello**');
+    expect(paragraph(text('a ', strong), text('b', strong, em), text(' c', strong))).toBe('**a *b* c**');
+    expect(paragraph(text('a', strong, code), text('b', strong))).toBe('**`a`b**');
+    expect(paragraph(text('a', strong), text('b', strong, code))).toBe('**a`b`**');
+    expect(paragraph(text('a', strike), text('b', strike, em), text('c', strike))).toBe('~~a*b*c~~');
+    expect(paragraph(text('a', em), text('b', em, code))).toBe('*a`b`*');
+    // A mark of the pieces between is kept apart, never glued to a neighbour that is not bold.
+    expect(paragraph(text('a', strong), text('b', strong, em), text('c', strike))).toBe('**a*b***~~c~~');
+    const literal = (markdown: string) => markdown.replace(/\\[\\`*_[\]<>~&]/g, '');
+    for (const markdown of [
+      paragraph(text('Hello', strong), text('World', strong, em)),
+      paragraph(text('a', strong, code), text('b', strong)),
+    ]) {
+      expect(literal(markdown)).not.toMatch(/\*\*\*\*/);
+    }
   });
 
   it('does not start a code block with leading spaces, and does not start a list or heading by itself', () => {

@@ -394,10 +394,28 @@ export const adfFixtures: readonly AdfFixture[] = [
       '1\\. not a list',
       '\\- not a bullet',
       '\\> not a quote',
-      '\\&#106;avascript:alert(1) and !\\[img\\](http://example.com/x.png)',
+      '\\&#106;avascript:alert(1) and !\\[img\\]([http://example.com/x.png](http://example.com/x.png))',
     ].join('\n\n'),
     visible:
       '<script>alert(1)</script> & <b>bold</b> *not italic* _nor this_ [x](y) `tick` ~~no~~ \\ back # not a heading 1. not a list - not a bullet > not a quote &#106;avascript:alert(1) and ![img](http://example.com/x.png)',
+  },
+  {
+    name: 'neighbours that share bold but differ in other marks nest into one bold span, not **a****b**',
+    adf: doc(
+      p(
+        t('Hello', mark('strong')),
+        t('World', mark('strong'), mark('em')),
+        t(' and '),
+        t('a', mark('strong'), mark('code')),
+        t('b', mark('strong')),
+        t(' then '),
+        t('x', mark('strong'), mark('em')),
+        t('y', mark('strong'), mark('code')),
+        t('z', mark('strong')),
+      ),
+    ),
+    markdown: '**Hello*World*** and **`a`b** then ***x*`y`z**',
+    visible: 'HelloWorld and ab then xyz',
   },
   {
     name: 'a real-shaped Jira description: heading, text, list, code, table and an attachment together',
@@ -441,5 +459,163 @@ export const adfFixtures: readonly AdfFixture[] = [
     losses: ['attachment not imported'],
     visible:
       'Steps to reproduce Open Settings > Profile Change the name to Zoë then press Attachment not imported: save.png Error in the console: TypeError: x is undefined BrowserWorksFirefoxno cc @Ada',
+  },
+];
+
+export interface AdfAddressCase {
+  readonly name: string;
+  readonly adf: unknown;
+  /** The Markdown the converter makes. */
+  readonly markdown: string;
+  /** What the renderer shows as text: the words of the document, exactly as written. */
+  readonly visible: string;
+  /** The `href` of every link the renderer makes of `markdown`, in order. A bare address must keep its target as written. */
+  readonly hrefs: readonly string[];
+}
+
+const strong = mark('strong');
+const em = mark('em');
+const bare = (name: string, text: string, markdown: string, hrefs: readonly string[]): AdfAddressCase => ({
+  name,
+  adf: doc(p(t(text))),
+  markdown,
+  visible: text,
+  hrefs,
+});
+
+/**
+ * Addresses written as plain text, the way people paste them into a Jira comment. The renderer links them by itself, so
+ * the converter must not escape what is inside them: the link target would get the backslashes (`a\_b` is `a%5C_b`).
+ */
+export const adfAddressCases: readonly AdfAddressCase[] = [
+  bare(
+    'underscores in the path',
+    'https://x.test/a_b/c_d_e',
+    '[https://x.test/a\\_b/c\\_d\\_e](https://x.test/a_b/c_d_e)',
+    ['https://x.test/a_b/c_d_e'],
+  ),
+  bare(
+    'ampersands in the query',
+    'https://x.test/a_b?x=1&y=2&z',
+    '[https://x.test/a\\_b?x=1\\&y=2\\&z](https://x.test/a_b?x=1&y=2&z)',
+    ['https://x.test/a_b?x=1&y=2&z'],
+  ),
+  bare(
+    'an entity written in the query stays the characters written',
+    'https://x.test/?a=1&amp;b=2',
+    '[https://x.test/?a=1\\&amp;b=2](https://x.test/?a=1\\&amp;b=2)',
+    ['https://x.test/?a=1&amp;b=2'],
+  ),
+  bare(
+    'a tilde, an asterisk and a quote inside',
+    "https://x.test/~u/a*b'c",
+    "[https://x.test/\\~u/a\\*b'c](https://x.test/~u/a*b'c)",
+    ["https://x.test/~u/a*b'c"],
+  ),
+  bare(
+    'balanced parentheses belong to the address',
+    'https://x.test/wiki/A_(b)_c',
+    '[https://x.test/wiki/A\\_(b)\\_c](https://x.test/wiki/A_\\(b\\)_c)',
+    ['https://x.test/wiki/A_(b)_c'],
+  ),
+  bare(
+    'parentheses around the address do not',
+    '(see https://x.test/a_b)',
+    '(see [https://x.test/a\\_b](https://x.test/a_b))',
+    ['https://x.test/a_b'],
+  ),
+  bare(
+    'a closing parenthesis and a dot after balanced ones',
+    'https://x.test/a_(b).',
+    '[https://x.test/a\\_(b)](https://x.test/a_\\(b\\)).',
+    ['https://x.test/a_(b)'],
+  ),
+  bare(
+    'a sentence dot, a comma, a colon and a question mark stay out',
+    'https://x.test/a_b. Or https://x.test/c_d, then https://x.test/e_f: or https://x.test/g_h?',
+    '[https://x.test/a\\_b](https://x.test/a_b). Or [https://x.test/c\\_d](https://x.test/c_d), then [https://x.test/e\\_f](https://x.test/e_f): or [https://x.test/g\\_h](https://x.test/g_h)?',
+    ['https://x.test/a_b', 'https://x.test/c_d', 'https://x.test/e_f', 'https://x.test/g_h'],
+  ),
+  bare(
+    'quotes, an exclamation mark and a trailing underscore stay out',
+    '"https://x.test/a_b" https://x.test/c_d! https://x.test/e_f_',
+    '"[https://x.test/a\\_b](https://x.test/a_b)" [https://x.test/c\\_d](https://x.test/c_d)! [https://x.test/e\\_f](https://x.test/e_f)\\_',
+    ['https://x.test/a_b', 'https://x.test/c_d', 'https://x.test/e_f'],
+  ),
+  bare(
+    'angle brackets around the address stay text',
+    '<https://x.test/a_b>',
+    '\\<[https://x.test/a\\_b](https://x.test/a_b)\\>',
+    ['https://x.test/a_b'],
+  ),
+  bare('a bare host gets its slash, the host its lower case', 'HTTPS://X.test', '[HTTPS://X.test](https://x.test/)', [
+    'https://x.test/',
+  ]),
+  bare(
+    'a backslash inside is part of the address',
+    'https://x.test/a\\b',
+    '[https://x.test/a\\\\b](https://x.test/a%5Cb)',
+    ['https://x.test/a%5Cb'],
+  ),
+  bare('a www address', 'see www.x.test/a_b.', 'see [www.x.test/a\\_b](https://www.x.test/a_b).', [
+    'https://www.x.test/a_b',
+  ]),
+  bare(
+    'an e-mail address with an underscore',
+    'mail john_doe@x.test now',
+    'mail [john\\_doe@x.test](mailto:john_doe@x.test) now',
+    ['mailto:john_doe@x.test'],
+  ),
+  bare('an e-mail address without one is left to the renderer', 'mail john@x.test now', 'mail john@x.test now', [
+    'mailto:john@x.test',
+  ]),
+  bare(
+    'not an address: another scheme, a letter before, a bare scheme',
+    'ftp://x.test/a_b foohttps://x.test/a_b https://',
+    'ftp://x.test/a\\_b foohttps://x.test/a\\_b https://',
+    [],
+  ),
+  bare(
+    'the renderer links an address after a digit, not after a letter',
+    '1https://x.test/a_b xhttps://x.test/c_d',
+    '1[https://x.test/a\\_b](https://x.test/a_b) xhttps://x.test/c\\_d',
+    ['https://x.test/a_b'],
+  ),
+  {
+    name: 'an address in bold, in italic and between them, next to the marks',
+    adf: doc(
+      p(
+        t('Bold '),
+        t('https://x.test/a_b', strong),
+        t(' and '),
+        t('https://x.test/c_d', em),
+        t(' then https://x.test/e_f '),
+        t('end', em),
+      ),
+    ),
+    markdown:
+      'Bold **[https://x.test/a\\_b](https://x.test/a_b)** and *[https://x.test/c\\_d](https://x.test/c_d)* then [https://x.test/e\\_f](https://x.test/e_f) *end*',
+    visible: 'Bold https://x.test/a_b and https://x.test/c_d then https://x.test/e_f end',
+    hrefs: ['https://x.test/a_b', 'https://x.test/c_d', 'https://x.test/e_f'],
+  },
+  {
+    name: 'an address with an asterisk after it: the asterisk is text, and italic text next to the address is not part of it',
+    adf: doc(p(t('https://x.test/a_b'), t(' and '), t('go', em), t(' https://x.test/c_d'), t('*', em))),
+    markdown: '[https://x.test/a\\_b](https://x.test/a_b) and *go* [https://x.test/c\\_d](https://x.test/c_d)*\\**',
+    visible: 'https://x.test/a_b and go https://x.test/c_d*',
+    hrefs: ['https://x.test/a_b', 'https://x.test/c_d'],
+  },
+  {
+    name: 'an address in a link is text, in a code span it is code',
+    adf: doc(
+      p(
+        t('https://x.test/a_b', mark('link', { href: 'https://other.test/p_q' })),
+        t(' '),
+        t('https://x.test/c_d', mark('code')),
+      ),
+    ),
+    markdown: '[https://x.test/a\\_b](https://other.test/p_q) `https://x.test/c_d`',
+    visible: 'https://x.test/a_b https://x.test/c_d',
+    hrefs: ['https://other.test/p_q'],
   },
 ];

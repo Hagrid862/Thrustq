@@ -12,8 +12,9 @@ const fromCore = (file: string) => pathToFileURL(resolve(process.cwd(), '../../s
 const { adfToMarkdown } = (await import(/* @vite-ignore */ fromCore('adf.ts'))) as {
   adfToMarkdown: (adf: unknown) => { markdown: string; losses: string[] };
 };
-const { adfFixtures } = (await import(/* @vite-ignore */ fromCore('adf.fixtures.ts'))) as {
+const { adfAddressCases, adfFixtures } = (await import(/* @vite-ignore */ fromCore('adf.fixtures.ts'))) as {
   adfFixtures: { name: string; adf: unknown; visible: string }[];
+  adfAddressCases: { name: string; adf: unknown; visible: string; hrefs: string[] }[];
 };
 
 // The Jira importer (#455, #458) writes what `adfToMarkdown` makes into descriptions and comments. This is the check that
@@ -38,6 +39,31 @@ describe('Markdown shows the output of the Jira ADF converter', () => {
       expect(link.getAttribute('href') ?? '', link.textContent ?? '').toMatch(/^(https?:\/\/|mailto:)/i);
     }
     expect(container.querySelector('img, script, style, iframe')).toBeNull();
+  });
+
+  // A bare address in a comment: the renderer would link it itself, with the backslashes of the escaping in the target.
+  it.each(adfAddressCases.map((fixture) => [fixture.name, fixture] as const))('address: %s', (_name, fixture) => {
+    const { container } = render(<Markdown>{adfToMarkdown(fixture.adf).markdown}</Markdown>);
+    expect((container.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe(fixture.visible);
+    expect([...container.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(fixture.hrefs);
+    for (const link of container.querySelectorAll('a')) {
+      // The text of the link is the address as written, and the target has none of the escaping.
+      expect(link.getAttribute('href')).not.toContain('%5C_');
+      expect(fixture.visible).toContain(link.textContent ?? '');
+    }
+  });
+
+  it('shows neighbours that share bold, italic or strike as one span with no asterisk or tilde of its own', () => {
+    const fixture = adfFixtures.find((candidate) => candidate.name.startsWith('neighbours that share bold'));
+    const { container } = render(<Markdown>{adfToMarkdown(fixture?.adf).markdown}</Markdown>);
+    expect(container.textContent).toBe('HelloWorld and ab then xyz');
+    expect([...container.querySelectorAll('strong')].map((element) => element.textContent)).toEqual([
+      'HelloWorld',
+      'ab',
+      'xyz',
+    ]);
+    expect([...container.querySelectorAll('em')].map((element) => element.textContent)).toEqual(['World', 'x']);
+    expect([...container.querySelectorAll('code')].map((element) => element.textContent)).toEqual(['a', 'y']);
   });
 
   it('keeps the structure: headings, lists, a table, a quote, a code block and a rule', () => {

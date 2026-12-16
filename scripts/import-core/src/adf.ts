@@ -5,6 +5,8 @@
 //
 // Rules the output keeps:
 // - Text is escaped, so a word of the document can never become Markdown syntax, a raw HTML tag or a character entity.
+// - An address written as plain text (http, https, www, an e-mail with an underscore) is written as an explicit link, not
+//   escaped: the renderer would link it itself, with the backslashes of the escaping inside the target.
 // - A link is kept only when its address is http, https or mailto; any other scheme drops the link and keeps its text.
 // - A mention is the plain text `@Name` (not a `mention:` link: the author of a Jira mention is not a Thrustq user).
 // - An image is never an image: a file of Jira becomes the note "Attachment not imported", an external one a link.
@@ -122,6 +124,67 @@ function escapeLineStarts(value: string): string {
     .join('\n');
 }
 
+/**
+ * What the renderer links by itself in plain text (GFM autolink literals): `http://` and `https://` addresses, `www.`
+ * addresses, and e-mail addresses. It ends an address at a space or `<`, then gives back the closing punctuation. The
+ * escaping of `escapeText` would end up inside the link target (`a\_b` is the target `a%5C_b`), so these are found
+ * first and written as links with an explicit target. Like the renderer, `http` after an ASCII letter is not an address,
+ * and `www.` is one only at the start or after a space or punctuation.
+ */
+const ADDRESS =
+  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[A-Za-z0-9])[^\s<]+|[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
+/** What the renderer does not count into an address when it comes last, and `]`, which would only be misread. */
+const TRAILING = '?!.,:;*_~\'"]>';
+
+/** The address without the closing punctuation, and without a `)` that has no `(` before it. */
+function trimAddress(value: string): string {
+  let end = value.length;
+  let open = 0;
+  let close = 0;
+  for (const char of value) {
+    if (char === '(') open += 1;
+    else if (char === ')') close += 1;
+  }
+  while (end > 0) {
+    const char = value[end - 1] ?? '';
+    if (TRAILING.includes(char)) end -= 1;
+    else if (char === ')' && close > open) {
+      close -= 1;
+      end -= 1;
+    } else break;
+  }
+  return value.slice(0, end);
+}
+
+/** `[address](target)` for the part of a match that is an address, with the length of that part; null when it is none. */
+function addressLink(found: string): { readonly markdown: string; readonly length: number } | null {
+  if (/^(?:https?:\/\/|www\.)/i.test(found)) {
+    const address = trimAddress(found);
+    const target = address.replace(/\\/g, '%5C');
+    const href = safeHref(/^www\./i.test(address) ? `https://${target}` : target, true);
+    return href === null ? null : { markdown: `[${escapeText(address)}](${href})`, length: address.length };
+  }
+  // Only an e-mail address with an underscore needs this: without one, the escaping leaves it as it is.
+  const email = found.replace(/[-_]+$/, '');
+  if (!email.includes('_')) return null;
+  const href = safeHref(`mailto:${email}`, true);
+  return href === null ? null : { markdown: `[${escapeText(email)}](${href})`, length: email.length };
+}
+
+/** Text that is not code and not inside a link: escaped, except for the addresses in it, which are links. */
+function escapeProse(value: string): string {
+  const clean = value.replace(CONTROL, '');
+  let out = '';
+  let from = 0;
+  for (const match of clean.matchAll(ADDRESS)) {
+    const link = addressLink(match[0]);
+    if (link === null) continue;
+    out += escapeText(clean.slice(from, match.index)) + link.markdown;
+    from = match.index + link.length;
+  }
+  return out + escapeText(clean.slice(from));
+}
+
 const BREAK = '\\\n';
 
 /** A code span: the fence is longer than any run of backticks inside, and padded when the text starts or ends with one. */
@@ -134,8 +197,13 @@ function codeSpan(value: string): string {
   return `${fence}${pad}${text}${pad}${fence}`;
 }
 
-/** A link target that is safe to print inside `(...)`, or null when the scheme is not http, https or mailto. */
-function safeHref(value: unknown): string | null {
+/**
+ * A link target that is safe to print inside `(...)`, or null when the scheme is not http, https or mailto. A character
+ * that would end or open something is percent-encoded. With `literalParens` a parenthesis gets a backslash instead, which
+ * the renderer reads back as the parenthesis: the target of an address written in the text is the address itself. An `&`
+ * that would be read as an entity (`&amp;`) gets a backslash too.
+ */
+function safeHref(value: unknown, literalParens = false): string | null {
   if (typeof value !== 'string') return null;
   let url: URL;
   try {
@@ -144,10 +212,13 @@ function safeHref(value: unknown): string | null {
     return null;
   }
   if (!SAFE_PROTOCOLS.has(url.protocol)) return null;
-  return url.href.replace(
-    /[()\\<>\s]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
-  );
+  return url.href
+    .replace(/[()\\<>\s]/g, (char) =>
+      literalParens && (char === '(' || char === ')')
+        ? `\\${char}`
+        : `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
+    )
+    .replace(/&(?=#?[A-Za-z0-9]+;)/g, '\\&');
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -236,10 +307,11 @@ function emphasis(text: string, open: string, before: string, after: string, ctx
 
 function applyMarks(raw: string, marks: readonly Mark[], ctx: Context, before: string, after: string): string {
   const hasCode = marks.some((mark) => mark.type === 'code');
-  let text = hasCode ? codeSpan(raw) : escapeText(raw);
+  const linked = marks.some((mark) => mark.type === 'link');
+  // The renderer links nothing inside a link, so an address in a linked text is escaped like any other text.
+  let text = hasCode ? codeSpan(raw) : linked ? escapeText(raw) : escapeProse(raw);
   if (ctx.flat) text = text.replace(/\n/g, ' ');
   // Inside a link the text is between `[` and `]`.
-  const linked = marks.some((mark) => mark.type === 'link');
   const [near, far] = linked ? ['[', ']'] : [before, after];
   for (const mark of marks) {
     // Next to a `*` (a bold neighbour), `*...*` and `**...**` run together into `***`, which is read the wrong way round.
@@ -343,7 +415,7 @@ function firstChar(piece: Piece): string {
   if (/\s/u.test(start)) return ' ';
   const mark = piece.marks.at(-1);
   return mark === undefined
-    ? ([...escapeText(start)][0] ?? '')
+    ? ([...escapeProse(piece.raw)][0] ?? '')
     : mark.type === 'em' || mark.type === 'strong'
       ? '*'
       : mark.type === 'strike'
@@ -351,6 +423,68 @@ function firstChar(piece: Piece): string {
         : mark.type === 'link'
           ? '['
           : '`';
+}
+
+/** The emphasis mark a piece prints outermost (a link goes around everything, so it has none then), else null. */
+function outerSpan(piece: Piece): 'strong' | 'strike' | 'em' | null {
+  if (piece.raw === null || piece.marks.some((mark) => mark.type === 'link')) return null;
+  for (const type of ['strike', 'strong', 'em'] as const) {
+    if (piece.marks.some((mark) => mark.type === type)) return type;
+  }
+  return null;
+}
+
+const without = (piece: Piece, type: string): Piece => {
+  const marks = piece.marks.filter((mark) => mark.type !== type);
+  return { ...piece, marks, key: markKey(marks) };
+};
+
+/**
+ * The Markdown of a run of pieces. Neighbours that are all bold (or italic, or struck through) but differ in other marks
+ * (bold, then bold and italic) would print `**a****_b_**`, which the renderer shows with the asterisks: they are nested
+ * into one `**` (`*`, `~~`) span instead.
+ * `outerBefore` and `outerAfter` are the characters around the run.
+ */
+function renderPieces(pieces: readonly Piece[], ctx: Context, outerBefore: string, outerAfter: string): string {
+  let text = '';
+  let last = outerBefore;
+  const add = (part: string) => {
+    if (part === '') return;
+    text += part;
+    last = [...part].at(-1) ?? last;
+  };
+  let index = 0;
+  while (index < pieces.length) {
+    const piece = pieces[index];
+    if (piece === undefined) break;
+    if (piece.raw === null) {
+      add(piece.text);
+      index += 1;
+      continue;
+    }
+    const span = outerSpan(piece);
+    let end = index + 1;
+    if (span !== null) {
+      while (end < pieces.length && outerSpan(pieces[end] as Piece) === span) end += 1;
+    }
+    const next = pieces[end];
+    const after = next === undefined ? outerAfter : firstChar(next);
+    if (span !== null && end - index > 1) {
+      const inner = renderPieces(
+        pieces.slice(index, end).map((member) => without(member, span)),
+        ctx,
+        '',
+        '',
+      );
+      // Next to a `*`, `*...*` and `**...**` run together into `***`, which is read the wrong way round.
+      const open = span === 'strong' ? '**' : span === 'strike' ? '~~' : last === '*' || after === '*' ? '_' : '*';
+      add(emphasis(inner, open, last, after, ctx));
+    } else {
+      add(applyMarks(piece.raw, piece.marks, ctx, last, after));
+    }
+    index = end;
+  }
+  return text;
 }
 
 /** One line of text from a run of inline nodes: neighbouring text with the same marks is one piece, so `**a****b**` never happens. */
@@ -364,15 +498,7 @@ function inlineOf(nodes: readonly AdfNode[], depth: number, ctx: Context): strin
       } else pieces.push(piece);
     }
   }
-  let text = '';
-  pieces.forEach((piece, index) => {
-    if (piece.raw === null) {
-      text += piece.text;
-      return;
-    }
-    const next = pieces[index + 1];
-    text += applyMarks(piece.raw, piece.marks, ctx, [...text].at(-1) ?? '', next === undefined ? '' : firstChar(next));
-  });
+  const text = renderPieces(pieces, ctx, '', '');
   // A break at the start or the end of a block says nothing, and a line may not start with spaces (four make code).
   const lines = text
     .split('\n')

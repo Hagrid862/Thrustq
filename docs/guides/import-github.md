@@ -180,6 +180,8 @@ Jira Cloud returns descriptions and comments as ADF, a JSON tree. `adfToMarkdown
 | `paragraph`, `text`, `hardBreak` | paragraphs, a `\` line break (a space inside a heading or a table cell); an empty paragraph is dropped | |
 | `heading` (1 to 6) | `#` to `######` | |
 | `strong`, `em`, `strike`, `code` marks | `**`, `*` (`_` next to a bold neighbour, so `***` is never written), `~~`, a code span (its fence is longer than any backticks inside) | |
+| neighbours that share `strong`, `em` or `strike` but differ in other marks (bold, then bold and italic, with no space) | one span with the other marks inside, `**Hello*World***`, never `**Hello****_World_**` (the renderer would show the asterisks) | |
+| an address written as plain text: `http://` and `https://`, `www.`, an e-mail with an underscore | `[address](target)`, the text escaped and the target as written, so `https://x.test/a_b?x=1&y=2` links to itself. The renderer would link it too, but with the backslashes of the escaping inside the target. The address ends where the renderer ends it: at a space or `<`, without the closing `.,:;!?'"*_~]` and a `)` that has no `(` (a `www.` target is `https://`) | |
 | `link` mark | `[text](url)` for `http:`, `https:` and `mailto:` only; the address is normalised and `(`, `)`, `<`, `>` and spaces are percent-encoded | other schemes (`javascript:`, `data:`, `file:`, a relative address): the text stays, the link goes |
 | `bulletList`, `orderedList` (with `order`), nested | `-` and `1.` lists, nested by indentation | |
 | `taskList`, `taskItem` | `- [ ]` and `- [x]` | |

@@ -1,0 +1,24 @@
+{
+  "data": {
+    "organization": {
+      "name": "Acme",
+      "urlKey": "acme"
+    },
+    "teams": {
+      "nodes": [
+        {
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        {
+          "key": "MOB",
+          "name": "Mobile"
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
+    }
+  }
+}

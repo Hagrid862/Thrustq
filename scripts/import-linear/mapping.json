@@ -1,0 +1,7 @@
+{
+  "triageTeam": "Thrustq",
+  "projects": {
+    "ENG": "Backend",
+    "Mobile app": "Frontend"
+  }
+}

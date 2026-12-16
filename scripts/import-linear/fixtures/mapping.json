@@ -1,0 +1,8 @@
+{
+  "triageTeam": "Core",
+  "projects": {
+    "Platform": "API",
+    "Mobile app": "WEB",
+    "MOB": "API"
+  }
+}

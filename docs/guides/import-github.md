@@ -132,7 +132,7 @@ Make a **Read and write** token for the seeded owner on the **API tokens** page 
 
 ## For developers
 
-The importer has two parts. **`scripts/import-core/`** (`@thrustq/import-core`, [#452](https://github.com/Hagrid862/Thrustq/issues/452)) is everything every importer needs, and knows nothing of GitHub. **`scripts/import-github-issues/`** is the GitHub source on top of it. Linear and Jira ([post-MVP decision P17](../roadmap-post-mvp.md#decisions)) are two more sources.
+The importer has two parts. **`scripts/import-core/`** (`@thrustq/import-core`, [#452](https://github.com/Hagrid862/Thrustq/issues/452)) is everything every importer needs, and knows nothing of GitHub. **`scripts/import-github-issues/`** is the GitHub source on top of it. Linear ([`scripts/import-linear/`](import-linear.md#for-developers), [#454](https://github.com/Hagrid862/Thrustq/issues/454)) is a second source, and Jira ([post-MVP decision P17](../roadmap-post-mvp.md#decisions)) will be a third.
 
 ### What the core does
 

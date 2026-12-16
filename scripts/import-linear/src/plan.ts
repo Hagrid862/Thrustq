@@ -1,0 +1,210 @@
+import {
+  clip,
+  headerLine as coreHeaderLine,
+  type IssuePriority,
+  type IssueStatus,
+  isoDay,
+  type Mapping,
+  parseHeader as parseCoreHeader,
+  planStructure,
+  TEXT_MAX,
+  TITLE_MAX,
+} from '../../import-core/src/index.ts';
+import type { LinearComment, LinearIssue, LinearLabel, LinearRelation, RelationType } from './linear.ts';
+
+// The pure part of the import: how a Linear issue becomes a Thrustq issue. Nothing here reads or writes anything, so
+// every rule has a test and the dry run prints exactly what the real run would do. What every importer shares (the
+// limits, `clip`, the mapping file, the structure rule) is in `scripts/import-core`.
+
+/**
+ * A state of Linear has a type, and the type decides: backlog is Backlog, unstarted is Todo, started is In Progress,
+ * completed is Done, canceled is Canceled. A started state whose name says "review" ("In Review", "Code review") is In
+ * Review. Triage (the inbox of a team that has one) and a type this script does not know are Backlog, and counted.
+ */
+export function importStatus(state: { readonly name: string; readonly type: string }): {
+  readonly status: IssueStatus;
+  readonly guessed: boolean;
+} {
+  switch (state.type) {
+    case 'backlog':
+      return { status: 'backlog', guessed: false };
+    case 'unstarted':
+      return { status: 'todo', guessed: false };
+    case 'started':
+      return { status: /\breview/i.test(state.name) ? 'in_review' : 'in_progress', guessed: false };
+    case 'completed':
+      return { status: 'done', guessed: false };
+    case 'canceled':
+      return { status: 'canceled', guessed: false };
+    default:
+      return { status: 'backlog', guessed: true };
+  }
+}
+
+/** 1 urgent, 2 high, 3 medium, 4 low, 0 (or anything else) no priority. */
+export function importPriority(priority: number): IssuePriority {
+  switch (priority) {
+    case 1:
+      return 'urgent';
+    case 2:
+      return 'high';
+    case 3:
+      return 'medium';
+    case 4:
+      return 'low';
+    default:
+      return 'none';
+  }
+}
+
+/** The line the importer finds its own issues by: `Imported from Linear ENG-123 · <url>`. */
+export const headerLine = (issue: Pick<LinearIssue, 'identifier' | 'url'>): string =>
+  coreHeaderLine('Linear', issue.identifier, issue.url);
+
+/**
+ * The identifier in the first line of a description, when that line is the header of an issue of this workspace; else
+ * null. The part of the url after the identifier is the title's slug, which changes when the title does, so it is not
+ * compared.
+ */
+export function parseHeader(description: string, urlKey: string): string | null {
+  const found = parseCoreHeader('Linear', description);
+  if (!found || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(found.id)) return null;
+  const base = `https://linear.app/${urlKey}/issue/${found.id}`;
+  return found.url === base || found.url.startsWith(`${base}/`) ? found.id : null;
+}
+
+export const commentLine = (comment: Pick<LinearComment, 'author' | 'createdAt' | 'url'>): string =>
+  `**${comment.author}** commented on ${isoDay(comment.createdAt)} · [Linear](${comment.url})`;
+
+/** A comment of Thrustq made from a Linear one: the author is named in the text, the link says where it came from. */
+export function commentBody(comment: LinearComment): string {
+  const text = comment.body.trim() === '' ? '_(no text)_' : comment.body;
+  return clip(`${commentLine(comment)}\n\n${text}`, TEXT_MAX);
+}
+
+const RELATION_WORDS: Readonly<Record<RelationType, string>> = {
+  blocks: 'Blocks',
+  blocked_by: 'Blocked by',
+  related: 'Related',
+  duplicate_of: 'Duplicate of',
+  duplicated_by: 'Duplicated by',
+  similar: 'Similar to',
+};
+const RELATION_ORDER: readonly RelationType[] = [
+  'blocks',
+  'blocked_by',
+  'duplicate_of',
+  'duplicated_by',
+  'related',
+  'similar',
+];
+
+const relationFacts = (relations: readonly LinearRelation[]): string[] =>
+  RELATION_ORDER.flatMap((type) => {
+    const identifiers = [...new Set(relations.filter((entry) => entry.type === type).map((entry) => entry.identifier))];
+    return identifiers.length === 0 ? [] : [`${RELATION_WORDS[type]}: ${identifiers.join(', ')}`];
+  });
+
+const cycleFact = (cycle: NonNullable<LinearIssue['cycle']>): string => {
+  const name = cycle.name ?? `Cycle ${cycle.number}`;
+  const dates = cycle.startsAt && cycle.endsAt ? ` (${isoDay(cycle.startsAt)} to ${isoDay(cycle.endsAt)})` : '';
+  return `Cycle: ${name}${dates}`;
+};
+
+/**
+ * The description: the header and the facts Thrustq has no field for, then the Linear description unchanged. Thrustq
+ * has no assignee that is not a person of the workspace, no estimate and no cycle to import into, so those are here, with
+ * the relations (see the guide: a relation is text, not a Thrustq relation).
+ */
+export function describe(issue: LinearIssue, ancestors: readonly string[]): string {
+  const facts = [`Opened ${isoDay(issue.createdAt)}${issue.creator ? ` by ${issue.creator}` : ''}`];
+  if (issue.completedAt) facts.push(`Completed ${isoDay(issue.completedAt)}`);
+  if (issue.canceledAt) facts.push(`Canceled ${isoDay(issue.canceledAt)}`);
+  if (issue.archivedAt) facts.push(`Archived in Linear ${isoDay(issue.archivedAt)}`);
+  facts.push(`Linear state: ${issue.state.name}`);
+  facts.push(`Linear team: ${issue.team.name} (${issue.team.key})`);
+  if (issue.project) facts.push(`Linear project: ${issue.project}`);
+  if (ancestors.length > 0) facts.push(`Linear parents: ${ancestors.join(' › ')}`);
+  if (issue.assignee) facts.push(`Assignee: ${issue.assignee}`);
+  if (issue.estimate !== null) facts.push(`Estimate: ${issue.estimate}`);
+  if (issue.cycle) facts.push(cycleFact(issue.cycle));
+  if (issue.dueDate) facts.push(`Due ${isoDay(issue.dueDate)}`);
+  facts.push(...relationFacts(issue.relations));
+  const header = [headerLine(issue), '', ...facts.map((fact) => `- ${fact}`)];
+  const body = issue.description.trim() === '' ? '' : `\n\n---\n\n${issue.description}`;
+  return clip(`${header.join('\n')}${body}`, TEXT_MAX);
+}
+
+export interface PlannedIssue {
+  readonly identifier: string;
+  readonly title: string;
+  readonly description: string;
+  readonly status: IssueStatus;
+  readonly priority: IssuePriority;
+  readonly labels: readonly LinearLabel[];
+  /** The sub-issue link Thrustq keeps: the identifier of the parent, or null for a top-level issue. */
+  readonly parentIdentifier: string | null;
+  /** The key of `mapping.projects` that picks the project of a top-level issue, or null for Triage. */
+  readonly projectKey: string | null;
+  /** Oldest first. */
+  readonly comments: readonly LinearComment[];
+  readonly source: LinearIssue;
+}
+
+export interface Plan {
+  /** In the order they are made: a parent, then its sub-issues, so a limit never cuts a sub-issue from its parent. */
+  readonly issues: readonly PlannedIssue[];
+  /** Parent links Linear has and Thrustq cannot keep (an issue has one level of sub-issues), by identifier. */
+  readonly droppedLinks: readonly string[];
+}
+
+/**
+ * Where a top-level issue goes: the Thrustq project the mapping gives its Linear project (by name), else its Linear team
+ * (by key, then by name), else null for the Triage project of `triageTeam`. Any case. Returns the key as the mapping
+ * has it.
+ */
+export function projectKeyOf(issue: Pick<LinearIssue, 'project' | 'team'>, mapping: Mapping): string | null {
+  const keys = new Map(Object.keys(mapping.projects).map((key) => [key.toLowerCase(), key]));
+  const candidates = [issue.project, issue.team.key, issue.team.name];
+  for (const candidate of candidates) {
+    const found = candidate === null ? undefined : keys.get(candidate.toLowerCase());
+    if (found !== undefined) return found;
+  }
+  return null;
+}
+
+/**
+ * The structure rule (`planStructure` in the core). Linear nests sub-issues as deep as it likes; Thrustq has one level:
+ * an issue keeps its Linear parent as its Thrustq parent unless it has sub-issues of its own, then it is top-level and
+ * the parent stays in its header, where the full chain is. A parent that is not among the issues (another team that was
+ * not asked for) is named in the header too.
+ */
+export function buildPlan(issues: readonly LinearIssue[], mapping: Mapping): Plan {
+  const known = new Set(issues.map((issue) => issue.identifier));
+  const structure = planStructure(
+    issues.map((issue) => ({ ref: issue.identifier, parentRef: issue.parentIdentifier })),
+  );
+  const planned = new Map<string, PlannedIssue>();
+  for (const issue of issues) {
+    const ref = issue.identifier;
+    const parent = structure.parentOf.get(ref) ?? null;
+    const ancestors = structure.ancestorsOf(ref);
+    if (issue.parentIdentifier !== null && !known.has(issue.parentIdentifier)) ancestors.push(issue.parentIdentifier);
+    planned.set(ref, {
+      identifier: ref,
+      title: clip(issue.title.trim() === '' ? `Linear issue ${ref}` : issue.title.trim(), TITLE_MAX),
+      description: describe(issue, ancestors),
+      status: importStatus(issue.state).status,
+      priority: importPriority(issue.priority),
+      labels: issue.labels,
+      parentIdentifier: parent,
+      projectKey: parent !== null ? null : projectKeyOf(issue, mapping),
+      comments: issue.comments,
+      source: issue,
+    });
+  }
+  return {
+    issues: structure.order.map((ref) => planned.get(ref)).filter((entry) => entry !== undefined),
+    droppedLinks: [...structure.dropped],
+  };
+}

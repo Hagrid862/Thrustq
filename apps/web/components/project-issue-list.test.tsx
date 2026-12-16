@@ -11,7 +11,7 @@ import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearSelectionMemory } from '../lib/use-selection';
-import { fakeEngine } from './list-view-testing';
+import { fakeEngine, pulled } from './list-view-testing';
 import { ProjectIssueList } from './project-issue-list';
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
@@ -171,6 +171,14 @@ describe('groups', () => {
         ['preference.set_group_collapsed', { status: 'done', collapsed: false }],
         ['preference.set_group_collapsed', { status: 'todo', collapsed: true }],
       ]);
+    });
+
+    it('keeps the choice in this list but does not save it while sync is stopped (the sign-in is not confirmed)', async () => {
+      const engine = fakeEngine({ ...pulled, stopped: 'unauthorized' });
+      const user = withAccount(storeWith(issues), engine);
+      await user.click(screen.getByRole('button', { name: 'Done 1 issue' }));
+      expect(expanded('Done 1 issue')).toBe('true');
+      expect(engine.mutate).not.toHaveBeenCalled();
     });
 
     it('lets this session’s choice for a list win over a change that arrives later, and the next list follow it', async () => {

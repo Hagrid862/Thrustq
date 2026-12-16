@@ -3,7 +3,14 @@ import { apiErrorSchema } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assignmentMarker, notification, webhook, workspace, workspaceCounter } from '../database/schema.js';
+import {
+  assignmentMarker,
+  notification,
+  webhook,
+  webhookDelivery,
+  workspace,
+  workspaceCounter,
+} from '../database/schema.js';
 import { notImplementedMutations } from '../sync/handlers/index.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation } from '../test/factories.js';
@@ -149,6 +156,35 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: CURRENT,
         namesRow: true,
       },
+      // The delivery log, the test event, the redelivery and the takeover (#446): the same rule, and the same four rows.
+      {
+        route: 'GET /api/webhooks/{webhookId}/deliveries',
+        send: (who) => who.get(`/api/webhooks/${webhooks.deliveries}/deliveries`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/webhooks/{webhookId}/ping',
+        send: (who) => who.post(`/api/webhooks/${webhooks.ping}/ping`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver',
+        send: (who) => who.post(`/api/webhooks/${webhooks.redeliver}/deliveries/${deliveryOfRedeliver}/redeliver`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/webhooks/{webhookId}/take-over',
+        send: (who) => who.post(`/api/webhooks/${webhooks.takeOver}/take-over`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       {
         route: 'GET /api/teams/{teamId}/members/{userId}/removal-impact',
         send: (who, w) => who.get(`/api/teams/${w.ids.teamT}/members/${w.people.teamMember}/removal-impact`),
@@ -187,13 +223,29 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
 
     // The webhooks the routes above change: one each, made by the owner, so that the owner's own request goes last.
     const webhookUrl = 'https://hooks.example.test/zq-leak-webhook';
-    const webhooks = { update: '', remove: '', rotate: '' };
+    const webhooks = { update: '', remove: '', rotate: '', deliveries: '', ping: '', redeliver: '', takeOver: '' };
+    let deliveryOfRedeliver = '';
     beforeAll(async () => {
-      for (const name of ['update', 'remove', 'rotate'] as const) {
+      for (const name of Object.keys(webhooks) as (keyof typeof webhooks)[]) {
         const made = await client('owner').post('/api/webhooks', { url: webhookUrl, events: ['issue.created'] });
         webhooks[name] = made.body.webhook.id;
         webhookSecrets.push(made.body.secret);
       }
+      // One entry of the log, as the delivery job writes it, for the redelivery to name.
+      const [entry] = await database.db
+        .insert(webhookDelivery)
+        .values({
+          webhookId: webhooks.redeliver,
+          eventId: uuid7(),
+          eventType: 'issue.created',
+          attempt: 1,
+          statusCode: 200,
+          durationMs: 5,
+          attemptedAt: new Date(),
+          deliveredAt: new Date(),
+        })
+        .returning();
+      deliveryOfRedeliver = entry?.id ?? '';
     });
 
     describe.each(cases)('$route', ({ send, ok, sees, namesRow }) => {
@@ -260,6 +312,31 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       expectAbsent(response.text, 'whsec_', 'the owner’s list');
       for (const secret of webhookSecrets) expectAbsent(response.text, secret, 'the owner’s list');
       expectAbsent(response.text, 'secret', 'the owner’s list');
+    });
+  });
+
+  describe('webhooks: the delivery log', () => {
+    it('shows the owner the entries without a secret, a signature, a body or a message of the network, and nobody else any', async () => {
+      // A webhook of W with entries: the one the redelivery case above seeded and queued on.
+      const [seeded] = await database.db
+        .select({ webhookId: webhookDelivery.webhookId })
+        .from(webhookDelivery)
+        .innerJoin(webhook, eq(webhook.id, webhookDelivery.webhookId))
+        .where(eq(webhook.workspaceId, world.workspaceId))
+        .limit(1);
+      const logOf = `/api/webhooks/${seeded?.webhookId}/deliveries`;
+      const listed = await client('owner').get(logOf);
+      expect(listed.status).toBe(200);
+      expect(listed.body.deliveries.length).toBeGreaterThan(0);
+      for (const secret of webhookSecrets) expectAbsent(listed.text, secret, 'the owner’s delivery log');
+      expectAbsent(listed.text, 'whsec_', 'the owner’s delivery log');
+      expectAbsent(listed.text, 'signature', 'the owner’s delivery log');
+      for (const viewer of viewers) {
+        if (viewer === 'owner') continue;
+        const response = await client(viewer).get(logOf);
+        expect([403, 404], label(viewer)).toContain(response.status);
+        expectAbsent(response.text, 'issue.created', `${label(viewer)}, the delivery log of W`);
+      }
     });
   });
 

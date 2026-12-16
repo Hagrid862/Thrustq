@@ -1,0 +1,339 @@
+'use client';
+
+import {
+  IconArrowsExchange,
+  IconCircleDashed,
+  IconFlag,
+  IconInbox,
+  IconSquareRounded,
+  IconTag,
+  IconUser,
+  IconUserPlus,
+} from '@tabler/icons-react';
+import { issuePrioritySchema, issueStatusSchema } from '@thrustq/shared';
+import { useCallback, useMemo, useState } from 'react';
+import type { Command, CommandRunContext, CommandSource, CommandStep } from '../lib/command-menu/commands';
+import {
+  assigneeRequests,
+  bulkAnnouncement,
+  commonValue,
+  issuesText,
+  labelOnAll,
+  labelRequests,
+  priorityRequests,
+  statusRequests,
+} from '../lib/issue/bulk';
+import { moveRequests } from '../lib/issue/bulk-move';
+import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
+import { useBulkChange } from '../lib/issue/use-bulk-change';
+import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useStore } from '../lib/store';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
+import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
+import { useCommonViewers, useIssues, useLabelsOf } from './bulk-pickers';
+import { useRegisterCommands } from './command-menu-provider';
+import { ConfirmDialog } from './confirm-dialog';
+import { Icon } from './icon';
+import { labelItems } from './labels-picker';
+import type { PickerItem, PickerSection } from './picker';
+import { priorityItems } from './priority-picker';
+import { projectSections } from './project-picker';
+import { statusItems } from './status-picker';
+
+const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
+  items.flatMap((entry) => ('items' in entry ? [...entry.items] : [entry]));
+
+type MoveTarget = { id: string; name: string; prefix: string };
+
+/**
+ * The commands of the marked issues of a list or board (bulk edit, #453, P16), in the command menu while they are
+ * mounted: Set status…, Set priority…, Assign to…, Assign to me, Add labels… and Move to project…, the commands of one
+ * issue (`IssueCommands`) with the same steps, rows and keys, each naming how many issues it acts on ("3 issues").
+ * Picking sends the normal mutation of each issue as one push (`useBulkChange`), also offline; Move to project needs
+ * the server (the new numbers) and asks once. Nothing is listed for no marked issue or while the person can't change
+ * anything. Renders the move's confirmation dialog, nothing else. At most one of this and `IssueCommands` is mounted
+ * with something: the list passes `IssueCommands` no issue while issues are marked.
+ */
+export function BulkIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
+  // Nothing marked, nothing read: the list mounts this always, and most of the time nothing is selected.
+  return issueIds.length === 0 ? null : <MarkedIssueCommands issueIds={issueIds} />;
+}
+
+function MarkedIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
+  const store = useStore();
+  const issues = useIssues(issueIds);
+  const labels = useLabels();
+  const labelsOf = useLabelsOf(issueIds);
+  const myId = useSyncIdentity()?.userId;
+  const { canEdit, online, run } = useBulkChange();
+  const projectIds = useMemo(() => [...new Set(issues.map((issue) => issue.project_id))], [issues]);
+  const viewers = useCommonViewers(projectIds);
+  const moveTargets = useMoveTargets(myId, commonValue(issues, (issue) => issue.project_id) ?? '');
+  const [target, setTarget] = useState<(MoveTarget & { moving: number; unassigned: number }) | null>(null);
+
+  const requestMove = useCallback(
+    (projectId: string) => {
+      const picked = moveTargets.flatMap(({ projects }) => projects).find((project) => project.id === projectId);
+      if (!picked) return;
+      const query = new Query(store);
+      const sees = new Set(selectProjectViewers(query, projectId).map((user) => user.id));
+      const moving = moveRequests(issues, projectId).length;
+      if (moving === 0) {
+        toast(`No issue can move to ${picked.name}.`);
+        return;
+      }
+      const unassigned = issues.filter((issue) => issue.assignee_id !== null && !sees.has(issue.assignee_id)).length;
+      setTarget({ id: picked.id, name: picked.name, prefix: picked.prefix, moving, unassigned });
+    },
+    [issues, moveTargets, store],
+  );
+
+  const source = useMemo<CommandSource | null>(() => {
+    if (!canEdit || issues.length === 0) return null;
+    const count = issues.length;
+    const reference = issuesText(count);
+    const sent = (requests: ReturnType<typeof statusRequests>, change: string) =>
+      void run(requests, bulkAnnouncement(change, count));
+    const step = (title: string, placeholder: string, commands: Command[]): CommandStep => ({
+      title,
+      placeholder,
+      commands,
+    });
+    const stepOf = (
+      id: string,
+      group: Command['group'],
+      items: readonly PickerItem[],
+      current: (item: PickerItem) => boolean,
+      pick: (item: PickerItem) => void,
+    ): Command[] =>
+      items.map((item) => ({
+        id: `bulk-actions:${id}:${item.value}`,
+        title: item.label,
+        group,
+        leading: <span aria-hidden>{item.leading}</span>,
+        keywords: item.keywords,
+        shortcut: item.shortcut,
+        description: current(item) ? 'Current' : undefined,
+        run: (menu: CommandRunContext) => {
+          menu.close();
+          if (!current(item)) pick(item);
+        },
+      }));
+
+    const status = commonValue(issues, (issue) => issue.status);
+    const priority = commonValue(issues, (issue) => issue.priority);
+    const assigneeId = commonValue(issues, (issue) => issue.assignee_id);
+    const result: Command[] = [
+      {
+        id: 'bulk-actions:set-status',
+        title: 'Set status…',
+        group: 'issue',
+        icon: IconCircleDashed,
+        reference,
+        shortcut: 'issue.set-status',
+        keywords: ['state', 'progress'],
+        opensStep: true,
+        run: () =>
+          step(
+            'Set status',
+            'Change status…',
+            stepOf(
+              'status',
+              'status',
+              statusItems,
+              (item) => item.value === status,
+              (item) => {
+                const next = issueStatusSchema.safeParse(item.value);
+                if (next.success) sent(statusRequests(issues, next.data), statusChangeText(next.data));
+              },
+            ),
+          ),
+      },
+      {
+        id: 'bulk-actions:set-priority',
+        title: 'Set priority…',
+        group: 'issue',
+        icon: IconFlag,
+        reference,
+        shortcut: 'issue.set-priority',
+        keywords: ['urgent', 'high', 'medium', 'low'],
+        opensStep: true,
+        run: () =>
+          step(
+            'Set priority',
+            'Change priority…',
+            stepOf(
+              'priority',
+              'priority',
+              priorityItems,
+              (item) => item.value === priority,
+              (item) => {
+                const next = issuePrioritySchema.safeParse(item.value);
+                if (next.success) sent(priorityRequests(issues, next.data), priorityChangeText(next.data));
+              },
+            ),
+          ),
+      },
+    ];
+
+    const assign = (value: string) => {
+      const next = assigneeOfValue(value, myId);
+      if (next === undefined) return;
+      const person = next === null ? null : viewers.find((user) => user.id === next);
+      sent(assigneeRequests(issues, next), assigneeChangeText(person ? personLabel(person) : null));
+    };
+    result.push({
+      id: 'bulk-actions:assign',
+      title: 'Assign to…',
+      group: 'issue',
+      icon: IconUser,
+      reference,
+      shortcut: 'issue.assign',
+      keywords: ['assignee', 'owner', 'unassign'],
+      opensStep: true,
+      run: () =>
+        step(
+          'Assign to',
+          'Assign to…',
+          stepOf(
+            'assignee',
+            'assignee',
+            flatten(assigneeSections(viewers, myId, assigneeId === undefined ? null : assigneeId)).filter(
+              (item) => !item.disabled,
+            ),
+            (item) =>
+              assigneeId === undefined ? false : assigneeId === null ? item.value === NONE : item.value === assigneeId,
+            (item) => assign(item.value),
+          ),
+        ),
+    });
+
+    if (myId && viewers.some((user) => user.id === myId) && issues.some((issue) => issue.assignee_id !== myId)) {
+      result.push({
+        id: 'bulk-actions:assign-to-me',
+        title: 'Assign to me',
+        group: 'issue',
+        icon: IconUserPlus,
+        reference,
+        shortcut: 'issue.assign-to-me',
+        titleStartOnly: true,
+        run: (menu) => {
+          menu.close();
+          assign('me');
+        },
+      });
+    }
+
+    if (labels.length > 0) {
+      result.push({
+        id: 'bulk-actions:labels',
+        title: 'Add labels…',
+        group: 'issue',
+        icon: IconTag,
+        reference,
+        shortcut: 'issue.add-labels',
+        keywords: ['label', 'tag', 'remove'],
+        opensStep: true,
+        run: () =>
+          step(
+            'Add labels',
+            'Add labels…',
+            // A label on every issue comes off every one, any other goes on the issues that lack it.
+            labelItems(labels).map((item) => {
+              const onAll = labelOnAll(issues, item.value, labelsOf);
+              return {
+                id: `bulk-actions:label:${item.value}`,
+                title: item.label,
+                group: 'labels' as const,
+                leading: <span aria-hidden>{item.leading}</span>,
+                description: onAll ? 'On every issue' : undefined,
+                run: (menu: CommandRunContext) => {
+                  menu.close();
+                  sent(
+                    labelRequests(issues, item.value, labelsOf),
+                    `${onAll ? 'Removed' : 'Added'} label ${item.label}`,
+                  );
+                },
+              };
+            }),
+          ),
+      });
+    }
+
+    if (moveTargets.length > 0) {
+      const names = new Map(flatten(projectSections(moveTargets, true)).map((item) => [item.value, item.label]));
+      result.push({
+        id: 'bulk-actions:move',
+        title: 'Move to project…',
+        group: 'issue',
+        icon: IconArrowsExchange,
+        reference,
+        titleStartOnly: true,
+        opensStep: true,
+        // The new numbers come from the server (ADR 0002): offline the row says so and does nothing.
+        disabledReason: online ? undefined : NEEDS_CONNECTION_TEXT,
+        run: () =>
+          step(
+            'Move to project',
+            'Find a project…',
+            moveTargets.flatMap(({ team, projects }) =>
+              projects.map((project) => ({
+                id: `bulk-actions:move:${project.id}`,
+                title: names.get(project.id) ?? project.name,
+                group: 'projects' as const,
+                leading: (
+                  <span aria-hidden>
+                    <Icon as={project.id === team.default_project_id ? IconInbox : IconSquareRounded} size={16} />
+                  </span>
+                ),
+                keywords: [project.prefix, team.name],
+                run: (menu: CommandRunContext) => {
+                  menu.close();
+                  menu.afterClose(() => requestMove(project.id));
+                },
+              })),
+            ),
+          ),
+      });
+    }
+    return { id: 'bulk-actions', commands: result };
+  }, [canEdit, online, issues, labels, labelsOf, myId, viewers, moveTargets, run, requestMove]);
+
+  useRegisterCommands(source);
+
+  const move = async () => {
+    if (!target) return;
+    const requests = moveRequests(issues, target.id);
+    const sent = await run(requests, bulkAnnouncement(`Moved to ${target.name}`, requests.length));
+    const outcomes = await sent?.outcomes;
+    // A refusal is told in the one notice of the change; only the success has no other voice.
+    const moved = outcomes?.filter((outcome) => outcome.status === 'applied').length ?? 0;
+    if (moved > 0)
+      toast(
+        `${moved === requests.length ? '' : `${moved} of `}${issuesText(requests.length)} moved to ${target.name}.`,
+      );
+  };
+
+  const body = target
+    ? `${issuesText(target.moving)} will get a new ID in ${target.name}. Links to the old IDs will keep working.` +
+      (target.unassigned > 0
+        ? ` ${target.unassigned === 1 ? '1 assignee' : `${target.unassigned} assignees`} can't see ${target.name} and will be unassigned.`
+        : '')
+    : '';
+
+  return (
+    <ConfirmDialog
+      open={target !== null}
+      onOpenChange={(next) => {
+        if (!next) setTarget(null);
+      }}
+      title={`Move ${target ? issuesText(target.moving) : ''} to ${target?.name ?? ''}?`}
+      confirmLabel="Move issues"
+      onConfirm={move}
+      unavailable={online ? undefined : NEEDS_CONNECTION_TEXT}
+    >
+      {body}
+    </ConfirmDialog>
+  );
+}

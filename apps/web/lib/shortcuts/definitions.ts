@@ -1,7 +1,7 @@
 /**
  * Every keyboard shortcut of the web app, once (the README table, platform-differences.md). Key handling,
  * keycaps, tooltips, menus and `aria-keyshortcuts` all read this table; nothing writes a key as a string.
- * No customization (Later), and no key sequences or multi-row selection: the docs define neither.
+ * No customization (Later) and no key sequences: the docs define neither.
  */
 import { ariaChord, type Chord, chordId, formatChord, isTypedCharacter, matchesChord, speakChord } from './keys';
 import { isApplePlatform } from './platform';
@@ -70,6 +70,16 @@ export const shortcuts = defineShortcuts({
   'list.next': { scope: 'list', label: 'Move down', keys: [{ key: 'j' }, { key: 'ArrowDown' }], repeat: true },
   'list.previous': { scope: 'list', label: 'Move up', keys: [{ key: 'k' }, { key: 'ArrowUp' }], repeat: true },
   'list.open': { scope: 'list', label: 'Open issue', keys: [{ key: 'Enter' }] },
+  /** Bulk edit (#453, P16): the issues `S P A I L` and the commands act on together. `Esc` clears them. */
+  'list.mark': letter('list', 'x', 'Select or deselect issue'),
+  'list.extend-down': {
+    scope: 'list',
+    label: 'Extend selection down',
+    keys: [{ key: 'j', shift: true }],
+    repeat: true,
+  },
+  'list.extend-up': { scope: 'list', label: 'Extend selection up', keys: [{ key: 'k', shift: true }], repeat: true },
+  'list.select-all': { scope: 'list', label: 'Select all issues', keys: [{ key: 'a', mod: true }] },
   /** The Inbox (#436): the selected notification, unread to read and read to unread. */
   'inbox.toggle-read': letter('list', 'u', 'Mark notification as read or unread'),
 
@@ -78,6 +88,16 @@ export const shortcuts = defineShortcuts({
   'board.left': { scope: 'board', label: 'Move left', keys: [{ key: 'ArrowLeft' }], repeat: true },
   'board.right': { scope: 'board', label: 'Move right', keys: [{ key: 'ArrowRight' }], repeat: true },
   'board.open': { scope: 'board', label: 'Open issue', keys: [{ key: 'Enter' }] },
+  /** Bulk edit (#453, P16), as in the list. */
+  'board.mark': letter('board', 'x', 'Select or deselect issue'),
+  'board.extend-down': {
+    scope: 'board',
+    label: 'Extend selection down',
+    keys: [{ key: 'j', shift: true }],
+    repeat: true,
+  },
+  'board.extend-up': { scope: 'board', label: 'Extend selection up', keys: [{ key: 'k', shift: true }], repeat: true },
+  'board.select-all': { scope: 'board', label: 'Select all issues', keys: [{ key: 'a', mod: true }] },
   /** Picks the selected card up and, while it is up, drops it. `←` `→` (`board.left`, `board.right`) then choose its status. */
   'board.lift': { scope: 'board', label: 'Pick up or drop card', keys: [{ key: ' ' }] },
 

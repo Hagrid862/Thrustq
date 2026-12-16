@@ -53,6 +53,21 @@ Priority and status of the selected row, changed with `P` or `S`, typing the nam
 
 The change is applied to the local copy first and the server is told afterwards, so the time does not depend on the network: the `slow` network adds nothing here, only the slower CPU does.
 
+### Bulk edit
+
+Bulk edit ([#453](https://github.com/Hagrid862/Thrustq/issues/453), P16): 50 issues are marked with `Shift+J` and changed in one step each, with the keys of one issue: `S`, a few letters, `Enter` (status); `A` (assignee); `L` (a label). Measured on 2026-12-16 with [`perf/bulk-measure.ts`](../../perf/bulk-measure.ts) (the stack of `measure.ts`, run the same way): Chromium driven by Playwright against the **production build** and the seed above (1,000 issues in 11 projects, the owner signed in), the app open on the project list of the biggest project (200 issues, 40 rows in the DOM), 50 issues marked. The clock starts at the `keydown` of the `Enter` that picks and stops at the first change of the DOM in which **every drawn marked row** shows the new value (`DOM`), or at the first frame painted after it (`next paint`), as in the table above. Each step alternates its value (In Progress, In Review; Ben, Ada; the label on, off), so every sample changes all 50 issues. 8 samples each. `slow` is the CPU 4 times slower of the other table, without its network profile.
+
+| What | Profile | n | DOM p50 | DOM max | Next paint p50 | Next paint max |
+| --- | --- | --- | --- | --- | --- | --- |
+| Status of 50 issues | desktop | 8 | 13 | 14 | 17 | 26 |
+| Assignee of 50 issues | desktop | 8 | 8 | 9 | 9 | 11 |
+| Labels of 50 issues | desktop | 8 | 6 | 7 | 10 | 22 |
+| Status of 50 issues | slow | 8 | 44 | 52 | 53 | 62 |
+| Assignee of 50 issues | slow | 8 | 37 | 40 | 43 | 52 |
+| Labels of 50 issues | slow | 8 | 27 | 31 | 45 | 52 |
+
+**Within the budget of criterion 7 (under 100 ms): the worst sample is 26 ms on this machine and 62 ms with the CPU 4 times slower.** Like one issue, the change is applied to the local copy first, so the network adds nothing. What keeps it that cheap is [`SyncEngine.mutateMany`](../../apps/web/lib/sync/engine.ts): the 50 optimistic changes reach the store in one batch (one re-render of the list, not 50) and the queue in one transaction. The push is also one request: the script counted every push request of the run, 24 of them for 24 steps, each with exactly 50 mutations (a request holds at most 100, `SYNC_LIMITS.mutationsPerPush`: more go out as several requests of the same push). The server takes about 0.4 s to answer 50 mutations of one project on this machine (p50 437 ms, longest 565 ms; 429 and 590 ms with the slow CPU), which the person doesn't wait for. In jsdom, `components/bulk-budget.test.tsx` runs the same three steps through the real list and engine with 1,000 issues and holds what doesn't depend on the machine (one update of the store and one push of 50 mutations per step, a small window of rows in the DOM); it prints about 15 to 50 ms for `Enter` to the rows and the queue, which is not the number to quote.
+
 ### Quick create (criterion 6)
 
 `C` from the project list, a 27-character title typed at 25 ms a key (0.7 s of typing, a brisk typist), `Enter`. Half of the 30 samples time the issue appearing in the project header's counter ("57/181"): the issue is in the local copy and the list. The other half time the toast "APP-201 created", which carries the number the server gave the issue and so waits for its answer.

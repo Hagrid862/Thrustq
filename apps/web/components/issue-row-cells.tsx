@@ -9,6 +9,7 @@ import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions'
 import { personLabel, useIssueLabels, useUser } from '../lib/store';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
+import { BulkAssigneePicker, BulkLabelsPicker, BulkPriorityPicker, BulkStatusPicker } from './bulk-pickers';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelChip } from './label-chip';
@@ -21,7 +22,10 @@ import { StatusPicker } from './status-picker';
 import { Tooltip } from './tooltip';
 
 /** What a cell needs of its row: whether its picker is open and how to open or close it. */
-export type CellPicker = Pick<IssuePickerProps, 'open' | 'onOpenChange' | 'returnFocusTo'>;
+export type CellPicker = Pick<IssuePickerProps, 'open' | 'onOpenChange' | 'returnFocusTo'> & {
+  /** Bulk edit (#453): the issues a pick changes, when the picker belongs to a marked row or opened by a key with marked rows. */
+  applyTo?: readonly string[];
+};
 
 type CellButtonProps = {
   /** The cell's name for assistive tech: "Status: In Progress". The visible content is only the value. */
@@ -64,34 +68,30 @@ function CellButton({ name, action, shortcut, children, className, ...rest }: Ce
 }
 
 export function StatusCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
-  return (
-    <StatusPicker
-      issueId={issue.id}
-      {...picker}
-      trigger={
-        <CellButton name={`Status: ${statusNames[issue.status]}`} action="Set status" shortcut="issue.set-status">
-          <StatusIcon status={issue.status} />
-        </CellButton>
-      }
-    />
+  const { applyTo, ...open } = picker;
+  const trigger = (
+    <CellButton name={`Status: ${statusNames[issue.status]}`} action="Set status" shortcut="issue.set-status">
+      <StatusIcon status={issue.status} />
+    </CellButton>
+  );
+  return applyTo ? (
+    <BulkStatusPicker issueIds={applyTo} {...open} trigger={trigger} />
+  ) : (
+    <StatusPicker issueId={issue.id} {...open} trigger={trigger} />
   );
 }
 
 export function PriorityCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
-  return (
-    <PriorityPicker
-      issueId={issue.id}
-      {...picker}
-      trigger={
-        <CellButton
-          name={`Priority: ${priorityNames[issue.priority]}`}
-          action="Set priority"
-          shortcut="issue.set-priority"
-        >
-          <PriorityIcon priority={issue.priority} />
-        </CellButton>
-      }
-    />
+  const { applyTo, ...open } = picker;
+  const trigger = (
+    <CellButton name={`Priority: ${priorityNames[issue.priority]}`} action="Set priority" shortcut="issue.set-priority">
+      <PriorityIcon priority={issue.priority} />
+    </CellButton>
+  );
+  return applyTo ? (
+    <BulkPriorityPicker issueIds={applyTo} {...open} trigger={trigger} />
+  ) : (
+    <PriorityPicker issueId={issue.id} {...open} trigger={trigger} />
   );
 }
 
@@ -113,9 +113,15 @@ function AssigneeButton({ assigneeId, ...rest }: { assigneeId: string | null }) 
 }
 
 export function AssigneeCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
+  const { applyTo, ...open } = picker;
+  const trigger = <AssigneeButton assigneeId={issue.assignee_id} />;
   return (
     <span className="shrink-0 max-md:hidden">
-      <AssigneePicker issueId={issue.id} {...picker} trigger={<AssigneeButton assigneeId={issue.assignee_id} />} />
+      {applyTo ? (
+        <BulkAssigneePicker issueIds={applyTo} {...open} trigger={trigger} />
+      ) : (
+        <AssigneePicker issueId={issue.id} {...open} trigger={trigger} />
+      )}
     </span>
   );
 }
@@ -147,9 +153,15 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
  * 4 px-padded target that still opens the picker under the pointer, and `L` works on any row.
  */
 export function LabelsCell({ issue, picker }: { issue: SyncRow<'issue'>; picker: CellPicker }) {
+  const { applyTo, ...open } = picker;
+  const trigger = <LabelsButton issueId={issue.id} />;
   return (
     <span className="shrink-0 max-md:hidden">
-      <LabelsPicker issueId={issue.id} {...picker} trigger={<LabelsButton issueId={issue.id} />} />
+      {applyTo ? (
+        <BulkLabelsPicker issueIds={applyTo} {...open} trigger={trigger} />
+      ) : (
+        <LabelsPicker issueId={issue.id} {...open} trigger={trigger} />
+      )}
     </span>
   );
 }
@@ -160,6 +172,9 @@ export function cellPicker(
   name: RowPicker,
   onChange: (picker: RowPicker, open: boolean) => void,
   returnFocusTo: () => HTMLElement | null,
+  applyTo?: readonly string[] | null,
 ): CellPicker {
-  return { open: open === name, onOpenChange: (next) => onChange(name, next), returnFocusTo };
+  const picker: CellPicker = { open: open === name, onOpenChange: (next) => onChange(name, next), returnFocusTo };
+  // Only the open picker of a bulk change is the bulk one; the others stay what they were.
+  return open === name && applyTo ? { ...picker, applyTo } : picker;
 }

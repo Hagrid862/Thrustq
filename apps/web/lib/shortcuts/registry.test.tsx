@@ -121,10 +121,12 @@ describe('while typing', () => {
       const unbind = registerShortcut(id, handler);
       for (const chord of shortcuts[id].keys) {
         if (chord.key.length !== 1) continue;
-        const notPrevented = fireEvent.keyDown(screen.getByTestId('field'), { key: chord.key });
+        // `Shift+J` is the capital `J` with Shift held, as a keyboard sends it.
+        const press = { key: chord.shift ? chord.key.toUpperCase() : chord.key, shiftKey: Boolean(chord.shift) };
+        const notPrevented = fireEvent.keyDown(screen.getByTestId('field'), press);
         expect(notPrevented, `${id} swallowed "${chord.key}"`).toBe(true);
         // The same press on the page does fire, so the test can't pass by accident.
-        fireEvent.keyDown(document.body, { key: chord.key });
+        fireEvent.keyDown(document.body, press);
       }
       expect(handler, id).toHaveBeenCalledTimes(shortcuts[id].keys.filter((chord) => chord.key.length === 1).length);
       unbind();

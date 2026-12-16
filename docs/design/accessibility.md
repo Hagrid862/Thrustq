@@ -128,6 +128,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - **Focus** is the browser's keyboard focus on a control: the ring.
 - In the list, the selected row also holds focus (one roving `tabindex`), so a screen reader announces the selection. The row shows the 1 px outline, not the 2 px ring.
 - Selection survives opening an issue and coming back with `Esc` (F9).
+- **Several issues selected (bulk edit, #453, P16).** The one selected row or card is still the position, and `X`, `Shift+J` / `Shift+K`, `Shift+click` and `⌘A` mark more: a marked row is `surface/selected` with a 2 px `accent/focus` bar on its left edge (not the tint alone), and its accessible name ends with ", selected". `aria-selected` is not used: a row is a `group` and a card a `listitem`, neither of which takes it. The count is said in the polite live region when it changes ("3 selected", "Selection cleared"); the bar that shows it is not a live region, so it is not said twice. `S P A L I` and the command menu then act on every marked issue, `Esc` clears the marks first, and the pickers name how many issues they change ("Change status of 3 issues"). Phone web has one selection and none of these keys.
 
 ## Never color alone
 

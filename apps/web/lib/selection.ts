@@ -1,8 +1,10 @@
 /**
  * The keyboard selection of a list or board, without any UI (accessibility.md, "Keyboard selection vs
  * focus"): one selected item, the position `J` / `K` and the arrows move and where `Enter`, `S`, `P`, `A`,
- * `L`, `I` act. A list is one column; a board is one per status. No wrapping at the ends, and no
- * multi-row or range selection (the docs define none).
+ * `L`, `I` act. A list is one column; a board is one per status. No wrapping at the ends.
+ *
+ * Bulk edit (#453, P16) adds a second thing on top of the position: the **marked** items, a set the person builds
+ * with `X`, `Shift+J` / `Shift+K`, `Shift+click` and `⌘A`. The helpers for it are at the end of this file.
  */
 
 /** The item ids in visual order, one array per column. */
@@ -65,4 +67,33 @@ export function moveSelection(
     if (next) return next;
   }
   return current;
+}
+
+/** Every item id in reading order: the first column top to bottom, then the next. */
+export function flattenColumns(columns: SelectionColumns): string[] {
+  return columns.flat();
+}
+
+/**
+ * The ids from `from` to `to`, both included, in reading order, whichever comes first. Only `to` when `from` is not
+ * among the items (it left the list). `[]` when `to` isn't.
+ */
+export function rangeBetween(columns: SelectionColumns, from: string | null, to: string): string[] {
+  const all = flattenColumns(columns);
+  const end = all.indexOf(to);
+  if (end < 0) return [];
+  const start = from === null ? -1 : all.indexOf(from);
+  if (start < 0) return [to];
+  return all.slice(Math.min(start, end), Math.max(start, end) + 1);
+}
+
+/**
+ * The marked ids that are still items: a marked issue that left the list (done into a collapsed group, filtered out,
+ * deleted) is not marked invisibly. The same set when nothing left, so a state compare is `===`.
+ */
+export function pruneMarked(columns: SelectionColumns, marked: ReadonlySet<string>): ReadonlySet<string> {
+  if (marked.size === 0) return marked;
+  const present = new Set(flattenColumns(columns));
+  const kept = [...marked].filter((id) => present.has(id));
+  return kept.length === marked.size ? marked : new Set(kept);
 }

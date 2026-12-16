@@ -7,21 +7,38 @@ import { FILTER_FIELDS, type FilterField } from './model';
  * Which sections of the filters panel are collapsed, per browser (F11 step 3, #199). On first open Status and Label are
  * expanded; the rest start collapsed. Per account (and across devices) is post-MVP (#41).
  */
-export const DEFAULT_COLLAPSED: readonly FilterField[] = ['priority', 'assignee', 'project'];
+export const DEFAULT_COLLAPSED: readonly FilterField[] = [
+  'priority',
+  'assignee',
+  'creator',
+  'project',
+  'cycle',
+  'due_date',
+  'created',
+  'updated',
+];
+
+/** The sections there were before #433, whose choice a person may have stored as a plain list of collapsed fields. */
+const BEFORE_433: readonly FilterField[] = ['status', 'priority', 'label', 'assignee', 'project'];
 
 const KEY = 'thrustq:filter-sections';
 
 /**
- * The collapsed fields in the stored text. Anything this build doesn't understand (nothing stored, other JSON, a field
- * that was renamed) is the default, so a stale or edited value never breaks the panel; known fields in an otherwise
- * odd value still count.
+ * The collapsed fields in the stored text: `{"collapsed":[…]}`. A plain list (what the five sections of before #433
+ * stored) still reads, and the sections that came later start collapsed in it, since the person never saw them. Anything
+ * this build doesn't understand (nothing stored, other JSON, a field that was renamed) is the default, so a stale or
+ * edited value never breaks the panel; known fields in an otherwise odd value still count.
  */
 export function parseCollapsed(raw: string | null | undefined): readonly FilterField[] {
   if (!raw) return DEFAULT_COLLAPSED;
   try {
     const value: unknown = JSON.parse(raw);
-    if (!Array.isArray(value)) return DEFAULT_COLLAPSED;
-    return FILTER_FIELDS.filter((field) => value.includes(field));
+    if (Array.isArray(value)) {
+      return FILTER_FIELDS.filter((field) => value.includes(field) || !BEFORE_433.includes(field));
+    }
+    const list = (value as { collapsed?: unknown } | null)?.collapsed;
+    if (typeof value !== 'object' || !Array.isArray(list)) return DEFAULT_COLLAPSED;
+    return FILTER_FIELDS.filter((field) => list.includes(field));
   } catch {
     return DEFAULT_COLLAPSED;
   }
@@ -29,7 +46,7 @@ export function parseCollapsed(raw: string | null | undefined): readonly FilterF
 
 /** The text to store for these collapsed fields, in the panel's order. */
 export function serializeCollapsed(collapsed: readonly FilterField[]): string {
-  return JSON.stringify(FILTER_FIELDS.filter((field) => collapsed.includes(field)));
+  return JSON.stringify({ collapsed: FILTER_FIELDS.filter((field) => collapsed.includes(field)) });
 }
 
 const listeners = new Set<() => void>();

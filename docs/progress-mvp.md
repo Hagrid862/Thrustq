@@ -183,7 +183,6 @@ Follow-ups collected from reviews:
 - Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
 - Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
 - Filters: a keyboard drag announcement does not mention a card hidden by the active filter.
-- Sub-issues: no way to pick an existing issue as a sub-issue or remove a parent.
 - Project view: an in-flight pull can clear the `syncing` flag before the pull that carries a new project lands.
 - Group open state in the list resets (selection inside an opened group is not restored after `Esc`).
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.

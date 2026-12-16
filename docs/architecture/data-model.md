@@ -71,6 +71,10 @@ erDiagram
   user ||--o{ notification_preference : "sets"
   user ||--o{ session : has
   user ||--o{ api_token : makes
+  workspace ||--o{ webhook : has
+  user ||--o{ webhook : "creates (acts with their visibility)"
+  team ||--o{ webhook : "limits (optional)"
+  webhook ||--o{ webhook_delivery : "attempts (from #443)"
   workspace ||--o{ invitation : has
   workspace ||--o{ change : "change log"
   user ||--o{ client_mutation_result : sent
@@ -392,10 +396,26 @@ Personal saved views (Should, F19).
 Post-MVP decision P4 ([roadmap](../roadmap-post-mvp.md#decisions)), model in `packages/shared/src/issue-filter.ts`, shared by the web app and (#428) the issue API.
 
 - `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions, no nested groups.
-- A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee` or `project`. `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
+- A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee`, `creator`, `project`, `cycle`, `due_date`, `created` or `updated` (the last five came with [#433](https://github.com/Hagrid862/Thrustq/issues/433), see [the date, creator and cycle fields](#filters-v2-the-date-creator-and-cycle-fields)). `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
 - No condition keeps every issue, under `all` and `any`. A label is empty when the issue has none; "none of" a set of labels also keeps an issue with no labels.
 - The MVP shape is `match: all` with one `is_any_of` per field that has values. It is read that way, never rewritten by the server; the web app writes v2 the next time the person updates the view.
-- An older client reading a v2 row sees `filters: {}` (its schema ignores keys it doesn't know) until it updates. It never writes v2.
+- An older client reading a v2 row sees `filters: {}` (its schema ignores keys it doesn't know) until it updates. It never writes v2. The same is true of a view that uses a field of #433 read by a client from before it: `version` stays 2, because nothing is rewritten and an old client already degrades to "no filters" for a shape it can't read.
+
+###### Filters v2: the date, creator and cycle fields
+
+Added by [#433](https://github.com/Hagrid862/Thrustq/issues/433). No migration (`filters` is `jsonb`), no sync change: a saved view can store them because the shared schema accepts them.
+
+| Field | Values | `is_empty` | What it reads |
+| --- | --- | --- | --- |
+| `creator` | user ids | never (always set) | `issue.creator_id` |
+| `cycle` | `current`, `upcoming`, cycle ids | no cycle | `issue.cycle_id` and the cycle's `starts_on`, `ends_on` |
+| `due_date` | `overdue`, `due_this_week` | no due date | `issue.due_date` |
+| `created`, `updated` | `last_24h`, `last_7d`, `last_30d` | never | `issue.created_at`, `issue.updated_at` |
+
+- **One clock.** `issueFilterClock(now, timeZone)` (shared) works out once the person's date, the Monday and Sunday of its week, today in UTC and the three cutoff instants. The shared predicate (`compileIssueFilter(filter, { clock, cycleOf })`) and the API's SQL (`issueFilterWhere(filter, { clock, userId })`) both read it, and the SQL binds its values as parameters instead of asking the database for `now()`, so the two can't read a date differently.
+- **Time zone.** A due date is a plain date, so "overdue" (before today) and "due this week" (Monday to Sunday of the week that today is in) use the person's calendar: the web app reads the browser's zone, the API a `time_zone` parameter (UTC without it), the MCP server the machine's. The time zone is never stored in a saved view. `last_24h`, `last_7d` and `last_30d` are instants counted back from now, and a cycle's days are UTC (P1), so a zone moves neither.
+- **Cycle.** `current` is a cycle with `starts_on <= today (UTC) <= ends_on`, `upcoming` one with `starts_on > today`; an ID matches by `issue.cycle_id`. The API only matches a cycle of the issue's own team that the caller sees (the rule of the `cycle` parameter); the web reads the cycle rows of its copy, so a cycle it doesn't hold matches by ID only.
+- **Values.** The date and cycle conditions have one `none` row in the panel, read as `is_empty` ("No cycle", "No due date"); Created and Updated take one window in the panel (the stored filter may hold several, which is the widest).
 
 
 The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) is post-MVP and gets its own table then.
@@ -517,6 +537,48 @@ A personal access token (epic #403, #404): a credential of its own for a script,
 Indexes `(user_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. A person has at most 20 valid tokens (the API refuses the 21st with `409`). The cleanup job deletes a token 30 days after it expired or was revoked.
 
 A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token is bound to the person, not to a workspace. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
+
+#### `webhook`
+
+A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions)): an owner's request to be told about changes of the workspace, or of one team. **Not synced**, like `api_token`: owners manage webhooks through plain online endpoints ([Webhooks in the API guide](../guides/api.md#webhooks-management-only-so-far)). Management is built (#440); delivery is #443 and the settings page #446.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace`, `ON DELETE RESTRICT` |
+| `created_by` | `uuid` | FK `user`, `ON DELETE RESTRICT`. The owner whose visibility the webhook acts with at delivery (P12) |
+| `url` | `text` | 1 to 2,048 characters (check). `https`, or `http://localhost` outside production: checked by the API when it is saved, not by the database |
+| `events` | `text[]` | 1 to 6 of `issue.created`, `issue.updated`, `issue.moved`, `comment.created`, `comment.updated`, `comment.deleted` (check). Not repeated: the API refuses a repeat |
+| `team_id` | `uuid` | Null. Null is the whole workspace. Composite FK `(team_id, workspace_id)` to `team`, so the team is in the webhook's workspace |
+| `secret_encrypted` | `bytea` | The signing secret, encrypted (below). Never returned by any route |
+| `enabled` | `boolean` | Default `true` |
+| `disabled_reason` | `text` | Null. At most 500 characters; only on a disabled webhook (check). Written by the server when it turns a webhook off (P12, P13: #443); turning a webhook on clears it, and a pause by an owner leaves it null |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+Index `(workspace_id, created_at)`.
+
+- **The secret (P14).** `whsec_` and 32 random bytes as base64url (49 characters), returned **only** by `POST /api/webhooks` and `POST /api/webhooks/{id}/rotate-secret`. It is stored as `0x01 | IV (12) | AES-256-GCM ciphertext | tag (16)`. The key is derived with HKDF-SHA-256 from `SIGN_IN_CODE_SECRET` and a purpose of its own, so it is a different key from the sign-in code key and the unsubscribe key, and production needs no new variable. The webhook's id is the GCM additional data, so a ciphertext copied into another row does not decrypt. It has to be decryptable, unlike a token's hash, because delivery signs every body with it. **Rotating `SIGN_IN_CODE_SECRET` makes every stored secret unreadable** (decryption fails, never a wrong secret): every webhook secret must then be rotated by an owner, and delivery (#443) has to decide what a webhook whose secret cannot be read does (it cannot sign). Setup guide: [the webhook secret key](../guides/setup.md#webhooks).
+- **Deleting** a webhook deletes its deliveries.
+
+#### `webhook_delivery`
+
+One attempt to deliver one event to one webhook. **#440 makes the table only; #443 writes and reads it.** Not synced.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `webhook_id` | `uuid` | FK `webhook`, `ON DELETE CASCADE` |
+| `event_id` | `uuid` | The id of the event, the same for every attempt of it (what the receiver deduplicates on) |
+| `event_type` | `text` | One of the six events (check) |
+| `attempt` | `integer` | 1 for the first try (check `>= 1`). U `(webhook_id, event_id, attempt)` |
+| `status_code` | `integer` | Null when there was no answer. 100 to 599 (check) |
+| `error` | `text` | Null. Why an attempt failed. Never the secret or a signature |
+| `duration_ms` | `integer` | Null. At least 0 (check) |
+| `next_attempt_at` | `timestamptz` | Null once delivered or given up |
+| `delivered_at` | `timestamptz` | Null until delivered |
+| `created_at` | `timestamptz` | |
+
+Indexes `(webhook_id, created_at)` and a partial one on `(next_attempt_at)` where it is set and `delivered_at` is null (the retry pickup).
 
 #### `rate_limit_counter`
 
@@ -750,7 +812,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view`; `notification_preference`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 
-Not synced: `sign_in_request`, `session`, `api_token`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
+Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
 
 Rules for the change writer, so the scopes stay right:
 
@@ -887,6 +949,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D24 "New" marker | `assignment_marker.assignment_seen_at`, the user scope |
 | D25 Transactional email | No table. The invitation job carries only `invitation.id` |
 | D26 Copy prompt | No table. Built from visible rows only (read paths) |
+| P12 to P14 Webhooks | `webhook`, `webhook_delivery`; the secret is `webhook.secret_encrypted` (post-MVP #440) |
 
 ## Decisions made here
 

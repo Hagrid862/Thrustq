@@ -201,6 +201,12 @@ export function as(app: INestApplication, userId: string | null) {
           .post(path)
           .send(body as object),
       ),
+    patch: (path: string, body: unknown = {}) =>
+      withUser(
+        http()
+          .patch(path)
+          .send(body as object),
+      ),
     delete: (path: string) => withUser(http().delete(path)),
   };
 }

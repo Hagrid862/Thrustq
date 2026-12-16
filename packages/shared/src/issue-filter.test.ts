@@ -26,11 +26,21 @@ const APP = id(11);
 const BUG = id(20);
 const UX = id(21);
 
+/** The fields #433 added: an issue nobody has put a date or a cycle on. */
+const OTHER_FIELDS = {
+  creator_id: ANA,
+  due_date: null,
+  cycle_id: null,
+  created_at: '2026-12-01T09:00:00.000Z',
+  updated_at: '2026-12-01T09:00:00.000Z',
+} as const;
+
 const issue = (over: Partial<FilterableIssue> = {}): FilterableIssue => ({
   status: 'todo',
   priority: 'high',
   assignee_id: ANA,
   project_id: WEB,
+  ...OTHER_FIELDS,
   ...over,
 });
 const filter = (match: 'all' | 'any', ...conditions: IssueFilterCondition[]): IssueFilter => ({
@@ -345,6 +355,7 @@ describe('property: every MVP filter gives the same issues under v2', () => {
           priority: pick(priorities),
           assignee_id: random() < 0.3 ? null : pick(users),
           project_id: pick(projects),
+          ...OTHER_FIELDS,
         };
         const own = labels.filter(() => random() < 0.3);
         expect(predicate(row, () => own)).toBe(mvpMatches(row, mvp, own));

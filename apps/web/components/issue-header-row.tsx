@@ -19,6 +19,7 @@ import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
 import { IconButton } from './icon-button';
+import { parentIcons, useParentSteps } from './issue-parent-commands';
 import { relationIcons, useRelationSteps } from './issue-relation-commands';
 import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
 import { useMoveIssue } from './move-issue-dialog';
@@ -45,6 +46,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const subscription = useIssueSubscription(issueId, issueKey);
   const { targets, canEdit, online, request, dialog } = useMoveIssue(issueId);
   const relationSteps = useRelationSteps(issueId);
+  const parentSteps = useParentSteps(issueId);
   const openStep = useOpenCommandStep();
   const defaults = new Set(targets.map(({ team }) => team.default_project_id));
   const projectItems: MenuItem[] = projectSections(targets, online).flatMap(({ items }) =>
@@ -85,6 +87,25 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
           onSelect: () => window.setTimeout(() => openStep(relationSteps(action)), 0),
         }))
       : [];
+  // The same for the place in the one-level tree: "Set parent…" continues in the command menu, "Remove parent" acts.
+  const parent: MenuItem[] = [];
+  if (parentSteps?.setParent && openStep) {
+    const step = parentSteps.setParent;
+    parent.push({
+      id: 'set-parent',
+      label: 'Set parent…',
+      icon: parentIcons.setParent,
+      onSelect: () => window.setTimeout(() => openStep(step()), 0),
+    });
+  }
+  if (parentSteps?.removeParent) {
+    parent.push({
+      id: 'remove-parent',
+      label: 'Remove parent',
+      icon: parentIcons.removeParent,
+      onSelect: parentSteps.removeParent,
+    });
+  }
   const copyItems: MenuItem[] = [
     {
       id: 'copy-id',
@@ -100,6 +121,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const groups = [
     ...(move.length > 0 ? [{ id: 'move', items: move }] : []),
     ...(relate.length > 0 ? [{ id: 'relate', items: relate }] : []),
+    ...(parent.length > 0 ? [{ id: 'parent', items: parent }] : []),
   ];
   const items: MenuItems = groups.length > 0 ? [...groups, { id: 'copy', items: copyItems }] : copyItems;
 

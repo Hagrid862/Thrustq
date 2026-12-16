@@ -57,6 +57,8 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'user',
       'visible_project',
       'visible_team',
+      'webhook',
+      'webhook_delivery',
       'workspace',
       'workspace_counter',
       'workspace_member',

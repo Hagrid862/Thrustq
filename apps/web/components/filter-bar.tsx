@@ -1,8 +1,16 @@
 'use client';
 
+import { cycleLabel } from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cx } from '../lib/cx';
-import { type FilterChipModel, filterChips, NO_ASSIGNEE_NAME } from '../lib/filters/chips';
+import {
+  AGE_NAMES,
+  CYCLE_KEYWORD_NAMES,
+  DUE_DATE_NAMES,
+  type FilterChipModel,
+  filterChips,
+  NO_ASSIGNEE_NAME,
+} from '../lib/filters/chips';
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
 import { useChipOverflow } from '../lib/filters/use-chip-overflow';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
@@ -15,7 +23,7 @@ import { statusNames } from './status-icon';
 
 /**
  * What a person reads for a filter value: "Todo", "Urgent", a label's name, a person's name, "Unassigned", a project's
- * name. `undefined` for a value the local copy doesn't know (a label deleted since the link was made).
+ * name, "Overdue", "Last 7 days", a cycle's name or "Current". `undefined` for a value the local copy doesn't know (a label deleted since the link was made).
  */
 export function filterValueName(query: Query, field: FilterField, value: string): string | undefined {
   switch (field) {
@@ -30,8 +38,22 @@ export function filterValueName(query: Query, field: FilterField, value: string)
       const user = query.row('user', value);
       return user && personLabel(user);
     }
+    case 'creator': {
+      const user = query.row('user', value);
+      return user && personLabel(user);
+    }
     case 'project':
       return query.row('project', value)?.name;
+    case 'cycle': {
+      if (value in CYCLE_KEYWORD_NAMES) return CYCLE_KEYWORD_NAMES[value as keyof typeof CYCLE_KEYWORD_NAMES];
+      const cycle = query.row('cycle', value);
+      return cycle && cycleLabel(cycle);
+    }
+    case 'due_date':
+      return DUE_DATE_NAMES[value as keyof typeof DUE_DATE_NAMES];
+    case 'created':
+    case 'updated':
+      return AGE_NAMES[value as keyof typeof AGE_NAMES];
   }
 }
 

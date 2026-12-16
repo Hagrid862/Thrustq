@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { id, rows, TEAM } from '../lib/local-db/testing';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
@@ -49,6 +50,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/acme/team');
   window.localStorage.clear();
   resetCollapsedForTests();
+  resetAnnouncements();
   setViewportWidth(1440);
 });
 afterEach(cleanup);
@@ -66,18 +68,32 @@ describe('the filters panel beside the list', () => {
     expect(toggle().getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('has the five sections on a team’s list, Status and Label open, the rest collapsed', async () => {
+  it('has every section on a team’s list, Status and Label open, the rest collapsed', async () => {
     const user = open('team');
     await user.click(toggle());
     const names = within(panel())
       .getAllByRole('heading', { level: 3 })
       .map((h) => h.textContent);
-    expect(names).toEqual(['Status', 'Priority', 'Label', 'Assignee', 'Project']);
+    expect(names).toEqual([
+      'Status',
+      'Priority',
+      'Label',
+      'Assignee',
+      'Creator',
+      'Project',
+      'Cycle',
+      'Due date',
+      'Created',
+      'Updated',
+    ]);
     expect(header('Status').getAttribute('aria-expanded')).toBe('true');
     expect(header('Label').getAttribute('aria-expanded')).toBe('true');
     expect(header('Priority').getAttribute('aria-expanded')).toBe('false');
     expect(header('Assignee').getAttribute('aria-expanded')).toBe('false');
     expect(header('Project').getAttribute('aria-expanded')).toBe('false');
+    for (const name of ['Creator', 'Cycle', 'Due date', 'Created', 'Updated']) {
+      expect(header(name).getAttribute('aria-expanded'), name).toBe('false');
+    }
   });
 
   it('moves focus to the first section header when it opens', async () => {
@@ -153,7 +169,9 @@ describe('the filters panel beside the list', () => {
     await user.click(toggle());
     expect(header('Status').getAttribute('aria-expanded')).toBe('false');
     expect(header('Priority').getAttribute('aria-expanded')).toBe('true');
-    expect(window.localStorage.getItem('thrustq:filter-sections')).toBe('["status","assignee","project"]');
+    expect(window.localStorage.getItem('thrustq:filter-sections')).toBe(
+      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated"]}',
+    );
     // A new page load reads it from storage.
     cleanup();
     resetCollapsedForTests();
@@ -257,12 +275,87 @@ describe('the filters panel beside the list', () => {
   });
 });
 
+describe('the sections of #433', () => {
+  const rows = (name: string) =>
+    within(screen.getByRole('group', { name }))
+      .getAllByRole('checkbox')
+      .map((box) => box.closest('label')?.textContent);
+
+  it('list their values: no due date, overdue and this week; the windows; no cycle, current and upcoming', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    for (const name of ['Cycle', 'Due date', 'Created', 'Updated']) await user.click(header(name));
+    expect(rows('Due date')).toEqual(['No due date', 'Overdue', 'Due this week']);
+    expect(rows('Created')).toEqual(['Last 24 hours', 'Last 7 days', 'Last 30 days']);
+    expect(rows('Updated')).toEqual(['Last 24 hours', 'Last 7 days', 'Last 30 days']);
+    expect(rows('Cycle')).toEqual(['No cycle', 'Current', 'Upcoming']);
+  });
+
+  it('applies a due date at once: the address, a chip and the toggle’s count', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    await user.click(header('Due date'));
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Overdue' }));
+    expect(window.location.search).toBe('?f=due_date%3Ain%3Aoverdue');
+    expect(bar().getByText('Due date')).toBeTruthy();
+    expect(bar().getByText('Overdue')).toBeTruthy();
+    // No issue of the fixture has a due date, so none is overdue.
+    expect(rowTitles()).toEqual([]);
+    await user.click(within(panel()).getByRole('checkbox', { name: 'No due date' }));
+    expect(window.location.search).toBe('?f=due_date%3Aempty');
+    expect(rowTitles()).toHaveLength(5);
+    expect((within(panel()).getByRole('checkbox', { name: 'Overdue' }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('takes one window of Created: the next replaces the one before, and "is not" means older', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    await user.click(header('Created'));
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Last 7 days' }));
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Last 24 hours' }));
+    expect(window.location.search).toBe('?f=created%3Ain%3Alast_24h');
+    expect((within(panel()).getByRole('checkbox', { name: 'Last 7 days' }) as HTMLInputElement).checked).toBe(false);
+    expect((within(panel()).getByRole('checkbox', { name: 'Last 24 hours' }) as HTMLInputElement).checked).toBe(true);
+    expect(getAnnouncements().map((line) => line.text)).toContain('Last 24 hours selected, Last 7 days cleared');
+  });
+
+  it('names the cycles of the team, newest first, after the keywords', async () => {
+    window.history.replaceState(null, '', '/acme/team');
+    const { cyclePagesStore } = await import('../lib/store/cycle-pages-fixture');
+    cleanup();
+    render(
+      <ListProviders store={cyclePagesStore()} userId={BEN} engine={fakeEngine(pulled)}>
+        <TeamView workspace="acme" teamId={TEAM} />
+      </ListProviders>,
+    );
+    const user = userEvent.setup();
+    await user.click(toggle());
+    await user.click(header('Cycle'));
+    expect(rows('Cycle')).toEqual(['No cycle', 'Current', 'Upcoming', 'Cycle 3', 'Cycle 2', 'Cycle 1']);
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Cycle 2' }));
+    expect(bar().getByText('Cycle 2')).toBeTruthy();
+    // "No cycle" stands alone: it takes the cycle off.
+    await user.click(within(panel()).getByRole('checkbox', { name: 'No cycle' }));
+    expect((within(panel()).getByRole('checkbox', { name: 'Cycle 2' }) as HTMLInputElement).checked).toBe(false);
+    expect(window.location.search).toBe('?f=cycle%3Aempty');
+  });
+
+  it('has the Creator section with the people who can see the issues, and My issues keeps Cycle (no cycle list: it spans teams)', async () => {
+    const user = open('mine');
+    await user.click(toggle());
+    await user.click(header('Cycle'));
+    expect(rows('Cycle')).toEqual(['No cycle', 'Current', 'Upcoming']);
+    await user.click(header('Creator'));
+    expect(rows('Creator').length).toBeGreaterThan(0);
+  });
+});
+
 describe('which sections a page has', () => {
   it('a project’s list has no Project section (every issue is in it)', async () => {
     const user = open('project');
     await user.click(toggle());
     expect(within(panel()).queryByRole('button', { name: 'Project' })).toBeNull();
-    expect(within(panel()).getAllByRole('heading', { level: 3 })).toHaveLength(4);
+    expect(within(panel()).getAllByRole('heading', { level: 3 })).toHaveLength(9);
   });
 
   it('a team with one project has no Project section either', async () => {
@@ -278,7 +371,17 @@ describe('which sections a page has', () => {
     const names = within(panel())
       .getAllByRole('heading', { level: 3 })
       .map((h) => h.textContent);
-    expect(names).toEqual(['Status', 'Priority', 'Label', 'Project']);
+    expect(names).toEqual([
+      'Status',
+      'Priority',
+      'Label',
+      'Creator',
+      'Project',
+      'Cycle',
+      'Due date',
+      'Created',
+      'Updated',
+    ]);
     await user.click(header('Project'));
     const projects = within(screen.getByRole('group', { name: 'Project' }))
       .getAllByRole('checkbox')
@@ -301,7 +404,7 @@ describe('the filters panel as an overlay', () => {
     await user.click(toggle());
     const dialog = await screen.findByRole('dialog', { name: 'Filters' });
     expect(screen.queryByRole('complementary')).toBeNull();
-    expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(5);
+    expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(10);
     expect(within(dialog).getByRole('button', { name: 'Close filters' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Show 5 issues' })).toBeTruthy();
     await user.click(within(dialog).getByRole('checkbox', { name: 'Todo' }));

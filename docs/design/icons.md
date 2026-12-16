@@ -148,9 +148,11 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/link` | Copy link | `link` (`IconLink`) | `link` | `15:7758`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/sparkles` | Copy prompt (menu, `⌘K`, issue header button) | `sparkles` (`IconSparkles`) | `sparkles` | `15:7759`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/calendar` | Due date (board card details, issue properties) | `calendar` (`IconCalendar`) | `calendar` | `15:7760`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
-| `icon/subtask` | Sub-issue count on board cards | `subtask` (`IconSubtask`) | `list.bullet.indent` | `15:7761`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
+| `icon/subtask` | Sub-issue count on board cards, "Add existing issue…" (#451) | `subtask` (`IconSubtask`) | `list.bullet.indent` | `15:7761`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
 | `icon/blocked` | Blocked mark on list rows and board cards (P15, #429), "Mark as blocked by…", "Mark as blocking…" | `ban` (`IconBan`) | `nosign` | No Figma component yet (relations have no frame). Drawn at 14 px on rows and cards, 16 px in menus |
 | `icon/arrow-merge` | Mark as duplicate of… (#429) | `arrow-merge` (`IconArrowMerge`) | `arrow.triangle.merge` | No Figma component yet. "Relate to…" uses `icon/link` |
+| `icon/corner-left-up` | Set parent… (#451) | `corner-left-up` (`IconCornerLeftUp`) | `arrow.turn.left.up` | No Figma component yet (no frame) |
+| `icon/unlink` | Remove parent (#451) | `unlink` (`IconUnlink`) | `link.badge.minus` | No Figma component yet (no frame) |
 | `icon/alert-triangle` | Error and warning (#36, #39) | `alert-triangle` (`IconAlertTriangle`) | `exclamationmark.triangle` | `7:4559` |
 | `icon/info-circle` | Information (#36) | `info-circle` (`IconInfoCircle`) | `info.circle` | `7:4560` |
 | `icon/cloud-off` | Offline (#39) | `cloud-off` (`IconCloudOff`) | `icloud.slash` | `7:4561` |

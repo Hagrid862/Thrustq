@@ -5,6 +5,7 @@
  * no position to choose and `↑` `↓` do nothing but say so.
  */
 import type { IssueStatus } from '@thrustq/shared';
+import { type FilterableIssue, type IssueFilters, isFiltering, matchesFilters } from '../filters/model';
 import { WORKFLOW_STATUS_ORDER } from '../store';
 
 /** A card that is picked up: the issue, the ID people read and the status it would land in if it were dropped now. */
@@ -24,6 +25,20 @@ export function liftedChange(lift: Lift, currentStatus: IssueStatus): IssueStatu
   return lift.target === currentStatus ? null : lift.target;
 }
 
+/**
+ * Whether the card would be hidden by the active filter once it has `status`: the board shows only the cards that match,
+ * so a drop into a status the filter leaves out takes the card off the board. Always `false` without a filter.
+ */
+export function hiddenByFilter(
+  issue: FilterableIssue,
+  status: IssueStatus,
+  filters: IssueFilters | undefined,
+  labelIds: (issue: FilterableIssue) => readonly string[],
+): boolean {
+  if (!filters || !isFiltering(filters)) return false;
+  return !matchesFilters({ ...issue, status }, filters, labelIds);
+}
+
 /** What the live region says, in the words of the pointer drag's announcements (`dragAnnouncements`). */
 export const liftSays = {
   pickedUp: (key: string) => `Picked up ${key}. Left and right arrows choose a status, Space drops it, Escape cancels.`,
@@ -31,6 +46,7 @@ export const liftSays = {
   edge: (statusName: string) => `Still over ${statusName}: there is no status further that way.`,
   order: 'A card sits in its column by priority, then newest. Left and right arrows choose a status.',
   moved: (key: string, statusName: string) => `Moved ${key} to ${statusName}.`,
+  movedHidden: (key: string, statusName: string) => `${key} moved to ${statusName}, hidden by the filter.`,
   stays: (key: string, statusName: string) => `${key} stays in ${statusName}.`,
   canceled: (key: string, statusName: string) => `Move canceled. ${key} stays in ${statusName}.`,
   gone: (key: string) => `${key} is no longer on the board. Move canceled.`,

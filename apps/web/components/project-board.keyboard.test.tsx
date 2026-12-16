@@ -9,6 +9,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { IssuePriority, SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { filtersFromFields, type IssueFilters } from '../lib/filters/model';
 import { openLocalDatabase } from '../lib/local-db';
 import { ANA, id, rows, useFreshIndexedDb, WEB, WORKSPACE } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
@@ -45,7 +46,10 @@ function issue(n: number, overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'i
 
 let engines: SyncEngine[] = [];
 
-async function open(issues: SyncRow<'issue'>[], { connected = true }: { connected?: boolean } = {}) {
+async function open(
+  issues: SyncRow<'issue'>[],
+  { connected = true, filters }: { connected?: boolean; filters?: IssueFilters } = {},
+) {
   const { db } = await openLocalDatabase(ANA, WORKSPACE);
   const store = new Store();
   const server = fakeServer();
@@ -83,7 +87,7 @@ async function open(issues: SyncRow<'issue'>[], { connected = true }: { connecte
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={connected ? engine : null}>
-          <ProjectBoard projectId={WEB} workspace="acme" />
+          <ProjectBoard projectId={WEB} workspace="acme" filters={filters} />
         </SyncEngineProvider>
       </SyncIdentityProvider>
     </StoreProvider>
@@ -369,6 +373,29 @@ describe('the keyboard drag', () => {
     expect(selectedTitle()).toBe('Task 1');
     await waitFor(() => expect(focusedTitle()).toBe('Task 1'));
     expect(column('In Review 1 issue').getAttribute('data-drop-target')).toBeNull();
+  });
+
+  it('says a dropped card is hidden by the filter when its new status is one the filter leaves out', async () => {
+    const { user, server } = await open([issue(1), issue(2), issue(3, { status: 'in_progress' })], {
+      filters: filtersFromFields({ status: ['todo', 'in_progress'] }),
+    });
+    await user.keyboard('{ArrowDown} ');
+    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(said()).toBe('Over Done.');
+    await user.keyboard(' ');
+    expect(said()).toBe('WEB-1 moved to Done, hidden by the filter.');
+    await expect.poll(() => server.runs.size).toBe(1);
+    // The card left the board with its move: nothing in any column is Task 1.
+    await waitFor(() => expect(document.body.textContent).not.toContain('Task 1'));
+  });
+
+  it('keeps the plain announcement when the filter still shows the card where it lands', async () => {
+    const { user } = await open([issue(1), issue(2)], {
+      filters: filtersFromFields({ status: ['todo', 'in_progress'] }),
+    });
+    await user.keyboard('{ArrowDown} {ArrowRight} ');
+    expect(said()).toBe('Moved WEB-1 to In Progress.');
+    await waitFor(() => expect(titlesIn('In Progress 1 issue')).toEqual(['Task 1']));
   });
 
   it('can reach every status from every other, so every drag has a keyboard equivalent', async () => {

@@ -1,3 +1,4 @@
+import { issueFilterClock } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { filtersFromFields } from '../filters/model';
 import { hiddenByFilter, type Lift, liftedChange, liftSays, stepTarget } from './keyboard-drag';
@@ -41,7 +42,17 @@ describe('liftedChange', () => {
 });
 
 describe('hiddenByFilter', () => {
-  const issue = { status: 'todo', priority: 'high', assignee_id: null, project_id: 'p1' } as const;
+  const issue = {
+    status: 'todo',
+    priority: 'high',
+    assignee_id: null,
+    project_id: 'p1',
+    creator_id: 'u1',
+    due_date: null,
+    cycle_id: null,
+    created_at: '2026-12-01T00:00:00.000Z',
+    updated_at: '2026-12-01T00:00:00.000Z',
+  } as const;
   const noLabels = () => [];
 
   it('is true when the filter leaves out the status the card lands in', () => {
@@ -54,6 +65,18 @@ describe('hiddenByFilter', () => {
     const filters = filtersFromFields({ status: ['done'], priority: ['urgent'] });
     expect(hiddenByFilter(issue, 'done', filters, noLabels)).toBe(true);
     expect(hiddenByFilter({ ...issue, priority: 'urgent' }, 'done', filters, noLabels)).toBe(false);
+  });
+
+  it('reads the cycle and the dates with the context of the board, so a card that stays is not called hidden', () => {
+    const filters = filtersFromFields({ cycle: ['current'] });
+    const inCycle = { ...issue, cycle_id: 'c1' };
+    const context = {
+      clock: issueFilterClock(new Date('2026-12-16T12:00:00Z'), 'UTC'),
+      cycleOf: () => ({ starts_on: '2026-12-14', ends_on: '2026-12-20' }),
+    };
+    expect(hiddenByFilter(inCycle, 'done', filters, noLabels, context)).toBe(false);
+    // Without the context no cycle is known, which is how the check read before the cycle filter existed.
+    expect(hiddenByFilter(inCycle, 'done', filters, noLabels)).toBe(true);
   });
 
   it('is false without a filter, or with an empty one', () => {

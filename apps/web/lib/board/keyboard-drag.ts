@@ -4,7 +4,7 @@
  * drag (#192): a drop changes only the status, and inside a column the order stays priority, then newest, so there is
  * no position to choose and `↑` `↓` do nothing but say so.
  */
-import type { IssueStatus } from '@thrustq/shared';
+import type { IssueFilterContext, IssueStatus } from '@thrustq/shared';
 import { type FilterableIssue, type IssueFilters, isFiltering, matchesFilters } from '../filters/model';
 import { WORKFLOW_STATUS_ORDER } from '../store';
 
@@ -27,16 +27,18 @@ export function liftedChange(lift: Lift, currentStatus: IssueStatus): IssueStatu
 
 /**
  * Whether the card would be hidden by the active filter once it has `status`: the board shows only the cards that match,
- * so a drop into a status the filter leaves out takes the card off the board. Always `false` without a filter.
+ * so a drop into a status the filter leaves out takes the card off the board. Always `false` without a filter. `context`
+ * is the one the board filters with (`filterContext`): the date and cycle conditions read the clock and the cycles' dates.
  */
 export function hiddenByFilter(
   issue: FilterableIssue,
   status: IssueStatus,
   filters: IssueFilters | undefined,
   labelIds: (issue: FilterableIssue) => readonly string[],
+  context?: IssueFilterContext,
 ): boolean {
   if (!filters || !isFiltering(filters)) return false;
-  return !matchesFilters({ ...issue, status }, filters, labelIds);
+  return !matchesFilters({ ...issue, status }, filters, labelIds, context);
 }
 
 /** What the live region says, in the words of the pointer drag's announcements (`dragAnnouncements`). */

@@ -8,7 +8,7 @@ The local copy keeps the app working through a connection drop. A **service work
 
 | Request | What the worker does |
 | --- | --- |
-| A page of a workspace (`/{slug}/…`, a navigation) | **Network first.** Online, the server's answer is the answer, and a copy is kept. Only when the network fails, the kept copy of this address is served. A page that was never opened gets the kept `/{slug}/my-issues` of the same workspace, if there is one (the app routes on from there). |
+| A page of a workspace (`/{slug}/…`, a navigation) | **Network first.** Online, the server's answer is the answer, and a copy is kept. Only when the network fails, the kept copy of this address is served. A page that was never opened gets a **redirect (302) to the kept `/{slug}/my-issues`** of the same workspace, if there is one; the redirected navigation is then answered from the cache, so the address matches the page. (Serving the start page's HTML under the other address would not work: the app takes the address as given and does not route on, so it would show My issues under the wrong URL.) |
 | A built file (`/_next/static/…`) | **Cache first.** The file name has a hash, so a kept file is always the right one. |
 | Everything else: `/api/*`, the RSC fetches of client navigations, `/_next/image`, writes, other origins, `/sign-in`, `/invite`, `/unsubscribe`, `/dev`, `/` and `/{slug}` (they redirect) | **Not answered by the worker.** The request goes to the network as if there was no worker. |
 
@@ -44,7 +44,7 @@ What a kept page holds: the rendered shell of the address (the workspace slug, t
 ## Tests
 
 - **Unit** (`lib/offline/*.test.ts`): which addresses are kept (and that every top-level folder of `app/` that is not a workspace is excluded: a new one fails `config.test.ts` until it is listed in `lib/offline/config.ts`), network first and the fallback, headers of a kept page unchanged, no redirect, error or non-HTML page kept, the API and RSC requests not answered, the 60-page limit, the warm message, install and activation (old caches dropped, others kept), the script run alone in an empty scope (it must stay self-contained). `sign-out.test.ts` and `session-gate.test.tsx` cover the two call sites, `security-headers.test.ts` the matcher and the policy.
-- **E2E** (`apps/e2e/tests/offline-reload.spec.ts`, on the production images): a person on a loaded page goes offline, changes an issue, reloads and sees the list with the change, comes back online and the other person has it; a new tab opens offline; no answer of the API is in the cache; sign-out deletes the shell, and offline the address no longer opens; no Content Security Policy violation in any of them.
+- **E2E** (`apps/e2e/tests/offline-reload.spec.ts`, on the production images): a person on a loaded page goes offline, changes an issue, reloads and sees the list with the change, comes back online and the other person has it; a new tab opens a kept page offline, and an address never opened ends on the start page with its address and heading (the redirect, checked in Chromium); no answer of the API is in the cache; sign-out deletes the shell, and offline the address no longer opens; no Content Security Policy violation in any of them.
 - **Not tested end to end: a new deploy.** It needs two builds of the web image. The unit tests cover the parts (a new build has a new cache name, activation drops the old one, a page is never served from the cache while the network answers).
 
 ## Adding to it
@@ -59,6 +59,6 @@ Written in the pull request of #457; the product's owner decides:
 
 - Whether **removal from the workspace** (a `404` from sync, which deletes the local database) should also delete the kept shell. ADR 0002 names sign-out only, so only sign-out does.
 - **Firefox and Safari** were not tried (the E2E suite is Chromium): see the note on `worker-src` above.
-- **Offline only for pages already opened.** A first visit offline, and an address never opened in this browser, do not work; the fallback shows the workspace start page for an unvisited address of a workspace that has one kept.
+- **Offline only for pages already opened.** A first visit offline, and an address never opened in this browser, do not work; an unvisited address of a workspace that has its start page kept is redirected to that start page (not to the page asked for).
 - A tab left open on the old build **loses its lazy chunks** when the new worker deletes the old cache, if the server no longer has them either (the same as a deploy without a worker; Next.js reloads the page on a failed chunk).
 - **The server answering `502`/`503` during a deploy** shows the error, not the kept page: the cache is used when the request fails, not when the server answers. Falling back on a gateway error would show the old shell while a deploy runs.

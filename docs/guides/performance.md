@@ -220,13 +220,13 @@ The `/dev/*` pages (design catalogue, test boards) and the error pages are left 
 
 ### The budget
 
-`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not.
+`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. `total` was raised from 780 to 800 kB with the offline shell (#457): the page-side registration and its helpers, about 1.7 kB gzip, on top of what `dev` had grown to (778.6 kB) put it just over.
 
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.1 kB (172,118 B) | 185 kB (189,440 B) |
 | `route` | 489.7 kB (501,481 B), `/[workspace]/views/[viewId]` | 540 kB (552,960 B) |
-| `total` | 704.5 kB (721,373 B) | 780 kB (798,720 B) |
+| `total` | 780.3 kB (about 799,000 B) | 800 kB (819,200 B) |
 | `chunk` | 71.8 kB (73,503 B) | 80 kB (81,920 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

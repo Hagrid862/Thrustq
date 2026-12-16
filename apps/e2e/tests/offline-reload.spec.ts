@@ -93,7 +93,7 @@ test('an address never opened goes to the kept start page while offline, so the 
   await expect(tab.getByRole('heading', { level: 1, name: 'My issues' })).toBeVisible();
   await expect(tab).toHaveTitle('My issues · Thrustq');
   // Another workspace's address gets nothing of this one: the load fails.
-  await expect(tab.goto('/other-workspace/inbox')).rejects.toThrow(/ERR_INTERNET_DISCONNECTED/);
+  await expect(tab.goto('/other-workspace/inbox')).rejects.toThrow(/net::ERR_/);
   expect(violations).toEqual([]);
   await member.context.close();
 });

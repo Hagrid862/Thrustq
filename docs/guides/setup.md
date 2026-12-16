@@ -206,6 +206,9 @@ What it writes, by default:
 | Issues | 1,000, weighted over the projects (the largest, `APP` and `API`, get about 200 each), in all six statuses and five priorities, 70 % assigned, about 8 % sub-issues (one level), 15 % of the open ones with a due date |
 | Comments | about 1,200: half the issues have none, a few have a thread of 7 to 12 |
 | Activity | about 3,900 entries: `issue_created`, `label_added`, `status_changed` and `comment_created` |
+| Cycles | 36: 12 a team, each 4 weeks (the longest allowed) from Monday 5 January 2026. **Every team has cycles turned off** ([P3](../roadmap-post-mvp.md#decisions): they stay readable): the hourly cycle job skips a team with cycles off, so it never rolls the seeded issues over, and the seed needs no clock. The cycle pages open by their address (`/seed/team/<id>/cycles`); "Current cycle" is not in the sidebar. 85 % of the issues are in the cycle of their team that holds their creation date |
+| Relations | about 80, 8 % of the issues on each project, between two issues of one project: `blocks` (50 %), `related` (35 %) and `duplicate_of` (15 %) |
+| Notifications | 600: 500 for the owner and 100 for Ben (`commented`, `assigned` and `status_changed`, about 30 % unread), each about an issue the person sees and none left for the email digest. Half of them come with a subscription of that person to the issue |
 
 Every person, assignee and commenter can see the project the issue is in (the [permission rule](../architecture/data-model.md#the-permission-rule)). Aliases, the project counters (`next_issue_number`), assignment markers and the change log are written as an `issue.create` would leave them, so a pull from nothing returns the whole workspace a person may see, and a pull from a cursor returns the same rows as changes. Each row is written through the change writer in one transaction: a failed seed leaves nothing behind.
 
@@ -223,7 +226,7 @@ pnpm --filter @thrustq/api seed --issues 5000 --seed 7 --reset
 
 Guards: the command refuses to run when `NODE_ENV=production` or a Railway variable (`RAILWAY_ENVIRONMENT`, `RAILWAY_PROJECT_ID`, …) is set, and when the database already has a person or a workspace (an error that names `--reset`). The production image contains the file, but a deployed service refuses it for those two reasons. `nest build` empties `dist`, so don't run it while `pnpm dev` is running.
 
-The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random source in `src/common/random.ts`; [Performance](performance.md#measured-success-criteria-6-and-7) says how it is used to measure the success criteria. `seed.spec.ts` checks that it is deterministic, that nobody is given a project they can't see, and that a pull as the owner returns every row.
+The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random source in `src/common/random.ts`; [Performance](performance.md#measured-success-criteria-6-and-7) says how it is used to measure the success criteria. `seed.spec.ts` checks that it is deterministic, that nobody is given a project they can't see, and that a pull as the owner returns every row. The cycles, relations, notifications and subscriptions ([#459](https://github.com/Hagrid862/Thrustq/issues/459)) are made after the issues, from a random source of their own (the seed mixed with a constant), so the 1,000 issues, their comments and their ids are exactly the ones the [performance guide](performance.md) was first measured on; only the `cycle_id` of the issues is new.
 
 ### Property-based sync tests
 

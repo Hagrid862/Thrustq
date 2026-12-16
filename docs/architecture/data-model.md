@@ -401,7 +401,7 @@ Post-MVP decision P5 ([roadmap](../roadmap-post-mvp.md#decisions)), [#444](https
 - **Who receives it.** A shared view is a row of the team scope ([sync scopes](#sync-scopes)): every current member of the team and every owner of the workspace; for a view of a project, only those of them who also see the project, so a private project's id and a view's name are not sent to a team member outside it. A person who leaves the team (or loses the project) is told to purge it, the creator too, and gets it back by bootstrap when they return. A personal view stays personal: nobody else receives it.
 - **What it shows.** Issues the reader can see, whatever the creator sees: the view is a set of filters and a scope, evaluated on the reader's own copy. The ids inside `filters` (labels, people, projects) are not checked at all, as before.
 - **Older clients** ignore the new column, and (the user scope being what they know) list only the views whose `user_id` is the person's.
-- **Left open (P5 says nothing).** A creator who loses the team keeps the view on the server but cannot see, change or delete it, and the team keeps it; nobody else may take it over or remove it. Ids of private projects, labels and people inside the `filters` of a view shared with a team are sent to every reader of the view.
+- **Left open (P5 says nothing).** A creator who loses the team (or the project) no longer receives the view, so their client holds nothing to change, share or delete it with, though the server would still take their mutation; the team keeps it, and nobody else may take it over or remove it. Ids of private projects, labels and people inside the `filters` of a view shared with a team are sent to every reader of the view.
 
 ##### Filters v2
 

@@ -131,6 +131,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/subscribe` | Subscribe (issue header, `⌘K`) | `bell` (`IconBell`) | `bell` | The same bell as the Inbox: it is the action, not a place. Not in Figma (#442) |
 | `icon/unsubscribe` | Unsubscribe (issue header, `⌘K`) | `bell-off` (`IconBellOff`) | `bell.slash` | Not in Figma (#442), SF Symbol to verify |
 | `icon/notification-settings` | Notifications (workspace menu) | `bell-cog` (`IconBellCog`) | `bell.badge` | A bell with a cog, to tell it from the Inbox. Not in Figma (#442), SF Symbol to verify |
+| `icon/webhook` | Webhooks (workspace menu, owners) | `webhook` (`IconWebhook`) | `point.3.connected.trianglepath.dotted` | Not in Figma (#446), SF Symbol to verify |
 | `icon/invite` | Invite people | `user-plus` (`IconUserPlus`) | `person.badge.plus` | |
 | `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |

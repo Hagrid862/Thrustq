@@ -41,9 +41,13 @@ import {
   syncEntities,
   WEBHOOK_DISABLED_REASON_MAX_LENGTH,
   WEBHOOK_URL_MAX_LENGTH,
+  type WebhookDeliveryEvent,
+  type WebhookDeliveryOrigin,
   type WebhookEvent,
   WORKSPACE_SLUG_PATTERN,
   type WorkspaceRole,
+  webhookDeliveryEventSchema,
+  webhookDeliveryOriginSchema,
   webhookEventSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
@@ -1197,14 +1201,22 @@ export const webhookDelivery = pgTable(
       .notNull()
       .references(() => webhook.id, { onDelete: 'cascade' }),
     eventId: uuid().notNull(),
-    eventType: text().$type<WebhookEvent>().notNull(),
-    /** 1 for the first try. */
+    /** The event, or `ping` for a test event (#446). */
+    eventType: text().$type<WebhookDeliveryEvent>().notNull(),
+    /**
+     * Where the attempt came from (#446): `schedule` (the change log, with its retries) or a manual `redeliver` or `ping`.
+     * Only a scheduled attempt is retried and counts toward the failures in a row that turn a webhook off.
+     */
+    origin: text().$type<WebhookDeliveryOrigin>().notNull().default('schedule'),
+    /** 1 for the first try. A manual send has the next free number of its event. */
     attempt: integer().notNull(),
     /** Null when there was no answer (a refused address, a timeout). */
     statusCode: integer(),
     /** A short description of why the attempt failed, never the secret or a signature. */
     error: text(),
     durationMs: integer(),
+    /** When the request was made (#446). Null until then, and on a row from before the column. */
+    attemptedAt: timestamp({ withTimezone: true }),
     /** When the next attempt is due: null once delivered or given up. */
     nextAttemptAt: timestamp({ withTimezone: true }),
     deliveredAt: timestamp({ withTimezone: true }),
@@ -1217,7 +1229,8 @@ export const webhookDelivery = pgTable(
     index('webhook_delivery_next_attempt_at_idx')
       .on(t.nextAttemptAt)
       .where(sql`${t.nextAttemptAt} is not null and ${t.deliveredAt} is null`),
-    check('webhook_delivery_event_type_check', isOneOf(t.eventType, webhookEventSchema.options)),
+    check('webhook_delivery_event_type_check', isOneOf(t.eventType, webhookDeliveryEventSchema.options)),
+    check('webhook_delivery_origin_check', isOneOf(t.origin, webhookDeliveryOriginSchema.options)),
     check('webhook_delivery_attempt_check', sql`${t.attempt} >= 1`),
     check('webhook_delivery_status_code_check', sql`${t.statusCode} is null or ${t.statusCode} between 100 and 599`),
     check('webhook_delivery_duration_ms_check', sql`${t.durationMs} is null or ${t.durationMs} >= 0`),

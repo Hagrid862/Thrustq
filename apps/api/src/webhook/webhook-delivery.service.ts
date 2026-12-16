@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import type { WebhookEvent } from '@thrustq/shared';
+import type { WebhookDeliveryEvent, WebhookDeliveryOrigin, WebhookEvent } from '@thrustq/shared';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, min, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock } from '../common/clock.js';
@@ -42,6 +42,12 @@ import { signatureHeader } from './webhook-signature.js';
 //      the SSRF guard. A failure writes the next attempt as a new row, due by the retry schedule (8 attempts over about
 //      24 hours); an event that fails all of them is given up, and 20 events in a row given up turn the webhook off.
 //
+// An owner's "Redeliver" and "Send test event" (#446, `webhook-manual.service.ts`) only queue a row, with origin
+// `redeliver` or `ping`, due now. The same job picks it up, so it goes through this very path: the lane (one request in
+// flight per webhook), the lease, the signature and the SSRF guard. A manual row is one attempt: it has no retry and
+// it does not touch the count of failures in a row, in either direction.
+//
+
 // Nothing here logs a secret, a signature, a body, or what a receiver answered.
 
 export const webhookDispatchJob = defineJob({
@@ -103,7 +109,8 @@ interface DueDelivery {
   readonly id: string;
   readonly webhookId: string;
   readonly eventId: string;
-  readonly eventType: WebhookEvent;
+  readonly eventType: WebhookDeliveryEvent;
+  readonly origin: WebhookDeliveryOrigin;
   readonly attempt: number;
 }
 
@@ -376,6 +383,7 @@ export class WebhookDelivery implements OnModuleInit {
           webhookId: webhookDelivery.webhookId,
           eventId: webhookDelivery.eventId,
           eventType: webhookDelivery.eventType,
+          origin: webhookDelivery.origin,
           attempt: webhookDelivery.attempt,
         })
         .from(webhookDelivery)
@@ -413,13 +421,12 @@ export class WebhookDelivery implements OnModuleInit {
       await this.disable(hook.id, REASON_SECRET_UNREADABLE);
       return;
     }
-    const source = await this.eventOf(delivery);
-    if (!source) return void (await this.close(delivery.id, 'skipped:gone'));
-    const built = await this.payloads.build(hook.createdBy, hook.workspaceId, source);
-    if ('skipped' in built) return void (await this.close(delivery.id, `skipped:${built.skipped}`));
+    const payload = await this.payloadOf(hook, delivery);
+    if ('skipped' in payload) return void (await this.close(delivery.id, `skipped:${payload.skipped}`));
 
-    const body = JSON.stringify(built.payload);
+    const body = JSON.stringify(payload);
     const timestamp = Math.floor(this.clock.now().getTime() / 1000);
+    const attemptedAt = this.clock.now();
     const result = await this.sender({
       url: hook.url,
       body,
@@ -429,10 +436,42 @@ export class WebhookDelivery implements OnModuleInit {
         'Thrustq-Delivery': delivery.id,
       },
     });
-    await this.record(hook, delivery, result);
+    await this.record(hook, delivery, result, attemptedAt);
   }
 
-  private async eventOf(delivery: DueDelivery): Promise<WebhookEventSource | null> {
+  /**
+   * What is sent for this attempt. An event is read from the change log and built as the creator sees it now. The
+   * `ping` of "Send test event" is about no issue: it carries only the id of the webhook, so there is nothing to hide.
+   */
+  private async payloadOf(
+    hook: WebhookRow,
+    delivery: DueDelivery,
+  ): Promise<
+    | {
+        id: string;
+        type: WebhookDeliveryEvent;
+        created_at: string;
+        workspace_id: string;
+        data: Record<string, unknown>;
+      }
+    | { skipped: 'gone' | 'not_visible' }
+  > {
+    if (delivery.eventType === 'ping') {
+      return {
+        id: delivery.eventId,
+        type: 'ping',
+        created_at: this.clock.now().toISOString(),
+        workspace_id: hook.workspaceId,
+        data: { webhook_id: hook.id },
+      };
+    }
+    const source = await this.eventOf(delivery.eventId, delivery.eventType);
+    if (!source) return { skipped: 'gone' };
+    const built = await this.payloads.build(hook.createdBy, hook.workspaceId, source);
+    return 'skipped' in built ? built : built.payload;
+  }
+
+  private async eventOf(eventId: string, type: WebhookEvent): Promise<WebhookEventSource | null> {
     const [row] = await this.database.db
       .select({
         id: activityEvent.id,
@@ -443,8 +482,8 @@ export class WebhookDelivery implements OnModuleInit {
         createdAt: activityEvent.createdAt,
       })
       .from(activityEvent)
-      .where(eq(activityEvent.id, delivery.eventId));
-    return row ? { ...row, type: delivery.eventType } : null;
+      .where(eq(activityEvent.id, eventId));
+    return row ? { ...row, type } : null;
   }
 
   /** The row has no further attempt: it was not sent, for a reason that is not a failure of the receiver. */
@@ -456,11 +495,13 @@ export class WebhookDelivery implements OnModuleInit {
   }
 
   /** Writes what the attempt did, and what follows: delivered, the next attempt, or given up. */
-  private async record(hook: WebhookRow, delivery: DueDelivery, result: SendResult): Promise<void> {
+  private async record(hook: WebhookRow, delivery: DueDelivery, result: SendResult, attemptedAt: Date): Promise<void> {
     const now = this.clock.now();
     const delivered = result.error === null;
-    const next = delivered ? null : nextAttemptAt(delivery.attempt, now);
-    const givenUp = !delivered && next === null && delivery.attempt >= WEBHOOK_MAX_ATTEMPTS;
+    // A redelivery and a test event are one attempt each: no retry, and no count toward the events given up in a row.
+    const scheduled = delivery.origin === 'schedule';
+    const next = delivered || !scheduled ? null : nextAttemptAt(delivery.attempt, now);
+    const givenUp = scheduled && !delivered && next === null && delivery.attempt >= WEBHOOK_MAX_ATTEMPTS;
     let failures = hook.consecutiveFailures;
     await this.database.transaction(async (tx) => {
       await tx
@@ -469,6 +510,7 @@ export class WebhookDelivery implements OnModuleInit {
           statusCode: result.statusCode,
           error: result.error,
           durationMs: result.durationMs,
+          attemptedAt,
           nextAttemptAt: null,
           deliveredAt: delivered ? now : null,
         })
@@ -485,7 +527,7 @@ export class WebhookDelivery implements OnModuleInit {
           })
           .onConflictDoNothing();
       }
-      if (delivered && hook.consecutiveFailures > 0) {
+      if (scheduled && delivered && hook.consecutiveFailures > 0) {
         await tx
           .update(webhook)
           .set({ consecutiveFailures: 0, updatedAt: keepUpdatedAt })

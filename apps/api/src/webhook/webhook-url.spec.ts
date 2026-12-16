@@ -18,6 +18,19 @@ describe('the address of a webhook', () => {
     expect(webhookUrlProblem('http://localhost:4000/hook', true)).toMatch(/https/);
   });
 
+  it('refuses a username or a password, with or without a value, in both modes (#527)', () => {
+    for (const production of [true, false]) {
+      for (const value of [
+        'https://user:pw@hooks.example.test/hook',
+        'https://user@hooks.example.test/hook',
+        'https://:pw@hooks.example.test/hook',
+        'http://user:pw@localhost:4000/hook',
+      ]) {
+        expect(webhookUrlProblem(value, production), value).toMatch(/username/);
+      }
+    }
+  });
+
   it('refuses every other scheme and every other http host, in both modes', () => {
     for (const production of [true, false]) {
       for (const value of [

@@ -591,18 +591,20 @@ Index `(workspace_id, created_at)`.
 
 #### `webhook_delivery`
 
-One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
+One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)) and listed by the settings page of #446 ([the log](../guides/api.md#the-delivery-log-the-test-event-and-redelivery)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `webhook_id` | `uuid` | FK `webhook`, `ON DELETE CASCADE` |
 | `event_id` | `uuid` | The id of the event, the same for every attempt of it (what the receiver deduplicates on) |
-| `event_type` | `text` | One of the six events (check) |
+| `event_type` | `text` | One of the six events, or `ping`, the test event of #446 (check, migration 0025) |
+| `origin` | `text` | Default `schedule`. `schedule` (the change log, with its retries), `redeliver` or `ping` (an owner asked, #446): only `schedule` is retried and counts toward the failures in a row (check, migration 0025) |
 | `attempt` | `integer` | 1 for the first try (check `>= 1`). U `(webhook_id, event_id, attempt)` |
 | `status_code` | `integer` | Null when there was no answer. 100 to 599 (check) |
 | `error` | `text` | Null. Why an attempt failed. Never the secret or a signature |
 | `duration_ms` | `integer` | Null. At least 0 (check) |
+| `attempted_at` | `timestamptz` | Null. When the request was made (#446, migration 0025): the time the log shows, because `created_at` of a retry is when the one before failed. Null until then and on a row from before the column |
 | `next_attempt_at` | `timestamptz` | Null once delivered or given up |
 | `delivered_at` | `timestamptz` | Null until delivered |
 | `created_at` | `timestamptz` | |

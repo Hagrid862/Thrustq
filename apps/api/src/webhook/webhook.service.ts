@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   type CreateWebhook,
   type UpdateWebhook,
@@ -110,6 +110,9 @@ export class WebhookService {
       if (input.teamId) await this.permissions.assertCanSeeTeam(tx, actor, input.teamId);
       // A webhook turned back on sends what happens from then on: what happened while it was off is not replayed.
       const resumed = input.enabled === true && !current.enabled;
+      // Turned on with a creator who is no longer an owner, the delivery job would turn it off again within 10 seconds
+      // and send another email (#527). Say so now: an owner takes it over first.
+      if (resumed) await this.assertCreatorIsOwner(tx, current);
       const [row] = await tx
         .update(webhook)
         .set({
@@ -134,6 +137,23 @@ export class WebhookService {
       const row = await this.lock(tx, actor, webhookId);
       await tx.delete(webhook).where(eq(webhook.id, webhookId));
       this.logger.log(`webhook ${row.id} deleted`);
+      return toWebhook(row);
+    });
+  }
+
+  /**
+   * `POST /api/webhooks/{webhookId}/take-over` (#446, #527): the signed-in owner becomes the creator, the person whose
+   * visibility the webhook acts with (P12). It is how a webhook whose creator is no longer an owner is revived. Owners
+   * see every project, so the change shows nobody anything new. It does not turn the webhook on: that is its own
+   * step, which now works.
+   */
+  async takeOver(userId: string, webhookId: string): Promise<Webhook> {
+    return this.database.transaction(async (tx) => {
+      const actor = await this.ownerActor(tx, userId);
+      await this.lock(tx, actor, webhookId);
+      const [row] = await tx.update(webhook).set({ createdBy: userId }).where(eq(webhook.id, webhookId)).returning();
+      if (!row) throw new NotFoundException();
+      this.logger.log(`webhook ${row.id} taken over`);
       return toWebhook(row);
     });
   }
@@ -172,6 +192,16 @@ export class WebhookService {
     return parsed.href;
   }
 
+  /** 409 unless the webhook's creator is a current owner of its workspace. */
+  private async assertCreatorIsOwner(tx: Transaction, hook: WebhookRow): Promise<void> {
+    const membership = await this.permissions.findMembership(tx, {
+      userId: hook.createdBy,
+      workspaceId: hook.workspaceId,
+    });
+    if (membership?.role !== 'owner')
+      throw new ConflictException('The person who made this webhook is no longer an owner. Take it over first.');
+  }
+
   /** The `seq` the workspace's change log has reached: where a webhook starts reading (#443). */
   private async currentSeq(tx: Transaction, workspaceId: string): Promise<number> {
     const [counter] = await tx
@@ -182,7 +212,7 @@ export class WebhookService {
   }
 
   /** The person's current workspace, and the check that they are an owner of it (404 for no workspace, 403 for a member). */
-  private async ownerActor(client: Client, userId: string): Promise<Actor> {
+  async ownerActor(client: Client, userId: string): Promise<Actor> {
     const workspace = await this.permissions.currentWorkspace(client, userId);
     if (!workspace) throw new NotFoundException();
     const actor = { userId, workspaceId: workspace.id };
@@ -190,8 +220,18 @@ export class WebhookService {
     return actor;
   }
 
+  /** The webhook of the actor's workspace, not locked; a webhook of another workspace is not found. */
+  async find(client: Client, actor: Actor, webhookId: string): Promise<WebhookRow> {
+    const [row] = await client
+      .select()
+      .from(webhook)
+      .where(and(eq(webhook.id, webhookId), eq(webhook.workspaceId, actor.workspaceId)));
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+
   /** The webhook of the actor's workspace, locked until the commit; a webhook of another workspace is not found. */
-  private async lock(tx: Transaction, actor: Actor, webhookId: string): Promise<WebhookRow> {
+  async lock(tx: Transaction, actor: Actor, webhookId: string): Promise<WebhookRow> {
     const [row] = await tx
       .select()
       .from(webhook)

@@ -4,7 +4,7 @@
 
 Plain request-and-response endpoints to read and write issues, for a script, an AI agent or the MCP server. The web app does not use them: it keeps its local copy through [sync pull and push](../architecture/sync-protocol.md). Both go through the **same** rules. Every write here is one mutation of the [mutation registry](../architecture/sync-protocol.md#arguments-and-results) run by the push service, so the shared validation, the permission rule, the change log, the Activity entry and the "new" assignment marker are the web app's, not a copy of them. Every read goes through the sync pull's own visibility filter (`projectVisibleTo`).
 
-Not here, on purpose: renaming or deleting a label, creating projects or teams, archiving, deleting, moving an issue to another project or team, membership changes, webhooks, bulk endpoints, GraphQL.
+Not here, on purpose: renaming or deleting a label, creating projects or teams, archiving, deleting, moving an issue to another project or team, membership changes, bulk endpoints, GraphQL. Webhooks are managed in the web app by owners, [below](#webhooks-management-only-so-far); no token reaches them.
 
 ## Call it
 
@@ -309,6 +309,35 @@ An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, 
 - **Paging.** A cursor says where the last row of the page was. If a notification is marked read between two pages (by you or by the web app), the next page can show one again or miss one; read the pages in one go, or list again.
 - A read token is `403` on `POST`; the session cookie works on both.
 
+## Webhooks (management only so far)
+
+> Issue: [#440](https://github.com/Hagrid862/Thrustq/issues/440), part of the epic [#56](https://github.com/Hagrid862/Thrustq/issues/56). Product rules: decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions). The code is `apps/api/src/webhook/`. **Management only:** an owner can make, list, change, delete and rotate webhooks, but **nothing is delivered yet**: delivery, signing of requests, retries and the SSRF guard are [#443](https://github.com/Hagrid862/Thrustq/issues/443), and the settings page is [#446](https://github.com/Hagrid862/Thrustq/issues/446).
+
+A webhook covers the workspace or one team, for a chosen list of events: `issue.created`, `issue.updated`, `issue.moved`, `comment.created`, `comment.updated`, `comment.deleted`. It will act with its creator's visibility (P12). The routes are for **owners of the workspace, with the browser session only**: an **API token gets `403` on every one of them** (a leaked token must not be able to point a webhook at an address of its own), a member gets `403`, a person in no workspace gets `404`. They are online only, and webhooks do not sync. Names are `camelCase`, as for [API tokens](api-tokens.md) and invitations, and every answer is `Cache-Control: no-store`.
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/webhooks` | Makes a webhook: `{ "url", "events": [...], "teamId"? }` (`teamId` null or left out is the whole workspace). Answers `201 { "webhook", "secret" }` |
+| `GET /api/webhooks` | The workspace's webhooks, newest first: `{ "webhooks": [...] }` |
+| `PATCH /api/webhooks/{webhookId}` | Changes any of `url`, `events`, `teamId` (`null`: the whole workspace) and `enabled`, at least one. Answers the webhook |
+| `DELETE /api/webhooks/{webhookId}` | Deletes the webhook and its deliveries. Answers the webhook it removed |
+| `POST /api/webhooks/{webhookId}/rotate-secret` | Makes a new secret. Answers `200 { "webhook", "secret" }` |
+
+A webhook is `{ id, url, events, teamId, enabled, disabledReason, createdById, createdAt, updatedAt }`. `createdById` is the owner whose visibility it acts with; `disabledReason` is why the **server** turned it off (null while enabled, and after a pause by an owner). `enabled: true` in a `PATCH` turns it back on and clears the reason.
+
+- **The secret is shown once (P14):** in the answer of `POST /api/webhooks` and of the rotation (`whsec_` and 43 characters), never in a list, an update, a delete, a log or an error. Only an encrypted copy is stored, so a lost secret is not recoverable: rotate it. A rotation takes effect at once: the old secret is not accepted for any later delivery, so change the receiver's copy right after the call.
+- **The key is derived from `SIGN_IN_CODE_SECRET`** (HKDF-SHA-256, a purpose of its own), so production needs no new variable. **Rotating `SIGN_IN_CODE_SECRET` rotates every webhook secret:** the stored secrets can no longer be read, and an owner has to make a new one for each webhook with `rotate-secret` ([the setup guide](setup.md#webhooks)).
+- **The url** is at most 2,048 characters and `https`. Outside production `http://localhost` is accepted too (for a receiver on your own machine). Anything else is `400 validation_failed` on `url`. This is the save-time check only: whether the address is a public one is checked at delivery, on the resolved address, at every attempt (P13, #443).
+- **Events** are 1 to 6, each at most once. A **team** must be a team of the workspace (`404` otherwise).
+- A body with another field, a malformed id or an empty `PATCH` is `400`.
+
+```bash
+# Made in the browser session (cookie): a token is refused with 403.
+curl -s -X POST "$TQ/api/webhooks" -b "$COOKIE" -H 'Content-Type: application/json' -H "Origin: $TQ" \
+  -d '{"url":"https://hooks.example.com/thrustq","events":["issue.created","comment.created"]}'
+# → { "webhook": { "id": "…", "enabled": true, … }, "secret": "whsec_…" }   copy the secret now
+```
+
 ## Who sees what
 
 Nothing here has a rule of its own: a project is visible to you when the sync pull would send it ([the permission rule](../architecture/data-model.md#the-permission-rule)), checked on every request, never cached on the token. So:
@@ -365,6 +394,7 @@ cd perf && pnpm install --ignore-workspace && API_URL=http://127.0.0.1:3399 node
 
 - Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `filter-sql.ts` (a filters v2 `filter` as SQL: the same meaning as `compileIssueFilter` in `packages/shared`, checked against it by `issue-filter.spec.ts` over fixed and random filters), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `notification-reader.service.ts`, `notification-writer.service.ts` and `notification-api.controller.ts` (the Inbox; `notification-api.spec.ts` has its contract tests), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
 - A write is `PushService.push` with one mutation. `client_id` is a hash of the person's id, `mutation_id` a hash of the person, the key and the mutation's name, so a retry meets the stored result in `client_mutation_result` and no second write happens; a request without a key gets random ids.
-- Every route has `@AllowApiToken('read')` or `@AllowApiToken('read_write')` and an entry in `apps/api/src/leak-suite/paths.ts`; `token-reach.spec.ts` and `coverage.spec.ts` fail if a route is missing or disagrees.
+- The webhook routes (`apps/api/src/webhook/`, `webhook.spec.ts` for the contract tests) are the exception: cookie-only on purpose, with an entry of `reach: 'cookie'` in `apps/api/src/leak-suite/paths.ts` and the owner matrix of `owner-actions.spec.ts`.
+- Every other route has `@AllowApiToken('read')` or `@AllowApiToken('read_write')` and an entry in `apps/api/src/leak-suite/paths.ts`; `token-reach.spec.ts` and `coverage.spec.ts` fail if a route is missing or disagrees.
 - `apps/api/src/issue-api/issue-api.spec.ts` has the contract tests of every route, the idempotency tests, the limits and the **parity test** that applies the same writes through this API and through `POST /api/sync/push` and compares the change rows, the Activity, the markers and the notifications (who is told what, #434).
 - The search is `packages/shared/src/issue-search.ts` (`fold`, `searchNeedle`, `titleRank`, `textMatch`, `snippetAround`), used by the web app's `searchIssues` (`apps/web/lib/issue/search.ts`) and by the API. Change the ranking there and both change.

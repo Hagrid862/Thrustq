@@ -3,7 +3,7 @@ import { apiErrorSchema } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assignmentMarker, notification, workspace, workspaceCounter } from '../database/schema.js';
+import { assignmentMarker, notification, webhook, workspace, workspaceCounter } from '../database/schema.js';
 import { notImplementedMutations } from '../sync/handlers/index.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation } from '../test/factories.js';
@@ -58,6 +58,9 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
   const workspaceName = async () =>
     (await database.db.select().from(workspace).where(eq(workspace.id, world.workspaceId)))[0]?.name;
 
+  /** The secrets the owner was given for the webhooks of W (#440): they must be in no other answer. */
+  const webhookSecrets: string[] = [];
+
   describe('owner endpoints', () => {
     interface EndpointCase {
       /** The route as the contract names it. */
@@ -108,6 +111,44 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: CURRENT,
         namesRow: true,
       },
+      // Webhook management (#440). Every route is owner-only; the ones that name a row of W are 404 for W's strangers.
+      {
+        route: 'POST /api/webhooks',
+        send: (who, w) =>
+          who.post('/api/webhooks', { url: webhookUrl, events: ['issue.created'], teamId: w.ids.teamT }),
+        ok: 201,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'GET /api/webhooks',
+        send: (who) => who.get('/api/webhooks'),
+        ok: 200,
+        sees: CURRENT,
+        // Names no row: another workspace's owner gets their own (empty) list, and `webhook lists` below shows it is empty.
+        namesRow: false,
+      },
+      {
+        route: 'PATCH /api/webhooks/{webhookId}',
+        send: (who) => who.patch(`/api/webhooks/${webhooks.update}`, { enabled: false }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'DELETE /api/webhooks/{webhookId}',
+        send: (who) => who.delete(`/api/webhooks/${webhooks.remove}`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/webhooks/{webhookId}/rotate-secret',
+        send: (who) => who.post(`/api/webhooks/${webhooks.rotate}/rotate-secret`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       {
         route: 'GET /api/teams/{teamId}/members/{userId}/removal-impact',
         send: (who, w) => who.get(`/api/teams/${w.ids.teamT}/members/${w.people.teamMember}/removal-impact`),
@@ -134,6 +175,17 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         teamId: world.ids.teamT,
       });
       pendingInvitationId = pending.id;
+    });
+
+    // The webhooks the routes above change: one each, made by the owner, so that the owner's own request goes last.
+    const webhookUrl = 'https://hooks.example.test/zq-leak-webhook';
+    const webhooks = { update: '', remove: '', rotate: '' };
+    beforeAll(async () => {
+      for (const name of ['update', 'remove', 'rotate'] as const) {
+        const made = await client('owner').post('/api/webhooks', { url: webhookUrl, events: ['issue.created'] });
+        webhooks[name] = made.body.webhook.id;
+        webhookSecrets.push(made.body.secret);
+      }
     });
 
     describe.each(cases)('$route', ({ send, ok, sees, namesRow }) => {
@@ -164,6 +216,42 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         const response = await send(client('owner'), world);
         expect(response.status, JSON.stringify(response.body)).toBe(ok);
       });
+    });
+  });
+
+  describe('webhooks: what a list and a refusal show', () => {
+    it('shows another workspace’s owner none of W’s webhooks, and nobody but the owner a secret, a url or a webhook id', async () => {
+      const mine = await client('owner').get('/api/webhooks');
+      expect(mine.status).toBe(200);
+      const ids = (await database.db.select().from(webhook).where(eq(webhook.workspaceId, world.workspaceId))).map(
+        (row) => row.id,
+      );
+      expect(ids.length).toBeGreaterThan(0);
+      for (const viewer of viewers) {
+        if (viewer === 'owner') continue;
+        const responses = [
+          await client(viewer).get('/api/webhooks'),
+          await client(viewer).post('/api/webhooks', { url: 'https://zq-hook.example.test/', events: ['issue.moved'] }),
+        ];
+        for (const response of responses) {
+          // Only the owner of another workspace gets in, and only into their own workspace.
+          if (viewer === 'outsider') expect([200, 201]).toContain(response.status);
+          else expect([403, 404], `${label(viewer)}`).toContain(response.status);
+          for (const id of ids) expectAbsent(response.text, id, `${label(viewer)}, a webhook of W`);
+          for (const secret of webhookSecrets) expectAbsent(response.text, secret, `${label(viewer)}, a secret of W`);
+          expectAbsent(response.text, 'zq-leak-webhook', `${label(viewer)}, the url of a webhook of W`);
+          // Refused, so nothing of a secret at all; the other workspace's owner is given their own new one.
+          if (viewer !== 'outsider') expectAbsent(response.text, 'whsec_', `${label(viewer)}, a secret`);
+        }
+      }
+    });
+
+    it('lists the owner’s webhooks without a secret, and without the ciphertext', async () => {
+      const response = await client('owner').get('/api/webhooks');
+      expect(response.status).toBe(200);
+      expectAbsent(response.text, 'whsec_', 'the owner’s list');
+      for (const secret of webhookSecrets) expectAbsent(response.text, secret, 'the owner’s list');
+      expectAbsent(response.text, 'secret', 'the owner’s list');
     });
   });
 

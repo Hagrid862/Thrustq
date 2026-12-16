@@ -20,6 +20,7 @@ import { NotificationDigestModule } from './notification-digest/notification-dig
 import { ProjectModule } from './project/project.module.js';
 import { SyncModule } from './sync/sync.module.js';
 import { TeamModule } from './team/team.module.js';
+import { WebhookModule } from './webhook/webhook.module.js';
 import { WorkspaceModule } from './workspace/workspace.module.js';
 
 @Module({
@@ -40,6 +41,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     InvitationAcceptModule,
     ProjectModule,
     TeamModule,
+    WebhookModule,
     WorkspaceModule,
     ExampleModule,
   ],

@@ -61,6 +61,26 @@ Columns: **Keys** = every action reachable with the keyboard alone, no trap; **F
 8. The app error page needs an injected error. It is covered by `app-error.test.tsx`.
 9. Offline needs the network cut in the browser. The `SyncAnnouncer` and the disabled-with-reason buttons are covered by component tests only.
 
+## The screens added after the MVP
+
+> Issue: [#459](https://github.com/Hagrid862/Thrustq/issues/459), epic [#416](https://github.com/Hagrid862/Thrustq/issues/416). **Automated only: not walked by hand.** The table above is the walk of 2026-12-13 and has none of these screens. These were added by the post-MVP issues, each with its own end-to-end test, and the list below says what those tests check: axe in the light and the dark mode (the same rule set as #217, serious and critical findings fail the test), and, where a test starts the mouse guard, that the flow worked with the keyboard alone (no `mousedown`, `pointerdown` or positioned `click`). Nobody walked the focus order, `prefers-reduced-motion`, 200 % zoom, the phone width or a screen reader on them, so those columns of the table above are **not** claimed for these screens: the next pass of this checklist should add them.
+
+| Screen | Test | Axe, light and dark | Keyboard only, with the mouse guard |
+| --- | --- | --- | --- |
+| Inbox (list, empty) | `inbox.spec.ts` | with notifications, everything read, empty | `⌘K` "Go to Inbox", `J`, `Enter` (opens the issue and marks it read), `Esc`, `U` (unread and read), "Mark all as read" in `⌘K` |
+| Notification preferences, Subscribe on an issue | `notification-preferences.spec.ts` | the page with the defaults, with some off, as another person; the issue view subscribed and unsubscribed | the switches, "Unsubscribe" in the issue header, "Subscribe" in `⌘K` |
+| Unsubscribe page (`/unsubscribe`) | `accessibility.spec.ts` | a link with no token, the question, a token the API does not know | — (one button) |
+| Cycles: team settings, the picker in the issue view | `cycles.spec.ts` | the Cycles section of team settings, the Set cycle picker | the Cycle row, `Enter`, type, `Enter`; "Remove from cycle" and "Add to cycle…" in `⌘K` |
+| Cycle page (list, board, empty), Cycles page | `cycles.spec.ts` | list, board, an upcoming cycle with no issue, the Cycles page | `J`, `S`, "Done" on a row of a cycle |
+| Relations in the issue view, the blocked mark in the list | `accessibility.spec.ts`, `issue-relations.spec.ts` | the Relations block, the issue list with the blocked mark | add and remove a relation from the keyboard (`issue-relations.spec.ts`) |
+| Sub-issues: "Add existing issue…" | `accessibility.spec.ts`, `issue-parent.spec.ts` | the block with no sub-issue, the picker step of `⌘K`, the block with one | add an existing issue as a sub-issue, set and remove a parent (`issue-parent.spec.ts`) |
+| Filter panel and bar: any or all, "is not", "No label", the fields of #433 (creator, cycle, due date, created, updated), the "+n" chip | `accessibility.spec.ts`, `cycles.spec.ts` | the panel with each, the chips, the bar at 760 px, the team list filtered by cycle (a match and none) | — |
+| Saved view ("Save view", the view's page) | `accessibility.spec.ts` | the name popover, the view's page | — |
+| API tokens page (create, the secret shown once, the list) | `accessibility.spec.ts` | none yet, the form, the secret, the list | — |
+| `@` mention picker, mention chips | `mention-picker.spec.ts` | the picker in the issue and in the create dialog, a comment with a chip | the picker with the keyboard |
+
+**Not covered, because they are not built yet:** shared views ([#444](https://github.com/Hagrid862/Thrustq/issues/444)), the webhooks settings page ([#446](https://github.com/Hagrid862/Thrustq/issues/446)) and bulk edit with its keyboard flow ([#453](https://github.com/Hagrid862/Thrustq/issues/453)). Add their rows, and their tests, in the pull requests that build them, or in a follow-up of #459.
+
 ## What was checked, and how
 
 | Item of the [testing checklist](accessibility.md#testing-checklist) | Result |

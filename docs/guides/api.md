@@ -37,7 +37,7 @@ Every error has the same body, `{ "code", "message", "requestId" }`, and `valida
 | `401` | `unauthorized` | No token, or a malformed, unknown, revoked or expired one: one answer for all |
 | `403` | `forbidden` | The token is `read` and the route writes ("This API token can only read") |
 | `404` | `not_found` | It does not exist, **or you may not see it**: the same body, so an answer never confirms a private project, issue or person |
-| `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, an archived project (also for a relation, on either issue) |
+| `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, a cycle that is not one of the issue's team (`invalid_cycle`), an archived project (also for a relation, on either issue) |
 | `429` | `rate_limited` | More than 60 writes in a minute with one token, more than 3 searches (or lists with `q`) from one person in flight, more than 50 searches waiting for their turn, or a search that waited more than 10 s. `Retry-After` says when |
 | `503` | `service_unavailable` | A search or a text filter took over 5 s and was cancelled: the text is too much to search in that time |
 
@@ -53,6 +53,7 @@ All need a token of either scope.
 | `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see |
 | `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own) |
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
+| `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
 | `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels |
 | `GET /api/workspaces/{workspaceId}/statuses` | The six statuses in workflow order and the five priorities, highest first |
@@ -76,7 +77,9 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
       "assignee": { "id": "019a…", "name": "Ada Lovelace" },
       "labels": [{ "id": "019c…", "name": "Bug", "color": "red" }],
       "project": { "id": "019b…", "name": "Web", "prefix": "WEB", "team_id": "019a…", "archived": false },
-      "parent": null, "due_date": null,
+      "parent": null,
+      "cycle": { "id": "019e…", "number": 5, "name": null, "starts_on": "2026-12-14", "ends_on": "2026-12-27", "current": true },
+      "due_date": null,
       "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "2026-12-14T08:30:00.000Z"
     }
   ],
@@ -93,6 +96,7 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `assignee_id` | Ids, `me`, or `none` for unassigned |
 | `label_id` | Issues with any of these labels |
 | `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
+| `cycle` | The issues in a [cycle](#cycles): `current` (the cycle that is running today, of every team you see), a cycle id, or `none` for issues in no cycle. A cycle of a team you may not see matches nothing, exactly like an id that does not exist |
 | `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty" |
 | `q` | Up to 8 words that must all be in the title or the first 50,000 characters of the description (case and accents don't count) |
 | `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first, no date last); `order=asc\|desc` |
@@ -156,7 +160,7 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 
 | Route | Mutation | Notes |
 | --- | --- | --- |
-| `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project |
+| `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project. `cycle_id` puts the issue in a [cycle](#cycles) of the project's team |
 | `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_parent` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null` and `parent_id: null` clear |
 | `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine |
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
@@ -192,13 +196,42 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer 
 ```
 
 - **The description is the one field that is not last-write-wins.** Send the `description_version` you read with the issue (`description_version` in the answer). If the issue changed since, the answer is `409` with `current_version`, and nobody's text is replaced: read the issue again and merge. The other fields are last-write-wins and each change is in the Activity with its old and new value, as in the web app.
-- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, and the first one the rules refuse stops the request: the fields before it stay changed, and the error says which rule. Send one field per request when that matters.
+- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, cycle, and the first one the rules refuse stops the request: the fields before it stay changed, and the error says which rule. Send one field per request when that matters.
 - An assignee must be a current member who can see the project (`409` otherwise). Assigning someone else makes the "new" marker for them, as in the app; assigning yourself does not.
 - Writing to an issue or comment in a project you may not see is `404`, whatever the body.
 
 ### Mentions
 
 A description or a comment mentions a person with `[@Name](mention:<user id>)` (roadmap rules P8, P9; `<user id>` is the person's `user_id` from `GET /api/workspaces/{workspaceId}/members`). The name in the text is only for readers of the raw Markdown: the web app shows the person's current name. A mention inside a code span, a code block or an image, and one whose id is not a UUID, is plain text. When a `POST` of an issue or of a comment, or a `PATCH` of a description, writes a text that mentions a person the old text did not, that person gets a `mentioned` notification (if they can see the issue and have not switched it off, P11) and is subscribed to the issue. Nobody is told twice for a mention that stays in the text, nobody who cannot see the issue is told, and nothing in the answer says who was told.
+
+### Cycles
+
+Cycles ([#432](https://github.com/Hagrid862/Thrustq/issues/432), roadmap rules P1 to P3, [cycles](../product/cycles.md)) are a team's sprints: whole days in UTC, numbered per team from 1, with an optional name. An owner turns them on per team in the web app; this API reads them and puts issues in them. It does not create, rename or remove a cycle, or change a team's cycle settings.
+
+```json
+{ "cycles": [
+  { "id": "019e…", "team_id": "019a…", "number": 5, "name": null,
+    "starts_on": "2026-12-14", "ends_on": "2026-12-27", "current": true, "created_at": "2026-12-01T09:00:00.000Z" }
+] }
+```
+
+- `GET /api/workspaces/{workspaceId}/cycles` lists the cycles of the teams you can see: the members of a team and the owners of the workspace (the same rule as the team itself and the sync pull). A person outside the team gets no cycle and no cycle name, from this route or any other. `team_id` names one or more teams (comma-separated); a team you may not see is an empty list, exactly like one that does not exist. The list is not paged: a team has one cycle every 1 to 4 weeks. It is newest first within a team (`number` descending), teams by name.
+- `starts_on` and `ends_on` are days, the last day belongs to the cycle. `current` is true while **today in UTC** is in it, and `current=true` on the list keeps the cycles that are running (at most one per team), `current=false` the others. Without a `name` the cycle is called "Cycle {number}".
+- **The cycle in an issue.** Every issue, in a list, in `GET /api/issues/{idOrKey}` and in each write, has `cycle`: the object above without `team_id` and `created_at`, or `null`. The cycle is always one of the team that owns the issue's project, so whoever sees the issue may see its cycle.
+- **`cycle` in the list** is `current`, a cycle id or `none`, joined with the other filters by AND. `cycle=current` is the issues in the cycle that is running today, of every team you see; add `team_id` for one team. It is not a field of the [filters v2](#filters-v2-the-filter-parameter) model yet.
+- **`cycle_id`** in `POST …/issues` and `PATCH` is `issue.set_cycle` (the create takes it as an argument of `issue.create`): a cycle of the team that owns the issue's project, or `null` to take the issue out of its cycle (P2). A cycle of another team is `409` (`invalid_cycle`) when you can see both teams (an owner), and `404` when you can not see the cycle's team, exactly like a cycle that does not exist (decision 8 of [cycles](../product/cycles.md#open-points)). An issue may be put in a cycle that has ended, or in a cycle of a team that has since turned cycles off (point 6 there); the API does not offer a choice, `GET …/cycles` lists what exists. Both writes leave what the web app's do, a `cycle_changed` entry in Activity and the change rows, which the [parity test](../../apps/api/src/issue-api/issue-api.spec.ts) pins. Moving the issue to another team's project, which this API does not do, clears its cycle.
+- When a cycle ends, its issues that are not Done or Canceled move to the next cycle by a background job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)). Nothing here asks for that.
+
+```bash
+# What is on the plate in the current cycle of my team?
+curl -s "$TQ/api/workspaces/$WS/issues?cycle=current&team_id=$TEAM&status=todo,in_progress" -H "Authorization: Bearer $TOKEN"
+# The cycles of a team, and the running one
+curl -s "$TQ/api/workspaces/$WS/cycles?team_id=$TEAM" -H "Authorization: Bearer $TOKEN"
+curl -s "$TQ/api/workspaces/$WS/cycles?team_id=$TEAM&current=true" -H "Authorization: Bearer $TOKEN"
+# Put WEB-42 in a cycle, and take it out
+curl -s -X PATCH "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"cycle_id":"'$CYCLE'"}'
+curl -s -X PATCH "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"cycle_id":null}'
+```
 
 ### Relations
 

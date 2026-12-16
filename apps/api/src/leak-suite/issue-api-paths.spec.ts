@@ -1,10 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
-import { type ApiTokenScope, apiErrorSchema } from '@thrustq/shared';
+import { type ApiTokenScope, addDays, apiErrorSchema, utcDate } from '@thrustq/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
 import {
+  cycle,
   issue,
   issueAlias,
   issueRelation,
@@ -15,6 +16,7 @@ import {
   workspaceCounter,
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { createCycle } from '../test/factories.js';
 import {
   createWorld,
   expectAbsent,
@@ -101,6 +103,8 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
     if (!['owner', 'projectMember'].includes(viewer)) expectAbsent(text, 'SECR', `${label(viewer)} on ${where}`);
   };
   const issueRows = () => rowsOfW().filter((row) => row.entity === 'issue');
+  /** A team of the world that `viewer` can not see: the other team's, and for the other team's member, team T. */
+  const hiddenTeamOf = (viewer: Viewer) => (viewer === 'otherTeamMember' ? world.ids.teamT : world.ids.teamB);
   const lastSeq = async () =>
     (await database.db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, world.workspaceId)))[0]
       ?.lastSeq;
@@ -407,6 +411,131 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         expectNothingHidden(viewer, filtered.text, 'the projects of team B');
       }
       for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/projects`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/cycles', () => {
+    it('lists exactly the cycles of the teams the person sees, nothing of another team, and the same empty list for a team they can not see as for one that is not there', async () => {
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/cycles`);
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = new Set((response.body.cycles as { id: string }[]).map((entry) => entry.id));
+        const expected = new Set(
+          rowsOfW()
+            .filter((row) => row.entity === 'cycle' && row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        expect(listed, label(viewer)).toEqual(expected);
+        expectNothingHidden(viewer, response.text, 'the cycles');
+        for (const teamId of [world.ids.teamT, world.ids.teamB]) {
+          const named = await get(viewer, `${base()}/cycles?team_id=${teamId}&current=false`);
+          expect(named.status, label(viewer)).toBe(200);
+          expectNothingHidden(viewer, named.text, 'the cycles of a named team');
+        }
+        if (viewer !== 'owner') {
+          const hidden = await get(viewer, `${base()}/cycles?team_id=${hiddenTeamOf(viewer)}`);
+          const missing = await get(viewer, `${base()}/cycles?team_id=${MISSING}`);
+          expect(hidden.body, label(viewer)).toEqual(missing.body);
+        }
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/cycles`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('the cycle in the issue list and in an issue', () => {
+    // Issue P (open project) and issue S (the private one), both of team T, are in a cycle that is running today. The
+    // person who sees P but not S is the one to watch: S, its key and whatever names it must not come out of `cycle`.
+    const added: string[] = [];
+    let running = '';
+    beforeAll(async () => {
+      const today = utcDate(new Date());
+      const made = await createCycle(database.db, {
+        teamId: world.ids.teamT,
+        name: 'Cycle zq-running-t',
+        startsOn: addDays(today, -1),
+        endsOn: addDays(today, 5),
+      });
+      running = made.id;
+      world.rows.push({
+        entity: 'cycle',
+        id: made.id,
+        name: 'running cycle of team T',
+        to: ['owner', 'teamMember', 'projectMember'],
+        workspace: 'W',
+        once: [],
+        needles: [made.name ?? ''],
+        projects: [],
+      });
+      added.push(made.id);
+      for (const id of [world.ids.issueP, world.ids.issueS]) {
+        await database.db.update(issue).set({ cycleId: running }).where(eq(issue.id, id));
+      }
+    });
+    afterAll(async () => {
+      await database.db
+        .update(issue)
+        .set({ cycleId: null })
+        .where(inArray(issue.id, [world.ids.issueP, world.ids.issueS]));
+      await database.db.delete(cycle).where(inArray(cycle.id, added));
+      const index = world.rows.findIndex((row) => row.id === running);
+      if (index >= 0) world.rows.splice(index, 1);
+    });
+
+    const idsOf = (body: { items: { id: string }[] }) => new Set(body.items.map((item) => item.id));
+
+    it('lists the issues in the running cycle, by id or as current, only the ones the person may see, with no trace of the private project', async () => {
+      const inCycle = [world.ids.issueP, world.ids.issueS];
+      for (const viewer of CURRENT) {
+        const expected = new Set(
+          issueRows()
+            .filter((row) => inCycle.includes(row.id) && row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        for (const which of ['current', running]) {
+          const response = await get(viewer, `${base()}/issues?cycle=${which}&limit=100`);
+          expect(response.status, label(viewer)).toBe(200);
+          expect(idsOf(response.body), `${label(viewer)} ${which}`).toEqual(expected);
+          expectNothingHidden(viewer, response.text, 'the issues of a cycle');
+        }
+        const none = await get(viewer, `${base()}/issues?cycle=none&limit=100`);
+        expect(none.status).toBe(200);
+        for (const id of inCycle) expect(idsOf(none.body).has(id), label(viewer)).toBe(false);
+        expectNothingHidden(viewer, none.text, 'the issues in no cycle');
+      }
+    });
+
+    it('answers a cycle of a team the person can not see like a cycle that is not there, in the list', async () => {
+      const cycleOfB = world.rows.find((row) => row.entity === 'cycle' && row.name === 'cycle of team B')?.id ?? '';
+      for (const viewer of ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
+        // Team B's cycle for the people outside B, and team T's running one for the person who is in B only.
+        const named = viewer === 'otherTeamMember' ? running : cycleOfB;
+        const hidden = await get(viewer, `${base()}/issues?cycle=${named}`);
+        const missing = await get(viewer, `${base()}/issues?cycle=${MISSING}`);
+        expect(hidden.status, label(viewer)).toBe(200);
+        expect(hidden.body, label(viewer)).toEqual(missing.body);
+        expect(hidden.body.items).toEqual([]);
+        expectNothingHidden(viewer, hidden.text, 'a cycle of a team they do not see');
+      }
+    });
+
+    it('shows the cycle in an issue and in the issue list to the people who see the issue, and to nobody else', async () => {
+      for (const viewer of CURRENT) {
+        const list = await get(viewer, `${base()}/issues?limit=100`);
+        const mine = (list.body.items as { id: string; cycle: { id: string } | null }[]).filter((item) =>
+          [world.ids.issueP, world.ids.issueS].includes(item.id),
+        );
+        for (const item of mine) expect(item.cycle?.id, label(viewer)).toBe(running);
+        expectNothingHidden(viewer, list.text, 'the issue list with cycles');
+        const key = keys.get(world.ids.issueP)?.key ?? '';
+        const detail = await get(viewer, `/api/issues/${key}`);
+        if (viewer === 'owner' || viewer === 'teamMember' || viewer === 'projectMember') {
+          expect(detail.status, label(viewer)).toBe(200);
+          expect(detail.body.cycle.id).toBe(running);
+        } else {
+          expect(detail.status, label(viewer)).toBe(404);
+        }
+        expectNothingHidden(viewer, detail.text, 'an issue with a cycle');
+      }
     });
   });
 

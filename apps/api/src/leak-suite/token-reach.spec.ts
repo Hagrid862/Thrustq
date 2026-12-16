@@ -107,6 +107,7 @@ describe('token reach, the static guard', () => {
         'POST /api/workspaces/{workspaceId}/labels: read_write',
         'GET /api/workspaces/{workspaceId}/teams: read',
         'GET /api/workspaces/{workspaceId}/projects: read',
+        'GET /api/workspaces/{workspaceId}/cycles: read',
         'GET /api/workspaces/{workspaceId}/members: read',
         'GET /api/workspaces/{workspaceId}/labels: read',
         'GET /api/workspaces/{workspaceId}/statuses: read',

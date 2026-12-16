@@ -145,7 +145,8 @@ export class IssueApiController {
   @ApiBadRequestResponse({ description: 'The body is not valid' })
   @ApiForbiddenResponse({ description: 'The API token can only read' })
   @ApiConflictResponse({
-    description: 'The assignee can not see the project, the parent is not valid, or the project is archived',
+    description:
+      'The assignee can not see the project, the parent is not valid, the cycle is not one of the project’s team (`invalid_cycle`), or the project is archived',
   })
   @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
   async create(
@@ -220,7 +221,7 @@ export class IssueApiController {
 
   /**
    * Changes fields of an issue: title, description (against a version), status, priority, assignee (`null` unassigns),
-   * due date and parent. Each field is one mutation (`issue.set_…`), applied in that order; the first one the rules
+   * due date, parent and cycle (`null` takes the issue out of its cycle). Each field is one mutation (`issue.set_…`), applied in that order; the first one the rules
    * refuse stops the request, and the fields before it stay changed.
    */
   @Patch('issues/:idOrKey')
@@ -232,7 +233,7 @@ export class IssueApiController {
   @ApiForbiddenResponse({ description: 'The API token can only read' })
   @ApiConflictResponse({
     description:
-      'The description changed since `description_version` (the body has `current_version`), or another rule of the data',
+      'The description changed since `description_version` (the body has `current_version`), the cycle is not one of the issue’s team (`invalid_cycle`), or another rule of the data',
   })
   @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
   async update(

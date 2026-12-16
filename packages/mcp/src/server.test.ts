@@ -21,6 +21,7 @@ import {
 const READ_TOOLS = [
   'get_issue',
   'list_comments',
+  'list_cycles',
   'list_issues',
   'list_labels',
   'list_members',
@@ -195,6 +196,7 @@ describe('read tools', () => {
           labels: ['Bug'],
           project: { id: ids.project, prefix: 'WEB', name: 'Web' },
           parent: 'WEB-1',
+          cycle: null,
           due_date: null,
           updated_at: '2026-12-14T09:00:00.000Z',
           url: `${fake.url}/acme/issue/WEB-42`,
@@ -253,6 +255,91 @@ describe('read tools', () => {
     const listed = await client.listTools();
     const tool = listed.tools.find((entry) => entry.name === 'list_issues');
     expect(JSON.stringify(tool?.inputSchema)).toContain('is_none_of');
+  });
+
+  it('shows the cycle of an issue by the id other tools take and the name a person reads, and filters by cycle', async () => {
+    const running = {
+      id: ids.cycle,
+      number: 5,
+      name: null,
+      starts_on: '2026-12-14',
+      ends_on: '2026-12-27',
+      current: true,
+    };
+    const { client, fake } = await start(
+      api('read', (request) =>
+        path(request) === `${ws}/issues`
+          ? { body: { items: [issueSummary({ cycle: running })], next_cursor: null } }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({ name: 'list_issues', arguments: { cycle: 'current' } });
+    const call = fake.seen.find((request) => path(request) === `${ws}/issues`) as Seen;
+    expect(query(call).cycle).toBe('current');
+    expect(dataOf(result).items[0].cycle).toEqual({
+      id: ids.cycle,
+      label: 'Cycle 5',
+      starts_on: '2026-12-14',
+      ends_on: '2026-12-27',
+      current: true,
+    });
+    for (const cycle of [ids.cycle, 'none']) {
+      await client.callTool({ name: 'list_issues', arguments: { cycle } });
+    }
+    expect(
+      fake.seen.filter((request) => path(request) === `${ws}/issues`).map((request) => query(request).cycle),
+    ).toEqual(['current', ids.cycle, 'none']);
+    const refused = await client.callTool({ name: 'list_issues', arguments: { cycle: 'next' } });
+    expect(refused.isError).toBe(true);
+    expect(fake.seen.filter((request) => path(request) === `${ws}/issues`)).toHaveLength(3);
+  });
+
+  it('lists the cycles of the teams a page at a time, with the name a person reads, and narrows them', async () => {
+    const cycle = (overrides: Record<string, unknown>) => ({
+      id: ids.cycle,
+      team_id: ids.team,
+      number: 5,
+      name: null,
+      starts_on: '2026-12-14',
+      ends_on: '2026-12-27',
+      current: true,
+      created_at: '2026-12-01T09:00:00.000Z',
+      ...overrides,
+    });
+    const { client, fake } = await start(
+      api('read', (request) =>
+        path(request) === `${ws}/cycles`
+          ? { body: { cycles: [cycle({}), cycle({ id: ids.other, number: 4, name: 'Launch', current: false })] } }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({
+      name: 'list_cycles',
+      arguments: { team_id: [ids.team], current: true, limit: 1 },
+    });
+    const call = fake.seen.find((request) => path(request) === `${ws}/cycles`) as Seen;
+    expect(query(call)).toEqual({ team_id: ids.team, current: 'true' });
+    const data = dataOf(result);
+    expect(data.items).toEqual([
+      {
+        id: ids.cycle,
+        team_id: ids.team,
+        number: 5,
+        name: null,
+        label: 'Cycle 5',
+        starts_on: '2026-12-14',
+        ends_on: '2026-12-27',
+        current: true,
+      },
+    ]);
+    expect(data.next_cursor).not.toBeNull();
+    const all = dataOf(await client.callTool({ name: 'list_cycles', arguments: {} }));
+    expect(all.items.map((item: { label: string }) => item.label)).toEqual(['Cycle 5', 'Launch']);
+    const lastCall = fake.seen.filter((request) => path(request) === `${ws}/cycles`).at(-1) as Seen;
+    expect(query(lastCall)).toEqual({});
+    expect(
+      (await client.listTools()).tools.find((tool) => tool.name === 'list_cycles')?.annotations?.readOnlyHint,
+    ).toBe(true);
   });
 
   it('reads one issue with its description, version and first comments', async () => {
@@ -485,6 +572,27 @@ describe('write tools', () => {
     });
   });
 
+  it('creates an issue in a cycle, and refuses a cycle id that is not an id before any request', async () => {
+    const { client, fake } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST' && path(request) === `${ws}/issues` ? { status: 201, body: issueFull() } : undefined,
+      ),
+    );
+    const ok = await client.callTool({
+      name: 'create_issue',
+      arguments: { title: 'Planned', project_id: ids.project, cycle_id: ids.cycle },
+    });
+    expect(ok.isError).toBeFalsy();
+    const [post] = written(fake) as [Seen];
+    expect(post.body).toEqual({ title: 'Planned', project_id: ids.project, cycle_id: ids.cycle });
+    const bad = await client.callTool({
+      name: 'create_issue',
+      arguments: { title: 'x', project_id: ids.project, cycle_id: 'current' },
+    });
+    expect(bad.isError).toBe(true);
+    expect(written(fake)).toHaveLength(1);
+  });
+
   it('makes a sub-issue from a parent key', async () => {
     const { client, fake } = await start(
       api('read_write', (request) => {
@@ -697,6 +805,31 @@ describe('write tools', () => {
     });
     expect(partly.isError).toBe(true);
     expect(textOf(partly)).toMatch(/Already applied before this failed: fields/);
+  });
+
+  it('puts an issue in a cycle and takes it out again with cycle_id, and says what it did not do on a 409', async () => {
+    const { client, fake } = await start(
+      api('read_write', (request) =>
+        request.method === 'PATCH'
+          ? (request.body as { cycle_id?: string | null }).cycle_id === ids.other
+            ? {
+                status: 409,
+                body: { code: 'conflict', message: 'The cycle belongs to another team', requestId: 'r1' },
+              }
+            : { body: issueFull() }
+          : undefined,
+      ),
+    );
+    const set = await client.callTool({ name: 'update_issue', arguments: { issue: 'WEB-42', cycle_id: ids.cycle } });
+    expect(set.isError).toBeFalsy();
+    const cleared = await client.callTool({ name: 'update_issue', arguments: { issue: 'WEB-42', cycle_id: null } });
+    expect(cleared.isError).toBeFalsy();
+    expect(written(fake).map((request) => request.body)).toEqual([{ cycle_id: ids.cycle }, { cycle_id: null }]);
+    const wrong = await client.callTool({ name: 'update_issue', arguments: { issue: 'WEB-42', cycle_id: ids.other } });
+    expect(wrong.isError).toBe(true);
+    expect(textOf(wrong)).toMatch(/another team/);
+    const listed = await client.listTools();
+    expect(listed.tools.find((tool) => tool.name === 'update_issue')?.description).toMatch(/cycle_id/);
   });
 
   it('wants the description version with a description, and gives the current one on a conflict', async () => {

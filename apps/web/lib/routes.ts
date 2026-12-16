@@ -72,6 +72,8 @@ export const routes = {
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
   /** The person's own API tokens (#404): not the workspace's, so every member has the page. */
   tokens: (workspace: string) => `/${segment(workspace)}/settings/tokens`,
+  /** The workspace's webhooks, their delivery log, test events and redeliveries (#446): owners only. */
+  webhooks: (workspace: string) => `/${segment(workspace)}/settings/webhooks`,
   /** The person's own notification switches for the workspace (#442): every member has the page. */
   notifications: (workspace: string) => `/${segment(workspace)}/settings/notifications`,
 } as const;
@@ -105,5 +107,6 @@ export const routePatterns: Record<RouteName, string> = {
   settings: '/[workspace]/settings',
   members: '/[workspace]/settings/members',
   tokens: '/[workspace]/settings/tokens',
+  webhooks: '/[workspace]/settings/webhooks',
   notifications: '/[workspace]/settings/notifications',
 };

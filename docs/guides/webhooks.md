@@ -105,6 +105,15 @@ Test vector, to check your own code: with the secret `whsec_test_secret_not_real
 
 After you rotate a secret, the old one stops signing **at once**: the next attempt of an event that is being retried is signed with the new one, so change the receiver's copy right after the rotation.
 
+## The test event, redelivery and the log
+
+An owner can send a **test event** from the settings page (**Webhooks** in the workspace menu), and **redeliver** an entry of the log. Both go through the same path as any event: the request is signed, it has the same headers, it is made within about 10 seconds, and it goes through the SSRF guard below on the resolved address.
+
+- **`ping`** is the test event: `Thrustq-Event: ping`, and a body of the same shape with `"type": "ping"` and `"data": { "webhook_id": "…" }`. It holds no workspace data. Answer `2xx` like any other.
+- **A redelivery** is the event of a log entry sent again: the **same `id` in the body** (so a receiver that deduplicates on it sees a repeat, as with a retry), a new `Thrustq-Delivery`, and the payload as it is **now**.
+- **Neither is retried**, and neither counts toward the 20 events in a row that turn the webhook off. At most 10 of them a minute for one webhook.
+- **The log** on the page shows the last 50 attempts of a webhook: the event, the result (`Delivered (200)`, `Failed: status 500`, `Failed: no answer in 10 seconds`, `Failed: address not allowed`, `Not sent: …`), how long the receiver took and when. It keeps no body, signature or secret, and nothing your receiver answered. The routes are in the [API guide](api.md#the-delivery-log-the-test-event-and-redelivery).
+
 ## Retries
 
 An event is tried up to **8 times over about 24 hours**. The schedule is fixed (no jitter), counted from the moment the previous attempt failed:

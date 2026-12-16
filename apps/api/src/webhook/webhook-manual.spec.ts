@@ -29,7 +29,7 @@ import {
 } from './webhook-delivery.service.js';
 import { WEBHOOK_MANUAL_SEND_LIMIT } from './webhook-manual.service.js';
 import { WEBHOOK_MAX_ATTEMPTS } from './webhook-schedule.js';
-import { deriveWebhookSecretKey, encryptWebhookSecret, createWebhookSecret } from './webhook-secret.js';
+import { createWebhookSecret, deriveWebhookSecretKey, encryptWebhookSecret } from './webhook-secret.js';
 import { send } from './webhook-sender.js';
 import { verifySignature } from './webhook-signature.js';
 

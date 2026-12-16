@@ -19,6 +19,7 @@ import {
   IconUserCircle,
   IconUserPlus,
   IconUsers,
+  IconWebhook,
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
@@ -69,7 +70,7 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Settings for an owner, Notifications and API tokens (the person's own, #442 and #404, in a group of their own), then Sign out last behind
+ * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, Notifications and API tokens (the person's own, #442 and #404, in a group of their own), then Sign out last behind
  * a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
  * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
  */
@@ -88,7 +89,10 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
       items: [
         { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
         ...(owner
-          ? [{ id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) }]
+          ? [
+              { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },
+              { id: 'webhooks', label: 'Webhooks', icon: IconWebhook, onSelect: open(routes.webhooks(workspace)) },
+            ]
           : []),
       ],
     },

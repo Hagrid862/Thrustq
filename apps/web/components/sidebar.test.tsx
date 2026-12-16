@@ -543,10 +543,16 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Settings', 'Notifications', 'API tokens', 'Sign out']);
+      ).toEqual(['Members', 'Settings', 'Webhooks', 'Notifications', 'API tokens', 'Sign out']);
     });
 
-    it('offers a member no Settings', async () => {
+    it('opens the webhooks page for an owner', async () => {
+      const { user, menu } = await open(ANA);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Webhooks' }));
+      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/webhooks');
+    });
+
+    it('offers a member no Settings and no Webhooks', async () => {
       const { menu } = await open(BEN);
       expect(
         within(menu)

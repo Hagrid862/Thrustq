@@ -11,7 +11,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { ValidationException } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
-import { type NewWebhookRow, type WebhookRow, webhook } from '../database/schema.js';
+import { type NewWebhookRow, type WebhookRow, webhook, workspaceCounter } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { createWebhookSecret, encryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 import { webhookUrlProblem } from './webhook-url.js';
@@ -40,7 +40,8 @@ export function toWebhook(row: Omit<WebhookRow, 'secretEncrypted' | 'workspaceId
  * encrypted (`webhook-secret.ts`). No method returns it otherwise, and nothing logs it: the log says that a webhook was
  * made, changed, rotated or deleted, by id.
  *
- * Delivery, retries and the SSRF guard are #443. A webhook that is not an owner's any more is disabled there too.
+ * Delivery, retries and the SSRF guard are `webhook-delivery.service.ts` (#443), which also turns off a webhook whose
+ * creator is no longer an owner.
  */
 @Injectable()
 export class WebhookService {
@@ -76,6 +77,8 @@ export class WebhookService {
         events: input.events,
         teamId,
         secretEncrypted: encryptWebhookSecret(this.key, id, secret),
+        // Delivery (#443) sends what happens from now on, never the history.
+        changeSeq: await this.currentSeq(tx, actor.workspaceId),
       };
       const [row] = await tx.insert(webhook).values(values).returning();
       if (!row) throw new Error('The webhook was not inserted');
@@ -103,8 +106,10 @@ export class WebhookService {
     return this.database.transaction(async (tx) => {
       const actor = await this.ownerActor(tx, userId);
       const url = input.url === undefined ? undefined : this.canonicalUrl(input.url);
-      await this.lock(tx, actor, webhookId);
+      const current = await this.lock(tx, actor, webhookId);
       if (input.teamId) await this.permissions.assertCanSeeTeam(tx, actor, input.teamId);
+      // A webhook turned back on sends what happens from then on: what happened while it was off is not replayed.
+      const resumed = input.enabled === true && !current.enabled;
       const [row] = await tx
         .update(webhook)
         .set({
@@ -112,6 +117,7 @@ export class WebhookService {
           ...(input.events !== undefined && { events: input.events }),
           ...(input.teamId !== undefined && { teamId: input.teamId }),
           ...(input.enabled !== undefined && { enabled: input.enabled, disabledReason: null }),
+          ...(resumed && { changeSeq: await this.currentSeq(tx, actor.workspaceId), consecutiveFailures: 0 }),
         })
         .where(eq(webhook.id, webhookId))
         .returning();
@@ -164,6 +170,15 @@ export class WebhookService {
         { path: ['url'], message: `Must be at most ${WEBHOOK_URL_MAX_LENGTH} characters once encoded` },
       ]);
     return parsed.href;
+  }
+
+  /** The `seq` the workspace's change log has reached: where a webhook starts reading (#443). */
+  private async currentSeq(tx: Transaction, workspaceId: string): Promise<number> {
+    const [counter] = await tx
+      .select({ lastSeq: workspaceCounter.lastSeq })
+      .from(workspaceCounter)
+      .where(eq(workspaceCounter.workspaceId, workspaceId));
+    return counter?.lastSeq ?? 0;
   }
 
   /** The person's current workspace, and the check that they are an owner of it (404 for no workspace, 403 for a member). */

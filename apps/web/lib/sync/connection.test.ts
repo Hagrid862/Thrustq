@@ -187,6 +187,47 @@ describe('connection state, retries and sign-in', () => {
     await until(() => engine.getStatus().state === 'idle');
   });
 
+  it('stays syncing from a change made during a pull until the pull that started after its push has ended', async () => {
+    const pulls = pullEndpoint();
+    const pullGate: (() => void)[] = [];
+    const pushGate: (() => void)[] = [];
+    let hold = false;
+    const { engine, states } = await openTab({
+      send: async (request, signal) => {
+        if (hold) await new Promise<void>((resolve) => pushGate.push(resolve));
+        return server.send(request, signal);
+      },
+      sendPull: async (request, signal) => {
+        if (hold) await new Promise<void>((resolve) => pullGate.push(resolve));
+        return pulls.send(request, signal);
+      },
+    });
+    engine.start();
+    await until(() => engine.getStatus().state === 'idle');
+
+    hold = true;
+    // A pull is in flight when the person makes a change (a project, say, which only a pull brings).
+    void engine.pull();
+    await until(() => pullGate.length === 1);
+    const before = states.length;
+    await engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+    void engine.push();
+
+    // The pull that was already out ends first: it can't hold what the push sends after it.
+    pullGate[0]?.();
+    await until(() => pushGate.length === 1);
+    expect(engine.getStatus().state).toBe('syncing');
+    pushGate[0]?.();
+
+    // The pull the push asks for is the next one; until it ends the copy does not have the push's effect.
+    await until(() => pullGate.length === 2);
+    await flush();
+    expect(engine.getStatus()).toMatchObject({ state: 'syncing', pending: 0 });
+    pullGate[1]?.();
+    await until(() => engine.getStatus().state === 'idle');
+    expect(states.slice(before)).toEqual(['syncing', 'idle']);
+  });
+
   it('shows error while the API can’t be reached online, and idle again after a success', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     const environment = manualEnvironment();

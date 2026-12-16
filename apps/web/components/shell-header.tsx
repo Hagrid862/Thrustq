@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
+import { ShellSyncIndicator } from './shell-sync-indicator';
 import { SidebarToggle } from './sidebar-toggle';
 
 type Props = {
@@ -29,8 +30,9 @@ export const shellCard =
 
 /**
  * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its
- * actions on the right. On phones it is the 48 px `mobile/header` with the menu button, divided from the list by
- * a 1 px `border/default` line.
+ * actions on the right, and the sync indicator before them while the sidebar is out of sight (`ShellSyncIndicator`).
+ * On phones it is the 48 px `mobile/header` with the menu button, divided from the list by a 1 px `border/default`
+ * line.
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
  * it is drawn as a plain card, so screen readers don't meet an empty banner.
  */
@@ -56,6 +58,7 @@ export function ShellHeader({ title, breadcrumb, views, actions, className }: Pr
         {views}
         <span className="flex-1" />
       </div>
+      <ShellSyncIndicator />
       {actions && <div className="flex shrink-0 items-center gap-12 max-md:gap-4">{actions}</div>}
     </Root>
   );

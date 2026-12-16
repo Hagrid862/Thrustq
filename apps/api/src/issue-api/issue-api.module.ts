@@ -18,5 +18,7 @@ import { WorkspaceCatalog } from './workspace-catalog.service.js';
   imports: [ActorModule, PermissionModule, RateLimitModule, SyncModule],
   controllers: [IssueApiController, WorkspaceCatalogController, NotificationApiController],
   providers: [IssueReader, IssueSearch, IssueWriter, NotificationReader, NotificationWriter, WorkspaceCatalog],
+  // The webhook delivery builds its payloads with the reader, as the webhook's creator (#443).
+  exports: [IssueReader],
 })
 export class IssueApiModule {}

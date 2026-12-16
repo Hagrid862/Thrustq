@@ -48,7 +48,11 @@ let engines: SyncEngine[] = [];
 
 async function open(
   issues: SyncRow<'issue'>[],
-  { connected = true, filters }: { connected?: boolean; filters?: IssueFilters } = {},
+  {
+    connected = true,
+    filters,
+    cycles = [],
+  }: { connected?: boolean; filters?: IssueFilters; cycles?: SyncRow<'cycle'>[] } = {},
 ) {
   const { db } = await openLocalDatabase(ANA, WORKSPACE);
   const store = new Store();
@@ -77,6 +81,7 @@ async function open(
     tx.replaceConfirmed({
       ...issueRows,
       issue: issues,
+      cycle: cycles,
       issue_label: [{ ...rows.issueLabel(id('f1'), issueId(1)), label_id: BUG }],
     });
     tx.setStatus('ready');
@@ -387,6 +392,21 @@ describe('the keyboard drag', () => {
     await expect.poll(() => server.runs.size).toBe(1);
     // The card left the board with its move: nothing in any column is Task 1.
     await waitFor(() => expect(document.body.textContent).not.toContain('Task 1'));
+  });
+
+  it('judges a dropped card by the cycle filter with the dates of its cycle, so a card that stays is not called hidden', async () => {
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const running = { ...rows.cycle(id('cb'), 1), starts_on: day(-1), ends_on: day(6) };
+    const { user } = await open([issue(1, { cycle_id: running.id }), issue(2, { cycle_id: running.id })], {
+      filters: filtersFromFields({ cycle: ['current'] }),
+      cycles: [running],
+    });
+    await user.keyboard('{ArrowDown} ');
+    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(said()).toBe('Over Done.');
+    await user.keyboard(' ');
+    expect(said()).toBe('Moved WEB-1 to Done.');
+    await waitFor(() => expect(titlesIn('Done 1 issue')).toEqual(['Task 1']));
   });
 
   it('keeps the plain announcement when the filter still shows the card where it lands', async () => {

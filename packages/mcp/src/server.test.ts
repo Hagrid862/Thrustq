@@ -27,6 +27,7 @@ const READ_TOOLS = [
   'list_members',
   'list_notifications',
   'list_projects',
+  'list_statuses',
   'list_teams',
   'search_issues',
 ];
@@ -35,6 +36,7 @@ const WRITE_TOOLS = [
   'add_relation',
   'assign_issue',
   'create_issue',
+  'create_label',
   'mark_notifications_read',
   'remove_relation',
   'set_issue_status',
@@ -995,6 +997,86 @@ describe('notification tools', () => {
   });
 });
 
+describe('labels and statuses (#448)', () => {
+  it('lists the statuses and priorities of the workspace, as a read tool', async () => {
+    const catalog = {
+      statuses: [
+        { id: 'backlog', name: 'Backlog' },
+        { id: 'todo', name: 'Todo' },
+      ],
+      priorities: [
+        { id: 'urgent', name: 'Urgent' },
+        { id: 'none', name: 'No priority' },
+      ],
+    };
+    const { client } = await start(
+      api('read', (request) => (path(request) === `${ws}/statuses` ? { body: catalog } : undefined)),
+    );
+    const result = await client.callTool({ name: 'list_statuses', arguments: {} });
+    expect(dataOf(result)).toEqual(catalog);
+    const tool = (await client.listTools()).tools.find((entry) => entry.name === 'list_statuses');
+    expect(tool?.annotations?.readOnlyHint).toBe(true);
+  });
+
+  it('creates a label with the name and colour, with an idempotency key, and answers it', async () => {
+    const { client, fake } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST' && path(request) === `${ws}/labels`
+          ? { status: 201, body: { id: ids.label, name: 'Regression', color: 'orange' } }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({
+      name: 'create_label',
+      arguments: { name: '  Regression ', color: 'orange', idempotency_key: 'label-1' },
+    });
+    expect(dataOf(result)).toEqual({ id: ids.label, name: 'Regression', color: 'orange' });
+    const sent = fake.seen.find((request) => request.method === 'POST') as Seen;
+    expect(sent.body).toEqual({ name: 'Regression', color: 'orange' });
+    expect(sent.headers['idempotency-key']).toBe('label-1');
+    expect(
+      (await client.listTools()).tools.find((tool) => tool.name === 'create_label')?.annotations?.readOnlyHint,
+    ).toBe(false);
+  });
+
+  it('turns the 409 for a taken name into a sentence that says what to do, and refuses a bad colour or name before any request', async () => {
+    const { client, fake } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST'
+          ? {
+              status: 409,
+              body: { code: 'conflict', message: 'A label with this name exists', requestId: 'req-409' },
+            }
+          : undefined,
+      ),
+    );
+    const taken = await client.callTool({ name: 'create_label', arguments: { name: 'bug', color: 'red' } });
+    expect(taken.isError).toBe(true);
+    expect(textOf(taken)).toBe(
+      'A label named "bug" exists already (label names are compared ignoring case), so none was made. Use list_labels to find its id.',
+    );
+    for (const bad of [
+      { name: 'Bug', color: 'pink' },
+      { name: '   ', color: 'red' },
+      { name: 'x'.repeat(81), color: 'red' },
+    ]) {
+      const result = await client.callTool({ name: 'create_label', arguments: bad });
+      expect(result.isError).toBe(true);
+    }
+    expect(fake.seen.filter((request) => request.method === 'POST')).toHaveLength(1);
+  });
+
+  it('has list_statuses but no create_label for a read token', async () => {
+    const { client } = await start(api('read'));
+    const names = await toolNames(client);
+    expect(names).toContain('list_statuses');
+    expect(names).not.toContain('create_label');
+    const refused = await client.callTool({ name: 'create_label', arguments: { name: 'x', color: 'red' } });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toMatch(/create_label not found/);
+  });
+});
+
 describe('the token never leaves', () => {
   // An API that is hostile, or only careless: every error body repeats the Authorization header it was sent.
   const echo = (request: Seen, status: number): Reply => ({
@@ -1023,6 +1105,8 @@ describe('the token never leaves', () => {
       { name: 'get_issue', arguments: { issue: 'WEB-42' } },
       { name: 'search_issues', arguments: { q: 'x' } },
       { name: 'list_labels', arguments: {} },
+      { name: 'list_statuses', arguments: {} },
+      { name: 'create_label', arguments: { name: 'Bug', color: 'red' } },
       { name: 'create_issue', arguments: { title: 'x', team_id: ids.team } },
       { name: 'update_issue', arguments: { issue: 'WEB-42', title: 'y', add_label_ids: [ids.label] } },
       { name: 'set_issue_status', arguments: { issue: 'WEB-42', status: 'done' } },

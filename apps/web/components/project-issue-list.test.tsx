@@ -9,6 +9,7 @@ import { StoreProvider } from '../lib/store/hooks';
 import { BUG, DOCS, FEATURE, ISSUE, issueRows } from '../lib/store/issue-fixture';
 import { Store } from '../lib/store/store';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { clearSelectionMemory } from '../lib/use-selection';
 import { ProjectIssueList } from './project-issue-list';
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
@@ -46,7 +47,11 @@ beforeEach(() => {
   setViewportWidth(1440);
   createIssue.open.mockReset();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  // Which groups are open is remembered per list: a test starts with every group as a first visit does.
+  clearSelectionMemory();
+});
 
 describe('groups', () => {
   const issues = [
@@ -91,11 +96,21 @@ describe('groups', () => {
     expect(rowTitles()).not.toContain('Task 5');
   });
 
-  it('starts collapsed again on a new visit (nothing is remembered)', async () => {
+  it('keeps the groups the person opened or closed when the list is visited again in the session', async () => {
     const store = storeWith(issues);
     const user = renderList(store);
     await user.click(screen.getByRole('button', { name: 'Done 1 issue' }));
     cleanup();
+    renderList(store);
+    expect(screen.getByRole('button', { name: 'Done 1 issue' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('starts with Done and Canceled collapsed after a reload (nothing is remembered)', async () => {
+    const store = storeWith(issues);
+    const user = renderList(store);
+    await user.click(screen.getByRole('button', { name: 'Done 1 issue' }));
+    cleanup();
+    clearSelectionMemory();
     renderList(store);
     expect(screen.getByRole('button', { name: 'Done 1 issue' }).getAttribute('aria-expanded')).toBe('false');
   });

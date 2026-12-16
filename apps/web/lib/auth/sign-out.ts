@@ -1,5 +1,6 @@
 import { clearCommentDrafts } from '../issue/comment-drafts';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
+import { removeShell } from '../offline/register';
 import type { SyncEngine } from '../sync/engine';
 import { clearIdentityHints } from '../sync/start';
 import { endSession } from './end-session';
@@ -46,6 +47,8 @@ export async function prepareSignOut(
 type SignOutOptions = {
   /** For tests. Deletes every local database. */
   deleteAll?: () => Promise<void>;
+  /** For tests. Deletes what the shell worker kept (#457). */
+  clearShell?: () => Promise<void>;
   /** For tests. Ends the session; `false` when it may still be open. */
   end?: () => Promise<boolean>;
   /** For tests. A full page load: it drops what the signed-in page had in memory. */
@@ -56,7 +59,7 @@ const replace = (path: string) => window.location.replace(path);
 
 /**
  * The second half of sign-out: stops the engine, deletes the whole local database (every Thrustq database on this
- * origin, queue included), tells the other tabs, revokes the session and opens sign-in. Unsent changes are gone, so
+ * origin, queue included) and the app the shell worker kept (#457), tells the other tabs, revokes the session and opens sign-in. Unsent changes are gone, so
  * the caller has asked first (`prepareSignOut`).
  *
  * The data goes before the session: if the session can't be ended (offline), the person is still signed out of the
@@ -65,13 +68,20 @@ const replace = (path: string) => window.location.replace(path);
  */
 export async function signOut(
   engine: Pick<Engine, 'close'> | null,
-  { deleteAll = deleteAllLocalDatabases, end = endSession, navigate = replace }: SignOutOptions = {},
+  {
+    deleteAll = deleteAllLocalDatabases,
+    clearShell = removeShell,
+    end = endSession,
+    navigate = replace,
+  }: SignOutOptions = {},
 ): Promise<void> {
   // First: from here no sync provider opens a copy or syncs, whatever it was still waiting for.
   markSignOutPending();
   try {
     engine?.close();
     await deleteAll();
+    // The cached shell goes with the local copy (#457). It holds no data, but it is this person's.
+    await clearShell();
   } catch (error) {
     clearSignOutPending();
     throw error;

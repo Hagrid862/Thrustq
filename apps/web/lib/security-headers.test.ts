@@ -87,6 +87,9 @@ describe('proxy', () => {
     expect(matches('/apiary/my-issues')).toBe(true);
     expect(matches('/api-labs/x')).toBe(true);
     expect(matches('/api/health')).toBe(false);
+    // The worker's script is not a page (#457).
+    expect(matches('/sw.js')).toBe(false);
+    expect(matches('/acme/sw.js')).toBe(true);
     expect(matches('/_next/static/chunks/a.js')).toBe(false);
     expect(missing.map((header) => header.key)).toEqual(['next-router-prefetch', 'purpose']);
   });

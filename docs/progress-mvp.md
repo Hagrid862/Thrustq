@@ -162,7 +162,7 @@ For the orchestrator, after a restart:
 | 079.1 | #213 Playwright harness on the production images | #377 | `apps/e2e`, CI job `e2e` |
 | 079.2 | #214 E2E: team, project and invitation flows | #388 | Success criteria 3 and 4 checked |
 | 080.1 | #215 E2E: two-person loop, keyboard only | #399 | Attempt #396 closed. Added the Comment and Switch to board / list commands |
-| 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker: reload while offline fails (known gap) |
+| 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker then: reload while offline failed (known gap, closed by #457, [offline shell](guides/offline-shell.md)) |
 | 081.1 | #217 Automated axe checks in E2E | #394 | Experimental rule `label-content-name-mismatch` was off; on again in #391 |
 | 081.2 | #218 Manual accessibility checklist | #392 | `docs/design/accessibility-checklist.md`; no screen reader run |
 | — | #389 Announce own property changes | #395 | Found by #218 |

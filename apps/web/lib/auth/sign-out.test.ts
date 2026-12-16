@@ -87,6 +87,47 @@ describe('signing out', () => {
       expect(localStorage.getItem('thrustq:signed-out')).not.toBeNull();
     });
 
+    it('deletes what the shell worker kept, with the local copy and before the session ends (#457)', async () => {
+      const steps: string[] = [];
+      await signOut(null, {
+        deleteAll: async () => void steps.push('copy'),
+        clearShell: async () => void steps.push('shell'),
+        end: async () => {
+          steps.push('end');
+          return true;
+        },
+        navigate: () => steps.push('navigate'),
+      });
+      expect(steps).toEqual(['copy', 'shell', 'end', 'navigate']);
+    });
+
+    it('still signs out offline: the shell goes too, with no request', async () => {
+      const caches = new Map([
+        ['thrustq-shell-build-1', 1],
+        ['unrelated', 1],
+      ]);
+      vi.stubGlobal('caches', {
+        keys: async () => [...caches.keys()],
+        delete: async (name: string) => caches.delete(name),
+      });
+      try {
+        await signOut(null, { end: async () => false, navigate: vi.fn() });
+        expect([...caches.keys()]).toEqual(['unrelated']);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('does not end the session or leave when the shell cannot be deleted either', async () => {
+      const end = vi.fn(async () => true);
+      const navigate = vi.fn();
+      await expect(
+        signOut(null, { clearShell: () => Promise.reject(new Error('blocked')), end, navigate }),
+      ).rejects.toThrow('blocked');
+      expect(end).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
     it('marks the sign-out while it runs, so no provider opens a copy meanwhile', async () => {
       let during = false;
       const deleteAll = async () => {

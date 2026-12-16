@@ -74,7 +74,7 @@ erDiagram
   workspace ||--o{ webhook : has
   user ||--o{ webhook : "creates (acts with their visibility)"
   team ||--o{ webhook : "limits (optional)"
-  webhook ||--o{ webhook_delivery : "attempts (from #443)"
+  webhook ||--o{ webhook_delivery : "attempts (#443)"
   workspace ||--o{ invitation : has
   workspace ||--o{ change : "change log"
   user ||--o{ client_mutation_result : sent
@@ -540,7 +540,7 @@ A token acts as its owner: membership, role and `visible_project` are read on ev
 
 #### `webhook`
 
-A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions)): an owner's request to be told about changes of the workspace, or of one team. **Not synced**, like `api_token`: owners manage webhooks through plain online endpoints ([Webhooks in the API guide](../guides/api.md#webhooks-management-only-so-far)). Management is built (#440); delivery is #443 and the settings page #446.
+A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions)): an owner's request to be told about changes of the workspace, or of one team. **Not synced**, like `api_token`: owners manage webhooks through plain online endpoints ([Webhooks in the API guide](../guides/api.md#webhooks)). Management is #440, delivery #443 ([the webhooks guide](../guides/webhooks.md)) and the settings page #446.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -552,17 +552,19 @@ A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roa
 | `team_id` | `uuid` | Null. Null is the whole workspace. Composite FK `(team_id, workspace_id)` to `team`, so the team is in the webhook's workspace |
 | `secret_encrypted` | `bytea` | The signing secret, encrypted (below). Never returned by any route |
 | `enabled` | `boolean` | Default `true` |
-| `disabled_reason` | `text` | Null. At most 500 characters; only on a disabled webhook (check). Written by the server when it turns a webhook off (P12, P13: #443); turning a webhook on clears it, and a pause by an owner leaves it null |
+| `disabled_reason` | `text` | Null. At most 500 characters; only on a disabled webhook (check). Written by the server when it turns a webhook off (P12, P13: #443): the creator is no longer an owner, the secret can't be read, or 20 events in a row failed every attempt. Turning a webhook on clears it, and a pause by an owner leaves it null |
+| `change_seq` | `bigint` | Null. The delivery's cursor (#443, migration 0022): the `seq` of the last `change` of the workspace it has read, so it reads what is after it. Set to the workspace's current `seq` when the webhook is made and when it is turned back on, so it never replays history. Null only on a row from before delivery existed: the first run starts it at the current `seq`. At least 0 (check) |
+| `consecutive_failures` | `integer` | Default 0. Events in a row that failed every attempt (#443). An event that is delivered sets it to 0; at 20 the server turns the webhook off. At least 0 (check) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Index `(workspace_id, created_at)`.
 
-- **The secret (P14).** `whsec_` and 32 random bytes as base64url (49 characters), returned **only** by `POST /api/webhooks` and `POST /api/webhooks/{id}/rotate-secret`. It is stored as `0x01 | IV (12) | AES-256-GCM ciphertext | tag (16)`. The key is derived with HKDF-SHA-256 from `SIGN_IN_CODE_SECRET` and a purpose of its own, so it is a different key from the sign-in code key and the unsubscribe key, and production needs no new variable. The webhook's id is the GCM additional data, so a ciphertext copied into another row does not decrypt. It has to be decryptable, unlike a token's hash, because delivery signs every body with it. **Rotating `SIGN_IN_CODE_SECRET` makes every stored secret unreadable** (decryption fails, never a wrong secret): every webhook secret must then be rotated by an owner, and delivery (#443) has to decide what a webhook whose secret cannot be read does (it cannot sign). Setup guide: [the webhook secret key](../guides/setup.md#webhooks).
+- **The secret (P14).** `whsec_` and 32 random bytes as base64url (49 characters), returned **only** by `POST /api/webhooks` and `POST /api/webhooks/{id}/rotate-secret`. It is stored as `0x01 | IV (12) | AES-256-GCM ciphertext | tag (16)`. The key is derived with HKDF-SHA-256 from `SIGN_IN_CODE_SECRET` and a purpose of its own, so it is a different key from the sign-in code key and the unsubscribe key, and production needs no new variable. The webhook's id is the GCM additional data, so a ciphertext copied into another row does not decrypt. It has to be decryptable, unlike a token's hash, because delivery signs every body with it. **Rotating `SIGN_IN_CODE_SECRET` makes every stored secret unreadable** (decryption fails, never a wrong secret): every webhook secret must then be rotated by an owner, and delivery (#443) **turns off** a webhook whose secret cannot be read (it cannot sign), with a `disabled_reason` and an email to the owners. Setup guide: [the webhook secret key](../guides/setup.md#webhooks).
 - **Deleting** a webhook deletes its deliveries.
 
 #### `webhook_delivery`
 
-One attempt to deliver one event to one webhook. **#440 makes the table only; #443 writes and reads it.** Not synced.
+One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
 
 | Column | Type | Notes |
 | --- | --- | --- |

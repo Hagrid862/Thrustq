@@ -1110,6 +1110,14 @@ export const webhook = pgTable(
     enabled: boolean().notNull().default(true),
     /** Why the server turned it off. Null while enabled, and after a pause by an owner. */
     disabledReason: text(),
+    /**
+     * The `seq` of the last `change` of the workspace the delivery has read (#443): it looks at what is after it. Set at
+     * the workspace's current `seq` when the webhook is made and when it is turned back on, so a webhook never replays
+     * history. Null only on a row from before delivery existed: the first run starts it at the current `seq`.
+     */
+    changeSeq: bigint({ mode: 'number' }),
+    /** Events in a row that failed every attempt (#443). Reset by one that is delivered; 20 turn the webhook off. */
+    consecutiveFailures: integer().notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1128,6 +1136,8 @@ export const webhook = pgTable(
         and ${t.events} <@ array[${sql.join(webhookEventSchema.options.map(literal), sql`, `)}]::text[]`,
     ),
     check('webhook_secret_encrypted_check', sql`octet_length(${t.secretEncrypted}) > 0`),
+    check('webhook_change_seq_check', sql`${t.changeSeq} is null or ${t.changeSeq} >= 0`),
+    check('webhook_consecutive_failures_check', sql`${t.consecutiveFailures} >= 0`),
     check(
       'webhook_disabled_reason_check',
       sql`${t.disabledReason} is null or (not ${t.enabled} and ${isAtMost(t.disabledReason, WEBHOOK_DISABLED_REASON_MAX_LENGTH)})`,

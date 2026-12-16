@@ -1,18 +1,30 @@
 import { Module } from '@nestjs/common';
+import { ClockModule } from '../common/clock.js';
 import { CONFIG } from '../config/config.js';
+import { IssueApiModule } from '../issue-api/issue-api.module.js';
+import { MailModule } from '../mail/mail.module.js';
 import { PermissionModule } from '../permission/permission.module.js';
 import { WebhookController } from './webhook.controller.js';
 import { WebhookService } from './webhook.service.js';
+import { createWebhookSender, WEBHOOK_SENDER, WebhookDelivery } from './webhook-delivery.service.js';
+import { WebhookPayloads } from './webhook-payload.js';
 import { deriveWebhookSecretKey, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 
 /**
- * Webhooks (epic #56): `/api/webhooks` for owners, and the key that encrypts their signing secrets (derived from
- * `SIGN_IN_CODE_SECRET`). Management only so far; delivery (#443) will read the secrets through the same key.
+ * Webhooks (epic #56): `/api/webhooks` for owners (#440), the key that encrypts their signing secrets (derived from
+ * `SIGN_IN_CODE_SECRET`), and the delivery of events (#443): the scheduled job that reads the change log, signs and
+ * sends, retries, and turns a webhook off.
  */
 @Module({
-  imports: [PermissionModule],
+  imports: [PermissionModule, IssueApiModule, MailModule, ClockModule],
   controllers: [WebhookController],
-  providers: [WebhookService, { provide: WEBHOOK_SECRET_KEY, inject: [CONFIG], useFactory: deriveWebhookSecretKey }],
-  exports: [WEBHOOK_SECRET_KEY],
+  providers: [
+    WebhookService,
+    WebhookPayloads,
+    WebhookDelivery,
+    { provide: WEBHOOK_SECRET_KEY, inject: [CONFIG], useFactory: deriveWebhookSecretKey },
+    { provide: WEBHOOK_SENDER, inject: [CONFIG], useFactory: createWebhookSender },
+  ],
+  exports: [WEBHOOK_SECRET_KEY, WebhookDelivery],
 })
 export class WebhookModule {}

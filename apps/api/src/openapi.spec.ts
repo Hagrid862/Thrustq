@@ -65,6 +65,7 @@ describe('the issue endpoints in the OpenAPI contract', () => {
     ['post', '/api/workspaces/{workspaceId}/issues', '201', true],
     ['get', '/api/workspaces/{workspaceId}/teams', '200', false],
     ['get', '/api/workspaces/{workspaceId}/projects', '200', false],
+    ['get', '/api/workspaces/{workspaceId}/cycles', '200', false],
     ['get', '/api/workspaces/{workspaceId}/members', '200', false],
     ['get', '/api/workspaces/{workspaceId}/labels', '200', false],
     ['get', '/api/workspaces/{workspaceId}/statuses', '200', false],

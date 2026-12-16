@@ -72,6 +72,20 @@ export const issueProjectRefSchema = z.object({
 });
 export type IssueProjectRef = z.infer<typeof issueProjectRefSchema>;
 
+/**
+ * A cycle of a team (docs/product/cycles.md): a stretch of whole days in UTC, `ends_on` included. `current` is true while
+ * today (UTC) is in it. Without a `name` it reads "Cycle {number}".
+ */
+export const cycleRefSchema = z.object({
+  id: z.uuid(),
+  number: z.int().positive(),
+  name: z.string().nullable(),
+  starts_on: dateSchema,
+  ends_on: dateSchema,
+  current: z.boolean(),
+});
+export type CycleRef = z.infer<typeof cycleRefSchema>;
+
 /** An issue in a list: what a row of the list shows. */
 export const issueSummarySchema = z.object({
   id: z.uuid(),
@@ -87,6 +101,8 @@ export const issueSummarySchema = z.object({
   project: issueProjectRefSchema,
   /** The parent issue, always in the same project. */
   parent: z.object({ id: z.uuid(), key: z.string() }).nullable(),
+  /** The cycle the issue is in, always one of the team that owns its project (P2). */
+  cycle: cycleRefSchema.nullable(),
   due_date: dateSchema.nullable(),
   created_at: timestampSchema,
   updated_at: timestampSchema,
@@ -200,6 +216,14 @@ export const memberItemSchema = z.object({
 export const memberListSchema = z.object({ members: z.array(memberItemSchema) });
 export type MemberList = z.infer<typeof memberListSchema>;
 
+export const cycleItemSchema = cycleRefSchema.extend({
+  team_id: z.uuid(),
+  created_at: timestampSchema,
+});
+export type CycleItem = z.infer<typeof cycleItemSchema>;
+export const cycleListSchema = z.object({ cycles: z.array(cycleItemSchema) });
+export type CycleList = z.infer<typeof cycleListSchema>;
+
 export const labelListSchema = z.object({ labels: z.array(labelRefSchema) });
 export type LabelList = z.infer<typeof labelListSchema>;
 
@@ -299,6 +323,8 @@ export const issueListQuerySchema = z.strictObject({
   label_id: commaList(uuidSchema, 'ids').optional(),
   /** The sub-issues of one issue, or `none` for issues that are not sub-issues. */
   parent_id: z.union([uuidSchema, z.literal('none')]).optional(),
+  /** The issues in a cycle: `current` (the running cycle of any team you see), a cycle id, or `none` for issues in no cycle. */
+  cycle: z.union([uuidSchema, z.literal('current'), z.literal('none')]).optional(),
   /**
    * The filters v2 model as JSON text (`{"version":2,"match":"all","conditions":[…]}`, `IssueFilter`): all or any of its
    * conditions, each one "is any of", "is none of", "is empty" or "is not empty". It narrows the issues further, like
@@ -338,6 +364,13 @@ export const teamListQuerySchema = z.strictObject({});
 export const projectListQuerySchema = z.strictObject({ team_id: z.uuid().optional() });
 export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
 
+/** `GET /api/workspaces/{workspaceId}/cycles`: of these teams, and only the running cycles with `current=true`. */
+export const cycleListQuerySchema = z.strictObject({
+  team_id: commaList(uuidSchema, 'ids').optional(),
+  current: z.enum(['true', 'false']).optional(),
+});
+export type CycleListQuery = z.infer<typeof cycleListQuerySchema>;
+
 /** `GET /api/workspaces/{workspaceId}/search`. */
 export const searchQuerySchema = z.strictObject({
   q: searchText,
@@ -363,6 +396,8 @@ export const createIssueBodySchema = z
     label_ids: uniqueList(uuidSchema).optional(),
     due_date: dateSchema.nullable().optional(),
     parent_id: uuidSchema.nullable().optional(),
+    /** A cycle of the team that owns the project (P2). */
+    cycle_id: uuidSchema.nullable().optional(),
   })
   .refine((body) => !(body.project_id !== undefined && body.team_id !== undefined), {
     message: 'Name the project or the team, not both',
@@ -377,7 +412,8 @@ export type CreateIssueBody = z.infer<typeof createIssueBodySchema>;
 /**
  * `PATCH /api/issues/{idOrKey}`: the fields to change, each one mutation of the registry (`issue.set_title`,
  * `issue.set_description`, `issue.set_status`, `issue.set_priority`, `issue.set_assignee`, `issue.set_due_date`,
- * `issue.set_parent`), run in that order. `assignee_id: null` unassigns. A description is written against a version, so
+ * `issue.set_parent`, `issue.set_cycle`), run in that order. `assignee_id: null` unassigns and `cycle_id: null` takes the
+ * issue out of its cycle. A description is written against a version, so
  * a change made since is a `409` and nobody's text is lost.
  */
 export const updateIssueBodySchema = z
@@ -391,6 +427,7 @@ export const updateIssueBodySchema = z
     assignee_id: uuidSchema.nullable().optional(),
     due_date: dateSchema.nullable().optional(),
     parent_id: uuidSchema.nullable().optional(),
+    cycle_id: uuidSchema.nullable().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     message: 'Needs at least one field to change',

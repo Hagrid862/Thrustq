@@ -916,7 +916,7 @@ export interface components {
                     issue_id: string;
                     actor_id: string;
                     /** @enum {string} */
-                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
+                    kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                     data: {
                         [key: string]: unknown;
                     };
@@ -3705,7 +3705,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 /** @enum {string} */
-                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
+                                kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                                 actor: {
                                     /** Format: uuid */
                                     id: string;
@@ -4186,7 +4186,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
+                            kind: "issue_created" | "title_changed" | "description_changed" | "status_changed" | "priority_changed" | "assignee_changed" | "label_added" | "label_removed" | "due_date_changed" | "parent_changed" | "cycle_changed" | "cycle_rollover" | "moved" | "comment_created" | "comment_edited" | "comment_deleted" | "relation_added" | "relation_removed";
                             actor: {
                                 /** Format: uuid */
                                 id: string;

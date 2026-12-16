@@ -27,6 +27,7 @@ export const activityEventKindSchema = z.enum([
   'due_date_changed',
   'parent_changed',
   'cycle_changed',
+  'cycle_rollover',
   'moved',
   'comment_created',
   'comment_edited',

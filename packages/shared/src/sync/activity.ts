@@ -56,3 +56,13 @@ export const mutationActivityKinds = {
   'project_member.add': [],
   'project_member.remove': ['assignee_changed'],
 } as const satisfies Record<MutationName, readonly ActivityEventKind[]>;
+
+/**
+ * Which Activity kinds a background job writes, apart from every mutation. A job is not a mutation, so its kinds are not
+ * in `mutationActivityKinds`; the web client still keeps a sentence for each, and a test walks both lists against
+ * `activityEventKindSchema`.
+ *
+ * `cycle_rollover`: the job of #425 moves the issues of an ended cycle to the next one (P3), recorded as the person who
+ * last changed the team's cycle settings.
+ */
+export const jobActivityKinds = ['cycle_rollover'] as const satisfies readonly ActivityEventKind[];

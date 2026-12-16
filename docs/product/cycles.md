@@ -10,7 +10,7 @@ A **cycle** is a stretch of whole weeks in which a team plans its work: its spri
 - **Numbers and names (P1).** Cycles are numbered per team from 1 ("Cycle 1", "Cycle 2", …) and the number never changes. A cycle may also have a name; without one it is shown as "Cycle {number}".
 - **Days, not times (P1).** A cycle has a first and a last day, whole days in UTC. The last day belongs to the cycle, so a 2-week cycle that starts on Monday 14 December ends on Sunday 27 December, and the next one starts on Monday 28 December. A person in another time zone sees the same dates.
 - **An issue is in at most one cycle (P2),** and only in a cycle of the team that owns its project. Any member who can see the issue sets it. The mutation is `issue.set_cycle` (offline; `issue.create` takes a `cycle_id` too), and a cycle of another team is refused with `invalid_cycle`. Moving the issue to a project of another team clears its cycle, recorded in Activity as a `cycle_changed` entry that names no cycle ([#421](https://github.com/Hagrid862/Thrustq/issues/421)).
-- **Rollover (P3).** When a cycle ends, its issues that are not Done or Canceled move to the next cycle, by a background job ([#425](https://github.com/Hagrid862/Thrustq/issues/425)). Activity has a person on every entry, so the entry names the owner who last changed the team's cycle settings (`team.cycle_settings_by`). It has its own kind, `cycle_rollover`, and reads "Moved to Cycle 5 (rollover)", not as that owner's own change.
+- **Rollover (P3).** When a cycle ends, its issues that are not Done or Canceled move to the next cycle, by a background job ([#425](https://github.com/Hagrid862/Thrustq/issues/425)). Activity has a person on every entry, so the entry names the owner who last changed the team's cycle settings (`team.cycle_settings_by`). It has its own kind, `cycle_rollover`, and reads "Moved to Cycle 5 (rollover)", not as that owner's own change. The job runs hourly ([setup](../guides/setup.md#the-cycle-job)); it also creates the missing upcoming cycles, so a team always has the current cycle and the next two.
 - **Turning cycles off (P3)** keeps the current and the past cycles readable, and any upcoming cycle that already has issues. It removes the upcoming cycles that have no issues.
 
 ## What the settings do
@@ -55,6 +55,14 @@ Decided in [#426](https://github.com/Hagrid862/Thrustq/issues/426) (team setting
 13. **Team settings keep the length and the start day editable while cycles are off.** They stay stored for the next time cycles are turned on (see "What the settings do"), and the list shows the running and upcoming cycles that remain after turning off.
 14. **Moving the create issue form to a project of another team drops its cycle,** with a line under the form that says so, as it does for an assignee who can't see the new project.
 15. **Renaming from the list** (`cycle.rename`, online): an empty field takes the name off (`name: null`), so the cycle reads "Cycle {number}" again. Only the running and upcoming cycles are listed.
+
+Decided in [#425](https://github.com/Hagrid862/Thrustq/issues/425) (the job), where P3 says nothing:
+
+16. **After downtime an issue moves straight to the running cycle,** with one entry, from the cycle it was in. The alternative is to hop cycle by cycle, one entry for each cycle that ended in between, which is what a job that never stopped would have written.
+17. **Issues in an archived project are not rolled over,** because an archived project is read-only: they stay in the ended cycle. The alternative is to move them too.
+18. **A team with cycles off is not rolled over,** and its ended cycles keep their issues. A team that turns cycles on again has them moved by the first run.
+19. **The entry's person is whoever last changed the settings,** even if they have left the workspace or are no longer an owner (the entry then reads like any entry of a former member; the web line shows no name for a rollover anyway).
+20. **Cycles end at 00:00 UTC,** so people in other time zones see the move at a different local hour, up to an hour late.
 
 ## Where people use cycles
 

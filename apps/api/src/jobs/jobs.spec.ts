@@ -24,6 +24,7 @@ import {
 } from '../test/factories.js';
 import { sentEmails } from '../test/mail.js';
 import { cleanupJob } from './cleanup.js';
+import { cycleRolloverJob } from './cycle-rollover.js';
 import { Jobs } from './jobs.js';
 
 async function startApp(database: TestDatabase, env: Record<string, string> = {}) {
@@ -84,6 +85,23 @@ describe.runIf(hasTestDatabase)('background jobs in the API', { timeout: 20_000 
       expect(await jobs.jobRunner?.queue.getQueue(notificationDigestJob.name)).toMatchObject({
         policy: 'singleton',
         retryLimit: 0,
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('schedule the cycle job every hour, one run at a time', async () => {
+    const app = await startApp(database);
+    try {
+      const jobs = app.get(Jobs);
+      expect(await jobs.jobRunner?.queue.getSchedule(cycleRolloverJob.name)).toMatchObject({
+        cron: '7 * * * *',
+        timezone: 'UTC',
+      });
+      expect(await jobs.jobRunner?.queue.getQueue(cycleRolloverJob.name)).toMatchObject({
+        policy: 'singleton',
+        retryLimit: 2,
       });
     } finally {
       await app.close();

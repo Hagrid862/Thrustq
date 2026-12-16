@@ -88,6 +88,17 @@ function cycleChange(data: SyncRow<'activity_event'>['data'], names: ActivityNam
 }
 
 /**
+ * The rollover of a cycle (P3): the job moved the issue on when its cycle ended. The entry names the owner who last changed
+ * the team's cycle settings only because every entry has a person; the line leaves them out (`IssueActivity`), so this is
+ * the whole sentence, in the same register as the others. `to` is the cycle it moved to.
+ */
+function cycleRollover(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
+  const to = asId(data.to);
+  const toName = to ? names.cycle(to) : null;
+  return toName ? `moved to ${toName} (rollover)` : 'moved to the next cycle (rollover)';
+}
+
+/**
  * A relation entry (P15). `type` is how this issue reads the relation. The other issue is named only when the viewer holds
  * the reference for it, which the pull sends to people who can see both issues' projects.
  */
@@ -135,6 +146,7 @@ function moved(ends: { from: MoveEnd | null; to: MoveEnd | null }): string {
 
 /**
  * The sentence of an Activity entry, in the past tense, without the person (glossary: "Ana changed status to Done").
+ * `cycle_rollover` is the exception that is not about a person: the line shows it with no name ("Moved to Cycle 5 (rollover)").
  * Every kind has one (`mutationActivityKinds` is tested against it). A value missing from `data`, or one the viewer can't
  * resolve, still reads: "changed the title", "added a label", "unassigned someone".
  */
@@ -179,6 +191,8 @@ export function activityText(
       return parent(data, names);
     case 'cycle_changed':
       return cycleChange(data, names);
+    case 'cycle_rollover':
+      return cycleRollover(data, names);
     case 'moved':
       return moved(ends);
     case 'relation_added':

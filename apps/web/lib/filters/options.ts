@@ -36,6 +36,11 @@ function scopeProjects(query: Query, scope: IssueScope, userId: string | undefin
   }
   if (!userId) return [];
   if ('teamId' in scope) return selectSidebarProjects(query, scope.teamId, userId);
+  // A cycle belongs to a team and holds issues of any of its projects.
+  if ('cycleId' in scope) {
+    const teamId = query.row('cycle', scope.cycleId)?.team_id;
+    return teamId ? selectSidebarProjects(query, teamId, userId) : [];
+  }
   return selectSidebarTeams(query, userId).flatMap((team) => selectSidebarProjects(query, team.id, userId));
 }
 
@@ -61,6 +66,13 @@ export function selectFilterOptions(query: Query, scope: IssueScope, userId: str
 
 /** The panel's options for a page. */
 export function useFilterOptions(scope: IssueScope, userId: string | undefined): FilterOptions {
-  const key = 'projectId' in scope ? `p:${scope.projectId}` : 'teamId' in scope ? `t:${scope.teamId}` : 'mine';
+  const key =
+    'projectId' in scope
+      ? `p:${scope.projectId}`
+      : 'teamId' in scope
+        ? `t:${scope.teamId}`
+        : 'cycleId' in scope
+          ? `c:${scope.cycleId}`
+          : 'mine';
   return useQuery(`filter-options:${key}:${userId}`, (query) => selectFilterOptions(query, scope, userId));
 }

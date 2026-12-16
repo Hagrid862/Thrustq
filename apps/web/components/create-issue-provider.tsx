@@ -26,6 +26,8 @@ export type CreateIssueOptions = {
   projectId?: string;
   /** A status to start with: the "+" on a board column header sets its column (F7). */
   status?: IssueStatus;
+  /** A cycle to start in (a cycle page's own buttons, #427). It must be a cycle of the team that owns the project. */
+  cycleId?: string;
 };
 
 type CreateIssue = { open: (options?: CreateIssueOptions) => void };
@@ -91,7 +93,14 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
         toast(storeStatus === 'loading' || !hasCopy ? STILL_LOADING_NOTICE : NO_TEAM_NOTICE);
         return;
       }
-      setSession({ id: (session?.id ?? 0) + 1, open: true, initial: emptyDraft(project.id, options.status) });
+      // P2: only a cycle of the project's team. A cycle the person can't see, or another team's, is left off.
+      const cycle = options.cycleId ? query.row('cycle', options.cycleId) : undefined;
+      const cycleId = cycle && cycle.team_id === query.row('project', project.id)?.team_id ? cycle.id : null;
+      setSession({
+        id: (session?.id ?? 0) + 1,
+        open: true,
+        initial: emptyDraft(project.id, options.status, cycleId),
+      });
     },
     [identity, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
   );

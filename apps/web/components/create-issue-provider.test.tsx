@@ -3,7 +3,8 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_TEAM_NOTICE, STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
-import { id } from '../lib/local-db/testing';
+import { id, WEB } from '../lib/local-db/testing';
+import { CURRENT, cyclePagesStore } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, APPS, CAL, sidebarStore, WEBSITE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
@@ -30,6 +31,12 @@ function Opener() {
       </button>
       <button type="button" onClick={() => open({ projectId: WEBSITE })}>
         In Website
+      </button>
+      <button type="button" onClick={() => open({ projectId: WEB, cycleId: CURRENT })}>
+        In a cycle
+      </button>
+      <button type="button" onClick={() => open({ projectId: APPS, cycleId: CURRENT })}>
+        In a cycle of another team
       </button>
       <input aria-label="Some field" />
       <textarea aria-label="Some notes" />
@@ -163,6 +170,20 @@ describe('CreateIssueProvider', () => {
     await waitFor(() => expect(dialog()).not.toBeNull());
     await again.user.keyboard('x{Shift>}{Enter}{/Shift}');
     expect(await screen.findByRole('button', { name: 'Status: In Progress' })).toBeTruthy();
+  });
+
+  it('starts in the cycle the opener asks for, if it is one of the project’s team (#427)', async () => {
+    const { user } = setup({ store: cyclePagesStore() });
+    await user.click(screen.getByRole('button', { name: 'In a cycle' }));
+    await user.click(await screen.findByRole('button', { name: 'Add details' }));
+    expect(await screen.findByRole('button', { name: /^Cycle: Cycle 2/ })).toBeTruthy();
+    cleanup();
+    // The Apps team's project can't take a cycle of Web (P2): the form opens with none.
+    const other = setup({ store: cyclePagesStore() });
+    await other.user.click(screen.getByRole('button', { name: 'In a cycle of another team' }));
+    await other.user.click(await screen.findByRole('button', { name: 'Add details' }));
+    expect(await screen.findByRole('button', { name: /^Project: Mobile/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Cycle: Cycle/ })).toBeNull();
   });
 
   it('tells someone in no team why there is nothing to create (F7), and opens nothing', async () => {

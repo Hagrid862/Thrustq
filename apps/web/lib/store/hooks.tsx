@@ -20,6 +20,7 @@ import {
   Query,
   Selection,
   selectCommentAuthor,
+  selectCycleByNumber,
   selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
@@ -177,10 +178,18 @@ export function useIssueCycle(issueId: string | null | undefined): SyncRow<'cycl
 }
 
 /** A cycle's progress: its issues in Done and its issues except the Canceled ones. */
-export function useCycleProgress(cycleId: string | null | undefined): { done: number; total: number } {
-  return useQuery(`cycle-progress:${cycleId}`, (query) =>
-    cycleId ? selectCycleProgress(query, cycleId) : { done: 0, total: 0 },
+export function useCycleProgress(
+  cycleId: string | null | undefined,
+  viewerId?: string,
+): { done: number; total: number } {
+  return useQuery(`cycle-progress:${cycleId}:${viewerId}`, (query) =>
+    cycleId ? selectCycleProgress(query, cycleId, viewerId) : { done: 0, total: 0 },
   );
+}
+
+/** A team's cycle by the number in the address, if the copy has it. */
+export function useCycleByNumber(teamId: string, number: number): SyncRow<'cycle'> | undefined {
+  return useQuery(`cycle-number:${teamId}:${number}`, (query) => selectCycleByNumber(query, teamId, number));
 }
 
 /** Every team in the local copy by name: the person's own, and all of them for an owner. */

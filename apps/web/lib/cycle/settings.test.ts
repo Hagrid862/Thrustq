@@ -1,0 +1,35 @@
+import { describe, expect, it, vi } from 'vitest';
+import { id } from '../local-db/testing';
+import { cycleFailureText, renameCycle, setCycleSettings } from './settings';
+
+describe('sending the settings', () => {
+  const engine = (settled: unknown) => ({ mutate: vi.fn(async () => ({ mutationId: 'm', settled })) });
+
+  it('sends the key of the team with the changed settings only', async () => {
+    const e = engine(Promise.resolve({ status: 'applied', result: {} }));
+    expect(await setCycleSettings(e as never, id('b1'), { cycles_enabled: true })).toEqual({ kind: 'applied' });
+    expect(e.mutate).toHaveBeenCalledWith('team.set_cycle_settings', { team_id: id('b1'), cycles_enabled: true });
+  });
+
+  it('maps a refusal for a member to not-owner and anything else to failed', async () => {
+    const refused = (code: string) => engine(Promise.resolve({ status: 'rejected', code, message: code }));
+    expect(await setCycleSettings(refused('forbidden') as never, id('b1'), {})).toEqual({ kind: 'not-owner' });
+    expect(await renameCycle(refused('not_found') as never, id('e1'), 'x')).toEqual({ kind: 'failed' });
+    expect(await renameCycle({ mutate: vi.fn().mockRejectedValue(new Error('x')) } as never, id('e1'), null)).toEqual({
+      kind: 'failed',
+    });
+  });
+
+  it('sends null to take a name off', async () => {
+    const e = engine(Promise.resolve({ status: 'applied', result: {} }));
+    await renameCycle(e as never, id('e1'), null);
+    expect(e.mutate).toHaveBeenCalledWith('cycle.rename', { cycle_id: id('e1'), name: null });
+  });
+
+  it('says nothing for an applied change or one another tab sent', () => {
+    expect(cycleFailureText({ kind: 'applied' }, 'settings')).toBeNull();
+    expect(cycleFailureText({ kind: 'elsewhere' }, 'name')).toBeNull();
+    expect(cycleFailureText({ kind: 'failed' }, 'name')).toBe('Couldn’t rename the cycle. Try again.');
+    expect(cycleFailureText({ kind: 'not-owner' }, 'settings')).toBe('Only owners can change cycles.');
+  });
+});

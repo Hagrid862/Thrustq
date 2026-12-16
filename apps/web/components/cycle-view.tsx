@@ -1,0 +1,138 @@
+'use client';
+
+import { useMemo } from 'react';
+import { cycleStage, todayOf } from '../lib/cycle/cycles';
+import { useFiltersPanel } from '../lib/filters/use-filters-panel';
+import { useIssueFilters } from '../lib/filters/use-issue-filters';
+import { useNow } from '../lib/issue/use-now';
+import { teamViewState } from '../lib/list/view-state';
+import { useProjectLayout } from '../lib/project/layout-preference';
+import { TEAM_FILTER_FIELDS } from '../lib/saved-views/model';
+import {
+  useCycleByNumber,
+  useScopeIssueCount,
+  useScopeMatchCount,
+  useStoreStatus,
+  useTeamOfPerson,
+} from '../lib/store';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useNoBoard } from '../lib/use-phone';
+import { useCreateIssue } from './create-issue-provider';
+import { CycleBreadcrumb } from './cycle-header';
+import { EmptyState } from './empty-state';
+import { FilterBar } from './filter-bar';
+import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { IssueBoard } from './issue-board';
+import { IssueList } from './issue-list';
+import { ListActions } from './list-actions';
+import { ListStateBody } from './list-state-body';
+import { ProjectViews } from './project-header';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { ShellNotFound } from './shell-not-found';
+
+type Props = {
+  /** The workspace slug of the address. */
+  workspace: string;
+  /** The team's id from the address, already checked to be one. */
+  teamId: string;
+  /** The cycle's number from the address, already checked to be a positive whole number. */
+  number: number;
+};
+
+/**
+ * A cycle's page (P1, #427): the team's issues in the cycle, as the generic list or the board, with the usual filters
+ * and, in the header, the cycle's dates and its progress, done out of total. Both layouts span the projects of the team:
+ * each row and card names its own project in its ID.
+ *
+ * Everything is read from the local copy, so a visit never waits for the network. A team the person isn't in and a
+ * number the team has no cycle for are Not found alike, once the copy has had its first pull. The page does not depend
+ * on the team having cycles turned on: the current and the past cycles stay readable when an owner turns them off (P3).
+ * The scope names the person, so issues of a private project they can't see are neither listed nor counted (P2).
+ *
+ * The layout is remembered per team, in this browser, like a project's. "+" and Create issue start in the team's Triage
+ * project, in this cycle unless it is over (no rule says an issue should join a cycle that has ended).
+ */
+export function CycleView({ workspace, teamId, number }: Props) {
+  const identity = useSyncIdentity();
+  const storeStatus = useStoreStatus();
+  const sync = useSyncStatus();
+  const createIssue = useCreateIssue();
+  const userId = identity?.userId;
+  const team = useTeamOfPerson(teamId, userId);
+  const cycle = useCycleByNumber(teamId, number);
+  // The cycle of a team the person may open: a cycle row of any other team is never shown.
+  const shown = team && cycle?.team_id === team.id ? cycle : undefined;
+  const scope = useMemo(() => ({ cycleId: shown?.id ?? '', viewerId: userId }), [shown?.id, userId]);
+  const issueCount = useScopeIssueCount(scope);
+  const filterState = useIssueFilters(TEAM_FILTER_FIELDS);
+  const panel = useFiltersPanel();
+  const matchingCount = useScopeMatchCount(scope, filterState.filters);
+  const [chosenLayout, setLayout] = useProjectLayout(`cycle:${teamId}`);
+  // Phones have no board (layout.md): the choice stays remembered for the larger window, the list shows meanwhile.
+  const layout = useNoBoard() ? 'list' : chosenLayout;
+  const today = todayOf(useNow());
+
+  const { kind } = teamViewState({
+    identified: identity !== null,
+    storeReady: storeStatus === 'ready',
+    teamFound: shown !== undefined,
+    sync,
+    issueCount,
+    filtersActive: filterState.active,
+    matchingCount,
+  });
+
+  if (kind === 'not-found') return <ShellNotFound />;
+
+  const triage = team?.default_project_id;
+  const over = shown ? cycleStage(shown, today) === 'past' : false;
+  const create = { projectId: triage, cycleId: shown && !over ? shown.id : undefined };
+  const list =
+    shown &&
+    (layout === 'board' ? (
+      <IssueBoard scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
+    ) : (
+      <IssueList scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
+    ));
+
+  return (
+    <FiltersLayout
+      panel={
+        shown && (
+          <FiltersPanel
+            state={filterState}
+            scope={scope}
+            matchCount={matchingCount}
+            open={panel.open}
+            onClose={panel.close}
+          />
+        )
+      }
+    >
+      <ShellHeader
+        title={shown ? <CycleBreadcrumb workspace={workspace} team={team} cycle={shown} /> : 'Cycle'}
+        views={shown && <ProjectViews layout={layout} onLayoutChange={setLayout} />}
+        actions={
+          <ListActions
+            projectId={triage}
+            cycleId={create.cycleId}
+            filters={filterState}
+            onToggleFilters={panel.toggle}
+            panelOpen={panel.open}
+          />
+        }
+      />
+      <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
+        <ListStateBody
+          // A board that nothing matches keeps its six columns, each saying "No issues" (F9): the bar's "Clear filters" is the way out.
+          state={kind === 'no-results' && layout === 'board' ? 'list' : kind}
+          list={list}
+          empty={<EmptyState kind="cycle" onCreateIssue={() => createIssue.open(create)} />}
+          onClearFilters={filterState.clear}
+          filterBar={<FilterBar state={filterState} onOpenPanel={panel.show} />}
+        />
+      </ShellContent>
+    </FiltersLayout>
+  );
+}

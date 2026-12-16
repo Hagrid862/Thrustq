@@ -3,18 +3,14 @@
 import { IconChevronDown } from '@tabler/icons-react';
 import { CYCLE_LENGTH_WEEKS_MAX, CYCLE_LENGTH_WEEKS_MIN, cycleLabel, type SyncRow } from '@thrustq/shared';
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { cycleRange, cycleStage, liveCycles, todayOf, WEEKDAY_NAMES } from '../lib/cycle/cycles';
 import {
   type CycleSettingsChange,
   type CycleSettingsOutcome,
   cycleFailureText,
-  cycleRange,
-  cycleStage,
-  liveCycles,
   renameCycle,
   setCycleSettings,
-  todayOf,
-  WEEKDAY_NAMES,
-} from '../lib/cycle/cycles';
+} from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
 import { useCyclesOf, useRow } from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';

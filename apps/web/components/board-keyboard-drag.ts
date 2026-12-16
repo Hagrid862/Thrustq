@@ -15,8 +15,6 @@ type Options = {
   setLift: Dispatch<SetStateAction<Lift | null>>;
   /** The keyboard-selected card, which `Space` picks up. */
   selectedId: string | null;
-  /** The project's prefix, for the ID the announcements read out. */
-  prefix: string;
   canEdit: boolean;
   mutate: IssueMutation['mutate'];
 };
@@ -30,7 +28,7 @@ type Options = {
  * Holding a card over the status it already has, or dropping a card a pull moved there meanwhile, saves nothing. A card
  * that leaves the board while it is up (deleted, or the project no longer visible) puts itself down.
  */
-export function useKeyboardDrag({ lift, setLift, selectedId, prefix, canEdit, mutate }: Options) {
+export function useKeyboardDrag({ lift, setLift, selectedId, canEdit, mutate }: Options) {
   const store = useStore();
   const [announcement, say] = useState('');
   const lifted = useIssue(lift?.issueId ?? null);
@@ -61,7 +59,10 @@ export function useKeyboardDrag({ lift, setLift, selectedId, prefix, canEdit, mu
     }
     const issue = selectedId ? store.row('issue', selectedId) : undefined;
     if (!issue) return false;
-    const key = issueKey(prefix, issue);
+    // The ID the announcements read out: the issue's own project's prefix (a cycle's board spans projects).
+    const project = store.row('project', issue.project_id);
+    if (!project) return false;
+    const key = issueKey(project.prefix, issue);
     setLift({ issueId: issue.id, key, target: issue.status });
     say(liftSays.pickedUp(key));
   };

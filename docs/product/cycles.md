@@ -64,9 +64,23 @@ Decided in [#425](https://github.com/Hagrid862/Thrustq/issues/425) (the job), wh
 19. **The entry's person is whoever last changed the settings,** even if they have left the workspace or are no longer an owner (the entry then reads like any entry of a former member; the web line shows no name for a rollover anyway).
 20. **Cycles end at 00:00 UTC,** so people in other time zones see the move at a different local hour, up to an hour late.
 
+Decided in [#427](https://github.com/Hagrid862/Thrustq/issues/427) (the cycle pages), where P1 to P3 say nothing about the screens. There is no Figma frame: the pages follow [components](../design/components.md#cycle-pages-427) and the project and team pages.
+
+21. **The addresses are `/{workspace}/team/{teamId}/cycle/{number}` and `/{workspace}/team/{teamId}/cycles`.** The number is the team's own (P1). A team the person is not in, and a number the team has no cycle for, are the same Not found as for a team list (D3), once the copy has had its first pull.
+22. **The pages open whatever cycles the team has, whether cycles are on or not,** because P3 keeps the current and the past cycles readable after turning cycles off. Only the sidebar entries need cycles on, so with cycles off a past cycle is reached by its address (or from a link, such as the Cycle row's). The alternative is to keep "Cycles" in the sidebar while the team has any cycle.
+23. **"Current cycle" in the sidebar is left out on a day no cycle runs** (point 1 allows days between two cycles), and "Cycles" stays. The alternative is a row that opens the list under the name "Current cycle".
+24. **Progress is the project's rule over the cycle's issues** (F20, #205): Done out of every issue except the Canceled ones, counting only issues in projects the person can see. A private project they are not in adds nothing to either number, so two people can read different progress for one cycle (an owner sees every project). It is counted from the local copy, so it moves the moment an issue is finished, and again if the server refuses the change. The server already sends only visible issues; the page checks again, as a team's list does.
+25. **Create issue and a group's "+" on a cycle page start in the team's Triage project and in that cycle,** unless the cycle is over: nothing says an issue should join a cycle that has ended, so the form opens with no cycle. The person can still choose one (point 6). The alternative is to prefill every cycle, or none.
+26. **There is no "Save view" on a cycle page,** and the filters keep to what the team's page has (Status, Priority, Label, Assignee, Project). Saved views have no cycle scope; adding one changes the saved view's contract (API and MCP), which is not in this issue.
+27. **The List | Board choice is remembered per team in this browser,** not per cycle: a team that works on the board sees every cycle as a board. A phone has no board, as for a project.
+28. **The Cycles page lists the running cycle, the upcoming ones soonest first and the past ones newest first.** Only the cycles the copy holds are listed: Thrustq keeps the current and the next two, so the past list is the cycles that were kept and the ones that have run since, not a promise of every cycle ever.
+
 ## Where people use cycles
 
 - **Team settings, "Cycles" section** (owners; a member gets the same Not found as for any team settings page): a switch "Use cycles", the length (1 to 4 weeks), the start day, and the list of the running and upcoming cycles with Rename. Every change is one online `team.set_cycle_settings`: offline the controls are disabled with "Needs a connection". The switch shows the new value at once and the list fills in with the pull that follows.
+- **Sidebar, under a team with cycles on:** "Current cycle" (the running cycle's page) and "Cycles" ([#427](https://github.com/Hagrid862/Thrustq/issues/427)).
+- **Cycle page** (`/{workspace}/team/{teamId}/cycle/{number}`): the team's issues in the cycle as the list or the board, with the usual filters, the dates and the progress, done out of total, in the header.
+- **Cycles page** (`/{workspace}/team/{teamId}/cycles`): the past, current and upcoming cycles with their dates and progress.
 - **Issue view, "Cycle" row:** a picker with "No cycle", then the cycles with their dates; the running cycle says "Current".
 - **Create issue form, "Cycle" chip** (full form, team with cycles on).
 - **`⌘K`:** "Add to cycle…" (a step with the cycles the issue is not in) and "Remove from cycle".

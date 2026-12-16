@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
+import { cyclePagesRows, cyclePagesStore, NOW } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
 import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
@@ -556,6 +557,65 @@ describe('Sidebar', () => {
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);
     });
+  });
+});
+
+describe('Sidebar, cycles (#427)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+    navigation.pathname = '/acme/my-issues';
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('lists "Current cycle" and "Cycles" under a team with cycles on, between the team and its projects', () => {
+    renderSidebar(BEN, cyclePagesStore());
+    const web = screen.getByRole('list', { name: 'Web' });
+    expect(labels(web)).toEqual(['Web', 'Current cycle', 'Cycles', 'Triage', 'Security, private', 'Website']);
+    const hrefs = within(web)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs.slice(0, 3)).toEqual([
+      `/acme/team/${TEAM}`,
+      `/acme/team/${TEAM}/cycle/2`,
+      `/acme/team/${TEAM}/cycles`,
+    ]);
+    // Apps has cycles off.
+    expect(screen.queryByRole('list', { name: 'Apps' })).toBeNull();
+  });
+
+  it('has neither entry for a team with cycles off', () => {
+    renderSidebar(BEN);
+    expect(screen.queryByRole('link', { name: 'Current cycle' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Cycles' })).toBeNull();
+  });
+
+  it('marks the page being shown', () => {
+    navigation.pathname = `/acme/team/${TEAM}/cycle/2`;
+    renderSidebar(BEN, cyclePagesStore());
+    expect(screen.getByRole('link', { name: 'Current cycle' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Cycles' }).getAttribute('aria-current')).toBeNull();
+    cleanup();
+    navigation.pathname = `/acme/team/${TEAM}/cycles`;
+    renderSidebar(BEN, cyclePagesStore());
+    expect(screen.getByRole('link', { name: 'Cycles' }).getAttribute('aria-current')).toBe('page');
+    cleanup();
+    // A cycle that is not the running one belongs to the list.
+    navigation.pathname = `/acme/team/${TEAM}/cycle/1`;
+    renderSidebar(BEN, cyclePagesStore());
+    expect(screen.getByRole('link', { name: 'Cycles' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Current cycle' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('leaves "Current cycle" out on a day no cycle runs, and keeps "Cycles"', () => {
+    vi.setSystemTime(new Date('2026-12-10T12:00:00.000Z'));
+    const gap = cyclePagesStore({ cycle: [{ ...cyclePagesRows.cycle[2], starts_on: '2026-12-28' } as never] });
+    renderSidebar(BEN, gap);
+    expect(screen.queryByRole('link', { name: 'Current cycle' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Cycles' }).getAttribute('href')).toBe(`/acme/team/${TEAM}/cycles`);
   });
 });
 

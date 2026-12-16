@@ -170,7 +170,7 @@ describe('a page that is opened', () => {
     expect(offline.headers.get('content-security-policy')).toBe(CSP);
   });
 
-  it('is another page of the workspace when this one was never opened, and fails when none was', async () => {
+  it('goes to the start page of the workspace when this one was never opened, and fails when none was kept', async () => {
     let online = true;
     const { worker } = setup(async () => {
       if (!online) throw new TypeError('Failed to fetch');
@@ -188,15 +188,35 @@ describe('a page that is opened', () => {
     worker.onFetch(start.event);
     await start.response();
 
+    // A redirect, so the address is the start page's: never its HTML under another address.
     online = false;
     const fallback = fetchEvent(unseen);
     worker.onFetch(fallback.event);
-    expect(await (await fallback.response()).text()).toBe('<html>start</html>');
+    const redirect = await fallback.response();
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get('location')).toBe(PAGE);
+
+    // The redirected navigation is answered from the cache, with the page itself.
+    const followed = fetchEvent(redirect.headers.get('location') as string);
+    worker.onFetch(followed.event);
+    expect(await (await followed.response()).text()).toBe('<html>start</html>');
 
     // Another workspace gets nothing of this one.
     const other = fetchEvent(`${ORIGIN}/other/inbox`);
     worker.onFetch(other.event);
     await expect(other.response()).rejects.toThrow();
+  });
+
+  it('does not redirect to itself when the start page is the one that was never kept', async () => {
+    const { worker, scope } = setup(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const cache = await scope.caches.open(worker.cacheName);
+    await cache.put(`${ORIGIN}/acme/inbox`, html());
+    // `/acme/my-issues` itself, never kept: a failure, not a redirect to itself.
+    const start = fetchEvent(PAGE);
+    worker.onFetch(start.event);
+    await expect(start.response()).rejects.toThrow('Failed to fetch');
   });
 
   it('is given as the server gave it when the server answers an error, and keeps nothing', async () => {

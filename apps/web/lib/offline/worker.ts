@@ -115,9 +115,11 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
       const cache = await scope.caches.open(cacheName);
       const kept = await cache.match(url.href, { ignoreVary: true });
       if (kept) return kept;
-      // A page that was never opened: the start page of the same workspace, if that was (the app routes on from it).
-      const start = await cache.match(`${url.origin}/${url.pathname.split('/')[1]}/my-issues`, { ignoreVary: true });
-      if (start) return start;
+      // A page that was never opened: go to the start page of the same workspace, if that was kept. A redirect, not the
+      // start page's HTML under this address: the app does not route on from a page served for another address, it
+      // would show My issues under the wrong URL. The redirected navigation is answered from the cache, right above.
+      const startUrl = `${url.origin}/${url.pathname.split('/')[1]}/my-issues`;
+      if (await cache.match(startUrl, { ignoreVary: true })) return Response.redirect(startUrl, 302);
       throw error;
     }
   }

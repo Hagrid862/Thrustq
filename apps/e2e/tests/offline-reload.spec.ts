@@ -47,19 +47,53 @@ test('a reload while offline opens the app and the list, and the changes made of
   await member.context.close();
 });
 
-test('a new tab opens the app while offline too', async ({ page, browser }) => {
+test('a new tab opens the page that was kept while offline too', async ({ page, browser }) => {
   const { member } = await ownerAndMember(page, browser);
   const ben = member.page;
   await expectSynced(ben);
   await expectShellKept(ben);
+  const kept = ben.url();
+  expect(kept).toMatch(/\/acme-rockets\/project\/ACM$/);
   const violations = watchCspViolations(ben);
 
   await goOffline(member.context);
   const tab = await member.context.newPage();
   watchCspViolations(tab);
-  await tab.goto('/acme-rockets/project/ACM');
-  await expect(tab.getByRole('main')).toBeVisible();
+  await tab.goto(kept);
+  // The page of the address itself, from the kept copy: the project's list, not another page of the app.
+  await expect(tab).toHaveURL(kept);
+  await expect(tab.getByRole('banner')).toContainText('Triage');
+  await expect(tab.getByRole('heading', { level: 1, name: 'My issues' })).toHaveCount(0);
   await expect(tab.getByRole('banner').getByRole('button', { name: 'Create issue' })).toBeVisible();
+  expect(violations).toEqual([]);
+  await member.context.close();
+});
+
+test('an address never opened goes to the kept start page while offline, so the address matches the page', async ({
+  page,
+  browser,
+}) => {
+  const { member } = await ownerAndMember(page, browser);
+  const ben = member.page;
+  // Ben opens the start page with a full load, so the worker keeps it. The inbox was never loaded in this browser.
+  await ben.goto('/acme-rockets/my-issues');
+  await expect(ben.getByRole('heading', { level: 1, name: 'My issues' })).toBeVisible();
+  await expectSynced(ben);
+  await expectShellKept(ben);
+  const violations = watchCspViolations(ben);
+  const urls = (await readShell(ben)).flatMap((cache) => cache.urls);
+  expect(urls.some((url) => url.endsWith('/acme-rockets/inbox'))).toBe(false);
+
+  await goOffline(member.context);
+  const tab = await member.context.newPage();
+  watchCspViolations(tab);
+  await tab.goto('/acme-rockets/inbox');
+  // The worker answers with a redirect, and the redirected load is answered from the kept copy.
+  await expect(tab).toHaveURL(/\/acme-rockets\/my-issues$/);
+  await expect(tab.getByRole('heading', { level: 1, name: 'My issues' })).toBeVisible();
+  await expect(tab).toHaveTitle('My issues · Thrustq');
+  // Another workspace's address gets nothing of this one: the load fails.
+  await expect(tab.goto('/other-workspace/inbox')).rejects.toThrow(/ERR_INTERNET_DISCONNECTED/);
   expect(violations).toEqual([]);
   await member.context.close();
 });

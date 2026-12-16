@@ -174,7 +174,7 @@ describe('Markdown that has to be valid whatever the text', () => {
 
   it('merges neighbouring text with the same marks, and keeps different marks apart', () => {
     expect(paragraph(text('a', { type: 'strong' }), text('b', { type: 'strong' }))).toBe('**ab**');
-    expect(paragraph(text('a', { type: 'strong' }), text('b', { type: 'em' }))).toBe('**a***b*');
+    expect(paragraph(text('a', { type: 'strong' }), text('b', { type: 'em' }))).toBe('**a**_b_');
   });
 
   it('does not start a code block with leading spaces, and does not start a list or heading by itself', () => {

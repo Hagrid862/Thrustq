@@ -207,14 +207,45 @@ function wrap(open: string, text: string, close = open): string {
   return body === '' ? text : `${lead}${open}${body}${close}${trail}`;
 }
 
-function applyMarks(raw: string, marks: readonly Mark[], ctx: Context): string {
+const isPunctuation = (char: string): boolean => /[\p{P}\p{S}]/u.test(char);
+const isSpace = (char: string): boolean => char === '' || /\s/u.test(char);
+
+/**
+ * CommonMark opens `**` only before a word character or after a space or punctuation, and closes it only after a word
+ * character or before a space or punctuation (the flanking rules). `x**(a)**y` and `**Note.**next` are plain text for the
+ * renderer. `before` and `after` are the characters next to the piece; when a mark would not work, it is dropped and
+ * `lose` says so, instead of printing asterisks.
+ */
+function emphasis(text: string, open: string, before: string, after: string, ctx: Context): string {
+  // `_` is stricter than `*`: it never opens or closes inside a word.
+  const strict = open === '_';
+  const body = text.trim();
+  if (body === '') return text;
+  const first = [...body][0] ?? '';
+  const last = [...body].at(-1) ?? '';
+  const lead = /^\s/.test(text) ? ' ' : before;
+  const trail = /\s$/.test(text) ? ' ' : after;
+  const opens = (!isPunctuation(first) && !strict) || isSpace(lead) || isPunctuation(lead);
+  const closes = (!isPunctuation(last) && !strict) || isSpace(trail) || isPunctuation(trail);
+  if (!opens || !closes) {
+    ctx.lose('emphasis dropped next to a letter and a punctuation mark');
+    return text;
+  }
+  return wrap(open, text);
+}
+
+function applyMarks(raw: string, marks: readonly Mark[], ctx: Context, before: string, after: string): string {
   const hasCode = marks.some((mark) => mark.type === 'code');
   let text = hasCode ? codeSpan(raw) : escapeText(raw);
   if (ctx.flat) text = text.replace(/\n/g, ' ');
+  // Inside a link the text is between `[` and `]`.
+  const linked = marks.some((mark) => mark.type === 'link');
+  const [near, far] = linked ? ['[', ']'] : [before, after];
   for (const mark of marks) {
-    if (mark.type === 'em') text = wrap('*', text);
-    else if (mark.type === 'strong') text = wrap('**', text);
-    else if (mark.type === 'strike') text = wrap('~~', text);
+    // Next to a `*` (a bold neighbour), `*...*` and `**...**` run together into `***`, which is read the wrong way round.
+    if (mark.type === 'em') text = emphasis(text, near === '*' || far === '*' ? '_' : '*', near, far, ctx);
+    else if (mark.type === 'strong') text = emphasis(text, '**', near, far, ctx);
+    else if (mark.type === 'strike') text = emphasis(text, '~~', near, far, ctx);
     else if (mark.type === 'link') text = wrap('[', text, `](${mark.href})`);
   }
   return text;
@@ -290,6 +321,10 @@ function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
       return plain(mediaNote(node, ctx));
     case 'placeholder':
       return plain(escapeText(stringAttr(node, 'text')));
+    case 'inlineExtension': {
+      ctx.lose(`macro "${stringAttr(node, 'extensionKey') || 'unknown'}" read as text`);
+      return plain(escapeText(stringAttr(node, 'text')));
+    }
     default: {
       // Not known: its text, and a note that it was not understood.
       ctx.lose(`node "${node.type}" read as text`);
@@ -299,6 +334,23 @@ function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
       return inner.flatMap((child) => inlinePieces(child, depth + 1, ctx));
     }
   }
+}
+
+/** The first character a piece prints, for the piece before it: a marked piece starts with its mark, which is punctuation. */
+function firstChar(piece: Piece): string {
+  if (piece.raw === null) return [...piece.text][0] ?? '';
+  const start = [...piece.raw][0] ?? '';
+  if (/\s/u.test(start)) return ' ';
+  const mark = piece.marks.at(-1);
+  return mark === undefined
+    ? ([...escapeText(start)][0] ?? '')
+    : mark.type === 'em' || mark.type === 'strong'
+      ? '*'
+      : mark.type === 'strike'
+        ? '~'
+        : mark.type === 'link'
+          ? '['
+          : '`';
 }
 
 /** One line of text from a run of inline nodes: neighbouring text with the same marks is one piece, so `**a****b**` never happens. */
@@ -312,9 +364,15 @@ function inlineOf(nodes: readonly AdfNode[], depth: number, ctx: Context): strin
       } else pieces.push(piece);
     }
   }
-  const text = pieces
-    .map((piece) => (piece.raw === null ? piece.text : applyMarks(piece.raw, piece.marks, ctx)))
-    .join('');
+  let text = '';
+  pieces.forEach((piece, index) => {
+    if (piece.raw === null) {
+      text += piece.text;
+      return;
+    }
+    const next = pieces[index + 1];
+    text += applyMarks(piece.raw, piece.marks, ctx, [...text].at(-1) ?? '', next === undefined ? '' : firstChar(next));
+  });
   // A break at the start or the end of a block says nothing, and a line may not start with spaces (four make code).
   const lines = text
     .split('\n')

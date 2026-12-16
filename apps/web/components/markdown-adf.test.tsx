@@ -1,9 +1,20 @@
 // @vitest-environment jsdom
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { adfToMarkdown } from '../../../scripts/import-core/src/adf';
-import { adfFixtures } from '../../../scripts/import-core/src/adf.fixtures';
 import { Markdown } from './markdown';
+
+// The converter lives in scripts/import-core, which the web image does not copy (apps/web/Dockerfile) and `next build`
+// type-checks this file, so it is loaded at run time by a path the type checker cannot follow.
+// Vitest runs in apps/web.
+const fromCore = (file: string) => pathToFileURL(resolve(process.cwd(), '../../scripts/import-core/src', file)).href;
+const { adfToMarkdown } = (await import(/* @vite-ignore */ fromCore('adf.ts'))) as {
+  adfToMarkdown: (adf: unknown) => { markdown: string; losses: string[] };
+};
+const { adfFixtures } = (await import(/* @vite-ignore */ fromCore('adf.fixtures.ts'))) as {
+  adfFixtures: { name: string; adf: unknown; visible: string }[];
+};
 
 // The Jira importer (#455, #458) writes what `adfToMarkdown` makes into descriptions and comments. This is the check that
 // the safe renderer shows it as written: the words are the words of the ADF, and nothing it makes is a tag, an attribute

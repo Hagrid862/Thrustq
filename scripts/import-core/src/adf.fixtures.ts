@@ -65,6 +65,24 @@ export const adfFixtures: readonly AdfFixture[] = [
     visible: 'Some bold and italic, gone, everything and code().',
   },
   {
+    name: 'emphasis the renderer could not open or close next to a letter is dropped, and said so',
+    adf: doc(
+      p(t('x'), t('(a)', mark('strong')), t('y'), { type: 'hardBreak' }, t('Note.', mark('strong')), t('next')),
+      p(
+        t('x '),
+        t('(a)', mark('strong')),
+        t(' y'),
+        { type: 'hardBreak' },
+        t('(', mark('em')),
+        t('Note.', mark('strong')),
+        t(')'),
+      ),
+    ),
+    markdown: 'x(a)y\\\nNote.next\n\nx **(a)** y\\\n_(_**Note.**)',
+    losses: ['emphasis dropped next to a letter and a punctuation mark'],
+    visible: 'x(a)y Note.next x (a) y (Note.)',
+  },
+  {
     name: 'a code mark keeps its text as it is, with a fence longer than the backticks inside',
     adf: doc(p(t('Run '), t('echo `date` *now*', mark('code')), t(' or '), t('``', mark('code')))),
     markdown: 'Run ``echo `date` *now*`` or ``` `` ```',
@@ -325,10 +343,14 @@ export const adfFixtures: readonly AdfFixture[] = [
         type: 'extension',
         attrs: { extensionType: 'com.atlassian.confluence.macro.core', extensionKey: 'toc', text: 'Table of contents' },
       },
+      p(t('See '), {
+        type: 'inlineExtension',
+        attrs: { extensionType: 'com.atlassian.jira', extensionKey: 'jira-issue', text: 'PROJ-7' },
+      }),
     ),
-    markdown: '**Steps**\n\nOpen the page.\n\nleft\n\nright\n\nTable of contents',
-    losses: ['macro "toc" read as text'],
-    visible: 'Steps Open the page. left right Table of contents',
+    markdown: '**Steps**\n\nOpen the page.\n\nleft\n\nright\n\nTable of contents\n\nSee PROJ-7',
+    losses: ['macro "toc" read as text', 'macro "jira-issue" read as text'],
+    visible: 'Steps Open the page. left right Table of contents See PROJ-7',
   },
   {
     name: 'marks Markdown has no word for are dropped with a note',

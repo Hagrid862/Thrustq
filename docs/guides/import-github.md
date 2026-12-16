@@ -179,7 +179,7 @@ Jira Cloud returns descriptions and comments as ADF, a JSON tree. `adfToMarkdown
 | --- | --- | --- |
 | `paragraph`, `text`, `hardBreak` | paragraphs, a `\` line break (a space inside a heading or a table cell); an empty paragraph is dropped | |
 | `heading` (1 to 6) | `#` to `######` | |
-| `strong`, `em`, `strike`, `code` marks | `**`, `*`, `~~`, a code span (its fence is longer than any backticks inside) | |
+| `strong`, `em`, `strike`, `code` marks | `**`, `*` (`_` next to a bold neighbour, so `***` is never written), `~~`, a code span (its fence is longer than any backticks inside) | |
 | `link` mark | `[text](url)` for `http:`, `https:` and `mailto:` only; the address is normalised and `(`, `)`, `<`, `>` and spaces are percent-encoded | other schemes (`javascript:`, `data:`, `file:`, a relative address): the text stays, the link goes |
 | `bulletList`, `orderedList` (with `order`), nested | `-` and `1.` lists, nested by indentation | |
 | `taskList`, `taskItem` | `- [ ]` and `- [x]` | |
@@ -193,11 +193,12 @@ Jira Cloud returns descriptions and comments as ADF, a JSON tree. `adfToMarkdown
 | `emoji` | the character, else its `:short_name:` | |
 | `date` | `YYYY-MM-DD` (UTC) | |
 | `status` | its text | |
-| `inlineCard`, `blockCard`, `embedCard` | a link to its address, when it is `http`, `https` or `mailto` | `inlineCard without an address dropped` (also for a card with an unsafe address) |
+| `inlineCard`, `blockCard`, `embedCard` | a link to its address, when it is `http`, `https` or `mailto` | `<type> without an address dropped` (`inlineCard`, `blockCard` or `embedCard`; also for an unsafe address) |
 | `mediaSingle`, `mediaGroup`, `media`, `mediaInline`, `caption` | a file of Jira (an attachment: the importer does not copy files) is the line _Attachment not imported: name_; an external image is a link, never an image; a caption is a paragraph | `attachment not imported` |
 | `expand`, `nestedExpand` | the title in bold, then the content (the folding is lost) | |
 | `layoutSection`, `layoutColumn` | the columns one after the other | |
 | `extension`, `bodiedExtension`, `inlineExtension` (macros) | the `text` of the macro, or its content | `macro "<key>" read as text` |
+| `strong`, `em` or `strike` where the renderer could not open or close the mark (next to a letter on one side and a punctuation mark on the other, as in `x**(a)**y`) | the text without the mark | `emphasis dropped next to a letter and a punctuation mark` |
 | other marks (`underline`, `textColor`, `subsup`, `backgroundColor`, `annotation`, ...) | the text without the mark | `mark "<type>" dropped` |
 | any other node | its content as blocks or inline text, else its `text`, `title`, `url` or `alt` attribute | `node "<type>" read as text` |
 | not an ADF document (a string that is not JSON, a node that is not `doc`) | empty text | `not an ADF document` |

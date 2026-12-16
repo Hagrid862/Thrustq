@@ -1,16 +1,7 @@
 import type { IssueStatus } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import type { IssueGroup } from '../store';
-import {
-  buildItems,
-  COLLAPSED_AT_START,
-  drawnRuns,
-  indexOfRow,
-  layoutItems,
-  listHeight,
-  offsetAt,
-  visibleRange,
-} from './windowing';
+import { buildItems, drawnRuns, indexOfRow, layoutItems, listHeight, offsetAt, visibleRange } from './windowing';
 
 const groups: IssueGroup[] = [
   { status: 'in_progress', issueIds: ['a', 'b'] },
@@ -47,10 +38,6 @@ describe('buildItems', () => {
   it('hides empty groups only when asked to (a filtered list)', () => {
     expect(buildItems(groups, none).some((item) => item.key === 'header:todo')).toBe(true);
     expect(buildItems(groups, none, { hideEmpty: true }).some((item) => item.key === 'header:todo')).toBe(false);
-  });
-
-  it('starts with Done and Canceled collapsed', () => {
-    expect([...COLLAPSED_AT_START]).toEqual(['done', 'canceled']);
   });
 });
 
@@ -129,7 +116,7 @@ describe('drawnRuns', () => {
 });
 
 describe('indexOfRow and offsetAt', () => {
-  const items = buildItems(groups, new Set(COLLAPSED_AT_START));
+  const items = buildItems(groups, new Set<IssueStatus>(['done', 'canceled']));
 
   it('finds a drawn row, not one in a collapsed group, a header or nothing', () => {
     expect(indexOfRow(items, 'b')).toBe(2);

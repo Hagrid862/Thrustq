@@ -2,6 +2,7 @@
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
@@ -247,6 +248,14 @@ export const notificationPreferenceSet = defineMutation({
   online: false,
 });
 
+/** Closes or opens one status group of the issue lists, for the person's account (#449, group-collapse-state.md). */
+export const preferenceSetGroupCollapsed = defineMutation({
+  name: 'preference.set_group_collapsed',
+  args: setGroupCollapsedSchema,
+  result: empty,
+  online: false,
+});
+
 // Saved views: the person who owns them.
 
 const savedViewBase = {
@@ -479,6 +488,7 @@ export const mutationRegistry = createMutationRegistry([
   issueSubscribe,
   issueUnsubscribe,
   notificationPreferenceSet,
+  preferenceSetGroupCollapsed,
   workspaceRename,
   workspaceMemberSetRole,
   workspaceMemberRemove,

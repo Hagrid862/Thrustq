@@ -1,0 +1,1078 @@
+{
+  "issues": [
+    {
+      "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields",
+      "id": "10106",
+      "self": "https://acme.atlassian.net/rest/api/3/issue/10106",
+      "key": "PLAT-7",
+      "fields": {
+        "summary": "Upgrade the base image",
+        "issuetype": {
+          "self": "https://acme.atlassian.net/rest/api/3/issuetype/10002",
+          "id": "10002",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10002?size=medium",
+          "name": "Task",
+          "subtask": false,
+          "avatarId": 10002,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://acme.atlassian.net/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "PLAT",
+          "name": "Platform",
+          "projectTypeKey": "software",
+          "simplified": false,
+          "avatarUrls": {
+            "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+          }
+        },
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/3/status/10010",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/",
+          "name": "Triage",
+          "id": "10010",
+          "statusCategory": {
+            "self": "https://acme.atlassian.net/rest/api/3/statuscategory/1",
+            "id": 1,
+            "key": "undefined",
+            "colorName": "medium-gray",
+            "name": "No Category"
+          }
+        },
+        "priority": {
+          "self": "https://acme.atlassian.net/rest/api/3/priority/10",
+          "iconUrl": "https://acme.atlassian.net/images/icons/priorities/blocker.svg",
+          "name": "Blocker",
+          "id": "10"
+        },
+        "labels": ["security", "ci"],
+        "assignee": null,
+        "reporter": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "creator": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-09T09:00:00.000+0100",
+        "updated": "2026-11-09T09:00:00.000+0100",
+        "resolution": null,
+        "resolutiondate": null,
+        "duedate": null,
+        "description": {
+          "version": 1,
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "The image is two majors behind."
+                }
+              ]
+            }
+          ]
+        },
+        "issuelinks": [],
+        "attachment": [],
+        "customfield_10014": "PLAT-1",
+        "customfield_10016": null,
+        "customfield_10020": null,
+        "comment": {
+          "comments": [],
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10106/comment",
+          "maxResults": 0,
+          "total": 0,
+          "startAt": 0
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields",
+      "id": "10107",
+      "self": "https://acme.atlassian.net/rest/api/3/issue/10107",
+      "key": "PLAT-8",
+      "fields": {
+        "summary": "Czy migracje działają? Ünïcode — title",
+        "issuetype": {
+          "self": "https://acme.atlassian.net/rest/api/3/issuetype/10001",
+          "id": "10001",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10001?size=medium",
+          "name": "Story",
+          "subtask": false,
+          "avatarId": 10001,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://acme.atlassian.net/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "PLAT",
+          "name": "Platform",
+          "projectTypeKey": "software",
+          "simplified": false,
+          "avatarUrls": {
+            "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+          }
+        },
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/3/status/10000",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/",
+          "name": "To Do",
+          "id": "10000",
+          "statusCategory": {
+            "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "priority": null,
+        "labels": [],
+        "assignee": null,
+        "reporter": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "creator": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-10T13:10:45.000+0100",
+        "updated": "2026-11-10T13:10:45.000+0100",
+        "resolution": null,
+        "resolutiondate": null,
+        "duedate": null,
+        "description": {
+          "version": 1,
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Sprawdzić migracje na kopii bazy."
+                }
+              ]
+            }
+          ]
+        },
+        "parent": {
+          "id": "10999",
+          "key": "OPS-9",
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10999",
+          "fields": {
+            "summary": "Rollout",
+            "status": {
+              "self": "https://acme.atlassian.net/rest/api/3/status/10000",
+              "description": "",
+              "iconUrl": "https://acme.atlassian.net/",
+              "name": "To Do",
+              "id": "10000",
+              "statusCategory": {
+                "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+                "id": 2,
+                "key": "new",
+                "colorName": "blue-gray",
+                "name": "To Do"
+              }
+            },
+            "priority": {
+              "self": "https://acme.atlassian.net/rest/api/3/priority/3",
+              "iconUrl": "https://acme.atlassian.net/images/icons/priorities/medium.svg",
+              "name": "Medium",
+              "id": "3"
+            },
+            "issuetype": {
+              "self": "https://acme.atlassian.net/rest/api/3/issuetype/10005",
+              "id": "10005",
+              "description": "",
+              "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10005?size=medium",
+              "name": "Epic",
+              "subtask": false,
+              "avatarId": 10005,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "issuelinks": [],
+        "attachment": [],
+        "customfield_10014": null,
+        "customfield_10016": null,
+        "customfield_10020": null,
+        "comment": {
+          "comments": [],
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10107/comment",
+          "maxResults": 0,
+          "total": 0,
+          "startAt": 0
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields",
+      "id": "10108",
+      "self": "https://acme.atlassian.net/rest/api/3/issue/10108",
+      "key": "MOB-1",
+      "fields": {
+        "summary": "App crashes on launch",
+        "issuetype": {
+          "self": "https://acme.atlassian.net/rest/api/3/issuetype/10001",
+          "id": "10001",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10001?size=medium",
+          "name": "Story",
+          "subtask": false,
+          "avatarId": 10001,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://acme.atlassian.net/rest/api/3/project/10001",
+          "id": "10001",
+          "key": "MOB",
+          "name": "Mobile app",
+          "projectTypeKey": "software",
+          "simplified": true,
+          "avatarUrls": {
+            "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+          }
+        },
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/3/status/10001",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/",
+          "name": "In Progress",
+          "id": "10001",
+          "statusCategory": {
+            "self": "https://acme.atlassian.net/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "priority": {
+          "self": "https://acme.atlassian.net/rest/api/3/priority/4",
+          "iconUrl": "https://acme.atlassian.net/images/icons/priorities/low.svg",
+          "name": "Low",
+          "id": "4"
+        },
+        "labels": ["bug"],
+        "assignee": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "creator": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-11T09:00:00.000+0100",
+        "updated": "2026-11-11T09:00:00.000+0100",
+        "resolution": null,
+        "resolutiondate": null,
+        "duedate": null,
+        "description": {
+          "version": 1,
+          "type": "doc",
+          "content": [
+            {
+              "type": "panel",
+              "attrs": {
+                "panelType": "warning"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Only on Android 14."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Ping "
+                },
+                {
+                  "type": "mention",
+                  "attrs": {
+                    "id": "5b10ac8d82e05b22cc7d4ef5",
+                    "text": "@Grace Hopper",
+                    "accessLevel": ""
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " when you have a log."
+                }
+              ]
+            }
+          ]
+        },
+        "parent": {
+          "id": "10109",
+          "key": "MOB-2",
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10109",
+          "fields": {
+            "summary": "Stability",
+            "status": {
+              "self": "https://acme.atlassian.net/rest/api/3/status/10000",
+              "description": "",
+              "iconUrl": "https://acme.atlassian.net/",
+              "name": "To Do",
+              "id": "10000",
+              "statusCategory": {
+                "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+                "id": 2,
+                "key": "new",
+                "colorName": "blue-gray",
+                "name": "To Do"
+              }
+            },
+            "priority": null,
+            "issuetype": {
+              "self": "https://acme.atlassian.net/rest/api/3/issuetype/10005",
+              "id": "10005",
+              "description": "",
+              "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10005?size=medium",
+              "name": "Epic",
+              "subtask": false,
+              "avatarId": 10005,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "issuelinks": [
+          {
+            "id": "10202",
+            "type": {
+              "id": "10003",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to",
+              "self": "https://acme.atlassian.net/rest/api/3/issueLinkType/10003"
+            },
+            "outwardIssue": {
+              "id": "10103",
+              "key": "PLAT-4",
+              "self": "https://acme.atlassian.net/rest/api/3/issue/10103",
+              "fields": {
+                "summary": "Login page is slow",
+                "status": {
+                  "self": "https://acme.atlassian.net/rest/api/3/status/10004",
+                  "description": "",
+                  "iconUrl": "https://acme.atlassian.net/",
+                  "name": "Backlog",
+                  "id": "10004",
+                  "statusCategory": {
+                    "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+                    "id": 2,
+                    "key": "new",
+                    "colorName": "blue-gray",
+                    "name": "To Do"
+                  }
+                },
+                "priority": {
+                  "self": "https://acme.atlassian.net/rest/api/3/priority/1",
+                  "iconUrl": "https://acme.atlassian.net/images/icons/priorities/highest.svg",
+                  "name": "Highest",
+                  "id": "1"
+                },
+                "issuetype": {
+                  "self": "https://acme.atlassian.net/rest/api/3/issuetype/10003",
+                  "id": "10003",
+                  "description": "",
+                  "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10003?size=medium",
+                  "name": "Bug",
+                  "subtask": false,
+                  "avatarId": 10003,
+                  "hierarchyLevel": 0
+                }
+              }
+            },
+            "self": "https://acme.atlassian.net/rest/api/3/issueLink/10202"
+          }
+        ],
+        "attachment": [],
+        "customfield_10014": null,
+        "customfield_10016": null,
+        "customfield_10020": [
+          {
+            "id": 4,
+            "name": "Sprint 4",
+            "state": "active",
+            "boardId": 1,
+            "goal": "",
+            "startDate": "2026-11-16T08:00:00.000Z",
+            "endDate": "2026-11-30T08:00:00.000Z"
+          }
+        ],
+        "comment": {
+          "comments": [
+            {
+              "self": "https://acme.atlassian.net/rest/api/3/issue/MOB-1/comment/10111",
+              "id": "10111",
+              "author": {
+                "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+                "accountId": "5b10ac8d82e05b22cc7d4ef5",
+                "avatarUrls": {
+                  "48x48": "https://secure.gravatar.com/avatar/5b10ac8d82e05b22cc7d4ef5?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+                },
+                "displayName": "Grace Hopper",
+                "active": true,
+                "timeZone": "Europe/Warsaw",
+                "accountType": "atlassian"
+              },
+              "body": {
+                "version": 1,
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Log attached to the ticket."
+                      }
+                    ]
+                  }
+                ]
+              },
+              "updateAuthor": {
+                "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+                "accountId": "5b10ac8d82e05b22cc7d4ef5",
+                "avatarUrls": {
+                  "48x48": "https://secure.gravatar.com/avatar/5b10ac8d82e05b22cc7d4ef5?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+                },
+                "displayName": "Grace Hopper",
+                "active": true,
+                "timeZone": "Europe/Warsaw",
+                "accountType": "atlassian"
+              },
+              "created": "2026-11-11T09:40:00.000+0100",
+              "updated": "2026-11-11T09:40:00.000+0100",
+              "jsdPublic": true
+            },
+            {
+              "self": "https://acme.atlassian.net/rest/api/3/issue/MOB-1/comment/10112",
+              "id": "10112",
+              "author": {
+                "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+                "accountId": "5b10a2844c20165700ede21a",
+                "avatarUrls": {
+                  "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+                },
+                "displayName": "Ada Lovelace",
+                "active": true,
+                "timeZone": "Europe/Warsaw",
+                "accountType": "atlassian"
+              },
+              "body": {
+                "version": 1,
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "codeBlock",
+                    "attrs": {
+                      "language": "text"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "FATAL EXCEPTION: main\n  at com.example.App.onCreate"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "updateAuthor": {
+                "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+                "accountId": "5b10a2844c20165700ede21a",
+                "avatarUrls": {
+                  "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+                },
+                "displayName": "Ada Lovelace",
+                "active": true,
+                "timeZone": "Europe/Warsaw",
+                "accountType": "atlassian"
+              },
+              "created": "2026-11-12T08:00:00.000+0100",
+              "updated": "2026-11-12T08:00:00.000+0100",
+              "jsdPublic": true
+            }
+          ],
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10108/comment",
+          "maxResults": 2,
+          "total": 2,
+          "startAt": 0
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields",
+      "id": "10109",
+      "self": "https://acme.atlassian.net/rest/api/3/issue/10109",
+      "key": "MOB-2",
+      "fields": {
+        "summary": "Stability",
+        "issuetype": {
+          "self": "https://acme.atlassian.net/rest/api/3/issuetype/10005",
+          "id": "10005",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10005?size=medium",
+          "name": "Epic",
+          "subtask": false,
+          "avatarId": 10005,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://acme.atlassian.net/rest/api/3/project/10001",
+          "id": "10001",
+          "key": "MOB",
+          "name": "Mobile app",
+          "projectTypeKey": "software",
+          "simplified": true,
+          "avatarUrls": {
+            "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+          }
+        },
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/3/status/10000",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/",
+          "name": "To Do",
+          "id": "10000",
+          "statusCategory": {
+            "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "priority": null,
+        "labels": [],
+        "assignee": null,
+        "reporter": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "creator": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-11T09:30:00.000+0100",
+        "updated": "2026-11-11T09:30:00.000+0100",
+        "resolution": null,
+        "resolutiondate": null,
+        "duedate": null,
+        "description": null,
+        "issuelinks": [],
+        "attachment": [],
+        "customfield_10014": null,
+        "customfield_10016": null,
+        "customfield_10020": null,
+        "comment": {
+          "comments": [],
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10109/comment",
+          "maxResults": 0,
+          "total": 0,
+          "startAt": 0
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields",
+      "id": "10110",
+      "self": "https://acme.atlassian.net/rest/api/3/issue/10110",
+      "key": "MOB-3",
+      "fields": {
+        "summary": "Add a crash report",
+        "issuetype": {
+          "self": "https://acme.atlassian.net/rest/api/3/issuetype/10004",
+          "id": "10004",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10004?size=medium",
+          "name": "Sub-task",
+          "subtask": true,
+          "avatarId": 10004,
+          "hierarchyLevel": -1
+        },
+        "project": {
+          "self": "https://acme.atlassian.net/rest/api/3/project/10001",
+          "id": "10001",
+          "key": "MOB",
+          "name": "Mobile app",
+          "projectTypeKey": "software",
+          "simplified": true,
+          "avatarUrls": {
+            "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+          }
+        },
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/3/status/10003",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/",
+          "name": "Done",
+          "id": "10003",
+          "statusCategory": {
+            "self": "https://acme.atlassian.net/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "priority": {
+          "self": "https://acme.atlassian.net/rest/api/3/priority/3",
+          "iconUrl": "https://acme.atlassian.net/images/icons/priorities/medium.svg",
+          "name": "Medium",
+          "id": "3"
+        },
+        "labels": [],
+        "assignee": null,
+        "reporter": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "creator": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-12T10:00:00.000+0100",
+        "updated": "2026-11-12T10:00:00.000+0100",
+        "resolution": {
+          "self": "https://acme.atlassian.net/rest/api/3/resolution/10000",
+          "id": "10000",
+          "description": "Work has been completed on this issue.",
+          "name": "Done"
+        },
+        "resolutiondate": "2026-11-25T10:00:00.000+0100",
+        "duedate": null,
+        "description": {
+          "version": 1,
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Send the crash report to the log service."
+                }
+              ]
+            }
+          ]
+        },
+        "parent": {
+          "id": "10108",
+          "key": "MOB-1",
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10108",
+          "fields": {
+            "summary": "App crashes on launch",
+            "status": {
+              "self": "https://acme.atlassian.net/rest/api/3/status/10001",
+              "description": "",
+              "iconUrl": "https://acme.atlassian.net/",
+              "name": "In Progress",
+              "id": "10001",
+              "statusCategory": {
+                "self": "https://acme.atlassian.net/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "priority": {
+              "self": "https://acme.atlassian.net/rest/api/3/priority/4",
+              "iconUrl": "https://acme.atlassian.net/images/icons/priorities/low.svg",
+              "name": "Low",
+              "id": "4"
+            },
+            "issuetype": {
+              "self": "https://acme.atlassian.net/rest/api/3/issuetype/10001",
+              "id": "10001",
+              "description": "",
+              "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10001?size=medium",
+              "name": "Story",
+              "subtask": false,
+              "avatarId": 10001,
+              "hierarchyLevel": 0
+            }
+          }
+        },
+        "issuelinks": [],
+        "attachment": [],
+        "customfield_10014": null,
+        "customfield_10016": null,
+        "customfield_10020": null,
+        "comment": {
+          "comments": [],
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10110/comment",
+          "maxResults": 0,
+          "total": 0,
+          "startAt": 0
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields",
+      "id": "10111",
+      "self": "https://acme.atlassian.net/rest/api/3/issue/10111",
+      "key": "MOB-4",
+      "fields": {
+        "summary": "Splash screen flickers",
+        "issuetype": {
+          "self": "https://acme.atlassian.net/rest/api/3/issuetype/10003",
+          "id": "10003",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10003?size=medium",
+          "name": "Bug",
+          "subtask": false,
+          "avatarId": 10003,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://acme.atlassian.net/rest/api/3/project/10001",
+          "id": "10001",
+          "key": "MOB",
+          "name": "Mobile app",
+          "projectTypeKey": "software",
+          "simplified": true,
+          "avatarUrls": {
+            "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+          }
+        },
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/3/status/10003",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/",
+          "name": "Done",
+          "id": "10003",
+          "statusCategory": {
+            "self": "https://acme.atlassian.net/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "priority": {
+          "self": "https://acme.atlassian.net/rest/api/3/priority/2",
+          "iconUrl": "https://acme.atlassian.net/images/icons/priorities/high.svg",
+          "name": "High",
+          "id": "2"
+        },
+        "labels": ["bug", "Ui-polish"],
+        "assignee": null,
+        "reporter": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "creator": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-13T15:25:00.000+0100",
+        "updated": "2026-11-13T15:25:00.000+0100",
+        "resolution": {
+          "self": "https://acme.atlassian.net/rest/api/3/resolution/10003",
+          "id": "10003",
+          "description": "All attempts at reproducing this issue failed, or not enough information was available to reproduce the issue.",
+          "name": "Cannot Reproduce"
+        },
+        "resolutiondate": "2026-11-27T11:00:00.000+0100",
+        "duedate": null,
+        "description": {
+          "version": 1,
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "A flicker for one frame."
+                }
+              ]
+            }
+          ]
+        },
+        "issuelinks": [],
+        "attachment": [],
+        "customfield_10014": null,
+        "customfield_10016": null,
+        "customfield_10020": null,
+        "comment": {
+          "comments": [
+            {
+              "self": "https://acme.atlassian.net/rest/api/3/issue/MOB-4/comment/10113",
+              "id": "10113",
+              "author": {
+                "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+                "accountId": "5b10a2844c20165700ede21a",
+                "avatarUrls": {
+                  "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+                },
+                "displayName": "Ada Lovelace",
+                "active": true,
+                "timeZone": "Europe/Warsaw",
+                "accountType": "atlassian"
+              },
+              "body": {
+                "version": 1,
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Could not reproduce on three devices."
+                      }
+                    ]
+                  }
+                ]
+              },
+              "updateAuthor": {
+                "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+                "accountId": "5b10a2844c20165700ede21a",
+                "avatarUrls": {
+                  "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+                },
+                "displayName": "Ada Lovelace",
+                "active": true,
+                "timeZone": "Europe/Warsaw",
+                "accountType": "atlassian"
+              },
+              "created": "2026-11-27T11:00:00.000+0100",
+              "updated": "2026-11-27T11:00:00.000+0100",
+              "jsdPublic": true
+            }
+          ],
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10111/comment",
+          "maxResults": 1,
+          "total": 1,
+          "startAt": 0
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields",
+      "id": "10112",
+      "self": "https://acme.atlassian.net/rest/api/3/issue/10112",
+      "key": "OPS-1",
+      "fields": {
+        "summary": "Rotate the signing keys",
+        "issuetype": {
+          "self": "https://acme.atlassian.net/rest/api/3/issuetype/10002",
+          "id": "10002",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10002?size=medium",
+          "name": "Task",
+          "subtask": false,
+          "avatarId": 10002,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://acme.atlassian.net/rest/api/3/project/10002",
+          "id": "10002",
+          "key": "OPS",
+          "name": "Operations",
+          "projectTypeKey": "software",
+          "simplified": false,
+          "avatarUrls": {
+            "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+          }
+        },
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/3/status/10000",
+          "description": "",
+          "iconUrl": "https://acme.atlassian.net/",
+          "name": "To Do",
+          "id": "10000",
+          "statusCategory": {
+            "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "self": "https://acme.atlassian.net/rest/api/3/priority/2",
+          "iconUrl": "https://acme.atlassian.net/images/icons/priorities/high.svg",
+          "name": "High",
+          "id": "2"
+        },
+        "labels": [],
+        "assignee": null,
+        "reporter": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "creator": {
+          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+          "accountId": "5b10a2844c20165700ede21a",
+          "avatarUrls": {
+            "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+          },
+          "displayName": "Ada Lovelace",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-14T08:00:00.000+0100",
+        "updated": "2026-11-14T08:00:00.000+0100",
+        "resolution": null,
+        "resolutiondate": null,
+        "duedate": null,
+        "description": {
+          "version": 1,
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Every 90 days."
+                }
+              ]
+            }
+          ]
+        },
+        "issuelinks": [],
+        "attachment": [],
+        "customfield_10014": null,
+        "customfield_10016": null,
+        "customfield_10020": null,
+        "comment": {
+          "comments": [],
+          "self": "https://acme.atlassian.net/rest/api/3/issue/10112/comment",
+          "maxResults": 0,
+          "total": 0,
+          "startAt": 0
+        }
+      }
+    }
+  ],
+  "isLast": true
+}

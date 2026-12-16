@@ -8,6 +8,7 @@ import {
   assignmentMarker,
   comment,
   cycle,
+  groupCollapse,
   issue,
   issueAlias,
   issueLabel,
@@ -99,6 +100,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   notification: 'user',
   issue_subscription: 'user',
   notification_preference: 'user',
+  group_collapse: 'user',
 };
 
 /** The columns of `scope` that `entity`'s scope doesn't allow: set where it is `never`, or unset where `always`. */
@@ -177,6 +179,7 @@ export interface ScopeRows {
   notification: { id: string; issueId: string; userId: string };
   issue_subscription: { id: string; issueId: string; userId: string };
   notification_preference: { id: string; workspaceId: string; userId: string };
+  group_collapse: { id: string; workspaceId: string; userId: string };
 }
 
 // Every synced entity has a scope rule: this fails to compile when the shared list gains one.
@@ -582,6 +585,15 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
         .where(inArray(notificationPreference.id, byIds(ids))),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
   },
+  // User scope only, the same: the setting of a person names no project and no team.
+  group_collapse: {
+    load: (client, ids) =>
+      client
+        .select({ id: groupCollapse.id, workspaceId: groupCollapse.workspaceId, userId: groupCollapse.userId })
+        .from(groupCollapse)
+        .where(inArray(groupCollapse.id, byIds(ids))),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
+  },
 };
 
 /**
@@ -701,6 +713,8 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
     })} ${fromUnderIssue(issueSubscription, issueSubscription.issueId)}`,
   notification_preference: () =>
     sql`${scopeColumns(notificationPreference.id, notificationPreference.workspaceId, { userId: notificationPreference.userId })} from ${notificationPreference}`,
+  group_collapse: () =>
+    sql`${scopeColumns(groupCollapse.id, groupCollapse.workspaceId, { userId: groupCollapse.userId })} from ${groupCollapse}`,
 };
 
 /**

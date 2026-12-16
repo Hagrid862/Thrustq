@@ -4,12 +4,14 @@ import userEvent from '@testing-library/user-event';
 import type { IssueStatus, SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filtersFromFields, type IssueFilters } from '../lib/filters/model';
-import { id, rows, WEB } from '../lib/local-db/testing';
+import { ANA, BEN, id, rows, WEB, WORKSPACE } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, DOCS, FEATURE, ISSUE, issueRows } from '../lib/store/issue-fixture';
 import { Store } from '../lib/store/store';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearSelectionMemory } from '../lib/use-selection';
+import { fakeEngine, pulled } from './list-view-testing';
 import { ProjectIssueList } from './project-issue-list';
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
@@ -21,7 +23,10 @@ function issue(n: number, status: IssueStatus, overrides: Partial<SyncRow<'issue
   return { ...rows.issue(issueId(n), WEB, n), title: `Task ${n}`, status, ...overrides };
 }
 
-function storeWith(issues: SyncRow<'issue'>[], extra: Partial<typeof issueRows> = {}) {
+function storeWith(
+  issues: SyncRow<'issue'>[],
+  extra: Partial<typeof issueRows> & { group_collapse?: SyncRow<'group_collapse'>[] } = {},
+) {
   const store = new Store();
   store.batch((tx) => {
     tx.replaceConfirmed({ ...issueRows, issue: issues, issue_label: [], ...extra });
@@ -113,6 +118,80 @@ describe('groups', () => {
     clearSelectionMemory();
     renderList(store);
     expect(screen.getByRole('button', { name: 'Done 1 issue' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  describe('the account’s saved groups (#449)', () => {
+    const collapse = (n: number, status: IssueStatus, collapsed: boolean, userId = ANA): SyncRow<'group_collapse'> => ({
+      id: id(`c${n}`),
+      workspace_id: WORKSPACE,
+      user_id: userId,
+      status,
+      collapsed,
+    });
+    const withAccount = (store: Store, engine = fakeEngine()) => {
+      render(
+        <StoreProvider store={store}>
+          <SyncEngineProvider value={engine as never}>
+            <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
+              <ProjectIssueList projectId={WEB} workspace="acme" />
+            </SyncIdentityProvider>
+          </SyncEngineProvider>
+        </StoreProvider>,
+      );
+      return userEvent.setup();
+    };
+    const expanded = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-expanded');
+
+    it('starts a list with nothing remembered from the person’s own rows, and Done and Canceled stay the default', () => {
+      const store = storeWith(issues, {
+        group_collapse: [collapse(1, 'backlog', true), collapse(2, 'done', false), collapse(3, 'todo', true, BEN)],
+      });
+      withAccount(store);
+      expect(expanded('Backlog 1 issue')).toBe('false');
+      expect(expanded('Done 1 issue')).toBe('true');
+      expect(expanded('Canceled 1 issue')).toBe('false');
+      expect(expanded('Todo 1 issue')).toBe('true');
+      expect(expanded('In Progress 1 issue')).toBe('true');
+    });
+
+    it('follows the account when the rows arrive after the list is on screen (a new browser’s first pull)', () => {
+      const store = storeWith(issues);
+      withAccount(store);
+      expect(expanded('Backlog 1 issue')).toBe('true');
+      act(() => store.batch((tx) => tx.putConfirmed('group_collapse', collapse(1, 'backlog', true))));
+      expect(expanded('Backlog 1 issue')).toBe('false');
+    });
+
+    it('saves a group the person opens or closes, and only that group', async () => {
+      const engine = fakeEngine();
+      const user = withAccount(storeWith(issues), engine);
+      await user.click(screen.getByRole('button', { name: 'Done 1 issue' }));
+      await user.click(screen.getByRole('button', { name: 'Todo 1 issue' }));
+      expect(engine.mutate.mock.calls).toEqual([
+        ['preference.set_group_collapsed', { status: 'done', collapsed: false }],
+        ['preference.set_group_collapsed', { status: 'todo', collapsed: true }],
+      ]);
+    });
+
+    it('keeps the choice in this list but does not save it while sync is stopped (the sign-in is not confirmed)', async () => {
+      const engine = fakeEngine({ ...pulled, stopped: 'unauthorized' });
+      const user = withAccount(storeWith(issues), engine);
+      await user.click(screen.getByRole('button', { name: 'Done 1 issue' }));
+      expect(expanded('Done 1 issue')).toBe('true');
+      expect(engine.mutate).not.toHaveBeenCalled();
+    });
+
+    it('lets this session’s choice for a list win over a change that arrives later, and the next list follow it', async () => {
+      const store = storeWith(issues);
+      const user = withAccount(store);
+      await user.click(screen.getByRole('button', { name: 'Done 1 issue' }));
+      act(() => store.batch((tx) => tx.putConfirmed('group_collapse', collapse(1, 'done', true))));
+      expect(expanded('Done 1 issue')).toBe('true');
+      cleanup();
+      clearSelectionMemory();
+      withAccount(store);
+      expect(expanded('Done 1 issue')).toBe('false');
+    });
   });
 
   it('counts a single issue as "1 issue" and several as "n issues"', () => {

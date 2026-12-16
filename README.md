@@ -54,12 +54,20 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `J` / `↓` | Move down                                             | In a list                     |
 | `K` / `↑` | Move up                                               | In a list                     |
 | `Enter`   | Open issue                                            | In a list                     |
+| `X`       | Select or deselect issue                              | In a list                     |
+| `⇧J`      | Extend selection down                                 | In a list                     |
+| `⇧K`      | Extend selection up                                   | In a list                     |
+| `⌘A`      | Select all issues                                     | In a list                     |
 | `U`       | Mark notification as read or unread                   | In a list                     |
 | `↓` / `J` | Move down                                             | On the board                  |
 | `↑` / `K` | Move up                                               | On the board                  |
 | `←`       | Move left                                             | On the board                  |
 | `→`       | Move right                                            | On the board                  |
 | `Enter`   | Open issue                                            | On the board                  |
+| `X`       | Select or deselect issue                              | On the board                  |
+| `⇧J`      | Extend selection down                                 | On the board                  |
+| `⇧K`      | Extend selection up                                   | On the board                  |
+| `⌘A`      | Select all issues                                     | On the board                  |
 | `Space`   | Pick up or drop card                                  | On the board                  |
 | `S`       | Set status                                            | On the selected or open issue |
 | `P`       | Set priority                                          | On the selected or open issue |

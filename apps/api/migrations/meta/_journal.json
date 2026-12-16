@@ -162,6 +162,20 @@
       "when": 1797418493023,
       "tag": "0022_add-shared-saved-views",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797421051846,
+      "tag": "0023_add-webhook-delivery-state",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797422592969,
+      "tag": "0024_add-group-collapse",
+      "breakpoints": true
     }
   ]
 }

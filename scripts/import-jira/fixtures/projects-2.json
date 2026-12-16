@@ -1,0 +1,26 @@
+{
+  "self": "https://acme.atlassian.net/rest/api/3/project/search?startAt=2&maxResults=2",
+  "maxResults": 2,
+  "startAt": 2,
+  "total": 3,
+  "isLast": true,
+  "values": [
+    {
+      "expand": "description,lead,issueTypes,url,projectKeys,permissions,insight",
+      "self": "https://acme.atlassian.net/rest/api/3/project/10002",
+      "id": "10002",
+      "key": "OPS",
+      "name": "Operations",
+      "projectTypeKey": "software",
+      "simplified": false,
+      "avatarUrls": {
+        "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+      },
+      "isPrivate": false,
+      "properties": {},
+      "entityId": "0d4a7c1e-52f3-4b8a-9c1d-100020000000",
+      "uuid": "0d4a7c1e-52f3-4b8a-9c1d-100020000000",
+      "style": "classic"
+    }
+  ]
+}

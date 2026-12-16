@@ -144,6 +144,9 @@ export type MutationHandle = {
   settled: Promise<MutationOutcome>;
 };
 
+/** One named mutation with its arguments, as `mutateMany` takes it: the pair `mutate` takes, as a value. */
+export type MutationRequest = { [N in MutationName]: { name: N; args: MutationArgs<N> } }[MutationName];
+
 type PushStatus =
   /** Nothing was pending. */
   | { status: 'idle' }
@@ -504,6 +507,75 @@ export class SyncEngine {
     this.status.update({ pending: this.status.inputsNow.pending + 1 });
     this.schedulePush();
     return { mutationId, settled };
+  }
+
+  /**
+   * Several mutations as one step (bulk edit, #453): each is what `mutate` makes of it, an entry of its own in the
+   * queue, but they reach the store in one batch (one re-render of the lists, not one per issue) and the queue in one
+   * transaction, so a single push, up to `SYNC_LIMITS.mutationsPerPush` in each request, sends them together. The
+   * entries keep the order given. If any argument is invalid nothing is applied (a `ZodError`, a bug in the caller); if
+   * the queue write fails every optimistic change is rolled back and the error rethrown.
+   */
+  async mutateMany(requests: readonly MutationRequest[]): Promise<MutationHandle[]> {
+    if (this.closed) throw new Error('The sync engine is closed');
+    const prepared = requests.map(({ name, args }) => {
+      const definition: MutationDefinition | undefined = mutationRegistry.get(name);
+      if (!definition) throw new Error(`Unknown mutation "${name}"`);
+      const parsed = definition.args.parse(args) as Record<string, unknown>;
+      return { name, parsed, mutationId: (this.options.newMutationId ?? uuid7)() };
+    });
+    if (prepared.length === 0) return [];
+
+    const locals: LocalLayer[] = [];
+    for (const { name, parsed, mutationId } of prepared) {
+      const layer = this.layerOf({ mutation_id: mutationId, name, args: parsed, result: null });
+      if (!layer) continue;
+      const local: LocalLayer = {
+        layer,
+        state: this.layerStates.get(mutationId) as LayerState,
+        enqueuedAt: null,
+      };
+      this.localLayers.set(mutationId, local);
+      locals.push(local);
+    }
+    if (locals.length > 0) this.store.batch((tx) => tx.addLayers(locals.map(({ layer }) => layer)));
+
+    const handles = prepared.map(({ mutationId }): MutationHandle => {
+      const waiter: Waiter = { resolve: () => {}, enqueuedAt: null };
+      const settled = new Promise<MutationOutcome>((resolve) => {
+        waiter.resolve = resolve;
+      });
+      this.waiters.set(mutationId, waiter);
+      return { mutationId, settled };
+    });
+
+    try {
+      const { db } = this;
+      await db.transaction('rw', db.queue, async () => {
+        for (const { name, parsed, mutationId } of prepared) {
+          await enqueueMutation(db, { mutation_id: mutationId, name, args: parsed });
+        }
+      });
+    } catch (error) {
+      const ids = prepared.map(({ mutationId }) => mutationId);
+      for (const mutationId of ids) {
+        this.waiters.delete(mutationId);
+        this.layerStates.delete(mutationId);
+        this.localLayers.delete(mutationId);
+      }
+      if (locals.length > 0) this.store.batch((tx) => tx.removeLayers(ids));
+      throw error;
+    }
+    const enqueuedAt = ++this.epoch;
+    for (const { mutationId } of prepared) {
+      const waiter = this.waiters.get(mutationId);
+      if (waiter) waiter.enqueuedAt = enqueuedAt;
+      const local = this.localLayers.get(mutationId);
+      if (local) local.enqueuedAt = enqueuedAt;
+    }
+    this.status.update({ pending: this.status.inputsNow.pending + prepared.length });
+    this.schedulePush();
+    return handles;
   }
 
   /**

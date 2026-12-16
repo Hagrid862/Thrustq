@@ -221,7 +221,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 - `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). `app-error` (`15:10790`): the generic app error page, title "Something went wrong", body "Reload the page to try again.", action Reload (secondary); queued changes stay in the local queue. Calm and plain: no "Oops", no exclamation marks, no error codes.
 
 **`sync/indicator`**
-- Sidebar footer, 28 px (`size/sidebar-item`). Exactly two texts: "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion), `type/small`, `text/secondary`. `synced` renders nothing: no wording, no "Saved" badge, no modal.
+- Sidebar footer, 28 px (`size/sidebar-item`), and, while the sidebar is out of sight, the header card (#441). Exactly two texts: "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion), `type/small`, `text/secondary`. `synced` renders nothing: no wording, no "Saved" badge, no modal.
 - **Offline states** (specimen row): actions that need a connection (the right column of the ADR 0002 offline table: the mutations marked `online: true`) all read one guard, `useConnectionGuard` in `lib/sync/connection-guard.ts`, which says "offline" for the offline line **and** for the error state, exactly as the indicator does, and gives the one text "Needs a connection". A source test fails when a screen decides on its own. They are disabled with the reason in a tooltip ("Needs a connection"); a new issue keeps the temporary ID `WEB-?` until it syncs. Searching, applying existing labels, editing, creating issues and comments keep working (ADR 0002).
 - Keyboard and ARIA: [accessibility.md](accessibility.md#empty-error-and-sync-states).
 
@@ -233,7 +233,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 **Groups**
 - Order: **active work first**: In Progress, In Review, Todo, Backlog, Done, Canceled. Pickers, filters, menus and the board keep the workflow order (Backlog → Canceled, [glossary](../product/glossary.md#statuses)).
-- Done and Canceled are **collapsed by default** and can be expanded; the others start expanded. Remembering this across sessions per account is **post-MVP** ([#41](https://github.com/Hagrid862/Thrustq/issues/41)).
+- Done and Canceled are **collapsed by default** and can be expanded; the others start expanded. Remembering this per account is built ([#41](https://github.com/Hagrid862/Thrustq/issues/41), #449): one setting for every list, saved with each toggle, and a list with nothing remembered in the session starts from it ([group collapse state](../architecture/group-collapse-state.md)).
 - Empty groups are hidden in a filtered list.
 
 **`list/group-header`**

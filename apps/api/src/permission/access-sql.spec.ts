@@ -73,6 +73,8 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`, `projectMember`) as who assigns, comments and is told, and who can't see the private project",
   'notification-digest/notification-digest.spec.ts':
     'removes a person from their workspace to test that a person who left is not emailed',
+  'webhook/webhook-delivery.spec.ts':
+    'removes an owner from the workspace and demotes them to test that a webhook of someone who is no longer an owner is turned off',
   'sync/handlers/saved-view.spec.ts':
     "names the leak fixture's people, and removes a project member to test a view of a lost project",
   'seed/seed.ts': 'writes the seeded workspace, so it inserts the membership rows (no access decision)',

@@ -12223,7 +12223,8 @@
                             "saved_view",
                             "notification",
                             "issue_subscription",
-                            "notification_preference"
+                            "notification_preference",
+                            "group_collapse"
                           ]
                         },
                         "id": {
@@ -14507,6 +14508,73 @@
                                 "type",
                                 "in_app",
                                 "email"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "id",
+                            "op",
+                            "row"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entity": {
+                              "type": "string",
+                              "enum": [
+                                "group_collapse"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "upsert"
+                              ]
+                            },
+                            "row": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "workspace_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "user_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "backlog",
+                                    "todo",
+                                    "in_progress",
+                                    "in_review",
+                                    "done",
+                                    "canceled"
+                                  ]
+                                },
+                                "collapsed": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "workspace_id",
+                                "user_id",
+                                "status",
+                                "collapsed"
                               ],
                               "additionalProperties": false
                             }
@@ -18490,6 +18558,35 @@
         "additionalProperties": false
       },
       "SyncMutationResult.notification_preference.set": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.preference.set_group_collapsed": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done",
+              "canceled"
+            ]
+          },
+          "collapsed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "collapsed"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.preference.set_group_collapsed": {
         "type": "object",
         "properties": {},
         "additionalProperties": false

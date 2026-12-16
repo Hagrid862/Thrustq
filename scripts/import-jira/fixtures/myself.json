@@ -1,0 +1,21 @@
+{
+  "self": "https://acme.atlassian.net/rest/api/3/user?accountId=712020:2a6c3f4e-9b1d-4c1e-8f2a-5d7e9c0b1a23",
+  "accountId": "712020:2a6c3f4e-9b1d-4c1e-8f2a-5d7e9c0b1a23",
+  "avatarUrls": {
+    "48x48": "https://secure.gravatar.com/avatar/712020:2a6c3f4e-9b1d-4c1e-8f2a-5d7e9c0b1a23?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+  },
+  "displayName": "Importer Test",
+  "active": true,
+  "timeZone": "Europe/Warsaw",
+  "accountType": "atlassian",
+  "emailAddress": "importer@example.com",
+  "expand": "groups,applicationRoles",
+  "groups": {
+    "size": 0,
+    "items": []
+  },
+  "applicationRoles": {
+    "size": 0,
+    "items": []
+  }
+}

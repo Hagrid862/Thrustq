@@ -1,0 +1,95 @@
+{
+  "startAt": 2,
+  "maxResults": 2,
+  "total": 5,
+  "comments": [
+    {
+      "self": "https://acme.atlassian.net/rest/api/3/issue/PLAT-4/comment/10107",
+      "id": "10107",
+      "author": {
+        "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+        "accountId": "5b10a2844c20165700ede21a",
+        "avatarUrls": {
+          "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+        },
+        "displayName": "Ada Lovelace",
+        "active": true,
+        "timeZone": "Europe/Warsaw",
+        "accountType": "atlassian"
+      },
+      "body": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Is it the image size?"
+              }
+            ]
+          }
+        ]
+      },
+      "updateAuthor": {
+        "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21a",
+        "accountId": "5b10a2844c20165700ede21a",
+        "avatarUrls": {
+          "48x48": "https://secure.gravatar.com/avatar/5b10a2844c20165700ede21a?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+        },
+        "displayName": "Ada Lovelace",
+        "active": true,
+        "timeZone": "Europe/Warsaw",
+        "accountType": "atlassian"
+      },
+      "created": "2026-11-06T09:00:00.000+0100",
+      "updated": "2026-11-06T09:00:00.000+0100",
+      "jsdPublic": true
+    },
+    {
+      "self": "https://acme.atlassian.net/rest/api/3/issue/PLAT-4/comment/10108",
+      "id": "10108",
+      "author": {
+        "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+        "accountId": "5b10ac8d82e05b22cc7d4ef5",
+        "avatarUrls": {
+          "48x48": "https://secure.gravatar.com/avatar/5b10ac8d82e05b22cc7d4ef5?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+        },
+        "displayName": "Grace Hopper",
+        "active": true,
+        "timeZone": "Europe/Warsaw",
+        "accountType": "atlassian"
+      },
+      "body": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Yes, the original is 4 MB."
+              }
+            ]
+          }
+        ]
+      },
+      "updateAuthor": {
+        "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+        "accountId": "5b10ac8d82e05b22cc7d4ef5",
+        "avatarUrls": {
+          "48x48": "https://secure.gravatar.com/avatar/5b10ac8d82e05b22cc7d4ef5?d=https%3A%2F%2Favatar.example.invalid%2F48.png&s=48"
+        },
+        "displayName": "Grace Hopper",
+        "active": true,
+        "timeZone": "Europe/Warsaw",
+        "accountType": "atlassian"
+      },
+      "created": "2026-11-06T09:30:00.000+0100",
+      "updated": "2026-11-06T09:30:00.000+0100",
+      "jsdPublic": true
+    }
+  ]
+}

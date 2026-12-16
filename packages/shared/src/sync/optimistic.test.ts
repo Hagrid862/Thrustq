@@ -3,6 +3,7 @@ import { mutationRegistry, type OfflineMutationName, type ParsedMutationArgs } f
 import {
   hasIssueNumber,
   type MutatorContext,
+  optimisticGroupCollapseId,
   optimisticIssueLabelId,
   optimisticIssueRelationId,
   optimisticMutators,
@@ -649,5 +650,39 @@ describe('notification mutators', () => {
     expect(view.all('notification_preference')).toHaveLength(3);
     expect(view.get('notification_preference', id('f5'))).toEqual(own('mentioned'));
     expect(view.get('notification_preference', id('f6'))).toEqual(own('commented', BEN));
+  });
+
+  it('sets a group collapse row from nothing, flips an existing one, and takes the same value as a no-op (#449)', () => {
+    const view = mapView();
+    run(view, 'preference.set_group_collapsed', { status: 'backlog', collapsed: true });
+    expect(view.all('group_collapse')).toEqual([
+      {
+        id: optimisticGroupCollapseId(MUTATION),
+        workspace_id: WORKSPACE,
+        user_id: ANA,
+        status: 'backlog',
+        collapsed: true,
+      },
+    ]);
+    const row = view.all('group_collapse')[0];
+    run(view, 'preference.set_group_collapsed', { status: 'backlog', collapsed: true });
+    expect(view.all('group_collapse')[0]).toBe(row);
+    run(view, 'preference.set_group_collapsed', { status: 'backlog', collapsed: false });
+    expect(view.all('group_collapse')).toMatchObject([{ id: optimisticGroupCollapseId(MUTATION), collapsed: false }]);
+  });
+
+  it('leaves the row of another status, and the row of another person, alone (#449)', () => {
+    const own = (status: SyncRow<'group_collapse'>['status'], userId = ANA): SyncRow<'group_collapse'> => ({
+      id: id(userId === ANA ? 'f7' : 'f8'),
+      workspace_id: WORKSPACE,
+      user_id: userId,
+      status,
+      collapsed: true,
+    });
+    const view = mapView({ group_collapse: [own('todo'), own('backlog', BEN)] });
+    run(view, 'preference.set_group_collapsed', { status: 'backlog', collapsed: false });
+    expect(view.all('group_collapse')).toHaveLength(3);
+    expect(view.get('group_collapse', id('f7'))).toEqual(own('todo'));
+    expect(view.get('group_collapse', id('f8'))).toEqual(own('backlog', BEN));
   });
 });

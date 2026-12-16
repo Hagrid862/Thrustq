@@ -6,9 +6,6 @@
 import type { IssueStatus } from '@thrustq/shared';
 import type { IssueGroup } from '../store';
 
-/** Done and Canceled start collapsed (F9). Remembering a choice is post-MVP (#41), so a visit starts here again. */
-export const COLLAPSED_AT_START: readonly IssueStatus[] = ['done', 'canceled'];
-
 export type ListItem =
   | { kind: 'header'; key: string; status: IssueStatus; count: number; expanded: boolean }
   | { kind: 'row'; key: string; status: IssueStatus; issueId: string };

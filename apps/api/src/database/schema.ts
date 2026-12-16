@@ -793,6 +793,30 @@ export const notificationPreference = pgTable(
   ],
 );
 
+/**
+ * Whether one person closed or opened the group of one issue status in their lists (#449, P6; group-collapse-state.md).
+ * One setting for every list. No row for a status: the default of the shared `isGroupCollapsed`. The workspace is there
+ * because every change names one; with one workspace per person (D13) it is the account's setting.
+ */
+export const groupCollapse = pgTable(
+  'group_collapse',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    status: text().$type<IssueStatus>().notNull(),
+    collapsed: boolean().notNull(),
+  },
+  (t) => [
+    unique('group_collapse_user_id_workspace_id_status_unique').on(t.userId, t.workspaceId, t.status),
+    check('group_collapse_status_check', isOneOf(t.status, issueStatusSchema.options)),
+  ],
+);
+
 // Sync (ADR 0002, data-model.md "Sync"). Server-only: none of these syncs. Only `src/sync/change-writer.ts` writes
 // `workspace_counter` and `change`; `src/sync/change-writer.spec.ts` fails when other code does.
 
@@ -1126,6 +1150,14 @@ export const webhook = pgTable(
     enabled: boolean().notNull().default(true),
     /** Why the server turned it off. Null while enabled, and after a pause by an owner. */
     disabledReason: text(),
+    /**
+     * The `seq` of the last `change` of the workspace the delivery has read (#443): it looks at what is after it. Set at
+     * the workspace's current `seq` when the webhook is made and when it is turned back on, so a webhook never replays
+     * history. Null only on a row from before delivery existed: the first run starts it at the current `seq`.
+     */
+    changeSeq: bigint({ mode: 'number' }),
+    /** Events in a row that failed every attempt (#443). Reset by one that is delivered; 20 turn the webhook off. */
+    consecutiveFailures: integer().notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1144,6 +1176,8 @@ export const webhook = pgTable(
         and ${t.events} <@ array[${sql.join(webhookEventSchema.options.map(literal), sql`, `)}]::text[]`,
     ),
     check('webhook_secret_encrypted_check', sql`octet_length(${t.secretEncrypted}) > 0`),
+    check('webhook_change_seq_check', sql`${t.changeSeq} is null or ${t.changeSeq} >= 0`),
+    check('webhook_consecutive_failures_check', sql`${t.consecutiveFailures} >= 0`),
     check(
       'webhook_disabled_reason_check',
       sql`${t.disabledReason} is null or (not ${t.enabled} and ${isAtMost(t.disabledReason, WEBHOOK_DISABLED_REASON_MAX_LENGTH)})`,
@@ -1203,6 +1237,8 @@ export type Notification = typeof notification.$inferSelect;
 export type NewNotification = typeof notification.$inferInsert;
 export type IssueSubscription = typeof issueSubscription.$inferSelect;
 export type NewIssueSubscription = typeof issueSubscription.$inferInsert;
+export type GroupCollapse = typeof groupCollapse.$inferSelect;
+export type NewGroupCollapse = typeof groupCollapse.$inferInsert;
 export type NotificationPreference = typeof notificationPreference.$inferSelect;
 export type NewNotificationPreference = typeof notificationPreference.$inferInsert;
 export type WorkspaceCounter = typeof workspaceCounter.$inferSelect;

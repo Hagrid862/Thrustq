@@ -88,6 +88,12 @@ export const NOTIFICATIONS = {
   anaSwitch: nid(100),
 } as const;
 
+/** The collapsed list groups (#449): Ana's own, and Ben's, which Ana never receives. */
+export const GROUP_COLLAPSE = {
+  ana: nid(110),
+  ben: nid(111),
+} as const;
+
 /** A row of the world, and where it is: the scope columns the server filters by. */
 interface Entry {
   readonly entity: SyncEntity;
@@ -431,6 +437,12 @@ export function createWorld(): LeakServer {
     project: SECRET,
   });
   server.add('notification_preference', base.preference(NOTIFICATIONS.anaSwitch), { user: ANA });
+  server.add('group_collapse', base.collapse(GROUP_COLLAPSE.ana), { user: ANA });
+  server.add(
+    'group_collapse',
+    { ...base.collapse(GROUP_COLLAPSE.ben), user_id: BEN, status: 'canceled', collapsed: false },
+    { user: BEN },
+  );
 
   // Moves: an issue that left the private project for the open one, and one that went the other way. Its old ID is an
   // alias that names the other project (a reference scope), and its move entry has a reference per side.

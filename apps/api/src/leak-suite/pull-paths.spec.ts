@@ -73,6 +73,7 @@ const READ_PATHS: readonly ReadPath[] = [
     name: 'Inbox, subscriptions and notification switches: the person’s own, and only about issues they see',
     reads: entities('notification', 'issue_subscription', 'notification_preference'),
   },
+  { name: 'collapsed list groups: the person’s own setting', reads: entities('group_collapse') },
   {
     name: 'archived projects: still there for who sees them, nothing for anyone else',
     reads: (row) => row.name.includes('archived'),

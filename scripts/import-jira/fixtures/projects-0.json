@@ -1,0 +1,44 @@
+{
+  "self": "https://acme.atlassian.net/rest/api/3/project/search?startAt=0&maxResults=2",
+  "nextPage": "https://acme.atlassian.net/rest/api/3/project/search?startAt=2&maxResults=2",
+  "maxResults": 2,
+  "startAt": 0,
+  "total": 3,
+  "isLast": false,
+  "values": [
+    {
+      "expand": "description,lead,issueTypes,url,projectKeys,permissions,insight",
+      "self": "https://acme.atlassian.net/rest/api/3/project/10000",
+      "id": "10000",
+      "key": "PLAT",
+      "name": "Platform",
+      "projectTypeKey": "software",
+      "simplified": false,
+      "avatarUrls": {
+        "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+      },
+      "isPrivate": false,
+      "properties": {},
+      "entityId": "0d4a7c1e-52f3-4b8a-9c1d-100000000000",
+      "uuid": "0d4a7c1e-52f3-4b8a-9c1d-100000000000",
+      "style": "classic"
+    },
+    {
+      "expand": "description,lead,issueTypes,url,projectKeys,permissions,insight",
+      "self": "https://acme.atlassian.net/rest/api/3/project/10001",
+      "id": "10001",
+      "key": "MOB",
+      "name": "Mobile app",
+      "projectTypeKey": "software",
+      "simplified": true,
+      "avatarUrls": {
+        "48x48": "https://acme.atlassian.net/rest/api/3/universal_avatar/view/type/project/avatar/10400"
+      },
+      "isPrivate": false,
+      "properties": {},
+      "entityId": "0d4a7c1e-52f3-4b8a-9c1d-100010000000",
+      "uuid": "0d4a7c1e-52f3-4b8a-9c1d-100010000000",
+      "style": "next-gen"
+    }
+  ]
+}

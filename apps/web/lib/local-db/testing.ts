@@ -180,6 +180,14 @@ export const rows = {
     in_app: true,
     email: true,
   }),
+  /** Ana's closed Backlog group. */
+  collapse: (rowId: string): SyncRow<'group_collapse'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    status: 'backlog',
+    collapsed: true,
+  }),
   comment: (commentId: string, issueId: string): SyncRow<'comment'> => ({
     id: commentId,
     issue_id: issueId,

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { findSelection, moveSelection, reconcileSelection, type Selection, type SelectionColumns } from './selection';
+import {
+  findSelection,
+  flattenColumns,
+  moveSelection,
+  pruneMarked,
+  rangeBetween,
+  reconcileSelection,
+  type Selection,
+  type SelectionColumns,
+} from './selection';
 
 const list: SelectionColumns = [['a', 'b', 'c']];
 const board: SelectionColumns = [['a', 'b', 'c'], [], ['d'], ['e', 'f']];
@@ -47,5 +56,30 @@ describe('when the items change', () => {
   it('selects nothing without items or without a selection', () => {
     expect(reconcileSelection([[]], at(list, 'a'))).toBeNull();
     expect(reconcileSelection(list, null)).toBeNull();
+  });
+});
+
+describe('marking items (bulk edit)', () => {
+  it('reads a board in reading order: a column top to bottom, then the next', () => {
+    expect(flattenColumns(board)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+  });
+
+  it('takes the range between two items, whichever comes first', () => {
+    expect(rangeBetween(list, 'a', 'c')).toEqual(['a', 'b', 'c']);
+    expect(rangeBetween(list, 'c', 'b')).toEqual(['b', 'c']);
+    expect(rangeBetween(board, 'b', 'e')).toEqual(['b', 'c', 'd', 'e']);
+  });
+
+  it('takes the item alone when there is no start, or the start left the list', () => {
+    expect(rangeBetween(list, null, 'b')).toEqual(['b']);
+    expect(rangeBetween(list, 'gone', 'b')).toEqual(['b']);
+    expect(rangeBetween(list, 'a', 'gone')).toEqual([]);
+  });
+
+  it('drops the marked items that left the list, and keeps the same set when none did', () => {
+    const marked = new Set(['a', 'c']);
+    expect(pruneMarked(list, marked)).toBe(marked);
+    expect([...pruneMarked([['a', 'b']], marked)]).toEqual(['a']);
+    expect(pruneMarked([[]], marked).size).toBe(0);
   });
 });

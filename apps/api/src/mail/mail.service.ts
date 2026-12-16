@@ -4,6 +4,7 @@ import { type DigestEmailContent, digestEmail } from './digest-email.js';
 import { type InvitationEmailContent, invitationEmail } from './invitation-email.js';
 import { MailTransport } from './mail-transport.js';
 import { type SignInEmailContent, signInEmail } from './sign-in-email.js';
+import { type WebhookDisabledEmailContent, webhookDisabledEmail } from './webhook-disabled-email.js';
 
 export interface SignInEmail extends SignInEmailContent {
   /** One address, already validated by the caller. */
@@ -16,6 +17,11 @@ export interface InvitationEmail extends InvitationEmailContent {
 }
 
 export interface NotificationDigestEmail extends DigestEmailContent {
+  /** One address, already validated by the caller. */
+  to: string;
+}
+
+export interface WebhookDisabledEmail extends WebhookDisabledEmailContent {
   /** One address, already validated by the caller. */
   to: string;
 }
@@ -57,5 +63,10 @@ export class MailService {
    */
   async sendNotificationDigest({ to, ...content }: NotificationDigestEmail): Promise<void> {
     await this.transport.send({ from: this.from, to, ...digestEmail(content) });
+  }
+
+  /** Tells an owner that the server turned a webhook off (P13). Sent by the webhook delivery, once per owner. */
+  async sendWebhookDisabledEmail({ to, ...content }: WebhookDisabledEmail): Promise<void> {
+    await this.transport.send({ from: this.from, to, ...webhookDisabledEmail(content) });
   }
 }

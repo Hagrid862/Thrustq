@@ -7,6 +7,7 @@ export {
   isUnauthorized,
   type MutationHandle,
   type MutationOutcome,
+  type MutationRequest,
   type PullOutcome,
   type PullSender,
   type PushOutcome,

@@ -33,6 +33,8 @@ type Props = {
   picker: RowPicker | null;
   /** A picker of a row opened or closed. Stable, so rows that didn't change don't re-render. */
   onPicker: (issueId: string, picker: RowPicker, open: boolean) => void;
+  /** Bulk edit (#453): the issues a pick of the open picker changes, for the row that has one open; `null` for its own issue only. */
+  targets?: readonly string[] | null;
 };
 
 /**
@@ -54,6 +56,7 @@ export const IssueRow = memo(function IssueRow({
   item,
   picker,
   onPicker,
+  targets = null,
 }: Props) {
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
@@ -76,6 +79,8 @@ export const IssueRow = memo(function IssueRow({
     assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
     ...(blocked ? ['blocked'] : []),
     ...(isNew ? ['new assignment'] : []),
+    // Bulk edit (#453): which rows are in the selection, said with the row (`aria-selected` is not a role of this group).
+    ...(item['data-marked'] === undefined ? [] : ['selected']),
   ].join(', ');
 
   return (
@@ -89,9 +94,17 @@ export const IssueRow = memo(function IssueRow({
       className={cx(
         'group/row @container relative flex h-row items-center gap-12 rounded-6 px-16 outline-none max-md:h-44',
         'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
-        'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
+        'data-marked:bg-surface-selected data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
     >
+      {item['data-marked'] !== undefined && (
+        // A marked row (bulk edit, #453) says so by more than a tint: a 2 px `accent/focus` bar on its left edge.
+        <span
+          aria-hidden
+          data-marked-bar=""
+          className="pointer-events-none absolute inset-y-6 left-4 w-2 rounded-full bg-accent-focus"
+        />
+      )}
       {isNew && (
         // `New` (components.md): 6 px, `accent/text`, centred in the 16 px left padding, before the priority.
         <span
@@ -100,9 +113,9 @@ export const IssueRow = memo(function IssueRow({
           className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
         />
       )}
-      <PriorityCell issue={issue} picker={cellPicker(picker, 'priority', change, row)} />
+      <PriorityCell issue={issue} picker={cellPicker(picker, 'priority', change, row, targets)} />
       <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
-      <StatusCell issue={issue} picker={cellPicker(picker, 'status', change, row)} />
+      <StatusCell issue={issue} picker={cellPicker(picker, 'status', change, row, targets)} />
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
         tabIndex={-1}
@@ -111,11 +124,11 @@ export const IssueRow = memo(function IssueRow({
         {issue.title}
       </Link>
       {blocked && <BlockedMark />}
-      <LabelsCell issue={issue} picker={cellPicker(picker, 'labels', change, row)} />
+      <LabelsCell issue={issue} picker={cellPicker(picker, 'labels', change, row, targets)} />
       {showProject ? (
         <span className="w-72 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
       ) : (
-        <AssigneeCell issue={issue} picker={cellPicker(picker, 'assignee', change, row)} />
+        <AssigneeCell issue={issue} picker={cellPicker(picker, 'assignee', change, row, targets)} />
       )}
       <time
         dateTime={issue.created_at}

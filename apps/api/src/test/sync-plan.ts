@@ -437,6 +437,13 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
+    2,
+    (p) => ({
+      name: 'preference.set_group_collapsed',
+      args: { status: p.rng.pick(STATUSES), collapsed: p.rng.chance(0.5) },
+    }),
+  ],
+  [
     5,
     (p, userId) => {
       const { rng } = p;

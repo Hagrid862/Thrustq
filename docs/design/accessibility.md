@@ -100,7 +100,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 ## Empty, error and sync states
 
 - Empty and error messages are plain text in the main region; the page title is the `h1` and, for the Not found page, also the document title. The action is a normal button reachable first with `Tab`.
-- **Sync indicator:** the sidebar line is visual only (the sidebar is `inert` when collapsed and hidden below 1024 px); `SyncAnnouncer`, a polite live region always in the shell, speaks for it. "Offline, changes will sync" is announced once when it appears; "Syncing…" is not announced on every poll; the synced state renders nothing and announces nothing. The icon spins only without reduced motion.
+- **Sync indicator:** the sidebar line and the header line (shown while the sidebar is collapsed or hidden below 1024 px, #441) are visual only and not live regions, so a screen reader meets the text where it reads the page and nothing is said twice; `SyncAnnouncer`, a polite live region always in the shell, speaks for them. Below 768 px the header line is the icon alone with the words visually hidden (and a `title`). "Offline, changes will sync" is announced once when it appears; "Syncing…" is not announced on every poll; the synced state renders nothing and announces nothing. The icon spins only without reduced motion.
 - **Disabled actions** while offline use `aria-disabled="true"` (not `disabled`) so the tooltip with the reason ("Needs a connection") stays reachable by keyboard.
 - **App error page:** "Something went wrong" is the `h1` and document title; Reload is the first button in the tab order.
 - **Contrast (#39):** sentence, body and indicator text use `text/secondary` (lowest 6.50 dark, 5.70 light over all surfaces), the title `text/primary`, the temporary ID `text/tertiary` (≥ 4.60); icons `text/secondary` ≥ 3:1. No new color pairs were introduced, so no new failures. Disabled is exempt.
@@ -128,6 +128,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - **Focus** is the browser's keyboard focus on a control: the ring.
 - In the list, the selected row also holds focus (one roving `tabindex`), so a screen reader announces the selection. The row shows the 1 px outline, not the 2 px ring.
 - Selection survives opening an issue and coming back with `Esc` (F9).
+- **Several issues selected (bulk edit, #453, P16).** The one selected row or card is still the position, and `X`, `Shift+J` / `Shift+K`, `Shift+click` and `⌘A` mark more: a marked row is `surface/selected` with a 2 px `accent/focus` bar on its left edge (not the tint alone), and its accessible name ends with ", selected". `aria-selected` is not used: a row is a `group` and a card a `listitem`, neither of which takes it. The count is said in the polite live region when it changes ("3 selected", "Selection cleared"); the bar that shows it is not a live region, so it is not said twice. `S P A L I` and the command menu then act on every marked issue, `Esc` clears the marks first, and the pickers name how many issues they change ("Change status of 3 issues"). Phone web has one selection and none of these keys.
 
 ## Never color alone
 

@@ -1,0 +1,15 @@
+{
+  "name": "@thrustq/import-jira",
+  "private": true,
+  "type": "module",
+  "description": "One-off, idempotent import of Jira Cloud issues into Thrustq (#458), on the shared importer core. docs/guides/import-jira.md",
+  "scripts": {
+    "import": "node src/main.ts",
+    "fake-jira": "node src/fake-jira-cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

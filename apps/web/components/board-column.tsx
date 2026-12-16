@@ -8,7 +8,7 @@ import { type DragData, type DropData, isDragData, landingIndex } from '../lib/b
 import { heightChanged, layoutColumn } from '../lib/board/windowing';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
-import type { RowPicker } from '../lib/list/use-row-shortcuts';
+import type { OpenRowPicker, RowPicker } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { drawnRuns, listHeight, offsetAt } from '../lib/list/windowing';
 import { personLabel, useIssue, useRow, useStore, useUser } from '../lib/store';
@@ -33,7 +33,7 @@ type Props = {
   selectedId: string | null;
   itemProps: (issueId: string) => SelectionItemProps;
   /** The picker open now, which belongs to one card, and how a card opens or closes one. */
-  openPicker: { issueId: string; picker: RowPicker } | null;
+  openPicker: OpenRowPicker | null;
   onPicker: (issueId: string, picker: RowPicker, open: boolean) => void;
   /** The card picked up with `Space`, the status it would land in and the one it has, or `null`. */
   lift: { issueId: string; target: IssueStatus; from: IssueStatus } | null;
@@ -54,6 +54,7 @@ function CardSlot({
   canDrag,
   item,
   picker,
+  targets,
   onPicker,
   lifted,
   onHeight,
@@ -65,6 +66,7 @@ function CardSlot({
   canDrag: boolean;
   item: SelectionItemProps;
   picker: RowPicker | null;
+  targets: readonly string[] | null;
   onPicker: (issueId: string, picker: RowPicker, open: boolean) => void;
   lifted: boolean;
   onHeight: (issueId: string, height: number) => void;
@@ -101,9 +103,12 @@ function CardSlot({
         statusNames[issue.status],
         priorityNames[issue.priority],
         assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
+        // Bulk edit (#453): which cards are in the selection, said with the card (`aria-selected` is not a role of a list item).
+        ...(item['data-marked'] === undefined ? [] : ['selected']),
       ].join(', ')
     : undefined;
   const selected = item['data-selected'] !== undefined;
+  const marked = item['data-marked'] !== undefined;
 
   return (
     <MeasuredItem
@@ -113,6 +118,8 @@ function CardSlot({
       tabIndex={item.tabIndex}
       data-selection-item={item['data-selection-item']}
       data-selected={item['data-selected']}
+      data-marked={item['data-marked']}
+      onClickCapture={item.onClickCapture}
       onFocus={item.onFocus}
       onBlur={item.onBlur}
       // Said out loud, so the drag library doesn't give the item `role="button"`.
@@ -129,6 +136,8 @@ function CardSlot({
         issueId={issueId}
         workspace={workspace}
         selected={selected}
+        marked={marked}
+        targets={targets}
         picker={picker}
         onPicker={onPicker}
         drag={isDragSource ? 'ghost' : lifted ? 'lifted' : undefined}
@@ -260,6 +269,7 @@ export function BoardColumn({
                     canDrag={canDrag}
                     item={itemProps(issueId)}
                     picker={openPicker?.issueId === issueId ? openPicker.picker : null}
+                    targets={openPicker?.issueId === issueId ? openPicker.targets : null}
                     onPicker={onPicker}
                     lifted={lift?.issueId === issueId}
                     onHeight={onHeight}

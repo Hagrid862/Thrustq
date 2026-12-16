@@ -69,12 +69,13 @@ erDiagram
   user ||--o{ issue_subscription : "subscribes by hand"
   issue ||--o{ issue_subscription : "followed by"
   user ||--o{ notification_preference : "sets"
+  user ||--o{ group_collapse : "closes groups"
   user ||--o{ session : has
   user ||--o{ api_token : makes
   workspace ||--o{ webhook : has
   user ||--o{ webhook : "creates (acts with their visibility)"
   team ||--o{ webhook : "limits (optional)"
-  webhook ||--o{ webhook_delivery : "attempts (from #443)"
+  webhook ||--o{ webhook_delivery : "attempts (#443)"
   workspace ||--o{ invitation : has
   workspace ||--o{ change : "change log"
   user ||--o{ client_mutation_result : sent
@@ -430,7 +431,7 @@ Added by [#433](https://github.com/Hagrid862/Thrustq/issues/433). No migration (
 - **Values.** The date and cycle conditions have one `none` row in the panel, read as `is_empty` ("No cycle", "No due date"); Created and Updated take one window in the panel (the stored filter may hold several, which is the widest).
 
 
-The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) is post-MVP and gets its own table then.
+The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) has its own table, [`group_collapse`](#group_collapse) (post-MVP, #449).
 
 #### `notification`
 
@@ -488,6 +489,20 @@ The in-app and the email switch of one person for one type (P11). **No row means
 | `email` | `boolean` | |
 
 U `(user_id, workspace_id, type)`. User scope only, like a saved view: a setting names no issue.
+
+#### `group_collapse`
+
+Whether one person closed (`true`) or opened (`false`) the group of one issue status in their lists (#449, P6; [group collapse state](group-collapse-state.md)). **One setting for every list** of the person: project, team, My issues and saved views. The board has no groups. **No row for a status means the default**: Done and Canceled closed, the rest open (`isGroupCollapsed` in `packages/shared`). A row is made the first time the person closes or opens that group, so a later change of the default does not touch what they chose.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the server |
+| `workspace_id` | `uuid` | FK `workspace`. Every change names a workspace, so the row is per workspace; with one workspace per person (D13) it is the account's setting |
+| `user_id` | `uuid` | FK `user`, `ON DELETE RESTRICT` like every other table (the design note said cascade) |
+| `status` | `text` | A value of `issueStatusSchema`. Check |
+| `collapsed` | `boolean` | |
+
+U `(user_id, workspace_id, status)`. User scope only, like `notification_preference`: a setting names no issue, project or team. No Activity: a view preference is not issue data.
 
 ### Sign-in and invitations
 
@@ -552,7 +567,7 @@ A token acts as its owner: membership, role and `visible_project` are read on ev
 
 #### `webhook`
 
-A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions)): an owner's request to be told about changes of the workspace, or of one team. **Not synced**, like `api_token`: owners manage webhooks through plain online endpoints ([Webhooks in the API guide](../guides/api.md#webhooks-management-only-so-far)). Management is built (#440); delivery is #443 and the settings page #446.
+A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions)): an owner's request to be told about changes of the workspace, or of one team. **Not synced**, like `api_token`: owners manage webhooks through plain online endpoints ([Webhooks in the API guide](../guides/api.md#webhooks)). Management is #440, delivery #443 ([the webhooks guide](../guides/webhooks.md)) and the settings page #446.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -564,17 +579,19 @@ A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roa
 | `team_id` | `uuid` | Null. Null is the whole workspace. Composite FK `(team_id, workspace_id)` to `team`, so the team is in the webhook's workspace |
 | `secret_encrypted` | `bytea` | The signing secret, encrypted (below). Never returned by any route |
 | `enabled` | `boolean` | Default `true` |
-| `disabled_reason` | `text` | Null. At most 500 characters; only on a disabled webhook (check). Written by the server when it turns a webhook off (P12, P13: #443); turning a webhook on clears it, and a pause by an owner leaves it null |
+| `disabled_reason` | `text` | Null. At most 500 characters; only on a disabled webhook (check). Written by the server when it turns a webhook off (P12, P13: #443): the creator is no longer an owner, the secret can't be read, or 20 events in a row failed every attempt. Turning a webhook on clears it, and a pause by an owner leaves it null |
+| `change_seq` | `bigint` | Null. The delivery's cursor (#443, migration 0023): the `seq` of the last `change` of the workspace it has read, so it reads what is after it. Set to the workspace's current `seq` when the webhook is made and when it is turned back on, so it never replays history. Null only on a row from before delivery existed: the first run starts it at the current `seq`. At least 0 (check) |
+| `consecutive_failures` | `integer` | Default 0. Events in a row that failed every attempt (#443). An event that is delivered sets it to 0; at 20 the server turns the webhook off. At least 0 (check) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Index `(workspace_id, created_at)`.
 
-- **The secret (P14).** `whsec_` and 32 random bytes as base64url (49 characters), returned **only** by `POST /api/webhooks` and `POST /api/webhooks/{id}/rotate-secret`. It is stored as `0x01 | IV (12) | AES-256-GCM ciphertext | tag (16)`. The key is derived with HKDF-SHA-256 from `SIGN_IN_CODE_SECRET` and a purpose of its own, so it is a different key from the sign-in code key and the unsubscribe key, and production needs no new variable. The webhook's id is the GCM additional data, so a ciphertext copied into another row does not decrypt. It has to be decryptable, unlike a token's hash, because delivery signs every body with it. **Rotating `SIGN_IN_CODE_SECRET` makes every stored secret unreadable** (decryption fails, never a wrong secret): every webhook secret must then be rotated by an owner, and delivery (#443) has to decide what a webhook whose secret cannot be read does (it cannot sign). Setup guide: [the webhook secret key](../guides/setup.md#webhooks).
+- **The secret (P14).** `whsec_` and 32 random bytes as base64url (49 characters), returned **only** by `POST /api/webhooks` and `POST /api/webhooks/{id}/rotate-secret`. It is stored as `0x01 | IV (12) | AES-256-GCM ciphertext | tag (16)`. The key is derived with HKDF-SHA-256 from `SIGN_IN_CODE_SECRET` and a purpose of its own, so it is a different key from the sign-in code key and the unsubscribe key, and production needs no new variable. The webhook's id is the GCM additional data, so a ciphertext copied into another row does not decrypt. It has to be decryptable, unlike a token's hash, because delivery signs every body with it. **Rotating `SIGN_IN_CODE_SECRET` makes every stored secret unreadable** (decryption fails, never a wrong secret): every webhook secret must then be rotated by an owner, and delivery (#443) **turns off** a webhook whose secret cannot be read (it cannot sign), with a `disabled_reason` and an email to the owners. Setup guide: [the webhook secret key](../guides/setup.md#webhooks).
 - **Deleting** a webhook deletes its deliveries.
 
 #### `webhook_delivery`
 
-One attempt to deliver one event to one webhook. **#440 makes the table only; #443 writes and reads it.** Not synced.
+One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -704,6 +721,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Notification | Deleted by the cleanup job 90 days after it was made (P10), each with a `delete` change. Never deleted when the person loses access to its issue |
 | Issue subscription | Flipped in place by `issue.subscribe` and `issue.unsubscribe`, never deleted |
 | Notification preference | Updated in place by `notification_preference.set`, never deleted |
+| Group collapse | Updated in place by `preference.set_group_collapsed`, never deleted |
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
@@ -822,7 +840,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
-| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
+| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
 Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
@@ -885,6 +903,7 @@ All offline, and all about the person's own rows only: another person's notifica
 | `issue.subscribe` | `issue_id` | yes | The issue must be visible (`not_found`). The row says `subscribed: true`. The same again is a no-op |
 | `issue.unsubscribe` | `issue_id` | yes | The row says `subscribed: false`, made if there was none: a manual unsubscribe wins over the automatic rules (P7) |
 | `notification_preference.set` | `type`, `in_app` and/or `email` (at least one) | yes | A switch left out keeps its value, which with no row is the default of P11 |
+| `preference.set_group_collapsed` | `status`, `collapsed` | yes | One group of the person's lists, for every list. The same value again is a no-op. The person is never an argument (strict) |
 
 ### Workspace, teams, projects, members: owners only, all online
 
@@ -976,7 +995,7 @@ Open points the earlier documents left, decided for the MVP. Each is cheap to ch
 4. **`issue_alias` holds every ID**, the current one too, so `(project_id, number)` is unique across all IDs ever given. "Never reused" becomes a database constraint.
 5. **Activity is `activity_event`** (glossary code name), with the projects of a move in `activity_event_ref`. The change log has a `ref_project_id` so a ref reaches only people who can see both projects.
 6. **A move re-sends the issue's rows** under the new project and deletes the issue under the old one, so the change log scopes stay right.
-7. **The change log has four scope columns** (`project_id`, `ref_project_id`, `team_id`, `user_id`) and a pull checks all that are set. The user scope ([#41](group-collapse-state.md)) and the marker's "user and project" are the same mechanism.
+7. **The change log has four scope columns** (`project_id`, `ref_project_id`, `team_id`, `user_id`) and a pull checks all that are set. The user scope (`group_collapse`, [#41](group-collapse-state.md)) and the marker's "user and project" are the same mechanism.
 8. **Teams sync only to their members and owners.** Members don't see the names of teams they're not in.
 9. **Invitations don't sync.** Only owners see them and every invitation action is online, so a plain endpoint is enough.
 10. **Comments are deleted for real**, and Activity keeps the comment's ID without a foreign key.
@@ -986,6 +1005,6 @@ Open points the earlier documents left, decided for the MVP. Each is cheap to ch
 14. **The Triage project can't be archived**, because quick create falls back to it.
 15. **Moving an issue clears its parent and its sub-issues' parent**, because sub-issues stay in one project.
 16. **Workspace creation, sign-in and invitations are plain endpoints**, not named mutations; they happen before a local copy exists.
-17. **Per-browser settings** (layout per project, last-used project, collapsed filter sections) aren't in the database in the MVP.
+17. **Per-browser settings** (layout per project, last-used project, collapsed filter sections) aren't in the database in the MVP. The collapsed groups of the issue list moved to the account after it (`group_collapse`, #449).
 18. **Retention:** the change log is kept for the whole MVP; mutation results for 30 days; expired sign-in requests and unaccepted invitations are deleted by the cleanup job, and rate limit windows older than a day by the rate limiter.
 19. **Length limits:** names 1–80, titles 1–255, descriptions and comments up to 100,000 characters.

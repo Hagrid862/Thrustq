@@ -1,0 +1,189 @@
+'use client';
+
+/**
+ * The status, priority, assignee and labels pickers of several issues at once (bulk edit, #453, P16). They are the pickers
+ * of one issue with the same rows (`statusItems`, `priorityItems`, `assigneeSections`, `labelItems`), the same words
+ * and the same keys; a pick sends the normal mutation of each issue as one step (`useBulkChange`). What differs from
+ * one issue: the check shows what every selected issue has (nothing when they differ), an issue that already has the
+ * value is left alone, the assignees offered are those who can see every project of the selection, and a label goes on
+ * every issue that lacks it, or off all of them when they all have it. "Create label" is not offered.
+ */
+import { issuePrioritySchema, issueStatusSchema, type SyncRow } from '@thrustq/shared';
+import { useMemo } from 'react';
+import {
+  assigneeRequests,
+  bulkAnnouncement,
+  commonValue,
+  issuesText,
+  labelOnAll,
+  labelRequests,
+  priorityRequests,
+  statusRequests,
+} from '../lib/issue/bulk';
+import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
+import { useBulkChange } from '../lib/issue/use-bulk-change';
+import { personLabel, selectIssueLabels, selectProjectViewers, useLabels, useQuery } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
+import type { IssuePickerProps } from './issue-picker';
+import { labelItems } from './labels-picker';
+import { Picker } from './picker';
+import { priorityItems } from './priority-picker';
+import { statusItems } from './status-picker';
+
+type BulkPickerProps = Omit<IssuePickerProps, 'issueId'> & {
+  /** The issues a pick changes, in reading order. */
+  issueIds: readonly string[];
+};
+
+/** The rows of the issues, in the order given, and the ones that are gone left out. */
+export function useIssues(issueIds: readonly string[]): SyncRow<'issue'>[] {
+  return useQuery(`issues:${issueIds.join(',')}`, (query) => issueIds.flatMap((id) => query.row('issue', id) ?? []));
+}
+
+export function BulkStatusPicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
+  const issues = useIssues(issueIds);
+  const { canEdit, run } = useBulkChange();
+  const pick = (value: string | null) => {
+    const status = issueStatusSchema.safeParse(value);
+    if (!status.success) return;
+    void run(statusRequests(issues, status.data), bulkAnnouncement(statusChangeText(status.data), issues.length));
+  };
+  return (
+    <Picker
+      label={`Change status of ${issuesText(issues.length)}`}
+      placeholder="Change status…"
+      items={statusItems}
+      value={commonValue(issues, (issue) => issue.status) ?? null}
+      onValueChange={pick}
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
+      disabled={!canEdit}
+    />
+  );
+}
+
+export function BulkPriorityPicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
+  const issues = useIssues(issueIds);
+  const { canEdit, run } = useBulkChange();
+  const pick = (value: string | null) => {
+    const priority = issuePrioritySchema.safeParse(value);
+    if (!priority.success) return;
+    void run(
+      priorityRequests(issues, priority.data),
+      bulkAnnouncement(priorityChangeText(priority.data), issues.length),
+    );
+  };
+  return (
+    <Picker
+      label={`Change priority of ${issuesText(issues.length)}`}
+      placeholder="Change priority…"
+      items={priorityItems}
+      value={commonValue(issues, (issue) => issue.priority) ?? null}
+      onValueChange={pick}
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
+      disabled={!canEdit}
+    />
+  );
+}
+
+/** The people who can see every project the issues are in: an assignee must see the project, or the server refuses. */
+export function useCommonViewers(projectIds: readonly string[]): SyncRow<'user'>[] {
+  return useQuery(`common-viewers:${projectIds.join(',')}`, (query) => {
+    const [first, ...rest] = projectIds;
+    if (first === undefined) return [];
+    const others = rest.map((id) => new Set(selectProjectViewers(query, id).map((user) => user.id)));
+    return selectProjectViewers(query, first).filter((user) => others.every((ids) => ids.has(user.id)));
+  });
+}
+
+export function BulkAssigneePicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
+  const issues = useIssues(issueIds);
+  const projectIds = useMemo(() => [...new Set(issues.map((issue) => issue.project_id))], [issues]);
+  const viewers = useCommonViewers(projectIds);
+  const myId = useSyncIdentity()?.userId;
+  const { canEdit, run } = useBulkChange();
+  const assigneeId = commonValue(issues, (issue) => issue.assignee_id);
+  const sections = useMemo(
+    () => assigneeSections(viewers, myId, assigneeId === undefined ? null : assigneeId),
+    [viewers, myId, assigneeId],
+  );
+  const pick = (value: string | null) => {
+    if (value === null) return;
+    const next = assigneeOfValue(value, myId);
+    if (next === undefined) return;
+    const person = next === null ? null : viewers.find((user) => user.id === next);
+    void run(
+      assigneeRequests(issues, next),
+      bulkAnnouncement(assigneeChangeText(person ? personLabel(person) : null), issues.length),
+    );
+  };
+  return (
+    <Picker
+      label={`Assign ${issuesText(issues.length)} to`}
+      placeholder="Assign to…"
+      items={sections}
+      // Nothing is checked while the issues have different assignees.
+      value={assigneeId === undefined ? null : (assigneeId ?? NONE)}
+      onValueChange={pick}
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
+      disabled={!canEdit}
+    />
+  );
+}
+
+/** The label IDs of each issue, to know which have a label. */
+export function useLabelsOf(issueIds: readonly string[]): (issueId: string) => ReadonlySet<string> {
+  const byIssue = useQuery(`labels-of:${issueIds.join(',')}`, (query) =>
+    Object.fromEntries(issueIds.map((id) => [id, selectIssueLabels(query, id).map((label) => label.id)])),
+  );
+  return useMemo(() => {
+    const sets = new Map(Object.entries(byIssue).map(([id, labels]) => [id, new Set(labels)]));
+    return (issueId) => sets.get(issueId) ?? new Set();
+  }, [byIssue]);
+}
+
+export function BulkLabelsPicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
+  const issues = useIssues(issueIds);
+  const labels = useLabels();
+  const labelsOf = useLabelsOf(issueIds);
+  const { canEdit, run } = useBulkChange();
+  const items = useMemo(() => labelItems(labels), [labels]);
+  // Checked: the labels every selected issue has. A label on some of them is not checked, and picking it puts it on the rest.
+  const value = useMemo(
+    () => labels.filter((label) => labelOnAll(issues, label.id, labelsOf)).map((label) => label.id),
+    [labels, issues, labelsOf],
+  );
+  const change = (next: string[]) => {
+    const toggled = [...next.filter((id) => !value.includes(id)), ...value.filter((id) => !next.includes(id))];
+    const requests = toggled.flatMap((id) => labelRequests(issues, id, labelsOf));
+    const names = toggled.flatMap((id) => labels.find((label) => label.id === id)?.name ?? []);
+    const added = toggled.some((id) => !value.includes(id));
+    const text =
+      names.length === 1 ? `${added ? 'Added' : 'Removed'} label ${names[0]}` : `Labels changed: ${names.join(', ')}`;
+    void run(requests, bulkAnnouncement(text, issues.length));
+  };
+  return (
+    <Picker
+      multiple
+      label={`Add labels to ${issuesText(issues.length)}`}
+      placeholder="Add labels…"
+      items={items}
+      value={value}
+      onValueChange={change}
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
+      disabled={!canEdit}
+    />
+  );
+}

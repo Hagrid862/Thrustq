@@ -28,6 +28,7 @@ describe('the sync test vectors', () => {
       '21-notifications.json',
       '22-notification-mark-all-read.json',
       '23-shared-views.json',
+      '24-group-collapse.json',
       '3-removed-from-private.json',
       '4-moved-into-private.json',
       '5-concurrent-status.json',

@@ -220,6 +220,16 @@ export const syncRowSchemas = {
     in_app: z.boolean(),
     email: z.boolean(),
   }),
+  // The collapsed groups of the issue lists (#449, P6): one row per person and status they closed or opened, in the user
+  // scope. No row means the default (`isGroupCollapsed`). One setting for every list of the person.
+  /** Whether the person closed (`true`) or opened (`false`) the group of one status, in every list. */
+  group_collapse: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    status: issueStatusSchema,
+    collapsed: z.boolean(),
+  }),
 } as const;
 
 export type SyncEntity = keyof typeof syncRowSchemas;

@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { expectNoSeriousAxeViolations } from '../support/axe';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
@@ -5,6 +6,21 @@ import { choose, openCommandMenu, quickCreate, runCommand, selectIssue } from '.
 import { guardAgainstMouse, mouseEvents } from '../support/mouse-guard';
 import { expectAfterPull } from '../support/pull';
 import { twoPeople } from '../support/workspace-setup';
+
+/**
+ * Focus on the row of a property and `Enter` opens its picker. A page that has just loaded may not listen yet, or may
+ * draw the row again and drop the focus, so the focus and the key are repeated until the picker is there (the same
+ * reason as `pressUntilOpen`), and never pressed into an open picker.
+ */
+async function openPickerFromRow(page: Page, row: Locator, picker: Locator): Promise<void> {
+  await expect(async () => {
+    if (!(await picker.isVisible())) {
+      await row.focus();
+      await page.keyboard.press('Enter');
+    }
+    await expect(picker).toBeVisible({ timeout: 500 });
+  }).toPass({ intervals: [100, 250, 500], timeout: 10_000 });
+}
 
 // #426: an owner turns cycles on in team settings and sees three cycles; a member does not see the settings; an issue
 // is put in a cycle and taken out of it with the keyboard, in the picker and in the command menu.
@@ -56,10 +72,8 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
   const row = ada.getByRole('button', { name: 'Cycle: No cycle' });
   await expect(row).toBeVisible();
   await guardAgainstMouse(ada);
-  await row.focus();
-  await ada.keyboard.press('Enter');
   const picker = ada.getByRole('dialog', { name: 'Set cycle' });
-  await expect(picker).toBeVisible();
+  await openPickerFromRow(ada, row, picker);
   await expect(picker.getByRole('option')).toHaveCount(4);
   await expectNoSeriousAxeViolations(ada, 'Issue view: cycle picker');
   await ada.keyboard.type('launch');
@@ -116,9 +130,7 @@ test('the cycle pages show a cycle’s issues with their progress, and pass axe'
     await page.goto(`/acme-rockets/issue/${key}`);
     const row = page.getByRole('button', { name: 'Cycle: No cycle' });
     await expect(row).toBeVisible();
-    await row.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog', { name: 'Set cycle' })).toBeVisible();
+    await openPickerFromRow(page, row, page.getByRole('dialog', { name: 'Set cycle' }));
     await page.keyboard.type('cycle 1');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: /^Cycle: Cycle 1, / })).toBeVisible();
@@ -156,4 +168,30 @@ test('the cycle pages show a cycle’s issues with their progress, and pass axe'
   await expectNoSeriousAxeViolations(page, 'Cycles page');
   await current.getByRole('link').click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Cycle 1');
+
+  // An upcoming cycle has no issue yet: the empty state of a cycle page.
+  await page.goBack();
+  await page.getByRole('region', { name: 'Upcoming' }).getByRole('link').first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Cycle 2');
+  await expect(page.getByText('No issues in this cycle yet.')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Cycle page: no issues yet');
+
+  // The team's list filters by cycle (#433): "Current" keeps the issues of Cycle 1 (ACM-1 is Done, in its collapsed group),
+  // "Upcoming" has none.
+  await page
+    .getByRole('navigation', { name: 'Sidebar' })
+    .getByRole('link', { name: 'Acme Rockets', exact: true })
+    .click();
+  await expect(page.getByRole('link', { name: 'Order more fuel' })).toBeVisible();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: 'Filters' });
+  await filters.getByRole('button', { name: 'Cycle', exact: true }).click();
+  await filters.getByText('Upcoming', { exact: true }).click();
+  await expect(page.getByText('No issues match these filters.')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Team list: cycle filter, no match');
+  await filters.getByText('Upcoming', { exact: true }).click();
+  await filters.getByText('Current', { exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Order more fuel' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Filters' }).getByRole('button', { name: /^Cycle/ })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Team list: cycle filter, Current');
 });

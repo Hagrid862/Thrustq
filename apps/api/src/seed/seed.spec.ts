@@ -91,6 +91,72 @@ describe('the seed data', () => {
     expect(new Date(times[0] as number).getUTCFullYear()).toBe(2026);
   });
 
+  it('keeps the first and the last issue of the seed as the performance guide measured them (#459 added rows after them)', () => {
+    expect(data.issues[0]?.id).toBe('59931bb4-0f4a-7d17-aed7-712d76c1d6cc');
+    expect(data.issues[999]?.id).toBe('42806345-f150-703c-8f45-59ea50461f4d');
+    expect(data.issues[0]?.title).toBe('The spacing scale breaks on a narrow screen');
+  });
+
+  it('has cycles, relations and notifications for the owner, each in the team and the projects of its people', () => {
+    const owner = data.users[0]?.id as string;
+    const projectOf = new Map(data.issues.map((row) => [row.id, row.projectId]));
+    const teamOfProject = new Map(data.projects.map((row) => [row.id, row.teamId]));
+    // Cycles: 12 a team, numbered from 1, 4 weeks each and one after the other, left by a team with cycles off.
+    expect(data.cycles).toHaveLength(data.teams.length * 12);
+    for (const team of data.teams) {
+      expect(team.cyclesEnabled).toBe(false);
+      const own = data.cycles.filter((row) => row.teamId === team.id);
+      expect(own.map((row) => row.number)).toEqual(own.map((_, index) => index + 1));
+      for (const [index, row] of own.entries()) {
+        expect(new Date(`${row.endsOn}T00:00:00Z`).getTime() - new Date(`${row.startsOn}T00:00:00Z`).getTime()).toBe(
+          27 * 24 * 60 * 60 * 1000,
+        );
+        if (index > 0) expect(new Date(`${row.startsOn}T00:00:00Z`).getUTCDay()).toBe(1);
+      }
+    }
+    // An issue is in a cycle of its own team, and most are in one.
+    const cycleTeam = new Map(data.cycles.map((row) => [row.id, row.teamId]));
+    const inCycle = data.issues.filter((row) => row.cycleId);
+    expect(inCycle.length).toBeGreaterThan(750);
+    for (const row of inCycle) expect(cycleTeam.get(row.cycleId as string)).toBe(teamOfProject.get(row.projectId));
+    // Relations join two issues of one project, once, and `related` is in id order.
+    expect(data.issueRelations.length).toBeGreaterThan(60);
+    const pairs = new Set<string>();
+    for (const row of data.issueRelations) {
+      expect(projectOf.get(row.issueId)).toBe(projectOf.get(row.relatedIssueId));
+      expect(row.issueId).not.toBe(row.relatedIssueId);
+      const pair = [row.issueId, row.relatedIssueId].sort().join('/');
+      expect(pairs.has(pair)).toBe(false);
+      pairs.add(pair);
+      if (row.type === 'related') expect(row.issueId < row.relatedIssueId).toBe(true);
+    }
+    expect(new Set(data.issueRelations.map((row) => row.type)).size).toBe(3);
+    // Notifications: 500 for the owner, 100 for Ben, about a third unread, none that the digest would send.
+    const of = (userId: string) => data.notifications.filter((row) => row.userId === userId);
+    expect(of(owner)).toHaveLength(500);
+    expect(of(data.users[1]?.id as string)).toHaveLength(100);
+    expect(data.notifications.every((row) => row.emailedAt)).toBe(true);
+    const unread = of(owner).filter((row) => row.readAt === null).length;
+    expect(unread).toBeGreaterThan(100);
+    expect(unread).toBeLessThan(250);
+    expect(new Set(data.notifications.map((row) => row.type)).size).toBeGreaterThanOrEqual(3);
+    for (const row of data.notifications) expect(row.actorId).not.toBe(row.userId);
+    const mayRead = (userId: string, issueId: string) => {
+      const project = data.projects.find(
+        (entry) => entry.id === projectOf.get(issueId),
+      ) as (typeof data.projects)[number];
+      if (userId === owner) return true;
+      const inTeam = data.teamMembers.some((entry) => entry.teamId === project.teamId && entry.userId === userId);
+      return (
+        inTeam &&
+        (project.access === 'public' ||
+          data.projectMembers.some((entry) => entry.projectId === project.id && entry.userId === userId))
+      );
+    };
+    for (const row of data.notifications) expect(mayRead(row.userId, row.issueId), 'notification').toBe(true);
+    for (const row of data.issueSubscriptions) expect(mayRead(row.userId, row.issueId), 'subscription').toBe(true);
+  });
+
   it('makes small workspaces too, and none at 0 issues', () => {
     expect(generateSeed({ seed: 3, issues: 20 }).issues).toHaveLength(20);
     expect(generateSeed({ seed: 3, issues: 0 }).issues).toHaveLength(0);
@@ -169,6 +235,10 @@ describe.runIf(hasTestDatabase)('seeding a database', () => {
       assignment_marker: data.assignmentMarkers.filter((row) => row.userId === owner),
       comment: data.comments,
       activity_event: data.activityEvents,
+      cycle: data.cycles,
+      issue_relation: data.issueRelations,
+      notification: data.notifications.filter((row) => row.userId === owner),
+      issue_subscription: data.issueSubscriptions.filter((row) => row.userId === owner),
     };
     for (const [entity, rows] of Object.entries(expected)) {
       expect(idsOf(answer, entity).sort(), entity).toEqual(rows.map((row) => row.id).sort());
@@ -212,7 +282,11 @@ describe.runIf(hasTestDatabase)('seeding a database', () => {
       data.issueLabels.length +
       data.assignmentMarkers.length +
       data.comments.length +
-      data.activityEvents.length;
+      data.activityEvents.length +
+      data.cycles.length +
+      data.issueRelations.length +
+      data.notifications.length +
+      data.issueSubscriptions.length;
     expect(Number(rows[0]?.last_seq)).toBe(total);
     expect(Number(rows[0]?.changes)).toBe(total);
   });

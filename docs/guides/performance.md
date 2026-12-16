@@ -1,6 +1,6 @@
 # Performance
 
-> Issues: [#139](https://github.com/Hagrid862/Thrustq/issues/139) (umbrella), [#219](https://github.com/Hagrid862/Thrustq/issues/219) (seed), [#220](https://github.com/Hagrid862/Thrustq/issues/220) (measurements), [#221](https://github.com/Hagrid862/Thrustq/issues/221) (bundle budget). The criteria are 6 and 7 of the [MVP success criteria](../product/mvp-scope.md#success-criteria):
+> Issues: [#139](https://github.com/Hagrid862/Thrustq/issues/139) (umbrella), [#219](https://github.com/Hagrid862/Thrustq/issues/219) (seed), [#220](https://github.com/Hagrid862/Thrustq/issues/220) (measurements), [#221](https://github.com/Hagrid862/Thrustq/issues/221) (bundle budget), [#459](https://github.com/Hagrid862/Thrustq/issues/459) (the screens after the MVP: filters, Inbox, cycles). The criteria are 6 and 7 of the [MVP success criteria](../product/mvp-scope.md#success-criteria):
 >
 > - **6. Quick create:** from anywhere, `C` → type a title → `Enter` takes under 3 seconds, and the issue appears immediately.
 > - **7. Fast:** core actions feel instant (UI updates in under 100 ms, optimistic). Search returns results as you type. Measured with at least 1,000 issues across several projects.
@@ -197,7 +197,74 @@ npx playwright-core install chromium   # once per machine; a browser installed f
 APP_URL=http://localhost:3319 OUT=/tmp/perf.md node measure.ts
 ```
 
-Options (environment variables): `PROFILES=desktop` or `slow`; `ONLY=optimistic,search` runs some scenarios (`first-sync`, `optimistic`, `quick-create`, `search`, `navigation`, `list-scroll`, `board-scroll`); `RUNS=0.5` or `2` scales the number of samples; `SCROLL_HEADLESS=1` scrolls without opening a window; `OUT` writes the Markdown and a `.json` next to it. The script signs in by writing a session row for `ada@seed.example.test` into the database (`DATABASE_URL`), so it needs no email: **point it only at a local database.** Every run changes the data (quick create adds issues, the optimistic samples change statuses): run `node apps/api/dist/seed/main.js --reset` again before a run you want to compare. `pnpm typecheck` in `perf/` checks the script.
+Options (environment variables): `PROFILES=desktop` or `slow`; `ONLY=optimistic,search` runs some scenarios (`first-sync`, `optimistic`, `quick-create`, `search`, `navigation`, `list-scroll`, `board-scroll`, and for the [screens after the MVP](#the-screens-after-the-mvp) `filter`, `inbox`, `cycle-relations`); `RUNS=0.5` or `2` scales the number of samples; `SCROLL_HEADLESS=1` scrolls without opening a window; `OUT` writes the Markdown and a `.json` next to it. The script signs in by writing a session row for `ada@seed.example.test` into the database (`DATABASE_URL`), so it needs no email: **point it only at a local database.** Every run changes the data (quick create adds issues, the optimistic samples change statuses): run `node apps/api/dist/seed/main.js --reset` again before a run you want to compare. `pnpm typecheck` in `perf/` checks the script.
+
+## The screens after the MVP
+
+The post-MVP work added three things that a person uses all day and that grow with the data: the **filters** ([#422](https://github.com/Hagrid862/Thrustq/issues/422), [#433](https://github.com/Hagrid862/Thrustq/issues/433): any or all, "is not", and the cycle, due date, created, updated and creator fields), the **Inbox** ([#436](https://github.com/Hagrid862/Thrustq/issues/436)) and the **cycle pages** with **relations** ([#427](https://github.com/Hagrid862/Thrustq/issues/427), [#429](https://github.com/Hagrid862/Thrustq/issues/429)). [#459](https://github.com/Hagrid862/Thrustq/issues/459) measures them the way the criteria above were measured, records what it found, and sets budgets from it.
+
+### The seed
+
+The seed of 1,000 issues ([Seed data](setup.md#seed-data)) has them now: **36 cycles** (12 for each of the three teams, 4 weeks each; the issues are in the cycle that holds their creation date, 85 % of them), **80 relations** (`blocks`, `related`, `duplicate_of`, each between two issues of one project), and **600 notifications** (500 for the owner, whom the measurements sign in as, 138 of them unread, and 100 for Ben). The rows are made after the issues from a random source of their own, so the 1,000 issues and their comments are exactly the ones measured above. Every team has cycles **turned off**, as a team that used them and stopped (decision P3 keeps its cycles readable): the hourly cycle job does not roll such a team over, so the seed needs no clock and a run does not change the data. The price: "Current cycle" is not in the sidebar, and the measurement opens a cycle from the Cycles page by its address.
+
+### Measured
+
+2026-12-16, with [`perf/measure.ts`](../../perf/measure.ts) (`ONLY=first-sync,filter,inbox,cycle-relations`), on the machine and the production build described [above](#measured-success-criteria-6-and-7), the code of `dev` at commit `73eb1a3` plus this change, the seed of the paragraph before. All numbers are milliseconds. **DOM** is the click or key to the first change of the page that shows the result, **paint** the first frame after it (the same clocks as above); `p50` is the median and `p95` the 95th percentile. With 5 to 24 samples the `p95` is at or near the largest sample, not a tail statistic (see [How it was measured](#how-it-was-measured)).
+
+| What | n | desktop DOM p95 | desktop paint p50 / p95 | slow DOM p95 | slow paint p50 / p95 | Budget (p95 paint), desktop / slow |
+| --- | --- | --- | --- | --- | --- | --- |
+| Filter: a status or priority value, click to the new list (team list of Web, 413 issues) | 12 | 46 | 34 / 50 | 188 | 92 / 205 | 75 / 310 |
+| Filter: "Match any" and "Match all" over two or three conditions | 18 | 32 | 36 / 37 | 92 | 92 / 119 | 60 / 180 |
+| Filter: a cycle, "Overdue", "Last 30 days" (the fields of #433) | 18 | 31 | 33 / 34 | 85 | 58 / 94 | 55 / 145 |
+| Filter: "Clear filters" | 12 | 32 | 34 / 35 | 91 | 94 / 112 | 55 / 170 |
+| Inbox: open from the sidebar to the first row (500 notifications, 32 rows in the DOM) | 8 | 31 | 33 / 56 | 199 | 118 / 241 | 85 / 365 |
+| Inbox: `U` on the selected row to the count in the sidebar | 24 | 2 | 3 / 3 | 11 | 15 / 21 | 30 / 35 |
+| Inbox: "Mark all as read" to the count gone from the sidebar | 5 | 4 | 40 / 40 | 24 | 65 / 77 | 60 / 120 |
+| Cycle: from the Cycles list to the rows of a cycle (up to 21 issues in the window) | 8 | 48 | 33 / 77 | 341 | 182 / 410 | 120 / 615 |
+| Relations: an issue opened from a relation link | 8 | 30 | 31 / 32 | 143 | 139 / 149 | 50 / 225 |
+
+Scrolling the Inbox, a flick of about 6,000 px down and up (500 rows, a window of about 30 in the DOM), in a window with the real GPU:
+
+| Profile | frames | frame p50 | frame p95 | worst | over 25 ms | over 50 ms | long tasks | scrolled (px) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| desktop | 280 | 7.3 | 14.7 | 29 | 1 (0.4 %) | 0 | 0 | 6,000 of 6,000 |
+| slow | 280 | 13.7 | 20.2 | 22 | 0 | 0 | 0 | 6,000 of 6,000 |
+
+How each was measured: the filters on the team list of Web, the largest list (413 issues in four projects), by clicking in the panel, from an empty filter; ten clicks a pass, six passes, 60 clicks, **every one of them changed the list**: a status, a priority, "Match any", "Match all", "Clear filters", then a cycle, "Overdue", "Match any", "Last 30 days", "Clear filters". The clock stops at the first change of the rows in the window or of a group header's count ("Todo 80 issues"). The Inbox is the owner's own: opened from the sidebar of a project page with the local copy filled; `U` toggled 24 times (so the state ends as it began); "Mark all as read" on a new device each time, with the marks put back in the database before it; the marks of the owner were restored after the run (362 read, 138 unread, as seeded). A cycle is opened from the Cycles page of the Web team (its 12 cycles are all past, see [the seed](#the-seed)) and the relation row is measured by clicking the first link of the Relations region of an issue that blocks another (8 samples, issues of the Web team).
+
+What the numbers say:
+
+- **Nothing on the desktop profile comes near 100 ms.** The slowest p95 to paint is the cycle page at 77 ms; the filters are 34 to 50 ms, because a click re-selects over the 413 issues and draws the window of rows again. They are slower than a change to one row (14 ms at p95 to paint, [above](#optimistic-updates)) because the whole list is selected and drawn again; how that grows with the data is held by the [unit-level checks](#checked-in-ci) below.
+- **On the 4 times slower profile most of them pass 100 ms at p95**: the filter by status or priority (p50 92, p95 205 ms), any or all (119), "Clear filters" (112), opening the Inbox (241), a cycle (410) and a relation link (149). Only the p50 of the filter rows stays under 100 ms (58 to 94). Criterion 7's limit is for a change a person makes to an issue (the rows [above](#optimistic-updates), 21 ms at p95 on this profile), and these are a whole list or a whole page drawn again, so nothing was fixed here; the numbers are recorded so that a change to them is seen. It is an open point of the pull request that added this section.
+- **Marking is instant**: `U` changes the count in 2 to 11 ms of DOM; "Mark all as read" in 4 (desktop) to 24 ms (slow) of DOM, and 40 to 77 ms to paint, because 138 rows change.
+- **The Inbox scrolls as the lists do**: the desktop flick had one frame over 25 ms in 280, none over 50 ms, no long task.
+
+**First sync grew with the seed.** The owner's pull is 9,122 rows (8,287 before), 3,448 kB of JSON (3.13 MB before) and 644 kB on the wire (572 kB). Cold, desktop: p50 492 ms, p95 525 ms from navigation to the first row (452 and 495 before), the pull itself 130 / 144 (114 / 151), a reload with the local copy 272 / 279 (256 / 271). Slow: 2,090 / 2,191 (1,931 / 1,981), pull 592 / 610 (549 / 565), reload 821 / 894 (719 / 747). The earlier numbers are from 2026-12-13 and `d1849cc`, so the difference is the 835 new rows **and** every change to `dev` since, not the seed alone; a run with the old seed on the new code was not made. The first sync still has no budget of its own ([First sync](#first-sync)).
+
+**Repeatable.** A second run on the desktop profile the same day gave p95 to paint of 52, 44, 37 and 39 ms for the four filter rows, 60 ms for opening the Inbox, 17 ms for `U` (one slow frame among 24; the first run had 3), 48 ms for "Mark all as read", 80 ms for a cycle and 32 ms for a relation: within 3 to 14 ms of the first, except `U`.
+
+### Budgets
+
+The budget of a number in the table is its p95 to the next paint **times 1.5, rounded up to 5 ms, and never under 30 ms**, per profile. A limit this loose is meant to catch a jump, an accidental render of the whole list or a loop that grows with the data, and not a drift of a few milliseconds; the margin is larger than the bundle budget's 10 % because a timing moves from run to run (the table above and the second run) where a file size does not. The budgets are in `perf/measure.ts` (`BUDGETS`): the script prints a table at the end of each profile (the p95, the limit, `ok` or **over**) and **exits with 1 when a limit is passed**. The Inbox's scrolling has one: no frame over 50 ms and no long task, as measured. They apply to the seed above, the machine above and the production build; a run on another machine says so before it says "over".
+
+**This is not in CI.** The script needs a running stack, a seeded database and a window with a GPU for the scrolling, and takes minutes; its times depend on the machine, and a wall-clock limit on a shared runner fails one run in two (the reason `filters-budget.test.tsx` compares with a baseline). To change a budget, run the script, put the new p95 in the table, say why in the pull request, and change `BUDGETS` and this table together.
+
+### Checked in CI
+
+What CI can check without a browser, because it does not depend on the machine, is how the work **grows**: the same selector over 250 and over 8,000 rows, the fastest of several runs each, alternated; the limit is halfway between linear and quadratic growth on a log scale (180 times for 32 times the data, linear is about 32 to 40).
+
+| Test | What | Measured growth for 32 times the rows |
+| --- | --- | --- |
+| `apps/web/components/filters-budget.test.tsx` (since [#198](https://github.com/Hagrid862/Thrustq/issues/198), the conditions of #433 added in [#433](https://github.com/Hagrid862/Thrustq/issues/433)) | `selectIssueGroups` with filters, the list's re-render, the filters panel | linear; the limit is `MAX_SELECTOR_GROWTH` |
+| `apps/web/lib/store/inbox-budget.test.ts` ([#459](https://github.com/Hagrid862/Thrustq/issues/459)) | `selectInboxIds` and `selectUnreadInboxCount` over 250 and 8,000 notifications | 32 to 33 times (three runs): linear. 8,000 notifications take about 3 ms for both selectors |
+
+### What this does not show
+
+- The same limits as [above](#what-this-does-not-show): one machine, loopback, one workspace shape, warm and signed in.
+- **The cycles are all past** and the team has cycles off. The job that rolls issues over, the running cycle's progress as the day changes and the sidebar's "Current cycle" are not in the numbers.
+- **Relations** are measured on the click of a link to an issue that has them, not on a list: the "blocked" mark on the rows was not measured on its own, and the seed has only 80 relations on 1,000 issues, so few rows in a window have one.
+- **Notifications that arrive** while the Inbox is open, the email digest and the webhooks were not measured; the push side of the notifications is in [Push has no budget](#first-sync).
+- **Shared views, webhooks and bulk edit** ([#444](https://github.com/Hagrid862/Thrustq/issues/444), [#446](https://github.com/Hagrid862/Thrustq/issues/446), [#453](https://github.com/Hagrid862/Thrustq/issues/453)) were not in `dev` when this was measured.
 
 ## Bundle budget
 

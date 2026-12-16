@@ -7,18 +7,22 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocalDatabase } from '../lib/local-db';
-import { ANA, useFreshIndexedDb, WORKSPACE } from '../lib/local-db/testing';
+import { ANA, id, rows, useFreshIndexedDb, WEB, WORKSPACE } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows } from '../lib/store/issue-fixture';
 import { Store } from '../lib/store/store';
 import { SyncEngine } from '../lib/sync/engine';
 import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { showRollbackNotices } from '../lib/sync/rollbacks';
 import { fakeServer } from '../lib/sync/testing';
-import { clearToasts } from '../lib/toast';
+import { clearToasts, getToasts } from '../lib/toast';
+import { CommandMenuProvider } from './command-menu-provider';
 import { IssueView } from './issue-view';
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ workspace: 'acme' }), useRouter: () => ({ push: vi.fn() }) }));
+
+const PLAN = id('d5');
 
 let engines: SyncEngine[] = [];
 
@@ -36,6 +40,7 @@ async function open() {
       throw new Error('No pull in these tests');
     },
     lock: processLock,
+    onRollback: showRollbackNotices,
     pushDelay: 0,
     environment: {
       isVisible: () => true,
@@ -46,7 +51,10 @@ async function open() {
   });
   await engine.load();
   store.batch((tx) => {
-    tx.replaceConfirmed(issueRows);
+    tx.replaceConfirmed({
+      ...issueRows,
+      issue: [...issueRows.issue, { ...rows.issue(PLAN, WEB, 43), title: 'Dark mode plan' }],
+    });
     tx.setStatus('ready');
   });
   engines.push(engine);
@@ -55,7 +63,9 @@ async function open() {
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={engine}>
-          <IssueView workspace="acme" issueRef="WEB-42" />
+          <CommandMenuProvider>
+            <IssueView workspace="acme" issueRef="WEB-42" />
+          </CommandMenuProvider>
         </SyncEngineProvider>
       </SyncIdentityProvider>
     </StoreProvider>,
@@ -137,5 +147,28 @@ describe('Sub-issues on the sync engine', () => {
     release();
     server.gate = null;
     await waitFor(() => expect(within(region()).queryAllByRole('link')).toHaveLength(0));
+  });
+  it('takes an existing issue the server refused as a sub-issue (invalid_parent) off the list, with the usual notice', async () => {
+    const { user, server, store } = await open();
+    let release = () => {};
+    server.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await user.click(screen.getByRole('button', { name: 'Add existing issue…' }));
+    await screen.findByRole('dialog', { name: 'Command menu' });
+    await user.keyboard('plan{Enter}');
+    // In the block before the server has answered, with the parent set in the local copy.
+    await waitFor(() => expect(titles()).toHaveLength(1));
+    expect(titles()[0]).toContain('Dark mode plan');
+    expect(within(region()).getByText('0/1')).toBeTruthy();
+    expect(store.row('issue', PLAN)?.parent_id).toBe(ISSUE);
+    await expect.poll(() => server.requests.length).toBe(1);
+
+    server.rejectWith.set(server.requests[0]?.[0] as string, 'invalid_parent');
+    release();
+    server.gate = null;
+    await waitFor(() => expect(within(region()).queryAllByRole('link')).toHaveLength(0));
+    expect(store.row('issue', PLAN)?.parent_id).toBeNull();
+    expect(getToasts().map((entry) => entry.text)).toEqual(['Couldn’t save WEB-43: it can’t be a sub-issue there.']);
   });
 });

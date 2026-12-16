@@ -62,7 +62,7 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
 describe('the issue menu: relations (P15)', () => {
   afterEach(cleanup);
 
-  it('lists the four relation actions under the move and before the copy actions', async () => {
+  it('lists the four relation actions and "Set parent…" under the move and before the copy actions', async () => {
     const { user } = setup();
     await openMenu(user);
     expect(items().map((item) => item.textContent)).toEqual([
@@ -71,6 +71,7 @@ describe('the issue menu: relations (P15)', () => {
       'Mark as blocking…',
       'Relate to…',
       'Mark as duplicate of…',
+      'Set parent…',
       'Copy issue ID',
       'Copy link',
       'Copy prompt',
@@ -100,6 +101,43 @@ describe('the issue menu: relations (P15)', () => {
       'Copy link',
       'Copy prompt',
     ]);
+  });
+});
+
+describe('the issue menu: parent (#451)', () => {
+  afterEach(cleanup);
+
+  it('continues "Set parent…" in the command menu, in the picker step, and a pick sends the mutation', async () => {
+    const { user, mutate } = setup();
+    screen.getByRole('button', { name: 'More' }).focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('menu', { name: 'Issue actions' });
+    await user.click(screen.getByRole('menuitem', { name: 'Set parent…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Command menu' });
+    expect(within(dialog).getByRole('combobox', { name: /Parent/ })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+    await user.keyboard('dark{Enter}');
+    expect(mutate).toHaveBeenCalledWith('issue.set_parent', { issue_id: ISSUE, parent_id: B });
+  });
+
+  it('lists "Remove parent" only for an issue that has one, and it sends parent_id null', async () => {
+    const { user } = setup();
+    await openMenu(user);
+    expect(items().map((item) => item.textContent)).not.toContain('Remove parent');
+    cleanup();
+
+    const withParent = setup({
+      extra: {
+        issue: [
+          { ...issueRows.issue[0], parent_id: B } as SyncRow<'issue'>,
+          { ...rows.issue(B, WEB, 43), title: 'Add dark mode' } as SyncRow<'issue'>,
+        ],
+      },
+    });
+    await openMenu(withParent.user);
+    expect(items().map((item) => item.textContent)).toContain('Remove parent');
+    await withParent.user.click(screen.getByRole('menuitem', { name: 'Remove parent' }));
+    expect(withParent.mutate).toHaveBeenCalledWith('issue.set_parent', { issue_id: ISSUE, parent_id: null });
   });
 });
 

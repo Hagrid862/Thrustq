@@ -58,6 +58,7 @@ import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCycleChoices } from './cycle-picker';
 import { Icon } from './icon';
+import { parentCommands, useParentSteps } from './issue-parent-commands';
 import { relationCommands, useRelationSteps } from './issue-relation-commands';
 import { labelItems } from './labels-picker';
 import { useMoveIssue } from './move-issue-dialog';
@@ -470,6 +471,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
 
   const copy = useIssueCopy(issueId, workspace);
   const relationSteps = useRelationSteps(issueId);
+  const parentSteps = useParentSteps(issueId);
 
   const source = useMemo<CommandSource | null>(() => {
     if (!issue || !project) return null;
@@ -493,6 +495,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
             move,
           }),
           ...(relationSteps ? relationCommands({ displayId, steps: relationSteps }) : []),
+          ...(parentSteps ? parentCommands({ displayId, steps: parentSteps }) : []),
         ]
       : [];
     return { id: 'issue-actions', commands: [...edits, ...(copy ? copyCommands({ copy, displayId }) : [])] };
@@ -512,6 +515,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     moving.online,
     moving.request,
     relationSteps,
+    parentSteps,
   ]);
 
   useRegisterCommands(source);

@@ -18,6 +18,8 @@ import {
 import { type IssueScope, useIssueGroups, useNewAssignmentIssueIds, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useSelection } from '../lib/use-selection';
+import { BULK_BAR_ROOM, BulkBar } from './bulk-bar';
+import { BulkIssueCommands } from './bulk-commands';
 import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider';
 import { IssueCommands } from './issue-commands';
 import { IssueGroupHeader } from './issue-group-header';
@@ -75,7 +77,9 @@ function isPhone() {
  * its own issue, so this component re-renders when a group's membership changes, not when an issue's fields do.
  *
  * The keyboard (#109): `J` / `K` (and the arrows) move the selection over the rows of the open groups, `Enter` opens the
- * selected one, `S P A L` open its pickers and `I` assigns it to you (F8). The selected row is drawn even when it lies
+ * selected one, `S P A L` open its pickers and `I` assigns it to you (F8). Bulk edit (#453, P16): `X`, `Shift+J` / `Shift+K`,
+ * `Shift+click` and `⌘A` mark several rows, a bar says how many ("3 selected"), `S P A L I` and the command menu then
+ * change all of them, and `Esc` clears the marks. Phone web keeps one selection. The selected row is drawn even when it lies
  * outside the slice (`drawnRuns`), so it keeps its node and focus while the person scrolls away, and a key that moves to
  * a row that isn't drawn yet scrolls to it. The selection is remembered per list, so `Esc` from the issue brings the
  * list back with it (F9), and it follows its issue when a pull reorders or regroups the rows.
@@ -118,12 +122,20 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
     },
     [ref],
   );
-  const selection = useSelection({ kind: 'list', columns, onOpen: openRow, memoryKey: selectionKey(scope) });
+  // Phone web keeps one selection (P16): none of the keys of bulk edit are bound there.
+  const selection = useSelection({
+    kind: 'list',
+    columns,
+    onOpen: openRow,
+    memoryKey: selectionKey(scope),
+    multi: !phone,
+  });
   const pickers = useRowShortcuts({
     selectedId: selection.selectedId,
     reveal: selection.focusSelected,
     cellsHidden: phone,
     assigneeHidden: mine,
+    markedIds: selection.markedIds,
   });
   const pinned = indexOfRow(items, selection.selectedId);
 
@@ -175,6 +187,7 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
             isNew={isNew.has(item.issueId)}
             item={selection.itemProps(item.issueId)}
             picker={openPicker?.issueId === item.issueId ? openPicker.picker : null}
+            targets={openPicker?.issueId === item.issueId ? openPicker.targets : null}
             onPicker={onPicker}
           />
         ),
@@ -186,9 +199,12 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
 
   return (
     <div ref={ref}>
-      {/* The keyboard-selected row is the issue the command menu acts on (F12, #194). */}
-      <IssueCommands issueId={selection.selectedId} workspace={workspace} />
+      {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
+      <IssueCommands issueId={selection.markedIds.length > 0 ? null : selection.selectedId} workspace={workspace} />
+      <BulkIssueCommands issueIds={selection.markedIds} />
       {children}
+      {selection.markedIds.length > 0 && <div aria-hidden style={{ height: BULK_BAR_ROOM }} />}
+      <BulkBar count={selection.markedIds.length} onClear={selection.clearMarks} />
     </div>
   );
 }

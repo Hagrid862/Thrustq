@@ -45,12 +45,13 @@ const ONLINE_ONLY = [
 const onlineNames = () => mutationRegistry.names.filter((name) => mutationRegistry.get(name)?.online);
 
 /**
- * What a screen reads to know it may send one: the guard, the issue mutation hook that wraps it, the `RenameForm` that
+ * What a screen reads to know it may send one: the guard, the issue mutation hooks that wrap it (`useIssueMutation`, and
+ * `useBulkChange` for several issues), the `RenameForm` that
  * asks it, or an `online` prop from a parent that does (the dialogs of the members, team and project pages, which these
  * checks cover as parents).
  */
 const usesGuard = (source: string) =>
-  /\buse(ConnectionGuard|IssueMutation)\(/.test(source) ||
+  /\buse(ConnectionGuard|IssueMutation|BulkChange)\(/.test(source) ||
   source.includes('<RenameForm') ||
   /\bonline: boolean;/.test(source);
 

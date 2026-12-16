@@ -4,15 +4,19 @@ import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { dropChange, isDragData } from '../lib/board/drag';
 import type { Lift } from '../lib/board/keyboard-drag';
+import { cx } from '../lib/cx';
 import type { IssueFilters } from '../lib/filters/model';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { type IssueScope, useIssue, useIssueGroups, WORKFLOW_STATUS_ORDER } from '../lib/store';
+import { usePhone } from '../lib/use-phone';
 import { useSelection } from '../lib/use-selection';
 import { BoardCard } from './board-card';
 import { BoardColumn } from './board-column';
 import { dragPlugins, dragSensors } from './board-drag';
 import { useKeyboardDrag } from './board-keyboard-drag';
+import { BulkBar } from './bulk-bar';
+import { BulkIssueCommands } from './bulk-commands';
 import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider';
 import { IssueCommands } from './issue-commands';
 
@@ -48,7 +52,9 @@ function memoryKeyOf(scope: IssueScope): string {
  * The keyboard (#191): `↑ ↓ ← →` (and `J` / `K`) move the selection over the cards of the columns, `Enter` opens the
  * selected card, `S P A L` open its pickers and `I` assigns it to you, as in the list (F8). The selected card is drawn
  * even when its column has scrolled it out of range, so it keeps its node and focus, and it follows its issue through a
- * pull that reorders or moves cards, also into another column (a status change keeps the card selected). `Space` picks
+ * pull that reorders or moves cards, also into another column (a status change keeps the card selected). Bulk edit
+ * (#453, P16) works as in the list: `X`, `Shift+J` / `Shift+K`, `Shift+click` and `⌘A` mark cards, the bar says how many,
+ * `S P A L I` and the command menu change all of them, `Esc` clears. `Space` picks
  * the card up for a keyboard drag: `← →` choose the status, `Space` drops it, `Esc` cancels (`useKeyboardDrag`). The
  * selection is remembered per project, so `Esc` from the issue brings the board back with the same card (F9).
  *
@@ -62,6 +68,7 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
   const board = useRef<HTMLDivElement>(null);
   const [lift, setLift] = useState<Lift | null>(null);
   const lifted = useIssue(lift?.issueId ?? null);
+  const phone = usePhone();
 
   // The selection moves over the cards of the columns, one array per status in workflow order.
   const columns = useMemo(() => groups.map((group) => group.issueIds), [groups]);
@@ -75,11 +82,13 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
     memoryKey: memoryKeyOf(scope),
     // A card that is picked up takes the arrows, and nothing else acts on the selection meanwhile.
     enabled: lift === null,
+    multi: !phone,
   });
   const pickers = useRowShortcuts({
     selectedId: selection.selectedId,
     reveal: selection.focusSelected,
     enabled: lift === null,
+    markedIds: selection.markedIds,
   });
   const { announcement } = useKeyboardDrag({
     lift,
@@ -112,8 +121,16 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
       }}
     >
       {/* The selected card's actions in the command menu, as the list does with its selected row; none while one is picked up. */}
-      <IssueCommands issueId={lift === null ? selection.selectedId : null} workspace={workspace} />
-      <div ref={board} className="flex min-h-0 w-max min-w-full flex-1 gap-4 p-4">
+      <IssueCommands
+        issueId={lift === null && selection.markedIds.length === 0 ? selection.selectedId : null}
+        workspace={workspace}
+      />
+      <BulkIssueCommands issueIds={lift === null ? selection.markedIds : []} />
+      <div
+        ref={board}
+        // The columns end above the bulk bar while cards are selected (WCAG 2.4.11).
+        className={cx('flex min-h-0 w-max min-w-full flex-1 gap-4 p-4', selection.markedIds.length > 0 && 'pb-72')}
+      >
         {groups.map((group) => (
           <BoardColumn
             key={group.status}
@@ -130,6 +147,7 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
           />
         ))}
       </div>
+      <BulkBar count={selection.markedIds.length} onClear={selection.clearMarks} />
       {/* What the keyboard drag does, step by step (accessibility.md, Board). The pointer's has the library's own. */}
       <div role="status" aria-live="polite" data-keyboard-drag-status className="sr-only">
         {announcement}

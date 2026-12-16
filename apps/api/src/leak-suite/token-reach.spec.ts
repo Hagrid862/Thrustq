@@ -177,6 +177,7 @@ describe.runIf(hasTestDatabase)('token reach, against the running API', () => {
       union all select 'project', count(*) from project
       union all select 'session', count(*) from session
       union all select 'api_token', count(*) from api_token
+      union all select 'webhook', count(*) from webhook
       union all select 'sign_in_request', count(*) from sign_in_request
       order by 1`);
     return rows;

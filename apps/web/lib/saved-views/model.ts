@@ -16,11 +16,47 @@ import {
 import { type FilterField, type IssueFilters, restrictFilters, sameFilters } from '../filters/model';
 
 /** A project's list has no project filter: every issue is in it. */
-export const PROJECT_FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee'];
+export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [
+  'status',
+  'priority',
+  'label',
+  'assignee',
+  'creator',
+  'cycle',
+  'due_date',
+  'created',
+  'updated',
+];
 /** A team's list spans projects, so the project filter belongs to it. */
-export const TEAM_FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee', 'project'];
+export const TEAM_FILTER_FIELDS: readonly FilterField[] = [
+  'status',
+  'priority',
+  'label',
+  'assignee',
+  'creator',
+  'project',
+  'cycle',
+  'due_date',
+  'created',
+  'updated',
+];
 /** The assignee is always the person, so My issues has no assignee filter. */
-export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'project'];
+export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = [
+  'status',
+  'priority',
+  'label',
+  'creator',
+  'project',
+  'cycle',
+  'due_date',
+  'created',
+  'updated',
+];
+/**
+ * A cycle's page lists one cycle's issues, so a cycle filter would only narrow it to nothing or to everything: it has
+ * the team's filters without it. It has no "Save view" (cycles.md, open point 26), so no saved view reads this list.
+ */
+export const CYCLE_PAGE_FILTER_FIELDS: readonly FilterField[] = TEAM_FILTER_FIELDS.filter((field) => field !== 'cycle');
 
 /** The filter fields the page of a scope honours: what a saved view of that scope can store and show. */
 export function filterFieldsOf(scope: SavedViewScope): readonly FilterField[] {

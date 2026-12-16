@@ -22,4 +22,5 @@ export * from './organization.js';
 export * from './project.js';
 export * from './sync/index.js';
 export * from './team.js';
+export * from './webhook.js';
 export * from './workspace.js';

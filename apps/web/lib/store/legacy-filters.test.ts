@@ -1,6 +1,6 @@
 import type { SavedViewFilters, SyncRow } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
-import { type FilterField, filtersFromFields, type IssueFilters, parseFilters } from '../filters/model';
+import { filtersFromFields, type IssueFilters, parseFilters } from '../filters/model';
 import { id, rows, TEAM } from '../local-db/testing';
 import { fromStoredFilters, TEAM_FILTER_FIELDS } from '../saved-views/model';
 import { ANA_TASK, KEYS, LOGIN, LOOSE, listStore, OLD_TASK } from './list-fixture';
@@ -200,8 +200,11 @@ function mulberry32(seed: number) {
   };
 }
 
+/** The five fields the MVP had: this property is about those only. */
+type MvpField = 'status' | 'priority' | 'label' | 'assignee' | 'project';
+
 describe('property: every MVP filter gives the same issues under v2, through the address and through a saved view', () => {
-  const POOLS: Record<FilterField, string[]> = {
+  const POOLS: Record<MvpField, string[]> = {
     status: ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'],
     priority: ['urgent', 'high', 'medium', 'low', 'none'],
     label: [BUG, UI, id('e9')],
@@ -212,10 +215,10 @@ describe('property: every MVP filter gives the same issues under v2, through the
   const everyone = [...issuesOf(scope, filtersFromFields({}))];
 
   /** The MVP predicate (#198), as it was: AND across fields, OR within one, an empty field filters nothing. */
-  function mvp(values: Record<FilterField, string[]>, issueId: string): boolean {
+  function mvp(values: Record<MvpField, string[]>, issueId: string): boolean {
     const issue = store.row('issue', issueId);
     if (!issue) return false;
-    const has = (field: FilterField, value: string) => values[field].length === 0 || values[field].includes(value);
+    const has = (field: MvpField, value: string) => values[field].length === 0 || values[field].includes(value);
     if (!has('status', issue.status)) return false;
     if (!has('priority', issue.priority)) return false;
     if (!has('assignee', issue.assignee_id ?? 'none')) return false;
@@ -228,11 +231,11 @@ describe('property: every MVP filter gives the same issues under v2, through the
     const random = mulberry32(2026);
     for (let round = 0; round < 400; round++) {
       const values = Object.fromEntries(
-        (Object.keys(POOLS) as FilterField[]).map((field) => [
+        (Object.keys(POOLS) as MvpField[]).map((field) => [
           field,
           random() < 0.5 ? [] : (POOLS[field] ?? []).filter(() => random() < 0.4),
         ]),
-      ) as Record<FilterField, string[]>;
+      ) as Record<MvpField, string[]>;
       const url = new URLSearchParams(
         Object.entries(values).flatMap(([field, list]) => (list.length > 0 ? [[field, list.join(',')]] : [])),
       );

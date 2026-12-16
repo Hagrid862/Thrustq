@@ -6,6 +6,7 @@
  */
 import { type IssueStatus, parseMentions, type SyncEntity, type SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters } from '../filters/model';
 import {
   type CommentAuthor,
@@ -116,13 +117,15 @@ export function useIssueGroups(
   order: readonly IssueStatus[] = LIST_STATUS_ORDER,
   filters?: IssueFilters,
 ): IssueGroup[] {
-  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}`;
+  const clock = useFilterClockKey(filters);
+  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}:${clock}`;
   return useQuery(key, (query) => selectIssueGroups(query, scope, order, filters));
 }
 
 /** How many issues of a scope pass the filters, in every status: no results when it is zero. */
 export function useScopeMatchCount(scope: IssueScope, filters: IssueFilters): number {
-  return useQuery(`scope-match:${JSON.stringify(scope)}:${filtersKey(filters)}`, (query) =>
+  const clock = useFilterClockKey(filters);
+  return useQuery(`scope-match:${JSON.stringify(scope)}:${filtersKey(filters)}:${clock}`, (query) =>
     selectScopeMatchCount(query, scope, filters),
   );
 }

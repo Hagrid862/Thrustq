@@ -593,6 +593,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{projectId}/members/{userId}/removal-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProjectController_removalImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teams/{teamId}/members/{userId}/removal-impact": {
         parameters: {
             query?: never;
@@ -603,6 +619,54 @@ export interface paths {
         get: operations["TeamController_removalImpact"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WebhookController_list"];
+        put?: never;
+        post: operations["WebhookController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/{webhookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["WebhookController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["WebhookController_update"];
+        trace?: never;
+    };
+    "/api/webhooks/{webhookId}/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WebhookController_rotateSecret"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1035,6 +1099,17 @@ export interface components {
                             op: "is_empty" | "is_not_empty";
                         } | {
                             /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
                             field: "project";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
@@ -1042,6 +1117,50 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("overdue" | "due_this_week")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -1350,6 +1469,17 @@ export interface components {
                     op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
                     field: "project";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
@@ -1357,6 +1487,50 @@ export interface components {
                 } | {
                     /** @enum {string} */
                     field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
@@ -1426,6 +1600,17 @@ export interface components {
                     op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
                     field: "project";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
@@ -1433,6 +1618,50 @@ export interface components {
                 } | {
                     /** @enum {string} */
                     field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
@@ -1502,6 +1731,17 @@ export interface components {
                     op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
                     field: "project";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
@@ -1509,6 +1749,50 @@ export interface components {
                 } | {
                     /** @enum {string} */
                     field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
@@ -1579,6 +1863,17 @@ export interface components {
                     op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
                     field: "project";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
@@ -1586,6 +1881,50 @@ export interface components {
                 } | {
                     /** @enum {string} */
                     field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
@@ -3087,8 +3426,9 @@ export interface operations {
                 label_id?: string;
                 parent_id?: string | "none";
                 cycle?: string | "current" | "none";
-                /** @description The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"project","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Joined with the other filters by AND. */
+                /** @description The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND. */
                 filter?: string;
+                time_zone?: string;
                 q?: string;
                 sort?: "updated_at" | "created_at" | "priority" | "due_date";
                 order?: "asc" | "desc";
@@ -6139,6 +6479,75 @@ export interface operations {
             };
         };
     };
+    ProjectController_removalImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unassignedIssues: number;
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person sees the project but is not an owner (D3) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such project in the person’s workspace, or they cannot see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The project is public: it has no member list (D20) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     TeamController_removalImpact: {
         parameters: {
             query?: never;
@@ -6181,6 +6590,407 @@ export interface operations {
                 };
             };
             /** @description No such team in the person’s workspace, or they cannot see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    WebhookController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        webhooks: {
+                            /** Format: uuid */
+                            id: string;
+                            url: string;
+                            events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                            /** Format: uuid */
+                            teamId: string | null;
+                            enabled: boolean;
+                            disabledReason: string | null;
+                            /** Format: uuid */
+                            createdById: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner (D3), or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    WebhookController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    url: string;
+                    events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                    /** Format: uuid */
+                    teamId?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        webhook: {
+                            /** Format: uuid */
+                            id: string;
+                            url: string;
+                            events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                            /** Format: uuid */
+                            teamId: string | null;
+                            enabled: boolean;
+                            disabledReason: string | null;
+                            /** Format: uuid */
+                            createdById: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                        secret: string;
+                    };
+                };
+            };
+            /** @description The url is not an https address (or http://localhost in development) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner (D3), or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    WebhookController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        url: string;
+                        events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                        /** Format: uuid */
+                        teamId: string | null;
+                        enabled: boolean;
+                        disabledReason: string | null;
+                        /** Format: uuid */
+                        createdById: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner (D3), or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    WebhookController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    url?: string;
+                    events?: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                    /** Format: uuid */
+                    teamId?: string | null;
+                    enabled?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        url: string;
+                        events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                        /** Format: uuid */
+                        teamId: string | null;
+                        enabled: boolean;
+                        disabledReason: string | null;
+                        /** Format: uuid */
+                        createdById: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description The url is not an https address (or http://localhost in development) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner (D3), or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is in no workspace, or the webhook or team is not theirs */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    WebhookController_rotateSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        webhook: {
+                            /** Format: uuid */
+                            id: string;
+                            url: string;
+                            events: ("issue.created" | "issue.updated" | "issue.moved" | "comment.created" | "comment.updated" | "comment.deleted")[];
+                            /** Format: uuid */
+                            teamId: string | null;
+                            enabled: boolean;
+                            disabledReason: string | null;
+                            /** Format: uuid */
+                            createdById: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                        secret: string;
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner (D3), or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is in no workspace, or the webhook or team is not theirs */
             404: {
                 headers: {
                     [name: string]: unknown;

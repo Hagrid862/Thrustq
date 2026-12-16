@@ -39,8 +39,12 @@ import {
   savedViewScopeSchema,
   syncChangeOpSchema,
   syncEntities,
+  WEBHOOK_DISABLED_REASON_MAX_LENGTH,
+  WEBHOOK_URL_MAX_LENGTH,
+  type WebhookEvent,
   WORKSPACE_SLUG_PATTERN,
   type WorkspaceRole,
+  webhookEventSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
 import { type SQL, sql } from 'drizzle-orm';
@@ -1080,6 +1084,96 @@ export const apiToken = pgTable(
   ],
 );
 
+/**
+ * A webhook (epic #56, P12 to P14): an owner's request to be told about changes of the workspace, or of one team
+ * (`team_id` null is the whole workspace). It acts with `created_by`'s visibility at delivery (#443). The signing
+ * secret is kept only encrypted (`secret_encrypted`, AES-256-GCM, see `webhook/webhook-secret.ts`) and shown once,
+ * at creation and at a rotation. Server-only: it doesn't sync.
+ */
+export const webhook = pgTable(
+  'webhook',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    /** The owner whose visibility the webhook acts with. */
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    url: text().notNull(),
+    events: text().array().$type<WebhookEvent[]>().notNull(),
+    /** Null: the whole workspace. */
+    teamId: uuid(),
+    /** `v1`, the 12-byte IV, the ciphertext and the 16-byte tag. Never leaves the server. */
+    secretEncrypted: bytea().notNull(),
+    enabled: boolean().notNull().default(true),
+    /** Why the server turned it off. Null while enabled, and after a pause by an owner. */
+    disabledReason: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('webhook_workspace_id_created_at_idx').on(t.workspaceId, t.createdAt),
+    // The team, in the workspace of the webhook. A null `team_id` is not checked.
+    foreignKey({
+      name: 'webhook_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('restrict'),
+    check('webhook_url_check', sql`char_length(${t.url}) between 1 and ${number(WEBHOOK_URL_MAX_LENGTH)}`),
+    check(
+      'webhook_events_check',
+      sql`cardinality(${t.events}) between 1 and ${number(webhookEventSchema.options.length)}
+        and ${t.events} <@ array[${sql.join(webhookEventSchema.options.map(literal), sql`, `)}]::text[]`,
+    ),
+    check('webhook_secret_encrypted_check', sql`octet_length(${t.secretEncrypted}) > 0`),
+    check(
+      'webhook_disabled_reason_check',
+      sql`${t.disabledReason} is null or (not ${t.enabled} and ${isAtMost(t.disabledReason, WEBHOOK_DISABLED_REASON_MAX_LENGTH)})`,
+    ),
+  ],
+);
+
+/**
+ * One attempt to deliver one event to one webhook (#443 writes and reads it; #440 only makes the table). `event_id` is
+ * the id the receiver is sent, the same for every attempt of one event. A webhook's deliveries go with it.
+ */
+export const webhookDelivery = pgTable(
+  'webhook_delivery',
+  {
+    id: id(),
+    webhookId: uuid()
+      .notNull()
+      .references(() => webhook.id, { onDelete: 'cascade' }),
+    eventId: uuid().notNull(),
+    eventType: text().$type<WebhookEvent>().notNull(),
+    /** 1 for the first try. */
+    attempt: integer().notNull(),
+    /** Null when there was no answer (a refused address, a timeout). */
+    statusCode: integer(),
+    /** A short description of why the attempt failed, never the secret or a signature. */
+    error: text(),
+    durationMs: integer(),
+    /** When the next attempt is due: null once delivered or given up. */
+    nextAttemptAt: timestamp({ withTimezone: true }),
+    deliveredAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('webhook_delivery_webhook_id_event_id_attempt_unique').on(t.webhookId, t.eventId, t.attempt),
+    index('webhook_delivery_webhook_id_created_at_idx').on(t.webhookId, t.createdAt),
+    // The retry pickup (#443): what is due, and not delivered.
+    index('webhook_delivery_next_attempt_at_idx')
+      .on(t.nextAttemptAt)
+      .where(sql`${t.nextAttemptAt} is not null and ${t.deliveredAt} is null`),
+    check('webhook_delivery_event_type_check', isOneOf(t.eventType, webhookEventSchema.options)),
+    check('webhook_delivery_attempt_check', sql`${t.attempt} >= 1`),
+    check('webhook_delivery_status_code_check', sql`${t.statusCode} is null or ${t.statusCode} between 100 and 599`),
+    check('webhook_delivery_duration_ms_check', sql`${t.durationMs} is null or ${t.durationMs} >= 0`),
+  ],
+);
+
 export type NewComment = typeof comment.$inferInsert;
 export type ActivityEvent = typeof activityEvent.$inferSelect;
 export type NewActivityEvent = typeof activityEvent.$inferInsert;
@@ -1107,3 +1201,7 @@ export type NewInvitation = typeof invitation.$inferInsert;
 export type RateLimitCounter = typeof rateLimitCounter.$inferSelect;
 export type SessionRow = typeof session.$inferSelect;
 export type ApiTokenRow = typeof apiToken.$inferSelect;
+export type WebhookRow = typeof webhook.$inferSelect;
+export type NewWebhookRow = typeof webhook.$inferInsert;
+export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
+export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;

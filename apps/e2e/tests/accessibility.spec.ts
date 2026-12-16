@@ -165,6 +165,21 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
     page.getByRole('region', { name: 'Relations' }).getByRole('link', { name: /Order more fuel/ }),
   ).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue view: relations');
+  // Sub-issues (#451): the block with "Add existing issue…", the command menu's picker step, then the block with a row.
+  await expect(
+    page.getByRole('region', { name: 'Sub-issues' }).getByRole('button', { name: 'Add existing issue…' }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue view: sub-issues block, empty');
+  await page.getByRole('button', { name: 'Add existing issue…' }).click();
+  await expect(page.getByRole('combobox', { name: /Sub-issue/ })).toBeFocused();
+  await page.keyboard.type('Order more');
+  await expect(page.getByRole('dialog', { name: 'Command menu' }).getByRole('option').first()).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Command menu: add an existing sub-issue');
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('region', { name: 'Sub-issues' }).getByRole('link', { name: /Order more fuel/ }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue view: sub-issues block, with a sub-issue');
   await page.getByRole('button', { name: 'More' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue menu');

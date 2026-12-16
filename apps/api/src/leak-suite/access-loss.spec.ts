@@ -109,6 +109,7 @@ describe.runIf(hasTestDatabase)('leak suite: losing access, at once', () => {
     noticeOf(await who.get(`/api/workspaces/${workspaceId}/members/${world.people.nonMember}/removal-impact`));
     noticeOf(await who.get(`/api/teams/${world.ids.teamT}/members/${world.people.teamMember}/removal-impact`));
     noticeOf(await who.post(`/api/projects/${world.ids.projectS}/access-impact`, { access: 'public' }));
+    noticeOf(await who.get(`/api/projects/${world.ids.projectS}/members/${world.people.projectMember}/removal-impact`));
     const me = await who.get('/api/auth/me');
     expect(me.status).toBe(200);
     expect(currentUserSchema.parse(me.body).workspace).toBeNull();

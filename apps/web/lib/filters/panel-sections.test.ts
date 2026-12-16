@@ -11,24 +11,48 @@ import {
 
 describe('parseCollapsed', () => {
   it('starts with Status and Label expanded and the rest collapsed', () => {
-    expect(DEFAULT_COLLAPSED).toEqual(['priority', 'assignee', 'project']);
+    expect(DEFAULT_COLLAPSED).toEqual([
+      'priority',
+      'assignee',
+      'creator',
+      'project',
+      'cycle',
+      'due_date',
+      'created',
+      'updated',
+    ]);
     expect(parseCollapsed(null)).toEqual(DEFAULT_COLLAPSED);
     expect(parseCollapsed('')).toEqual(DEFAULT_COLLAPSED);
   });
 
   it('reads what was stored, in the panel’s order', () => {
-    expect(parseCollapsed('["label","status"]')).toEqual(['status', 'label']);
-    expect(parseCollapsed('[]')).toEqual([]);
+    expect(parseCollapsed('{"collapsed":["label","status"]}')).toEqual(['status', 'label']);
+    expect(parseCollapsed('{"collapsed":[]}')).toEqual([]);
+  });
+
+  it('reads the plain list of before the new sections, and starts the new sections collapsed', () => {
+    expect(parseCollapsed('["label","status"]')).toEqual([
+      'status',
+      'label',
+      'creator',
+      'cycle',
+      'due_date',
+      'created',
+      'updated',
+    ]);
+    expect(parseCollapsed('[]')).toEqual(['creator', 'cycle', 'due_date', 'created', 'updated']);
   });
 
   it('falls back to the default for text this build does not understand', () => {
     expect(parseCollapsed('{')).toEqual(DEFAULT_COLLAPSED);
     expect(parseCollapsed('{"status":true}')).toEqual(DEFAULT_COLLAPSED);
     expect(parseCollapsed('"status"')).toEqual(DEFAULT_COLLAPSED);
+    expect(parseCollapsed('{"collapsed":"status"}')).toEqual(DEFAULT_COLLAPSED);
+    expect(parseCollapsed('null')).toEqual(DEFAULT_COLLAPSED);
   });
 
   it('ignores fields that no longer exist', () => {
-    expect(parseCollapsed('["status","cycle"]')).toEqual(['status']);
+    expect(parseCollapsed('{"collapsed":["status","estimate"]}')).toEqual(['status']);
   });
 
   it('round-trips', () => {
@@ -56,7 +80,9 @@ describe('useCollapsedSections', () => {
     const again = renderHook(() => useCollapsedSections());
     expect(again.result.current.isCollapsed('status')).toBe(true);
     expect(again.result.current.isCollapsed('priority')).toBe(false);
-    expect(window.localStorage.getItem('thrustq:filter-sections')).toBe('["status","assignee","project"]');
+    expect(window.localStorage.getItem('thrustq:filter-sections')).toBe(
+      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated"]}',
+    );
   });
 
   it('keeps folding for the rest of the page when storage cannot be written', () => {

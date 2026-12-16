@@ -1,0 +1,97 @@
+import { type IssueFilterContext, issueFilterClock, isTimeZone, localDate } from '@thrustq/shared';
+import { useSyncExternalStore } from 'react';
+import type { Query } from '../store';
+import type { IssueFilters } from './model';
+
+/**
+ * "Now", the person's time zone and the cycles' dates, for the date and cycle conditions of a filter (#433).
+ *
+ * The time zone is the browser's: "overdue" and "due this week" read the calendar the person lives by (their due date is
+ * a plain date, with no zone). The last 24 hours, 7 days and 30 days are instants, and a cycle runs on whole days in UTC
+ * (P1) whatever the zone, so neither depends on it.
+ */
+
+let browserZone: string | undefined;
+
+/** The IANA name of the browser's time zone; UTC where it has none or one `Intl` can't read back. Read once. */
+export function browserTimeZone(): string {
+  if (browserZone === undefined) {
+    try {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      browserZone = zone && isTimeZone(zone) ? zone : 'UTC';
+    } catch {
+      browserZone = 'UTC';
+    }
+  }
+  return browserZone;
+}
+
+/**
+ * The context of a selector run. A cycle's dates are read from the copy through `query.row`, so the result is computed
+ * again when a cycle changes, and only for a cycle an issue of the list is in (the predicate reads each once).
+ */
+export function filterContext(
+  query: Query,
+  now: Date = new Date(),
+  timeZone: string = browserTimeZone(),
+): IssueFilterContext {
+  return {
+    clock: issueFilterClock(now, timeZone),
+    cycleOf: (cycleId) => {
+      const cycle = query.row('cycle', cycleId);
+      return cycle ? { starts_on: cycle.starts_on, ends_on: cycle.ends_on } : undefined;
+    },
+  };
+}
+
+/** Whether a condition reads the clock: the dates and the cycle's `current` and `upcoming`. */
+function readsTheClock(filters: IssueFilters): boolean {
+  return filters.conditions.some(
+    (condition) =>
+      condition.field === 'due_date' ||
+      condition.field === 'created' ||
+      condition.field === 'updated' ||
+      (condition.field === 'cycle' &&
+        'values' in condition &&
+        condition.values.some((value) => value === 'current' || value === 'upcoming')),
+  );
+}
+
+const MINUTE_MS = 60_000;
+const listeners = new Set<() => void>();
+let ticker: ReturnType<typeof setInterval> | undefined;
+
+/** The text that changes when the answer to "overdue", "last 24 hours" or "current" can: the date, and the hour. */
+function clockText(): string {
+  const now = new Date();
+  return `${localDate(now, browserTimeZone())}T${now.getUTCHours()}`;
+}
+
+function subscribe(onChange: () => void): () => void {
+  listeners.add(onChange);
+  // One timer for every list on the page; it only wakes the lists whose text changed (`useSyncExternalStore` compares).
+  ticker ??= setInterval(() => {
+    for (const listener of listeners) listener();
+  }, MINUTE_MS);
+  return () => {
+    listeners.delete(onChange);
+    if (listeners.size === 0 && ticker !== undefined) {
+      clearInterval(ticker);
+      ticker = undefined;
+    }
+  };
+}
+
+/**
+ * Part of the key of a filtered selection: empty while the filters don't read the clock, so those lists never wake up,
+ * and otherwise the date and the hour, so a list left open past midnight (or past the 24-hour mark of an issue) is
+ * selected again. The windows drift by at most an hour, which is what "last 24 hours" means to a person reading a list.
+ */
+export function useFilterClockKey(filters: IssueFilters | undefined): string {
+  const reads = filters !== undefined && readsTheClock(filters);
+  return useSyncExternalStore(
+    subscribe,
+    () => (reads ? clockText() : ''),
+    () => '',
+  );
+}

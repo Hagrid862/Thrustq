@@ -63,7 +63,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 `POST /api/auth/sign-in` sends the sign-in email (F1, D16). The API needs three settings for it:
 
 - `PUBLIC_APP_URL`: the origin people open, e.g. `https://thrustq.example.com` (the `web` domain). The link in the email points at `/sign-in/confirm` there. Required in production, where it must be `https` (the link carries the sign-in token); locally it defaults to `http://localhost:3000`.
-- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)). Outside production, leaving it unset uses a random key per process.
+- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)), and makes every webhook secret unreadable ([below](#webhooks)). Outside production, leaving it unset uses a random key per process.
 - `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in.
 
 Everyone else gets the invite-only answer and no email.
@@ -429,7 +429,7 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `api` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. Required. |
 | `api` | `RESEND_API_KEY`, `EMAIL_FROM` | **you** | The mail provider ([Email](#email-resend)). Required; `MAIL_TRANSPORT` defaults to `resend` and `local` is refused. |
 | `api` | `PUBLIC_APP_URL` | **you** | The `web` domain, `https`, an origin only ([Sign-in](#sign-in)). Required. |
-| `api` | `SIGN_IN_CODE_SECRET` | **you** | The HMAC key, 32 characters or more, made once ([Sign-in](#sign-in)). Required. |
+| `api` | `SIGN_IN_CODE_SECRET` | **you** | The HMAC key, 32 characters or more, made once ([Sign-in](#sign-in)). Required. Also the root of the keys of the unsubscribe links and of the webhook secrets: changing it rotates every webhook secret ([Webhooks](#webhooks)). |
 | `api` | `SIGN_IN_ALLOWLIST` | **you** | Optional. Addresses that may sign in and create a workspace without an invitation (D17). Your own belongs here. |
 | `api` | `TRUSTED_PROXY_HOPS` | `railway.ts` | `1` ([Rate limits](#rate-limits)). Required. |
 | `api` | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts` | `30`, the time between SIGTERM and SIGKILL ([Background jobs](#settings)). |
@@ -442,6 +442,15 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `db-backup` | `R2_ENDPOINT`, `BACKUP_PREFIX` | nobody | Optional. The endpoint is made from `R2_ACCOUNT_ID`; the prefix of the dump names is `daily`. |
 
 The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `api` and nothing else.
+
+## Webhooks
+
+> Issue: [#440](https://github.com/Hagrid862/Thrustq/issues/440), decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions). The routes and the data are in the [API guide](api.md#webhooks-management-only-so-far) and the [data model](../architecture/data-model.md). Management only so far: nothing is delivered until #443.
+
+- **No new variable.** The signing secret of a webhook is stored encrypted (AES-256-GCM). The key is derived (HKDF-SHA-256) from `SIGN_IN_CODE_SECRET` with a purpose label of its own (`thrustq webhook-secret v1`), so it differs from the sign-in code key and from the unsubscribe key. Production already requires `SIGN_IN_CODE_SECRET`.
+- **Rotating `SIGN_IN_CODE_SECRET` rotates every webhook secret (P14).** The key changes, so no stored secret can be decrypted any more: the old ciphertexts fail to open (they never open to a wrong value), so delivery (#443) has to treat such a webhook as one it cannot sign for; what it does then is #443's to decide. After changing the variable, an owner calls `POST /api/webhooks/{id}/rotate-secret` (the settings page of #446 will have a button) for **each** webhook and gives the new secret to its receiver. Webhooks are not lost: their url, events and team stay. There is no way to read the old secrets back, so there is nothing to migrate. Plan the change together with the receivers.
+- **Outside production without `SIGN_IN_CODE_SECRET`** the key is random per process: a secret made before a restart can't be read afterwards. Set the variable in `.env` to keep webhooks across restarts in development.
+- **The url rule at save time:** `https`, at most 2,048 characters, and `http://localhost` when `NODE_ENV` is not `production`.
 
 ## Secrets
 

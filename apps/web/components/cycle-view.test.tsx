@@ -199,6 +199,35 @@ describe('CycleView filters', () => {
     expect(rowTitles()).toEqual(['Plan the quarter']);
   });
 
+  it('offers the date, creator and project filters of a team’s list, and no Cycle filter (the page is one cycle)', async () => {
+    const user = open(2);
+    await user.click(screen.getByRole('button', { name: /^Filter/ }));
+    const names = within(screen.getByRole('complementary', { name: 'Filters' }))
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(names).toEqual([
+      'Status',
+      'Priority',
+      'Label',
+      'Assignee',
+      'Creator',
+      'Project',
+      'Due date',
+      'Created',
+      'Updated',
+    ]);
+  });
+
+  it('filters by the date of the issues too, and ignores a cycle filter in the address', async () => {
+    window.history.replaceState(null, '', '/acme/team/cycle?f=due_date:empty&f=cycle:in:current');
+    const user = open(2);
+    await showAll(user);
+    // The cycle condition is not on this page (every issue in it is in the one cycle), so only the date one applies.
+    expect(rowTitles().length).toBeGreaterThan(0);
+    expect(within(screen.getByRole('list', { name: 'Filters' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(screen.getByRole('list', { name: 'Filters' })).getByText('No due date')).toBeTruthy();
+  });
+
   it('says no issue matches, with a way out, when the filters hide them all', () => {
     window.history.replaceState(null, '', '/acme/team/cycle?status=canceled&priority=urgent');
     open(2);

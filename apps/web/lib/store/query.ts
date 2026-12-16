@@ -12,6 +12,7 @@ import {
   type SyncEntity,
   type SyncRow,
 } from '@thrustq/shared';
+import { filterContext } from '../filters/clock';
 import { compileFilters, type IssueFilters, isFiltering } from '../filters/model';
 import {
   compareIssues,
@@ -227,7 +228,7 @@ function issueLabelIds(query: Query, issueId: string): string[] {
  */
 function filterIssueIds(query: Query, ids: readonly string[], filters: IssueFilters | undefined): readonly string[] {
   if (!filters || !isFiltering(filters) || ids.length === 0) return ids;
-  const passes = compileFilters(filters);
+  const passes = compileFilters(filters, filterContext(query));
   return ids.filter((id) => {
     const issue = query.row('issue', id);
     return issue !== undefined && passes(issue, () => issueLabelIds(query, id));

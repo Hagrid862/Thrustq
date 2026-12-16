@@ -226,6 +226,12 @@ importers:
         specifier: ^26.6.11
         version: 26.6.11
 
+  scripts/import-core:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
   scripts/import-github-issues:
     devDependencies:
       '@types/node':

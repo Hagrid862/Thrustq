@@ -1,0 +1,13 @@
+{
+  "name": "@thrustq/import-core",
+  "private": true,
+  "type": "module",
+  "description": "The parts every importer shares (the Thrustq API client with pacing and retries, Idempotency-Keys, the header that is the identity, the plan rules, the run, the verify and the report). The GitHub importer (#407) uses it; Linear and Jira will. docs/guides/import-github.md#for-developers",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

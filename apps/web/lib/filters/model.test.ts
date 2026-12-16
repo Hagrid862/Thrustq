@@ -35,6 +35,11 @@ const issue = (extra: Partial<FilterableIssue> = {}): FilterableIssue => ({
   priority: 'high',
   assignee_id: ANA,
   project_id: WEB,
+  creator_id: ANA,
+  due_date: null,
+  cycle_id: null,
+  created_at: '2026-12-01T09:00:00.000Z',
+  updated_at: '2026-12-01T09:00:00.000Z',
   ...extra,
 });
 
@@ -469,5 +474,115 @@ describe('"is not" and "No label" in the panel', () => {
     expect(parseFilters(params(query)).match).toBe('any');
     expect(writeFilters('', setFilterMatch(EMPTY_FILTERS, 'any')).toString()).toBe('match=any');
     expect(parseFilters(params('match=any')).match).toBe('any');
+  });
+});
+
+// #433: the due date, created, updated, creator and cycle fields.
+describe('the fields of #433 in the address', () => {
+  const CYCLE = '00000000-0000-4000-8000-0000000000a9';
+
+  it('are always an f parameter, so no page parameter of its own can be read as a filter', () => {
+    const filters = v2(
+      'all',
+      { field: 'status', op: 'is_any_of', values: ['todo'] },
+      { field: 'creator', op: 'is_any_of', values: [ANA] },
+      { field: 'cycle', op: 'is_any_of', values: ['current', CYCLE] },
+      { field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] },
+      { field: 'created', op: 'is_none_of', values: ['last_7d'] },
+      { field: 'updated', op: 'is_any_of', values: ['last_24h'] },
+    );
+    const written = writeFilters('', filters);
+    expect(written.get('status')).toBe('todo');
+    expect(written.has('cycle')).toBe(false);
+    expect(written.has('created')).toBe(false);
+    expect(written.getAll('f')).toEqual([
+      `creator:in:${ANA}`,
+      `cycle:in:current,${CYCLE}`,
+      'due_date:in:overdue,due_this_week',
+      'created:nin:last_7d',
+      'updated:in:last_24h',
+    ]);
+    expect(parseFilters(params(written.toString()))).toEqual(filters);
+  });
+
+  it('are not read from a parameter of their own', () => {
+    expect(parseFilters(params('cycle=current&created=last_7d&due_date=overdue&creator=x')).conditions).toEqual([]);
+  });
+
+  it('round-trip "is empty" and "is not empty" of the cycle and the due date', () => {
+    const filters = v2('any', { field: 'cycle', op: 'is_empty' }, { field: 'due_date', op: 'is_not_empty' });
+    expect(parseFilters(params(writeFilters('', filters).toString()))).toEqual(filters);
+  });
+
+  it('drop a value the field does not take, and keep the rest', () => {
+    const read = (query: string) => parseFilters(params(query)).conditions;
+    expect(read('f=due_date:in:overdue,yesterday')).toEqual([
+      { field: 'due_date', op: 'is_any_of', values: ['overdue'] },
+    ]);
+    expect(read('f=created:in:last_90d')).toEqual([]);
+    expect(read('f=cycle:in:none')).toEqual([]);
+    expect(read('f=cycle:in:next')).toEqual([]);
+    expect(read('f=creator:in:me')).toEqual([]);
+    expect(read(`f=creator:in:${ANA}`)).toEqual([{ field: 'creator', op: 'is_any_of', values: [ANA] }]);
+  });
+
+  it('are left out on a page that does not honour them', () => {
+    const query = writeFilters('', v2('all', { field: 'cycle', op: 'is_any_of', values: ['current'] })).toString();
+    expect(parseFilters(params(query), ['status', 'label']).conditions).toEqual([]);
+    expect(parseFilters(params(query)).conditions).toHaveLength(1);
+  });
+});
+
+describe('the panel’s choices for the fields of #433', () => {
+  it('"No cycle" and "No due date" stand alone, as "No label" does', () => {
+    const none = toggleFilterValue(EMPTY_FILTERS, 'cycle', 'none');
+    expect(none.conditions).toEqual([{ field: 'cycle', op: 'is_empty' }]);
+    expect(filterValues(none, 'cycle')).toEqual(['none']);
+    // Checking a cycle takes "No cycle" off; checking "No cycle" takes the cycles off.
+    const current = toggleFilterValue(none, 'cycle', 'current');
+    expect(current.conditions).toEqual([{ field: 'cycle', op: 'is_any_of', values: ['current'] }]);
+    const both = toggleFilterValue(current, 'cycle', 'upcoming');
+    expect(filterValues(both, 'cycle')).toEqual(['current', 'upcoming']);
+    expect(toggleFilterValue(both, 'cycle', 'none').conditions).toEqual([{ field: 'cycle', op: 'is_empty' }]);
+    expect(
+      toggleFilterValue(toggleFilterValue(EMPTY_FILTERS, 'due_date', 'none'), 'due_date', 'none').conditions,
+    ).toEqual([]);
+    // "Is not" turns them to "is not empty": has a cycle, has a due date.
+    expect(setFilterOperator(none, 'cycle', 'is_not').conditions).toEqual([{ field: 'cycle', op: 'is_not_empty' }]);
+    expect(filterOperator(setFilterOperator(none, 'cycle', 'is_not'), 'cycle')).toBe('is_not');
+  });
+
+  it('created and updated take one window: checking another replaces it, checking it again clears it', () => {
+    const week = toggleFilterValue(EMPTY_FILTERS, 'created', 'last_7d');
+    expect(filterValues(week, 'created')).toEqual(['last_7d']);
+    const day = toggleFilterValue(week, 'created', 'last_24h');
+    expect(filterValues(day, 'created')).toEqual(['last_24h']);
+    expect(toggleFilterValue(day, 'created', 'last_24h').conditions).toEqual([]);
+    // "Is not" is older than the window.
+    const older = setFilterOperator(week, 'created', 'is_not');
+    expect(older.conditions).toEqual([{ field: 'created', op: 'is_none_of', values: ['last_7d'] }]);
+  });
+
+  it('several due dates and several cycles are any of them, in the field’s order', () => {
+    const due = toggleFilterValue(toggleFilterValue(EMPTY_FILTERS, 'due_date', 'due_this_week'), 'due_date', 'overdue');
+    expect(due.conditions).toEqual([{ field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] }]);
+    const cycles = setFilterValues(EMPTY_FILTERS, 'cycle', [
+      '00000000-0000-4000-8000-0000000000a9',
+      'upcoming',
+      'current',
+    ]);
+    expect(cycles.conditions).toEqual([
+      { field: 'cycle', op: 'is_any_of', values: ['current', 'upcoming', '00000000-0000-4000-8000-0000000000a9'] },
+    ]);
+  });
+
+  it('count a value of the new fields like any other', () => {
+    const filters = setFilterValues(
+      setFilterValues(EMPTY_FILTERS, 'due_date', ['overdue', 'due_this_week']),
+      'creator',
+      [ANA],
+    );
+    expect(filterCount(filters)).toBe(3);
+    expect(isFiltering(filters)).toBe(true);
   });
 });

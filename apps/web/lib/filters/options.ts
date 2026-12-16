@@ -1,8 +1,9 @@
-import type { SyncRow } from '@thrustq/shared';
+import { cycleLabel, type SyncRow } from '@thrustq/shared';
 import {
   type IssueScope,
   personLabel,
   type Query,
+  selectCyclesOf,
   selectLabels,
   selectProjectViewers,
   selectSidebarProjects,
@@ -24,8 +25,15 @@ export type FilterOptions = {
   label: readonly LabelOption[];
   /** The people who can see the scope's projects, by name. No "Unassigned" row: the panel adds it. */
   assignee: readonly FilterOption[];
+  /** The same people for the Creator section: whoever can see the scope's projects. No "no creator" row, an issue always has one. */
+  creator: readonly FilterOption[];
   /** The projects the scope spans, by name. Fewer than two means the Project section is left out. */
   project: readonly FilterOption[];
+  /**
+   * The cycles of the scope's team, newest first, by the name a person reads. Empty for a scope that spans teams (My
+   * issues): there the section offers "Current", "Upcoming" and "No cycle" only, which mean the same in every team.
+   */
+  cycle: readonly FilterOption[];
 };
 
 /** The projects whose issues a scope shows, and that the person can see. A project's own list is the project. */
@@ -44,6 +52,14 @@ function scopeProjects(query: Query, scope: IssueScope, userId: string | undefin
   return selectSidebarTeams(query, userId).flatMap((team) => selectSidebarProjects(query, team.id, userId));
 }
 
+/** The team a scope belongs to: a project's, a team's own, a cycle's. `undefined` for My issues, which spans teams. */
+function scopeTeamId(query: Query, scope: IssueScope): string | undefined {
+  if ('projectId' in scope) return query.row('project', scope.projectId)?.team_id;
+  if ('teamId' in scope) return scope.teamId;
+  if ('cycleId' in scope) return query.row('cycle', scope.cycleId)?.team_id;
+  return undefined;
+}
+
 /**
  * What the panel offers for a page's scope (F11, #199): every label of the workspace (labels are workspace-wide), the
  * people who can see the scope's projects, and the projects. Read from the local copy, so it works offline and a label
@@ -57,10 +73,18 @@ export function selectFilterOptions(query: Query, scope: IssueScope, userId: str
       people.set(user.id, { value: user.id, name: personLabel(user) });
     }
   }
+  const sortedPeople = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const teamId = scopeTeamId(query, scope);
   return {
     label: selectLabels(query).map((label) => ({ value: label.id, name: label.name, color: label.color })),
-    assignee: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    assignee: sortedPeople,
+    creator: sortedPeople,
     project: projects.map((project) => ({ value: project.id, name: project.name })),
+    cycle: teamId
+      ? selectCyclesOf(query, teamId)
+          .sort((a, b) => b.number - a.number)
+          .map((cycle) => ({ value: cycle.id, name: cycleLabel(cycle) }))
+      : [],
   };
 }
 

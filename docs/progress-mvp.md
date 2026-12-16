@@ -88,7 +88,7 @@ For the orchestrator, after a restart:
 | 018.3 | #168 Sync engine: rejections, backoff, 401, sync status | #275 | A sync error shows as the offline line |
 | 039.1 | #183 Background jobs: pg-boss, worker, cleanup | #276 | After the first deploy check the log for `Job runner started` |
 | 027 | #84 Sign out and local data removal | #277 | "Sign out" is a temporary entry at the foot of the sidebar until #91 moves it into the workspace menu. Not covered: two real tabs, a notice for a removed person, 409 conflict, revoke retry on reconnect |
-| 032.2 | #176 Make private, make public, impact dry run | #279 | `project.set_access`, `POST /api/projects/{id}/access-impact`. No UI yet; the F15 remove dialog for private projects has no impact endpoint |
+| 032.2 | #176 Make private, make public, impact dry run | #279 | `project.set_access`, `POST /api/projects/{id}/access-impact`. No UI yet. The F15 remove dialog for private projects got its own dry run later, `GET /api/projects/{id}/members/{userId}/removal-impact` ([#456](https://github.com/Hagrid862/Thrustq/issues/456)) |
 | 037 | #94 Workspace members API: roles and removal | #278 | Removed member's next pull or push is 404 `not_found` (docs), not 401 as the issue says; sessions are not revoked. Demotion has no dry run |
 | — | Review follow-ups: editor `readOnly` and link escaping, purge notice, `CLEANUP_CRON` | #280 | |
 | 033.1 | #177 Organization rows in pull | #281 | Tests only; pull already delivered the rows. No writer yet for a profile name change |
@@ -183,7 +183,6 @@ Follow-ups collected from reviews:
 - Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
 - Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
 - Filters: a keyboard drag announcement does not mention a card hidden by the active filter.
-- Sub-issues: no way to pick an existing issue as a sub-issue or remove a parent.
 - Project view: an in-flight pull can clear the `syncing` flag before the pull that carries a new project lands.
 - Group open state in the list resets (selection inside an opened group is not restored after `Esc`).
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.

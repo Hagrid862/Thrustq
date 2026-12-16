@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import type { Transaction } from '../../database/database.js';
 import { issue, project, projectMember } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
@@ -16,7 +17,10 @@ import { assertTeamMembers } from './project.js';
  * `no key update`, not `update`: a move out of the project holds its issue while the foreign key of its `from` ref
  * takes `key share` on this row, so `update` would deadlock with it.
  */
-async function lockPrivateProject({ tx, actor, permissions }: MutationContext, projectId: string) {
+export async function lockPrivateProject(
+  { tx, actor, permissions }: Pick<MutationContext, 'tx' | 'actor' | 'permissions'>,
+  projectId: string,
+) {
   // Locks only a row of this workspace; whether the person may see it is checked below.
   await tx
     .select({ id: project.id })
@@ -27,6 +31,17 @@ async function lockPrivateProject({ tx, actor, permissions }: MutationContext, p
   await permissions.assertOwner(tx, actor);
   if (target.access === 'public') throw new MutationRejection('membership_invalid', 'The project is public');
   return target;
+}
+
+/**
+ * The delete of `project_member.remove`: the person's row in the project, if they have one. Shared with the dry run
+ * (`ProjectService.removalImpact`), so the two take the same rows by construction.
+ */
+export function deleteProjectMember(tx: Transaction, projectId: string, userId: string) {
+  return tx
+    .delete(projectMember)
+    .where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, userId)))
+    .returning();
 }
 
 /**
@@ -73,10 +88,7 @@ export const projectMemberRemove: MutationHandler<'project_member.remove'> = asy
   const { tx, actor } = context;
   await lockPrivateProject(context, project_id);
 
-  const removed = await tx
-    .delete(projectMember)
-    .where(and(eq(projectMember.projectId, project_id), eq(projectMember.userId, user_id)))
-    .returning();
+  const removed = await deleteProjectMember(tx, project_id, user_id);
   if (removed.length === 0) return {};
   const lost = await unassignLostAccess(tx, actor.userId, eq(issue.projectId, project_id));
 

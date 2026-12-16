@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError, checkToken, idempotencyKey, parseBaseUrl, ThrustqClient } from './client.ts';
 import { TOKEN } from './test-support.ts';
-import { ApiError, checkToken, idempotencyKey, parseBaseUrl, ThrustqClient } from './thrustq.ts';
 
 const answer = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -48,15 +48,16 @@ describe('the address and the token', () => {
     }
   });
 
-  it('makes the same key for the same item and another for another repository', () => {
-    expect(idempotencyKey('a/b', 'i1')).toBe(idempotencyKey('a/b', 'i1'));
-    expect(idempotencyKey('a/b', 'i1')).not.toBe(idempotencyKey('a/c', 'i1'));
-    expect(idempotencyKey('a/b', 'i1').length).toBeLessThanOrEqual(128);
+  it('makes the same key for the same item and another for another scope or source', () => {
+    expect(idempotencyKey('lin-import', 'team/a', 'i1')).toBe(idempotencyKey('lin-import', 'team/a', 'i1'));
+    expect(idempotencyKey('lin-import', 'team/a', 'i1')).not.toBe(idempotencyKey('lin-import', 'team/b', 'i1'));
+    expect(idempotencyKey('lin-import', 'team/a', 'i1')).not.toBe(idempotencyKey('jira-import', 'team/a', 'i1'));
+    expect(idempotencyKey('lin-import', 'team/a', 'i1')).toMatch(/^lin-import-[0-9a-f]{12}-i1$/);
     // Any text gives a key the API accepts: printable ASCII, no space, at most 128 characters.
-    for (const item of ['l-good first issue', 'l-błąd', `l-${'x'.repeat(500)}`]) {
-      expect(idempotencyKey('a/b', item)).toMatch(/^[\x21-\x7e]{1,128}$/);
+    for (const item of ['l-good first issue', 'l-błąd', `l-${'x'.repeat(500)}`, `iENG-${'9'.repeat(60)}`]) {
+      expect(idempotencyKey('linear-import', 'a'.repeat(300), item)).toMatch(/^[\x21-\x7e]{1,128}$/);
     }
-    expect(idempotencyKey('a/b', 'l-a b')).not.toBe(idempotencyKey('a/b', 'l-a c'));
+    expect(idempotencyKey('lin-import', 'a/b', 'l-a b')).not.toBe(idempotencyKey('lin-import', 'a/b', 'l-a c'));
   });
 });
 

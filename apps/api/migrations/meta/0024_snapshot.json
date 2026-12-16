@@ -1,5 +1,5 @@
 {
-  "id": "55d48b6a-0a08-4397-9535-68f387aa4061",
+  "id": "6ab233f9-29da-4b8c-9830-b45e726dd8fa",
   "prevId": "290a2801-7da6-4e0c-9c72-7d6d50f7fab5",
   "version": "7",
   "dialect": "postgresql",
@@ -567,7 +567,7 @@
         },
         "change_entity_check": {
           "name": "change_entity_check",
-          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference')"
+          "value": "\"change\".\"entity\" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'cycle', 'project', 'project_member', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'notification', 'issue_subscription', 'notification_preference', 'group_collapse')"
         },
         "change_op_check": {
           "name": "change_op_check",
@@ -908,6 +908,92 @@
         "cycle_dates_check": {
           "name": "cycle_dates_check",
           "value": "\"cycle\".\"ends_on\" >= \"cycle\".\"starts_on\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.group_collapse": {
+      "name": "group_collapse",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collapsed": {
+          "name": "collapsed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "group_collapse_workspace_id_workspace_id_fk": {
+          "name": "group_collapse_workspace_id_workspace_id_fk",
+          "tableFrom": "group_collapse",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "group_collapse_user_id_user_id_fk": {
+          "name": "group_collapse_user_id_user_id_fk",
+          "tableFrom": "group_collapse",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "group_collapse_user_id_workspace_id_status_unique": {
+          "name": "group_collapse_user_id_workspace_id_status_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "workspace_id",
+            "status"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "group_collapse_status_check": {
+          "name": "group_collapse_status_check",
+          "value": "\"group_collapse\".\"status\" in ('backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled')"
         }
       },
       "isRLSEnabled": false
@@ -3546,13 +3632,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'schedule'"
-        },
         "attempt": {
           "name": "attempt",
           "type": "integer",
@@ -3574,12 +3653,6 @@
         "duration_ms": {
           "name": "duration_ms",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempted_at": {
-          "name": "attempted_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -3673,11 +3746,7 @@
       "checkConstraints": {
         "webhook_delivery_event_type_check": {
           "name": "webhook_delivery_event_type_check",
-          "value": "\"webhook_delivery\".\"event_type\" in ('issue.created', 'issue.updated', 'issue.moved', 'comment.created', 'comment.updated', 'comment.deleted', 'ping')"
-        },
-        "webhook_delivery_origin_check": {
-          "name": "webhook_delivery_origin_check",
-          "value": "\"webhook_delivery\".\"origin\" in ('schedule', 'redeliver', 'ping')"
+          "value": "\"webhook_delivery\".\"event_type\" in ('issue.created', 'issue.updated', 'issue.moved', 'comment.created', 'comment.updated', 'comment.deleted')"
         },
         "webhook_delivery_attempt_check": {
           "name": "webhook_delivery_attempt_check",

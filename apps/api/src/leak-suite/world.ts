@@ -31,6 +31,7 @@ import { changes } from '../sync/change-writer.js';
 import {
   createComment,
   createCycle,
+  createGroupCollapse,
   createIssue,
   createIssueLabel,
   createIssueRelation,
@@ -539,6 +540,15 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   ] as const) {
     const setting = await createNotificationPreference(db, { userId: people[person], workspaceId, type, email: true });
     track('notification_preference', setting.id, `notification preference of ${person}`, [person]);
+  }
+  // The collapsed list groups (#449): one setting per person, never sent to anybody else.
+  for (const [person, status] of [
+    ['owner', 'backlog'],
+    ['teamMember', 'todo'],
+    ['projectMember', 'done'],
+  ] as const) {
+    const choice = await createGroupCollapse(db, { userId: people[person], workspaceId, status });
+    track('group_collapse', choice.id, `collapsed group of ${person}`, [person]);
   }
 
   // The two issues that move: S to P (a person who sees P but not S gets the issue, not the ID it had in S) and P to S

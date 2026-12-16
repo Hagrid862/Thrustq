@@ -809,7 +809,7 @@ export interface components {
             };
             changes: ({
                 /** @enum {string} */
-                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference";
+                entity: "workspace" | "user" | "workspace_member" | "label" | "team" | "team_member" | "cycle" | "project" | "project_member" | "issue" | "issue_alias" | "issue_label" | "issue_relation" | "comment" | "activity_event" | "activity_event_ref" | "assignment_marker" | "saved_view" | "notification" | "issue_subscription" | "notification_preference" | "group_collapse";
                 id: string;
                 /** @enum {string} */
                 op: "delete";
@@ -1295,6 +1295,20 @@ export interface components {
                     type: "assigned" | "mentioned" | "commented" | "status_changed";
                     in_app: boolean;
                     email: boolean;
+                };
+            } | {
+                /** @enum {string} */
+                entity: "group_collapse";
+                id: string;
+                /** @enum {string} */
+                op: "upsert";
+                row: {
+                    id: string;
+                    workspace_id: string;
+                    user_id: string;
+                    /** @enum {string} */
+                    status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+                    collapsed: boolean;
                 };
             }))[];
         } | {
@@ -2039,6 +2053,12 @@ export interface components {
             email?: boolean;
         };
         "SyncMutationResult.notification_preference.set": Record<string, never>;
+        "SyncMutationArgs.preference.set_group_collapsed": {
+            /** @enum {string} */
+            status: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled";
+            collapsed: boolean;
+        };
+        "SyncMutationResult.preference.set_group_collapsed": Record<string, never>;
         "SyncMutationArgs.workspace.rename": {
             name: string;
         };

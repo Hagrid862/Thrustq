@@ -233,7 +233,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 **Groups**
 - Order: **active work first**: In Progress, In Review, Todo, Backlog, Done, Canceled. Pickers, filters, menus and the board keep the workflow order (Backlog → Canceled, [glossary](../product/glossary.md#statuses)).
-- Done and Canceled are **collapsed by default** and can be expanded; the others start expanded. Remembering this across sessions per account is **post-MVP** ([#41](https://github.com/Hagrid862/Thrustq/issues/41)).
+- Done and Canceled are **collapsed by default** and can be expanded; the others start expanded. Remembering this per account is built ([#41](https://github.com/Hagrid862/Thrustq/issues/41), #449): one setting for every list, saved with each toggle, and a list with nothing remembered in the session starts from it ([group collapse state](../architecture/group-collapse-state.md)).
 - Empty groups are hidden in a filtered list.
 
 **`list/group-header`**

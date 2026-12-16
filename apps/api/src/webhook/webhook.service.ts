@@ -54,7 +54,7 @@ export class WebhookService {
     return this.database.transaction(async (tx) => {
       const actor = await this.ownerActor(tx, userId);
       // After the role check: a member is 403 whatever they send.
-      this.assertUrl(input.url);
+      const url = this.canonicalUrl(input.url);
       const teamId = input.teamId ?? null;
       if (teamId) await this.permissions.assertCanSeeTeam(tx, actor, teamId);
       // The id is needed before the row: the secret is bound to it.
@@ -65,7 +65,7 @@ export class WebhookService {
         id,
         workspaceId: actor.workspaceId,
         createdBy: userId,
-        url: input.url,
+        url,
         events: input.events,
         teamId,
         secretEncrypted: encryptWebhookSecret(this.key, id, secret),
@@ -95,13 +95,13 @@ export class WebhookService {
   async update(userId: string, webhookId: string, input: UpdateWebhook): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
       const actor = await this.ownerActor(tx, userId);
-      if (input.url !== undefined) this.assertUrl(input.url);
+      const url = input.url === undefined ? undefined : this.canonicalUrl(input.url);
       await this.lock(tx, actor, webhookId);
       if (input.teamId) await this.permissions.assertCanSeeTeam(tx, actor, input.teamId);
       const [row] = await tx
         .update(webhook)
         .set({
-          ...(input.url !== undefined && { url: input.url }),
+          ...(url !== undefined && { url }),
           ...(input.events !== undefined && { events: input.events }),
           ...(input.teamId !== undefined && { teamId: input.teamId }),
           ...(input.enabled !== undefined && { enabled: input.enabled, disabledReason: null }),
@@ -145,10 +145,13 @@ export class WebhookService {
     });
   }
 
-  /** 400 `validation_failed` on `url`, like a body that does not match its schema. */
-  private assertUrl(url: string): void {
+  /** 400 `validation_failed` on `url`, like a body that does not match its schema. Answers the parsed form, which is what is stored. */
+  private canonicalUrl(url: string): string {
     const problem = webhookUrlProblem(url, this.production);
-    if (problem) throw new ValidationException([{ path: ['url'], message: problem }]);
+    const parsed = problem ? null : URL.parse(url);
+    if (problem || !parsed)
+      throw new ValidationException([{ path: ['url'], message: problem ?? 'Must be an absolute URL' }]);
+    return parsed.href;
   }
 
   /** The person's current workspace, and the check that they are an owner of it (404 for no workspace, 403 for a member). */

@@ -43,4 +43,17 @@ describe('the address of a webhook', () => {
     expect(webhookUrlProblem(longUrl(WEBHOOK_URL_MAX_LENGTH), true)).toBeNull();
     expect(webhookUrlProblem(longUrl(WEBHOOK_URL_MAX_LENGTH + 1), true)).toMatch(/at most 2048/);
   });
+
+  it('refuses spaces, control characters and backslashes, which other parsers read differently', () => {
+    for (const value of [
+      ' https://hooks.example.test/x ',
+      'https://hooks.example.test/x\ny',
+      'https://hooks.example.test/x\ty',
+      'https://hooks.example.test\\@127.0.0.1/',
+      'https://hooks.example.test/\u0000',
+    ])
+      expect(webhookUrlProblem(value, true), JSON.stringify(value)).toMatch(
+        /spaces, control characters or backslashes/,
+      );
+  });
 });

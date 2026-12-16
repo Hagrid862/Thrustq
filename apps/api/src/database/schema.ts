@@ -1087,7 +1087,7 @@ export const apiToken = pgTable(
 /**
  * A webhook (epic #56, P12 to P14): an owner's request to be told about changes of the workspace, or of one team
  * (`team_id` null is the whole workspace). It acts with `created_by`'s visibility at delivery (#443). The signing
- * secret is kept only encrypted (`secret_encrypted`, AES-256-GCM, see `webhooks/webhook-secret.ts`) and shown once,
+ * secret is kept only encrypted (`secret_encrypted`, AES-256-GCM, see `webhook/webhook-secret.ts`) and shown once,
  * at creation and at a rotation. Server-only: it doesn't sync.
  */
 export const webhook = pgTable(

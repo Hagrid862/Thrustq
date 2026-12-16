@@ -112,6 +112,24 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
       ]);
     });
 
+    it('stores the address in its parsed form, and refuses one that parses leniently', async () => {
+      const w = await setup();
+      const { webhook: made } = await make(w.owner, {
+        url: 'https://HOOKS.example.test:443/a/../b',
+        events: ['issue.created'],
+      });
+      expect(made.url).toBe('https://hooks.example.test/b');
+      expect((await row(made.id))?.url).toBe('https://hooks.example.test/b');
+      for (const url of [
+        ' https://hooks.example.test/x',
+        'https://hooks.example.test/x\ny',
+        'https://hooks.example.test\\@127.0.0.1/',
+      ]) {
+        const response = await as(w.owner).create({ url, events: ['issue.created'] });
+        expect(response.status, JSON.stringify(url)).toBe(400);
+      }
+    });
+
     it('stores the secret encrypted only: the key derived from SIGN_IN_CODE_SECRET opens it, the row shows nothing', async () => {
       const w = await setup();
       const { webhook: made, secret } = await make(w.owner);

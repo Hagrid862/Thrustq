@@ -9,9 +9,20 @@ import { WEBHOOK_URL_MAX_LENGTH } from '@thrustq/shared';
  */
 export function webhookUrlProblem(value: string, production: boolean): string | null {
   if (value.length > WEBHOOK_URL_MAX_LENGTH) return `Must be at most ${WEBHOOK_URL_MAX_LENGTH} characters`;
+  // Spaces, control characters and backslashes parse leniently but read differently in other parsers: refuse them, so
+  // the stored string is what `fetch` and the SSRF check will both read the same way.
+  if (hasLenientCharacter(value)) return 'Must not contain spaces, control characters or backslashes';
   const url = URL.parse(value);
   if (!url) return 'Must be an absolute URL';
   if (url.protocol === 'https:') return null;
   if (!production && url.protocol === 'http:' && url.hostname === 'localhost') return null;
   return production ? 'Must start with https://' : 'Must start with https://, or http://localhost in development';
+}
+
+function hasLenientCharacter(value: string): boolean {
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code <= 0x20 || code === 0x7f || character === '\\' || /\s/.test(character)) return true;
+  }
+  return false;
 }

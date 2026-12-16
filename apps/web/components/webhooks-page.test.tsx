@@ -317,6 +317,28 @@ describe('WebhooksPage', () => {
       expect(document.activeElement).toBe(headerCreate());
     });
 
+    it('keeps the dialog open on Escape while the request is on its way, so the secret that answers is not lost', async () => {
+      const { user } = setup();
+      const real = apiMock.getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      apiMock.mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === 'post' && args[1] === '/api/webhooks') await held;
+        return real(...args);
+      });
+      const box = await openCreate(user);
+      await user.type(within(box).getByRole('textbox', { name: 'URL' }), URL_A);
+      await user.click(within(box).getByRole('checkbox', { name: /^Issue created/ }));
+      await user.click(within(box).getByRole('button', { name: 'Create webhook' }));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeNull();
+      release();
+      const field = await within(box).findByRole('textbox', { name: 'Signing secret' });
+      expect((field as HTMLInputElement).value).toBe(SECRET);
+    });
+
     it('sends a team when One team is chosen', async () => {
       const { user } = setup();
       const box = await openCreate(user);

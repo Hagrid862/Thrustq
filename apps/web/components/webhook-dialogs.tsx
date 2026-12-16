@@ -47,11 +47,13 @@ type Props = {
  */
 export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props) {
   const revealing = useRef(false);
+  // A create, edit or rotate request is on its way: its answer holds the secret, so `Esc` waits for it like Cancel does.
+  const pending = useRef(false);
   return (
     <Dialog.Root
       open={state !== null}
       onOpenChange={(next, details) => {
-        if (!next && revealing.current) {
+        if (!next && (revealing.current || pending.current)) {
           details.cancel();
           return;
         }
@@ -71,7 +73,9 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
             'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
           )}
         >
-          {state && <Steps state={state} revealing={revealing} onClose={onClose} onChanged={onChanged} />}
+          {state && (
+            <Steps state={state} revealing={revealing} pending={pending} onClose={onClose} onChanged={onChanged} />
+          )}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -81,11 +85,13 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
 function Steps({
   state,
   revealing,
+  pending,
   onClose,
   onChanged,
 }: {
   state: WebhookDialogState;
   revealing: RefObject<boolean>;
+  pending: RefObject<boolean>;
   onClose: () => void;
   onChanged: (webhook: Webhook) => void;
 }) {
@@ -102,10 +108,12 @@ function Steps({
     setFresh(result);
   };
   if (fresh) return <Reveal fresh={fresh} rotated={state.kind === 'rotate'} onDone={onClose} />;
-  if (state.kind === 'rotate') return <RotateStep webhook={state.webhook} onCancel={onClose} onRotated={made} />;
+  if (state.kind === 'rotate')
+    return <RotateStep webhook={state.webhook} pending={pending} onCancel={onClose} onRotated={made} />;
   return (
     <WebhookForm
       webhook={state.kind === 'edit' ? state.webhook : undefined}
+      pending={pending}
       onCancel={onClose}
       onCreated={made}
       onSaved={(webhook) => {
@@ -166,11 +174,13 @@ function TeamSelect({
 
 function WebhookForm({
   webhook,
+  pending,
   onCancel,
   onCreated,
   onSaved,
 }: {
   webhook: Webhook | undefined;
+  pending: RefObject<boolean>;
   onCancel: () => void;
   onCreated: (made: WebhookWithSecret) => void;
   onSaved: (webhook: Webhook) => void;
@@ -214,6 +224,7 @@ function WebhookForm({
       return;
     }
     running.current = true;
+    pending.current = true;
     setBusy(true);
     setUrlError(undefined);
     setNote(undefined);
@@ -222,6 +233,7 @@ function WebhookForm({
     const body = { url: trimmed, events: ordered, teamId: scope === 'team' ? chosenTeam : null };
     const answer = editing ? await updateWebhook(webhook.id, body) : await createWebhook(body);
     running.current = false;
+    pending.current = false;
     setBusy(false);
     if (!answer.ok) {
       if (answer.trouble.kind === 'invalid-url') {
@@ -318,10 +330,12 @@ function WebhookForm({
 
 function RotateStep({
   webhook,
+  pending,
   onCancel,
   onRotated,
 }: {
   webhook: Webhook;
+  pending: RefObject<boolean>;
   onCancel: () => void;
   onRotated: (made: WebhookWithSecret) => void;
 }) {
@@ -332,10 +346,12 @@ function RotateStep({
   const rotate = async () => {
     if (running.current) return;
     running.current = true;
+    pending.current = true;
     setBusy(true);
     setNote(undefined);
     const answer = await rotateWebhookSecret(webhook.id);
     running.current = false;
+    pending.current = false;
     setBusy(false);
     if (!answer.ok) {
       setNote(troubleText(answer.trouble, 'rotate the secret'));

@@ -141,6 +141,13 @@
       "when": 1797330729994,
       "tag": "0019_add-notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797410842609,
+      "tag": "0020_add-cycle-rollover-activity",
+      "breakpoints": true
     }
   ]
 }

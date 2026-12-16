@@ -100,6 +100,14 @@ describe('selectActivityLine', () => {
     expect(selectActivityLine(q, id('nope'))).toBeNull();
   });
 
+  it('keeps the kind of a rollover, which the line shows without the person, and names the cycle it moved to', () => {
+    const q = query({ activity_event: [event('e1', 'cycle_rollover', 1, { from: null, to: id('gone') })] });
+    expect(selectActivityLine(q, id('e1'))).toMatchObject({
+      kind: 'cycle_rollover',
+      text: 'moved to the next cycle (rollover)',
+    });
+  });
+
   it('names the assignee, the label and the parent from the copy', () => {
     const q = query({
       activity_event: [

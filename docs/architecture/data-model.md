@@ -327,6 +327,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
 | `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
 | `cycle_changed` | `{ from, to }`: cycle IDs or null. When a move to a project of another team clears the cycle: `{ from: null, to: null, reason: 'moved' }`, with no cycle ID, because its readers are the new team's and cycle rows are team data |
+| `cycle_rollover` | `{ from, to }`: cycle IDs, the ended cycle and the running cycle the issue moved to. Written by the cycle job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)), not by a mutation; `actor_id` is `team.cycle_settings_by`. Read as "Moved to Cycle 5 (rollover)", not as that person's change |
 | `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
 | `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |

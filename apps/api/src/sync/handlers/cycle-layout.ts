@@ -89,6 +89,39 @@ export async function layoutCycles(
 }
 
 /**
+ * Adds cycles after the last one until two have not started, and changes nothing that exists. For the scheduler on a day
+ * that belongs to no cycle (a start day was changed and left days between two cycles, open point 1 of cycles.md):
+ * `layoutCycles` would make that day's own cycle out of the next planned one and move its dates, and with it the days
+ * people planned its issues by. Returns the ids it made. Under the team row's lock, like `layoutCycles`.
+ */
+export async function addUpcomingCycles(
+  tx: Transaction,
+  { workspaceId, teamId }: CycleTeam,
+  settings: CycleSettings,
+  today: string,
+): Promise<string[]> {
+  const rows = await tx.select().from(cycle).where(eq(cycle.teamId, teamId)).orderBy(cycle.number);
+  const waiting = rows.filter((row) => row.startsOn > today).length;
+  if (waiting >= CYCLE_UPCOMING_COUNT) return [];
+  let cursor = rows.reduce<string | null>((end, row) => (end === null || row.endsOn > end ? row.endsOn : end), null);
+  if (cursor === null) return [];
+  let numbered = rows.reduce((max, row) => Math.max(max, row.number), 0);
+  const made: string[] = [];
+  for (let count = waiting; count < CYCLE_UPCOMING_COUNT; count++) {
+    const dates = nextCycleDates(cursor, settings);
+    const [created] = await tx
+      .insert(cycle)
+      .values({ workspaceId, teamId, number: ++numbered, ...dates })
+      .returning({ id: cycle.id });
+    if (!created) throw new Error('Cycle insert returned no row');
+    made.push(created.id);
+    cursor = dates.endsOn;
+  }
+  await changes.upsert(tx, 'cycle', made);
+  return made;
+}
+
+/**
  * Deletes the team's cycles that have not started and have no issue, and keeps the rest (P3: the current and past
  * cycles stay readable, and so does an upcoming one that already has issues). Returns the ids it deleted.
  */

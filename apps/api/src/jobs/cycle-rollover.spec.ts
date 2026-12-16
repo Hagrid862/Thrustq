@@ -309,6 +309,52 @@ describe.runIf(hasTestDatabase)('the cycle job', () => {
     });
   });
 
+  describe('a day that belongs to no cycle', () => {
+    // A start day changed from Monday to Wednesday left 21 and 22 December (Monday and Tuesday) between two cycles, as
+    // `team.set_cycle_settings` lays them out: 14 to 20 (ended), 23 to 29 and 30 December to 5 January.
+    async function withGap(planned: number) {
+      const w = await world({ cycleStartWeekday: 3 });
+      const make = (startsOn: string, endsOn: string) =>
+        createCycle(database.db, { workspaceId: w.workspaceId, teamId: w.teamId, startsOn, endsOn });
+      const ended = await make('2026-12-14', '2026-12-20');
+      const next = await make('2026-12-23', '2026-12-29');
+      if (planned > 1) await make('2026-12-30', '2027-01-05');
+      return { w, ended, next };
+    }
+
+    it('leaves the planned cycles where they are and moves the issues to the next one to start', async () => {
+      const { w, ended, next } = await withGap(2);
+      const stuck = await createIssue(database.db, { projectId: w.projectId, cycleId: ended.id });
+      const planned = await createIssue(database.db, { projectId: w.projectId, cycleId: next.id });
+
+      const result = await run('2026-12-21');
+      expect(result).toMatchObject({ cyclesWritten: 0, issuesMoved: 1 });
+      expect(await cyclesOf(w.teamId)).toEqual([
+        [1, '2026-12-14', '2026-12-20'],
+        [2, '2026-12-23', '2026-12-29'],
+        [3, '2026-12-30', '2027-01-05'],
+      ]);
+      expect(await cycleOfIssue(stuck.id)).toBe(next.id);
+      expect(await cycleOfIssue(planned.id)).toBe(next.id);
+      expect(await entriesOf(planned.id)).toEqual([]);
+
+      // Two days later cycle 2 is running: the issue stays, and the cycle after the planned ones is made.
+      expect(await run('2026-12-23')).toMatchObject({ cyclesWritten: 1, issuesMoved: 0 });
+      expect(await cycleOfIssue(stuck.id)).toBe(next.id);
+      expect((await cyclesOf(w.teamId)).at(-1)).toEqual([4, '2027-01-06', '2027-01-12']);
+    });
+
+    it('adds the cycle that is missing after the last one, and moves none of the others', async () => {
+      const { w } = await withGap(1);
+      await run('2026-12-21');
+      expect(await cyclesOf(w.teamId)).toEqual([
+        [1, '2026-12-14', '2026-12-20'],
+        [2, '2026-12-23', '2026-12-29'],
+        [3, '2026-12-30', '2027-01-05'],
+      ]);
+    });
+  });
+
   describe('running again', () => {
     it('changes nothing the second time: no row, no entry and no change', async () => {
       const w = await world();

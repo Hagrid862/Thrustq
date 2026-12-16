@@ -58,7 +58,7 @@ Decided in [#426](https://github.com/Hagrid862/Thrustq/issues/426) (team setting
 
 Decided in [#425](https://github.com/Hagrid862/Thrustq/issues/425) (the job), where P3 says nothing:
 
-16. **After downtime an issue moves straight to the running cycle,** with one entry, from the cycle it was in. The alternative is to hop cycle by cycle, one entry for each cycle that ended in between, which is what a job that never stopped would have written.
+16. **After downtime an issue moves straight to the next cycle,** the first one that has not ended, with one entry, from the cycle it was in. The alternative is to hop cycle by cycle, one entry for each cycle that ended in between, which is what a job that never stopped would have written. On a day that belongs to no cycle (open point 1) that cycle is the next to start, and the job does not turn it into a cycle for that day.
 17. **Issues in an archived project are not rolled over,** because an archived project is read-only: they stay in the ended cycle. The alternative is to move them too.
 18. **A team with cycles off is not rolled over,** and its ended cycles keep their issues. A team that turns cycles on again has them moved by the first run.
 19. **The entry's person is whoever last changed the settings,** even if they have left the workspace or are no longer an owner (the entry then reads like any entry of a former member; the web line shows no name for a rollover anyway).

@@ -182,9 +182,9 @@ Follow-ups collected from reviews:
 
 - Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
 - Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
-- Project view: an in-flight pull can clear the `syncing` flag before the pull that carries a new project lands.
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
 - F15 remove dialog for private projects has no impact endpoint and no issue yet.
+- Project view: `not-found` is shown while offline or in error for a project whose pull has not landed yet (a project created, then the connection drops before the pull).
 
 ## Blocked
 

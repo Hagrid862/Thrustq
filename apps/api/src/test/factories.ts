@@ -12,6 +12,8 @@ import {
   type Cycle,
   comment,
   cycle,
+  type GroupCollapse,
+  groupCollapse,
   type Invitation,
   type Issue,
   type IssueAlias,
@@ -31,6 +33,7 @@ import {
   type NewAssignmentMarker,
   type NewComment,
   type NewCycle,
+  type NewGroupCollapse,
   type NewInvitation,
   type NewIssue,
   type NewIssueAlias,
@@ -554,6 +557,19 @@ export async function createNotificationPreference(
     await db
       .insert(notificationPreference)
       .values({ type: 'commented', inApp: true, email: false, ...overrides })
+      .returning(),
+  );
+}
+
+/** Whether a person closed the group of one status in a workspace: `backlog` closed, unless overridden. */
+export async function createGroupCollapse(
+  db: Client,
+  overrides: Partial<NewGroupCollapse> & Pick<NewGroupCollapse, 'userId' | 'workspaceId'>,
+): Promise<GroupCollapse> {
+  return one(
+    await db
+      .insert(groupCollapse)
+      .values({ status: 'backlog', collapsed: true, ...overrides })
       .returning(),
   );
 }

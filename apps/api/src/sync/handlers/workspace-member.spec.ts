@@ -603,6 +603,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'issue.subscribe',
       'issue.unsubscribe',
       'notification_preference.set',
+      'preference.set_group_collapsed',
     ];
 
     it('lists every implemented mutation as owner-only or open to members', async () => {

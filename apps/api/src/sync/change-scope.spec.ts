@@ -20,6 +20,7 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createGroupCollapse,
   createIssue,
   createIssueAlias,
   createIssueLabel,
@@ -128,6 +129,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const theNotification = await createNotification(db, { issueId: theIssue.id, userId: member.userId });
       const subscription = await createIssueSubscription(db, { issueId: theIssue.id, userId: member.userId });
       const preference = await createNotificationPreference(db, { userId: member.userId, workspaceId });
+      const collapse = await createGroupCollapse(db, { userId: member.userId, workspaceId });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
       if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
       return {
@@ -152,6 +154,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         notification: theNotification,
         subscription,
         preference,
+        collapse,
       };
     }
 
@@ -315,6 +318,12 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ userId: f.member.userId }),
         );
       },
+      // The user scope only, the same (#449).
+      group_collapse: async () => {
+        expect(await upserted('group_collapse', f.collapse.id, f.workspaceId)).toMatchObject(
+          scope({ userId: f.member.userId }),
+        );
+      },
     };
 
     for (const entity of syncEntities) {
@@ -380,6 +389,7 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         'notification',
         'issue_subscription',
         'notification_preference',
+        'group_collapse',
       ]);
       expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
       expect(scopeColumnRules.shared).toMatchObject({ userId: 'maybe', teamId: 'maybe', refProjectId: 'never' });

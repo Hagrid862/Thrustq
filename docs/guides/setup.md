@@ -37,6 +37,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 | Command | What it does |
 | --- | --- |
 | `pnpm check` | Everything CI runs on the code: lint, types, tests, build, bundle budget |
+| `pnpm smoke` | The post-deploy smoke test of a running deployment: needs `SMOKE_BASE_URL` ([Smoke test](#smoke-test)). Not part of `pnpm check` |
 | `pnpm bundle-size` | Compare the built JavaScript with `apps/web/bundle-budget.json` (run after `pnpm build`; see [Performance](performance.md#bundle-budget)) |
 | `pnpm lint` / `pnpm format` | Biome, check / fix |
 | `pnpm typecheck` | TypeScript, all packages and the Railway file |
@@ -99,6 +100,8 @@ Sign-in requests are limited per address and per client IP, confirmations per cl
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
 
 The client IP: the API's peer is `web`, which passes `X-Forwarded-For` on unchanged, and Railway's edge writes the client's address at its end. So production on Railway uses `TRUSTED_PROXY_HOPS=1` (set in `.railway/railway.ts`). Locally, leave it at `0`: the header is ignored and every request counts as the connection's address. Never set it higher than the number of proxies in front of the API, or a client can choose its own address. A limit that counts everyone as one address means the value is too low.
+
+How that was checked (#142), by reading the code: `clientIp` (`apps/api/src/common/client-ip.ts`) takes the entry `TRUSTED_PROXY_HOPS` from the end of `X-Forwarded-For`, and only the sign-in, confirmation, invitation, unsubscribe and failed-token routes use it, always through that function and never the raw header. Tests: `client-ip.spec.ts` (the walk along the header), `sign-in-limits.spec.ts` (a real request with one trusted hop counts the forwarded address and ignores what the client wrote to its left; with none the header is ignored) and `apps/web/lib/api-proxy-forwarding.test.ts`. The last one pins the hop between `web` and `api`: Next's rewrite proxy (next 16.5.0, httpxy without `xfwd`) passes `X-Forwarded-For` on unchanged and only adds `X-Forwarded-Host`, so the entry Railway's edge wrote is still the last. If a Next upgrade changes that, the test fails. What no test can show is how Railway's edge writes the header; that stays the one-off live check in [needs-nikodem](../needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed).
 
 ## Security headers
 
@@ -415,6 +418,31 @@ GitHub holds the code, the pull requests and CI. The issues move from GitHub Iss
 
 Otherwise the job fails and its log says what to add. Editing the body re-runs only this check, not the build. The check is a reminder, not proof: the key pattern also matches `UTF-8` or `SHA-256`, and the reviewer reads the body. The body reaches the script through an environment variable (`PR_BODY`), never inside the shell command, because it is text from whoever opened the pull request. To try it: `PR_BODY='Closes #1' node scripts/check-pr-body/src/main.ts`. Tests: `pnpm --filter @thrustq/check-pr-body test` (part of `pnpm check`). Nobody has to make the check required; Nikodem may add it to the branch protection of `dev` ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)).
 
+## Production variables
+
+Every variable a deployment reads. Set the ones marked **you** in the Railway dashboard (or `railway variables`); `.railway/railway.ts` sets the rest and marks yours with `preserve()`, so `railway config apply` never overwrites them. The API refuses to start in production when a required one is missing or bad, and its log names the variable, never the value. `.env.example` lists the same names, and a test (`scripts/smoke/src/variables.test.ts`) fails when a name in the config, the Railway file or the backup script is missing from it or from this guide.
+
+| Service | Variable | Set by | What it is |
+| --- | --- | --- | --- |
+| `api` | `NODE_ENV` | the image | `production`. Turns on the production checks below. |
+| `api` | `PORT` | `railway.ts` | `3001`. |
+| `api` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. Required. |
+| `api` | `RESEND_API_KEY`, `EMAIL_FROM` | **you** | The mail provider ([Email](#email-resend)). Required; `MAIL_TRANSPORT` defaults to `resend` and `local` is refused. |
+| `api` | `PUBLIC_APP_URL` | **you** | The `web` domain, `https`, an origin only ([Sign-in](#sign-in)). Required. |
+| `api` | `SIGN_IN_CODE_SECRET` | **you** | The HMAC key, 32 characters or more, made once ([Sign-in](#sign-in)). Required. |
+| `api` | `SIGN_IN_ALLOWLIST` | **you** | Optional. Addresses that may sign in and create a workspace without an invitation (D17). Your own belongs here. |
+| `api` | `TRUSTED_PROXY_HOPS` | `railway.ts` | `1` ([Rate limits](#rate-limits)). Required. |
+| `api` | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts` | `30`, the time between SIGTERM and SIGKILL ([Background jobs](#settings)). |
+| `api` | `LOG_LEVEL`, `MAIL_TRANSPORT`, `SIGN_IN_EMAIL_INTERVAL_SECONDS`, `SIGN_IN_EMAIL_LIMIT`, `SIGN_IN_EMAIL_WINDOW_MINUTES`, `SIGN_IN_IP_LIMIT`, `SIGN_IN_IP_WINDOW_MINUTES`, `SIGN_IN_CONFIRM_IP_LIMIT`, `PERSON_REQUEST_LIMIT`, `JOBS_RUNNER`, `JOBS_STOP_TIMEOUT_SECONDS`, `CLEANUP_CRON`, `CLEANUP_TIME_ZONE` | nobody | Optional, with defaults that production uses ([Rate limits](#rate-limits), [Background jobs](#settings)). Set one only to change it. |
+| `api`, `web`, `db-backup` | `RAILWAY_DOCKERFILE_PATH` | `railway.ts` | The Dockerfile each service builds. |
+| `web` | `API_URL` | `railway.ts` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001`, read when `web` is built (`next.config.ts`). |
+| `db-backup` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. |
+| `db-backup` | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | **you** | The R2 bucket the dumps go to ([backups](backups.md#variables-of-the-db-backup-service)). Required. |
+| `db-backup` | `BACKUP_AGE_RECIPIENT`, `BACKUP_ALLOW_UNENCRYPTED` | **you** | Encrypt the dump, or say plain text is fine. One of them is required. |
+| `db-backup` | `R2_ENDPOINT`, `BACKUP_PREFIX` | nobody | Optional. The endpoint is made from `R2_ACCOUNT_ID`; the prefix of the dump names is `daily`. |
+
+The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `api` and nothing else.
+
 ## Secrets
 
 - Local: `.env`, ignored by git. `.env.example` lists the names.
@@ -439,6 +467,42 @@ Nothing is deployed yet, because creating the project starts billing.
 The Railway file type-checks but has not been applied to a real project. If `plan` rejects the region name or the `API_URL` reference, fix it there.
 
 Railway's older `railway.json` files are deprecated and new services can't use them ([Railway docs](https://docs.railway.com/config-as-code)), hence the TypeScript file.
+
+## Smoke test
+
+`pnpm smoke` is a script that checks a running deployment with a few requests and prints one line for each. Run it after a deploy, from your machine. It is not the `smoke` job of CI: that one starts the production images with `compose.smoke.yaml` and checks them before merge. This one checks the real deployment (#142).
+
+```bash
+SMOKE_BASE_URL=https://thrustq.example.com SMOKE_WEB_URL=https://thrustq.example.com pnpm smoke
+```
+
+| Variable | Needed | What it does |
+| --- | --- | --- |
+| `SMOKE_BASE_URL` | yes | The origin where `/api` answers. In production that is the **web** domain, because `api` has no public domain and `web` forwards `/api/*` to it. `https`, an origin only. |
+| `SMOKE_WEB_URL` | no | The web origin. Adds `web` (the page answers 2xx) and, when it differs from `SMOKE_BASE_URL`, `web-proxy` (`/api/health` through `web` reaches a healthy API). |
+| `SMOKE_EMAIL` | no, **off by default** | Adds `sign-in`: asks for a sign-in email for this address. **That sends a real email** and counts against the [rate limits](#rate-limits) of the address (one a minute) and the IP. The check passes on `email_sent` and fails on `invite_only`, so the address must be allowed to sign in (it can be your `SIGN_IN_ALLOWLIST` address). It does not read the inbox: look there yourself. |
+| `SMOKE_SESSION_COOKIE` | no, **off by default** | Adds `pull`: reads `GET /api/auth/me` for the person's workspace, then one `POST /api/sync/pull` from the start and checks the answer against the shared schema (`type: "changes"`). It reads and writes nothing else. Take the value from the browser's developer tools (Application, Cookies, `__Host-thrustq_session`) of a signed-in session, or sign in by hand and copy it. Use the token alone or `name=token`. |
+
+The checks, in order: `health` (`GET /api/health` is 200 and `database` is `ok`), `web`, `web-proxy`, `sign-in` and `pull`. A check that is not asked for says `skip` and why. A failing check does not stop the others. The exit code is 0 when everything that ran passed, 1 when a check failed, and 2 when a setting is wrong (nothing is sent then).
+
+```text
+smoke: API at https://thrustq.example.com, web at https://thrustq.example.com
+ok    health      HTTP 200, database ok (84 ms)
+ok    web         GET / answers HTTP 200 (61 ms)
+skip  web-proxy   SMOKE_BASE_URL is already the web origin
+skip  sign-in     SMOKE_EMAIL is not set; set it to send a real sign-in email to that address
+skip  pull        SMOKE_SESSION_COOKIE is not set; set it to run one sync pull
+smoke: 2 passed, 0 failed, 3 skipped
+```
+
+Secrets:
+
+- The cookie and the address are read from the environment, never from an argument, and are not printed. Set the cookie with `read -rs SMOKE_SESSION_COOKIE && export SMOKE_SESSION_COOKIE`, so it is not in the shell history.
+- A line holds a status, a name and a short reason. No response body is printed, and anything that would repeat the cookie or the address is replaced with `[redacted]`.
+- With `SMOKE_EMAIL` or `SMOKE_SESSION_COOKIE` set, `SMOKE_BASE_URL` must be `https` (plain `http` only for `localhost`), and the script follows no redirect of the API, so neither goes anywhere else.
+- A session cookie works like a password for its 30 days. Sign out in the browser when you are done (that revokes it), or use a session you made for this.
+
+Not covered: that migrations are current. `GET /api/health` answers only whether the database does, so a deploy whose pre-deploy step failed is caught by Railway (the deploy stops) and not by this script. The first check after a deploy is therefore the deployment's status in Railway; this script shows it is serving.
 
 ## Email (Resend)
 

@@ -14,6 +14,7 @@
     "typecheck": "pnpm run prepare:shared && pnpm -r run typecheck && tsc -p .railway/tsconfig.json",
     "test": "pnpm run prepare:shared && pnpm -r run test",
     "bundle-size": "pnpm --filter @thrustq/web bundle-size",
+    "smoke": "pnpm run prepare:shared && pnpm --filter @thrustq/smoke smoke",
     "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run bundle-size",
     "prepare:shared": "pnpm --filter @thrustq/shared build"
   },

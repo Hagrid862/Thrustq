@@ -403,7 +403,7 @@ export class WebhookDelivery implements OnModuleInit {
   private async attempt(delivery: DueDelivery): Promise<void> {
     const [hook] = await this.database.db.select().from(webhook).where(eq(webhook.id, delivery.webhookId));
     // Turned off, or deleted (the row went with it): nothing is sent.
-    if (!hook || !hook.enabled) return void (await this.close(delivery.id, 'skipped:webhook_disabled'));
+    if (!hook?.enabled) return void (await this.close(delivery.id, 'skipped:webhook_disabled'));
     if (!(await this.isOwner(hook))) {
       await this.disable(hook.id, REASON_CREATOR_NOT_OWNER);
       return;

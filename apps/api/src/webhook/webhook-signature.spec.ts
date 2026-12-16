@@ -4,17 +4,17 @@ import { signatureHeader, signatureOf, verifySignature } from './webhook-signatu
 // The vectors were computed outside this code (Python's hmac and hashlib), so the scheme is checked against another
 // implementation, and the guide's Node example is the same computation.
 
-const SECRET = 'whsec_wzWc0dW5mT6Yb7p2uQ3hXkLqR9sVnE4aJ8fGtHyU1Z0';
+const SECRET = 'whsec_test_secret_not_real';
 const T = 1_700_000_000;
 
 describe('the webhook signature', () => {
   it.each([
     [
       '{"id":"0191f3a0-7d2c-7a31-9a52-5b1d3c9e8f10","type":"issue.created"}',
-      'ee47c8f6b3512a672ac300f2645fef560d55183e0848d6eea3955331417a2666',
+      '8c6b53cc6fc6c3667b48174c88c28bf9edb9bf8c0d2f134b74c2b0f610fb1a46',
     ],
-    ['', '58e6b35abb18826a996342cc837adf7630e1b5ae5638b164c922b9b481857d85'],
-    ['{"title":"Café ☕"}', '4c5f2c7f4b44bbf7a53c9f3fbf5fdbc76f3ba52810afdd0e24ab8062261c8b77'],
+    ['', '938d926d32ee19d1afadb74f7ab27a6058d04c6c40b9a5d1304fba09aa3d7f55'],
+    ['{"title":"Café ☕"}', 'c008d2da2ceed8c7a406d90b7b7d40d326568452ae18a58bc797788922cdf7f4'],
   ])('is the HMAC-SHA256 of "t.body" for %j', (body, expected) => {
     expect(signatureOf(SECRET, T, body)).toBe(expected);
     expect(signatureHeader(SECRET, T, body)).toBe(`t=${T},v1=${expected}`);
@@ -23,7 +23,7 @@ describe('the webhook signature', () => {
   it('depends on the secret, the time and the body', () => {
     const base = signatureOf(SECRET, T, '{"a":1}');
     expect(signatureOf(`whsec_other${SECRET.slice(10)}`, T, '{"a":1}')).toBe(
-      '25d61b099c8f5ccbebc07a15d93e470434ca82128ea55c56dbac157838bd994c',
+      'f302b8fa580bcdaae87566b10ae326f8e59534c5406724e964d8e26aca2000e9',
     );
     expect(signatureOf(SECRET, T + 1, '{"a":1}')).not.toBe(base);
     expect(signatureOf(SECRET, T, '{"a":2}')).not.toBe(base);

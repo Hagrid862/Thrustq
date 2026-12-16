@@ -218,6 +218,7 @@ describe('Sidebar', () => {
       scope: 'my_issues' as const,
       project_id: null,
       team_id: null,
+      shared_with_team_id: null,
       filters: {},
       layout: 'list' as const,
       created_at: '2026-12-01T08:00:00.000Z',
@@ -241,12 +242,93 @@ describe('Sidebar', () => {
       expect(screen.queryByRole('link', { name: 'Ana only' })).toBeNull();
     });
 
+    it('keeps a view shared with a team out of "Saved views": it is under "Team views"', () => {
+      const store = sidebarStore({
+        saved_view: [view(id('f1'), 'Mine'), { ...view(id('f2'), 'Shared by me'), shared_with_team_id: TEAM }],
+      });
+      renderSidebar(BEN, store);
+      expect(labels(screen.getByRole('region', { name: 'Saved views' }))).toEqual(['Mine']);
+    });
+
     it('marks the view being shown', () => {
       const viewId = id('f1');
       navigation.pathname = `/acme/views/${viewId}`;
       renderSidebar(BEN, sidebarStore({ saved_view: [view(viewId, 'Urgent bugs')] }));
       expect(screen.getByRole('link', { name: 'Urgent bugs' }).getAttribute('aria-current')).toBe('page');
       expect(screen.getByRole('link', { name: 'My issues' }).getAttribute('aria-current')).toBeNull();
+    });
+  });
+
+  // Views shared with a team (P5, #444).
+  describe('team views', () => {
+    const shared = (viewId: string, name: string, teamId: string, userId = ANA, overrides = {}) => ({
+      id: viewId,
+      user_id: userId,
+      workspace_id: WORKSPACE,
+      name,
+      scope: 'team' as const,
+      project_id: null,
+      team_id: teamId,
+      shared_with_team_id: teamId,
+      filters: {},
+      layout: 'list' as const,
+      created_at: '2026-12-01T08:00:00.000Z',
+      updated_at: '2026-12-01T08:00:00.000Z',
+      ...overrides,
+    });
+
+    it('has no section until a view is shared', () => {
+      renderSidebar(BEN);
+      expect(screen.queryByRole('heading', { name: 'Team views' })).toBeNull();
+    });
+
+    it('lists the views shared with the person’s teams by name with the team, each linking to its page', () => {
+      const store = sidebarStore({
+        saved_view: [
+          shared(id('f1'), 'Urgent bugs', TEAM),
+          shared(id('f2'), 'Alpha', TEAM, BEN),
+          // A team Ben is not in: he is never sent it, and the copy shows none if it were there.
+          shared(id('f3'), 'Apps only', OTHER_TEAM),
+        ],
+      });
+      renderSidebar(BEN, store);
+      const section = screen.getByRole('region', { name: 'Team views' });
+      expect(labels(section)).toEqual(['Alpha, Web', 'Urgent bugs, Web']);
+      expect(
+        within(section)
+          .getByRole('link', { name: /^Alpha\b.*Web$/ })
+          .getAttribute('href'),
+      ).toBe(`/acme/views/${id('f2')}`);
+      expect(screen.queryByRole('link', { name: /Apps only/ })).toBeNull();
+      // The person's own shared view is here, not under Saved views.
+      expect(screen.queryByRole('region', { name: 'Saved views' })).toBeNull();
+    });
+
+    it('lists the views of every team for an owner of the workspace', () => {
+      const store = sidebarStore({
+        saved_view: [shared(id('f1'), 'Web view', TEAM, BEN), shared(id('f3'), 'Apps view', OTHER_TEAM, CAL)],
+      });
+      renderSidebar(ANA, store);
+      expect(labels(screen.getByRole('region', { name: 'Team views' }))).toEqual(['Apps view, Apps', 'Web view, Web']);
+    });
+
+    it('leaves out the view of a project the person cannot see', () => {
+      const secret = sidebarRows.project.find((project) => project.access === 'private' && project.prefix === 'OPS');
+      const store = sidebarStore({
+        saved_view: [
+          shared(id('f1'), 'Ops view', TEAM, ANA, { scope: 'project', team_id: null, project_id: secret?.id }),
+          shared(id('f2'), 'Open view', TEAM),
+        ],
+      });
+      renderSidebar(BEN, store);
+      expect(labels(screen.getByRole('region', { name: 'Team views' }))).toEqual(['Open view, Web']);
+    });
+
+    it('marks the view being shown', () => {
+      const viewId = id('f1');
+      navigation.pathname = `/acme/views/${viewId}`;
+      renderSidebar(BEN, sidebarStore({ saved_view: [shared(viewId, 'Urgent bugs', TEAM)] }));
+      expect(screen.getByRole('link', { name: /^Urgent bugs\b.*Web$/ }).getAttribute('aria-current')).toBe('page');
     });
   });
 

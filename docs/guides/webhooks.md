@@ -101,7 +101,7 @@ createServer(async (request, response) => {
 }).listen(3000);
 ```
 
-Test vector, to check your own code: with the secret `whsec_wzWc0dW5mT6Yb7p2uQ3hXkLqR9sVnE4aJ8fGtHyU1Z0`, `t=1700000000` and the body `{"id":"0191f3a0-7d2c-7a31-9a52-5b1d3c9e8f10","type":"issue.created"}`, the signature is `ee47c8f6b3512a672ac300f2645fef560d55183e0848d6eea3955331417a2666`.
+Test vector, to check your own code: with the secret `whsec_test_secret_not_real`, `t=1700000000` and the body `{"id":"0191f3a0-7d2c-7a31-9a52-5b1d3c9e8f10","type":"issue.created"}`, the signature is `8c6b53cc6fc6c3667b48174c88c28bf9edb9bf8c0d2f134b74c2b0f610fb1a46`.
 
 After you rotate a secret, the old one stops signing **at once**: the next attempt of an event that is being retried is signed with the new one, so change the receiver's copy right after the rotation.
 

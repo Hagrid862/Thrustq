@@ -1,0 +1,405 @@
+{
+  "data": {
+    "issues": {
+      "nodes": [
+        {
+          "id": "5e61383d-a74e-5fcd-a715-6a0396b5f612",
+          "identifier": "ENG-1",
+          "title": "Set up the build pipeline",
+          "description": "Run build, lint and tests on every push.\n\n## Done when\n\n- [x] cache works",
+          "url": "https://linear.app/acme/issue/ENG-1/eng-1",
+          "createdAt": "2026-12-01T09:00:00.000Z",
+          "completedAt": "2026-12-04T16:00:00.000Z",
+          "canceledAt": null,
+          "archivedAt": null,
+          "dueDate": null,
+          "priority": 2,
+          "estimate": 5,
+          "state": {
+            "name": "Done",
+            "type": "completed"
+          },
+          "team": {
+            "key": "ENG",
+            "name": "Engineering"
+          },
+          "project": {
+            "name": "Platform"
+          },
+          "cycle": {
+            "number": 3,
+            "name": null,
+            "startsAt": "2026-11-30T00:00:00.000Z",
+            "endsAt": "2026-12-14T00:00:00.000Z"
+          },
+          "assignee": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "creator": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "parent": null,
+          "labels": {
+            "nodes": [
+              {
+                "name": "Infra",
+                "color": "#26b5ce",
+                "parent": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [
+              {
+                "type": "blocks",
+                "issue": {
+                  "identifier": "ENG-1"
+                },
+                "relatedIssue": {
+                  "identifier": "ENG-4"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [
+              {
+                "id": "6b0720b5-4214-59cb-8a21-6ee3a065c783",
+                "body": "Pipeline runs on every push now.\n\n- cached installs\n- one lint job",
+                "createdAt": "2026-12-02T10:15:00.000Z",
+                "url": "https://linear.app/acme/issue/ENG-1#comment-6b0720b5",
+                "parent": null,
+                "user": {
+                  "name": "Ada Lovelace",
+                  "displayName": "ada"
+                },
+                "botActor": null,
+                "externalUser": null
+              },
+              {
+                "id": "e9cc3f5d-1c25-546a-8beb-cf62a1e77f97",
+                "body": "Thanks, merging after the cache key is checked.",
+                "createdAt": "2026-12-03T08:40:00.000Z",
+                "url": "https://linear.app/acme/issue/ENG-1#comment-e9cc3f5d",
+                "parent": {
+                  "id": "6b0720b5-4214-59cb-8a21-6ee3a065c783"
+                },
+                "user": {
+                  "name": "Grace Hopper",
+                  "displayName": "grace"
+                },
+                "botActor": null,
+                "externalUser": null
+              },
+              {
+                "id": "0217ff26-6ddb-5c59-a370-045216683c24",
+                "body": "Deployed to staging by the release bot.",
+                "createdAt": "2026-12-03T09:00:00.000Z",
+                "url": "https://linear.app/acme/issue/ENG-1#comment-0217ff26",
+                "parent": null,
+                "user": null,
+                "botActor": {
+                  "name": "Release bot"
+                },
+                "externalUser": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        },
+        {
+          "id": "3d320c13-c07b-5484-b549-cc1b731a5b0d",
+          "identifier": "ENG-2",
+          "title": "Cache the install step",
+          "description": "Restore `node_modules` from the lockfile hash.",
+          "url": "https://linear.app/acme/issue/ENG-2/eng-2",
+          "createdAt": "2026-12-01T09:30:00.000Z",
+          "completedAt": null,
+          "canceledAt": null,
+          "archivedAt": null,
+          "dueDate": "2026-12-20",
+          "priority": 3,
+          "estimate": 2,
+          "state": {
+            "name": "In Review",
+            "type": "started"
+          },
+          "team": {
+            "key": "ENG",
+            "name": "Engineering"
+          },
+          "project": {
+            "name": "Platform"
+          },
+          "cycle": null,
+          "assignee": {
+            "name": "Grace Hopper",
+            "displayName": "grace"
+          },
+          "creator": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "parent": {
+            "identifier": "ENG-1"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "Bug",
+                "color": "#eb5757",
+                "parent": {
+                  "name": "Type"
+                }
+              },
+              {
+                "name": "Infra",
+                "color": "#26b5ce",
+                "parent": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [
+              {
+                "type": "duplicate",
+                "issue": {
+                  "identifier": "ENG-3"
+                },
+                "relatedIssue": {
+                  "identifier": "ENG-2"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        },
+        {
+          "id": "bd9d1268-4e34-56ce-9078-1ff5d3745f8e",
+          "identifier": "ENG-3",
+          "title": "Cache installs per branch",
+          "description": "Same as ENG-2.",
+          "url": "https://linear.app/acme/issue/ENG-3/eng-3",
+          "createdAt": "2026-12-01T09:45:00.000Z",
+          "completedAt": null,
+          "canceledAt": "2026-12-02T09:00:00.000Z",
+          "archivedAt": null,
+          "dueDate": null,
+          "priority": 0,
+          "estimate": null,
+          "state": {
+            "name": "Duplicate",
+            "type": "canceled"
+          },
+          "team": {
+            "key": "ENG",
+            "name": "Engineering"
+          },
+          "project": {
+            "name": "Platform"
+          },
+          "cycle": null,
+          "assignee": null,
+          "creator": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "parent": {
+            "identifier": "ENG-1"
+          },
+          "labels": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [
+              {
+                "type": "duplicate",
+                "issue": {
+                  "identifier": "ENG-3"
+                },
+                "relatedIssue": {
+                  "identifier": "ENG-2"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        },
+        {
+          "id": "328d4fc7-1427-5993-8f9d-66741a2153a7",
+          "identifier": "ENG-4",
+          "title": "Login page is slow",
+          "description": "First paint takes 6 s on a slow connection.",
+          "url": "https://linear.app/acme/issue/ENG-4/login-page-is-slow",
+          "createdAt": "2026-12-04T11:00:00.000Z",
+          "completedAt": null,
+          "canceledAt": null,
+          "archivedAt": null,
+          "dueDate": null,
+          "priority": 1,
+          "estimate": null,
+          "state": {
+            "name": "Triage",
+            "type": "triage"
+          },
+          "team": {
+            "key": "ENG",
+            "name": "Engineering"
+          },
+          "project": null,
+          "cycle": null,
+          "assignee": null,
+          "creator": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "parent": null,
+          "labels": {
+            "nodes": [
+              {
+                "name": "Bug",
+                "color": "#eb5757",
+                "parent": {
+                  "name": "Type"
+                }
+              },
+              {
+                "name": "good first issue",
+                "color": "#4cb782",
+                "parent": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [
+              {
+                "type": "blocks",
+                "issue": {
+                  "identifier": "ENG-1"
+                },
+                "relatedIssue": {
+                  "identifier": "ENG-4"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [
+              {
+                "id": "a96dc2f4-b253-5c64-85a7-d6e21ee1eef4",
+                "body": "Reproduced on a throttled connection: 6 s to first paint.",
+                "createdAt": "2026-12-05T12:00:00.000Z",
+                "url": "https://linear.app/acme/issue/ENG-4#comment-a96dc2f4",
+                "parent": null,
+                "user": {
+                  "name": "Grace Hopper",
+                  "displayName": "grace"
+                },
+                "botActor": null,
+                "externalUser": null
+              },
+              {
+                "id": "ce293942-a9f1-5bde-a602-299704ec050b",
+                "body": "It is the avatar request, see the trace.",
+                "createdAt": "2026-12-05T12:30:00.000Z",
+                "url": "https://linear.app/acme/issue/ENG-4#comment-ce293942",
+                "parent": null,
+                "user": {
+                  "name": "Ada Lovelace",
+                  "displayName": "ada"
+                },
+                "botActor": null,
+                "externalUser": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": true,
+              "endCursor": "comment-cursor-2"
+            }
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": true,
+        "endCursor": "issues-cursor-2"
+      }
+    }
+  }
+}

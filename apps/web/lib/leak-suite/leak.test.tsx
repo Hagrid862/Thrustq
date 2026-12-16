@@ -66,13 +66,25 @@ const IN_SECRET = ['zq-secret', 'zq-mine-secret', 'zq-moved-in', 'SECR'];
 const IN_ARCHIVED = ['zq-archived', 'ARCH'];
 const IN_OTHER_TEAM = ['zq-other', 'OTHR'];
 const IN_OPEN = ['zq-open', 'zq-mine-open', 'zq-moved-out', 'OPEN'];
+/** Views shared with a team (#444): the other team's, and the one of the private project, which also needs the project. */
+const SHARED_OTHER = ['zq-view-shared-other'];
+const SHARED_SECRET = ['zq-view-shared-secret'];
+const SHARED_OPEN = ['zq-view-shared-open'];
 
 /** What each person may not hold. The owner may hold everything. */
 const HIDDEN: Record<string, string[]> = {
   [OLGA]: [],
-  [ANA]: [...IN_OTHER_TEAM],
-  [BEN]: [...IN_SECRET, ...IN_ARCHIVED, ...IN_OTHER_TEAM],
-  [CAL]: [...IN_SECRET, ...IN_ARCHIVED, ...IN_OTHER_TEAM, ...IN_OPEN],
+  [ANA]: [...IN_OTHER_TEAM, ...SHARED_OTHER],
+  [BEN]: [...IN_SECRET, ...IN_ARCHIVED, ...IN_OTHER_TEAM, ...SHARED_OTHER, ...SHARED_SECRET],
+  [CAL]: [
+    ...IN_SECRET,
+    ...IN_ARCHIVED,
+    ...IN_OTHER_TEAM,
+    ...IN_OPEN,
+    ...SHARED_OTHER,
+    ...SHARED_SECRET,
+    ...SHARED_OPEN,
+  ],
 };
 const NAME: Record<string, string> = { [OLGA]: 'the owner', [ANA]: 'Ana', [BEN]: 'Ben', [CAL]: 'Cal' };
 /** What the person may hold, so that a copy that holds nothing at all can't pass. */
@@ -293,7 +305,8 @@ describe('client leak suite: search and the command menu', () => {
     await screen.findByRole('dialog', { name: 'Command menu' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
     await user.keyboard('zq-secret-title');
-    expect(await screen.findByText('Secret zq-secret-title')).toBeTruthy();
+    // The typed word is marked in the title (#460), so the title is in several nodes: the option's name is the whole.
+    expect(await screen.findByRole('option', { name: /Secret zq-secret-title/ })).toBeTruthy();
   });
 });
 
@@ -439,9 +452,10 @@ describe('client leak suite: saved views', () => {
     renderIn(client, <SavedViewPage workspace="acme" viewId={viewId} />);
   const notFound = () => screen.queryByRole('heading', { level: 1, name: 'Not found' });
 
-  it('a view is its owner’s only: nobody else holds it, and its address is Not found for everyone else, the owner of the workspace too', async () => {
+  it('a personal view is its owner’s only: nobody else holds it, and its address is Not found for everyone else, the owner of the workspace too', async () => {
+    const personal = new Set<string>([VIEWS.anaSecret, VIEWS.benTeam]);
     for (const client of await everyone()) {
-      const holds = [...client.store.confirmed.saved_view.keys()];
+      const holds = [...client.store.confirmed.saved_view.keys()].filter((viewId) => personal.has(viewId));
       const mine = client.person === ANA ? [VIEWS.anaSecret] : client.person === BEN ? [VIEWS.benTeam] : [];
       expect(holds.sort(), NAME[client.person]).toEqual(mine);
       expect(textOf(client.store).includes('zq-view-secret')).toBe(client.person === ANA);
@@ -452,6 +466,67 @@ describe('client leak suite: saved views', () => {
       await waitFor(() => expect(notFound(), NAME[person]).not.toBeNull());
       expect(document.body.textContent?.includes('zq-view-secret')).toBe(false);
     }
+  });
+
+  // Shared with a team (#444, P5): the team's people receive it, the owners too, and nobody else.
+  it('a view shared with a team is held by the team and the owners only, and the one of the private project by those who also see the project', async () => {
+    const shared = [VIEWS.sharedOpen, VIEWS.sharedSecret, VIEWS.sharedOther];
+    const held = async (person: string) =>
+      [...(await openClient(server, person)).store.confirmed.saved_view.keys()]
+        .filter((viewId) => shared.includes(viewId as never))
+        .sort();
+    expect(await held(OLGA), 'the owner').toEqual([...shared].sort());
+    expect(await held(ANA), 'Ana, in the team and the private project').toEqual(
+      [VIEWS.sharedOpen, VIEWS.sharedSecret].sort(),
+    );
+    expect(await held(BEN), 'Ben, in the team, not in the private project').toEqual([VIEWS.sharedOpen]);
+    expect(await held(CAL), 'Cal, in no team').toEqual([]);
+  });
+
+  it('a person outside the team has no address for a shared view: Not found, and nothing of it on the page', async () => {
+    for (const [person, viewId, hidden] of [
+      [CAL, VIEWS.sharedOpen, 'zq-view-shared-open'],
+      [BEN, VIEWS.sharedSecret, 'zq-view-shared-secret'],
+      [ANA, VIEWS.sharedOther, 'zq-view-shared-other'],
+    ] as const) {
+      cleanup();
+      viewPage(await openClient(server, person), viewId);
+      await waitFor(() => expect(notFound(), NAME[person]).not.toBeNull());
+      expect(document.body.textContent?.includes(hidden)).toBe(false);
+    }
+  });
+
+  it('a shared view lists only the issues its reader can see, whatever its creator sees', async () => {
+    // Ana made the view of the private project; Ben is in the team and holds neither the view nor an issue of it. A view of
+    // the team shared by Ben lists, for Ana, the issues of the team's projects she sees.
+    const ana = await openClient(server, ANA);
+    viewPage(ana, VIEWS.sharedOpen);
+    await screen.findByText('View zq-view-shared-open');
+    expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull();
+    const text = document.body.textContent ?? '';
+    for (const needle of IN_OTHER_TEAM) expect(text.includes(needle), `"${needle}" on the shared view`).toBe(false);
+  });
+
+  it('leaving the team takes the shared views away with the next pull, the person’s own included, and keeps a personal one', async () => {
+    const ben = await openClient(server, BEN);
+    expect(ben.store.confirmed.saved_view.has(VIEWS.sharedOpen)).toBe(true);
+    server.removeFromTeam(T, BEN);
+    expect((await ben.engine.pull()).status).toBe('pulled');
+    expect(ben.store.confirmed.saved_view.has(VIEWS.sharedOpen)).toBe(false);
+    expect(textOf(ben.store).includes('zq-view-shared')).toBe(false);
+    // His personal view of the team is his, whether or not he is still in the team (F19).
+    expect(ben.store.confirmed.saved_view.has(VIEWS.benTeam)).toBe(true);
+  });
+
+  it('losing the private project takes a shared view of it away, the creator’s own too', async () => {
+    const ana = await openClient(server, ANA);
+    expect(ana.store.confirmed.saved_view.has(VIEWS.sharedSecret)).toBe(true);
+    server.removeFromProject(SECRET, ANA);
+    expect((await ana.engine.pull()).status).toBe('pulled');
+    expect(ana.store.confirmed.saved_view.has(VIEWS.sharedSecret)).toBe(false);
+    expect(textOf(ana.store).includes('zq-view-shared-secret')).toBe(false);
+    // Her personal view of the project stays and matches nothing (F19).
+    expect(ana.store.confirmed.saved_view.has(VIEWS.anaSecret)).toBe(true);
   });
 
   it('a view of the private project lists its issues for its owner', async () => {

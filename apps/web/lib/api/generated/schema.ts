@@ -1048,6 +1048,8 @@ export interface components {
                     scope: "project" | "team" | "my_issues";
                     project_id: string | null;
                     team_id: string | null;
+                    /** @default null */
+                    shared_with_team_id: string | null;
                     filters: {
                         /** @enum {number} */
                         version: 2;
@@ -1943,6 +1945,11 @@ export interface components {
             saved_view_id: string;
         };
         "SyncMutationResult.saved_view.delete": Record<string, never>;
+        "SyncMutationArgs.saved_view.set_sharing": {
+            saved_view_id: string;
+            team_id: string | null;
+        };
+        "SyncMutationResult.saved_view.set_sharing": Record<string, never>;
         "SyncMutationArgs.notification.mark_read": {
             notification_id: string;
         };
@@ -5932,6 +5939,10 @@ export interface operations {
                                 /** @enum {string} */
                                 field: "description" | "comment";
                                 snippet: string;
+                                ranges?: {
+                                    start: number;
+                                    end: number;
+                                }[];
                             } | null;
                             moved_from: string | null;
                         }[];

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { clearGroupMemory } from './list/group-memory';
 import {
   findSelection,
   moveSelection,
@@ -14,9 +15,10 @@ import { useShortcut } from './shortcuts/hooks';
 /** Selections by `memoryKey`, so they survive opening an issue and coming back (F9). Gone on reload. */
 const memory = new Map<string, Selection>();
 
-/** Forgets every remembered selection: a test starts from none. */
+/** Forgets every remembered selection, and the open groups of the lists with them: a test starts from none. */
 export function clearSelectionMemory() {
   memory.clear();
+  clearGroupMemory();
 }
 
 type Options = {

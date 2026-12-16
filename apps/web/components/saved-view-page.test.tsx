@@ -34,6 +34,7 @@ function savedView(overrides: Partial<SyncRow<'saved_view'>> = {}): SyncRow<'sav
     scope: 'team',
     project_id: null,
     team_id: TEAM,
+    shared_with_team_id: null,
     filters: { status: ['todo'] },
     layout: 'list',
     created_at: '2026-12-01T08:00:00.000Z',
@@ -160,6 +161,7 @@ describe('SavedViewPage', () => {
       const items = await menu(user);
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
+        'Share with team',
         'Delete view',
       ]);
     });
@@ -243,6 +245,73 @@ describe('SavedViewPage', () => {
         screen.getAllByRole('banner')[0]?.querySelector('button[aria-label="Create issue"]') as HTMLElement,
       );
       expect(createIssue.open).toHaveBeenCalledWith({ projectId: WEB });
+    });
+  });
+
+  // Shared views (P5, #444).
+  describe('a view shared with a team', () => {
+    const shared = (overrides: Partial<SyncRow<'saved_view'>> = {}) =>
+      savedView({ shared_with_team_id: TEAM, ...overrides });
+
+    it('offers the creator Share with team, which asks first and names the team, then shares it', async () => {
+      const { user, mutate } = open();
+      await user.click((await menu(user)).getByRole('menuitem', { name: 'Share with team' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Share “Todo in Web” with Web?' });
+      expect(dialog.textContent).toContain('only you can change it');
+      expect(mutate).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(mutate).not.toHaveBeenCalled();
+
+      await user.click((await menu(user)).getByRole('menuitem', { name: 'Share with team' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Share with team' }));
+      await waitFor(() =>
+        expect(mutate).toHaveBeenCalledWith('saved_view.set_sharing', { saved_view_id: VIEW, team_id: TEAM }),
+      );
+    });
+
+    it('does not offer Share with team for My issues, which has no team', async () => {
+      const { user } = open({ view: savedView({ scope: 'my_issues', team_id: null }) });
+      const items = await menu(user);
+      expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        'Save as new view',
+        'Delete view',
+      ]);
+    });
+
+    it('offers the creator of a shared view Stop sharing instead, which asks first, then makes it personal', async () => {
+      const { user, mutate } = open({ view: shared() });
+      const items = await menu(user);
+      expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        'Save as new view',
+        'Stop sharing',
+        'Delete view',
+      ]);
+      await user.click(items.getByRole('menuitem', { name: 'Stop sharing' }));
+      expect(mutate).not.toHaveBeenCalled();
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop sharing' }));
+      await waitFor(() =>
+        expect(mutate).toHaveBeenCalledWith('saved_view.set_sharing', { saved_view_id: VIEW, team_id: null }),
+      );
+    });
+
+    it('says in the delete question that the team loses it', async () => {
+      const { user } = open({ view: shared() });
+      await user.click((await menu(user)).getByRole('menuitem', { name: 'Delete view' }));
+      expect((await screen.findByRole('alertdialog')).textContent).toContain('leaves Team views for everyone in Web');
+    });
+
+    it('opens for a person it is shared with, who can only save it as a view of their own', async () => {
+      const { user, mutate } = open({ view: shared({ user_id: ANA }) });
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Todo in Web');
+      // The issues are the ones the viewer sees, whatever the creator sees.
+      expect(rowTitles().sort()).toEqual(['Plan the quarter', 'Rotate keys', 'Wind it down']);
+      const items = await menu(user);
+      expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Save as new view']);
+      await user.keyboard('{Escape}');
+      // Changing the filters changes what they see, never the view: there is no Update view.
+      await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
+      expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull();
+      expect(mutate).not.toHaveBeenCalled();
     });
   });
 });

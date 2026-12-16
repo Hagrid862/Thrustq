@@ -65,6 +65,16 @@ export function uuid7Timestamp(id: string): string {
   return new Date(ms).toISOString();
 }
 
+/**
+ * The team a saved view can be shared with: its own team, or the team of its project (P5). `null` for My issues, and
+ * for a project view whose project is not in the view, where the server decides.
+ */
+export function savedViewTeamId(view: SyncView, saved: SyncRow<'saved_view'>): string | null {
+  if (saved.scope === 'team') return saved.team_id;
+  if (saved.scope === 'project' && saved.project_id) return view.get('project', saved.project_id)?.team_id ?? null;
+  return null;
+}
+
 /** The local ID of an `issue_label` row a mutation adds. The pull brings the server's row, which replaces it. */
 export function optimisticIssueLabelId(mutationId: string, labelId: string): string {
   return `${mutationId}:${labelId}`;
@@ -333,15 +343,18 @@ export const optimisticMutators: OptimisticMutators = {
       scope: args.scope,
       project_id: args.scope === 'project' ? args.project_id : null,
       team_id: args.scope === 'team' ? args.team_id : null,
+      shared_with_team_id: null,
       filters: args.filters,
       layout: args.layout,
       created_at: at,
       updated_at: at,
     });
   },
-  'saved_view.update': (view, args, { at }) => {
+  // A shared view is in the copy of the whole team, but only its creator changes it (P5): the server answers
+  // `forbidden` to anybody else, so the view is left alone here.
+  'saved_view.update': (view, args, { userId, at }) => {
     const saved = view.get('saved_view', args.saved_view_id);
-    if (!saved) return;
+    if (!saved || saved.user_id !== userId) return;
     view.put('saved_view', {
       ...saved,
       name: args.name ?? saved.name,
@@ -350,7 +363,18 @@ export const optimisticMutators: OptimisticMutators = {
       updated_at: at,
     });
   },
-  'saved_view.delete': (view, args) => view.delete('saved_view', args.saved_view_id),
+  'saved_view.delete': (view, args, { userId }) => {
+    if (view.get('saved_view', args.saved_view_id)?.user_id === userId) view.delete('saved_view', args.saved_view_id);
+  },
+  // Only the person's own view, and only the team it belongs to: what the server accepts. Anything else the server
+  // answers `forbidden`, `not_found` or `validation_failed`, so the view is left alone here (#444).
+  'saved_view.set_sharing': (view, args, { userId, at }) => {
+    const saved = view.get('saved_view', args.saved_view_id);
+    if (!saved || saved.user_id !== userId) return;
+    if (args.team_id !== null && args.team_id !== savedViewTeamId(view, saved)) return;
+    if (saved.shared_with_team_id === args.team_id) return;
+    view.put('saved_view', { ...saved, shared_with_team_id: args.team_id, updated_at: at });
+  },
   // Notifications: only the person's own rows, and only the ones the view has: a notification the person can't see is
   // not in it, and the server answers `not_found` for it.
   'notification.mark_read': (view, args, { userId, at }) => setRead(view, userId, at, args.notification_id),

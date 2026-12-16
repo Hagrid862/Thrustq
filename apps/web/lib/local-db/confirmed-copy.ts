@@ -71,10 +71,19 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
     // References from issues the person still sees (spike finding 1).
     await db.activity_event_ref.where('project_id').anyOf(projects).delete();
     await db.issue_alias.where('project_id').anyOf(projects).delete();
+    // A view shared with a team (#444) is delivered with its project too: a person who loses the project loses it. A
+    // personal view of the project stays (F19).
+    await db.saved_view
+      .where('project_id')
+      .anyOf(projects)
+      .filter((view) => view.shared_with_team_id !== null)
+      .delete();
   }
   if (teams.length > 0) {
     await db.team_member.where('team_id').anyOf(teams).delete();
     await db.cycle.where('team_id').anyOf(teams).delete();
+    // The views shared with the team, the person's own included: they are delivered with the team (#444).
+    await db.saved_view.where('shared_with_team_id').anyOf(teams).delete();
     await db.team.bulkDelete(teams);
   }
 }

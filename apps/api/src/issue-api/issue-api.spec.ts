@@ -1008,6 +1008,11 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(found.map((hit) => hit.match?.field ?? null)).toEqual([null, null, 'description', 'comment']);
       expect(found[2]?.match?.snippet).toContain('needle');
       expect(found[3]?.match?.snippet).toContain('Needle');
+      // The ranges are where the word is in the snippet, for a client to mark it.
+      for (const hit of [found[2], found[3]]) {
+        const marks = hit?.match?.ranges?.map(({ start, end }) => hit.match?.snippet.slice(start, end).toLowerCase());
+        expect(marks).toEqual(['needle']);
+      }
       const byKey = searchResultSchema.parse((await get(`${base()}/search?q=${keyed.key.toLowerCase()}`)).body).items;
       expect(byKey[0]?.issue.id).toBe(keyed.id);
       const byNumber = searchResultSchema.parse((await get(`${base()}/search?q=${keyed.number}`)).body).items;

@@ -8,7 +8,7 @@ import { resetViewAddress, useIssueFilters } from '../lib/filters/use-issue-filt
 import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
 import { routes } from '../lib/routes';
 import { useViewLayout } from '../lib/saved-views/layout-param';
-import { filterFieldsOf, fromStoredFilters, isChanged, targetOf } from '../lib/saved-views/model';
+import { filterFieldsOf, fromStoredFilters, isChanged, shareableTeamId, targetOf } from '../lib/saved-views/model';
 import { useSavedViewActions } from '../lib/saved-views/use-saved-view-actions';
 import {
   type IssueScope,
@@ -44,14 +44,16 @@ type Props = {
 /**
  * A saved view (F19, #129): the list or board of its scope with the filters it stores. It reads the person's own copy,
  * so it opens offline. A view that isn't in the copy is Not found like one that doesn't exist (D3), once the copy has had
- * its first pull; somebody else's view is never in the copy at all.
+ * its first pull; somebody else's personal view is never in the copy at all. A view somebody shared with a team of the
+ * person (P5, #444) is: the person sees it, with the issues they can see, and only its creator changes it.
  */
 export function SavedViewPage({ workspace, viewId }: Props) {
   const identity = useSyncIdentity();
   const storeStatus = useStoreStatus();
   const sync = useSyncStatus();
   const row = useRow('saved_view', viewId);
-  const view = row && row.user_id === identity?.userId ? row : undefined;
+  // The person's own, or one shared with a team (the server sends no other; this is the second guard).
+  const view = row && (row.user_id === identity?.userId || row.shared_with_team_id !== null) ? row : undefined;
 
   const { kind } = projectViewState({
     identified: identity !== null,
@@ -115,6 +117,12 @@ function SavedViewBody({
   const project = useRow('project', view.project_id);
   const team = useTeamOfPerson(view.team_id ?? '', userId);
   const parent = useParentPath(workspace, view, userId);
+  // Sharing (P5, #444): only the creator shares, edits and deletes. The team a view can be shared with is the one it is
+  // of, or its project's.
+  const creator = view.user_id === userId;
+  const shareableId = shareableTeamId(view, project?.team_id ?? null);
+  const shareableTeam = useRow('team', shareableId ?? '');
+  const sharedWithTeam = useRow('team', view.shared_with_team_id ?? '');
 
   // The scope of what the view lists. A lost project or team has no issues in the copy, so it lists none (F19).
   const scope = useMemo<IssueScope>(() => {
@@ -150,6 +158,9 @@ function SavedViewBody({
     if (!(await actions.remove(view.id))) setLeaving(false);
   };
 
+  const setSharing = async (teamId: string | null) => {
+    await actions.setSharing(view.id, teamId);
+  };
   const menu = (
     <SavedViewMenu
       workspace={workspace}
@@ -157,6 +168,12 @@ function SavedViewBody({
       target={target}
       filters={filterState.filters}
       layout={savedLayout}
+      sharing={{
+        creator,
+        sharedWith: sharedWithTeam ? { id: sharedWithTeam.id, name: sharedWithTeam.name } : null,
+        shareable: shareableTeam ? { id: shareableTeam.id, name: shareableTeam.name } : null,
+        onSetSharing: setSharing,
+      }}
       onDelete={remove}
     />
   );
@@ -219,7 +236,7 @@ function SavedViewBody({
               onOpenPanel={panel.show}
               keepWithoutChips
               actions={
-                changed ? (
+                changed && creator ? (
                   <Button
                     variant="text"
                     size="small"

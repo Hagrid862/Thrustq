@@ -173,6 +173,9 @@ export const syncRowSchemas = {
     scope: savedViewScopeSchema,
     project_id: uuidSchema.nullable(),
     team_id: uuidSchema.nullable(),
+    // The team the view is shared with (P5, #444); null while it is personal. A row without the key, from a server
+    // before it, reads as personal.
+    shared_with_team_id: uuidSchema.nullable().default(null),
     // A response: a shape this build doesn't know reads as no filters rather than failing the pull.
     filters: z.union([issueFilterSchema, z.object(legacySavedViewFiltersSchema.shape)]),
     layout: savedViewLayoutSchema,

@@ -68,7 +68,7 @@ const READ_PATHS: readonly ReadPath[] = [
     name: 'My issues and the new marker: the person’s own, and only while they see the project',
     reads: entities('assignment_marker', 'issue'),
   },
-  { name: 'saved views: the owner’s only', reads: entities('saved_view') },
+  { name: 'saved views: the owner’s, or the people of the team they are shared with', reads: entities('saved_view') },
   {
     name: 'Inbox, subscriptions and notification switches: the person’s own, and only about issues they see',
     reads: entities('notification', 'issue_subscription', 'notification_preference'),

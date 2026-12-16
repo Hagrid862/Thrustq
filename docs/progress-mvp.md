@@ -134,7 +134,7 @@ For the orchestrator, after a restart:
 | 065.1 | #198 Filter model, URL state, chips | #336 | Attempts #331 and #333 closed (conflicts) |
 | 058.2 | #194 Command menu issue actions | #335 | Attempt #330 closed (conflict). No Create label in the label step |
 | 065.2 | #199 Filters panel | #338 | |
-| 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; no highlighting of matched words |
+| 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; matched words are marked since #460 |
 | 067.1 | #200 Offline and syncing indicator in the shell | #339 | Sidebar footer only; nothing visible when the sidebar is collapsed or below 1024 px |
 | 067.2 | #201 One needs-a-connection guard, rejected and purged notices | #345 | |
 | 070 | #127 Copy issue ID, link and prompt | #349 | Also mounts the toast viewport in the root layout (toasts never showed before) |
@@ -162,7 +162,7 @@ For the orchestrator, after a restart:
 | 079.1 | #213 Playwright harness on the production images | #377 | `apps/e2e`, CI job `e2e` |
 | 079.2 | #214 E2E: team, project and invitation flows | #388 | Success criteria 3 and 4 checked |
 | 080.1 | #215 E2E: two-person loop, keyboard only | #399 | Attempt #396 closed. Added the Comment and Switch to board / list commands |
-| 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker: reload while offline fails (known gap) |
+| 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker then: reload while offline failed (known gap, closed by #457, [offline shell](guides/offline-shell.md)) |
 | 081.1 | #217 Automated axe checks in E2E | #394 | Experimental rule `label-content-name-mismatch` was off; on again in #391 |
 | 081.2 | #218 Manual accessibility checklist | #392 | `docs/design/accessibility-checklist.md`; no screen reader run |
 | — | #389 Announce own property changes | #395 | Found by #218 |
@@ -182,9 +182,7 @@ Follow-ups collected from reviews:
 
 - Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
 - Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
-- Filters: a keyboard drag announcement does not mention a card hidden by the active filter.
 - Project view: an in-flight pull can clear the `syncing` flag before the pull that carries a new project lands.
-- Group open state in the list resets (selection inside an opened group is not restored after `Esc`).
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
 - F15 remove dialog for private projects has no impact endpoint and no issue yet.
 

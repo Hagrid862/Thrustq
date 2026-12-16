@@ -116,6 +116,33 @@ describe('applyPull', () => {
     expect(store.rows('team')).toHaveLength(0);
   });
 
+  // Views shared with a team (#444) are delivered with the team, and with the project of a view of one.
+  it('purges the views shared with a lost team, the person’s own included, and keeps their personal ones', async () => {
+    await both(
+      pull('1050', [
+        upsert('saved_view', rows.savedView(id('f1'), { shared_with_team_id: TEAM })),
+        upsert('saved_view', rows.savedView(id('f2'), { user_id: id('a9'), shared_with_team_id: TEAM })),
+        upsert('saved_view', rows.savedView(id('f3'))),
+      ]),
+    );
+    await both(pull('1051', [], { purge: { teams: [TEAM] } }));
+    expect(store.rows('saved_view').map((view) => view.id)).toEqual([id('f3')]);
+  });
+
+  it('purges a shared view of a lost project, and keeps the personal view of it (F19)', async () => {
+    await both(
+      pull('1050', [
+        upsert('saved_view', rows.savedView(id('f1'), { scope: 'project', project_id: SEC, team_id: null })),
+        upsert(
+          'saved_view',
+          rows.savedView(id('f2'), { scope: 'project', project_id: SEC, team_id: null, shared_with_team_id: TEAM }),
+        ),
+      ]),
+    );
+    await both(pull('1051', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('saved_view').map((view) => view.id)).toEqual([id('f1')]);
+  });
+
   it('purges before applying changes, so an issue moved out of a lost project survives', async () => {
     await both(
       pull(

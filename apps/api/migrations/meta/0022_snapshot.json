@@ -1,5 +1,5 @@
 {
-  "id": "204f2e89-823a-4055-b61d-7e7ad0e843fa",
+  "id": "820b4f57-4394-4370-a180-e263157433fd",
   "prevId": "87bea779-ba83-432e-a16f-13314de849e1",
   "version": "7",
   "dialect": "postgresql",
@@ -2596,6 +2596,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "shared_with_team_id": {
+          "name": "shared_with_team_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "filters": {
           "name": "filters",
           "type": "jsonb",
@@ -2635,6 +2641,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "saved_view_shared_with_team_id_idx": {
+          "name": "saved_view_shared_with_team_id_idx",
+          "columns": [
+            {
+              "expression": "shared_with_team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"saved_view\".\"shared_with_team_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2692,6 +2714,19 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "saved_view_shared_with_team_id_team_id_fk": {
+          "name": "saved_view_shared_with_team_id_team_id_fk",
+          "tableFrom": "saved_view",
+          "tableTo": "team",
+          "columnsFrom": [
+            "shared_with_team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2717,6 +2752,10 @@
         "saved_view_scope_target_check": {
           "name": "saved_view_scope_target_check",
           "value": "(\"saved_view\".\"scope\" = 'project' and \"saved_view\".\"project_id\" is not null and \"saved_view\".\"team_id\" is null)\n        or (\"saved_view\".\"scope\" = 'team' and \"saved_view\".\"team_id\" is not null and \"saved_view\".\"project_id\" is null)\n        or (\"saved_view\".\"scope\" = 'my_issues' and \"saved_view\".\"project_id\" is null and \"saved_view\".\"team_id\" is null)"
+        },
+        "saved_view_shared_with_team_check": {
+          "name": "saved_view_shared_with_team_check",
+          "value": "\"saved_view\".\"shared_with_team_id\" is null\n        or (\"saved_view\".\"scope\" = 'project')\n        or (\"saved_view\".\"scope\" = 'team' and \"saved_view\".\"shared_with_team_id\" = \"saved_view\".\"team_id\")"
         }
       },
       "isRLSEnabled": false
@@ -3353,19 +3392,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "change_seq": {
-          "name": "change_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "consecutive_failures": {
-          "name": "consecutive_failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3462,14 +3488,6 @@
         "webhook_secret_encrypted_check": {
           "name": "webhook_secret_encrypted_check",
           "value": "octet_length(\"webhook\".\"secret_encrypted\") > 0"
-        },
-        "webhook_change_seq_check": {
-          "name": "webhook_change_seq_check",
-          "value": "\"webhook\".\"change_seq\" is null or \"webhook\".\"change_seq\" >= 0"
-        },
-        "webhook_consecutive_failures_check": {
-          "name": "webhook_consecutive_failures_check",
-          "value": "\"webhook\".\"consecutive_failures\" >= 0"
         },
         "webhook_disabled_reason_check": {
           "name": "webhook_disabled_reason_check",

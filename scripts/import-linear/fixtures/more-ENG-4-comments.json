@@ -1,0 +1,26 @@
+{
+  "data": {
+    "issue": {
+      "comments": {
+        "nodes": [
+          {
+            "id": "105b7db4-1b60-51ee-babc-5a759d4914bf",
+            "body": "Customer from the support inbox confirms it.",
+            "createdAt": "2026-12-06T09:05:00.000Z",
+            "url": "https://linear.app/acme/issue/ENG-4#comment-105b7db4",
+            "parent": null,
+            "user": null,
+            "botActor": null,
+            "externalUser": {
+              "name": "Support (Intercom)"
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+        }
+      }
+    }
+  }
+}

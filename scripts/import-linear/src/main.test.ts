@@ -1,0 +1,148 @@
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FIXTURES } from './fake-linear.ts';
+import { main } from './main.ts';
+import { FAKE_LINEAR_KEY, FakeThrustq, startFakeLinear, TOKEN } from './test-support.ts';
+
+// The whole command: the fake Linear server over HTTP, the in-memory Thrustq, what it prints, and above all what it
+// never prints.
+
+let linear: Awaited<ReturnType<typeof startFakeLinear>>;
+beforeAll(async () => {
+  linear = await startFakeLinear();
+});
+afterAll(() => linear.close());
+
+const mapping = join(FIXTURES, 'mapping.json');
+const env = () => ({
+  THRUSTQ_URL: 'http://127.0.0.1:3000',
+  THRUSTQ_TOKEN: TOKEN,
+  LINEAR_API_KEY: FAKE_LINEAR_KEY,
+  LINEAR_API_URL: linear.url,
+});
+const run = async (argv: string[], fake = new FakeThrustq(), environment: NodeJS.ProcessEnv = env()) => {
+  const output: string[] = [];
+  const code = await main(argv, environment, (line) => output.push(line), { fetch: fake.fetch, sleep: async () => {} });
+  return { code, text: output.join('\n'), fake };
+};
+
+describe('the command', () => {
+  it('prints a dry run, the report and what it could not map, and writes nothing', async () => {
+    const { code, text, fake } = await run(['--dry-run', '--mapping', mapping]);
+    expect(code).toBe(0);
+    expect(text).toContain('DRY RUN, nothing was written');
+    expect(text).toContain('Linear: 9 issues in 2 teams');
+    expect(text).toContain('Linear data Thrustq has no place for');
+    expect(text).toContain('Issues with an assignee: 3.');
+    expect(fake.issues).toHaveLength(0);
+  });
+
+  it('imports, and a second run says nothing was created', async () => {
+    const fake = new FakeThrustq();
+    const first = await run(['--mapping', mapping], fake);
+    expect(first.code).toBe(0);
+    expect(first.text).toContain('Issues:   9 created, 0 skipped (already imported), 0 failed');
+    const second = await run(['--mapping', mapping], fake);
+    expect(second.code).toBe(0);
+    expect(second.text).toContain('Issues:   0 created, 9 skipped (already imported), 0 failed');
+    expect(second.text).toContain('Comments: 0 created, 7 skipped (already imported), 0 failed');
+    expect(fake.issues).toHaveLength(9);
+    const verify = await run(['--verify', '--mapping', mapping], fake);
+    expect(verify.code).toBe(0);
+    expect(verify.text).toContain('Checked 9 issues against Linear: all match');
+  });
+
+  it('takes one team with --team and a few issues with --limit', async () => {
+    const team = await run(['--dry-run', '--team', 'mob', '--mapping', mapping]);
+    expect(team.text).toContain('Linear: 2 issues in 1 team');
+    const limited = await run(['--dry-run', '--limit', '3', '--mapping', mapping]);
+    expect(limited.text).toContain('In scope: 3 issues');
+    const missing = await run(['--dry-run', '--team', 'NOPE', '--mapping', mapping]);
+    expect(missing.code).toBe(1);
+    expect(missing.text).toContain('no Linear team with the key NOPE');
+  });
+
+  it('warns about a mapping entry that no Linear team or project has', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'import-linear-')), 'mapping.json');
+    writeFileSync(file, JSON.stringify({ triageTeam: 'Core', projects: { Platform: 'API', Platfrom: 'API' } }));
+    const { text } = await run(['--dry-run', '--mapping', file]);
+    expect(text).toContain('warning: the mapping has "Platfrom"');
+    expect(text).not.toContain('warning: the mapping has "Platform"');
+  });
+
+  it('does not call a project of another team a typo when --team limits the issues read', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'import-linear-')), 'mapping.json');
+    writeFileSync(file, JSON.stringify({ triageTeam: 'Core', projects: { 'Mobile app': 'WEB', Platfrom: 'API' } }));
+    // "Mobile app" is a project of the MOB team, and only ENG is read.
+    const team = await run(['--dry-run', '--team', 'ENG', '--mapping', file]);
+    expect(team.text).not.toContain('warning: the mapping has');
+    // Without --team the same file is checked, and the typo is found.
+    const all = await run(['--dry-run', '--mapping', file]);
+    expect(all.text).toContain('warning: the mapping has "Platfrom"');
+    expect(all.text).not.toContain('warning: the mapping has "Mobile app"');
+  });
+
+  it('never prints either key, not even when Linear text or an error holds them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'import-linear-fixtures-'));
+    cpSync(FIXTURES, dir, { recursive: true });
+    const first = join(dir, 'issues-1.json');
+    writeFileSync(
+      first,
+      readFileSync(first, 'utf8').replace(
+        'Run build, lint and tests on every push.',
+        `Key by mistake: ${FAKE_LINEAR_KEY} and ${TOKEN}`,
+      ),
+    );
+    const leaky = await startFakeLinear({ dir: `${dir}/` });
+    try {
+      const fake = new FakeThrustq();
+      const { code, text } = await run(['--mapping', mapping], fake, { ...env(), LINEAR_API_URL: leaky.url });
+      expect(code).toBe(0);
+      expect(text).not.toContain(FAKE_LINEAR_KEY);
+      expect(text).not.toContain(TOKEN);
+      // A wrong key is a 401 from Linear, and the message does not carry the key.
+      const wrongKey = await run(['--dry-run', '--mapping', mapping], fake, {
+        ...env(),
+        LINEAR_API_URL: leaky.url,
+        LINEAR_API_KEY: 'lin_api_wrongwrongwrongwrongwrongwrongwrong1',
+      }).catch((error: Error) => ({ code: -1, text: error.message }));
+      expect(wrongKey.text).not.toContain('wrongwrongwrong');
+      expect(wrongKey.text).toContain('401');
+    } finally {
+      await leaky.close();
+    }
+  });
+
+  it('refuses a missing or odd key or token and an address that is not https, without echoing them', async () => {
+    const base = env();
+    await expect(run([], undefined, { ...base, LINEAR_API_KEY: undefined })).rejects.toThrow(
+      /LINEAR_API_KEY is not set/,
+    );
+    const odd = await run([], undefined, { ...base, LINEAR_API_KEY: 'secret-value' }).catch((error: Error) => error);
+    expect(odd).toBeInstanceOf(Error);
+    expect((odd as Error).message).not.toContain('secret-value');
+    await expect(run([], undefined, { ...base, THRUSTQ_TOKEN: undefined })).rejects.toThrow(/THRUSTQ_TOKEN is not set/);
+    await expect(run([], undefined, { ...base, LINEAR_API_URL: 'http://linear.example.com/graphql' })).rejects.toThrow(
+      /must be https/,
+    );
+    await expect(run([], undefined, { ...base, THRUSTQ_URL: 'http://thrustq.example.com' })).rejects.toThrow(
+      /must be https/,
+    );
+    // A key is never taken from an argument.
+    await expect(run(['--linear-key', FAKE_LINEAR_KEY])).rejects.toThrow();
+  });
+
+  it('checks its options', async () => {
+    await expect(run(['--limit', '0'])).rejects.toThrow(/--limit/);
+    await expect(run(['--dry-run', '--verify'])).rejects.toThrow(/not both/);
+    await expect(run(['--team', 'not a key'])).rejects.toThrow(/--team/);
+  });
+
+  it('prints the help without needing a key', async () => {
+    const output: string[] = [];
+    expect(await main(['--help'], {}, (line) => output.push(line))).toBe(0);
+    expect(output.join('\n')).toContain('LINEAR_API_KEY');
+  });
+});

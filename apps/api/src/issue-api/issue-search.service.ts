@@ -9,7 +9,7 @@ import {
   type SearchResult,
   type SearchText,
   searchNeedle,
-  snippetAround,
+  snippetWithRanges,
   type TextMatch,
   textMatch,
   titleRank,
@@ -149,7 +149,7 @@ export class IssueSearch {
             {
               issue: summary,
               match: hit.text
-                ? { field: hit.text.field, snippet: snippetAround(hit.text.text, hit.text.words, hit.text.folded) }
+                ? { field: hit.text.field, ...snippetWithRanges(hit.text.text, hit.text.words, hit.text.folded) }
                 : null,
               moved_from: hit.movedFrom,
             },

@@ -293,7 +293,8 @@ describe('client leak suite: search and the command menu', () => {
     await screen.findByRole('dialog', { name: 'Command menu' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
     await user.keyboard('zq-secret-title');
-    expect(await screen.findByText('Secret zq-secret-title')).toBeTruthy();
+    // The typed word is marked in the title (#460), so the title is in several nodes: the option's name is the whole.
+    expect(await screen.findByRole('option', { name: /Secret zq-secret-title/ })).toBeTruthy();
   });
 });
 

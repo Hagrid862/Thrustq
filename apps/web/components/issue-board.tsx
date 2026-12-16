@@ -87,6 +87,7 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
     selectedId: selection.selectedId,
     canEdit,
     mutate,
+    filters,
   });
   const { keepFocus } = selection;
   const { setPickerOpen } = pickers;

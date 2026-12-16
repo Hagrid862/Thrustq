@@ -3,6 +3,7 @@
 import type { IssueStatus } from '@thrustq/shared';
 import { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { type IssueFilters, isFiltering } from '../lib/filters/model';
+import { rememberCollapsed, rememberedCollapsed } from '../lib/list/group-memory';
 import { useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import {
@@ -63,8 +64,8 @@ function isPhone() {
 
 /**
  * An issue list (F9, #190; My issues and a team's, F10, #110): one group per status, active work first, Done and Canceled collapsed until the
- * person opens them. Which groups are open is this component's state only: it starts the same on every visit
- * (remembering it is post-MVP, #41).
+ * person opens them. Which groups are open is kept per list in memory for the session (`group-memory`), so `Esc` or the
+ * browser's back from an issue brings the list back as it was; after a reload it starts the same (saving it per account is #449).
  *
  * My issues (`scope.assigneeId`) shows each row's project instead of its assignee. A team's list spans its projects:
  * each row reads its own project for its ID, and the keys act on the selected issue's project.
@@ -92,7 +93,14 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
   // Where a "+" on a group header creates: the project, or a team's Triage. My issues has none: the form picks (F7).
   const createIn = create ?? { projectId: 'projectId' in scope ? scope.projectId : team?.default_project_id };
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<IssueStatus>>(() => new Set(COLLAPSED_AT_START));
+  // Which groups are open comes back with the list after `Esc` from an issue (kept per list, in memory): a selected row in a group the
+  // person opened is still there to be selected. A list with nothing remembered starts with Done and Canceled collapsed.
+  const memoryKey = selectionKey(scope);
+  const startCollapsed = (): ReadonlySet<IssueStatus> => rememberedCollapsed(memoryKey) ?? new Set(COLLAPSED_AT_START);
+  const [groupState, setGroupState] = useState(() => ({ key: memoryKey, collapsed: startCollapsed() }));
+  // The same component can be given another list (another scope): it starts again from what that list remembers.
+  if (groupState.key !== memoryKey) setGroupState({ key: memoryKey, collapsed: startCollapsed() });
+  const { collapsed } = groupState;
 
   const items = useMemo(() => buildItems(groups, collapsed, { hideEmpty: filtered }), [groups, collapsed, filtered]);
   const layout = useMemo(
@@ -119,13 +127,15 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
   });
   const pinned = indexOfRow(items, selection.selectedId);
 
-  const toggle = useCallback((status: IssueStatus) => {
-    setCollapsed((current) => {
-      const next = new Set(current);
+  const toggle = useCallback(
+    (status: IssueStatus) => {
+      const next = new Set(collapsed);
       if (!next.delete(status)) next.add(status);
-      return next;
-    });
-  }, []);
+      rememberCollapsed(memoryKey, next);
+      setGroupState({ key: memoryKey, collapsed: next });
+    },
+    [collapsed, memoryKey],
+  );
 
   const onPicker = pickers.setPickerOpen;
 

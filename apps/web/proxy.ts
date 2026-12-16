@@ -17,11 +17,11 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Pages only: not the API (it sets its own policy), the built files, or prefetches (they are not rendered). The
+  // Pages only: not the API (it sets its own policy), the built files, the service worker script, or prefetches (they are not rendered). The
   // segments end with a slash: a workspace called "api-labs" or "apiary" is a page and needs its policy.
   matcher: [
     {
-      source: '/((?!api/|_next/static/|_next/image|favicon.ico).*)',
+      source: '/((?!api/|_next/static/|_next/image|favicon.ico|sw.js$).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

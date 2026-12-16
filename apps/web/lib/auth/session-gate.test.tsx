@@ -50,6 +50,33 @@ describe('SessionGate', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('keeps the app for an offline reload only once the session is confirmed (#457)', async () => {
+    const keepShell = vi.fn();
+    const render1 = (check: () => Promise<unknown>) =>
+      render(
+        <SessionGate check={check} navigate={vi.fn()} keepShell={keepShell}>
+          Issues
+        </SessionGate>,
+      );
+
+    render1(async () => ({ workspace: { slug: 'acme' } }));
+    await vi.waitFor(() => expect(keepShell).toHaveBeenCalledOnce());
+    cleanup();
+
+    // Signed out (the client is already on its way to sign-in), in no workspace, or offline: nothing is kept.
+    keepShell.mockClear();
+    for (const check of [
+      async () => Promise.reject(new ApiRequestError('Sign in', { code: 'unauthorized', status: 401 })),
+      async () => ({ workspace: null }),
+      async () => Promise.reject(new ApiRequestError('Offline', { code: 'network_error', status: 0 })),
+    ]) {
+      render1(check);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      cleanup();
+    }
+    expect(keepShell).not.toHaveBeenCalled();
+  });
+
   it('goes to sign-in when another tab signs out', async () => {
     const navigate = vi.fn();
     const check = async () => ({ workspace: { slug: 'acme' } });

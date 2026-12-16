@@ -41,13 +41,64 @@ function foldWithOrigins(text: string): { folded: string; origins: number[] } {
   return { folded, origins };
 }
 
+/** Where a match is in a text: `start` is the first UTF-16 unit of it, `end` the one after the last. */
+export interface MatchRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Folding one character at a time like `foldWithOrigins`, but also keeping where each folded character ends in the
+ * original: a match then covers whole characters (never half of a surrogate pair), and a combining mark that folding
+ * dropped ("e" and U+0301) stays inside the match of the letter before it.
+ */
+function foldWithSpans(text: string): { folded: string; starts: number[]; ends: number[] } {
+  const { folded, origins: starts } = foldWithOrigins(text);
+  const ends: number[] = new Array(starts.length);
+  for (let i = starts.length - 1; i >= 0; i--) {
+    const next = starts[i + 1];
+    ends[i] = next === undefined ? text.length : next !== starts[i] ? next : (ends[i + 1] as number);
+  }
+  return { folded, starts, ends };
+}
+
+/**
+ * Where the already folded `words` are in `text` (the title, or a snippet), as ranges of the original text, in order:
+ * the typed "lodz" is found in "Łódź", "cafe" in "Café" written with a combining accent, and "bill" in "BILLING". Every
+ * occurrence counts, and ranges that overlap or touch are one ("rework" and "work" in "Reworked"). Words are the ones
+ * the search matched (`SearchNeedle`), so there are no empty words; text with no match gives `[]`. It folds the whole
+ * text, so give it a title or a snippet, never a description.
+ */
+export function matchRanges(text: string, words: readonly string[]): MatchRange[] {
+  const found: MatchRange[] = [];
+  if (!text || words.length === 0) return found;
+  const { folded, starts, ends } = foldWithSpans(text);
+  for (const word of words) {
+    if (!word) continue;
+    for (let at = folded.indexOf(word); at !== -1; at = folded.indexOf(word, at + 1)) {
+      found.push({ start: starts[at] as number, end: ends[at + word.length - 1] as number });
+    }
+  }
+  found.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: MatchRange[] = [];
+  for (const range of found) {
+    const last = merged[merged.length - 1];
+    if (last && range.start <= last.end) {
+      if (range.end > last.end) merged[merged.length - 1] = { start: last.start, end: range.end };
+    } else {
+      merged.push(range);
+    }
+  }
+  return merged;
+}
+
 /**
  * The snippet shown under a text match of the search (#131): a short stretch of the original text around the first
  * place one of the already folded `words` is, with the whitespace of Markdown collapsed to single spaces and `…` where
  * it was cut. `foldedText` is `fold(text)` when the caller has it already. When none of the words is in it (the text
  * was folded whole to find them, here character by character, and the two can disagree) it is the start of the text.
  */
-export function snippetAround(text: string, words: readonly string[], foldedText = fold(text)): string {
+function cutSnippet(text: string, words: readonly string[], foldedText = fold(text)): string {
   // Folding keeps the length of nearly every text ("é" and "ł" are one character before and after), and then a position
   // in the folded text is one in the original. Only a text that changes length is folded character by character, which
   // costs as much as the whole text: a description may be 100,000 characters.
@@ -84,6 +135,33 @@ export function snippetAround(text: string, words: readonly string[], foldedText
   }
   const body = text.slice(start, end).replace(/\s+/g, ' ').trim();
   return `${start > 0 ? '…' : ''}${body}${end < text.length ? '…' : ''}`;
+}
+
+/** A snippet and where the words are in it, for the places that mark them (the command menu, the API). */
+export interface Snippet {
+  readonly snippet: string;
+  readonly ranges: MatchRange[];
+}
+
+/**
+ * `snippetAround` with the ranges of `words` in the snippet. The ranges are found in the finished snippet, not in the
+ * text: cutting collapses whitespace and adds `…`, which would move every position of the text, and a snippet is short.
+ * Words of one letter are never marked in a text: `snippetAround` never looks for them either (`MIN_TEXT_WORD`).
+ */
+export function snippetWithRanges(text: string, words: readonly string[], foldedText = fold(text)): Snippet {
+  const snippet = cutSnippet(text, words, foldedText);
+  return {
+    snippet,
+    ranges: matchRanges(
+      snippet,
+      words.filter((word) => word.length >= MIN_TEXT_WORD),
+    ),
+  };
+}
+
+/** The snippet alone: see `snippetWithRanges`. */
+export function snippetAround(text: string, words: readonly string[], foldedText = fold(text)): string {
+  return cutSnippet(text, words, foldedText);
 }
 
 /** The folded text of an issue that titles and IDs are matched against. `description` is folded when a search first needs it. */
@@ -168,6 +246,9 @@ export function searchNeedle(typed: string): SearchNeedle | null {
   const fallback = significant.length > 0 && significant.length < words.length ? significant : null;
   return { text, words, fallback, fallbackText: fallback?.join(' ') ?? '' };
 }
+
+/** The words of a search that are worth marking: one-letter words next to longer ones are in too many places. */
+export const highlightWords = (needle: SearchNeedle): readonly string[] => needle.fallback ?? needle.words;
 
 /** The rank a title or ID gives the issue (`0`–`4`, a fallback match between `4` and `5`), or null when it gives none. */
 export function titleRank(entry: SearchEntry, number: string | null, needle: SearchNeedle): number | null {

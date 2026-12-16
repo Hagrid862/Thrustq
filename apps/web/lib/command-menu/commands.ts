@@ -4,6 +4,7 @@
  * actions (#194) and the jump to an issue (#195) are added by registering a source, not by editing the menu.
  */
 import type { Icon as TablerIcon } from '@tabler/icons-react';
+import type { MatchRange } from '@thrustq/shared';
 import type { ReactNode } from 'react';
 import type { ShortcutId } from '../shortcuts/definitions';
 
@@ -72,6 +73,10 @@ export type Command = {
   reference?: string;
   /** A quieter line after the title (a project's team). Matched by the query, like the title. */
   description?: string;
+  /** Where the typed words are in `title`, marked in the row. Only a search result has them: the row never matches itself. */
+  titleRanges?: readonly MatchRange[];
+  /** The same for `description`. Not marked while `disabledReason` takes the place of the description. */
+  descriptionRanges?: readonly MatchRange[];
   /** More words that find it, not shown. */
   keywords?: readonly string[];
   /** The key of the action in the shortcut table; the menu shows it, never a string of its own. */

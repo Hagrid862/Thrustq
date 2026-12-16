@@ -237,7 +237,14 @@ export type StatusList = z.infer<typeof statusListSchema>;
 export const searchHitSchema = z.object({
   issue: issueSummarySchema,
   /** Set when the words are in the description or a comment only, never when the title or key has them. */
-  match: z.object({ field: z.enum(['description', 'comment']), snippet: z.string() }).nullable(),
+  match: z
+    .object({
+      field: z.enum(['description', 'comment']),
+      snippet: z.string(),
+      /** Where the searched words are in `snippet` (UTF-16 offsets, `end` exclusive, in order), to mark them. */
+      ranges: z.array(z.object({ start: z.number().int().min(0), end: z.number().int().min(0) })).optional(),
+    })
+    .nullable(),
   /** Set when the text was an old key of an issue that moved: that key. `issue.key` is where it lives now. */
   moved_from: z.string().nullable(),
 });

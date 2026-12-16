@@ -139,6 +139,10 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expectNoSeriousAxeViolations(page, 'Command menu: root');
   await page.getByRole('combobox').fill('zzzz-no-such-command');
   await expectNoSeriousAxeViolations(page, 'Command menu: no results');
+  // The typed word is marked in the title of the result (#460): a `<mark>` inside the option, in colour on both modes.
+  await page.getByRole('combobox').fill('LAUNCH');
+  await expect(page.getByRole('option', { name: /Fix the launch pad/ }).locator('mark')).toHaveText('launch');
+  await expectNoSeriousAxeViolations(page, 'Command menu: highlighted results');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

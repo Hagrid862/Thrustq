@@ -5932,6 +5932,10 @@ export interface operations {
                                 /** @enum {string} */
                                 field: "description" | "comment";
                                 snippet: string;
+                                ranges?: {
+                                    start: number;
+                                    end: number;
+                                }[];
                             } | null;
                             moved_from: string | null;
                         }[];

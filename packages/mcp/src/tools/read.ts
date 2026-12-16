@@ -203,7 +203,8 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       return {
         items: result.items.map((hit) => ({
           ...summarizeIssue(hit.issue, links),
-          match: hit.match,
+          // The ranges mark words for a screen; an agent reads the snippet.
+          match: hit.match && { field: hit.match.field, snippet: hit.match.snippet },
           moved_from: hit.moved_from,
         })),
       };

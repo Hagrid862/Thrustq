@@ -17,6 +17,7 @@ import type { CommandRegistry } from '../lib/command-menu/registry';
 import { resolveResults } from '../lib/command-menu/results';
 import { cx } from '../lib/cx';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
+import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { Kbd } from './kbd';
 import { commandItemClass, levelThree, modalMotion, scrimClass } from './overlay';
@@ -77,8 +78,14 @@ function Item({
       {command.reference && (
         <span className="shrink-0 text-small text-text-tertiary tabular-nums">{command.reference}</span>
       )}
-      <span className="min-w-0 truncate">{command.title}</span>
-      {shownNote && <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">{shownNote}</span>}
+      <span className="min-w-0 truncate">
+        <HighlightedText text={command.title} ranges={command.titleRanges} />
+      </span>
+      {shownNote && (
+        <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">
+          <HighlightedText text={shownNote} ranges={command.disabledReason ? undefined : command.descriptionRanges} />
+        </span>
+      )}
       <span className={cx('flex shrink-0 items-center gap-4', !shownNote && 'ml-auto')}>
         {command.opensStep && !command.disabledReason && (
           <Icon aria-hidden as={IconChevronRight} className="text-text-tertiary" />

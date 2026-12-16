@@ -355,6 +355,62 @@ describe('search in descriptions and comments (#131)', () => {
     expect(titles()).toEqual(['WEB-2Slow boardComment: Reproduced on a Pixel with Tangerine.']);
   });
 
+  const marks = (option: HTMLElement) => Array.from(option.querySelectorAll('mark')).map((mark) => mark.textContent);
+
+  it('marks the typed words in the title and the snippet, and the text reads the same', async () => {
+    const user = setup(BEN, textStore());
+    await searchOpen(user);
+    await user.keyboard('crash');
+    const [title] = options();
+    expect(marks(title as HTMLElement)).toEqual(['Crash']);
+    expect(title?.textContent).toBe('WEB-1Crash on start');
+    await user.clear(screen.getByRole('combobox'));
+    await user.keyboard('safari');
+    const [snippet] = options();
+    expect(marks(snippet as HTMLElement)).toEqual(['Safari']);
+    expect(snippet?.textContent).toBe('WEB-1Crash on startIt crashes on iOS Safari.');
+  });
+
+  it('marks the word of a comment, not the label before it', async () => {
+    const user = setup(BEN, textStore());
+    await open(user);
+    await user.keyboard('tangerine');
+    const [option] = issueOptions();
+    expect(marks(option as HTMLElement)).toEqual(['Tangerine']);
+    expect(option?.textContent).toBe('WEB-2Slow boardComment: Reproduced on a Pixel with Tangerine.');
+  });
+
+  it('marks nothing when an ID finds the issue (the ID is no title match)', async () => {
+    const user = setup(BEN, textStore());
+    await searchOpen(user);
+    await user.keyboard('web-2');
+    expect(options().map((option) => marks(option))).toEqual([[]]);
+  });
+
+  it('shows markup in a title as text and marks it, never as HTML', async () => {
+    const store = new Store();
+    store.batch((tx) =>
+      tx.replaceConfirmed({
+        ...sidebarRows,
+        issue: [
+          {
+            ...rows.issue(id('d90'), WEB, 1),
+            title: '<img src=x onerror=alert(1)> & "Img"',
+            description: '<b>bold</b> img',
+          },
+        ],
+      } as never),
+    );
+    store.batch((tx) => tx.setStatus('ready'));
+    const user = setup(BEN, store);
+    await searchOpen(user);
+    await user.keyboard('img');
+    const [option] = options();
+    expect(option?.querySelector('img, b')).toBeNull();
+    expect(marks(option as HTMLElement)).toEqual(['img', 'Img']);
+    expect(option?.textContent).toContain('<img src=x onerror=alert(1)> & "Img"');
+  });
+
   it('lists title matches before text matches, and never text of an issue the person cannot see', async () => {
     const user = setup(BEN, textStore());
     await searchOpen(user);

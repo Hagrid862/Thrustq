@@ -254,8 +254,17 @@ const EXCLUSIVE_NONE: Partial<Record<FilterField, { value: string; name: string;
 };
 
 function announceExclusive(field: FilterField, current: readonly string[], value: string) {
+  if (current.includes(value)) return;
+  if (field === 'created' || field === 'updated') {
+    const was = current[0];
+    if (was !== undefined) {
+      const name = (windowValue: string) => AGE_NAMES[windowValue as keyof typeof AGE_NAMES];
+      announce(`${name(value)} selected, ${name(was)} cleared`);
+    }
+    return;
+  }
   const none = EXCLUSIVE_NONE[field];
-  if (!none || current.includes(value)) return;
+  if (!none) return;
   if (value === none.value && current.length > 0) announce(`${none.name} selected, ${none.others} cleared`);
   else if (value !== none.value && current.includes(none.value)) announce(`${none.name} cleared`);
 }

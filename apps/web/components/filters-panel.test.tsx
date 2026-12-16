@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { id, rows, TEAM } from '../lib/local-db/testing';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
@@ -49,6 +50,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/acme/team');
   window.localStorage.clear();
   resetCollapsedForTests();
+  resetAnnouncements();
   setViewportWidth(1440);
 });
 afterEach(cleanup);
@@ -314,6 +316,7 @@ describe('the sections of #433', () => {
     expect(window.location.search).toBe('?f=created%3Ain%3Alast_24h');
     expect((within(panel()).getByRole('checkbox', { name: 'Last 7 days' }) as HTMLInputElement).checked).toBe(false);
     expect((within(panel()).getByRole('checkbox', { name: 'Last 24 hours' }) as HTMLInputElement).checked).toBe(true);
+    expect(getAnnouncements().map((line) => line.text)).toContain('Last 24 hours selected, Last 7 days cleared');
   });
 
   it('names the cycles of the team, newest first, after the keywords', async () => {

@@ -479,6 +479,29 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   track('saved_view', viewOfSecret.id, 'saved view of S', ['projectMember'], { needles: [viewOfSecret.name] });
   track('saved_view', viewOfOpen.id, 'saved view of T', ['teamMember'], { needles: [viewOfOpen.name] });
   track('saved_view', viewOfMine.id, 'saved view My issues', ['owner'], { needles: [viewOfMine.name] });
+  // Shared with the team (#444, P5): in the team scope, so the people of T and the owners receive it, and only them. A
+  // view of S also needs S: a person of T who is not in S is sent neither the view nor the id of the project.
+  const sharedOfOpen = await createSavedView(db, {
+    userId: teamMemberRow.userId,
+    workspaceId,
+    name: 'View zq-view-shared-open',
+    scope: 'team',
+    teamId: teamT.id,
+    sharedWithTeamId: teamT.id,
+  });
+  const sharedOfSecret = await createSavedView(db, {
+    userId: projectMemberOfS.userId,
+    workspaceId,
+    name: 'View zq-view-shared-secret',
+    scope: 'project',
+    projectId: projectS.id,
+    sharedWithTeamId: teamT.id,
+  });
+  track('saved_view', sharedOfOpen.id, 'saved view of T shared with T', inP, { needles: [sharedOfOpen.name] });
+  track('saved_view', sharedOfSecret.id, 'saved view of S shared with T', ['owner', 'projectMember'], {
+    needles: [sharedOfSecret.name],
+    projects: ['S'],
+  });
 
   // Notifications, subscriptions and preferences (#431, P7, P8): the person's own, in the user scope, and the first two
   // only while the person sees the issue. A person who lost the issue still has the row, and it is never delivered.

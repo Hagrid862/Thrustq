@@ -372,7 +372,7 @@ Index `(user_id) WHERE assignment_seen_at IS NULL`, for the sidebar count.
 
 #### `saved_view`
 
-Personal saved views (Should, F19).
+Saved views (Should, F19): personal, and, from #444, shareable with the team (post-MVP decision P5).
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -385,11 +385,23 @@ Personal saved views (Should, F19).
 | `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
 | `filters` | `jsonb` | Validated by a shared zod schema, in one of two shapes. **v2** (written by every current client, #420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
 | `layout` | `text` | `list`, `board` |
+| `shared_with_team_id` | `uuid` | Null while the view is personal. FK `team`, `ON DELETE RESTRICT`. The team the view is shared with, added by [#444](https://github.com/Hagrid862/Thrustq/issues/444) (migration `0022`), see [shared views](#shared-views) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - A check ties `scope` to exactly one of `project_id`, `team_id` or neither.
-- Index `(user_id)`.
+- A check keeps `shared_with_team_id` to a view that can be shared: null, or `scope = project`, or `scope = team` with the same team in `team_id`. My issues is never shared. For a view of a project the team is the project's, which the `saved_view.set_sharing` handler checks (a check can't see through `project_id`); a project never changes team.
+- Index `(user_id)`, and a partial index `(shared_with_team_id) WHERE shared_with_team_id IS NOT NULL` for the team scope's snapshot.
 - IDs inside `filters` have no foreign keys. A view whose project or label the person can't see any more simply matches nothing (F19).
+
+##### Shared views
+
+Post-MVP decision P5 ([roadmap](../roadmap-post-mvp.md#decisions)), [#444](https://github.com/Hagrid862/Thrustq/issues/444), [sync decision 53](sync-protocol.md#decisions-made-here).
+
+- **Who.** The creator (`user_id`) shares a view with the team it is a view of, or of whose project it is a view of, with `saved_view.set_sharing`, and takes it back with the same mutation. Only the creator edits, shares or deletes it; everybody else who receives it is `forbidden` on all three. The mutation is offline, like its siblings.
+- **Who receives it.** A shared view is a row of the team scope ([sync scopes](#sync-scopes)): every current member of the team and every owner of the workspace; for a view of a project, only those of them who also see the project, so a private project's id and a view's name are not sent to a team member outside it. A person who leaves the team (or loses the project) is told to purge it, the creator too, and gets it back by bootstrap when they return. A personal view stays personal: nobody else receives it.
+- **What it shows.** Issues the reader can see, whatever the creator sees: the view is a set of filters and a scope, evaluated on the reader's own copy. The ids inside `filters` (labels, people, projects) are not checked at all, as before.
+- **Older clients** ignore the new column, and (the user scope being what they know) list only the views whose `user_id` is the person's.
+- **Left open (P5 says nothing).** A creator who loses the team (or the project) no longer receives the view, so their client holds nothing to change, share or delete it with, though the server would still take their mutation; the team keeps it, and nobody else may take it over or remove it. Ids of private projects, labels and people inside the `filters` of a view shared with a team are sent to every reader of the view.
 
 ##### Filters v2
 
@@ -810,13 +822,15 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
-| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view`; `notification_preference`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
+| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
+| **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
 Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
 
 Rules for the change writer, so the scopes stay right:
 
 - **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order. The issue's relations, on either end, are written again too, because their scope names the issue's project; a client that no longer sees both ends drops them with the issue's `delete` (a relation is held only while both of its issues are). The person's own markers, notifications and subscriptions of the issue are written again too, under the new project.
+- **A saved view** is in the user scope while personal and in the team scope (with its project, for a view of one) while shared. Sharing writes one `upsert`; making it personal again writes a `delete` in the team scope it had and then an `upsert` in the user scope, so the people who held it drop it. A `delete` of a shared view is team-scoped, from the row `delete … returning` gave.
 - **A `user` row change** is written once to every workspace where the person is a current or former member.
 - **Gaining access** (joined a team, added to a project, a project made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` and `issue_alias` rows of visible issues that name the new project, which the client didn't have before.
 - **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` and `issue_alias` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). A relation goes with the issues of the project: the client deletes every `issue_relation` that names one of the deleted issues on either end.
@@ -850,13 +864,14 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `assignment.mark_seen` | `issue_id` | yes | Own marker only |
 | `assignment.mark_all_seen` | none | yes | All own markers. Writes one change per marker |
 
-### Saved views: the person who owns them
+### Saved views: the person who made them
 
 | Mutation | Arguments | Offline | Notes |
 | --- | --- | --- | --- |
-| `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should |
-| `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should |
-| `saved_view.delete` | `saved_view_id` | yes | Should |
+| `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should. Always personal |
+| `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should. Creator only: `forbidden` for somebody a view is shared with |
+| `saved_view.delete` | `saved_view_id` | yes | Should. Creator only, like update |
+| `saved_view.set_sharing` | `saved_view_id`, `team_id` or null | yes | Post-MVP (P5). Creator only. Shares the view with its own team (or its project's), or `null` makes it personal again. Another team, or any team for My issues, is `validation_failed`; a team the person can't see is `not_found`. Setting what it is is a no-op |
 
 ### Notifications: the person's own rows
 

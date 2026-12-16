@@ -1,6 +1,6 @@
 'use client';
 
-import { IconDots, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconDots, IconPlus, IconTrash, IconUsers, IconUsersMinus } from '@tabler/icons-react';
 import type { SavedViewLayout, SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import type { IssueFilters } from '../lib/filters/model';
@@ -19,30 +19,83 @@ type Props = {
   filters: IssueFilters;
   /** The layout on screen: the new view's. */
   layout: SavedViewLayout;
+  /**
+   * What the person may do with the view (P5, #444). Its creator changes, shares and deletes it; a person it is shared
+   * with can only save what they see as a view of their own. Leave out for a personal view of the person.
+   */
+  sharing?: {
+    /** Whether the person made the view. A shared view of somebody else's has no Share and no Delete. */
+    creator: boolean;
+    /** The team the view is shared with, or `null` while it is personal. */
+    sharedWith: { id: string; name: string } | null;
+    /** The team the creator can share it with, or `null` for My issues. */
+    shareable: { id: string; name: string } | null;
+    /** Shares the view with the team (`null`: makes it personal again). Runs after the confirmation. */
+    onSetSharing: (teamId: string | null) => void | PromiseLike<void>;
+  };
   /** Deletes the view and leaves its page. Runs after the confirmation. */
   onDelete: () => void | PromiseLike<void>;
 };
 
 /**
- * The "⋯" menu of a saved view's header (F19 steps 3 and 4): "Save as new view" keeps what is on screen under a new name
- * and leaves this view as it was; "Delete view" is last behind a divider, in the danger tone, and asks first.
+ * The "⋯" menu of a saved view's header (F19 steps 3 and 4, P5): "Save as new view" keeps what is on screen under a new
+ * name and leaves this view as it was; "Share with team" and "Stop sharing" (its creator only, each asks first); "Delete
+ * view" is last behind a divider, in the danger tone, and asks first. Somebody a view is shared with only gets the first.
  */
-export function SavedViewMenu({ workspace, view, target, filters, layout, onDelete }: Props) {
+export function SavedViewMenu({ workspace, view, target, filters, layout, sharing, onDelete }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const [unsharingOpen, setUnsharingOpen] = useState(false);
+  const creator = sharing?.creator ?? true;
+  const sharedWith = sharing?.sharedWith ?? null;
+  const shareable = sharing?.shareable ?? null;
 
   const items: MenuItems = [
     {
       id: 'new',
       items: [{ id: 'save-as-new', label: 'Save as new view', icon: IconPlus, onSelect: () => setSaving(true) }],
     },
-    {
-      id: 'danger',
-      items: [
-        { id: 'delete', label: 'Delete view', icon: IconTrash, tone: 'danger', onSelect: () => setDeleting(true) },
-      ],
-    },
+    ...(creator && sharedWith
+      ? [
+          {
+            id: 'sharing',
+            items: [
+              {
+                id: 'stop-sharing',
+                label: 'Stop sharing',
+                icon: IconUsersMinus,
+                onSelect: () => setUnsharingOpen(true),
+              },
+            ],
+          },
+        ]
+      : []),
+    ...(creator && !sharedWith && shareable
+      ? [
+          {
+            id: 'sharing',
+            items: [{ id: 'share', label: 'Share with team', icon: IconUsers, onSelect: () => setSharingOpen(true) }],
+          },
+        ]
+      : []),
+    ...(creator
+      ? [
+          {
+            id: 'danger',
+            items: [
+              {
+                id: 'delete',
+                label: 'Delete view',
+                icon: IconTrash,
+                tone: 'danger' as const,
+                onSelect: () => setDeleting(true),
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -62,6 +115,31 @@ export function SavedViewMenu({ workspace, view, target, filters, layout, onDele
         layout={layout}
         returnFocus={button}
       />
+      {shareable && (
+        <ConfirmDialog
+          title={`Share “${view.name}” with ${shareable.name}?`}
+          confirmLabel="Share with team"
+          open={sharingOpen}
+          onOpenChange={setSharingOpen}
+          returnFocus={button}
+          onConfirm={() => sharing?.onSetSharing(shareable.id)}
+        >
+          Everyone in {shareable.name} will see it under Team views. They see only the issues they can see, and only you
+          can change it, share it or delete it.
+        </ConfirmDialog>
+      )}
+      {sharedWith && (
+        <ConfirmDialog
+          title={`Stop sharing “${view.name}”?`}
+          confirmLabel="Stop sharing"
+          open={unsharingOpen}
+          onOpenChange={setUnsharingOpen}
+          returnFocus={button}
+          onConfirm={() => sharing?.onSetSharing(null)}
+        >
+          It leaves Team views for everyone in {sharedWith.name} and stays in your Saved views.
+        </ConfirmDialog>
+      )}
       <ConfirmDialog
         tone="danger"
         title={`Delete “${view.name}”?`}
@@ -71,7 +149,9 @@ export function SavedViewMenu({ workspace, view, target, filters, layout, onDele
         returnFocus={button}
         onConfirm={onDelete}
       >
-        It leaves Saved views. The issues in it are not touched.
+        {sharedWith
+          ? `It leaves Team views for everyone in ${sharedWith.name}. The issues in it are not touched.`
+          : 'It leaves Saved views. The issues in it are not touched.'}
       </ConfirmDialog>
     </>
   );

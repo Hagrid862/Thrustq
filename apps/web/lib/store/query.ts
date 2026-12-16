@@ -335,12 +335,39 @@ export function selectTeamsOf(query: Query, userId: string): SyncRow<'team'>[] {
   return teams.sort(byName);
 }
 
-/** The person's own saved views by name (F19): the local copy only ever holds theirs, the filter is a second guard. */
+/**
+ * The person's own personal saved views by name (F19): the ones they have not shared with a team. The copy holds other
+ * people's views too, shared with a team (#444), so the owner is checked here.
+ */
 export function selectSavedViews(query: Query, userId: string): SyncRow<'saved_view'>[] {
   return query
     .rows('saved_view')
-    .filter((row) => row.user_id === userId)
+    .filter((row) => row.user_id === userId && row.shared_with_team_id === null)
     .sort(byName);
+}
+
+/** A view shared with a team, and the team (#444, P5). */
+export type TeamView = { view: SyncRow<'saved_view'>; team: SyncRow<'team'> };
+
+/**
+ * The views shared with a team the person sees, by name: the sidebar's "Team views". The person's own shared views are
+ * here too, not under "Saved views". A person sees the teams they are in, and an owner every team; the server sends
+ * no other, and the check is the second guard. A view of a project also needs the project to be one the person sees.
+ */
+export function selectTeamViews(query: Query, userId: string): TeamView[] {
+  const role = selectWorkspaceRole(query, userId);
+  const views: TeamView[] = [];
+  for (const view of query.rows('saved_view')) {
+    if (view.shared_with_team_id === null) continue;
+    const team = selectTeamOfPerson(query, view.shared_with_team_id, userId);
+    if (!team) continue;
+    if (view.project_id !== null) {
+      const project = query.row('project', view.project_id);
+      if (!project || !canSeeProject(query, project, userId, role)) continue;
+    }
+    views.push({ view, team });
+  }
+  return views.sort((a, b) => byName(a.view, b.view));
 }
 
 /** Every team in the local copy by name: the person's own, and every other one when they own the workspace. */

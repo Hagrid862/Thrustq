@@ -345,6 +345,87 @@ describe('optimistic mutators', () => {
     run(view, 'saved_view.delete', { saved_view_id: viewId });
     expect(view.get('saved_view', viewId)).toBeUndefined();
   });
+
+  describe('shared views (#444)', () => {
+    const TEAM_ID = id('b1');
+    const view = (overrides: Partial<SyncRow<'saved_view'>> = {}): SyncRow<'saved_view'> => ({
+      id: id('5b'),
+      user_id: ANA,
+      workspace_id: WORKSPACE,
+      name: 'Sprint',
+      scope: 'team',
+      project_id: null,
+      team_id: TEAM_ID,
+      shared_with_team_id: null,
+      filters: {},
+      layout: 'list',
+      created_at: EARLIER,
+      updated_at: EARLIER,
+      ...overrides,
+    });
+    const project = (projectId: string, teamId: string): SyncRow<'project'> => ({
+      id: projectId,
+      workspace_id: WORKSPACE,
+      team_id: teamId,
+      name: 'Web',
+      prefix: 'WEB',
+      access: 'public',
+      archived_at: null,
+      created_at: EARLIER,
+      updated_at: EARLIER,
+    });
+    const share = (target: ReturnType<typeof mapView>, team: string | null, savedViewId = id('5b')) =>
+      run(target, 'saved_view.set_sharing', { saved_view_id: savedViewId, team_id: team });
+
+    it('shares the view of a team with its team and makes it personal again', () => {
+      const target = mapView({ saved_view: [view()] });
+      share(target, TEAM_ID);
+      expect(target.get('saved_view', id('5b'))).toMatchObject({ shared_with_team_id: TEAM_ID, updated_at: AT });
+      share(target, null);
+      expect(target.get('saved_view', id('5b'))).toMatchObject({ shared_with_team_id: null });
+    });
+
+    it('shares the view of a project with the team of the project, and refuses another team', () => {
+      const own = view({ id: id('5c'), scope: 'project', project_id: WEB, team_id: null });
+      const target = mapView({ saved_view: [own], project: [project(WEB, TEAM_ID)] });
+      share(target, id('b2'), own.id);
+      expect(target.get('saved_view', own.id)?.shared_with_team_id).toBeNull();
+      share(target, TEAM_ID, own.id);
+      expect(target.get('saved_view', own.id)?.shared_with_team_id).toBe(TEAM_ID);
+    });
+
+    it('leaves My issues, and a view of a project the copy does not hold, alone', () => {
+      const mine = view({ id: id('5d'), scope: 'my_issues', team_id: null });
+      const elsewhere = view({ id: id('5e'), scope: 'project', project_id: WEB, team_id: null });
+      const target = mapView({ saved_view: [mine, elsewhere] });
+      share(target, TEAM_ID, mine.id);
+      share(target, TEAM_ID, elsewhere.id);
+      expect(target.get('saved_view', mine.id)?.shared_with_team_id).toBeNull();
+      expect(target.get('saved_view', elsewhere.id)?.shared_with_team_id).toBeNull();
+    });
+
+    it('changes only the views of the person: somebody else’s shared view is left as it is', () => {
+      const theirs = view({ id: id('5f'), user_id: id('a2'), shared_with_team_id: TEAM_ID });
+      const target = mapView({ saved_view: [theirs] });
+      share(target, null, theirs.id);
+      run(target, 'saved_view.update', { saved_view_id: theirs.id, name: 'Mine now' });
+      run(target, 'saved_view.delete', { saved_view_id: theirs.id });
+      expect(target.get('saved_view', theirs.id)).toEqual(theirs);
+    });
+
+    it('a new view is personal', () => {
+      const target = mapView();
+      run(target, 'saved_view.create', {
+        id: id('5a'),
+        name: 'New',
+        scope: 'team',
+        team_id: TEAM_ID,
+        filters: {},
+        layout: 'list',
+      });
+      expect(target.get('saved_view', id('5a'))?.shared_with_team_id).toBeNull();
+    });
+  });
 });
 
 describe('relation mutators', () => {

@@ -49,9 +49,11 @@ export interface ChangeTarget extends ChangeScope {
 /**
  * The scopes of the data model ("Sync scopes"): who receives a row. `workspace`: every current member. `team`: the
  * team's members and the owners. `project`: who can see the project, and with a reference, the named project too.
- * `user`: that person only, and for a row under an issue, only while they can see its project.
+ * `user`: that person only, and for a row under an issue, only while they can see its project. `shared`: a saved view
+ * (P5, #444), in the user scope while it is personal and in the team scope (with its project, when it is a view of
+ * one) while it is shared with a team.
  */
-export type SyncScope = 'workspace' | 'team' | 'project' | 'user';
+export type SyncScope = 'workspace' | 'team' | 'project' | 'user' | 'shared';
 
 type ColumnRule = 'always' | 'maybe' | 'never';
 
@@ -61,6 +63,9 @@ export const scopeColumnRules: { readonly [S in SyncScope]: { readonly [C in key
   team: { projectId: 'never', refProjectId: 'never', teamId: 'always', userId: 'never' },
   project: { projectId: 'always', refProjectId: 'maybe', teamId: 'never', userId: 'never' },
   user: { projectId: 'maybe', refProjectId: 'never', teamId: 'never', userId: 'always' },
+  // Either the person's own (`userId` alone), or a team's (`teamId`, and `projectId` for a view of a project), never both:
+  // `scopeViolations` checks that pair, the table can only say each column may be set.
+  shared: { projectId: 'maybe', refProjectId: 'never', teamId: 'maybe', userId: 'maybe' },
 };
 
 /**
@@ -90,7 +95,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   activity_event: 'project',
   activity_event_ref: 'project',
   assignment_marker: 'user',
-  saved_view: 'user',
+  saved_view: 'shared',
   notification: 'user',
   issue_subscription: 'user',
   notification_preference: 'user',
@@ -98,7 +103,19 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
 
 /** The columns of `scope` that `entity`'s scope doesn't allow: set where it is `never`, or unset where `always`. */
 export function scopeViolations(entity: SyncEntity, scope: ChangeScope): (keyof ChangeScope)[] {
-  const rules = scopeColumnRules[syncScopeOf[entity]];
+  const kind = syncScopeOf[entity];
+  const rules = scopeColumnRules[kind];
+  if (kind === 'shared') {
+    // Personal: the person only. Shared: the team, and the project of a view of one, no person.
+    const personal = scope.userId !== null;
+    return (Object.keys(rules) as (keyof ChangeScope)[]).filter((column) => {
+      const set = scope[column] !== null;
+      if (column === 'userId') return set === (scope.teamId !== null);
+      if (column === 'teamId') return set === personal;
+      if (column === 'projectId') return set && personal;
+      return set;
+    });
+  }
   return (Object.keys(rules) as (keyof ChangeScope)[]).filter((column) => {
     const set = scope[column] !== null;
     return (rules[column] === 'never' && set) || (rules[column] === 'always' && !set);
@@ -145,7 +162,17 @@ export interface ScopeRows {
   /** `projectId` is the project the reference names. */
   activity_event_ref: { id: string; activityEventId: string; projectId: string };
   assignment_marker: { id: string; issueId: string; userId: string };
-  saved_view: { id: string; workspaceId: string; userId: string };
+  /**
+   * `sharedWithTeamId` is the team the view is shared with, null while personal. `projectId` is the view's project, which
+   * only a shared view's scope names.
+   */
+  saved_view: {
+    id: string;
+    workspaceId: string;
+    userId: string;
+    sharedWithTeamId: string | null;
+    projectId: string | null;
+  };
   /** The issue's project comes from `issueId`; the row is the person's own. */
   notification: { id: string; issueId: string; userId: string };
   issue_subscription: { id: string; issueId: string; userId: string };
@@ -274,6 +301,12 @@ async function underIssueOfUser(
     const { workspaceId, projectId } = found(issues, row.issueId, 'issue');
     return target(row.id, workspaceId, { projectId, userId: row.userId });
   });
+}
+
+/** The change row of a saved view: the person's own while personal, the team's (and the project's) while shared. */
+function savedViewTarget(row: ScopeRows['saved_view']): ChangeTarget {
+  if (row.sharedWithTeamId === null) return target(row.id, row.workspaceId, { userId: row.userId });
+  return target(row.id, row.workspaceId, { teamId: row.sharedWithTeamId, projectId: row.projectId });
 }
 
 const byIds = (ids: readonly string[]) => unique(ids);
@@ -500,14 +533,23 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
     },
   },
   saved_view: {
-    // User scope: `user_id` only. The view's own project or team is not a scope column, so a view of a project the
-    // person lost is still delivered and simply matches nothing (F19).
+    // Personal: user scope, `user_id` only. The view's own project or team is not a scope column, so a view of a project
+    // the person lost is still delivered and simply matches nothing (F19). Shared with a team (#444): team scope,
+    // `team_id` of the team it is shared with, and `project_id` for a view of a project, so a team member who can't see
+    // the project doesn't receive its id or the view's name. No `user_id`: the team's people receive it, the creator
+    // among them while they are in the team.
     load: (client, ids) =>
       client
-        .select({ id: savedView.id, workspaceId: savedView.workspaceId, userId: savedView.userId })
+        .select({
+          id: savedView.id,
+          workspaceId: savedView.workspaceId,
+          userId: savedView.userId,
+          sharedWithTeamId: savedView.sharedWithTeamId,
+          projectId: savedView.projectId,
+        })
         .from(savedView)
         .where(inArray(savedView.id, byIds(ids))),
-    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
+    targets: async (_client, rows) => rows.map((row) => savedViewTarget(row)),
   },
   // User scope, like a marker: `user_id`, and the issue's project, so a person who can't see the issue (any more) is not
   // sent the row and a pull purges it (P8).
@@ -640,8 +682,13 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
       projectId: issue.projectId,
       userId: assignmentMarker.userId,
     })} ${fromUnderIssue(assignmentMarker, assignmentMarker.issueId)}`,
+  // The same rule as `savedViewTarget`: the person's own while personal, the team's (and the project's) while shared.
   saved_view: () =>
-    sql`${scopeColumns(savedView.id, savedView.workspaceId, { userId: savedView.userId })} from ${savedView}`,
+    sql`${scopeColumns(savedView.id, savedView.workspaceId, {
+      projectId: sql`case when ${savedView.sharedWithTeamId} is null then null else ${savedView.projectId} end`,
+      teamId: savedView.sharedWithTeamId,
+      userId: sql`case when ${savedView.sharedWithTeamId} is null then ${savedView.userId} else null end`,
+    })} from ${savedView}`,
   notification: () =>
     sql`${scopeColumns(notification.id, project.workspaceId, {
       projectId: issue.projectId,

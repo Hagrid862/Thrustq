@@ -53,11 +53,15 @@ function purgeScopes(tx: StoreTransaction, purge: PullChanges['purge']): void {
     for (const id of projects) tx.deleteConfirmed('project', id);
     deleteWhere(tx, 'activity_event_ref', inProject);
     deleteWhere(tx, 'issue_alias', inProject);
+    // A view shared with a team (#444) is delivered with its project too; a personal view of it stays (F19).
+    deleteWhere(tx, 'saved_view', (row) => inProject(row) && row.shared_with_team_id !== null);
   }
   const teams = new Set(purge.teams);
   if (teams.size > 0) {
     deleteWhere(tx, 'team_member', (row) => teams.has(row.team_id as string));
     deleteWhere(tx, 'cycle', (row) => teams.has(row.team_id as string));
+    // The views shared with the team, the person's own included: they are delivered with the team (#444).
+    deleteWhere(tx, 'saved_view', (row) => teams.has(row.shared_with_team_id as string));
     for (const id of teams) tx.deleteConfirmed('team', id);
   }
 }

@@ -36,6 +36,7 @@ import {
   useSavedViews,
   useSidebarProjects,
   useSidebarTeams,
+  useTeamViews,
   useWorkspace,
   useWorkspaceRole,
 } from '../lib/store';
@@ -411,6 +412,49 @@ function SavedViewsSection({ workspace, userId }: { workspace: string; userId: s
 }
 
 /**
+ * "Team views" (P5, #444): the views shared with a team of the person, by name, each a link to its page with the team's
+ * name after it. An owner sees the views of every team, like its teams. The person's own shared views are here, not under
+ * "Saved views". Hidden until one exists.
+ */
+function TeamViewsSection({ workspace, userId }: { workspace: string; userId: string }) {
+  const pathname = usePathname();
+  const heading = useId();
+  const views = useTeamViews(userId);
+  if (views.length === 0) return null;
+  return (
+    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-2">
+      <h2
+        id={heading}
+        className="flex h-sidebar-item items-center px-8 text-small-medium text-text-tertiary max-md:h-44"
+      >
+        Team views
+      </h2>
+      <ul className="flex max-h-[30vh] flex-col gap-2 overflow-y-auto">
+        {views.map(({ view, team }) => {
+          const href = routes.view(workspace, view.id);
+          return (
+            <li key={view.id} className="flex flex-col">
+              <SidebarItem
+                icon={IconFilter2}
+                label={view.name}
+                href={href}
+                selected={pathname === href}
+                trailing={
+                  <span className="max-w-[40%] shrink-0 truncate text-small text-text-tertiary">
+                    <span className="sr-only">, </span>
+                    {team.name}
+                  </span>
+                }
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
  * The Shell C sidebar (layout.md, "Shell C anatomy"): side padding 12, filling the box it is shown in. The dock
  * (`SidebarDock`, bare on `surface/bg`, 240 wide from 1280 px and 220 below) and the overlay or phone drawer
  * (`SidebarDrawer`) set its width. Top to bottom: the workspace menu and Create issue (in a 44 px row on the header
@@ -485,6 +529,7 @@ export function Sidebar({ workspace, className }: Props) {
       </div>
 
       {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
+      {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
 
       <section aria-labelledby={teamsHeading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">

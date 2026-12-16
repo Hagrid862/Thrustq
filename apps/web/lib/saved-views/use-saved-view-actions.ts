@@ -24,10 +24,12 @@ export type SavedViewActions = {
   update: (viewId: string, change: { filters: IssueFilters; layout: SavedViewLayout }) => Promise<boolean>;
   /** Deletes a view. */
   remove: (viewId: string) => Promise<boolean>;
+  /** Shares a view with its team (`teamId`), or makes it personal again (`null`), creator only (P5, #444). */
+  setSharing: (viewId: string, teamId: string | null) => Promise<boolean>;
 };
 
 /**
- * The three saved view mutations (#128) for the UI (F19). All are offline mutations: the change is in the local copy
+ * The saved view mutations (#128, #444) for the UI (F19). All are offline mutations: the change is in the local copy
  * before the call returns and syncs when it can. A refusal later is rolled back with a toast by the engine.
  */
 export function useSavedViewActions(): SavedViewActions {
@@ -63,5 +65,14 @@ export function useSavedViewActions(): SavedViewActions {
     [mutate],
   );
 
-  return useMemo(() => ({ canEdit, create, update, remove }), [canEdit, create, update, remove]);
+  const setSharing = useCallback(
+    async (viewId: string, teamId: string | null) =>
+      (await mutate('saved_view.set_sharing', { saved_view_id: viewId, team_id: teamId })) !== null,
+    [mutate],
+  );
+
+  return useMemo(
+    () => ({ canEdit, create, update, remove, setSharing }),
+    [canEdit, create, update, remove, setSharing],
+  );
 }

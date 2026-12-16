@@ -10,6 +10,7 @@ import {
   comment,
   issue,
   issueAlias,
+  savedView,
   teamMember,
 } from '../database/schema.js';
 import { scopeVisibleTo } from '../permission/visibility.js';
@@ -266,8 +267,34 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         );
       },
       saved_view: async () => {
-        // The user scope only: the view's own project or team is not a scope column.
+        // Personal: the user scope only, the view's own project or team is not a scope column.
         expect(await upserted('saved_view', f.view.id, f.workspaceId)).toMatchObject(
+          scope({ userId: f.member.userId }),
+        );
+        // Shared with a team (#444): the team scope, no person. A view of a project also names the project, so a team
+        // member who can't see it is not sent it.
+        const db = database.db;
+        const teamView = await createSavedView(db, {
+          userId: f.member.userId,
+          workspaceId: f.workspaceId,
+          scope: 'team',
+          teamId: f.team.id,
+          sharedWithTeamId: f.team.id,
+        });
+        expect(await upserted('saved_view', teamView.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+        const projectView = await createSavedView(db, {
+          userId: f.member.userId,
+          workspaceId: f.workspaceId,
+          scope: 'project',
+          projectId: f.project.id,
+          sharedWithTeamId: f.team.id,
+        });
+        expect(await upserted('saved_view', projectView.id, f.workspaceId)).toMatchObject(
+          scope({ teamId: f.team.id, projectId: f.project.id }),
+        );
+        // Unshared again: the person's own.
+        await db.update(savedView).set({ sharedWithTeamId: null }).where(eq(savedView.id, projectView.id));
+        expect(await upserted('saved_view', projectView.id, f.workspaceId)).toMatchObject(
           scope({ userId: f.member.userId }),
         );
       },
@@ -347,14 +374,15 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
       expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label']);
       expect(byScope('team')).toEqual(['team', 'team_member', 'cycle']);
+      expect(byScope('shared')).toEqual(['saved_view']);
       expect(byScope('user')).toEqual([
         'assignment_marker',
-        'saved_view',
         'notification',
         'issue_subscription',
         'notification_preference',
       ]);
       expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
+      expect(scopeColumnRules.shared).toMatchObject({ userId: 'maybe', teamId: 'maybe', refProjectId: 'never' });
     });
 
     it('refuses a change whose columns are not those of its scope', async () => {
@@ -364,12 +392,29 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       expect(
         scopeViolations('activity_event_ref', scope({ projectId: f.project.id, refProjectId: f.project.id })),
       ).toEqual([]);
-      // A rule that disagrees with the registration fails the write: a saved view without its person.
+      // A saved view is the person's or a team's, never both and never neither (#444).
+      expect(scopeViolations('saved_view', scope({ userId: f.member.userId }))).toEqual([]);
+      expect(scopeViolations('saved_view', scope({ teamId: f.team.id, projectId: f.project.id }))).toEqual([]);
+      expect(scopeViolations('saved_view', scope({ userId: f.member.userId, teamId: f.team.id }))).toEqual([
+        'teamId',
+        'userId',
+      ]);
+      expect(scopeViolations('saved_view', scope())).toEqual(['teamId', 'userId']);
+      expect(scopeViolations('saved_view', scope({ userId: f.member.userId, projectId: f.project.id }))).toEqual([
+        'projectId',
+      ]);
+      // A rule that disagrees with the registration fails the write: a saved view without its person or its team.
       await expect(
         changeTargetsOfRows(database.db, 'saved_view', [
-          { id: '01939000-0000-7000-8000-000000000002', workspaceId: f.workspaceId, userId: null as unknown as string },
+          {
+            id: '01939000-0000-7000-8000-000000000002',
+            workspaceId: f.workspaceId,
+            userId: null as unknown as string,
+            sharedWithTeamId: null,
+            projectId: null,
+          },
         ]),
-      ).rejects.toThrow(/saved_view .* is in the user scope, but its rule gives it userId wrong/);
+      ).rejects.toThrow(/saved_view .* is in the shared scope, but its rule gives it teamId, userId wrong/);
     });
 
     it('refuses a row that does not exist', async () => {

@@ -389,7 +389,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    1,
+    2,
     (p) => ({
       name: 'label.create',
       args: { id: p.rng.uuid7(), name: p.rng.pick(LABEL_NAMES), color: p.rng.pick(COLORS) },
@@ -437,7 +437,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    3,
+    5,
     (p, userId) => {
       const { rng } = p;
       const scope = rng.pick(['my_issues', 'project', 'team'] as const);
@@ -477,6 +477,23 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       const own = views.filter((row) => row.user_id === userId);
       const target = p.rng.maybePick(p.rng.chance(0.85) && own.length > 0 ? own : views);
       return target ? { name: 'saved_view.delete', args: { saved_view_id: target.id } } : null;
+    },
+  ],
+  // Sharing (#444): mostly with the view's own team, sometimes with another or none, so refusals are planned too.
+  [
+    6,
+    (p, userId) => {
+      const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
+      const own = views.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(p.rng.chance(0.9) && own.length > 0 ? own : views);
+      if (!target) return null;
+      const projectTeam = p.world.rows.project.find((row) => row.id === target.project_id)?.team_id;
+      const home = target.scope === 'team' ? target.team_id : projectTeam;
+      const team = p.rng.chance(0.85) ? home : p.rng.maybePick(p.teams())?.id;
+      return {
+        name: 'saved_view.set_sharing',
+        args: { saved_view_id: target.id, team_id: p.rng.chance(0.3) ? null : (team ?? null) },
+      };
     },
   ],
 ];

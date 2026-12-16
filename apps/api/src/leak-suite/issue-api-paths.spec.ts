@@ -188,6 +188,40 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
             { field: 'priority', op: 'is_none_of', values: ['none'] },
           ],
         },
+        // #433: the creator, the dates and the cycle name nobody's hidden issue either. A cycle is team data: another
+        // team's cycle, the keywords and "no cycle" all stay among the issues the person sees.
+        {
+          version: 2,
+          match: 'all',
+          conditions: [{ field: 'creator', op: 'is_any_of', values: [world.people.projectMember, world.people.owner] }],
+        },
+        { version: 2, match: 'all', conditions: [{ field: 'creator', op: 'is_none_of', values: [world.people.owner] }] },
+        {
+          version: 2,
+          match: 'any',
+          conditions: [
+            { field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] },
+            { field: 'due_date', op: 'is_empty' },
+          ],
+        },
+        {
+          version: 2,
+          match: 'any',
+          conditions: [
+            { field: 'created', op: 'is_any_of', values: ['last_24h', 'last_7d', 'last_30d'] },
+            { field: 'updated', op: 'is_none_of', values: ['last_24h'] },
+          ],
+        },
+        {
+          version: 2,
+          match: 'any',
+          conditions: [
+            { field: 'cycle', op: 'is_any_of', values: ['current', 'upcoming', MISSING] },
+            { field: 'cycle', op: 'is_empty' },
+          ],
+        },
+        { version: 2, match: 'all', conditions: [{ field: 'cycle', op: 'is_none_of', values: ['current'] }] },
+        { version: 2, match: 'all', conditions: [{ field: 'cycle', op: 'is_not_empty' }] },
       ];
       const query = (filter: unknown) => `filter=${encodeURIComponent(JSON.stringify(filter))}&limit=100`;
       for (const viewer of CURRENT) {

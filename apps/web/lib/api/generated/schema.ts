@@ -1035,6 +1035,17 @@ export interface components {
                             op: "is_empty" | "is_not_empty";
                         } | {
                             /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: string[];
+                        } | {
+                            /** @enum {string} */
+                            field: "creator";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
                             field: "project";
                             /** @enum {string} */
                             op: "is_any_of" | "is_none_of";
@@ -1042,6 +1053,50 @@ export interface components {
                         } | {
                             /** @enum {string} */
                             field: "project";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: (("current" | "upcoming") | string)[];
+                        } | {
+                            /** @enum {string} */
+                            field: "cycle";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("overdue" | "due_this_week")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "due_date";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "created";
+                            /** @enum {string} */
+                            op: "is_empty" | "is_not_empty";
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
+                            /** @enum {string} */
+                            op: "is_any_of" | "is_none_of";
+                            values: ("last_24h" | "last_7d" | "last_30d")[];
+                        } | {
+                            /** @enum {string} */
+                            field: "updated";
                             /** @enum {string} */
                             op: "is_empty" | "is_not_empty";
                         })[];
@@ -1350,6 +1405,17 @@ export interface components {
                     op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
                     field: "project";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
@@ -1357,6 +1423,50 @@ export interface components {
                 } | {
                     /** @enum {string} */
                     field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
@@ -1426,6 +1536,17 @@ export interface components {
                     op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
                     field: "project";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
@@ -1433,6 +1554,50 @@ export interface components {
                 } | {
                     /** @enum {string} */
                     field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
@@ -1502,6 +1667,17 @@ export interface components {
                     op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
                     field: "project";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
@@ -1509,6 +1685,50 @@ export interface components {
                 } | {
                     /** @enum {string} */
                     field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
@@ -1579,6 +1799,17 @@ export interface components {
                     op: "is_empty" | "is_not_empty";
                 } | {
                     /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "creator";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
                     field: "project";
                     /** @enum {string} */
                     op: "is_any_of" | "is_none_of";
@@ -1586,6 +1817,50 @@ export interface components {
                 } | {
                     /** @enum {string} */
                     field: "project";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: (("current" | "upcoming") | string)[];
+                } | {
+                    /** @enum {string} */
+                    field: "cycle";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("overdue" | "due_this_week")[];
+                } | {
+                    /** @enum {string} */
+                    field: "due_date";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "created";
+                    /** @enum {string} */
+                    op: "is_empty" | "is_not_empty";
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
+                    /** @enum {string} */
+                    op: "is_any_of" | "is_none_of";
+                    values: ("last_24h" | "last_7d" | "last_30d")[];
+                } | {
+                    /** @enum {string} */
+                    field: "updated";
                     /** @enum {string} */
                     op: "is_empty" | "is_not_empty";
                 })[];
@@ -3087,8 +3362,9 @@ export interface operations {
                 label_id?: string;
                 parent_id?: string | "none";
                 cycle?: string | "current" | "none";
-                /** @description The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"project","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Joined with the other filters by AND. */
+                /** @description The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND. */
                 filter?: string;
+                time_zone?: string;
                 q?: string;
                 sort?: "updated_at" | "created_at" | "priority" | "due_date";
                 order?: "asc" | "desc";

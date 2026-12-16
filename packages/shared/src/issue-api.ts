@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { activityEventKindSchema, labelColorSchema } from './issue.js';
-import { type IssueFilter, issueFilterSchema } from './issue-filter.js';
+import { type IssueFilter, issueFilterSchema, timeZoneSchema } from './issue-filter.js';
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationSideSchema } from './issue-relation.js';
 import { issueStatusSchema } from './issue-status.js';
@@ -302,7 +302,7 @@ const filterParam = z
     if ('error' in parsed) context.addIssue({ code: 'custom', message: parsed.error });
   })
   .describe(
-    'The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"project","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Joined with the other filters by AND.',
+    'The filters v2 model as JSON text: {"version":2,"match":"all"|"any","conditions":[{"field":"status"|"priority"|"label"|"assignee"|"creator"|"project"|"cycle"|"due_date"|"created"|"updated","op":"is_any_of"|"is_none_of"|"is_empty"|"is_not_empty","values":[…]}]}. At most 20 conditions; is_empty and is_not_empty have no values; null in assignee values is unassigned. Values: due_date overdue | due_this_week; created and updated last_24h | last_7d | last_30d; cycle current | upcoming | a cycle id; creator a user id. Dates are counted in the time_zone parameter (UTC without it). Joined with the other filters by AND.',
   );
 
 export const issueSortSchema = z.enum(['updated_at', 'created_at', 'priority', 'due_date']);
@@ -331,6 +331,11 @@ export const issueListQuerySchema = z.strictObject({
    * the parameters above.
    */
   filter: filterParam.optional(),
+  /**
+   * The time zone (IANA name, `Europe/Warsaw`) whose calendar the `filter` reads "overdue" and "due this week" in: UTC
+   * when left out. Last 24 hours, 7 days and 30 days are instants and cycles are whole days in UTC, so neither moves.
+   */
+  time_zone: timeZoneSchema.optional(),
   /** Words in the title or the description; every word has to be in one of them. */
   q: searchText.optional(),
   sort: issueSortSchema.optional(),

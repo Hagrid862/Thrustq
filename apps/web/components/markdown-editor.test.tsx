@@ -445,4 +445,227 @@ describe('MarkdownEditor', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
     expect(markdownRenders.count).toBe(1);
   });
+
+  describe('the @ picker (#438)', () => {
+    const ADA = '0198a2f6-0000-7000-8000-00000000000a';
+    const BEN = '0198a2f6-0000-7000-8000-00000000000b';
+    const CY = '0198a2f6-0000-7000-8000-00000000000c';
+    const mentionPeople = [
+      { id: ADA, name: 'Ada Lovelace', email: 'ada@acme.dev' },
+      { id: BEN, name: 'Ben Builder', email: 'ben@acme.dev' },
+      { id: CY, name: 'Cy Adams', email: 'cy@acme.dev' },
+    ];
+    /** The field in any role: a textbox, or a combobox while the list is open. */
+    const area = () => document.querySelector('textarea') as HTMLTextAreaElement;
+    /** Puts the caret like a click would (the shared `select` finds the field as a textbox only). */
+    const caretAt = (start: number, end = start) => {
+      act(() => {
+        area().focus();
+        area().setSelectionRange(start, end);
+        fireEvent.select(area());
+      });
+    };
+    const list = () => screen.queryByRole('listbox', { name: 'People' });
+    /** The words of each option, without the avatar's initials (`aria-hidden`). */
+    const options = () =>
+      screen.queryAllByRole('option').map((option) => {
+        const copy = option.cloneNode(true) as HTMLElement;
+        for (const hidden of copy.querySelectorAll('[aria-hidden]')) hidden.remove();
+        return copy.textContent;
+      });
+    const combobox = () => screen.getByRole<HTMLTextAreaElement>('combobox', { name: 'Add a comment' });
+
+    it('opens on @ and lists the people it is given, as a combobox that names the list and the active option', async () => {
+      const user = userEvent.setup();
+      render(<Host mentionPeople={mentionPeople} />);
+      expect(list()).toBeNull();
+      await user.type(area(), 'Hi @');
+      expect(list()).toBeTruthy();
+      expect(options()).toEqual(['Ada Lovelaceada@acme.dev', 'Ben Builderben@acme.dev', 'Cy Adamscy@acme.dev']);
+      const box = combobox();
+      expect(box.getAttribute('aria-expanded')).toBe('true');
+      expect(box.getAttribute('aria-controls')).toBe(list()?.id);
+      expect(box.getAttribute('aria-autocomplete')).toBe('list');
+      expect(box.getAttribute('aria-haspopup')).toBe('listbox');
+      const [first, second] = screen.getAllByRole('option');
+      expect(box.getAttribute('aria-activedescendant')).toBe(first?.id);
+      expect(first?.getAttribute('aria-selected')).toBe('true');
+      expect(second?.getAttribute('aria-selected')).toBe('false');
+      // The focus never leaves the field.
+      expect(document.activeElement).toBe(box);
+    });
+
+    it('is a plain textbox when closed, and without people there is no picker at all', async () => {
+      const user = userEvent.setup();
+      const { unmount } = render(<Host mentionPeople={mentionPeople} />);
+      await user.type(area(), 'Hi @a');
+      expect(combobox()).toBeTruthy();
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('textbox', { name: 'Add a comment' }).getAttribute('aria-expanded')).toBeNull();
+      unmount();
+      render(<Host />);
+      await user.type(area(), 'Hi @a');
+      expect(list()).toBeNull();
+      cleanup();
+      render(<Host mentionPeople={[]} />);
+      await user.type(area(), 'Hi @a');
+      expect(list()).toBeNull();
+    });
+
+    it('filters as the person types, and closes when nobody matches', async () => {
+      const user = userEvent.setup();
+      render(<Host mentionPeople={mentionPeople} />);
+      await user.type(area(), '@ad');
+      expect(options().map((text) => text?.slice(0, 8))).toEqual(['Ada Love', 'Cy Adams']);
+      await user.type(combobox(), 'a ');
+      expect(options()).toHaveLength(1);
+      await user.type(combobox(), 'zzz');
+      expect(list()).toBeNull();
+      // Back to a name: it opens again.
+      await user.keyboard('{Backspace}{Backspace}{Backspace}');
+      expect(list()).toBeTruthy();
+    });
+
+    it('works with the keyboard alone: arrows choose, Enter writes [@Name](mention:id) and a space', async () => {
+      const user = userEvent.setup();
+      const onValue = vi.fn();
+      render(<Host mentionPeople={mentionPeople} onValue={onValue} />);
+      await user.type(area(), 'Hi @');
+      await user.keyboard('{ArrowDown}');
+      expect(combobox().getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[1]?.id);
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      // Wraps from the last to the first.
+      expect(combobox().getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[0]?.id);
+      await user.keyboard('{ArrowUp}{ArrowUp}{Enter}');
+      expect(area().value).toBe(`Hi [@Ben Builder](mention:${BEN}) `);
+      expect(onValue).toHaveBeenLastCalledWith(`Hi [@Ben Builder](mention:${BEN}) `);
+      expect(list()).toBeNull();
+      // The caret is after the mention, so the person goes on typing.
+      await user.type(area(), 'please look');
+      expect(area().value).toBe(`Hi [@Ben Builder](mention:${BEN}) please look`);
+    });
+
+    it('inserts the best match for what was typed, and keeps the text after the caret', async () => {
+      const user = userEvent.setup();
+      render(<Host mentionPeople={mentionPeople} initial="Thanks ! Bye" />);
+      caretAt(7);
+      await user.keyboard('@ada lo{Enter}');
+      expect(area().value).toBe(`Thanks [@Ada Lovelace](mention:${ADA}) ! Bye`);
+    });
+
+    it('closes with Esc and only the list: the field keeps its text, onEscape is not called, and it stays closed', async () => {
+      const user = userEvent.setup();
+      const onEscape = vi.fn();
+      const onKeyDown = vi.fn();
+      render(<Host mentionPeople={mentionPeople} onEscape={onEscape} />);
+      const watch = (event: Event) => (event as globalThis.KeyboardEvent).key === 'Escape' && onKeyDown(event);
+      document.addEventListener('keydown', watch);
+      await user.type(area(), 'Hi @a');
+      await user.keyboard('{Escape}');
+      expect(list()).toBeNull();
+      expect(onEscape).not.toHaveBeenCalled();
+      // The key stopped at the field, so a dialog around it never sees it.
+      expect(onKeyDown).not.toHaveBeenCalled();
+      expect(area().value).toBe('Hi @a');
+      expect(document.activeElement).toBe(area());
+      await user.keyboard('d');
+      expect(list()).toBeNull();
+      // A second Esc is the editor's own again.
+      await user.keyboard('{Escape}');
+      expect(onEscape).toHaveBeenCalledTimes(1);
+      // A new @ opens it again.
+      await user.type(area(), ' @');
+      expect(list()).toBeTruthy();
+      document.removeEventListener('keydown', watch);
+    });
+
+    it('does not take Enter, ⌘Enter or Esc when closed', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const onEscape = vi.fn();
+      render(<Host mentionPeople={mentionPeople} onSubmit={onSubmit} onEscape={onEscape} />);
+      await user.type(area(), 'a@b.co');
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe('a@b.co\n');
+      await user.keyboard('{Escape}');
+      expect(onEscape).toHaveBeenCalledTimes(1);
+      await user.type(area(), '@');
+      expect(list()).toBeTruthy();
+      // ⌘Enter sends while the list is open; Enter would have inserted.
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(area().value).toBe('a@b.co\n@');
+    });
+
+    it('does not open in a read-only field, in preview, or while an input method composes', async () => {
+      const user = userEvent.setup();
+      const { unmount } = render(<Host mentionPeople={mentionPeople} readOnly initial="Hi " />);
+      area().focus();
+      area().setSelectionRange(3, 3);
+      fireEvent.change(area(), { target: { value: 'Hi @' } });
+      expect(list()).toBeNull();
+      unmount();
+
+      render(<Host mentionPeople={mentionPeople} previewToggle />);
+      await user.type(area(), '@');
+      expect(list()).toBeTruthy();
+      await user.click(screen.getByRole('radio', { name: 'Preview' }));
+      expect(list()).toBeNull();
+      cleanup();
+
+      render(<Host mentionPeople={mentionPeople} />);
+      area().focus();
+      fireEvent.compositionStart(area());
+      fireEvent.change(area(), { target: { value: '@' } });
+      expect(list()).toBeNull();
+      fireEvent.compositionEnd(area());
+      expect(list()).toBeTruthy();
+    });
+
+    it('closes when focus leaves the field or the caret moves away from the @', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <Host mentionPeople={mentionPeople} initial="one two" />
+          <button type="button">Elsewhere</button>
+        </>,
+      );
+      caretAt(4);
+      await user.keyboard('@');
+      expect(list()).toBeTruthy();
+      caretAt(0);
+      expect(list()).toBeNull();
+      caretAt(5);
+      expect(list()).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+      expect(list()).toBeNull();
+    });
+
+    it('picks with the mouse without taking focus from the field', async () => {
+      const user = userEvent.setup();
+      const onBlur = vi.fn();
+      render(<Host mentionPeople={mentionPeople} onBlur={onBlur} />);
+      await user.type(area(), '@c');
+      await user.click(screen.getByRole('option', { name: /Cy Adams/ }));
+      expect(area().value).toBe(`[@Cy Adams](mention:${CY}) `);
+      expect(onBlur).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(area());
+    });
+
+    it('undoes with one step: the insertion goes through the browser, like typing', async () => {
+      const user = userEvent.setup();
+      const exec = vi.fn((_command: string, _ui?: boolean, value?: string) => {
+        const element = area();
+        element.setRangeText(value ?? '', element.selectionStart, element.selectionEnd, 'end');
+        fireEvent.input(element);
+        return true;
+      });
+      Object.defineProperty(document, 'execCommand', { configurable: true, value: exec });
+      render(<Host mentionPeople={mentionPeople} />);
+      await user.type(area(), '@ada');
+      exec.mockClear();
+      await user.keyboard('{Enter}');
+      expect(exec).toHaveBeenCalledWith('insertText', false, `[@Ada Lovelace](mention:${ADA}) `);
+    });
+  });
 });

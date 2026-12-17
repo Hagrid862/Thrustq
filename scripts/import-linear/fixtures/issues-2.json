@@ -1,0 +1,350 @@
+{
+  "data": {
+    "issues": {
+      "nodes": [
+        {
+          "id": "7ad93191-d49d-54f6-bda0-6ed533f129ec",
+          "identifier": "ENG-5",
+          "title": "Speed up the avatar request",
+          "description": "Serve a 64 px avatar.",
+          "url": "https://linear.app/acme/issue/ENG-5/eng-5",
+          "createdAt": "2026-12-06T10:00:00.000Z",
+          "completedAt": null,
+          "canceledAt": null,
+          "archivedAt": null,
+          "dueDate": null,
+          "priority": 2,
+          "estimate": null,
+          "state": {
+            "name": "Todo",
+            "type": "unstarted"
+          },
+          "team": {
+            "key": "ENG",
+            "name": "Engineering"
+          },
+          "project": null,
+          "cycle": null,
+          "assignee": null,
+          "creator": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "parent": {
+            "identifier": "ENG-4"
+          },
+          "labels": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [
+              {
+                "type": "related",
+                "issue": {
+                  "identifier": "ENG-5"
+                },
+                "relatedIssue": {
+                  "identifier": "MOB-1"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        },
+        {
+          "id": "e2c42c67-e6b2-5667-bf63-270fe6f5c625",
+          "identifier": "ENG-6",
+          "title": "Resize avatars on upload",
+          "description": "Use the image service.",
+          "url": "https://linear.app/acme/issue/ENG-6/eng-6",
+          "createdAt": "2026-12-06T10:30:00.000Z",
+          "completedAt": null,
+          "canceledAt": null,
+          "archivedAt": null,
+          "dueDate": null,
+          "priority": 4,
+          "estimate": null,
+          "state": {
+            "name": "Backlog",
+            "type": "backlog"
+          },
+          "team": {
+            "key": "ENG",
+            "name": "Engineering"
+          },
+          "project": null,
+          "cycle": null,
+          "assignee": null,
+          "creator": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "parent": {
+            "identifier": "ENG-5"
+          },
+          "labels": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        },
+        {
+          "id": "c9c05898-8658-5e6b-9e85-cad18834fecf",
+          "identifier": "ENG-7",
+          "title": "Czy migracje działają? Ünïcode — title",
+          "description": null,
+          "url": "https://linear.app/acme/issue/ENG-7/czy-migracje-dzialaja",
+          "createdAt": "2026-12-07T08:00:00.000Z",
+          "completedAt": null,
+          "canceledAt": null,
+          "archivedAt": null,
+          "dueDate": null,
+          "priority": 0,
+          "estimate": null,
+          "state": {
+            "name": "Backlog",
+            "type": "backlog"
+          },
+          "team": {
+            "key": "ENG",
+            "name": "Engineering"
+          },
+          "project": null,
+          "cycle": null,
+          "assignee": null,
+          "creator": null,
+          "parent": {
+            "identifier": "OPS-9"
+          },
+          "labels": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        },
+        {
+          "id": "c36c5818-a2ad-5404-ac00-1d4ccdf2bac7",
+          "identifier": "MOB-1",
+          "title": "App crashes on launch",
+          "description": "Crash log: `EXC_BAD_ACCESS` in the splash screen.",
+          "url": "https://linear.app/acme/issue/MOB-1/mob-1",
+          "createdAt": "2026-12-08T07:30:00.000Z",
+          "completedAt": null,
+          "canceledAt": null,
+          "archivedAt": null,
+          "dueDate": null,
+          "priority": 4,
+          "estimate": null,
+          "state": {
+            "name": "In Progress",
+            "type": "started"
+          },
+          "team": {
+            "key": "MOB",
+            "name": "Mobile"
+          },
+          "project": {
+            "name": "Mobile app"
+          },
+          "cycle": null,
+          "assignee": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "creator": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "parent": null,
+          "labels": {
+            "nodes": [
+              {
+                "name": "Bug",
+                "color": "#f2994a",
+                "parent": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [
+              {
+                "type": "related",
+                "issue": {
+                  "identifier": "ENG-5"
+                },
+                "relatedIssue": {
+                  "identifier": "MOB-1"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [
+              {
+                "id": "573a6765-256e-55d7-b989-e653668fa148",
+                "body": "Only on iOS 17.",
+                "createdAt": "2026-12-08T09:00:00.000Z",
+                "url": "https://linear.app/acme/issue/MOB-1#comment-573a6765",
+                "parent": null,
+                "user": {
+                  "name": "Grace Hopper",
+                  "displayName": "grace"
+                },
+                "botActor": null,
+                "externalUser": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        },
+        {
+          "id": "cbbc9c31-1265-5839-8ada-1537040d941e",
+          "identifier": "MOB-2",
+          "title": "Old splash screen",
+          "description": "Replaced by the new one.",
+          "url": "https://linear.app/acme/issue/MOB-2/mob-2",
+          "createdAt": "2026-12-08T08:00:00.000Z",
+          "completedAt": "2026-12-09T10:00:00.000Z",
+          "canceledAt": null,
+          "archivedAt": "2026-12-10T10:00:00.000Z",
+          "dueDate": null,
+          "priority": 3,
+          "estimate": null,
+          "state": {
+            "name": "Done",
+            "type": "completed"
+          },
+          "team": {
+            "key": "MOB",
+            "name": "Mobile"
+          },
+          "project": null,
+          "cycle": null,
+          "assignee": null,
+          "creator": {
+            "name": "Ada Lovelace",
+            "displayName": "ada"
+          },
+          "parent": null,
+          "labels": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "relations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "inverseRelations": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          },
+          "comments": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "issues-cursor-3"
+      }
+    }
+  }
+}

@@ -1,0 +1,106 @@
+import { type Context, loadExisting } from './run.ts';
+import type { PlannedIssue } from './source.ts';
+import { clip, firstLine, LABEL_NAME_MAX } from './text.ts';
+
+// `verify`: reads the workspace (a read token is enough) and compares every issue of the scope with what the plan says
+// it should be: title, description, status, priority, labels, parent and comments. It is how the owner checks a run.
+
+export interface Mismatch {
+  /** The ref of the issue in the source. */
+  readonly ref: string;
+  /** How a person knows it (`#12`). */
+  readonly issue: string;
+  readonly problem: string;
+}
+
+export interface VerifyResult {
+  /** The name of the source, for the summary line. */
+  readonly source: string;
+  readonly checked: number;
+  readonly mismatches: readonly Mismatch[];
+  /** Evenly spaced issues that have a parent or sub-issues, as lines to read by hand. */
+  readonly sample: readonly string[];
+}
+
+export async function runVerify(context: Context, sampleSize: number): Promise<VerifyResult> {
+  const { source } = context;
+  const existing = await loadExisting(context);
+  const mismatches: Mismatch[] = [];
+  const lines: { line: string; structural: boolean }[] = [];
+  const bad = (ref: string, problem: string) => mismatches.push({ ref, issue: source.labelOf(ref), problem });
+
+  for (const planned of context.scope) {
+    const found = existing.get(planned.ref);
+    if (!found) {
+      bad(planned.ref, 'is not in Thrustq');
+      continue;
+    }
+    const { detail } = found;
+    if (detail.title !== planned.title) bad(planned.ref, `title differs (${detail.key})`);
+    if (detail.description !== planned.description) bad(planned.ref, `description differs (${detail.key})`);
+    if (detail.status !== planned.status)
+      bad(planned.ref, `status is ${detail.status}, expected ${planned.status} (${detail.key})`);
+    if (planned.priority !== undefined && detail.priority !== planned.priority)
+      bad(planned.ref, `priority is ${detail.priority ?? 'unknown'}, expected ${planned.priority} (${detail.key})`);
+    const expectedLabels = [
+      ...new Set(planned.labels.map((label) => clip(label.name, LABEL_NAME_MAX).toLowerCase())),
+    ].sort();
+    const actualLabels = detail.labels.map((label) => label.name.toLowerCase()).sort();
+    if (expectedLabels.join('|') !== actualLabels.join('|')) {
+      bad(
+        planned.ref,
+        `labels are [${actualLabels.join(', ')}], expected [${expectedLabels.join(', ')}] (${detail.key})`,
+      );
+    }
+    const expectedParent =
+      planned.parentRef === null
+        ? null
+        : (existing.get(planned.parentRef)?.detail.key ?? `${source.labelOf(planned.parentRef)}?`);
+    if ((detail.parent?.key ?? null) !== expectedParent) {
+      bad(
+        planned.ref,
+        `parent is ${detail.parent?.key ?? 'none'}, expected ${expectedParent ?? 'none'} (${detail.key})`,
+      );
+    }
+    const missing = planned.comments.filter(
+      (comment) => !found.comments.some((entry) => firstLine(entry.body).trimEnd() === comment.marker),
+    );
+    if (missing.length > 0)
+      bad(planned.ref, `${missing.length} of ${planned.comments.length} comments missing (${detail.key})`);
+    lines.push({
+      line: describeSample(
+        source.labelOf(planned.ref),
+        planned,
+        detail.key,
+        detail.parent?.key ?? null,
+        expectedParent,
+        found.comments.length,
+      ),
+      structural: planned.parentRef !== null || context.source.issues.some((other) => other.parentRef === planned.ref),
+    });
+  }
+
+  const structural = lines.filter((entry) => entry.structural);
+  const pool = structural.length >= sampleSize ? structural : lines;
+  const step = pool.length / Math.max(1, Math.min(sampleSize, pool.length));
+  const sample = Array.from(
+    { length: Math.min(sampleSize, pool.length) },
+    (_, index) => pool[Math.floor(index * step)]?.line ?? '',
+  );
+  return { source: source.name, checked: context.scope.length, mismatches, sample };
+}
+
+function describeSample(
+  label: string,
+  planned: PlannedIssue,
+  key: string,
+  actualParent: string | null,
+  expectedParent: string | null,
+  comments: number,
+): string {
+  const parent =
+    actualParent === expectedParent
+      ? (actualParent ?? 'top-level')
+      : `${actualParent ?? 'none'} (expected ${expectedParent ?? 'none'})`;
+  return `${label} → ${key}: ${planned.status}, ${parent}${planned.sampleNote ?? ''}, ${planned.labels.length} labels, ${comments}/${planned.comments.length} comments`;
+}

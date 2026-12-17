@@ -3,6 +3,7 @@ import type { MutationContext } from '../mutation.js';
 import { assignmentMarkAllSeen, assignmentMarkSeen } from './assignment.js';
 import { commentCreate, commentDelete, commentEdit } from './comment.js';
 import { cycleRename, teamSetCycleSettings } from './cycle.js';
+import { preferenceSetGroupCollapsed } from './group-collapse.js';
 import {
   issueCreate,
   issueMove,
@@ -18,9 +19,17 @@ import {
 import { issueAddLabel, issueRemoveLabel } from './issue-label.js';
 import { issueRelationAdd, issueRelationRemove } from './issue-relation.js';
 import { labelCreate } from './label.js';
+import {
+  issueSubscribe,
+  issueUnsubscribe,
+  notificationMarkAllRead,
+  notificationMarkRead,
+  notificationMarkUnread,
+  notificationPreferenceSet,
+} from './notification.js';
 import { projectArchive, projectCreate, projectRename, projectSetAccess } from './project.js';
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
-import { savedViewCreate, savedViewDelete, savedViewUpdate } from './saved-view.js';
+import { savedViewCreate, savedViewDelete, savedViewSetSharing, savedViewUpdate } from './saved-view.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
 import { workspaceRename } from './workspace.js';
 import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
@@ -59,6 +68,14 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'saved_view.create': savedViewCreate,
   'saved_view.update': savedViewUpdate,
   'saved_view.delete': savedViewDelete,
+  'saved_view.set_sharing': savedViewSetSharing,
+  'notification.mark_read': notificationMarkRead,
+  'notification.mark_unread': notificationMarkUnread,
+  'notification.mark_all_read': notificationMarkAllRead,
+  'issue.subscribe': issueSubscribe,
+  'issue.unsubscribe': issueUnsubscribe,
+  'notification_preference.set': notificationPreferenceSet,
+  'preference.set_group_collapsed': preferenceSetGroupCollapsed,
   'project.create': projectCreate,
   'project.rename': projectRename,
   'project.set_access': projectSetAccess,

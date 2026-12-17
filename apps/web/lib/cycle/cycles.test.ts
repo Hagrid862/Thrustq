@@ -1,16 +1,15 @@
 import type { SyncRow } from '@thrustq/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { id, rows } from '../local-db/testing';
 import {
+  currentCycleOf,
   cycleChangeText,
-  cycleFailureText,
   cycleOptionLabel,
   cycleRange,
   cycleStage,
+  groupCycles,
   liveCycles,
   offeredCycles,
-  renameCycle,
-  setCycleSettings,
   shortDate,
   todayOf,
 } from './cycles';
@@ -71,34 +70,27 @@ describe('which cycles are offered', () => {
   });
 });
 
-describe('sending the settings', () => {
-  const engine = (settled: unknown) => ({ mutate: vi.fn(async () => ({ mutationId: 'm', settled })) });
+describe('the cycles page (#427)', () => {
+  const older = cycle(0, '2026-11-16', '2026-11-29');
+  const later = cycle(4, '2027-01-11', '2027-01-24');
 
-  it('sends the key of the team with the changed settings only', async () => {
-    const e = engine(Promise.resolve({ status: 'applied', result: {} }));
-    expect(await setCycleSettings(e as never, id('b1'), { cycles_enabled: true })).toEqual({ kind: 'applied' });
-    expect(e.mutate).toHaveBeenCalledWith('team.set_cycle_settings', { team_id: id('b1'), cycles_enabled: true });
+  it('finds the running cycle, and none on a day between two cycles', () => {
+    expect(currentCycleOf([past, current, upcoming], TODAY)).toBe(current);
+    expect(currentCycleOf([past, current, upcoming], '2026-12-27')).toBe(current);
+    // Open point 1: a change of start day can leave days that belong to no cycle.
+    const gapped = [past, cycle(2, '2026-12-14', '2026-12-20'), cycle(3, '2026-12-23', '2027-01-05')];
+    expect(currentCycleOf(gapped, '2026-12-21')).toBeUndefined();
+    expect(currentCycleOf([], TODAY)).toBeUndefined();
   });
 
-  it('maps a refusal for a member to not-owner and anything else to failed', async () => {
-    const refused = (code: string) => engine(Promise.resolve({ status: 'rejected', code, message: code }));
-    expect(await setCycleSettings(refused('forbidden') as never, id('b1'), {})).toEqual({ kind: 'not-owner' });
-    expect(await renameCycle(refused('not_found') as never, id('e1'), 'x')).toEqual({ kind: 'failed' });
-    expect(await renameCycle({ mutate: vi.fn().mockRejectedValue(new Error('x')) } as never, id('e1'), null)).toEqual({
-      kind: 'failed',
-    });
+  it('groups the cycles: the running one, the upcoming soonest first and the past newest first', () => {
+    const groups = groupCycles([older, past, current, upcoming, later], TODAY);
+    expect(groups.current).toEqual([current]);
+    expect(groups.upcoming).toEqual([upcoming, later]);
+    expect(groups.past).toEqual([past, older]);
   });
 
-  it('sends null to take a name off', async () => {
-    const e = engine(Promise.resolve({ status: 'applied', result: {} }));
-    await renameCycle(e as never, id('e1'), null);
-    expect(e.mutate).toHaveBeenCalledWith('cycle.rename', { cycle_id: id('e1'), name: null });
-  });
-
-  it('says nothing for an applied change or one another tab sent', () => {
-    expect(cycleFailureText({ kind: 'applied' }, 'settings')).toBeNull();
-    expect(cycleFailureText({ kind: 'elsewhere' }, 'name')).toBeNull();
-    expect(cycleFailureText({ kind: 'failed' }, 'name')).toBe('Couldn’t rename the cycle. Try again.');
-    expect(cycleFailureText({ kind: 'not-owner' }, 'settings')).toBe('Only owners can change cycles.');
+  it('has empty groups for no cycles', () => {
+    expect(groupCycles([], TODAY)).toEqual({ current: [], upcoming: [], past: [] });
   });
 });

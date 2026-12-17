@@ -4,8 +4,9 @@
  * React access to the store: a provider and selector hooks on `useSyncExternalStore`. Each hook re-renders its
  * component only when the topics its selector read changed and the result differs.
  */
-import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
+import { type IssueStatus, parseMentions, type SyncEntity, type SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters } from '../filters/model';
 import {
   type CommentAuthor,
@@ -20,6 +21,7 @@ import {
   Query,
   Selection,
   selectCommentAuthor,
+  selectCycleByNumber,
   selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
@@ -30,6 +32,7 @@ import {
   selectIssueLabels,
   selectIssueRelations,
   selectLabels,
+  selectMentionNames,
   selectMoveTargets,
   selectNewAssignmentCount,
   selectNewAssignmentIssueIds,
@@ -50,10 +53,12 @@ import {
   selectTeamOfPerson,
   selectTeams,
   selectTeamsOf,
+  selectTeamViews,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
   selectWorkspaceRole,
+  type TeamView,
 } from './query';
 import type { Store, StoreStatus } from './store';
 
@@ -114,13 +119,15 @@ export function useIssueGroups(
   order: readonly IssueStatus[] = LIST_STATUS_ORDER,
   filters?: IssueFilters,
 ): IssueGroup[] {
-  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}`;
+  const clock = useFilterClockKey(filters);
+  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}:${clock}`;
   return useQuery(key, (query) => selectIssueGroups(query, scope, order, filters));
 }
 
 /** How many issues of a scope pass the filters, in every status: no results when it is zero. */
 export function useScopeMatchCount(scope: IssueScope, filters: IssueFilters): number {
-  return useQuery(`scope-match:${JSON.stringify(scope)}:${filtersKey(filters)}`, (query) =>
+  const clock = useFilterClockKey(filters);
+  return useQuery(`scope-match:${JSON.stringify(scope)}:${filtersKey(filters)}:${clock}`, (query) =>
     selectScopeMatchCount(query, scope, filters),
   );
 }
@@ -176,10 +183,18 @@ export function useIssueCycle(issueId: string | null | undefined): SyncRow<'cycl
 }
 
 /** A cycle's progress: its issues in Done and its issues except the Canceled ones. */
-export function useCycleProgress(cycleId: string | null | undefined): { done: number; total: number } {
-  return useQuery(`cycle-progress:${cycleId}`, (query) =>
-    cycleId ? selectCycleProgress(query, cycleId) : { done: 0, total: 0 },
+export function useCycleProgress(
+  cycleId: string | null | undefined,
+  viewerId?: string,
+): { done: number; total: number } {
+  return useQuery(`cycle-progress:${cycleId}:${viewerId}`, (query) =>
+    cycleId ? selectCycleProgress(query, cycleId, viewerId) : { done: 0, total: 0 },
   );
+}
+
+/** A team's cycle by the number in the address, if the copy has it. */
+export function useCycleByNumber(teamId: string, number: number): SyncRow<'cycle'> | undefined {
+  return useQuery(`cycle-number:${teamId}:${number}`, (query) => selectCycleByNumber(query, teamId, number));
 }
 
 /** Every team in the local copy by name: the person's own, and all of them for an owner. */
@@ -194,6 +209,32 @@ export function useWorkspace(workspaceId: string): SyncRow<'workspace'> | undefi
 /** A directory entry, also of a former member. */
 export function useUser(userId: string | null | undefined): SyncRow<'user'> | undefined {
   return useQuery(`user:${userId}`, (query) => (userId ? selectUser(query, userId) : undefined));
+}
+
+const noNames: Readonly<Record<string, string>> = {};
+const noUnsubscribe = () => {};
+const subscribeToNothing = () => noUnsubscribe;
+const getNoNames = () => noNames;
+
+/**
+ * The current names of the people `markdown` mentions (P9), by user id, for `<Markdown mentions>`. Unlike the other
+ * hooks it works without a `StoreProvider` (a preview outside the app, a test): then nobody is known, and every
+ * mention shows "Unknown person". It follows the directory: a person who is renamed is renamed in the text.
+ */
+export function useMentionNames(markdown: string): Readonly<Record<string, string>> {
+  const store = useContext(StoreContext);
+  const ids = useMemo(() => parseMentions(markdown), [markdown]);
+  const key = ids.join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `ids` is a function of `key`
+  const selection = useMemo(
+    () => (store && ids.length > 0 ? new Selection(store, (query) => selectMentionNames(query, ids)) : null),
+    [store, key],
+  );
+  return useSyncExternalStore(
+    selection ? selection.subscribe : subscribeToNothing,
+    selection ? selection.getSnapshot : getNoNames,
+    selection ? selection.getSnapshot : getNoNames,
+  );
 }
 
 export function useWorkspaceMembers(workspaceId: string, options: { former?: boolean } = {}): Person[] {
@@ -248,6 +289,11 @@ export function useSidebarTeams(userId: string | null | undefined): SyncRow<'tea
 /** The person's saved views by name: the sidebar's "Saved views" (F19). */
 export function useSavedViews(userId: string | null | undefined): SyncRow<'saved_view'>[] {
   return useQuery(`saved-views:${userId}`, (query) => (userId ? selectSavedViews(query, userId) : []));
+}
+
+/** The views shared with the person's teams, by name: the sidebar's "Team views" (#444). */
+export function useTeamViews(userId: string | null | undefined): TeamView[] {
+  return useQuery(`team-views:${userId}`, (query) => (userId ? selectTeamViews(query, userId) : []));
 }
 
 /** A team's projects in the sidebar: visible to the person, not archived, Triage first. */

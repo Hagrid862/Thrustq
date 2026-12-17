@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   firstRunPath,
+  isCycleNumber,
   isIssueRef,
   isProjectPrefix,
   isSavedViewId,
@@ -17,9 +18,12 @@ const appDir = path.join(import.meta.dirname, '../app/(app)');
 describe('routes', () => {
   it('builds every address under the workspace', () => {
     expect(routes.workspace('acme')).toBe('/acme');
+    expect(routes.inbox('acme')).toBe('/acme/inbox');
     expect(routes.myIssues('acme')).toBe('/acme/my-issues');
     expect(routes.team('acme', 't1')).toBe('/acme/team/t1');
     expect(routes.teamSettings('acme', 't1')).toBe('/acme/team/t1/settings');
+    expect(routes.cycle('acme', 't1', 3)).toBe('/acme/team/t1/cycle/3');
+    expect(routes.cycles('acme', 't1')).toBe('/acme/team/t1/cycles');
     expect(routes.project('acme', 'WEB')).toBe('/acme/project/WEB');
     expect(routes.projectSettings('acme', 'WEB')).toBe('/acme/project/WEB/settings');
     expect(routes.issue('acme', 'WEB-42')).toBe('/acme/issue/WEB-42');
@@ -27,6 +31,7 @@ describe('routes', () => {
     expect(routes.settings('acme')).toBe('/acme/settings');
     expect(routes.members('acme')).toBe('/acme/settings/members');
     expect(routes.tokens('acme')).toBe('/acme/settings/tokens');
+    expect(routes.notifications('acme')).toBe('/acme/settings/notifications');
   });
 
   it('marks the first run on the Triage project address', () => {
@@ -50,12 +55,15 @@ describe('routes', () => {
   });
 
   it('matches each builder to its pattern', () => {
-    const values = { workspace: 'acme', teamId: 't1', prefix: 'WEB', issue: 'WEB-42', viewId: 'v1' };
+    const values = { workspace: 'acme', teamId: 't1', number: '3', prefix: 'WEB', issue: 'WEB-42', viewId: 'v1' };
     const fill = (pattern: string) => pattern.replace(/\[(\w+)\]/g, (_, name: keyof typeof values) => values[name]);
     expect(routes.workspace('acme')).toBe(fill(routePatterns.workspace));
+    expect(routes.inbox('acme')).toBe(fill(routePatterns.inbox));
     expect(routes.myIssues('acme')).toBe(fill(routePatterns.myIssues));
     expect(routes.team('acme', 't1')).toBe(fill(routePatterns.team));
     expect(routes.teamSettings('acme', 't1')).toBe(fill(routePatterns.teamSettings));
+    expect(routes.cycle('acme', 't1', 3)).toBe(fill(routePatterns.cycle));
+    expect(routes.cycles('acme', 't1')).toBe(fill(routePatterns.cycles));
     expect(routes.project('acme', 'WEB')).toBe(fill(routePatterns.project));
     expect(routes.projectSettings('acme', 'WEB')).toBe(fill(routePatterns.projectSettings));
     expect(routes.issue('acme', 'WEB-42')).toBe(fill(routePatterns.issue));
@@ -63,6 +71,20 @@ describe('routes', () => {
     expect(routes.settings('acme')).toBe(fill(routePatterns.settings));
     expect(routes.members('acme')).toBe(fill(routePatterns.members));
     expect(routes.tokens('acme')).toBe(fill(routePatterns.tokens));
+    expect(routes.webhooks('acme')).toBe(fill(routePatterns.webhooks));
+    expect(routes.notifications('acme')).toBe(fill(routePatterns.notifications));
+  });
+});
+
+describe('isCycleNumber', () => {
+  it('accepts a positive whole number', () => {
+    for (const value of ['1', '7', '120']) expect(isCycleNumber(value), value).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    for (const value of ['', '0', '01', '-1', '1.5', '1e3', 'x', '1 ', '12345678901']) {
+      expect(isCycleNumber(value), value).toBe(false);
+    }
   });
 });
 
@@ -74,7 +96,19 @@ describe('isWorkspaceSlug', () => {
   });
 
   it('refuses anything else, and the segments the app uses itself', () => {
-    for (const value of ['', 'Acme', '-acme', 'a'.repeat(41), 'favicon.ico', 'a b', 'api', 'dev', 'sign-in', '_next']) {
+    for (const value of [
+      '',
+      'Acme',
+      '-acme',
+      'a'.repeat(41),
+      'favicon.ico',
+      'a b',
+      'api',
+      'dev',
+      'sign-in',
+      'unsubscribe',
+      '_next',
+    ]) {
       expect(isWorkspaceSlug(value), value).toBe(false);
     }
   });

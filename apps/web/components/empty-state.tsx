@@ -3,7 +3,7 @@ import { Button } from './button';
 
 /** Each Figma `empty/state` `Kind`, with the handler of its one action where it has one. */
 type Props = { className?: string } & (
-  | { kind: 'project'; onCreateIssue: () => void }
+  | { kind: 'project' | 'cycle'; onCreateIssue: () => void }
   /**
    * The Triage project right after the workspace was created. Create project (#181) shows only with a handler: it is
    * for owners, so whoever can't create a project never sees the button. Create issue comes with #105.
@@ -15,14 +15,18 @@ type Props = { className?: string } & (
   | { kind: 'load-error'; onReload: () => void }
   /** A saved view with no issue in it: its project was lost, or nothing matches yet (F19). No action. */
   | { kind: 'view-empty' }
-  | { kind: 'my-issues' | 'no-team' }
+  /** The Inbox with nothing in it (#436): "You're all caught up.", no action. Not in Figma. */
+  | { kind: 'my-issues' | 'no-team' | 'inbox' | 'cycles' }
 );
 
 const sentences: Record<Props['kind'], string> = {
   project: 'No issues yet.',
+  cycle: 'No issues in this cycle yet.',
+  cycles: 'This team has no cycles. An owner can turn them on in team settings.',
   'first-run': 'No issues yet.',
   'view-empty': 'No issues in this view.',
   'my-issues': 'Nothing assigned to you.',
+  inbox: "You're all caught up.",
   'no-results': 'No issues match these filters.',
   'no-team': "You're not in a team yet. Ask an owner to add you.",
   offline: "You're offline. This opens when you're back online.",
@@ -47,7 +51,7 @@ export function EmptyState(props: Props) {
       )}
     >
       <p className="text-reading text-text-secondary">{sentences[props.kind]}</p>
-      {props.kind === 'project' && (
+      {(props.kind === 'project' || props.kind === 'cycle') && (
         <Button shortcut="create-issue" onClick={props.onCreateIssue}>
           Create issue
         </Button>

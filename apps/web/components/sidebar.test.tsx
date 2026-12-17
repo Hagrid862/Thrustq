@@ -3,8 +3,11 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
+import { cyclePagesRows, cyclePagesStore, NOW } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
+import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
@@ -109,6 +112,62 @@ describe('Sidebar', () => {
     expect(link.getAttribute('aria-current')).toBe('page');
   });
 
+  describe('Inbox (#436)', () => {
+    // The list fixture adds issues to the sidebar's workspace: a notification is about one.
+    const withNotifications = (...list: ReturnType<typeof notification>[]) => listStore({ notification: list });
+
+    it('links Inbox above My issues and marks it on its page', () => {
+      navigation.pathname = '/acme/inbox';
+      renderSidebar(BEN);
+      const link = screen.getByRole('link', { name: 'Inbox' });
+      expect(link.getAttribute('href')).toBe('/acme/inbox');
+      expect(link.getAttribute('aria-current')).toBe('page');
+      expect(screen.getByRole('link', { name: 'My issues' }).getAttribute('aria-current')).toBeNull();
+      const links = screen.getAllByRole('link').map((item) => item.textContent);
+      expect(links.indexOf('Inbox')).toBeLessThan(links.indexOf('My issues'));
+    });
+
+    it('shows the count of the person’s unread notifications, named "Inbox, 2 unread"', () => {
+      renderSidebar(
+        BEN,
+        withNotifications(
+          notification(id('f1'), LOGIN),
+          notification(id('f2'), LOGIN),
+          notification(id('f3'), LOGIN, { read_at: '2026-12-09T09:00:00.000Z' }),
+          notification(id('f4'), LOGIN, { user_id: ANA }),
+        ),
+      );
+      const link = screen.getByRole('link', { name: 'Inbox, 2 unread' });
+      expect(link.textContent).toBe('Inbox2, 2 unread');
+      expect(within(link).getByText('2').getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('counts only what the Inbox shows: not a type with its in-app switch off, not an issue the person can’t see', () => {
+      const store = withNotifications(
+        notification(id('f1'), LOGIN),
+        notification(id('f2'), LOGIN, { type: 'assigned' }),
+        notification(id('f3'), OPS_TASK),
+      );
+      store.batch((tx) =>
+        tx.putConfirmed('notification_preference', preference(id('p1'), 'assigned', { in_app: false, email: true })),
+      );
+      renderSidebar(BEN, store);
+      expect(screen.getByRole('link', { name: 'Inbox, 1 unread' })).toBeTruthy();
+    });
+
+    it('shows nothing when everything is read, and follows the store', () => {
+      const store = withNotifications(notification(id('f1'), LOGIN));
+      renderSidebar(BEN, store);
+      expect(screen.getByRole('link', { name: 'Inbox, 1 unread' })).toBeTruthy();
+      act(() =>
+        store.batch((tx) =>
+          tx.putConfirmed('notification', notification(id('f1'), LOGIN, { read_at: '2026-12-09T09:00:00.000Z' })),
+        ),
+      );
+      expect(screen.getByRole('link', { name: 'Inbox' }).textContent).toBe('Inbox');
+    });
+  });
+
   describe('new assignments (F16, D24)', () => {
     const marker = (markerId: string, issueId: string, userId: string, seen = false) => ({
       ...rows.marker(markerId, issueId),
@@ -159,6 +218,7 @@ describe('Sidebar', () => {
       scope: 'my_issues' as const,
       project_id: null,
       team_id: null,
+      shared_with_team_id: null,
       filters: {},
       layout: 'list' as const,
       created_at: '2026-12-01T08:00:00.000Z',
@@ -182,12 +242,93 @@ describe('Sidebar', () => {
       expect(screen.queryByRole('link', { name: 'Ana only' })).toBeNull();
     });
 
+    it('keeps a view shared with a team out of "Saved views": it is under "Team views"', () => {
+      const store = sidebarStore({
+        saved_view: [view(id('f1'), 'Mine'), { ...view(id('f2'), 'Shared by me'), shared_with_team_id: TEAM }],
+      });
+      renderSidebar(BEN, store);
+      expect(labels(screen.getByRole('region', { name: 'Saved views' }))).toEqual(['Mine']);
+    });
+
     it('marks the view being shown', () => {
       const viewId = id('f1');
       navigation.pathname = `/acme/views/${viewId}`;
       renderSidebar(BEN, sidebarStore({ saved_view: [view(viewId, 'Urgent bugs')] }));
       expect(screen.getByRole('link', { name: 'Urgent bugs' }).getAttribute('aria-current')).toBe('page');
       expect(screen.getByRole('link', { name: 'My issues' }).getAttribute('aria-current')).toBeNull();
+    });
+  });
+
+  // Views shared with a team (P5, #444).
+  describe('team views', () => {
+    const shared = (viewId: string, name: string, teamId: string, userId = ANA, overrides = {}) => ({
+      id: viewId,
+      user_id: userId,
+      workspace_id: WORKSPACE,
+      name,
+      scope: 'team' as const,
+      project_id: null,
+      team_id: teamId,
+      shared_with_team_id: teamId,
+      filters: {},
+      layout: 'list' as const,
+      created_at: '2026-12-01T08:00:00.000Z',
+      updated_at: '2026-12-01T08:00:00.000Z',
+      ...overrides,
+    });
+
+    it('has no section until a view is shared', () => {
+      renderSidebar(BEN);
+      expect(screen.queryByRole('heading', { name: 'Team views' })).toBeNull();
+    });
+
+    it('lists the views shared with the person’s teams by name with the team, each linking to its page', () => {
+      const store = sidebarStore({
+        saved_view: [
+          shared(id('f1'), 'Urgent bugs', TEAM),
+          shared(id('f2'), 'Alpha', TEAM, BEN),
+          // A team Ben is not in: he is never sent it, and the copy shows none if it were there.
+          shared(id('f3'), 'Apps only', OTHER_TEAM),
+        ],
+      });
+      renderSidebar(BEN, store);
+      const section = screen.getByRole('region', { name: 'Team views' });
+      expect(labels(section)).toEqual(['Alpha, Web', 'Urgent bugs, Web']);
+      expect(
+        within(section)
+          .getByRole('link', { name: /^Alpha\b.*Web$/ })
+          .getAttribute('href'),
+      ).toBe(`/acme/views/${id('f2')}`);
+      expect(screen.queryByRole('link', { name: /Apps only/ })).toBeNull();
+      // The person's own shared view is here, not under Saved views.
+      expect(screen.queryByRole('region', { name: 'Saved views' })).toBeNull();
+    });
+
+    it('lists the views of every team for an owner of the workspace', () => {
+      const store = sidebarStore({
+        saved_view: [shared(id('f1'), 'Web view', TEAM, BEN), shared(id('f3'), 'Apps view', OTHER_TEAM, CAL)],
+      });
+      renderSidebar(ANA, store);
+      expect(labels(screen.getByRole('region', { name: 'Team views' }))).toEqual(['Apps view, Apps', 'Web view, Web']);
+    });
+
+    it('leaves out the view of a project the person cannot see', () => {
+      const secret = sidebarRows.project.find((project) => project.access === 'private' && project.prefix === 'OPS');
+      const store = sidebarStore({
+        saved_view: [
+          shared(id('f1'), 'Ops view', TEAM, ANA, { scope: 'project', team_id: null, project_id: secret?.id }),
+          shared(id('f2'), 'Open view', TEAM),
+        ],
+      });
+      renderSidebar(BEN, store);
+      expect(labels(screen.getByRole('region', { name: 'Team views' }))).toEqual(['Open view, Web']);
+    });
+
+    it('marks the view being shown', () => {
+      const viewId = id('f1');
+      navigation.pathname = `/acme/views/${viewId}`;
+      renderSidebar(BEN, sidebarStore({ saved_view: [shared(viewId, 'Urgent bugs', TEAM)] }));
+      expect(screen.getByRole('link', { name: /^Urgent bugs\b.*Web$/ }).getAttribute('aria-current')).toBe('page');
     });
   });
 
@@ -402,16 +543,22 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Settings', 'API tokens', 'Sign out']);
+      ).toEqual(['Members', 'Settings', 'Webhooks', 'Notifications', 'API tokens', 'Sign out']);
     });
 
-    it('offers a member no Settings', async () => {
+    it('opens the webhooks page for an owner', async () => {
+      const { user, menu } = await open(ANA);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Webhooks' }));
+      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/webhooks');
+    });
+
+    it('offers a member no Settings and no Webhooks', async () => {
       const { menu } = await open(BEN);
       expect(
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'API tokens', 'Sign out']);
+      ).toEqual(['Members', 'Notifications', 'API tokens', 'Sign out']);
     });
 
     it('opens the members page', async () => {
@@ -424,6 +571,12 @@ describe('Sidebar', () => {
       const { user, menu } = await open(BEN);
       await user.click(within(menu).getByRole('menuitem', { name: 'API tokens' }));
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/tokens');
+    });
+
+    it('opens the notifications page for a member, who has no Settings', async () => {
+      const { user, menu } = await open(BEN);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Notifications' }));
+      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/notifications');
     });
 
     it('opens the settings page for an owner', async () => {
@@ -455,6 +608,7 @@ describe('Sidebar', () => {
         'AAcme',
         'Create issue',
         'Search issues…',
+        'Inbox',
         'My issues',
         'Create team',
         'Apps',
@@ -491,6 +645,65 @@ describe('Sidebar', () => {
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);
     });
+  });
+});
+
+describe('Sidebar, cycles (#427)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+    navigation.pathname = '/acme/my-issues';
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('lists "Current cycle" and "Cycles" under a team with cycles on, between the team and its projects', () => {
+    renderSidebar(BEN, cyclePagesStore());
+    const web = screen.getByRole('list', { name: 'Web' });
+    expect(labels(web)).toEqual(['Web', 'Current cycle', 'Cycles', 'Triage', 'Security, private', 'Website']);
+    const hrefs = within(web)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs.slice(0, 3)).toEqual([
+      `/acme/team/${TEAM}`,
+      `/acme/team/${TEAM}/cycle/2`,
+      `/acme/team/${TEAM}/cycles`,
+    ]);
+    // Apps has cycles off.
+    expect(screen.queryByRole('list', { name: 'Apps' })).toBeNull();
+  });
+
+  it('has neither entry for a team with cycles off', () => {
+    renderSidebar(BEN);
+    expect(screen.queryByRole('link', { name: 'Current cycle' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Cycles' })).toBeNull();
+  });
+
+  it('marks the page being shown', () => {
+    navigation.pathname = `/acme/team/${TEAM}/cycle/2`;
+    renderSidebar(BEN, cyclePagesStore());
+    expect(screen.getByRole('link', { name: 'Current cycle' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Cycles' }).getAttribute('aria-current')).toBeNull();
+    cleanup();
+    navigation.pathname = `/acme/team/${TEAM}/cycles`;
+    renderSidebar(BEN, cyclePagesStore());
+    expect(screen.getByRole('link', { name: 'Cycles' }).getAttribute('aria-current')).toBe('page');
+    cleanup();
+    // A cycle that is not the running one belongs to the list.
+    navigation.pathname = `/acme/team/${TEAM}/cycle/1`;
+    renderSidebar(BEN, cyclePagesStore());
+    expect(screen.getByRole('link', { name: 'Cycles' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Current cycle' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('leaves "Current cycle" out on a day no cycle runs, and keeps "Cycles"', () => {
+    vi.setSystemTime(new Date('2026-12-10T12:00:00.000Z'));
+    const gap = cyclePagesStore({ cycle: [{ ...cyclePagesRows.cycle[2], starts_on: '2026-12-28' } as never] });
+    renderSidebar(BEN, gap);
+    expect(screen.queryByRole('link', { name: 'Current cycle' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Cycles' }).getAttribute('href')).toBe(`/acme/team/${TEAM}/cycles`);
   });
 });
 

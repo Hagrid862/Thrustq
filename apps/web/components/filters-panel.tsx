@@ -1,17 +1,33 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconTagOff, IconUser, IconX } from '@tabler/icons-react';
-import { issuePrioritySchema } from '@thrustq/shared';
+import { IconCalendarOff, IconRefreshOff, IconTagOff, IconUser, IconX } from '@tabler/icons-react';
+import {
+  ISSUE_FILTER_AGE_VALUES,
+  ISSUE_FILTER_CYCLE_KEYWORDS,
+  ISSUE_FILTER_DUE_VALUES,
+  issuePrioritySchema,
+} from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
-import { FIELD_NAMES, NO_ASSIGNEE_NAME, NO_LABEL_NAME } from '../lib/filters/chips';
+import {
+  AGE_NAMES,
+  CYCLE_KEYWORD_NAMES,
+  DUE_DATE_NAMES,
+  FIELD_NAMES,
+  NO_ASSIGNEE_NAME,
+  NO_CYCLE_NAME,
+  NO_DUE_DATE_NAME,
+  NO_LABEL_NAME,
+} from '../lib/filters/chips';
 import {
   type FilterField,
   filterOperator,
   filterValues,
   NO_ASSIGNEE,
+  NO_CYCLE,
+  NO_DUE_DATE,
   NO_LABEL,
   type SectionOperator,
 } from '../lib/filters/model';
@@ -70,13 +86,30 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
   const options = useFilterOptions(scope, userId);
   const { filters, fields } = state;
 
-  const known = (field: FilterField, value: string) =>
-    field === 'status' ||
-    field === 'priority' ||
-    (field === 'assignee' && value === NO_ASSIGNEE) ||
-    (field === 'label' && value === NO_LABEL)
-      ? true
-      : (options[field as 'label' | 'assignee' | 'project'] ?? []).some((option) => option.value === value);
+  const known = (field: FilterField, value: string) => {
+    switch (field) {
+      case 'status':
+      case 'priority':
+      case 'due_date':
+      case 'created':
+      case 'updated':
+        return true;
+      case 'assignee':
+        return value === NO_ASSIGNEE || options.assignee.some((option) => option.value === value);
+      case 'label':
+        return value === NO_LABEL || options.label.some((option) => option.value === value);
+      case 'cycle':
+        return (
+          value === NO_CYCLE ||
+          (ISSUE_FILTER_CYCLE_KEYWORDS as readonly string[]).includes(value) ||
+          options.cycle.some((option) => option.value === value)
+        );
+      case 'creator':
+        return options.creator.some((option) => option.value === value);
+      case 'project':
+        return options.project.some((option) => option.value === value);
+    }
+  };
   const missing = fields.flatMap((field) =>
     filterValues(filters, field)
       .filter((value) => !known(field, value))
@@ -141,6 +174,16 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
           })),
           ...extras('assignee'),
         ];
+      case 'creator':
+        return [
+          ...options.creator.map((person) => ({
+            value: person.value,
+            label: person.name,
+            leading: <Avatar name={person.name} userId={person.value} size={16} />,
+            checked: checked('creator', person.value),
+          })),
+          ...extras('creator'),
+        ];
       case 'project':
         return [
           ...options.project.map((project) => ({
@@ -150,6 +193,47 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
           })),
           ...extras('project'),
         ];
+      case 'cycle':
+        return [
+          {
+            value: NO_CYCLE,
+            label: NO_CYCLE_NAME,
+            leading: <Icon as={IconRefreshOff} />,
+            checked: checked('cycle', NO_CYCLE),
+          },
+          ...ISSUE_FILTER_CYCLE_KEYWORDS.map((keyword) => ({
+            value: keyword,
+            label: CYCLE_KEYWORD_NAMES[keyword],
+            checked: checked('cycle', keyword),
+          })),
+          ...options.cycle.map((cycle) => ({
+            value: cycle.value,
+            label: cycle.name,
+            checked: checked('cycle', cycle.value),
+          })),
+          ...extras('cycle'),
+        ];
+      case 'due_date':
+        return [
+          {
+            value: NO_DUE_DATE,
+            label: NO_DUE_DATE_NAME,
+            leading: <Icon as={IconCalendarOff} />,
+            checked: checked('due_date', NO_DUE_DATE),
+          },
+          ...ISSUE_FILTER_DUE_VALUES.map((value) => ({
+            value,
+            label: DUE_DATE_NAMES[value],
+            checked: checked('due_date', value),
+          })),
+        ];
+      case 'created':
+      case 'updated':
+        return ISSUE_FILTER_AGE_VALUES.map((value) => ({
+          value,
+          label: AGE_NAMES[value],
+          checked: checked(field, value),
+        }));
     }
   };
 
@@ -159,13 +243,30 @@ function useSections({ state, scope }: Pick<PanelProps, 'state' | 'scope'>) {
 }
 
 /**
- * "No label" stands alone, so checking it unchecks the labels and the other way round: say so, because the checkboxes
- * that change are not the one the person acted on.
+ * "No label", "No cycle" and "No due date" stand alone, so checking one unchecks the others and the other way round: say
+ * so, because the checkboxes that change are not the one the person acted on. Created and updated take one window, so
+ * checking a window moves the check from the one before.
  */
-function announceNoLabel(current: readonly string[], value: string) {
+const EXCLUSIVE_NONE: Partial<Record<FilterField, { value: string; name: string; others: string }>> = {
+  label: { value: NO_LABEL, name: NO_LABEL_NAME, others: 'labels' },
+  cycle: { value: NO_CYCLE, name: NO_CYCLE_NAME, others: 'cycles' },
+  due_date: { value: NO_DUE_DATE, name: NO_DUE_DATE_NAME, others: 'dates' },
+};
+
+function announceExclusive(field: FilterField, current: readonly string[], value: string) {
   if (current.includes(value)) return;
-  if (value === NO_LABEL && current.length > 0) announce(`${NO_LABEL_NAME} selected, labels cleared`);
-  else if (value !== NO_LABEL && current.includes(NO_LABEL)) announce(`${NO_LABEL_NAME} cleared`);
+  if (field === 'created' || field === 'updated') {
+    const was = current[0];
+    if (was !== undefined) {
+      const name = (windowValue: string) => AGE_NAMES[windowValue as keyof typeof AGE_NAMES];
+      announce(`${name(value)} selected, ${name(was)} cleared`);
+    }
+    return;
+  }
+  const none = EXCLUSIVE_NONE[field];
+  if (!none) return;
+  if (value === none.value && current.length > 0) announce(`${none.name} selected, ${none.others} cleared`);
+  else if (value !== none.value && current.includes(none.value)) announce(`${none.name} cleared`);
 }
 
 const MATCHES = [
@@ -236,7 +337,7 @@ function PanelContent({
               state.setOperator(field, operator);
             }}
             onToggle={(value) => {
-              if (field === 'label') announceNoLabel(filterValues(state.filters, field), value);
+              announceExclusive(field, filterValues(state.filters, field), value);
               setChosen((was) => ({ ...was, [field]: operatorOf(field) }));
               state.toggle(field, value, operatorOf(field));
             }}
@@ -309,8 +410,9 @@ function PanelOverlay({ open, ...props }: PanelProps) {
 }
 
 /**
- * The filters panel (F11, layout.md "Filters panel", components.md #24): five collapsible sections, Status, Priority,
- * Label, Assignee and Project, where picking a value applies at once and updates its chip. A card beside the main column
+ * The filters panel (F11, layout.md "Filters panel", components.md #24): collapsible sections, Status, Priority, Label,
+ * Assignee, Creator, Project, Cycle, Due date, Created and Updated (a page lists the ones that make sense for it), where
+ * picking a value applies at once and updates its chip. A card beside the main column
  * from 1024 px, an overlay below. Which sections are collapsed is remembered in this browser.
  */
 export function FiltersPanel(props: PanelProps) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { IconPlus } from '@tabler/icons-react';
+import { IconPlus, IconSubtask } from '@tabler/icons-react';
 import { hasIssueNumber, ISSUE_TITLE_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
@@ -14,6 +14,8 @@ import { routes } from '../lib/routes';
 import { useIssue, useRow, useSubIssueIds, useSubIssueProgress } from '../lib/store';
 import { toast } from '../lib/toast';
 import { Button } from './button';
+import { useOpenCommandStep } from './command-menu-provider';
+import { useParentSteps } from './issue-parent-commands';
 import { StatusIcon } from './status-icon';
 
 type Props = {
@@ -40,6 +42,8 @@ export function IssueSubIssues({ issue, workspace }: Props) {
   const [adding, setAdding] = useState(false);
   const headingId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
+  const openStep = useOpenCommandStep();
+  const addExisting = useParentSteps(issue.id)?.addExisting ?? null;
   const refocus = useRef(false);
   const archived = project?.archived_at != null;
   const mayAdd = canHaveSubIssues(issue) && !archived;
@@ -54,23 +58,38 @@ export function IssueSubIssues({ issue, workspace }: Props) {
   if (!canHaveSubIssues(issue)) return null;
   if (ids.length === 0 && !adding && !mayAdd) return null;
 
+  // "Add existing issue…" continues in the command menu, in its issue picker (#451). The menu gives focus back to the
+  // button that opened it. Without a command menu around (a test of the block alone) there is no such button.
   const add = (
-    <Button
-      ref={addButton}
-      variant="text"
-      size="small"
-      icon={IconPlus}
-      aria-disabled={!canEdit ? true : undefined}
-      onClick={() => setAdding(true)}
-    >
-      Add sub-issue
-    </Button>
+    <>
+      <Button
+        ref={addButton}
+        variant="text"
+        size="small"
+        icon={IconPlus}
+        aria-disabled={!canEdit ? true : undefined}
+        onClick={() => setAdding(true)}
+      >
+        Add sub-issue
+      </Button>
+      {openStep && (
+        <Button
+          variant="text"
+          size="small"
+          icon={IconSubtask}
+          aria-disabled={addExisting ? undefined : true}
+          onClick={() => addExisting && openStep(addExisting())}
+        >
+          Add existing issue…
+        </Button>
+      )}
+    </>
   );
 
   // Nothing yet: just the small button under the description (prototype), still a region for the form that opens.
   if (ids.length === 0 && !adding) {
     return (
-      <section aria-label="Sub-issues" className="flex">
+      <section aria-label="Sub-issues" className="flex items-center gap-8">
         {add}
       </section>
     );
@@ -90,7 +109,7 @@ export function IssueSubIssues({ issue, workspace }: Props) {
             <span className="sr-only">{progressLabel(progress)}</span>
           </>
         )}
-        {mayAdd && !adding && <span className="ml-auto">{add}</span>}
+        {mayAdd && !adding && <span className="ml-auto flex items-center gap-8">{add}</span>}
       </div>
       {ids.length > 0 && (
         <ul className="m-0 flex list-none flex-col p-0">

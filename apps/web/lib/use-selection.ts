@@ -1,22 +1,28 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { announce } from './announce';
+import { clearGroupMemory } from './list/group-memory';
 import {
   findSelection,
+  flattenColumns,
   moveSelection,
+  pruneMarked,
+  rangeBetween,
   reconcileSelection,
   type Selection,
   type SelectionColumns,
   type SelectionMove,
 } from './selection';
-import { useShortcut } from './shortcuts/hooks';
+import { useEscape, useShortcut } from './shortcuts/hooks';
 
 /** Selections by `memoryKey`, so they survive opening an issue and coming back (F9). Gone on reload. */
 const memory = new Map<string, Selection>();
 
-/** Forgets every remembered selection: a test starts from none. */
+/** Forgets every remembered selection, and the open groups of the lists with them: a test starts from none. */
 export function clearSelectionMemory() {
   memory.clear();
+  clearGroupMemory();
 }
 
 type Options = {
@@ -30,7 +36,14 @@ type Options = {
   memoryKey?: string;
   /** `false` stops the keys. At most one selection on screen listens. */
   enabled?: boolean;
+  /**
+   * Bulk edit (#453, P16): the person can mark several items (`X`, `Shift+J` / `Shift+K`, `Shift+click`, `⌘A`, `Esc`
+   * clears). `false` (phone web) keeps one selection and binds none of those keys.
+   */
+  multi?: boolean;
 };
+
+const NO_MARKS: ReadonlySet<string> = new Set();
 
 /** What a row or card spreads: the roving tab stop, the marks the styles read and the focus handlers. Stable while nothing changes. */
 export type SelectionItemProps = {
@@ -38,8 +51,12 @@ export type SelectionItemProps = {
   tabIndex: 0 | -1;
   'data-selection-item': '';
   'data-selected': '' | undefined;
+  /** Bulk edit: the item is one of the marked ones. */
+  'data-marked': '' | undefined;
   onFocus: () => void;
   onBlur: () => void;
+  /** `Shift+click` marks the range from the last marked item and takes the click from the item's link. */
+  onClickCapture: (event: MouseEvent<HTMLElement>) => void;
 };
 
 /**
@@ -52,13 +69,24 @@ export type SelectionItemProps = {
  * selection to one that isn't yet, it takes focus (and the browser scrolls to it) as soon as it is.
  * `itemProps(id)` returns the same object while its values hold, so a memoized row doesn't re-render for it.
  */
-export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true }: Options) {
+export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true, multi = false }: Options) {
   const remembered = () => (memoryKey ? (memory.get(memoryKey) ?? null) : null);
   const [state, setState] = useState(() => ({ key: memoryKey, selection: remembered() }));
   const stored = state.key === memoryKey ? state.selection : remembered();
   const selection = reconcileSelection(columns, stored);
   const selectedId = selection?.id ?? null;
   const tabStop = selectedId ?? columns.find((items) => items.length > 0)?.[0];
+
+  // The marked items (bulk edit), kept while this list or board is on screen; they don't come back with `Esc` from an issue.
+  const [marks, setMarks] = useState<{ key: string | undefined; ids: ReadonlySet<string>; anchor: string | null }>(
+    () => ({ key: memoryKey, ids: NO_MARKS, anchor: null }),
+  );
+  const current = marks.key === memoryKey ? marks : { key: memoryKey, ids: NO_MARKS, anchor: null };
+  const marked = useMemo(() => (multi ? pruneMarked(columns, current.ids) : NO_MARKS), [multi, columns, current.ids]);
+  const markedIds = useMemo(
+    () => (marked.size === 0 ? [] : flattenColumns(columns).filter((id) => marked.has(id))),
+    [marked, columns],
+  );
 
   const elements = useRef(new Map<string, HTMLElement>());
   const hasFocus = useRef(false);
@@ -77,6 +105,20 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
     if (selection.id === stored?.id && selection.column === stored.column && selection.row === stored.row) return;
     store(selection);
   });
+
+  // An item that left (done into a closed group, filtered out) is no longer marked: the state follows what is shown.
+  useEffect(() => {
+    if (marked !== current.ids) setMarks({ key: memoryKey, ids: marked, anchor: current.anchor });
+  });
+
+  // The count is said when it changes: the bar shows it, a screen reader needs it said (accessibility.md).
+  const announced = useRef(0);
+  useEffect(() => {
+    const before = announced.current;
+    announced.current = marked.size;
+    if (marked.size === before) return;
+    announce(marked.size === 0 ? 'Selection cleared' : `${marked.size} selected`);
+  }, [marked.size]);
 
   // Focus follows the selection: to an item a key just moved it to (once it is drawn), to one that moved on its own
   // (its item left the list), to one a reorder took out of the page for a moment, and back with the list.
@@ -120,8 +162,65 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
     return true;
   };
 
+  const mark = (ids: readonly string[], anchor: string | null = current.anchor) => {
+    const next = new Set(marked);
+    for (const id of ids) next.add(id);
+    setMarks({ key: memoryKey, ids: next, anchor });
+  };
+
+  /** `X`: the selected item joins the marked ones, or leaves them. */
+  const toggleMark = () => {
+    if (!selectedId) return false;
+    const next = new Set(marked);
+    if (!next.delete(selectedId)) next.add(selectedId);
+    setMarks({ key: memoryKey, ids: next, anchor: selectedId });
+    return true;
+  };
+
+  /** `Shift+J` / `Shift+K`: marks the selected item and the one the move reaches. At an end it marks the item alone. */
+  const extend = (direction: 'up' | 'down') => {
+    const next = moveSelection(columns, selection, direction);
+    if (!next) return false;
+    mark(selectedId ? [selectedId, next.id] : [next.id], next.id);
+    store(next);
+    focusItem(next.id);
+    return true;
+  };
+
+  /** `⌘A`: every item drawn in the list or on the board, the closed groups' not included. */
+  const markAll = () => {
+    const all = flattenColumns(columns);
+    if (all.length === 0) return false;
+    setMarks({ key: memoryKey, ids: new Set(all), anchor: current.anchor });
+    // The pickers and `Enter` need a row to hang from: with none selected, the first takes it.
+    if (!selectedId) {
+      const first = moveSelection(columns, null, 'down');
+      if (first) {
+        store(first);
+        focusItem(first.id);
+      }
+    }
+    return true;
+  };
+
+  const clearMarks = () => {
+    if (marked.size === 0) return false;
+    setMarks({ key: memoryKey, ids: NO_MARKS, anchor: null });
+    return true;
+  };
+
+  /** `Shift+click` on an item: marks from the last marked one (or the selected one) to it, and selects it. */
+  const markRangeTo = (id: string) => {
+    const from = current.anchor !== null && marked.has(current.anchor) ? current.anchor : selectedId;
+    mark(rangeBetween(columns, from, id), id);
+    select(id);
+    focusItem(id);
+  };
+
   const list = enabled && kind === 'list';
   const board = enabled && kind === 'board';
+  const bulkList = list && multi;
+  const bulkBoard = board && multi;
   useShortcut('list.next', () => move('down'), { enabled: list });
   useShortcut('list.previous', () => move('up'), { enabled: list });
   useShortcut('list.open', open, { enabled: list });
@@ -130,13 +229,23 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
   useShortcut('board.left', () => move('left'), { enabled: board });
   useShortcut('board.right', () => move('right'), { enabled: board });
   useShortcut('board.open', open, { enabled: board });
+  useShortcut('list.mark', toggleMark, { enabled: bulkList });
+  useShortcut('list.extend-down', () => extend('down'), { enabled: bulkList });
+  useShortcut('list.extend-up', () => extend('up'), { enabled: bulkList });
+  useShortcut('list.select-all', markAll, { enabled: bulkList });
+  useShortcut('board.mark', toggleMark, { enabled: bulkBoard });
+  useShortcut('board.extend-down', () => extend('down'), { enabled: bulkBoard });
+  useShortcut('board.extend-up', () => extend('up'), { enabled: bulkBoard });
+  useShortcut('board.select-all', markAll, { enabled: bulkBoard });
+  // `Esc` clears the marked items before it does anything else of the page's (a layer: newest first).
+  useEscape(clearMarks, { enabled: multi && enabled && marked.size > 0, level: 'layer' });
 
   // The same functions for the life of the hook, reaching the current render's through a ref.
-  const latest = useRef({ select });
+  const latest = useRef({ select, markRangeTo, multi });
   useLayoutEffect(() => {
-    latest.current = { select };
+    latest.current = { select, markRangeTo, multi };
   });
-  const handlers = useRef(new Map<string, Pick<SelectionItemProps, 'ref' | 'onFocus'>>());
+  const handlers = useRef(new Map<string, Pick<SelectionItemProps, 'ref' | 'onFocus' | 'onClickCapture'>>());
   const cached = useRef(new Map<string, { key: string; props: SelectionItemProps }>());
   const onBlur = useRef(() => {
     hasFocus.current = false;
@@ -162,6 +271,17 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
           hasFocus.current = true;
           latest.current.select(id);
         },
+        onClickCapture: (event) => {
+          // Only the plain `Shift+click` on the item itself: a cell's button, a modified click (a new tab) and a
+          // phone keep what they do.
+          if (!latest.current.multi || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+          // A click in a picker's popup bubbles through the React tree too (a portal), but is not on this row.
+          if (!event.currentTarget.contains(event.target as Node)) return;
+          if ((event.target as Element).closest('button, input, [role="combobox"]')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          latest.current.markRangeTo(id);
+        },
       };
       handlers.current.set(id, handler);
     }
@@ -171,7 +291,8 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
   const itemProps = (id: string): SelectionItemProps => {
     const tabIndex = id === tabStop ? 0 : -1;
     const isSelected = id === selectedId;
-    const key = `${tabIndex}${isSelected}`;
+    const isMarked = marked.has(id);
+    const key = `${tabIndex}${isSelected}${isMarked}`;
     const known = cached.current.get(id);
     if (known?.key === key) return known.props;
     const props: SelectionItemProps = {
@@ -180,6 +301,7 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
       tabIndex,
       'data-selection-item': '',
       'data-selected': isSelected ? '' : undefined,
+      'data-marked': isMarked ? '' : undefined,
     };
     cached.current.set(id, { key, props });
     return props;
@@ -200,6 +322,10 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true 
 
   return {
     selectedId,
+    /** Bulk edit: the marked ids in reading order, and the same as a set. Empty without `multi`. */
+    markedIds,
+    marked,
+    clearMarks,
     select,
     move,
     itemProps,

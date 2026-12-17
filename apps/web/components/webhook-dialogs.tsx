@@ -1,0 +1,442 @@
+'use client';
+
+import { Dialog } from '@base-ui/react/dialog';
+import { IconCheck, IconChevronDown, IconCopy } from '@tabler/icons-react';
+import type { Webhook, WebhookEvent, WebhookWithSecret } from '@thrustq/shared';
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import { copyText } from '../lib/invitation/invite';
+import { useTeams } from '../lib/store';
+import { toast } from '../lib/toast';
+import {
+  createWebhook,
+  EVENT_CHOICES,
+  hostOf,
+  rotateWebhookSecret,
+  troubleText,
+  updateWebhook,
+} from '../lib/webhook/webhooks';
+import { Button } from './button';
+import { Checkbox } from './checkbox';
+import { Field, useFieldControl } from './field';
+import { Icon } from './icon';
+import { levelThree, modalMotion, scrimClass } from './overlay';
+import { SegmentedControl } from './segmented-control';
+import { TextInput, textControlEdge } from './text-input';
+
+/** What the dialog is for. `edit` and `rotate` name the webhook. */
+export type WebhookDialogState =
+  | { kind: 'create' }
+  | { kind: 'edit'; webhook: Webhook }
+  | { kind: 'rotate'; webhook: Webhook };
+
+type Props = {
+  /** Null while closed. */
+  state: WebhookDialogState | null;
+  onClose: () => void;
+  /** A webhook was made, changed or had its secret rotated: the page shows the new row. */
+  onChanged: (webhook: Webhook) => void;
+  returnFocus: RefObject<HTMLElement | null>;
+};
+
+/**
+ * The create, edit and rotate dialog (#446), a form `dialog` like the API token one (#404): 400 wide on the scrim. Create
+ * and rotate end on the secret, shown once with Copy; only "Done" closes that step: `Esc` and the scrim do nothing, so a
+ * stray key can't lose it. The secret lives in this dialog's state and nowhere else (not the list, not storage, not the
+ * address) and is gone when it closes.
+ */
+export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props) {
+  const revealing = useRef(false);
+  // A create, edit or rotate request is on its way: its answer holds the secret, so `Esc` waits for it like Cancel does.
+  const pending = useRef(false);
+  return (
+    <Dialog.Root
+      open={state !== null}
+      onOpenChange={(next, details) => {
+        if (!next && (revealing.current || pending.current)) {
+          details.cancel();
+          return;
+        }
+        if (!next) onClose();
+      }}
+      disablePointerDismissal
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className={scrimClass} />
+        <Dialog.Popup
+          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
+          aria-modal="true"
+          finalFocus={returnFocus}
+          className={cx(
+            levelThree,
+            modalMotion,
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+          )}
+        >
+          {state && (
+            <Steps state={state} revealing={revealing} pending={pending} onClose={onClose} onChanged={onChanged} />
+          )}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function Steps({
+  state,
+  revealing,
+  pending,
+  onClose,
+  onChanged,
+}: {
+  state: WebhookDialogState;
+  revealing: RefObject<boolean>;
+  pending: RefObject<boolean>;
+  onClose: () => void;
+  onChanged: (webhook: Webhook) => void;
+}) {
+  // The only place the secret is kept. Unmounting the dialog drops it.
+  const [fresh, setFresh] = useState<WebhookWithSecret | null>(null);
+  useEffect(() => {
+    revealing.current = fresh !== null;
+    return () => {
+      revealing.current = false;
+    };
+  }, [fresh, revealing]);
+  const made = (result: WebhookWithSecret) => {
+    onChanged(result.webhook);
+    setFresh(result);
+  };
+  if (fresh) return <Reveal fresh={fresh} rotated={state.kind === 'rotate'} onDone={onClose} />;
+  if (state.kind === 'rotate')
+    return <RotateStep webhook={state.webhook} pending={pending} onCancel={onClose} onRotated={made} />;
+  return (
+    <WebhookForm
+      webhook={state.kind === 'edit' ? state.webhook : undefined}
+      pending={pending}
+      onCancel={onClose}
+      onCreated={made}
+      onSaved={(webhook) => {
+        onChanged(webhook);
+        toast('Webhook saved');
+        onClose();
+      }}
+    />
+  );
+}
+
+type Scope = 'workspace' | 'team';
+
+const SCOPE_OPTIONS = [
+  { value: 'workspace', label: 'Whole workspace' },
+  { value: 'team', label: 'One team' },
+] as const;
+
+/** A native `select` drawn like `input`, as the one of the create project dialog: it has a real label and every browser's picker. */
+function TeamSelect({
+  teams,
+  value,
+  onChange,
+  disabled,
+}: {
+  teams: readonly { id: string; name: string }[];
+  value: string;
+  onChange: (id: string) => void;
+  disabled: boolean;
+}) {
+  const control = useFieldControl({ disabled });
+  return (
+    <span className="relative flex">
+      <select
+        {...control}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={cx(
+          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8',
+          textControlEdge,
+          'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
+          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
+        )}
+      >
+        {teams.map((team) => (
+          <option key={team.id} value={team.id}>
+            {team.name}
+          </option>
+        ))}
+      </select>
+      <Icon
+        as={IconChevronDown}
+        className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
+      />
+    </span>
+  );
+}
+
+function WebhookForm({
+  webhook,
+  pending,
+  onCancel,
+  onCreated,
+  onSaved,
+}: {
+  webhook: Webhook | undefined;
+  pending: RefObject<boolean>;
+  onCancel: () => void;
+  onCreated: (made: WebhookWithSecret) => void;
+  onSaved: (webhook: Webhook) => void;
+}) {
+  const teams = useTeams();
+  const [url, setUrl] = useState(webhook?.url ?? '');
+  const [events, setEvents] = useState<readonly WebhookEvent[]>(webhook?.events ?? []);
+  const [scope, setScope] = useState<Scope>(webhook?.teamId ? 'team' : 'workspace');
+  const [teamId, setTeamId] = useState(webhook?.teamId ?? '');
+  const [urlError, setUrlError] = useState<string | undefined>();
+  const [eventsError, setEventsError] = useState<string | undefined>();
+  const [note, setNote] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const urlField = useRef<HTMLInputElement>(null);
+  const running = useRef(false);
+
+  const chosenTeam = teams.find((team) => team.id === teamId)?.id ?? teams[0]?.id ?? teamId;
+  const editing = webhook !== undefined;
+
+  const toggle = (event: WebhookEvent, on: boolean) => {
+    if (busy) return;
+    setEvents((current) => (on ? [...current, event] : current.filter((entry) => entry !== event)));
+    setEventsError(undefined);
+  };
+
+  const submit = async (submitted: FormEvent) => {
+    submitted.preventDefault();
+    if (running.current) return;
+    const trimmed = url.trim();
+    if (!trimmed) {
+      setUrlError('Enter the address that should receive the requests.');
+      urlField.current?.focus();
+      return;
+    }
+    if (events.length === 0) {
+      setEventsError('Choose at least one event.');
+      return;
+    }
+    if (scope === 'team' && !chosenTeam) {
+      setNote('There is no team to choose. Make a team first, or send the whole workspace.');
+      return;
+    }
+    running.current = true;
+    pending.current = true;
+    setBusy(true);
+    setUrlError(undefined);
+    setNote(undefined);
+    // In the order of the form, so the same choice is the same list.
+    const ordered = EVENT_CHOICES.map((choice) => choice.value).filter((value) => events.includes(value));
+    const body = { url: trimmed, events: ordered, teamId: scope === 'team' ? chosenTeam : null };
+    const answer = editing ? await updateWebhook(webhook.id, body) : await createWebhook(body);
+    running.current = false;
+    pending.current = false;
+    setBusy(false);
+    if (!answer.ok) {
+      if (answer.trouble.kind === 'invalid-url') {
+        setUrlError(answer.trouble.message);
+        urlField.current?.focus();
+        return;
+      }
+      setNote(troubleText(answer.trouble, editing ? 'save the webhook' : 'make the webhook'));
+      return;
+    }
+    if ('secret' in answer.value) onCreated(answer.value);
+    else onSaved(answer.value);
+  };
+
+  return (
+    <form noValidate onSubmit={(event) => void submit(event)} aria-busy={busy || undefined} className="flex flex-col">
+      <Dialog.Title className="text-section text-text-primary">
+        {editing ? 'Edit webhook' : 'Create webhook'}
+      </Dialog.Title>
+      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+        Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner
+        who made it.
+      </Dialog.Description>
+      <div className="mt-16 flex flex-col gap-16">
+        <Field
+          label="URL"
+          error={urlError}
+          hint="The address that receives the requests. https only, with no username or password."
+        >
+          <TextInput
+            ref={urlField}
+            type="url"
+            value={url}
+            maxLength={2048}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            readOnly={busy}
+            onChange={(event) => {
+              setUrl(event.target.value);
+              setUrlError(undefined);
+            }}
+          />
+        </Field>
+        <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
+          <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
+          {EVENT_CHOICES.map((choice) => (
+            <Checkbox
+              key={choice.value}
+              label={choice.label}
+              description={choice.hint}
+              checked={events.includes(choice.value)}
+              onChange={(event) => toggle(choice.value, event.target.checked)}
+            />
+          ))}
+          {eventsError && (
+            <p role="alert" className="m-0 text-small text-danger-text">
+              {eventsError}
+            </p>
+          )}
+        </fieldset>
+        <div className="flex flex-col gap-6">
+          <span className="text-small-medium text-text-secondary">Send</span>
+          <SegmentedControl
+            label="Send"
+            options={SCOPE_OPTIONS}
+            value={scope}
+            onValueChange={setScope}
+            className="self-start"
+          />
+          {scope === 'team' && (
+            <Field label="Team">
+              <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
+            </Field>
+          )}
+        </div>
+      </div>
+      {note && (
+        <p role="alert" className="mt-16 mb-0 text-small text-danger-text">
+          {note}
+        </p>
+      )}
+      <div className="mt-24 flex items-center justify-end gap-8">
+        <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+          {editing ? 'Save' : 'Create webhook'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function RotateStep({
+  webhook,
+  pending,
+  onCancel,
+  onRotated,
+}: {
+  webhook: Webhook;
+  pending: RefObject<boolean>;
+  onCancel: () => void;
+  onRotated: (made: WebhookWithSecret) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | undefined>();
+  const running = useRef(false);
+
+  const rotate = async () => {
+    if (running.current) return;
+    running.current = true;
+    pending.current = true;
+    setBusy(true);
+    setNote(undefined);
+    const answer = await rotateWebhookSecret(webhook.id);
+    running.current = false;
+    pending.current = false;
+    setBusy(false);
+    if (!answer.ok) {
+      setNote(troubleText(answer.trouble, 'rotate the secret'));
+      return;
+    }
+    onRotated(answer.value);
+  };
+
+  return (
+    <div aria-busy={busy || undefined} className="flex flex-col">
+      <Dialog.Title className="text-section text-text-primary">
+        Rotate the secret of {hostOf(webhook.url)}?
+      </Dialog.Title>
+      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+        The current secret stops signing at once, also for an event that is being retried. Change it at the receiver
+        right after you copy the new one.
+      </Dialog.Description>
+      {note && (
+        <p role="alert" className="mt-16 mb-0 text-small text-danger-text">
+          {note}
+        </p>
+      )}
+      <div className="mt-24 flex items-center justify-end gap-8">
+        <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy} autoFocus>
+          Cancel
+        </Button>
+        <Button type="button" onClick={() => void rotate()} aria-disabled={busy} aria-busy={busy || undefined}>
+          Rotate secret
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated: boolean; onDone: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+
+  // Focus on the secret, selected: Ctrl+C works without the button.
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+
+  const copy = async () => {
+    const ok = await copyText(fresh.secret);
+    setCopied(ok);
+    setRefused(!ok);
+    if (!ok) field.current?.select();
+  };
+
+  return (
+    <div className="flex flex-col">
+      <Dialog.Title className="text-section text-text-primary">
+        {rotated ? 'New secret for' : 'Secret for'} {hostOf(fresh.webhook.url)}
+      </Dialog.Title>
+      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+        Copy it now. You won’t be able to see it again. The receiver uses it to check that a request came from Thrustq.
+      </Dialog.Description>
+      <div className="mt-16 flex items-center gap-8">
+        <input
+          ref={field}
+          readOnly
+          aria-label="Signing secret"
+          value={fresh.secret}
+          spellCheck={false}
+          autoComplete="off"
+          onFocus={(event) => event.currentTarget.select()}
+          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+        />
+        <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+      </div>
+      {refused && (
+        <p role="status" className="mt-8 mb-0 text-small text-text-secondary">
+          Your browser blocked copying. Copy the secret above by hand.
+        </p>
+      )}
+      <div className="mt-24 flex justify-end">
+        <Button type="button" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}

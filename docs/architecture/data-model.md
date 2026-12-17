@@ -64,8 +64,18 @@ erDiagram
   issue ||--o| assignment_marker : "new marker"
   user ||--o{ assignment_marker : sees
   user ||--o{ saved_view : saves
+  user ||--o{ notification : "receives (from #431)"
+  issue ||--o{ notification : "is about"
+  user ||--o{ issue_subscription : "subscribes by hand"
+  issue ||--o{ issue_subscription : "followed by"
+  user ||--o{ notification_preference : "sets"
+  user ||--o{ group_collapse : "closes groups"
   user ||--o{ session : has
   user ||--o{ api_token : makes
+  workspace ||--o{ webhook : has
+  user ||--o{ webhook : "creates (acts with their visibility)"
+  team ||--o{ webhook : "limits (optional)"
+  webhook ||--o{ webhook_delivery : "attempts (#443)"
   workspace ||--o{ invitation : has
   workspace ||--o{ change : "change log"
   user ||--o{ client_mutation_result : sent
@@ -322,6 +332,7 @@ Index `(issue_id, created_at)`, and `(comment_id)` where it isn't null: a delete
 | `due_date_changed` | `{ from, to }` (`YYYY-MM-DD` or null) |
 | `parent_changed` | `{ from, to }` (issue IDs as UUIDs, always the same project) |
 | `cycle_changed` | `{ from, to }`: cycle IDs or null. When a move to a project of another team clears the cycle: `{ from: null, to: null, reason: 'moved' }`, with no cycle ID, because its readers are the new team's and cycle rows are team data |
+| `cycle_rollover` | `{ from, to }`: cycle IDs, the ended cycle and the running cycle the issue moved to. Written by the cycle job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)), not by a mutation; `actor_id` is `team.cycle_settings_by`. Read as "Moved to Cycle 5 (rollover)", not as that person's change |
 | `relation_added`, `relation_removed` | `{ type }`: how **this** issue reads the relation, `blocks`, `blocked_by`, `related`, `duplicate_of` or `duplicated_by`. The other issue is not in `data` (it may be one the viewer can't see): it is in `activity_event_ref` with side `other`. One entry on each issue |
 | `moved` | `{}`; the projects are in `activity_event_ref` |
 | `comment_created`, `comment_edited`, `comment_deleted` | `{}`; the comment is `comment_id` |
@@ -362,7 +373,7 @@ Index `(user_id) WHERE assignment_seen_at IS NULL`, for the sidebar count.
 
 #### `saved_view`
 
-Personal saved views (Should, F19).
+Saved views (Should, F19): personal, and, from #444, shareable with the team (post-MVP decision P5).
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -375,24 +386,123 @@ Personal saved views (Should, F19).
 | `team_id` | `uuid` | Null. FK `team`. Set only when `scope = team` |
 | `filters` | `jsonb` | Validated by a shared zod schema, in one of two shapes. **v2** (written by every current client, #420): `{ version: 2, match: "all" \| "any", conditions: [...] }`, see [filters v2](#filters-v2). **MVP** (rows saved before, and older clients): `{ status?, priority?, label_ids?, assignee_ids?, project_ids? }`, each an array, `null` in `assignee_ids` for "Unassigned". Both are read; no migration rewrites the old ones |
 | `layout` | `text` | `list`, `board` |
+| `shared_with_team_id` | `uuid` | Null while the view is personal. FK `team`, `ON DELETE RESTRICT`. The team the view is shared with, added by [#444](https://github.com/Hagrid862/Thrustq/issues/444) (migration `0022`), see [shared views](#shared-views) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - A check ties `scope` to exactly one of `project_id`, `team_id` or neither.
-- Index `(user_id)`.
+- A check keeps `shared_with_team_id` to a view that can be shared: null, or `scope = project`, or `scope = team` with the same team in `team_id`. My issues is never shared. For a view of a project the team is the project's, which the `saved_view.set_sharing` handler checks (a check can't see through `project_id`); a project never changes team.
+- Index `(user_id)`, and a partial index `(shared_with_team_id) WHERE shared_with_team_id IS NOT NULL` for the team scope's snapshot.
 - IDs inside `filters` have no foreign keys. A view whose project or label the person can't see any more simply matches nothing (F19).
+
+##### Shared views
+
+Post-MVP decision P5 ([roadmap](../roadmap-post-mvp.md#decisions)), [#444](https://github.com/Hagrid862/Thrustq/issues/444), [sync decision 53](sync-protocol.md#decisions-made-here).
+
+- **Who.** The creator (`user_id`) shares a view with the team it is a view of, or of whose project it is a view of, with `saved_view.set_sharing`, and takes it back with the same mutation. Only the creator edits, shares or deletes it; everybody else who receives it is `forbidden` on all three. The mutation is offline, like its siblings.
+- **Who receives it.** A shared view is a row of the team scope ([sync scopes](#sync-scopes)): every current member of the team and every owner of the workspace; for a view of a project, only those of them who also see the project, so a private project's id and a view's name are not sent to a team member outside it. A person who leaves the team (or loses the project) is told to purge it, the creator too, and gets it back by bootstrap when they return. A personal view stays personal: nobody else receives it.
+- **What it shows.** Issues the reader can see, whatever the creator sees: the view is a set of filters and a scope, evaluated on the reader's own copy. The ids inside `filters` (labels, people, projects) are not checked at all, as before.
+- **Older clients** ignore the new column, and (the user scope being what they know) list only the views whose `user_id` is the person's.
+- **Left open (P5 says nothing).** A creator who loses the team (or the project) no longer receives the view, so their client holds nothing to change, share or delete it with, though the server would still take their mutation; the team keeps it, and nobody else may take it over or remove it. Ids of private projects, labels and people inside the `filters` of a view shared with a team are sent to every reader of the view.
 
 ##### Filters v2
 
 Post-MVP decision P4 ([roadmap](../roadmap-post-mvp.md#decisions)), model in `packages/shared/src/issue-filter.ts`, shared by the web app and (#428) the issue API.
 
 - `match`: `all` (every condition holds) or `any` (at least one does). At most 20 conditions, no nested groups.
-- A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee` or `project`. `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
+- A condition is `{ field, op, values }` or, for the two operators that take no values, `{ field, op }`. `field` is `status`, `priority`, `label`, `assignee`, `creator`, `project`, `cycle`, `due_date`, `created` or `updated` (the last five came with [#433](https://github.com/Hagrid862/Thrustq/issues/433), see [the date, creator and cycle fields](#filters-v2-the-date-creator-and-cycle-fields)). `op` is `is_any_of`, `is_none_of` (both need at least one unique value, at most 100; `assignee` values are user IDs or `null` for "Unassigned") or `is_empty`, `is_not_empty` (no `values` key). A status, priority and project are always set, so `is_empty` on them matches nothing.
 - No condition keeps every issue, under `all` and `any`. A label is empty when the issue has none; "none of" a set of labels also keeps an issue with no labels.
 - The MVP shape is `match: all` with one `is_any_of` per field that has values. It is read that way, never rewritten by the server; the web app writes v2 the next time the person updates the view.
-- An older client reading a v2 row sees `filters: {}` (its schema ignores keys it doesn't know) until it updates. It never writes v2.
+- An older client reading a v2 row sees `filters: {}` (its schema ignores keys it doesn't know) until it updates. It never writes v2. The same is true of a view that uses a field of #433 read by a client from before it: `version` stays 2, because nothing is rewritten and an old client already degrades to "no filters" for a shape it can't read.
+
+###### Filters v2: the date, creator and cycle fields
+
+Added by [#433](https://github.com/Hagrid862/Thrustq/issues/433). No migration (`filters` is `jsonb`), no sync change: a saved view can store them because the shared schema accepts them.
+
+| Field | Values | `is_empty` | What it reads |
+| --- | --- | --- | --- |
+| `creator` | user ids | never (always set) | `issue.creator_id` |
+| `cycle` | `current`, `upcoming`, cycle ids | no cycle | `issue.cycle_id` and the cycle's `starts_on`, `ends_on` |
+| `due_date` | `overdue`, `due_this_week` | no due date | `issue.due_date` |
+| `created`, `updated` | `last_24h`, `last_7d`, `last_30d` | never | `issue.created_at`, `issue.updated_at` |
+
+- **One clock.** `issueFilterClock(now, timeZone)` (shared) works out once the person's date, the Monday and Sunday of its week, today in UTC and the three cutoff instants. The shared predicate (`compileIssueFilter(filter, { clock, cycleOf })`) and the API's SQL (`issueFilterWhere(filter, { clock, userId })`) both read it, and the SQL binds its values as parameters instead of asking the database for `now()`, so the two can't read a date differently.
+- **Time zone.** A due date is a plain date, so "overdue" (before today) and "due this week" (Monday to Sunday of the week that today is in) use the person's calendar: the web app reads the browser's zone, the API a `time_zone` parameter (UTC without it), the MCP server the machine's. The time zone is never stored in a saved view. `last_24h`, `last_7d` and `last_30d` are instants counted back from now, and a cycle's days are UTC (P1), so a zone moves neither.
+- **Cycle.** `current` is a cycle with `starts_on <= today (UTC) <= ends_on`, `upcoming` one with `starts_on > today`; an ID matches by `issue.cycle_id`. The API only matches a cycle of the issue's own team that the caller sees (the rule of the `cycle` parameter); the web reads the cycle rows of its copy, so a cycle it doesn't hold matches by ID only.
+- **Values.** The date and cycle conditions have one `none` row in the panel, read as `is_empty` ("No cycle", "No due date"); Created and Updated take one window in the panel (the stored filter may hold several, which is the widest).
 
 
-The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) is post-MVP and gets its own table then.
+The layout remembered per project, the last-used project of quick create and the collapsed filter sections are per browser in the MVP, not in the database. The saved group collapse state ([#41](group-collapse-state.md)) has its own table, [`group_collapse`](#group_collapse) (post-MVP, #449).
+
+#### `notification`
+
+One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../roadmap-post-mvp.md#decisions); glossary: [notification](../product/glossary.md)). It belongs to one person and is written by the server (#434, `apps/api/src/sync/handlers/notify.ts`), never by a client; the person only reads, marks and (after 90 days) loses it. The "new" marker (D24) stays as it is.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the server |
+| `workspace_id` | `uuid` | FK `workspace`. Copied from the issue's project, for the change log |
+| `user_id` | `uuid` | FK `user`. Who receives it. Never the person who caused it (P7) |
+| `issue_id` | `uuid` | FK `issue` |
+| `type` | `text` | `assigned`, `mentioned`, `commented`, `status_changed`. Check |
+| `actor_id` | `uuid` | FK `user`. Who did it |
+| `comment_id` | `uuid` | Null. For `mentioned` and `commented`. **No foreign key**, like `activity_event.comment_id`: a deleted comment leaves the notification, and what it then shows is left to the Inbox screen |
+| `data` | `jsonb` | An object, default `{}`. Small, per type: `{ from, to }` for `status_changed` |
+| `read_at` | `timestamptz` | Null. Null means unread (P10) |
+| `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |
+| `created_at` | `timestamptz` | |
+
+Indexes `(user_id, created_at)` (the Inbox), `(issue_id)` (a move, #434's lookups) and `(created_at)` (the cleanup). Check: `data` is a JSON object.
+
+- **Visibility (P8)** is checked when a notification is made and when it is read. It is read through the user scope below: the change has `user_id` and the issue's **current** project, so a person who can't see the issue is not sent the row, a pull purges it, and `notification.mark_read` and the others answer `not_found` for it. The row is **not deleted** when the person loses access: it comes back with a bootstrap if they get access again, and the cleanup deletes it after 90 days.
+- **Mark all as read (#491).** `notification.mark_all_read` marks only the rows the Inbox shows: the person's current `in_app` switch for the row's type must be on. A row kept for the email digest alone (in-app off, email on) stays unread, so the digest, which mails what is still unread after 15 minutes, still finds it. Rows named by id (`notification.mark_read`) are always marked.
+- **Email digest (#445, P11).** The job `notification.email-digest` ([setup](../guides/setup.md#the-notification-email-digest)) emails the rows that are unread, have no `emailed_at`, are 15 minutes to 24 hours old, whose issue the person can still see and whose type has the email switch on in the row's workspace. It sets `emailed_at` (the only writer) and writes no change, since the column is not on the wire. A row older than 24 hours is never emailed. The one-click unsubscribe sets the person's `notification_preference.email` to false with a `notification_preference` change, like `notification_preference.set`.
+- **Deletion (P10):** the cleanup job deletes notifications older than 90 days, read or not, and writes a `delete` change for each, so a client that holds one drops it.
+- A move of the issue writes the notification again, under the issue's new project, like a marker.
+- **Who gets one (#434, #437).** `assigned`: the new assignee of `issue.set_assignee`, or of `issue.create`, when it is not the person who did it. `commented`: each subscriber of the issue (below) on `comment.create`, with `comment_id`. `status_changed`: each subscriber on `issue.set_status`, with `data: { from, to }`. Never the person who made the change, never someone who can't see the issue **now** (its current project, through the visibility view, so a person who left the workspace is out too), and never someone who has **both** the in-app and the email switch for the type off (no row: the defaults of P11, in-app on for every type and email on for `assigned` and `mentioned`). A row is written when **either** switch is on, because the email digest (#445) reads `notification` rows. Whether a row shows in the Inbox is the reader's decision: the Inbox page and badge (#436) filter by the person's current `in_app` switch, so a row written only for the email digest does not show there. Nobody is told by a job (the rollover of a cycle, the cleanup), by the unassigning that comes with losing access (D9) or by a deletion of a comment, and a comment edit tells only the people it newly mentions. The notification is made by one statement of the same transaction as the change and its change rows: either all of it is committed or none, for a push of the web app and for the issue API alike (both run the same handlers). It costs a push one statement when there is nobody to tell, and five when there is (the statement, then reading the rows' scope, the issue's project, the counter and the change rows, once for all of them).
+- **Mentions (#437; P8, P9).** `mentioned`, with `comment_id` when the text is a comment: the person is told when a text **newly** mentions them. A mention is `[@Name](mention:<user id>)` in Markdown, found by `parseMentions` of `packages/shared` (not in a code span or block, not in an image, only a UUID as the id), and shown with the person's current name. Four mutations look for new mentions: `comment.create` and `issue.create` (every mention of the body and of the description is new) and `comment.edit` and `issue.set_description` (the ids of the new text minus the ids of the old text: a mention that was already there tells nobody again, and one that is taken out and put back tells again). The notification is made by the same helper as the others, so the rules above hold: not the person who wrote it, only people who can see the issue now (an id of someone who can't, who left, who is in another workspace or who doesn't exist makes nothing), and only when their in-app or their email switch for `mentioned` is on. It goes to the person even when they unsubscribed from the issue by hand (like `assigned`: the mention is aimed at them). It is **in addition to** `assigned` or `commented`, not instead: a subscriber who is mentioned in a new comment gets both. A mention also **subscribes** the person: one `issue_subscription` row with `subscribed = true` for each mentioned person who can see the issue and has no row yet (`on conflict do nothing`, so a manual unsubscribe or subscribe stays as it is, P7), whether or not their switches are on. A text with no new mention costs no statement; one with mentions costs two (the notifications, the subscriptions) and the rows' change entries, however many people it names.
+
+#### `issue_subscription`
+
+A **manual** choice of one person about one issue (P7): `subscribed` is `true` for a subscribe and `false` for an unsubscribe, which wins over subscribing automatically. No row means the automatic rules decide: you are subscribed to issues you created, are assigned to, commented on or were mentioned in. **The rules are computed when a notification is made, not stored** (#434): the subscribers of an issue are its creator, its **current** assignee and every author of a comment that still exists on it, plus every person whose row says `true` (a mention writes such a row, #437), minus every person whose row says `false`. So someone who was assigned and then unassigned, or who deleted their only comment, is no longer subscribed unless they subscribe by hand. A row is read before the rules, so a manual unsubscribe wins. `assigned` and `mentioned` do not look at this table: they go to the person they are aimed at, subscribed or not. A **mention** (#437) is the one automatic rule that is stored: who was mentioned is in the text, which changes, so it is not computed; the row is made when there is none and never changes one that exists.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the server |
+| `user_id` | `uuid` | FK `user` |
+| `issue_id` | `uuid` | FK `issue` |
+| `subscribed` | `boolean` | |
+| `created_at` | `timestamptz` | |
+
+U `(user_id, issue_id)`: at most one row per person and issue, flipped in place. Index `(issue_id)`, for the subscribers of an issue. User scope with the issue's project, like a notification: delivered only while the person can see the issue.
+
+#### `notification_preference`
+
+The in-app and the email switch of one person for one type (P11). **No row means the defaults:** email on for `assigned` and `mentioned`, off for `commented` and `status_changed`; in-app on for every type (P11 names no default for in-app, so this is an open point). The defaults are `defaultNotificationPreference` in `packages/shared`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the server |
+| `workspace_id` | `uuid` | FK `workspace`. Every change names a workspace, so the switches are **per workspace** (an open point: P11 does not say) |
+| `user_id` | `uuid` | FK `user` |
+| `type` | `text` | As `notification.type`. Check |
+| `in_app` | `boolean` | |
+| `email` | `boolean` | |
+
+U `(user_id, workspace_id, type)`. User scope only, like a saved view: a setting names no issue.
+
+#### `group_collapse`
+
+Whether one person closed (`true`) or opened (`false`) the group of one issue status in their lists (#449, P6; [group collapse state](group-collapse-state.md)). **One setting for every list** of the person: project, team, My issues and saved views. The board has no groups. **No row for a status means the default**: Done and Canceled closed, the rest open (`isGroupCollapsed` in `packages/shared`). A row is made the first time the person closes or opens that group, so a later change of the default does not touch what they chose.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK. Made by the server |
+| `workspace_id` | `uuid` | FK `workspace`. Every change names a workspace, so the row is per workspace; with one workspace per person (D13) it is the account's setting |
+| `user_id` | `uuid` | FK `user`, `ON DELETE RESTRICT` like every other table (the design note said cascade) |
+| `status` | `text` | A value of `issueStatusSchema`. Check |
+| `collapsed` | `boolean` | |
+
+U `(user_id, workspace_id, status)`. User scope only, like `notification_preference`: a setting names no issue, project or team. No Activity: a view preference is not issue data.
 
 ### Sign-in and invitations
 
@@ -454,6 +564,52 @@ A personal access token (epic #403, #404): a credential of its own for a script,
 Indexes `(user_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. A person has at most 20 valid tokens (the API refuses the 21st with `409`). The cleanup job deletes a token 30 days after it expired or was revoked.
 
 A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token is bound to the person, not to a workspace. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
+
+#### `webhook`
+
+A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions)): an owner's request to be told about changes of the workspace, or of one team. **Not synced**, like `api_token`: owners manage webhooks through plain online endpoints ([Webhooks in the API guide](../guides/api.md#webhooks)). Management is #440, delivery #443 ([the webhooks guide](../guides/webhooks.md)) and the settings page #446.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `workspace_id` | `uuid` | FK `workspace`, `ON DELETE RESTRICT` |
+| `created_by` | `uuid` | FK `user`, `ON DELETE RESTRICT`. The owner whose visibility the webhook acts with at delivery (P12) |
+| `url` | `text` | 1 to 2,048 characters (check). `https`, or `http://localhost` outside production: checked by the API when it is saved, not by the database |
+| `events` | `text[]` | 1 to 6 of `issue.created`, `issue.updated`, `issue.moved`, `comment.created`, `comment.updated`, `comment.deleted` (check). Not repeated: the API refuses a repeat |
+| `team_id` | `uuid` | Null. Null is the whole workspace. Composite FK `(team_id, workspace_id)` to `team`, so the team is in the webhook's workspace |
+| `secret_encrypted` | `bytea` | The signing secret, encrypted (below). Never returned by any route |
+| `enabled` | `boolean` | Default `true` |
+| `disabled_reason` | `text` | Null. At most 500 characters; only on a disabled webhook (check). Written by the server when it turns a webhook off (P12, P13: #443): the creator is no longer an owner, the secret can't be read, or 20 events in a row failed every attempt. Turning a webhook on clears it, and a pause by an owner leaves it null |
+| `change_seq` | `bigint` | Null. The delivery's cursor (#443, migration 0023): the `seq` of the last `change` of the workspace it has read, so it reads what is after it. Set to the workspace's current `seq` when the webhook is made and when it is turned back on, so it never replays history. Null only on a row from before delivery existed: the first run starts it at the current `seq`. At least 0 (check) |
+| `consecutive_failures` | `integer` | Default 0. Events in a row that failed every attempt (#443). An event that is delivered sets it to 0; at 20 the server turns the webhook off. At least 0 (check) |
+| `created_at`, `updated_at` | `timestamptz` | |
+
+Index `(workspace_id, created_at)`.
+
+- **The secret (P14).** `whsec_` and 32 random bytes as base64url (49 characters), returned **only** by `POST /api/webhooks` and `POST /api/webhooks/{id}/rotate-secret`. It is stored as `0x01 | IV (12) | AES-256-GCM ciphertext | tag (16)`. The key is derived with HKDF-SHA-256 from `SIGN_IN_CODE_SECRET` and a purpose of its own, so it is a different key from the sign-in code key and the unsubscribe key, and production needs no new variable. The webhook's id is the GCM additional data, so a ciphertext copied into another row does not decrypt. It has to be decryptable, unlike a token's hash, because delivery signs every body with it. **Rotating `SIGN_IN_CODE_SECRET` makes every stored secret unreadable** (decryption fails, never a wrong secret): every webhook secret must then be rotated by an owner, and delivery (#443) **turns off** a webhook whose secret cannot be read (it cannot sign), with a `disabled_reason` and an email to the owners. Setup guide: [the webhook secret key](../guides/setup.md#webhooks).
+- **Deleting** a webhook deletes its deliveries.
+
+#### `webhook_delivery`
+
+One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)) and listed by the settings page of #446 ([the log](../guides/api.md#the-delivery-log-the-test-event-and-redelivery)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `webhook_id` | `uuid` | FK `webhook`, `ON DELETE CASCADE` |
+| `event_id` | `uuid` | The id of the event, the same for every attempt of it (what the receiver deduplicates on) |
+| `event_type` | `text` | One of the six events, or `ping`, the test event of #446 (check, migration 0025) |
+| `origin` | `text` | Default `schedule`. `schedule` (the change log, with its retries), `redeliver` or `ping` (an owner asked, #446): only `schedule` is retried and counts toward the failures in a row (check, migration 0025) |
+| `attempt` | `integer` | 1 for the first try (check `>= 1`). U `(webhook_id, event_id, attempt)` |
+| `status_code` | `integer` | Null when there was no answer. 100 to 599 (check) |
+| `error` | `text` | Null. Why an attempt failed. Never the secret or a signature |
+| `duration_ms` | `integer` | Null. At least 0 (check) |
+| `attempted_at` | `timestamptz` | Null. When the request was made (#446, migration 0025): the time the log shows, because `created_at` of a retry is when the one before failed. Null until then and on a row from before the column |
+| `next_attempt_at` | `timestamptz` | Null once delivered or given up |
+| `delivered_at` | `timestamptz` | Null until delivered |
+| `created_at` | `timestamptz` | |
+
+Indexes `(webhook_id, created_at)` and a partial one on `(next_attempt_at)` where it is set and `delivered_at` is null (the retry pickup).
 
 #### `rate_limit_counter`
 
@@ -564,6 +720,10 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Issue relation | Row deleted by `issue_relation.remove` |
 | Assignment marker | Deleted on unassign |
 | Saved view | Row deleted |
+| Notification | Deleted by the cleanup job 90 days after it was made (P10), each with a `delete` change. Never deleted when the person loses access to its issue |
+| Issue subscription | Flipped in place by `issue.subscribe` and `issue.unsubscribe`, never deleted |
+| Notification preference | Updated in place by `notification_preference.set`, never deleted |
+| Group collapse | Updated in place by `preference.set_group_collapsed`, never deleted |
 | Sign-in request, client mutation result | Deleted by the cleanup job when expired |
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
@@ -682,13 +842,15 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **Team** | `team_id` | `team`, `team_member`, `cycle` | Members of the team, and owners |
 | **Project** | `project_id` | `project`, `project_member`, and everything under its issues: `issue`, `issue_alias`, `issue_label`, `comment`, `activity_event` | People who can see the project. For rows under an issue, the project is the issue's **current** project |
 | **Project, with a reference** | `project_id`, `ref_project_id` | `activity_event_ref`; `issue_alias` whose project isn't the issue's current one (an old ID from before a move); `issue_relation` whose second issue is in another project (`project_id` is the project of `issue_id`, `ref_project_id` the project of `related_issue_id`) | People who can see both the issue's project and the named project. For a relation: both issues |
-| **User** | `user_id` (and `project_id` for markers) | `saved_view`; `assignment_marker` (with the issue's project) | Only that person. A marker also needs its issue visible |
+| **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
+| **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
-Not synced: `sign_in_request`, `session`, `api_token`, `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
+Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
 
 Rules for the change writer, so the scopes stay right:
 
-- **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order. The issue's relations, on either end, are written again too, because their scope names the issue's project; a client that no longer sees both ends drops them with the issue's `delete` (a relation is held only while both of its issues are).
+- **A move** writes a `delete` change for the issue under the **old** project, then `upsert` changes for the issue and every row under it under the **new** project. A client that sees only the old project drops the issue and its rows. A client that sees both ends with the issue, because changes apply in `seq` order. The issue's relations, on either end, are written again too, because their scope names the issue's project; a client that no longer sees both ends drops them with the issue's `delete` (a relation is held only while both of its issues are). The person's own markers, notifications and subscriptions of the issue are written again too, under the new project.
+- **A saved view** is in the user scope while personal and in the team scope (with its project, for a view of one) while shared. Sharing writes one `upsert`; making it personal again writes a `delete` in the team scope it had and then an `upsert` in the user scope, so the people who held it drop it. A `delete` of a shared view is team-scoped, from the row `delete … returning` gave.
 - **A `user` row change** is written once to every workspace where the person is a current or former member.
 - **Gaining access** (joined a team, added to a project, a project made public, an issue moved in) is handled by the pull's bootstrap: the client receives the newly visible project or team in full. That includes `activity_event_ref` and `issue_alias` rows of visible issues that name the new project, which the client didn't have before.
 - **Losing access** is handled by the pull's purge: the client deletes the project's or team's rows, its queued mutations for them, and every `activity_event_ref` and `issue_alias` that names the project ([spike result](decisions/0002-offline-and-sync-model.md#addendum-spike-result-2026-12-07)). A relation goes with the issues of the project: the client deletes every `issue_relation` that names one of the deleted issues on either end.
@@ -722,13 +884,28 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | `assignment.mark_seen` | `issue_id` | yes | Own marker only |
 | `assignment.mark_all_seen` | none | yes | All own markers. Writes one change per marker |
 
-### Saved views: the person who owns them
+### Saved views: the person who made them
 
 | Mutation | Arguments | Offline | Notes |
 | --- | --- | --- | --- |
-| `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should |
-| `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should |
-| `saved_view.delete` | `saved_view_id` | yes | Should |
+| `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should. Always personal |
+| `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should. Creator only: `forbidden` for somebody a view is shared with |
+| `saved_view.delete` | `saved_view_id` | yes | Should. Creator only, like update |
+| `saved_view.set_sharing` | `saved_view_id`, `team_id` or null | yes | Post-MVP (P5). Creator only. Shares the view with its own team (or its project's), or `null` makes it personal again. Another team, or any team for My issues, is `validation_failed`; a team the person can't see is `not_found`. Setting what it is is a no-op |
+
+### Notifications: the person's own rows
+
+All offline, and all about the person's own rows only: another person's notification, or one about an issue they can't see (P8), is `not_found`, the same answer as for one that does not exist. None writes Activity, checks the archived state of the project or changes the issue.
+
+| Mutation | Arguments | Offline | Notes |
+| --- | --- | --- | --- |
+| `notification.mark_read` | `notification_id` | yes | Sets `read_at`. Already read: a no-op that writes no change |
+| `notification.mark_unread` | `notification_id` | yes | Clears `read_at`. Already unread: a no-op |
+| `notification.mark_all_read` | none | yes | Every unread notification of the person in the workspace **that the Inbox shows**: whose issue they can see, and whose type has the person's current `in_app` switch on (no row: on, P11). A row of a type with in-app off, kept only for the email digest, stays unread (#491). None: a no-op |
+| `issue.subscribe` | `issue_id` | yes | The issue must be visible (`not_found`). The row says `subscribed: true`. The same again is a no-op |
+| `issue.unsubscribe` | `issue_id` | yes | The row says `subscribed: false`, made if there was none: a manual unsubscribe wins over the automatic rules (P7) |
+| `notification_preference.set` | `type`, `in_app` and/or `email` (at least one) | yes | A switch left out keeps its value, which with no row is the default of P11 |
+| `preference.set_group_collapsed` | `status`, `collapsed` | yes | One group of the person's lists, for every list. The same value again is a no-op. The person is never an argument (strict) |
 
 ### Workspace, teams, projects, members: owners only, all online
 
@@ -776,7 +953,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 - **Fixed values (D12, D15).** No mutation changes `project.team_id`, `project.prefix` or `workspace.slug`.
 - **Archived projects** accept no issue or comment mutations, and can't be a move target. A relation changes both issues, so `issue_relation.add` and `.remove` need both projects open.
 - **One workspace per person (D13, D19).** Not a database constraint, so several workspaces stay possible later. Creating a workspace and accepting an invitation refuse when the person is a current member of another workspace.
-- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views and markers are not issue data and have none.
+- **Every change has Activity.** Every issue and comment mutation writes its `activity_event` rows in the same transaction (ADR 0002 invariant). Saved views, markers, notifications, subscriptions and switches are not issue data and have none.
 
 ## Decisions D1–D26 in the model
 
@@ -788,7 +965,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D4 Issue IDs | `project.prefix` U per workspace, `issue.number`, `issue_alias` with U `(project_id, number)`, alias resolution through the current project |
 | D5 Auth | `sign_in_request`, `session`, `api_token`, `invitation` |
 | D6 Platform and hosting | No data |
-| D7 Notifications | `assignment_marker` only. No notification tables |
+| D7 Notifications | `assignment_marker` in the MVP. `notification`, `issue_subscription` and `notification_preference` from post-MVP #431 (P7 to P11) |
 | D8 Issues without a project | `team.default_project_id` |
 | D9 Losing access | The unassign rule, `activity_event` `assignee_changed` with `reason: lost_access`; comments and Activity keep their foreign keys |
 | D10 Owners | `role = owner`, the at-least-one-owner rule |
@@ -808,6 +985,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 | D24 "New" marker | `assignment_marker.assignment_seen_at`, the user scope |
 | D25 Transactional email | No table. The invitation job carries only `invitation.id` |
 | D26 Copy prompt | No table. Built from visible rows only (read paths) |
+| P12 to P14 Webhooks | `webhook`, `webhook_delivery`; the secret is `webhook.secret_encrypted` (post-MVP #440) |
 
 ## Decisions made here
 
@@ -819,7 +997,7 @@ Open points the earlier documents left, decided for the MVP. Each is cheap to ch
 4. **`issue_alias` holds every ID**, the current one too, so `(project_id, number)` is unique across all IDs ever given. "Never reused" becomes a database constraint.
 5. **Activity is `activity_event`** (glossary code name), with the projects of a move in `activity_event_ref`. The change log has a `ref_project_id` so a ref reaches only people who can see both projects.
 6. **A move re-sends the issue's rows** under the new project and deletes the issue under the old one, so the change log scopes stay right.
-7. **The change log has four scope columns** (`project_id`, `ref_project_id`, `team_id`, `user_id`) and a pull checks all that are set. The user scope ([#41](group-collapse-state.md)) and the marker's "user and project" are the same mechanism.
+7. **The change log has four scope columns** (`project_id`, `ref_project_id`, `team_id`, `user_id`) and a pull checks all that are set. The user scope (`group_collapse`, [#41](group-collapse-state.md)) and the marker's "user and project" are the same mechanism.
 8. **Teams sync only to their members and owners.** Members don't see the names of teams they're not in.
 9. **Invitations don't sync.** Only owners see them and every invitation action is online, so a plain endpoint is enough.
 10. **Comments are deleted for real**, and Activity keeps the comment's ID without a foreign key.
@@ -829,6 +1007,6 @@ Open points the earlier documents left, decided for the MVP. Each is cheap to ch
 14. **The Triage project can't be archived**, because quick create falls back to it.
 15. **Moving an issue clears its parent and its sub-issues' parent**, because sub-issues stay in one project.
 16. **Workspace creation, sign-in and invitations are plain endpoints**, not named mutations; they happen before a local copy exists.
-17. **Per-browser settings** (layout per project, last-used project, collapsed filter sections) aren't in the database in the MVP.
+17. **Per-browser settings** (layout per project, last-used project, collapsed filter sections) aren't in the database in the MVP. The collapsed groups of the issue list moved to the account after it (`group_collapse`, #449).
 18. **Retention:** the change log is kept for the whole MVP; mutation results for 30 days; expired sign-in requests and unaccepted invitations are deleted by the cleanup job, and rate limit windows older than a day by the rate limiter.
 19. **Length limits:** names 1–80, titles 1–255, descriptions and comments up to 100,000 characters.

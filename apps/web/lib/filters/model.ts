@@ -12,10 +12,14 @@ import {
   compileIssueFilter,
   EMPTY_ISSUE_FILTER,
   type FilterableIssue,
+  ISSUE_FILTER_AGE_VALUES,
+  ISSUE_FILTER_CYCLE_KEYWORDS,
+  ISSUE_FILTER_DUE_VALUES,
   ISSUE_FILTER_FIELDS,
   ISSUE_FILTER_VERSION,
   type IssueFilter,
   type IssueFilterCondition,
+  type IssueFilterContext,
   type IssueFilterField,
   type IssueFilterOperator,
   type IssuePriority,
@@ -30,9 +34,16 @@ import {
 
 export type { FilterableIssue };
 
-/** The five fields of the filters panel, in the order the panel and the chips list them. */
+/** The fields of the filters panel, in the order the panel and the chips list them: the MVP's five and #433's five. */
 export const FILTER_FIELDS = ISSUE_FILTER_FIELDS;
 export type FilterField = IssueFilterField;
+
+/**
+ * The fields the MVP's address wrote as a parameter of their own (`?status=todo&label=<id>`). Links written then still
+ * open, and a link written now keeps to this form for them. The fields of #433 are `f` parameters only, so no page's own
+ * parameter (`layout`, `edited`, a future `cycle`) can be read as a filter.
+ */
+const PLAIN_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee', 'project'];
 
 /** The value of the assignee filter that matches the issues nobody is assigned to (the stored one is `null`). */
 export const NO_ASSIGNEE = 'none';
@@ -42,6 +53,10 @@ export const NO_ASSIGNEE = 'none';
  * IDs, there is no `null` among them), and `is_not_empty` under "is not".
  */
 export const NO_LABEL = 'none';
+
+/** The same for the cycle ("No cycle", `is_empty`) and the due date ("No due date", `is_empty`). */
+export const NO_CYCLE = 'none';
+export const NO_DUE_DATE = 'none';
 
 /** The "is" and "is not" switch of a panel section: `is_any_of` and `is_none_of` in the stored filter. */
 export type SectionOperator = 'is' | 'is_not';
@@ -81,11 +96,15 @@ export function matchesFilters(
   issue: FilterableIssue,
   filters: IssueFilters,
   labelIds: (issue: FilterableIssue) => readonly string[],
+  context?: IssueFilterContext,
 ): boolean {
-  return matchesIssueFilter(issue, filters, labelIds);
+  return matchesIssueFilter(issue, filters, labelIds, context);
 }
 
-/** The predicate of the filters, made once to run over many issues. */
+/**
+ * The predicate of the filters, made once to run over many issues. `context` is "now", the person's time zone and the
+ * cycles' dates (`filterContext`): without it the date and cycle conditions read UTC and know no cycle.
+ */
 export const compileFilters = compileIssueFilter;
 
 /** A stable text for the filters, used as a cache key: the same filters always give the same text. */
@@ -101,6 +120,10 @@ export function sameFilters(a: IssueFilters, b: IssueFilters): boolean {
 const statusOrder = issueStatusSchema.options as readonly IssueStatus[];
 const priorityOrder = issuePrioritySchema.options as readonly IssuePriority[];
 
+const dueValues: readonly string[] = ISSUE_FILTER_DUE_VALUES;
+const ageValues: readonly string[] = ISSUE_FILTER_AGE_VALUES;
+const cycleKeywords: readonly string[] = ISSUE_FILTER_CYCLE_KEYWORDS;
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isId = (value: string) => uuidPattern.test(value);
 
@@ -115,7 +138,15 @@ function validValue(field: FilterField, value: string): boolean {
       return value === NO_ASSIGNEE || isId(value);
     case 'label':
     case 'project':
+    case 'creator':
       return isId(value);
+    case 'cycle':
+      return cycleKeywords.includes(value) || isId(value);
+    case 'due_date':
+      return dueValues.includes(value);
+    case 'created':
+    case 'updated':
+      return ageValues.includes(value);
   }
 }
 
@@ -183,12 +214,13 @@ export function restrictFilters(filters: IssueFilters, fields: readonly FilterFi
  *     ?status=todo,done&f=label:nin:<id>&f=assignee:empty&match=any
  *
  * Operators: `in` is any of, `nin` is none of, `empty` is empty, `set` is not empty. Unassigned is `none`. A field's
- * first "is any of" is the plain parameter; a second one, which the panel never makes, is an `f` too.
+ * first "is any of" is the plain parameter (for the MVP's five fields; the others are always an `f`); a second one, which
+ * the panel never makes, is an `f` too.
  */
 export const FILTER_PARAM = 'f';
 export const MATCH_PARAM = 'match';
 /** Every address parameter the filters use, the MVP's per-field ones included, which are read and never written. */
-export const FILTER_PARAMS: readonly string[] = [...FILTER_FIELDS, FILTER_PARAM, MATCH_PARAM];
+export const FILTER_PARAMS: readonly string[] = [...PLAIN_FIELDS, FILTER_PARAM, MATCH_PARAM];
 
 const OPERATOR_CODES: Record<IssueFilterOperator, string> = {
   is_any_of: 'in',
@@ -209,7 +241,7 @@ function splitValues(raw: string): string[] {
 
 function legacyConditions(params: ParamsReader): IssueFilterCondition[] {
   const conditions: IssueFilterCondition[] = [];
-  for (const field of FILTER_FIELDS) {
+  for (const field of PLAIN_FIELDS) {
     const values = params
       .getAll(field)
       .flatMap(splitValues)
@@ -272,7 +304,7 @@ export function writeFilters(base: URLSearchParams | string, filters: IssueFilte
   const plain = new Set<FilterField>();
   for (const condition of conditions) {
     const values = conditionValues(condition).join(',');
-    if (condition.op === 'is_any_of' && !plain.has(condition.field)) {
+    if (condition.op === 'is_any_of' && PLAIN_FIELDS.includes(condition.field) && !plain.has(condition.field)) {
       plain.add(condition.field);
       params.set(condition.field, values);
     } else {
@@ -284,8 +316,18 @@ export function writeFilters(base: URLSearchParams | string, filters: IssueFilte
 }
 
 /** Whether the field has a "none" row in the panel, and so reads `is_empty` and `is_not_empty` as that value. */
-const hasNoneValue = (field: FilterField) => field === 'label' || field === 'assignee';
-const noneValue = (field: FilterField) => (field === 'label' ? NO_LABEL : NO_ASSIGNEE);
+const hasNoneValue = (field: FilterField) =>
+  field === 'label' || field === 'assignee' || field === 'cycle' || field === 'due_date';
+/** The one value that is "none" in every field that has such a row. */
+const noneValue = (_field: FilterField) => 'none';
+/**
+ * Fields whose "none" row stands alone: "has label A or has no label" is not one condition that means the same under
+ * "match any" and "match all", so checking it unchecks the others and the other way round. The assignee is not one of
+ * them: Unassigned is the value `null`, and "Ana or unassigned" is one `is any of`.
+ */
+const hasExclusiveNone = (field: FilterField) => field === 'label' || field === 'cycle' || field === 'due_date';
+/** Created and updated take one window: "last 7 days" and "last 24 hours" together would only be the wider one. */
+const isSingleChoice = (field: FilterField) => field === 'created' || field === 'updated';
 
 /** What a condition is in the panel's terms, or `undefined` for one the panel shows no checkmarks for. */
 function sectionOf(
@@ -351,11 +393,13 @@ export function toggleFilterValue(
   const current = filterValues(filters, field);
   const kind = filterOperator(filters, field) ?? operator;
   let next: readonly string[];
-  if (field === 'label' && value === NO_LABEL) {
-    next = current.includes(NO_LABEL) ? [] : [NO_LABEL];
+  if (isSingleChoice(field)) {
+    next = current.includes(value) ? [] : [value];
+  } else if (hasExclusiveNone(field) && value === noneValue(field)) {
+    next = current.includes(value) ? [] : [value];
   } else {
-    const labels = field === 'label' ? current.filter((v) => v !== NO_LABEL) : current;
-    next = labels.includes(value) ? labels.filter((v) => v !== value) : [...labels, value];
+    const others = hasExclusiveNone(field) ? current.filter((v) => v !== noneValue(field)) : current;
+    next = others.includes(value) ? others.filter((v) => v !== value) : [...others, value];
   }
   return setFilterValues(filters, field, next, kind);
 }
@@ -367,7 +411,7 @@ function sectionCondition(
   values: readonly string[],
 ): IssueFilterCondition | undefined {
   if (values.length === 0) return undefined;
-  if (field === 'label' && values.includes(NO_LABEL)) {
+  if (hasExclusiveNone(field) && values.includes(noneValue(field))) {
     return makeCondition(field, operator === 'is' ? 'is_empty' : 'is_not_empty', []);
   }
   return makeCondition(field, operator === 'is' ? 'is_any_of' : 'is_none_of', values);

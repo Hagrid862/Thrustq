@@ -1,0 +1,466 @@
+import { PreflightError } from '../../import-core/src/index.ts';
+
+// Reads a Linear workspace through its GraphQL API (https://api.linear.app/graphql) with a personal API key. The key is
+// held here and nowhere else, goes only into the `Authorization` header, and is scrubbed from every message this module
+// makes. Nothing is written to Linear. The answers are turned into the plain shapes below, so the rest of the importer
+// never sees GraphQL.
+
+export const LINEAR_API_URL = 'https://api.linear.app/graphql';
+
+/** A relation as this issue reads it. `similar` is Linear's suggestion type for issues it finds alike. */
+export type RelationType = 'blocks' | 'blocked_by' | 'related' | 'duplicate_of' | 'duplicated_by' | 'similar';
+
+export interface LinearRelation {
+  readonly type: RelationType;
+  /** The identifier of the other issue (`ENG-7`). */
+  readonly identifier: string;
+}
+
+export interface LinearLabel {
+  readonly name: string;
+  readonly color: string;
+  /** The name of the label group the label is in (Linear nests labels one level), or null. */
+  readonly group: string | null;
+}
+
+export interface LinearComment {
+  readonly id: string;
+  readonly body: string;
+  readonly createdAt: string;
+  readonly url: string;
+  /** The name of the author: a person, a bot, or an external user (Slack, Intercom); `unknown` if Linear gave none. */
+  readonly author: string;
+  /** The id of the comment this one answers: Linear keeps replies in threads, Thrustq has a flat list. */
+  readonly parentId: string | null;
+}
+
+export interface LinearIssue {
+  readonly id: string;
+  /** `ENG-123`: the team key and the number. */
+  readonly identifier: string;
+  readonly title: string;
+  readonly description: string;
+  readonly url: string;
+  readonly createdAt: string;
+  readonly completedAt: string | null;
+  readonly canceledAt: string | null;
+  readonly archivedAt: string | null;
+  readonly dueDate: string | null;
+  /** 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
+  readonly priority: number;
+  readonly estimate: number | null;
+  /** `type` is one of triage, backlog, unstarted, started, completed, canceled. */
+  readonly state: { readonly name: string; readonly type: string };
+  readonly team: { readonly key: string; readonly name: string };
+  readonly project: string | null;
+  readonly cycle: {
+    readonly number: number;
+    readonly name: string | null;
+    readonly startsAt: string | null;
+    readonly endsAt: string | null;
+  } | null;
+  readonly assignee: string | null;
+  readonly creator: string | null;
+  /** The identifier of the parent issue, or null. */
+  readonly parentIdentifier: string | null;
+  readonly labels: readonly LinearLabel[];
+  readonly relations: readonly LinearRelation[];
+  /** Oldest first. */
+  readonly comments: readonly LinearComment[];
+}
+
+export interface LinearData {
+  readonly organization: { readonly name: string; readonly urlKey: string };
+  readonly teams: readonly { readonly key: string; readonly name: string }[];
+  /** Oldest first. */
+  readonly issues: readonly LinearIssue[];
+}
+
+/** A failure of the Linear API, with what its answer says. Never carries a header or the key. */
+export class LinearError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(`Linear ${status}: ${message}`);
+    this.name = 'LinearError';
+    this.status = status;
+  }
+}
+
+/** The address of the Linear API: https, except for this machine (the fake server of the tests and the local stack). */
+export function parseLinearUrl(value: string | undefined): string {
+  if (value === undefined || value === '') return LINEAR_API_URL;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('LINEAR_API_URL is not an address (leave it unset for Linear itself)');
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) {
+    throw new Error('LINEAR_API_URL must be https (http is accepted only for localhost): the key is sent to it');
+  }
+  return url.toString();
+}
+
+/** A personal API key of Linear starts with `lin_api_` (Settings → Account → Security & access → Personal API keys). */
+export function checkLinearKey(key: string | undefined): string {
+  if (!key) throw new Error('LINEAR_API_KEY is not set: make a personal API key in Linear (see the guide)');
+  if (!/^lin_api_[A-Za-z0-9]{20,}$/.test(key))
+    throw new Error('LINEAR_API_KEY does not look like a personal API key of Linear (lin_api_…)');
+  return key;
+}
+
+export interface LinearClientOptions {
+  readonly url: string;
+  readonly apiKey: string;
+  readonly fetch?: typeof fetch;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly now?: () => number;
+}
+
+const MAX_ATTEMPTS = 6;
+
+export class LinearClient {
+  private readonly url: string;
+  private readonly apiKey: string;
+  private readonly doFetch: typeof fetch;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly now: () => number;
+
+  constructor(options: LinearClientOptions) {
+    this.url = options.url;
+    this.apiKey = options.apiKey;
+    this.doFetch = options.fetch ?? fetch;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.now = options.now ?? Date.now;
+  }
+
+  /** The text without the key, for any message that may be printed. */
+  scrub(text: string): string {
+    return text.split(this.apiKey).join('lin_api_…');
+  }
+
+  /**
+   * One GraphQL request. A rate limit (HTTP 429, or Linear's `RATELIMITED` error, which comes with HTTP 400) waits and
+   * tries again, a network error or a `5xx` is retried with a growing wait, and any other error stops the import.
+   */
+  async query<T>(operationName: string, query: string, variables: Record<string, unknown>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      let response: Response;
+      try {
+        response = await this.doFetch(this.url, {
+          method: 'POST',
+          // A personal API key goes in the header as it is, without `Bearer` (OAuth tokens use `Bearer`).
+          headers: { Authorization: this.apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ operationName, query, variables }),
+          signal: AbortSignal.timeout(60_000),
+        });
+      } catch (error) {
+        if (attempt >= MAX_ATTEMPTS)
+          throw new Error(this.scrub(`Linear ${operationName}: ${error instanceof Error ? error.name : 'failed'}`));
+        await this.sleep(backoff(attempt));
+        continue;
+      }
+      const body = await readJson(response);
+      const errors = Array.isArray(body?.errors) ? body.errors.filter(isRecord) : [];
+      const limited = response.status === 429 || errors.some((entry) => errorCode(entry) === 'RATELIMITED');
+      if (response.ok && errors.length === 0 && isRecord(body?.data)) return body.data as T;
+      const retryable = limited || response.status >= 500;
+      if (!retryable || attempt >= MAX_ATTEMPTS) {
+        const message =
+          errors.map((entry) => text(entry.message)).find((entry) => entry !== '') ?? (response.statusText || 'failed');
+        throw new LinearError(response.status, this.scrub(`${operationName}: ${message}`));
+      }
+      await this.sleep(limited ? this.rateLimitWait(response) : backoff(attempt));
+    }
+  }
+
+  /** `Retry-After` (seconds), else when `X-RateLimit-Requests-Reset` (epoch milliseconds) says the window is over. */
+  private rateLimitWait(response: Response): number {
+    const seconds = Number(response.headers.get('retry-after'));
+    if (Number.isFinite(seconds) && seconds > 0) return Math.min(seconds, 300) * 1000 + 250;
+    const reset = Number(response.headers.get('x-ratelimit-requests-reset'));
+    if (Number.isFinite(reset) && reset > 0) return Math.min(Math.max(reset - this.now(), 1000), 300_000) + 250;
+    return 10_000;
+  }
+}
+
+/** 1 s, 2 s, 4 s… and no more than 30 s. */
+const backoff = (attempt: number): number => Math.min(30_000, 1000 * 2 ** (attempt - 1));
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const orNull = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+function errorCode(error: Record<string, unknown>): string {
+  const extensions = isRecord(error.extensions) ? error.extensions : {};
+  return text(extensions.code);
+}
+
+async function readJson(response: Response): Promise<Record<string, unknown> | null> {
+  try {
+    const body: unknown = await response.json();
+    return isRecord(body) ? body : null;
+  } catch {
+    // An answer that is not JSON (a proxy's page): the status says enough.
+    return null;
+  }
+}
+
+// Pages are small on purpose: Linear limits the cost of one query (10,000 points, and a connection costs its `first`
+// times what it holds), and an issue with its comments, labels and relations is not cheap. A connection that has more
+// than fits in a page is read to the end by `ISSUE_MORE` below.
+const ISSUES_PAGE = 20;
+const COMMENTS_FIRST = 25;
+const SMALL_FIRST = 20;
+const MORE_PAGE = 50;
+
+const PAGE_INFO = 'pageInfo { hasNextPage endCursor }';
+const PERSON = 'name displayName';
+const COMMENT_FIELDS = `id body createdAt url parent { id } user { ${PERSON} } botActor { name } externalUser { name }`;
+const LABEL_FIELDS = 'name color parent { name }';
+const RELATION_FIELDS = 'type issue { identifier } relatedIssue { identifier }';
+
+const CONNECTIONS = {
+  comments: COMMENT_FIELDS,
+  labels: LABEL_FIELDS,
+  relations: RELATION_FIELDS,
+  inverseRelations: RELATION_FIELDS,
+} as const;
+type Connection = keyof typeof CONNECTIONS;
+
+const WORKSPACE = `query Workspace($after: String) {
+  organization { name urlKey }
+  teams(first: 100, after: $after) { nodes { key name } ${PAGE_INFO} }
+}`;
+
+const ISSUES = `query Issues($first: Int!, $after: String, $filter: IssueFilter) {
+  issues(first: $first, after: $after, filter: $filter, includeArchived: true, orderBy: createdAt) {
+    nodes {
+      id identifier title description url createdAt completedAt canceledAt archivedAt dueDate priority estimate
+      state { name type }
+      team { key name }
+      project { name }
+      cycle { number name startsAt endsAt }
+      assignee { ${PERSON} }
+      creator { ${PERSON} }
+      parent { identifier }
+      labels(first: ${SMALL_FIRST}) { nodes { ${LABEL_FIELDS} } ${PAGE_INFO} }
+      relations(first: ${SMALL_FIRST}) { nodes { ${RELATION_FIELDS} } ${PAGE_INFO} }
+      inverseRelations(first: ${SMALL_FIRST}) { nodes { ${RELATION_FIELDS} } ${PAGE_INFO} }
+      comments(first: ${COMMENTS_FIRST}) { nodes { ${COMMENT_FIELDS} } ${PAGE_INFO} }
+    }
+    ${PAGE_INFO}
+  }
+}`;
+
+/** The rest of one connection of one issue (`issue(id:)` takes the identifier too). `kind` is the name of the connection. */
+const issueMore = (kind: Connection): string => `query IssueMore_${kind}($id: String!, $after: String) {
+  issue(id: $id) { ${kind}(first: ${MORE_PAGE}, after: $after) { nodes { ${CONNECTIONS[kind]} } ${PAGE_INFO} } }
+}`;
+
+interface Page {
+  readonly nodes: Record<string, unknown>[];
+  readonly hasNext: boolean;
+  readonly cursor: string | null;
+}
+
+function pageOf(value: unknown): Page {
+  const record = isRecord(value) ? value : {};
+  const info = isRecord(record.pageInfo) ? record.pageInfo : {};
+  const cursor = orNull(info.endCursor);
+  // A next page with no cursor to ask for it with could only repeat the first: stop there.
+  return { nodes: list(record.nodes), hasNext: info.hasNextPage === true && cursor !== null, cursor };
+}
+
+const person = (value: unknown): string | null => {
+  if (!isRecord(value)) return null;
+  return orNull(value.name) ?? orNull(value.displayName);
+};
+
+function toComment(raw: Record<string, unknown>): LinearComment | null {
+  const id = orNull(raw.id);
+  if (id === null) return null;
+  const parent = isRecord(raw.parent) ? orNull(raw.parent.id) : null;
+  return {
+    id,
+    body: text(raw.body),
+    createdAt: text(raw.createdAt),
+    url: text(raw.url),
+    author: person(raw.user) ?? person(raw.botActor) ?? person(raw.externalUser) ?? 'unknown',
+    parentId: parent,
+  };
+}
+
+function toLabel(raw: Record<string, unknown>): LinearLabel | null {
+  const name = text(raw.name).trim();
+  if (name === '') return null;
+  return { name, color: text(raw.color), group: isRecord(raw.parent) ? orNull(raw.parent.name) : null };
+}
+
+const TYPES: Readonly<Record<string, readonly [RelationType, RelationType]>> = {
+  // [as the issue that owns the relation reads it, as the issue it points at reads it]
+  blocks: ['blocks', 'blocked_by'],
+  duplicate: ['duplicate_of', 'duplicated_by'],
+  related: ['related', 'related'],
+  similar: ['similar', 'similar'],
+};
+
+/** `own` is true for `relations` (this issue is the `issue` of the relation) and false for `inverseRelations`. */
+function toRelation(raw: Record<string, unknown>, own: boolean): LinearRelation | null {
+  const pair = TYPES[text(raw.type)];
+  const other = isRecord(raw[own ? 'relatedIssue' : 'issue'])
+    ? orNull((raw[own ? 'relatedIssue' : 'issue'] as Record<string, unknown>).identifier)
+    : null;
+  if (!pair || other === null) return null;
+  return { type: pair[own ? 0 : 1], identifier: other };
+}
+
+const sortComments = (comments: LinearComment[]): LinearComment[] =>
+  comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+/** Normalises one issue of an `Issues` answer. `more` has the rest of the connections that did not fit a page. */
+function toIssue(
+  raw: Record<string, unknown>,
+  more: { [K in Connection]: Record<string, unknown>[] },
+): LinearIssue | null {
+  const identifier = orNull(raw.identifier);
+  const team = isRecord(raw.team) ? raw.team : {};
+  const state = isRecord(raw.state) ? raw.state : {};
+  const cycle = isRecord(raw.cycle) ? raw.cycle : null;
+  const parent = isRecord(raw.parent) ? orNull(raw.parent.identifier) : null;
+  if (identifier === null) return null;
+  const estimate = typeof raw.estimate === 'number' ? raw.estimate : null;
+  const priority = typeof raw.priority === 'number' ? raw.priority : 0;
+  const labels = more.labels.map(toLabel).filter((entry): entry is LinearLabel => entry !== null);
+  const relations = [
+    ...more.relations.map((entry) => toRelation(entry, true)),
+    ...more.inverseRelations.map((entry) => toRelation(entry, false)),
+  ].filter((entry): entry is LinearRelation => entry !== null);
+  const comments = sortComments(more.comments.map(toComment).filter((entry): entry is LinearComment => entry !== null));
+  return {
+    id: text(raw.id),
+    identifier,
+    title: text(raw.title),
+    description: text(raw.description),
+    url: text(raw.url),
+    createdAt: text(raw.createdAt),
+    completedAt: orNull(raw.completedAt),
+    canceledAt: orNull(raw.canceledAt),
+    archivedAt: orNull(raw.archivedAt),
+    dueDate: orNull(raw.dueDate),
+    priority,
+    estimate,
+    state: { name: text(state.name), type: text(state.type) },
+    team: { key: text(team.key), name: text(team.name) },
+    project: isRecord(raw.project) ? orNull(raw.project.name) : null,
+    cycle:
+      cycle && typeof cycle.number === 'number'
+        ? {
+            number: cycle.number,
+            name: orNull(cycle.name),
+            startsAt: orNull(cycle.startsAt),
+            endsAt: orNull(cycle.endsAt),
+          }
+        : null,
+    assignee: person(raw.assignee),
+    creator: person(raw.creator),
+    parentIdentifier: parent,
+    labels: labels.sort((a, b) => a.name.localeCompare(b.name)),
+    relations,
+    comments,
+  };
+}
+
+/** Every item of a connection the first page of an issue did not hold. */
+async function readMore(
+  client: LinearClient,
+  identifier: string,
+  kind: Connection,
+  first: Page,
+): Promise<Record<string, unknown>[]> {
+  const nodes = [...first.nodes];
+  let { hasNext, cursor } = first;
+  while (hasNext) {
+    const data = await client.query<{ issue?: Record<string, unknown> }>(`IssueMore_${kind}`, issueMore(kind), {
+      id: identifier,
+      after: cursor,
+    });
+    const next = pageOf(isRecord(data.issue) ? data.issue[kind] : null);
+    nodes.push(...next.nodes);
+    hasNext = next.hasNext && next.cursor !== cursor;
+    cursor = next.cursor;
+  }
+  return nodes;
+}
+
+/**
+ * The workspace of the key's person: its teams, and every issue (archived ones too) of the teams in `teams` (keys, any
+ * case), or of all teams when `teams` is null. Only reads.
+ */
+export async function readLinear(client: LinearClient, teams: readonly string[] | null): Promise<LinearData> {
+  let organization = { name: '', urlKey: '' };
+  const known: { key: string; name: string }[] = [];
+  let after: string | null = null;
+  do {
+    const data: { organization?: Record<string, unknown>; teams?: unknown } = await client.query(
+      'Workspace',
+      WORKSPACE,
+      {
+        after,
+      },
+    );
+    const org = isRecord(data.organization) ? data.organization : {};
+    organization = { name: text(org.name), urlKey: text(org.urlKey) };
+    const page = pageOf(data.teams);
+    for (const node of page.nodes) known.push({ key: text(node.key), name: text(node.name) });
+    after = page.hasNext ? page.cursor : null;
+  } while (after !== null);
+  if (organization.urlKey === '') throw new PreflightError(['Linear did not say which workspace the key belongs to']);
+
+  const wanted = teams === null ? null : teams.map((key) => key.toUpperCase());
+  if (wanted !== null) {
+    const missing = wanted.filter((key) => !known.some((team) => team.key.toUpperCase() === key));
+    if (missing.length > 0) {
+      throw new PreflightError([
+        `no Linear team with the key ${missing.join(', ')} (teams the key can see: ${known.map((team) => team.key).join(', ') || 'none'})`,
+      ]);
+    }
+  }
+  const filter =
+    wanted === null
+      ? {}
+      : {
+          team: {
+            key: { in: known.filter((team) => wanted.includes(team.key.toUpperCase())).map((team) => team.key) },
+          },
+        };
+
+  const issues: LinearIssue[] = [];
+  const seen = new Set<string>();
+  after = null;
+  do {
+    const data: { issues?: unknown } = await client.query('Issues', ISSUES, { first: ISSUES_PAGE, after, filter });
+    const page = pageOf(data.issues);
+    for (const raw of page.nodes) {
+      const identifier = orNull(raw.identifier);
+      if (identifier === null || seen.has(identifier)) continue;
+      seen.add(identifier);
+      const more = {} as { [K in Connection]: Record<string, unknown>[] };
+      for (const kind of Object.keys(CONNECTIONS) as Connection[]) {
+        more[kind] = await readMore(client, identifier, kind, pageOf(raw[kind]));
+      }
+      const issue = toIssue(raw, more);
+      if (issue) issues.push(issue);
+    }
+    after = page.hasNext ? page.cursor : null;
+  } while (after !== null);
+
+  issues.sort(
+    (a, b) =>
+      a.createdAt.localeCompare(b.createdAt) || a.identifier.localeCompare(b.identifier, 'en', { numeric: true }),
+  );
+  return { organization, teams: known, issues };
+}

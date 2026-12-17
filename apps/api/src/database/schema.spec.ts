@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -342,6 +342,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('comment_issue_id_issue_id_fk', 'r'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
+        key('group_collapse_user_id_user_id_fk', 'r'),
+        key('group_collapse_workspace_id_workspace_id_fk', 'r'),
         key('invitation_accepted_by_id_user_id_fk', 'r'),
         key('invitation_invited_by_id_user_id_fk', 'r'),
         key('invitation_project_fk', 'r'),
@@ -360,12 +362,21 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('issue_relation_issue_id_issue_id_fk', 'r'),
         key('issue_relation_related_issue_id_issue_id_fk', 'r'),
         key('issue_relation_workspace_id_workspace_id_fk', 'r'),
+        key('issue_subscription_issue_id_issue_id_fk', 'r'),
+        key('issue_subscription_user_id_user_id_fk', 'r'),
         key('label_workspace_id_workspace_id_fk', 'r'),
+        key('notification_actor_id_user_id_fk', 'r'),
+        key('notification_issue_id_issue_id_fk', 'r'),
+        key('notification_preference_user_id_user_id_fk', 'r'),
+        key('notification_preference_workspace_id_workspace_id_fk', 'r'),
+        key('notification_user_id_user_id_fk', 'r'),
+        key('notification_workspace_id_workspace_id_fk', 'r'),
         key('project_member_project_id_project_id_fk', 'c'),
         key('project_member_user_id_user_id_fk', 'r'),
         key('project_team_fk', 'r'),
         key('project_workspace_id_workspace_id_fk', 'r'),
         key('saved_view_project_id_project_id_fk', 'r'),
+        key('saved_view_shared_with_team_id_team_id_fk', 'r'),
         key('saved_view_team_id_team_id_fk', 'r'),
         key('saved_view_user_id_user_id_fk', 'c'),
         key('saved_view_workspace_id_workspace_id_fk', 'r'),
@@ -376,6 +387,10 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('team_member_team_id_team_id_fk', 'c'),
         key('team_member_user_id_user_id_fk', 'r'),
         key('team_workspace_id_workspace_id_fk', 'r'),
+        key('webhook_created_by_user_id_fk', 'r'),
+        key('webhook_delivery_webhook_id_webhook_id_fk', 'c'),
+        key('webhook_team_fk', 'r'),
+        key('webhook_workspace_id_workspace_id_fk', 'r'),
         key('workspace_counter_workspace_id_workspace_id_fk', 'r'),
         key('workspace_member_user_id_user_id_fk', 'r'),
         key('workspace_member_workspace_id_workspace_id_fk', 'r'),
@@ -405,8 +420,13 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue USING btree (parent_id) WHERE (parent_id IS NOT NULL)',
         'issue USING btree (project_id, status)',
         'issue_relation USING btree (related_issue_id)',
+        'issue_subscription USING btree (issue_id)',
+        'notification USING btree (created_at)',
+        'notification USING btree (issue_id)',
+        'notification USING btree (user_id, created_at)',
         'project_member USING btree (user_id)',
         'project USING btree (team_id)',
+        'saved_view USING btree (shared_with_team_id) WHERE (shared_with_team_id IS NOT NULL)',
         'saved_view USING btree (user_id)',
         'session USING btree (expires_at)',
         'session USING btree (user_id)',
@@ -414,6 +434,9 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'sign_in_request USING btree (expires_at)',
         'team_member USING btree (user_id)',
         'team USING btree (workspace_id)',
+        'webhook_delivery USING btree (next_attempt_at) WHERE ((next_attempt_at IS NOT NULL) AND (delivered_at IS NULL))',
+        'webhook_delivery USING btree (webhook_id, created_at)',
+        'webhook USING btree (workspace_id, created_at)',
         'workspace_member USING btree (user_id) WHERE (removed_at IS NULL)',
       ]);
     });

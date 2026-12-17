@@ -2,10 +2,12 @@
 // (sync-protocol.md#arguments-and-results, data-model.md#named-mutations).
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { setGroupCollapsedSchema } from '../group-collapse.js';
 import { labelColorSchema } from '../issue.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { notificationTypeSchema } from '../notification.js';
 import { projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
 import { savedViewFiltersSchema } from './rows.js';
@@ -194,6 +196,66 @@ export const assignmentMarkAllSeen = defineMutation({
   online: false,
 });
 
+// Notifications (P7 to P11): the person's own rows only. The notifications themselves are made by the server.
+
+export const notificationMarkRead = defineMutation({
+  name: 'notification.mark_read',
+  args: z.strictObject({ notification_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+export const notificationMarkUnread = defineMutation({
+  name: 'notification.mark_unread',
+  args: z.strictObject({ notification_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+/** Every unread notification of the person in the workspace. */
+export const notificationMarkAllRead = defineMutation({
+  name: 'notification.mark_all_read',
+  args: z.strictObject({}),
+  result: empty,
+  online: false,
+});
+
+/** A manual subscribe: the person hears about the issue, whatever the automatic rules say. */
+export const issueSubscribe = defineMutation({
+  name: 'issue.subscribe',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+/** A manual unsubscribe: it wins over every automatic subscription. */
+export const issueUnsubscribe = defineMutation({
+  name: 'issue.unsubscribe',
+  args: issueField({}),
+  result: empty,
+  online: false,
+});
+
+/** Sets the in-app and the email switch of one type; a switch left out keeps its value (the default of P11 when there is no row). */
+export const notificationPreferenceSet = defineMutation({
+  name: 'notification_preference.set',
+  args: z
+    .strictObject({ type: notificationTypeSchema, in_app: z.boolean().optional(), email: z.boolean().optional() })
+    .refine((args) => args.in_app !== undefined || args.email !== undefined, {
+      message: 'Needs at least one of in_app, email',
+    }),
+  result: empty,
+  online: false,
+});
+
+/** Closes or opens one status group of the issue lists, for the person's account (#449, group-collapse-state.md). */
+export const preferenceSetGroupCollapsed = defineMutation({
+  name: 'preference.set_group_collapsed',
+  args: setGroupCollapsedSchema,
+  result: empty,
+  online: false,
+});
+
 // Saved views: the person who owns them.
 
 const savedViewBase = {
@@ -234,6 +296,17 @@ export const savedViewUpdate = defineMutation({
 export const savedViewDelete = defineMutation({
   name: 'saved_view.delete',
   args: z.strictObject({ saved_view_id: uuidSchema }),
+  result: empty,
+  online: false,
+});
+
+/**
+ * Shares a saved view with a team, or makes it personal again (`team_id: null`). P5, #444. The team is the view's own
+ * team, or the team of its project: the server refuses another. Creator only.
+ */
+export const savedViewSetSharing = defineMutation({
+  name: 'saved_view.set_sharing',
+  args: z.strictObject({ saved_view_id: uuidSchema, team_id: uuidSchema.nullable() }),
   result: empty,
   online: false,
 });
@@ -408,6 +481,14 @@ export const mutationRegistry = createMutationRegistry([
   savedViewCreate,
   savedViewUpdate,
   savedViewDelete,
+  savedViewSetSharing,
+  notificationMarkRead,
+  notificationMarkUnread,
+  notificationMarkAllRead,
+  issueSubscribe,
+  issueUnsubscribe,
+  notificationPreferenceSet,
+  preferenceSetGroupCollapsed,
   workspaceRename,
   workspaceMemberSetRole,
   workspaceMemberRemove,

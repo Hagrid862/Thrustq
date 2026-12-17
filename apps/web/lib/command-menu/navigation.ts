@@ -3,7 +3,7 @@
  * only what they can see is listed (the sidebar's own rules: their teams, or every team for an owner; the projects
  * they can see, not archived). "Invite people" is not here and never will be: its only entry is the sidebar (#98).
  */
-import { IconInbox, IconSettings, IconSquareRounded, IconUserCircle, IconUsers } from '@tabler/icons-react';
+import { IconBell, IconInbox, IconSettings, IconSquareRounded, IconUserCircle, IconUsers } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { routes } from '../routes';
 import { type Query, selectSidebarProjects, selectSidebarTeams } from '../store';
@@ -26,7 +26,7 @@ type Options = {
 };
 
 /**
- * The root commands: My issues, Members, Settings (owners), "Go to team…" and "Go to project…" (each a step), and,
+ * The root commands: Inbox, My issues, Members, Settings (owners), "Go to team…" and "Go to project…" (each a step), and,
  * once something is typed, every team and project by name.
  */
 export function navigationCommands({ workspace, owner, targets, go }: Options): Command[] {
@@ -62,6 +62,14 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
   });
 
   const commands: Command[] = [
+    {
+      id: 'go:inbox',
+      title: 'Go to Inbox',
+      group: 'navigation',
+      icon: IconBell,
+      keywords: ['notifications', 'unread'],
+      run: open(routes.inbox(workspace)),
+    },
     {
       id: 'go:my-issues',
       title: 'Go to My issues',

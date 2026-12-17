@@ -9,6 +9,7 @@ import {
   createWorld,
   expectAbsent,
   heldOf,
+  notificationNamed,
   type ProjectLabel,
   type PullAnswer,
   pull,
@@ -108,6 +109,7 @@ describe.runIf(hasTestDatabase)('leak suite: losing access, at once', () => {
     noticeOf(await who.get(`/api/workspaces/${workspaceId}/members/${world.people.nonMember}/removal-impact`));
     noticeOf(await who.get(`/api/teams/${world.ids.teamT}/members/${world.people.teamMember}/removal-impact`));
     noticeOf(await who.post(`/api/projects/${world.ids.projectS}/access-impact`, { access: 'public' }));
+    noticeOf(await who.get(`/api/projects/${world.ids.projectS}/members/${world.people.projectMember}/removal-impact`));
     const me = await who.get('/api/auth/me');
     expect(me.status).toBe(200);
     expect(currentUserSchema.parse(me.body).workspace).toBeNull();
@@ -319,4 +321,37 @@ describe.runIf(hasTestDatabase)('leak suite: losing access, at once', () => {
       expect(one).toMatchObject({ status: 'rejected', code: 'not_found' });
     },
   );
+  it('a notification goes with the access (P8): after the removal it is purged, never sent again, and marking it is not_found', async () => {
+    const world = await fresh();
+    const { workspaceId } = world;
+    const member = world.people.projectMember;
+    const noteId = notificationNamed(world, 'projectMember', 'secret');
+    const before = await pull(app, member, workspaceId, null);
+    const sent = (answer: typeof before) => (entity: string) =>
+      answer.parsed?.changes.filter((change) => change.entity === entity).map((change) => change.id) ?? [];
+    expect(sent(before)('notification')).toContain(noteId);
+    expect(sent(before)('issue_subscription')).toHaveLength(1);
+    expect(sent(before)('notification_preference')).toHaveLength(0);
+
+    await push(app, world.people.owner, workspaceId, [
+      { name: 'project_member.remove', args: { project_id: world.ids.projectS, user_id: member } },
+    ]);
+    const after = await pull(app, member, workspaceId, before.parsed?.cursor ?? '0', heldOf(before));
+    expect(after.parsed?.purge.projects).toContain(world.ids.projectS);
+    expectNone(after, secrets(world, world.ids.projectS), 'the removed member');
+    const fresh1 = await pull(app, member, workspaceId, null);
+    expect(sent(fresh1)('notification')).toEqual([]);
+    expect(sent(fresh1)('issue_subscription')).toEqual([]);
+
+    const seq = JSON.stringify(fresh1.parsed?.cursor);
+    const results = await push(app, member, workspaceId, [
+      { name: 'notification.mark_read', args: { notification_id: noteId } },
+      { name: 'notification.mark_all_read', args: {} },
+      { name: 'issue.subscribe', args: { issue_id: world.ids.issueS } },
+    ]);
+    expect(results[0]).toMatchObject({ status: 'rejected', code: 'not_found' });
+    expect(results[1]).toMatchObject({ status: 'applied' });
+    expect(results[2]).toMatchObject({ status: 'rejected', code: 'not_found' });
+    expect(JSON.stringify((await pull(app, member, workspaceId, null)).parsed?.cursor)).toBe(seq);
+  });
 });

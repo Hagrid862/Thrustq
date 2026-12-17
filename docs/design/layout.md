@@ -37,9 +37,20 @@ y 0  ┌──────────┬─────────────
 | Content card padding | 4 on all sides |
 | Group headers and rows | 32 and 36 high, radius 6, clipped; inset 4 from the card edge (1254 wide here) |
 
-**Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; My issues with the "new" marker count; Saved views (Should); "Teams" with "+" for owners, each team with its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**.
+**Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; My issues with the "new" marker count; Saved views (Should); "Teams" with "+" for owners, each team with its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**. While the sidebar is out of sight (collapsed, or below 1024 px) the same indicator sits in the header card, right before the actions (#441); see [Sync indicator](#sync-indicator-441).
 
-**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should: "3/7" in `text/tertiary`, issues in Done out of all issues except the Canceled ones, which are neither done nor left to do; nothing while that total is 0; read as "3 of 7 issues done"); the List | Board switch right after the breadcrumb (12 px gap, left-aligned); a spacer; Filter (`filter/toggle`) and the more menu on the right (the build has Create issue there). No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. When filters are set, a filter chip row (36) appears at the top of the content card, above the first group.
+**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should: "3/7" in `text/tertiary`, issues in Done out of all issues except the Canceled ones, which are neither done nor left to do; nothing while that total is 0; read as "3 of 7 issues done"); the List | Board switch right after the breadcrumb (12 px gap, left-aligned); a spacer; Filter (`filter/toggle`) and the more menu on the right (the build has Create issue there). No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. The **Inbox** (`/{workspace}/inbox`, #436) has the title, a small "Mark all as read" text button on the right while something is unread, and one flat list of rows in the content card ([components](components.md#inbox-436)). When filters are set, a filter chip row (36) appears at the top of the content card, above the first group.
+
+## Sync indicator (#441)
+
+One indicator, two places, never both. From 1024 px with the sidebar open it is the line in the sidebar footer. When the sidebar is out of sight, in the header card instead, right after the title and views and before the actions: the sidebar **collapsed** (any width from 1024 px), **768–1023 px** (the sidebar is an overlay) and **phone** (a drawer). The two places are chosen by CSS (`lg:hidden` on the header line while the sidebar is open), so the server renders the right one from the remembered collapse.
+
+| Part | Spec |
+| --- | --- |
+| Texts | Only "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion). Nothing when synced. An error shows the offline line. |
+| Look | `type/small`, `text/secondary`, 28 high (`size/sidebar-item`), 8 px side padding: the sidebar line moved, not a new component. |
+| Below 768 px | The icon alone (the 48 px phone header has no room for the words); the words stay in the DOM for a screen reader and as the `title`. |
+| Peek and overlay | While the collapsed sidebar peeks, or the overlay or drawer is open, both lines may be on the screen. |
 
 ## Filters panel
 

@@ -9,10 +9,13 @@ import { apiLog, appUrl } from '../support/stack';
 const READ_TOOLS = [
   'get_issue',
   'list_comments',
+  'list_cycles',
   'list_issues',
   'list_labels',
   'list_members',
+  'list_notifications',
   'list_projects',
+  'list_statuses',
   'list_teams',
   'search_issues',
 ];
@@ -21,6 +24,8 @@ const WRITE_TOOLS = [
   'add_relation',
   'assign_issue',
   'create_issue',
+  'create_label',
+  'mark_notifications_read',
   'remove_relation',
   'set_issue_status',
   'update_issue',
@@ -83,6 +88,26 @@ test('an agent creates, comments, moves and reads back an issue through the MCP 
       comments: { items: [{ body: 'Fixed in the next release.' }], next_cursor: null },
     });
     expect(issue.assignee.id).toBe(dataOf(await mcp.call('list_members')).items[0].user_id);
+
+    // A label the agent needs, and the statuses to choose from; a taken name (any case) is a clear sentence.
+    const statuses = dataOf(await mcp.call('list_statuses'));
+    expect(statuses.statuses.map((status: { id: string }) => status.id)).toEqual([
+      'backlog',
+      'todo',
+      'in_progress',
+      'in_review',
+      'done',
+      'canceled',
+    ]);
+    expect(statuses.priorities.length).toBeGreaterThan(0);
+    const label = dataOf(await mcp.call('create_label', { name: 'Regression', color: 'orange' }));
+    expect(label).toMatchObject({ name: 'Regression', color: 'orange' });
+    expect(dataOf(await mcp.call('list_labels')).items.map((item: { id: string }) => item.id)).toContain(label.id);
+    const taken = await mcp.call('create_label', { name: 'regression', color: 'red' });
+    expect(taken.isError).toBe(true);
+    expect(textOf(taken)).toMatch(/exists already/);
+    const labelled = dataOf(await mcp.call('update_issue', { issue: key, add_label_ids: [label.id] }));
+    expect(labelled.labels).toEqual(['Regression']);
 
     const listed = dataOf(await mcp.call('list_issues', { status: ['in_progress'], assignee_id: ['me'] }));
     expect(listed.items.map((item: { key: string }) => item.key)).toEqual([key]);

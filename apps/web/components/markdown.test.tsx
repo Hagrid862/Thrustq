@@ -294,3 +294,115 @@ describe('Markdown performance', () => {
     expect(best).toBeLessThan(Math.max(100 * factor, process.env.CI ? 400 : 0));
   });
 });
+
+describe('Markdown mentions (P9)', () => {
+  afterEach(cleanup);
+
+  const ana = '0193f800-0000-7000-8000-00000000000a';
+  const ben = '0193f800-0000-7000-8000-00000000000b';
+  const names = { [ana]: 'Ana Smith' };
+  const textOf = (container: HTMLElement) => container.textContent?.replace(/\s+/g, ' ').trim();
+  const mentions = (markdown: string, known: Record<string, string> = names) =>
+    render(<Markdown mentions={known}>{markdown}</Markdown>).container;
+
+  it('shows the current name, not the typed one, as text that goes nowhere', () => {
+    const container = mentions(`Hi [@Old name](mention:${ana}), please look.`);
+    expect(container.textContent).toBe('Hi @Ana Smith, please look.');
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.querySelector('[href]')).toBeNull();
+    expectSafe(container);
+  });
+
+  it('draws a mention as a chip (#438): the name on a tinted fill, not focusable, no role, its text is its name', () => {
+    const container = mentions(`Hi [@Old name](mention:${ana})`);
+    const chip = container.querySelector('p > span') as HTMLElement;
+    expect(chip.textContent).toBe('@Ana Smith');
+    for (const name of ['bg-surface-selected', 'text-accent-text', 'rounded-4', 'font-medium']) {
+      expect(chip.classList.contains(name)).toBe(true);
+    }
+    expect(chip.getAttribute('role')).toBeNull();
+    expect(chip.getAttribute('tabindex')).toBeNull();
+    expect(container.querySelector('p')?.getAttribute('tabindex')).toBeNull();
+  });
+
+  it('shows "Unknown person" for an id the copy does not know, and when no names are given', () => {
+    expect(mentions(`[@Ben](mention:${ben})`).textContent).toBe('@Unknown person');
+    expect(mentions(`[@Ana](mention:${ana})`, {}).textContent).toBe('@Unknown person');
+    expect(renderMarkdown(`[@Ana](mention:${ana})`).textContent).toBe('@Unknown person');
+  });
+
+  it('finds a name for an id in upper case, in a list, a heading, a quote and bold', () => {
+    const container = mentions(
+      [`- [@x](mention:${ana.toUpperCase()})`, '', `# [@x](mention:${ana})`, '', `> **[@x](mention:${ana})**`].join(
+        '\n',
+      ),
+    );
+    expect(textOf(container)).toBe('@Ana Smith @Ana Smith @Ana Smith');
+    expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('keeps the name as text: nothing a person is called becomes markup', () => {
+    const hostile = {
+      [ana]: '<img src=x onerror=alert(1)><script>alert(1)</script>"><a href="javascript:alert(1)">x</a>',
+    };
+    const container = mentions(`[@Ana](mention:${ana})`, hostile);
+    expect(container.textContent).toBe(`@${hostile[ana]}`);
+    expect(container.querySelector('img, script, a, [onerror]')).toBeNull();
+    expect(container.innerHTML).not.toContain('<script');
+    expectSafe(container);
+  });
+
+  it('never shows what the writer typed as the name, hostile or not', () => {
+    const container = mentions(`[@<img src=x onerror=alert(1)>**bold**](mention:${ana})`);
+    expect(container.textContent).toBe('@Ana Smith');
+    expect(container.querySelector('img, strong, script')).toBeNull();
+    expectSafe(container);
+  });
+
+  it('is not a mention when the id is not a user id: it is a link with no target, whatever follows `mention:`', () => {
+    for (const target of [
+      'javascript:alert(1)',
+      `javascript:alert(1)//${ana}`,
+      'abc',
+      '',
+      `${ana}x`,
+      `${ana}/../../x`,
+      `${ana}?x=1`,
+      `${ana}#x`,
+      `data:text/html,${ana}`,
+    ]) {
+      const container = mentions(`[@Ana](mention:${target})`);
+      expect(container.querySelector('[href]'), target).toBeNull();
+      expect(container.textContent, target).toBe('@Ana');
+      expectSafe(container);
+    }
+  });
+
+  it('is not a mention in an image, in code, or when the scheme only looks like it', () => {
+    const image = mentions(`![@Ana](mention:${ana})`);
+    expect(image.querySelector('img, [href], [src]')).toBeNull();
+    expect(image.textContent).toBe('@Ana');
+
+    const code = mentions(`\`[@Ana](mention:${ana})\``);
+    expect(code.querySelector('code')?.textContent).toBe(`[@Ana](mention:${ana})`);
+
+    const other = mentions(`[x](https://example.com/mention:${ana}) [y](Mention:${ana})`);
+    expect(textOf(other)).toBe('x y');
+    expect(other.querySelectorAll('a')).toHaveLength(1);
+    expect(other.querySelector('a')?.getAttribute('href')).toBe('https://example.com/mention:' + ana);
+  });
+
+  it('shows a reference-style mention as the person too, and not its typed label', () => {
+    const container = mentions(`[typed][1] and [@ana]\n\n[1]: mention:${ana}\n[@ana]: mention:${ana}`);
+    expect(container.textContent).toBe('@Ana Smith and @Ana Smith');
+    expect(container.querySelector('[href]')).toBeNull();
+  });
+
+  it('leaves other links as they were', () => {
+    const container = mentions(`[site](https://example.com) and [@Ana](mention:${ana})`);
+    const links = container.querySelectorAll('a');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute('rel')).toContain('noopener');
+    expect(container.textContent).toBe('site and @Ana Smith');
+  });
+});

@@ -12,8 +12,12 @@ import { projectAccessSchema, workspaceRoleSchema } from './organization.js';
 /** The `format` member of every export file. */
 export const WORKSPACE_EXPORT_FORMAT = 'thrustq-workspace-export';
 
-/** The `version` member. Starts at 1; bumped when a member is renamed, removed or changes meaning. Adding one does not bump it. */
-export const WORKSPACE_EXPORT_VERSION = 1;
+/**
+ * The `version` member. Starts at 1; bumped when a member is renamed, removed or changes meaning. Adding one does not
+ * bump it, with one exception: 2 added cycles (#473), because a version 1 file has no `cycleId` and that must not read
+ * as "in no cycle". The schema still reads a version 1 file.
+ */
+export const WORKSPACE_EXPORT_VERSION = 2;
 
 /** `GET /api/workspaces/{workspaceId}/export`. */
 export const workspaceExportParamsSchema = z.object({ workspaceId: z.uuid() });
@@ -38,6 +42,12 @@ export const exportedTeamSchema = z.object({
   /** The team's Triage project. */
   defaultProjectId: z.uuid(),
   memberIds: z.array(z.uuid()),
+  /** Cycles are on for this team (P1). Version 2; a version 1 file reads as off. */
+  cyclesEnabled: z.boolean().default(false),
+  /** 1 to 4. Applies from the next cycle that has not started. Version 2; a version 1 file reads as the default, 2. */
+  cycleLengthWeeks: z.number().int().default(2),
+  /** 0 (Sunday) to 6 (Saturday). Version 2; a version 1 file reads as the default, 1 (Monday). */
+  cycleStartWeekday: z.number().int().default(1),
   createdAt: timestamp,
 });
 
@@ -58,6 +68,20 @@ export const exportedLabelSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   color: labelColorSchema,
+  createdAt: timestamp,
+});
+
+/** A team's cycle (P1), version 2. Every cycle of the team that is still stored, over ones too. */
+export const exportedCycleSchema = z.object({
+  id: z.uuid(),
+  teamId: z.uuid(),
+  /** The team's own number, from 1. Never changes. */
+  number: z.number().int(),
+  /** Null: shown as "Cycle {number}". */
+  name: z.string().nullable(),
+  /** `YYYY-MM-DD`, whole days in UTC. `endsOn` belongs to the cycle. */
+  startsOn: z.string(),
+  endsOn: z.string(),
   createdAt: timestamp,
 });
 
@@ -112,6 +136,8 @@ export const exportedIssueSchema = z.object({
   /** `YYYY-MM-DD`. */
   dueDate: z.string().nullable(),
   labelIds: z.array(z.uuid()),
+  /** The `id` of an entry of `cycles`. Version 2; a version 1 file has none: null, which there means "not carried". */
+  cycleId: z.uuid().nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
   comments: z.array(exportedCommentSchema),
@@ -134,13 +160,16 @@ export const exportedRelationSchema = z.object({
 /** The whole file. */
 export const workspaceExportSchema = z.object({
   format: z.literal(WORKSPACE_EXPORT_FORMAT),
-  version: z.literal(WORKSPACE_EXPORT_VERSION),
+  /** The version a file was made with: 2 now, 1 for a file made before cycles. */
+  version: z.union([z.literal(1), z.literal(2)]),
   exportedAt: timestamp,
   workspace: z.object({ id: z.uuid(), name: z.string(), slug: z.string(), createdAt: timestamp }),
   members: z.array(exportedMemberSchema),
   teams: z.array(exportedTeamSchema),
   projects: z.array(exportedProjectSchema),
   labels: z.array(exportedLabelSchema),
+  /** Version 2. Before `issues`, with the small lists. */
+  cycles: z.array(exportedCycleSchema).default([]),
   issues: z.array(exportedIssueSchema),
   /** After `issues`, the one list that can be as long. */
   relations: z.array(exportedRelationSchema).default([]),

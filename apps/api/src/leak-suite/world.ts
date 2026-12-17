@@ -31,10 +31,14 @@ import { changes } from '../sync/change-writer.js';
 import {
   createComment,
   createCycle,
+  createGroupCollapse,
   createIssue,
   createIssueLabel,
   createIssueRelation,
+  createIssueSubscription,
   createLabel,
+  createNotification,
+  createNotificationPreference,
   createProject,
   createProjectMember,
   createSavedView,
@@ -103,6 +107,15 @@ export const currentMembers: readonly Viewer[] = [
   'nonMember',
   'otherTeamMember',
 ];
+
+/** The id of the notification of `person` about the issue called `tag` in the world (`notify` in `createWorld`). */
+export function notificationNamed(world: Pick<World, 'rows'>, person: Viewer, tag: string): string {
+  const found = world.rows.find(
+    (row) => row.entity === 'notification' && row.name === `notification of ${person} about ${tag}`,
+  );
+  if (!found) throw new Error(`The world has no notification of ${person} about ${tag}`);
+  return found.id;
+}
 
 /** One row of the world, and who may receive it now. */
 export interface TrackedRow {
@@ -187,6 +200,12 @@ export function as(app: INestApplication, userId: string | null) {
       withUser(
         http()
           .post(path)
+          .send(body as object),
+      ),
+    patch: (path: string, body: unknown = {}) =>
+      withUser(
+        http()
+          .patch(path)
           .send(body as object),
       ),
     delete: (path: string) => withUser(http().delete(path)),
@@ -461,6 +480,76 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
   track('saved_view', viewOfSecret.id, 'saved view of S', ['projectMember'], { needles: [viewOfSecret.name] });
   track('saved_view', viewOfOpen.id, 'saved view of T', ['teamMember'], { needles: [viewOfOpen.name] });
   track('saved_view', viewOfMine.id, 'saved view My issues', ['owner'], { needles: [viewOfMine.name] });
+  // Shared with the team (#444, P5): in the team scope, so the people of T and the owners receive it, and only them. A
+  // view of S also needs S: a person of T who is not in S is sent neither the view nor the id of the project.
+  const sharedOfOpen = await createSavedView(db, {
+    userId: teamMemberRow.userId,
+    workspaceId,
+    name: 'View zq-view-shared-open',
+    scope: 'team',
+    teamId: teamT.id,
+    sharedWithTeamId: teamT.id,
+  });
+  const sharedOfSecret = await createSavedView(db, {
+    userId: projectMemberOfS.userId,
+    workspaceId,
+    name: 'View zq-view-shared-secret',
+    scope: 'project',
+    projectId: projectS.id,
+    sharedWithTeamId: teamT.id,
+  });
+  track('saved_view', sharedOfOpen.id, 'saved view of T shared with T', inP, { needles: [sharedOfOpen.name] });
+  track('saved_view', sharedOfSecret.id, 'saved view of S shared with T', ['owner', 'projectMember'], {
+    needles: [sharedOfSecret.name],
+    projects: ['S'],
+  });
+
+  // Notifications, subscriptions and preferences (#431, P7, P8): the person's own, in the user scope, and the first two
+  // only while the person sees the issue. A person who lost the issue still has the row, and it is never delivered.
+  const notify = async (
+    issueId: string,
+    person: Viewer,
+    tag: string,
+    projectLabel: ProjectLabel,
+    receives: boolean,
+  ) => {
+    const note = await createNotification(db, {
+      issueId,
+      userId: people[person],
+      actorId: owner.userId,
+      type: 'status_changed',
+      data: { note: `zq-notification-${tag}` },
+    });
+    track('notification', note.id, `notification of ${person} about ${tag}`, receives ? [person] : [], {
+      needles: [`zq-notification-${tag}`],
+      projects: [projectLabel],
+    });
+    const choice = await createIssueSubscription(db, { issueId, userId: people[person], subscribed: false });
+    track('issue_subscription', choice.id, `subscription of ${person} to ${tag}`, receives ? [person] : [], {
+      projects: [projectLabel],
+    });
+  };
+  await notify(secret.issue.id, 'projectMember', 'secret', 'S', true);
+  await notify(assignedOpen.issue.id, 'teamMember', 'open', 'P', true);
+  // About an issue the person can't see (P8): a leftover of an earlier access, never delivered.
+  await notify(secret.issue.id, 'teamMember', 'hidden-secret', 'S', false);
+  await notify(bee.issue.id, 'teamMember', 'hidden-bee', 'B', false);
+  for (const [person, type] of [
+    ['owner', 'assigned'],
+    ['teamMember', 'commented'],
+  ] as const) {
+    const setting = await createNotificationPreference(db, { userId: people[person], workspaceId, type, email: true });
+    track('notification_preference', setting.id, `notification preference of ${person}`, [person]);
+  }
+  // The collapsed list groups (#449): one setting per person, never sent to anybody else.
+  for (const [person, status] of [
+    ['owner', 'backlog'],
+    ['teamMember', 'todo'],
+    ['projectMember', 'done'],
+  ] as const) {
+    const choice = await createGroupCollapse(db, { userId: people[person], workspaceId, status });
+    track('group_collapse', choice.id, `collapsed group of ${person}`, [person]);
+  }
 
   // The two issues that move: S to P (a person who sees P but not S gets the issue, not the ID it had in S) and P to S
   // (a person who saw it in P is told it is gone, and gets nothing else of it).

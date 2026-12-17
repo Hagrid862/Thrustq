@@ -34,6 +34,14 @@ export const mutationActivityKinds = {
   'saved_view.create': [],
   'saved_view.update': [],
   'saved_view.delete': [],
+  'saved_view.set_sharing': [],
+  'notification.mark_read': [],
+  'notification.mark_unread': [],
+  'notification.mark_all_read': [],
+  'issue.subscribe': [],
+  'issue.unsubscribe': [],
+  'notification_preference.set': [],
+  'preference.set_group_collapsed': [],
   'workspace.rename': [],
   'workspace_member.set_role': ['assignee_changed'],
   'workspace_member.remove': ['assignee_changed'],
@@ -50,3 +58,13 @@ export const mutationActivityKinds = {
   'project_member.add': [],
   'project_member.remove': ['assignee_changed'],
 } as const satisfies Record<MutationName, readonly ActivityEventKind[]>;
+
+/**
+ * Which Activity kinds a background job writes, apart from every mutation. A job is not a mutation, so its kinds are not
+ * in `mutationActivityKinds`; the web client still keeps a sentence for each, and a test walks both lists against
+ * `activityEventKindSchema`.
+ *
+ * `cycle_rollover`: the job of #425 moves the issues of an ended cycle to the next one (P3), recorded as the person who
+ * last changed the team's cycle settings.
+ */
+export const jobActivityKinds = ['cycle_rollover'] as const satisfies readonly ActivityEventKind[];

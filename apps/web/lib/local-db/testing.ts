@@ -150,6 +150,44 @@ export const rows = {
     created_by: ANA,
     created_at: at,
   }),
+  /** Ana's unread notification about `issueId`. */
+  notification: (rowId: string, issueId: string): SyncRow<'notification'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    issue_id: issueId,
+    type: 'commented',
+    actor_id: BEN,
+    comment_id: null,
+    data: {},
+    read_at: null,
+    created_at: at,
+  }),
+  /** Ana's manual unsubscribe from `issueId`. */
+  subscription: (rowId: string, issueId: string, subscribed = false): SyncRow<'issue_subscription'> => ({
+    id: rowId,
+    user_id: ANA,
+    issue_id: issueId,
+    subscribed,
+    created_at: at,
+  }),
+  /** Ana's switches for comments in the workspace. */
+  preference: (rowId: string): SyncRow<'notification_preference'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    type: 'commented',
+    in_app: true,
+    email: true,
+  }),
+  /** Ana's closed Backlog group. */
+  collapse: (rowId: string): SyncRow<'group_collapse'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    status: 'backlog',
+    collapsed: true,
+  }),
   comment: (commentId: string, issueId: string): SyncRow<'comment'> => ({
     id: commentId,
     issue_id: issueId,
@@ -180,6 +218,22 @@ export const rows = {
     user_id: ANA,
     assigned_at: at,
     assignment_seen_at: null,
+  }),
+  /** A saved view of Ana's: personal unless `shared_with_team_id` is given. */
+  savedView: (viewId: string, overrides: Partial<SyncRow<'saved_view'>> = {}): SyncRow<'saved_view'> => ({
+    id: viewId,
+    user_id: ANA,
+    workspace_id: WORKSPACE,
+    name: 'A view',
+    scope: 'team',
+    project_id: null,
+    team_id: TEAM,
+    shared_with_team_id: null,
+    filters: {},
+    layout: 'list',
+    created_at: at,
+    updated_at: at,
+    ...overrides,
   }),
 };
 

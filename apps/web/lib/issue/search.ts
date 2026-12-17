@@ -9,13 +9,16 @@
 import {
   fold,
   hasIssueNumber,
+  highlightWords,
+  type MatchRange,
   makeSearchEntry,
+  matchRanges,
   type SearchEntry,
   type SearchText,
   type SyncRow,
   searchNeedle,
   textMatch as sharedTextMatch,
-  snippetAround,
+  snippetWithRanges,
   titleRank,
 } from '@thrustq/shared';
 import { canSeeProject, parseIssueKey, type Query, selectIssueByKey, selectWorkspaceRole } from '../store';
@@ -32,7 +35,9 @@ export type IssueHit = {
   /** Set when the text was an old ID of this issue: that old ID (`WEB-9`), while `key` is where it lives now. */
   movedFrom?: string;
   /** Set when only the description or a comment has the words, never when the title or ID does. */
-  match?: { field: 'description' | 'comment'; snippet: string };
+  match?: { field: 'description' | 'comment'; snippet: string; ranges: MatchRange[] };
+  /** Where the typed words are in the title, to mark them. Not set for an old ID, which is no match in the title. */
+  titleRanges?: MatchRange[];
 };
 
 /** The folded body of a comment, made once per row (rows are replaced when a comment is edited, like issues). */
@@ -148,8 +153,11 @@ export function searchIssues(
           : 0) ||
       (a.hit.issue.id < b.hit.issue.id ? -1 : 1),
   );
+  // The snippets and the marks are made for the listed hits only: cutting and folding cost more than finding.
+  const marked = highlightWords(needle);
   return found.slice(0, limit).map(({ hit, text }) => {
-    if (text) hit.match = { field: text.field, snippet: snippetAround(text.text, text.words, text.folded) };
+    if (text) hit.match = { field: text.field, ...snippetWithRanges(text.text, text.words, text.folded) };
+    if (!hit.movedFrom) hit.titleRanges = matchRanges(hit.issue.title, marked);
     return hit;
   });
 }

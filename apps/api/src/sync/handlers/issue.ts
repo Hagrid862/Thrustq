@@ -17,6 +17,8 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 import { writeActivity } from './activity.js';
 import { assertProjectNotArchived } from './checks.js';
 import { unassignLostAccess } from './lost-access.js';
+import { notifyMentions, recordMentions } from './mention.js';
+import { createNotifications, recordNotifications } from './notify.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
 async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, issueId: string) {
@@ -141,6 +143,22 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     markerId = marker?.id ?? null;
   }
   const eventId = await writeActivity(context, id, 'issue_created', {});
+  // The creator is subscribed by the rules of P7, so there is nobody to tell but an assignee who is someone else.
+  const notified =
+    assigneeId === null
+      ? []
+      : await createNotifications(context, {
+          issueId: id,
+          projectId,
+          type: 'assigned',
+          to: { userId: assigneeId },
+        });
+  const mentioned = await notifyMentions(context, {
+    issueId: id,
+    projectId,
+    before: '',
+    after: args.description ?? '',
+  });
 
   await changes.upsert(tx, 'issue', id);
   if (alias) await changes.upsert(tx, 'issue_alias', alias.id);
@@ -153,6 +171,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   }
   if (markerId) await changes.upsert(tx, 'assignment_marker', markerId);
   await changes.upsert(tx, 'activity_event', eventId);
+  await recordNotifications(tx, notified);
+  await recordMentions(tx, mentioned);
   return { number };
 };
 
@@ -222,15 +242,25 @@ export const issueSetTitle: MutationHandler<'issue.set_title'> = async ({ issue_
   return {};
 };
 
-/** `issue.set_status`, last write wins (ADR 0002): both changes are in Activity. */
+/**
+ * `issue.set_status`, last write wins (ADR 0002): both changes are in Activity. Every subscriber but the person gets a
+ * `status_changed` notification with `{ from, to }` (P7).
+ */
 export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issue_id, status }, context) => {
   const current = await lockVisibleIssue(context, issue_id);
   if (current.status === status) return {};
 
   await context.tx.update(issue).set({ status }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'status_changed', { from: current.status, to: status });
+  const notified = await createNotifications(context, {
+    issueId: issue_id,
+    projectId: current.projectId,
+    type: 'status_changed',
+    data: { from: current.status, to: status },
+  });
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
+  await recordNotifications(context.tx, notified);
   return {};
 };
 
@@ -244,7 +274,8 @@ export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issu
  * The conflict is checked before the no-op: a stale write is always rejected, even when its text happens to equal the
  * current one, so a client's `base_version` is never silently accepted. Only a write on the current version with the
  * text the issue already has is a no-op (no version bump, no Activity), and it answers the current version.
- * `description_changed` holds the new version, not the text.
+ * `description_changed` holds the new version, not the text. A person the new text mentions and the old one did not is told
+ * and subscribed (P9; `mention.ts`).
  */
 export const issueSetDescription: MutationHandler<'issue.set_description'> = async (
   { issue_id, description, base_version },
@@ -261,8 +292,15 @@ export const issueSetDescription: MutationHandler<'issue.set_description'> = asy
   const version = current.descriptionVersion + 1;
   await context.tx.update(issue).set({ description, descriptionVersion: version }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'description_changed', { version });
+  const mentioned = await notifyMentions(context, {
+    issueId: issue_id,
+    projectId: current.projectId,
+    before: current.description,
+    after: description,
+  });
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
+  await recordMentions(context.tx, mentioned);
   return { description_version: version };
 };
 
@@ -320,7 +358,8 @@ async function lockProjectOfIssue({ tx, actor }: MutationContext, issueId: strin
  * old row is deleted and, for a new assignee, a new one is written with the "new" state (`assignment_seen_at` null),
  * or already seen when the person assigns themselves (F16), as in `issue.create`. Unassigning only deletes it. It is a
  * new row, not an update of the old one, so the old assignee's pull gets a delete and the new assignee's an upsert
- * (the marker is in the user's scope). Activity: `assignee_changed` with `reason: null` (`lost_access` is D9's).
+ * (the marker is in the user's scope). Activity: `assignee_changed` with `reason: null` (`lost_access` is D9's). The new assignee gets an `assigned`
+ * notification (`notify.ts`), not when it is themselves and not when someone is unassigned.
  *
  * Lock order (data-model.md, "Rules that span tables"): the issue's project (when assigning someone: see
  * `lockProjectOfIssue`), the issue, the assignee's membership, then the change writer's counter.
@@ -358,11 +397,22 @@ export const issueSetAssignee: MutationHandler<'issue.set_assignee'> = async ({ 
     to: assignee_id,
     reason: null,
   });
+  // The new assignee, unless they assigned it to themselves (P7). Unassigning tells nobody.
+  const notified =
+    assignee_id === null
+      ? []
+      : await createNotifications(context, {
+          issueId: issue_id,
+          projectId: current.projectId,
+          type: 'assigned',
+          to: { userId: assignee_id },
+        });
 
   await changes.upsert(tx, 'issue', issue_id);
   if (replaced.length > 0) await changes.delete(tx, 'assignment_marker', replaced);
   if (markerId) await changes.upsert(tx, 'assignment_marker', markerId);
   await changes.upsert(tx, 'activity_event', eventId);
+  await recordNotifications(tx, notified);
   return {};
 };
 

@@ -44,34 +44,40 @@ const INLINE_CODES = new Set<RejectionCode>([
 /** Codes that mean a bug on our side: reported to the error tracker. */
 const REPORTED_CODES = new Set<RejectionCode>(['unknown_mutation', 'validation_failed', 'id_conflict']);
 
-/** What follows "Couldn’t save WEB-42", per reason: say what happened, no blame, no exclamation mark (glossary). */
-function because(reason: RollbackReason): string {
-  if (reason.kind === 'failed') return '.';
+/** Why a change was refused, as a clause with no punctuation ("you can’t change this"), or `null` when there is nothing to say. */
+export function reasonClause(reason: RollbackReason): string | null {
+  if (reason.kind === 'failed') return null;
   if (reason.kind === 'dangling') {
     return reason.anchor.entity === 'comment' && !reason.purged
-      ? ': this comment was deleted.'
-      : ': you no longer have access.';
+      ? 'this comment was deleted'
+      : 'you no longer have access';
   }
   switch (reason.code) {
     case 'not_found':
-      return ': you no longer have access.';
+      return 'you no longer have access';
     case 'forbidden':
-      return ': you can’t change this.';
+      return 'you can’t change this';
     case 'archived':
-      return ': this project is archived.';
+      return 'this project is archived';
     case 'comment_deleted':
-      return ': this comment was deleted.';
+      return 'this comment was deleted';
     case 'assignee_no_access':
-      return ': the assignee can’t see this project.';
+      return 'the assignee can’t see this project';
     case 'invalid_parent':
-      return ': it can’t be a sub-issue there.';
+      return 'it can’t be a sub-issue there';
     case 'invalid_cycle':
-      return ': that cycle belongs to another team.';
+      return 'that cycle belongs to another team';
     case 'description_conflict':
-      return ': the description changed meanwhile. Your text is kept as a draft.';
+      return 'the description changed meanwhile. Your text is kept as a draft';
     default:
-      return '.';
+      return null;
   }
+}
+
+/** What follows "Couldn’t save WEB-42", per reason: say what happened, no blame, no exclamation mark (glossary). */
+function because(reason: RollbackReason): string {
+  const clause = reasonClause(reason);
+  return clause === null ? '.' : `: ${clause}.`;
 }
 
 /** Whether a rollback is told in a toast at all. */
@@ -108,6 +114,20 @@ export function rollbackNotices(rollbacks: readonly Rollback[]): string[] {
   return texts;
 }
 
+/**
+ * Mutations whose refusal somebody else tells, in one notice for all of them (bulk edit, #453): a bulk change of fifty
+ * issues must not raise fifty toasts. `claimRollbackNotices` hands the notice over until `release` is called; a
+ * claimed rollback still reaches the error tracker when it means a bug, it only raises no toast of its own.
+ */
+const claimed = new Set<string>();
+
+export function claimRollbackNotices(mutationIds: readonly string[]): () => void {
+  for (const id of mutationIds) claimed.add(id);
+  return () => {
+    for (const id of mutationIds) claimed.delete(id);
+  };
+}
+
 /** Raises the toasts of one batch, and reports rejections that mean a bug on our side. */
 export function showRollbackNotices(rollbacks: readonly Rollback[], raise: typeof toast = toast): void {
   for (const rollback of rollbacks) {
@@ -116,5 +136,6 @@ export function showRollbackNotices(rollbacks: readonly Rollback[], raise: typeo
       safeReportError(new Error(`The server rejected ${rollback.name} with ${reason.code}`));
     }
   }
-  for (const text of rollbackNotices(rollbacks)) raise(text, { kind: 'rollback' });
+  const told = claimed.size === 0 ? rollbacks : rollbacks.filter((rollback) => !claimed.has(rollback.mutationId));
+  for (const text of rollbackNotices(told)) raise(text, { kind: 'rollback' });
 }

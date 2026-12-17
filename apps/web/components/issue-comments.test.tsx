@@ -100,6 +100,18 @@ describe('IssueComments', () => {
       expect(within(thread('Comment by Dee')).getByText(/\(former member\)/)).toBeTruthy();
     });
 
+    it('shows a mention as the person’s current name, "Unknown person" for an id it does not know, and never links it', () => {
+      setup({
+        store: makeStore([
+          comment('c1', BEN, `Thanks [@An old name](mention:${DEE}) and [@Nobody](mention:${id('f9')}).`),
+        ]),
+      });
+      const body = thread('Comment by Ben');
+      expect(body.textContent).toContain('Thanks @Dee and @Unknown person.');
+      expect(body.textContent).not.toContain('An old name');
+      expect(within(body).queryByRole('link')).toBeNull();
+    });
+
     it('is a region named Activity', () => {
       setup();
       expect(screen.getByRole('region', { name: 'Activity' })).toBeTruthy();

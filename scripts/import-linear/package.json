@@ -1,0 +1,15 @@
+{
+  "name": "@thrustq/import-linear",
+  "private": true,
+  "type": "module",
+  "description": "One-off, idempotent import of a Linear workspace into Thrustq (#454), on the shared importer core. docs/guides/import-linear.md",
+  "scripts": {
+    "import": "node src/main.ts",
+    "fake-linear": "node src/fake-linear-cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

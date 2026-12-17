@@ -8,10 +8,10 @@ import { type DragData, type DropData, isDragData, landingIndex } from '../lib/b
 import { heightChanged, layoutColumn } from '../lib/board/windowing';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
-import type { RowPicker } from '../lib/list/use-row-shortcuts';
+import type { OpenRowPicker, RowPicker } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { drawnRuns, listHeight, offsetAt } from '../lib/list/windowing';
-import { personLabel, useIssue, useStore, useUser } from '../lib/store';
+import { personLabel, useIssue, useRow, useStore, useUser } from '../lib/store';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { BoardCard } from './board-card';
 import { IconButton } from './icon-button';
@@ -24,7 +24,6 @@ type Props = {
   status: IssueStatus;
   /** The column's issues in display order: priority, then newest. */
   issueIds: readonly string[];
-  prefix: string;
   workspace: string;
   /** Opens the create issue form with this status. */
   onCreate: () => void;
@@ -34,7 +33,7 @@ type Props = {
   selectedId: string | null;
   itemProps: (issueId: string) => SelectionItemProps;
   /** The picker open now, which belongs to one card, and how a card opens or closes one. */
-  openPicker: { issueId: string; picker: RowPicker } | null;
+  openPicker: OpenRowPicker | null;
   onPicker: (issueId: string, picker: RowPicker, open: boolean) => void;
   /** The card picked up with `Space`, the status it would land in and the one it has, or `null`. */
   lift: { issueId: string; target: IssueStatus; from: IssueStatus } | null;
@@ -49,32 +48,33 @@ type Props = {
  */
 function CardSlot({
   issueId,
-  prefix,
   workspace,
   index,
   count,
   canDrag,
   item,
   picker,
+  targets,
   onPicker,
   lifted,
   onHeight,
 }: {
   issueId: string;
-  prefix: string;
   workspace: string;
   index: number;
   count: number;
   canDrag: boolean;
   item: SelectionItemProps;
   picker: RowPicker | null;
+  targets: readonly string[] | null;
   onPicker: (issueId: string, picker: RowPicker, open: boolean) => void;
   lifted: boolean;
   onHeight: (issueId: string, height: number) => void;
 }) {
   const issue = useIssue(issueId);
+  const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
-  const key = issue ? issueKey(prefix, issue) : '';
+  const key = issue && project ? issueKey(project.prefix, issue) : '';
   const status = issue?.status;
   const data = useMemo<DragData | undefined>(
     () => (status ? { issueId, key, status } : undefined),
@@ -103,9 +103,12 @@ function CardSlot({
         statusNames[issue.status],
         priorityNames[issue.priority],
         assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
+        // Bulk edit (#453): which cards are in the selection, said with the card (`aria-selected` is not a role of a list item).
+        ...(item['data-marked'] === undefined ? [] : ['selected']),
       ].join(', ')
     : undefined;
   const selected = item['data-selected'] !== undefined;
+  const marked = item['data-marked'] !== undefined;
 
   return (
     <MeasuredItem
@@ -115,6 +118,8 @@ function CardSlot({
       tabIndex={item.tabIndex}
       data-selection-item={item['data-selection-item']}
       data-selected={item['data-selected']}
+      data-marked={item['data-marked']}
+      onClickCapture={item.onClickCapture}
       onFocus={item.onFocus}
       onBlur={item.onBlur}
       // Said out loud, so the drag library doesn't give the item `role="button"`.
@@ -129,9 +134,10 @@ function CardSlot({
     >
       <BoardCard
         issueId={issueId}
-        prefix={prefix}
         workspace={workspace}
         selected={selected}
+        marked={marked}
+        targets={targets}
         picker={picker}
         onPicker={onPicker}
         drag={isDragSource ? 'ghost' : lifted ? 'lifted' : undefined}
@@ -180,7 +186,6 @@ function InsertionLine({
 export function BoardColumn({
   status,
   issueIds,
-  prefix,
   workspace,
   onCreate,
   canDrag,
@@ -258,13 +263,13 @@ export function BoardColumn({
                   <CardSlot
                     key={issueId}
                     issueId={issueId}
-                    prefix={prefix}
                     workspace={workspace}
                     index={run.start + offset}
                     count={issueIds.length}
                     canDrag={canDrag}
                     item={itemProps(issueId)}
                     picker={openPicker?.issueId === issueId ? openPicker.picker : null}
+                    targets={openPicker?.issueId === issueId ? openPicker.targets : null}
                     onPicker={onPicker}
                     lifted={lift?.issueId === issueId}
                     onHeight={onHeight}

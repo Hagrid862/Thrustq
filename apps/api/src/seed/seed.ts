@@ -5,10 +5,14 @@ import {
   activityEvent,
   assignmentMarker,
   comment,
+  cycle,
   issue,
   issueAlias,
   issueLabel,
+  issueRelation,
+  issueSubscription,
   label,
+  notification,
   project,
   projectMember,
   team,
@@ -34,6 +38,9 @@ export interface SeedCounts {
   readonly issues: number;
   readonly comments: number;
   readonly activityEvents: number;
+  readonly cycles: number;
+  readonly relations: number;
+  readonly notifications: number;
 }
 
 async function insertAll<T extends PgTable>(tx: Transaction, table: T, rows: readonly T['$inferInsert'][]) {
@@ -71,15 +78,20 @@ export async function writeSeed(db: Db, data: SeedData): Promise<void> {
     // The team points at its Triage project and the project at its team, and the foreign key is checked at commit.
     await insertAll(tx, team, data.teams);
     await insertAll(tx, project, data.projects);
+    // A cycle names its team, and an issue its cycle.
+    await insertAll(tx, cycle, data.cycles);
     await insertAll(tx, teamMember, data.teamMembers);
     await insertAll(tx, projectMember, data.projectMembers);
     await insertAll(tx, label, data.labels);
     await insertAll(tx, issue, data.issues);
     await insertAll(tx, issueAlias, data.issueAliases);
     await insertAll(tx, issueLabel, data.issueLabels);
+    await insertAll(tx, issueRelation, data.issueRelations);
     await insertAll(tx, assignmentMarker, data.assignmentMarkers);
     await insertAll(tx, comment, data.comments);
     await insertAll(tx, activityEvent, data.activityEvents);
+    await insertAll(tx, notification, data.notifications);
+    await insertAll(tx, issueSubscription, data.issueSubscriptions);
 
     // The order of the sync entities, as in the workspace creation.
     await recordUpserts(tx, 'workspace', [data.workspace]);
@@ -88,14 +100,18 @@ export async function writeSeed(db: Db, data: SeedData): Promise<void> {
     await recordUpserts(tx, 'label', data.labels);
     await recordUpserts(tx, 'team', data.teams);
     await recordUpserts(tx, 'team_member', data.teamMembers);
+    await recordUpserts(tx, 'cycle', data.cycles);
     await recordUpserts(tx, 'project', data.projects);
     await recordUpserts(tx, 'project_member', data.projectMembers);
     await recordUpserts(tx, 'issue', data.issues);
     await recordUpserts(tx, 'issue_alias', data.issueAliases);
     await recordUpserts(tx, 'issue_label', data.issueLabels);
+    await recordUpserts(tx, 'issue_relation', data.issueRelations);
     await recordUpserts(tx, 'assignment_marker', data.assignmentMarkers);
     await recordUpserts(tx, 'comment', data.comments);
     await recordUpserts(tx, 'activity_event', data.activityEvents);
+    await recordUpserts(tx, 'notification', data.notifications);
+    await recordUpserts(tx, 'issue_subscription', data.issueSubscriptions);
   });
 }
 
@@ -122,5 +138,8 @@ export async function seedDatabase(db: Db, options: SeedOptions = DEFAULT_SEED_O
     issues: data.issues.length,
     comments: data.comments.length,
     activityEvents: data.activityEvents.length,
+    cycles: data.cycles.length,
+    relations: data.issueRelations.length,
+    notifications: data.notifications.length,
   };
 }

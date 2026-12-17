@@ -4,7 +4,7 @@
 
 Plain request-and-response endpoints to read and write issues, for a script, an AI agent or the MCP server. The web app does not use them: it keeps its local copy through [sync pull and push](../architecture/sync-protocol.md). Both go through the **same** rules. Every write here is one mutation of the [mutation registry](../architecture/sync-protocol.md#arguments-and-results) run by the push service, so the shared validation, the permission rule, the change log, the Activity entry and the "new" assignment marker are the web app's, not a copy of them. Every read goes through the sync pull's own visibility filter (`projectVisibleTo`).
 
-Not here, on purpose: renaming or deleting a label, creating projects or teams, archiving, deleting, moving an issue to another project or team, membership changes, webhooks, bulk endpoints, GraphQL.
+Not here, on purpose: renaming or deleting a label, creating projects or teams, archiving, deleting, moving an issue to another project or team, membership changes, bulk endpoints, GraphQL. Webhooks are managed in the web app by owners, [below](#webhooks); no token reaches them.
 
 ## Call it
 
@@ -37,7 +37,7 @@ Every error has the same body, `{ "code", "message", "requestId" }`, and `valida
 | `401` | `unauthorized` | No token, or a malformed, unknown, revoked or expired one: one answer for all |
 | `403` | `forbidden` | The token is `read` and the route writes ("This API token can only read") |
 | `404` | `not_found` | It does not exist, **or you may not see it**: the same body, so an answer never confirms a private project, issue or person |
-| `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, an archived project (also for a relation, on either issue) |
+| `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, a cycle that is not one of the issue's team (`invalid_cycle`), an archived project (also for a relation, on either issue) |
 | `429` | `rate_limited` | More than 60 writes in a minute with one token, more than 3 searches (or lists with `q`) from one person in flight, more than 50 searches waiting for their turn, or a search that waited more than 10 s. `Retry-After` says when |
 | `503` | `service_unavailable` | A search or a text filter took over 5 s and was cancelled: the text is too much to search in that time |
 
@@ -53,10 +53,12 @@ All need a token of either scope.
 | `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see |
 | `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a member their own) |
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
+| `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
 | `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels |
 | `GET /api/workspaces/{workspaceId}/statuses` | The six statuses in workflow order and the five priorities, highest first |
 | `GET /api/workspaces/{workspaceId}/search?q=` | The command menu's search (below) |
+| `GET /api/workspaces/{workspaceId}/notifications` | Your [Inbox](#notifications-the-inbox): unread first, paged |
 
 A workspace you are not a current member of is `404`, the same as one that does not exist.
 
@@ -75,7 +77,9 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
       "assignee": { "id": "019a…", "name": "Ada Lovelace" },
       "labels": [{ "id": "019c…", "name": "Bug", "color": "red" }],
       "project": { "id": "019b…", "name": "Web", "prefix": "WEB", "team_id": "019a…", "archived": false },
-      "parent": null, "due_date": null,
+      "parent": null,
+      "cycle": { "id": "019e…", "number": 5, "name": null, "starts_on": "2026-12-14", "ends_on": "2026-12-27", "current": true },
+      "due_date": null,
       "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "2026-12-14T08:30:00.000Z"
     }
   ],
@@ -92,7 +96,9 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `assignee_id` | Ids, `me`, or `none` for unassigned |
 | `label_id` | Issues with any of these labels |
 | `parent_id` | The sub-issues of one issue, or `none` for issues that are not sub-issues |
-| `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty" |
+| `cycle` | The issues in a [cycle](#cycles): `current` (the cycle that is running today, of every team you see), a cycle id, or `none` for issues in no cycle. A cycle of a team you may not see matches nothing, exactly like an id that does not exist |
+| `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created or updated of an issue |
+| `time_zone` | The IANA time zone name (`Europe/Warsaw`; a UTC offset such as `+02:00` also works) whose calendar the `filter` reads "overdue" and "due this week" in; `UTC` when left out. `400` for a name that is not a time zone |
 | `q` | Up to 8 words that must all be in the title or the first 50,000 characters of the description (case and accents don't count) |
 | `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first, no date last); `order=asc\|desc` |
 | `limit`, `cursor` | Page size (1 to 100) and the cursor of the last answer |
@@ -108,8 +114,12 @@ All the filters of the table are joined with AND, `filter` included: `assignee_i
 ```
 
 - `match` is `all` (every condition holds) or `any` (at least one does). No condition at all keeps every issue. There are no nested groups.
-- `field` is `status`, `priority`, `label`, `assignee` or `project`. `values` are statuses, priorities, label ids, user ids (`null` is "Unassigned") or project ids. `"me"` is **not** a value here (it is a shortcut of `assignee_id`): use `assignee_id=me` next to the filter, or the user's id from `GET …/members`.
-- `op` is `is_any_of`, `is_none_of` (both need at least one value, no repeats), `is_empty` or `is_not_empty` (no `values` key). `label` is empty when the issue has none. Status, priority and project are always set, so `is_empty` on them matches nothing and `is_not_empty` everything.
+- `field` is `status`, `priority`, `label`, `assignee`, `creator`, `project`, `cycle`, `due_date`, `created` or `updated`. `values` are statuses, priorities, label ids, user ids (`null` is "Unassigned" for the assignee; the creator is always a person), project ids, and for the fields of [#433](https://github.com/Hagrid862/Thrustq/issues/433) the words below. `"me"` is **not** a value here (it is a shortcut of `assignee_id`): use `assignee_id=me` next to the filter, or the user's id from `GET …/members`.
+- `op` is `is_any_of`, `is_none_of` (both need at least one value, no repeats), `is_empty` or `is_not_empty` (no `values` key). `label` is empty when the issue has none. Status, priority, project, creator, created and updated are always set, so `is_empty` on them matches nothing and `is_not_empty` everything. "Is none of" keeps the issues that have no value at all (no label, no cycle, no due date).
+- `due_date` values are `overdue` (a due date before today) and `due_this_week` (a due date from the Monday to the Sunday of the week today is in); `is_empty` is "no due date". "Today" is the date on the calendar of the `time_zone` parameter, UTC without it; a due date is a plain date with no zone, so the same issue is overdue from midnight in Warsaw and later in Los Angeles. Past days of this week count as this week, so an overdue issue due on Monday is also "due this week" on Wednesday.
+- `created` and `updated` values are `last_24h`, `last_7d` and `last_30d`, counted back from the moment of the request (rolling windows, not calendar days), so the time zone does not move them. Several values are the widest of them; "is none of" is "older than". They are the issue's `created_at` and `updated_at`.
+- `cycle` values are `current` (a cycle that today, in UTC, is in), `upcoming` (a cycle that has not started) or a cycle id from `GET …/cycles`; `is_empty` is "no cycle". Cycles are whole days in UTC, as in [cycles](#cycles), so `time_zone` does not move them. The cycle of a team you may not see matches nothing, like the `cycle` parameter.
+- `creator` values are user ids (`GET …/members`).
 - A project you may not see and an id that does not exist are alike: "is any of" matches nothing and "is none of" excludes nothing. Visibility is applied first, as for every list.
 - A filter that is not JSON, not this shape, has more than 20 conditions or is longer than 8,000 characters is `400` with what is wrong in `issues` (a URL past Node's 16 KB header limit never reaches the API: `431`). The old parameters keep working as they did.
 
@@ -121,6 +131,15 @@ curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" \
 
 # No label, or the label Bug
 FILTER='{"version":2,"match":"any","conditions":[{"field":"label","op":"is_empty"},{"field":"label","op":"is_any_of","values":["'$BUG_LABEL_ID'"]}]}'
+curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" --data-urlencode "filter=$FILTER"
+
+# Overdue and not Done, read on Warsaw's calendar
+FILTER='{"version":2,"match":"all","conditions":[{"field":"due_date","op":"is_any_of","values":["overdue"]},{"field":"status","op":"is_none_of","values":["done","canceled"]}]}'
+curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode "filter=$FILTER" --data-urlencode "time_zone=Europe/Warsaw"
+
+# Created in the last 7 days by Ada, in the running cycle
+FILTER='{"version":2,"match":"all","conditions":[{"field":"created","op":"is_any_of","values":["last_7d"]},{"field":"creator","op":"is_any_of","values":["'$ADA'"]},{"field":"cycle","op":"is_any_of","values":["current"]}]}'
 curl -s -G "$TQ/api/workspaces/$WS/issues" -H "Authorization: Bearer $TOKEN" --data-urlencode "filter=$FILTER"
 
 # Unassigned or assigned to Ada, urgent or high, newest first
@@ -143,7 +162,7 @@ curl -s "$TQ/api/issues/WEB-42/comments?limit=20&cursor=$COMMENTS_CURSOR" -H "Au
 
 ### Search
 
-`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. A hit from a text has a `match` with the snippet around the words. A search has at most 8 words (each is another scan of the visible texts, `400` over that), looks in the first 50,000 characters of a description, and is cancelled after 5 s (`503`). At most 3 searches (or lists with `q`) run at once per API process, and one person holds at most 3 places in that line; the others wait without holding a database connection, for at most 10 s, and more than 50 waiting is `429`. A search for a whole key (`web-42`) folds no text and is not slowed by the amount of it; the price is that it finds the issue by key or by the same letters in a title, and does not find issues whose description or comment only mentions the key (search `blocked by` words instead, or read the issue). The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
+`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. A hit from a text has a `match` with the snippet around the words. `match` also has `ranges`, the places of the words in `snippet` as `{ start, end }` (UTF-16 offsets, `end` not included, in order), for a client that marks them; it is absent for answers from older servers and the MCP tool leaves it out. A search has at most 8 words (each is another scan of the visible texts, `400` over that), looks in the first 50,000 characters of a description, and is cancelled after 5 s (`503`). At most 3 searches (or lists with `q`) run at once per API process, and one person holds at most 3 places in that line; the others wait without holding a database connection, for at most 10 s, and more than 50 waiting is `429`. A search for a whole key (`web-42`) folds no text and is not slowed by the amount of it; the price is that it finds the issue by key or by the same letters in a title, and does not find issues whose description or comment only mentions the key (search `blocked by` words instead, or read the issue). The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
 
 ```bash
 curl -s "$TQ/api/workspaces/$WS/search?q=login%20redirect&limit=10" -H "Authorization: Bearer $TOKEN"
@@ -155,14 +174,14 @@ All need a token made with **Read and write**; a `read` token is `403` before an
 
 | Route | Mutation | Notes |
 | --- | --- | --- |
-| `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project |
-| `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_parent` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null` and `parent_id: null` clear |
+| `POST /api/workspaces/{workspaceId}/issues` | `issue.create` | `201`. Name `project_id`, or `team_id` for the team's Triage project; a sub-issue (`parent_id`) may name neither and goes to its parent's project. `cycle_id` puts the issue in a [cycle](#cycles) of the project's team |
+| `PATCH /api/issues/{idOrKey}` | `issue.set_title`, `…_description`, `…_status`, `…_priority`, `…_assignee`, `…_due_date`, `…_parent`, `…_cycle` | The fields of the body, in that order. `assignee_id: null` unassigns, `due_date: null`, `parent_id: null` and `cycle_id: null` clear |
 | `POST /api/issues/{idOrKey}/labels` | `issue.add_label` | `{ "label_id" }`. Adding one the issue has is fine |
 | `DELETE /api/issues/{idOrKey}/labels/{labelId}` | `issue.remove_label` | Removing one it doesn't have is fine |
 | `POST /api/issues/{idOrKey}/relations` | `issue_relation.add` | `{ "type", "related_issue" }`, answers the issue with its [relations](#relations). Adding one that exists is fine |
 | `DELETE /api/issues/{idOrKey}/relations/{relationId}` | `issue_relation.remove` | The `id` the issue lists the relation with. Answers the issue. A relation that is not on this issue is `404` |
-| `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as |
-| `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); any current member may make a label, as in the app |
+| `POST /api/issues/{idOrKey}/comments` | `comment.create` | `201`, answers the comment. The author is the person the token acts as. A [mention](#mentions) in the body tells the person |
+| `POST /api/workspaces/{workspaceId}/labels` | `label.create` | `{ "name", "color" }` (`red`, `blue`, `purple`, `orange` or `green`), `201`, answers the label. A name used already, ignoring case, is `409`. Added for the [GitHub import](import-github.md) (#407); the MCP tool `create_label` uses it too; any current member may make a label, as in the app |
 
 ```bash
 # Make an issue in a project, assigned, with a label
@@ -191,9 +210,42 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer 
 ```
 
 - **The description is the one field that is not last-write-wins.** Send the `description_version` you read with the issue (`description_version` in the answer). If the issue changed since, the answer is `409` with `current_version`, and nobody's text is replaced: read the issue again and merge. The other fields are last-write-wins and each change is in the Activity with its old and new value, as in the web app.
-- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, and the first one the rules refuse stops the request: the fields before it stay changed, and the error says which rule. Send one field per request when that matters.
+- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, cycle, and the first one the rules refuse stops the request: the fields before it stay changed, and the error says which rule. Send one field per request when that matters.
 - An assignee must be a current member who can see the project (`409` otherwise). Assigning someone else makes the "new" marker for them, as in the app; assigning yourself does not.
 - Writing to an issue or comment in a project you may not see is `404`, whatever the body.
+
+### Mentions
+
+A description or a comment mentions a person with `[@Name](mention:<user id>)` (roadmap rules P8, P9; `<user id>` is the person's `user_id` from `GET /api/workspaces/{workspaceId}/members`). The name in the text is only for readers of the raw Markdown: the web app shows the person's current name. A mention inside a code span, a code block or an image, and one whose id is not a UUID, is plain text. When a `POST` of an issue or of a comment, or a `PATCH` of a description, writes a text that mentions a person the old text did not, that person gets a `mentioned` notification (if they can see the issue and have not switched it off, P11) and is subscribed to the issue. Nobody is told twice for a mention that stays in the text, nobody who cannot see the issue is told, and nothing in the answer says who was told.
+
+### Cycles
+
+Cycles ([#432](https://github.com/Hagrid862/Thrustq/issues/432), roadmap rules P1 to P3, [cycles](../product/cycles.md)) are a team's sprints: whole days in UTC, numbered per team from 1, with an optional name. An owner turns them on per team in the web app; this API reads them and puts issues in them. It does not create, rename or remove a cycle, or change a team's cycle settings.
+
+```json
+{ "cycles": [
+  { "id": "019e…", "team_id": "019a…", "number": 5, "name": null,
+    "starts_on": "2026-12-14", "ends_on": "2026-12-27", "current": true, "created_at": "2026-12-01T09:00:00.000Z" }
+] }
+```
+
+- `GET /api/workspaces/{workspaceId}/cycles` lists the cycles of the teams you can see: the members of a team and the owners of the workspace (the same rule as the team itself and the sync pull). A person outside the team gets no cycle and no cycle name, from this route or any other. `team_id` names one or more teams (comma-separated); a team you may not see is an empty list, exactly like one that does not exist. The list is not paged: a team has one cycle every 1 to 4 weeks. It is newest first within a team (`number` descending), teams by name.
+- `starts_on` and `ends_on` are days, the last day belongs to the cycle. `current` is true while **today in UTC** is in it, and `current=true` on the list keeps the cycles that are running (at most one per team), `current=false` the others. Without a `name` the cycle is called "Cycle {number}".
+- **The cycle in an issue.** Every issue, in a list, in `GET /api/issues/{idOrKey}` and in each write, has `cycle`: the object above without `team_id` and `created_at`, or `null`. The cycle is always one of the team that owns the issue's project, so whoever sees the issue may see its cycle.
+- **`cycle` in the list** is `current`, a cycle id or `none`, joined with the other filters by AND. `cycle=current` is the issues in the cycle that is running today, of every team you see; add `team_id` for one team. It is not a field of the [filters v2](#filters-v2-the-filter-parameter) model yet.
+- **`cycle_id`** in `POST …/issues` and `PATCH` is `issue.set_cycle` (the create takes it as an argument of `issue.create`): a cycle of the team that owns the issue's project, or `null` to take the issue out of its cycle (P2). A cycle of another team is `409` (`invalid_cycle`) when you can see both teams (an owner), and `404` when you can not see the cycle's team, exactly like a cycle that does not exist (decision 8 of [cycles](../product/cycles.md#open-points)). An issue may be put in a cycle that has ended, or in a cycle of a team that has since turned cycles off (point 6 there); the API does not offer a choice, `GET …/cycles` lists what exists. Both writes leave what the web app's do, a `cycle_changed` entry in Activity and the change rows, which the [parity test](../../apps/api/src/issue-api/issue-api.spec.ts) pins. Moving the issue to another team's project, which this API does not do, clears its cycle.
+- When a cycle ends, its issues that are not Done or Canceled move to the next cycle by a background job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)). Nothing here asks for that.
+
+```bash
+# What is on the plate in the current cycle of my team?
+curl -s "$TQ/api/workspaces/$WS/issues?cycle=current&team_id=$TEAM&status=todo,in_progress" -H "Authorization: Bearer $TOKEN"
+# The cycles of a team, and the running one
+curl -s "$TQ/api/workspaces/$WS/cycles?team_id=$TEAM" -H "Authorization: Bearer $TOKEN"
+curl -s "$TQ/api/workspaces/$WS/cycles?team_id=$TEAM&current=true" -H "Authorization: Bearer $TOKEN"
+# Put WEB-42 in a cycle, and take it out
+curl -s -X PATCH "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"cycle_id":"'$CYCLE'"}'
+curl -s -X PATCH "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"cycle_id":null}'
+```
 
 ### Relations
 
@@ -236,6 +288,86 @@ Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a wr
 - **Body size:** the write routes take up to **1 MB** of JSON (a description or a comment is at most 100,000 characters, which is more than 100 kB once it is escaped); every other route keeps 100 kB. Over the limit is `400`.
 - A list page is at most 100 items, a create names at most 100 labels, and an issue answers at most 100 sub-issues (read more with `parent_id=` on the list) and 100 relations.
 
+## Notifications (the Inbox)
+
+> Issue: [#439](https://github.com/Hagrid862/Thrustq/issues/439). The notifications are made by the server when someone assigns an issue to you, comments on or changes the status of an issue you follow ([#434](https://github.com/Hagrid862/Thrustq/issues/434)); see [who gets a notification](../architecture/data-model.md). Product rules: decisions P7 to P11 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions).
+
+An agent can read its Inbox and mark it read. The two routes answer **what the Inbox in the web app shows, and nothing else**:
+
+| Route | Token | What it does |
+| --- | --- | --- |
+| `GET /api/workspaces/{workspaceId}/notifications` | `read` | **Your** notifications in that workspace, unread first, then read, each group newest first (unlike the Inbox page of the web app, which keeps rows in time order so a row does not jump when you read it). `limit` (1 to 100, default 50) and `cursor` as every list |
+| `POST /api/notifications/read` | `read_write` | Marks notifications read: `{ "ids": ["…", …] }` (1 to 100), or `{ "all": true, "workspace_id": "…" }` for every unread Inbox item you have in that workspace (not the email-only ones). Answers `{ "marked_read": 2 }` |
+
+A notification is listed only when **all** of these hold, checked on every request:
+
+- It is yours. Nobody's notifications but your own are ever listed or touched, whatever the role.
+- It is about an issue you can **see now** (through its current project, P8). A notification about an issue you can no longer see, because you left the project or the issue moved into a private one, is not listed and cannot be marked: it answers like one that does not exist.
+- Its type has the **in-app** switch on **now** (P11). A notification can exist only for the email digest (in-app off, email on): the server writes it so the digest can send it, but it is not an Inbox item, so the API does not list it, exactly as the web app's Inbox and badge do not. With no setting, every type is in-app on.
+
+```bash
+# What do I have to look at? Unread first.
+curl -s "$TQ/api/workspaces/$WS/notifications?limit=20" -H "Authorization: Bearer $TOKEN"
+# Mark two of them read, or all of them
+curl -s -X POST "$TQ/api/notifications/read" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"ids":["019…","019…"]}'
+curl -s -X POST "$TQ/api/notifications/read" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"all":true,"workspace_id":"'$WS'"}'
+```
+
+An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented` or `status_changed`; `actor` is who did it (`name` is `null` for someone who left); `comment_id` is set for `commented` (and `mentioned`) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`; `read_at` is `null` while unread.
+
+- **Marking read** is the mutations `notification.mark_read` and `notification.mark_all_read`, run by the push service, so the change reaches your devices as a `notification` row. An id that is not yours, does not exist, or is about an issue you can't see is skipped and counts for nothing in `marked_read`; the answer is the same for all three, so an id says nothing about other people's notifications or hidden issues. Marking one that is read changes nothing. A bad body (neither `ids` nor `all`, both, `all` without `workspace_id`, more than 100 or repeated ids) is `400`; `all` for a workspace you are not a member of is `404`.
+- **`all` marks every unread Inbox item you have in the workspace**: the unread ones the list shows, about an issue you can see and of a type whose in-app switch is on now. It is the mutation `notification.mark_all_read`, which leaves alone a notification kept only for the email digest (in-app off, email on): you never saw it, and marking it read would stop its email (#491). `marked_read` does not count those.
+- **No `Idempotency-Key`**: marking read twice is the same as once. A write counts against the [60 a minute](#limits) of the token.
+- **Paging.** A cursor says where the last row of the page was. If a notification is marked read between two pages (by you or by the web app), the next page can show one again or miss one; read the pages in one go, or list again.
+- A read token is `403` on `POST`; the session cookie works on both.
+
+## Webhooks
+
+> Issues: [#440](https://github.com/Hagrid862/Thrustq/issues/440) (management) and [#443](https://github.com/Hagrid862/Thrustq/issues/443) (delivery), part of the epic [#56](https://github.com/Hagrid862/Thrustq/issues/56). Product rules: decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions). The code is `apps/api/src/webhook/`. An owner makes, lists, changes, deletes and rotates webhooks here; **what Thrustq then sends, the signature to check, the retries and the addresses it refuses are in [Webhooks: what Thrustq sends and how to check it](webhooks.md)**. The settings page, with the delivery log, the test event and the redelivery, is [#446](https://github.com/Hagrid862/Thrustq/issues/446) ([below](#the-delivery-log-the-test-event-and-redelivery)).
+
+A webhook covers the workspace or one team, for a chosen list of events: `issue.created`, `issue.updated`, `issue.moved`, `comment.created`, `comment.updated`, `comment.deleted`. It acts with its creator's visibility, checked at delivery (P12), and is turned off if its creator stops being an owner. The routes are for **owners of the workspace, with the browser session only**: an **API token gets `403` on every one of them** (a leaked token must not be able to point a webhook at an address of its own), a member gets `403`, a person in no workspace gets `404`. They are online only, and webhooks do not sync. Names are `camelCase`, as for [API tokens](api-tokens.md) and invitations, and every answer is `Cache-Control: no-store`.
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/webhooks` | Makes a webhook: `{ "url", "events": [...], "teamId"? }` (`teamId` null or left out is the whole workspace). Answers `201 { "webhook", "secret" }` |
+| `GET /api/webhooks` | The workspace's webhooks, newest first: `{ "webhooks": [...] }` |
+| `PATCH /api/webhooks/{webhookId}` | Changes any of `url`, `events`, `teamId` (`null`: the whole workspace) and `enabled`, at least one. Answers the webhook |
+| `DELETE /api/webhooks/{webhookId}` | Deletes the webhook and its deliveries. Answers the webhook it removed |
+| `POST /api/webhooks/{webhookId}/rotate-secret` | Makes a new secret. Answers `200 { "webhook", "secret" }` |
+| `POST /api/webhooks/{webhookId}/take-over` | The signed-in owner becomes the creator (the person whose visibility it acts with). Answers the webhook. It does not turn it on |
+| `GET /api/webhooks/{webhookId}/deliveries` | The delivery log: the newest 50 attempts, newest first: `{ "deliveries": [...] }` |
+| `POST /api/webhooks/{webhookId}/ping` | Queues a test event (`type: "ping"`). Answers `200` with the queued log entry |
+| `POST /api/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver` | Queues the event of a log entry to be sent again. Answers `200` with the queued log entry |
+
+A webhook is `{ id, url, events, teamId, enabled, disabledReason, createdById, createdAt, updatedAt }`. `createdById` is the owner whose visibility it acts with; `disabledReason` is why the **server** turned it off (20 events in a row failed every attempt, its creator is no longer an owner, or its secret can not be read; null while enabled, and after a pause by an owner). `enabled: true` in a `PATCH` turns it back on, clears the reason, and starts it at the current end of the change log: what happened while it was off is not sent. If its creator is no longer an owner it is `409` (the job would turn it off again within 10 seconds and email the owners again): another owner calls `take-over` first, which makes them the creator, and then turns it on.
+
+- **The secret is shown once (P14):** in the answer of `POST /api/webhooks` and of the rotation (`whsec_` and 43 characters), never in a list, an update, a delete, a log or an error. Only an encrypted copy is stored, so a lost secret is not recoverable: rotate it. A rotation takes effect at once: the old secret is not accepted for any later delivery, so change the receiver's copy right after the call.
+- **The key is derived from `SIGN_IN_CODE_SECRET`** (HKDF-SHA-256, a purpose of its own), so production needs no new variable. **Rotating `SIGN_IN_CODE_SECRET` rotates every webhook secret:** the stored secrets can no longer be read, and an owner has to make a new one for each webhook with `rotate-secret` ([the setup guide](setup.md#webhooks)).
+- **The url** is at most 2,048 characters, `https`, and has **no username or password** (`https://user:pw@host` is refused here, as delivery has always refused it). Outside production `http://localhost` is accepted too (for a receiver on your own machine). Anything else is `400 validation_failed` on `url`. This is the save-time check only: whether the address is a public one is checked at delivery, on the resolved address, at every attempt (P13, [the guard](webhooks.md#which-addresses-thrustq-will-call-the-ssrf-guard)).
+- **Events** are 1 to 6, each at most once. A **team** must be a team of the workspace (`404` otherwise).
+- A body with another field, a malformed id or an empty `PATCH` is `400`.
+
+### The delivery log, the test event and redelivery
+
+An entry of the log is one attempt: `{ id, eventId, eventType, attempt, origin, state, statusCode, error, durationMs, createdAt, attemptedAt, nextAttemptAt }`. `id` is what the receiver reads in `Thrustq-Delivery`; `eventId` is the `id` of the body. `eventType` is one of the six events or `ping`. `origin` is `schedule` (the change log, with its retries), `redeliver` or `ping`. `state` is `waiting` (not sent yet: a first try, a retry due later, or a request being made), `delivered` (a `2xx`), `failed` (see `error`) or `skipped` (not sent for a reason that is not the receiver's). `error` is a fixed reason (`http_500`, `timeout`, `blocked:address_not_allowed`, `skipped:gone`, …): **never a body, a signature, the secret or what the receiver answered**.
+
+- **Both sends only queue an entry**, due now. The delivery job (every 10 seconds) sends it through the same path as every delivery: one request in flight per webhook, the signature, the 10 second timeout and the **SSRF guard on the resolved address, which a manual send never bypasses**. So the answer is the entry as `waiting`, and the result is in the log a few seconds later.
+- **`ping`** sends `{ "id", "type": "ping", "created_at", "workspace_id", "data": { "webhook_id" } }`, signed like any event, with no workspace data. It is not an event a webhook can subscribe to (`events` takes the six).
+- **`redeliver`** sends the event of that entry again: the **same event `id`**, a new delivery id, the payload built **now**, as the creator sees it (like a retry). A test event is not redelivered (send a new one), and neither is an event that still has an attempt waiting or in flight (`409`).
+- **A manual send is one attempt:** it is never retried, and it never counts toward the 20 events in a row that turn a webhook off, whether it succeeds or fails.
+- **`409`** for a webhook that is off, one whose creator is no longer an owner, or one whose secret can not be read, because the job would not send it either.
+- **At most 10 test events and redeliveries a minute for each webhook** (one limit shared by both; fixed one-minute windows): the 11th is `429 rate_limited` with `Retry-After`. A refused request (`403`, `404`, `409`) uses none of it.
+- **The log keeps the newest 50 in the answer**; the table itself is not pruned yet ([#527](https://github.com/Hagrid862/Thrustq/issues/527)).
+
+```bash
+# Made in the browser session (cookie): a token is refused with 403.
+curl -s -X POST "$TQ/api/webhooks" -b "$COOKIE" -H 'Content-Type: application/json' -H "Origin: $TQ" \
+  -d '{"url":"https://hooks.example.com/thrustq","events":["issue.created","comment.created"]}'
+# → { "webhook": { "id": "…", "enabled": true, … }, "secret": "whsec_…" }   copy the secret now
+```
+
 ## Who sees what
 
 Nothing here has a rule of its own: a project is visible to you when the sync pull would send it ([the permission rule](../architecture/data-model.md#the-permission-rule)), checked on every request, never cached on the token. So:
@@ -244,6 +376,7 @@ Nothing here has a rule of its own: a project is visible to you when the sync pu
 - An issue that moved out of a project you can't see can't be found by the key it had there; an issue that moved into one you can't see is `404`.
 - Someone who has left the workspace is not in `members`, has no name in an answer, and gets `404` everywhere.
 - The people and labels of a workspace are what every current member receives in a pull.
+- A notification is yours alone, about an issue you can see now ([Notifications](#notifications-the-inbox)); one about an issue you can't see is not listed and is not touched by marking read.
 
 The leak suite proves it per route, as every kind of person of its world and with a token: [`issue-api-paths.spec.ts`](../../apps/api/src/leak-suite/issue-api-paths.spec.ts) (see [the leak suite](leak-suite.md)).
 
@@ -260,6 +393,10 @@ Measured with [`perf/issue-api.ts`](../../perf/issue-api.ts) over HTTP, on a dat
 | list, filter v2: no label or a label | 16.9 | 19.6 |
 | list, filter v2: any of three conditions | 18.5 | 24.4 |
 | list, filter v2: all of four conditions, sorted by priority | 18.1 | 21.0 |
+| list, filter v2: overdue and not Done (`time_zone`) (#433) | 9.7 | 12.6 |
+| list, filter v2: created in 30 days by the creator (#433) | 10.1 | 12.9 |
+| list, filter v2: in a running or upcoming cycle (#433) | 5.7 | 7.4 |
+| list, filter v2: any of five of the new fields (#433) | 12.6 | 17.5 |
 | list, sort by priority | 17.5 | 20.2 |
 | list, text query | 32.5 | 36.4 |
 | list, deep page (the cursor of page 20) | 17.0 | 20.3 |
@@ -269,7 +406,9 @@ Measured with [`perf/issue-api.ts`](../../perf/issue-api.ts) over HTTP, on a dat
 | one issue by key (comments and Activity) | 16.4 | 18.2 |
 | teams, projects, members, labels | 6.3 | 7.8 |
 
-The worst p95 is 64 ms against the budget of 300 ms, and the four [filters v2](#filters-v2-the-filter-parameter) scenarios (a negation, an empty-or-label `any`, three conditions under `any`, four under `all` with a sort) are 19 to 24 ms, no slower than the simple filters (#428). The table was measured again for #428 (100 requests per scenario, on a machine that was also in use, so every row is slower than the first measurement of #405, which had 8 to 53 ms; the rows are comparable with each other). These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
+The worst p95 is 64 ms against the budget of 300 ms, and the four [filters v2](#filters-v2-the-filter-parameter) scenarios (a negation, an empty-or-label `any`, three conditions under `any`, four under `all` with a sort) are 19 to 24 ms, no slower than the simple filters (#428). The table was measured again for #428 (100 requests per scenario, on a machine that was also in use, so every row is slower than the first measurement of #405, which had 8 to 53 ms; the rows are comparable with each other). The four #433 rows (the due date, created, creator and cycle conditions) were measured in a second run of the same script, on a freshly seeded database of the same size and the same machine, 100 requests per scenario; that run's worst p95 was 58 ms, and its "any of three conditions" row was 17.3 ms p95, so the new rows (7 to 18 ms) are no slower than the filters before them. **The seed has no cycles,** so the cycle row measures the empty case (the partial index `issue_cycle_id_idx` finds no row). A team with issues in cycles adds one indexed `exists` per issue, which `issue-filter.spec.ts` checks for the same answer as the predicate but this table does not time.
+
+These are measurements on one machine over the loopback: they say the queries are cheap, not what a user on the network sees.
 
 `EXPLAIN (ANALYZE, BUFFERS)` of the exact statement the API sends for the first page of the list as that member (taken from the database log, `prepare` and `execute`): a nested loop of the 7 visible projects over `issue_project_id_status_idx`, 6,154 rows, a top-N heapsort for the 51 newest, **3.6 ms** execution, 2,144 buffers, all hits (the plan is in the pull request of #405). The same query for one project, the next page by keyset (`(updated_at, id) < cursor`), by assignee, and the sub-issues of an issue ran in 0.3, 1.7, 1.1 and 0.04 ms.
 
@@ -289,8 +428,9 @@ cd perf && pnpm install --ignore-workspace && API_URL=http://127.0.0.1:3399 node
 
 ## For developers
 
-- Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `filter-sql.ts` (a filters v2 `filter` as SQL: the same meaning as `compileIssueFilter` in `packages/shared`, checked against it by `issue-filter.spec.ts` over fixed and random filters), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
+- Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `filter-sql.ts` (a filters v2 `filter` as SQL: the same meaning as `compileIssueFilter` in `packages/shared`, checked against it by `issue-filter.spec.ts` over fixed and random filters), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `notification-reader.service.ts`, `notification-writer.service.ts` and `notification-api.controller.ts` (the Inbox; `notification-api.spec.ts` has its contract tests), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
 - A write is `PushService.push` with one mutation. `client_id` is a hash of the person's id, `mutation_id` a hash of the person, the key and the mutation's name, so a retry meets the stored result in `client_mutation_result` and no second write happens; a request without a key gets random ids.
-- Every route has `@AllowApiToken('read')` or `@AllowApiToken('read_write')` and an entry in `apps/api/src/leak-suite/paths.ts`; `token-reach.spec.ts` and `coverage.spec.ts` fail if a route is missing or disagrees.
-- `apps/api/src/issue-api/issue-api.spec.ts` has the contract tests of every route, the idempotency tests, the limits and the **parity test** that applies the same writes through this API and through `POST /api/sync/push` and compares the change rows, the Activity and the markers.
+- The webhook routes (`apps/api/src/webhook/`, `webhook.spec.ts` for the contract tests) are the exception: cookie-only on purpose, with an entry of `reach: 'cookie'` in `apps/api/src/leak-suite/paths.ts` and the owner matrix of `owner-actions.spec.ts`.
+- Every other route has `@AllowApiToken('read')` or `@AllowApiToken('read_write')` and an entry in `apps/api/src/leak-suite/paths.ts`; `token-reach.spec.ts` and `coverage.spec.ts` fail if a route is missing or disagrees.
+- `apps/api/src/issue-api/issue-api.spec.ts` has the contract tests of every route, the idempotency tests, the limits and the **parity test** that applies the same writes through this API and through `POST /api/sync/push` and compares the change rows, the Activity, the markers and the notifications (who is told what, #434).
 - The search is `packages/shared/src/issue-search.ts` (`fold`, `searchNeedle`, `titleRank`, `textMatch`, `snippetAround`), used by the web app's `searchIssues` (`apps/web/lib/issue/search.ts`) and by the API. Change the ranking there and both change.

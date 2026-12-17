@@ -1,0 +1,14 @@
+{
+  "baseUrl": "https://acme.atlassian.net",
+  "version": "1001.0.0-SNAPSHOT",
+  "versionNumbers": [1001, 0, 0],
+  "deploymentType": "Cloud",
+  "buildNumber": 100276,
+  "buildDate": "2026-12-10T09:40:12.000+0000",
+  "serverTime": "2026-12-16T10:00:00.000+0100",
+  "scmInfo": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+  "serverTitle": "Acme Jira",
+  "defaultLocale": {
+    "locale": "en_GB"
+  }
+}

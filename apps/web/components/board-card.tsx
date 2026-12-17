@@ -10,13 +10,14 @@ import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
 import { routes } from '../lib/routes';
-import { personLabel, useIsBlocked, useIssue, useIssueLabels, useUser } from '../lib/store';
+import { personLabel, useIsBlocked, useIssue, useIssueLabels, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
 import { BlockedMark } from './blocked-mark';
+import { BulkAssigneePicker, BulkLabelsPicker, BulkPriorityPicker, BulkStatusPicker } from './bulk-pickers';
 import { CardDetail } from './card-detail';
-import { cellPicker } from './issue-row-cells';
+import { type CellPicker, cellPicker } from './issue-row-cells';
 import { LabelChip } from './label-chip';
 import { LabelsPicker } from './labels-picker';
 import { MoreChip } from './more-chip';
@@ -26,11 +27,14 @@ import { StatusPicker } from './status-picker';
 
 type Props = {
   issueId: string;
-  /** The project prefix and the workspace slug of the address: the card's link. */
-  prefix: string;
+  /** The workspace slug of the address: the card's link. The ID's prefix is the issue's own project's. */
   workspace: string;
   /** Keyboard selection (#191): `surface/selected` and the inner `accent/focus` outline, and the card's pickers. */
   selected?: boolean;
+  /** Bulk edit (#453): one of the marked cards, `surface/selected` and a bar on its left edge. */
+  marked?: boolean;
+  /** The issues a pick of this card's open picker changes, when it is a bulk change. */
+  targets?: readonly string[] | null;
   /** Which of this card's pickers is open, if any. Always `null` for a card that isn't the one the person is editing. */
   picker?: RowPicker | null;
   /** A picker of a card opened or closed. Stable, so cards that didn't change don't re-render. */
@@ -90,6 +94,8 @@ function CardDetails({ issueId, dueDate }: { issueId: string; dueDate: string | 
   );
 }
 
+const omitApplyTo = ({ applyTo: _bulk, ...picker }: CellPicker): Omit<CellPicker, 'applyTo'> => picker;
+
 /**
  * The pickers of the selected card (F8, #191), for `S P A L`. A card has no cells to click, so each picker is anchored
  * to an invisible button over the whole card and opens below it. They are the list's own pickers: a pick is one
@@ -100,23 +106,46 @@ function CardPickers({
   picker,
   onPicker,
   card,
+  targets,
 }: {
   issueId: string;
   picker: RowPicker | null;
   onPicker: (issueId: string, picker: RowPicker, open: boolean) => void;
   card: RefObject<HTMLElement | null>;
+  targets: readonly string[] | null;
 }) {
   const change = useCallback((name: RowPicker, open: boolean) => onPicker(issueId, name, open), [issueId, onPicker]);
   const back = useCallback(() => card.current?.closest<HTMLElement>('[data-selection-item]') ?? null, [card]);
   const anchor = (
     <button type="button" tabIndex={-1} aria-hidden className="pointer-events-none absolute inset-0 outline-none" />
   );
+  // Bulk edit (#453): the open picker of a marked selection changes every marked card.
+  const status = cellPicker(picker, 'status', change, back, targets);
+  const priority = cellPicker(picker, 'priority', change, back, targets);
+  const assignee = cellPicker(picker, 'assignee', change, back, targets);
+  const labels = cellPicker(picker, 'labels', change, back, targets);
   return (
     <>
-      <StatusPicker issueId={issueId} trigger={anchor} {...cellPicker(picker, 'status', change, back)} />
-      <PriorityPicker issueId={issueId} trigger={anchor} {...cellPicker(picker, 'priority', change, back)} />
-      <AssigneePicker issueId={issueId} trigger={anchor} {...cellPicker(picker, 'assignee', change, back)} />
-      <LabelsPicker issueId={issueId} trigger={anchor} {...cellPicker(picker, 'labels', change, back)} />
+      {status.applyTo ? (
+        <BulkStatusPicker issueIds={status.applyTo} trigger={anchor} {...omitApplyTo(status)} />
+      ) : (
+        <StatusPicker issueId={issueId} trigger={anchor} {...status} />
+      )}
+      {priority.applyTo ? (
+        <BulkPriorityPicker issueIds={priority.applyTo} trigger={anchor} {...omitApplyTo(priority)} />
+      ) : (
+        <PriorityPicker issueId={issueId} trigger={anchor} {...priority} />
+      )}
+      {assignee.applyTo ? (
+        <BulkAssigneePicker issueIds={assignee.applyTo} trigger={anchor} {...omitApplyTo(assignee)} />
+      ) : (
+        <AssigneePicker issueId={issueId} trigger={anchor} {...assignee} />
+      )}
+      {labels.applyTo ? (
+        <BulkLabelsPicker issueIds={labels.applyTo} trigger={anchor} {...omitApplyTo(labels)} />
+      ) : (
+        <LabelsPicker issueId={issueId} trigger={anchor} {...labels} />
+      )}
     </>
   );
 }
@@ -130,19 +159,22 @@ function CardPickers({
  */
 export const BoardCard = memo(function BoardCard({
   issueId,
-  prefix,
   workspace,
   selected = false,
+  marked = false,
+  targets = null,
   picker = null,
   onPicker,
   drag,
 }: Props) {
   const card = useRef<HTMLDivElement>(null);
   const issue = useIssue(issueId);
+  const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
   const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
-  if (!issue) return null;
-  const key = issueKey(prefix, issue);
+  // A cycle's board spans projects, so each card reads its own. A project that isn't in the copy leaves the card out, as the row does.
+  if (!issue || !project) return null;
+  const key = issueKey(project.prefix, issue);
 
   return (
     <div
@@ -159,9 +191,19 @@ export const BoardCard = memo(function BoardCard({
         !drag &&
           (selected
             ? 'border-border-default bg-surface-selected outline-1 -outline-offset-1 outline-accent-focus'
-            : 'border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-chip-hover'),
+            : marked
+              ? 'border-border-default bg-surface-selected'
+              : 'border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-chip-hover'),
       )}
     >
+      {marked && !drag && (
+        // A marked card (bulk edit, #453) says so by more than a tint: a 2 px `accent/focus` bar on its left edge.
+        <span
+          aria-hidden
+          data-marked-bar=""
+          className="pointer-events-none absolute inset-y-8 left-4 w-2 rounded-full bg-accent-focus"
+        />
+      )}
       {/* The ghost keeps the card's size and nothing else: hidden, it is not read and not focusable either. */}
       <div className={cx('flex flex-col gap-8', drag === 'ghost' && 'invisible')}>
         <div className="flex h-18 items-center gap-8">
@@ -183,7 +225,9 @@ export const BoardCard = memo(function BoardCard({
         <CardDetails issueId={issueId} dueDate={issue.due_date} />
         <CardLabels issueId={issueId} />
       </div>
-      {selected && onPicker && <CardPickers issueId={issueId} picker={picker} onPicker={onPicker} card={card} />}
+      {selected && onPicker && (
+        <CardPickers issueId={issueId} picker={picker} onPicker={onPicker} card={card} targets={targets} />
+      )}
     </div>
   );
 });

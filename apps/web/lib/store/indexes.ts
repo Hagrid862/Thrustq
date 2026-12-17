@@ -56,6 +56,9 @@ const unique = <E extends SyncEntity>(entity: E, key: (row: SyncRow<E>) => strin
   key,
 });
 
+/** `user_id:issue_id`: how a person's manual choice about an issue is found. */
+export const subscriptionKey = (userId: string, issueId: string) => `${userId}:${issueId}`;
+
 /** `project_id:number`: how an issue key (`WEB-42`) is found once the prefix names a project. */
 export const numberKey = (projectId: string, number: number) => `${projectId}:${number}`;
 
@@ -143,6 +146,23 @@ export const INDEX_DEFINITIONS = {
     entity: 'assignment_marker',
     key: (row) => (row.assignment_seen_at === null ? row.user_id : null),
   }),
+  // The Inbox (#436). `user_id`, `issue_id` and `type` of a notification never change, so these groups change only
+  // when a row comes or goes (or, for the unread one, is read).
+  /** A person's notifications, newest first: the Inbox's list. */
+  notificationsByUser: group({
+    entity: 'notification',
+    key: (row) => row.user_id,
+    compare: (a, b) => compareText(b.created_at, a.created_at) || compareText(b.id, a.id),
+    watch: ['created_at'],
+  }),
+  /** A person's unread notifications: the Inbox's count. */
+  unreadNotificationsByUser: group({
+    entity: 'notification',
+    key: (row) => (row.read_at === null ? row.user_id : null),
+  }),
+  // Subscribing to an issue (#442).
+  /** A person's own subscription row for an issue (`user_id:issue_id`): at most one, flipped in place. */
+  subscriptionByUserIssue: unique('issue_subscription', (row) => subscriptionKey(row.user_id, row.issue_id)),
 } as const;
 
 export type IndexName = keyof typeof INDEX_DEFINITIONS;

@@ -62,6 +62,23 @@ test('the page a sign-in link opens has no serious or critical axe findings', as
   await expectNoSeriousAxeViolations(page, 'Sign in: confirm the link');
 });
 
+test('the unsubscribe page has no serious or critical axe findings in each state it shows', async ({ page }) => {
+  // The page the unsubscribe link of a notification email opens (#445). It is public, and opening it changes nothing.
+  // A token of the right shape that the API never signed: the page asks first, then the API says it does not know it.
+  const token = `v1.00000000-0000-4000-8000-000000000000.all.commented.${'A'.repeat(43)}`;
+  await page.goto(`/unsubscribe#token=${token}`);
+  await expect(page.getByRole('heading', { level: 1, name: /^Stop .+\?$/ })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Unsubscribe: ask first');
+  await page.getByRole('button', { name: 'Turn off these emails' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: "This link doesn't work" })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Unsubscribe: a token the API does not know');
+
+  // The same page with no token in the address (a copied link that lost its end).
+  await page.goto('/unsubscribe');
+  await expect(page.getByRole('heading', { level: 1, name: "This link doesn't work" })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Unsubscribe: a link with no token');
+});
+
 test('the screens of a workspace have no serious or critical axe findings', async ({ page }) => {
   test.setTimeout(120_000);
   await firstRun(page, newAddress('ada'), 'Acme Rockets');
@@ -117,6 +134,19 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
     page.getByRole('list', { name: 'Filters' }).getByRole('button', { name: /^Status is not / }),
   ).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Filters panel: any, is not and No label');
+  // The fields of #433: Creator, Due date, Created and Updated each get a section, and Cycle one with the keywords. Open
+  // them all and check one value in three, so the panel is scanned with every section open and five conditions on.
+  for (const section of ['Creator', 'Cycle', 'Due date', 'Created', 'Updated']) {
+    await filters.getByRole('button', { name: section, exact: true }).click();
+  }
+  await filters.getByText('No cycle', { exact: true }).click();
+  await filters.getByText('Overdue', { exact: true }).click();
+  await filters.getByText('Last 7 days', { exact: true }).first().click();
+  const chips = page.getByRole('list', { name: 'Filters' });
+  await expect(chips.getByRole('button', { name: /^Cycle/ })).toBeVisible();
+  // The bar shows three chips and keeps the other two (due date, created) behind "+2 more filters".
+  await expect(page.getByRole('button', { name: /^\+\d+ more filters?$/ })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Filters panel: creator, cycle, due date and created');
   // The "+n" chip: four chips in a window too narrow for them.
   await filters.getByRole('button', { name: 'Priority' }).click();
   await filters.getByText('Urgent', { exact: true }).click();
@@ -132,6 +162,18 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(page.getByRole('button', { name: /^\+\d+ more filters?$/ })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Filter bar: chips and "+n"');
   await page.setViewportSize(wide);
+  // Saved views (F19): "Save view" keeps the filters on screen, opens the view and puts it in the sidebar.
+  await page.getByRole('button', { name: 'Save view' }).click();
+  await expect(page.getByRole('dialog', { name: 'Save view' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Save view: name');
+  await page.getByRole('textbox', { name: 'Name' }).fill('Open work');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/acme-rockets\/views\/[0-9a-f-]+$/);
+  await expect(
+    page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: 'Open work' }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Saved view');
+  await page.goBack();
   await page.getByRole('button', { name: 'Clear filters' }).click();
 
   await page.keyboard.press('Control+k');
@@ -139,6 +181,10 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expectNoSeriousAxeViolations(page, 'Command menu: root');
   await page.getByRole('combobox').fill('zzzz-no-such-command');
   await expectNoSeriousAxeViolations(page, 'Command menu: no results');
+  // The typed word is marked in the title of the result (#460): a `<mark>` inside the option, in colour on both modes.
+  await page.getByRole('combobox').fill('LAUNCH');
+  await expect(page.getByRole('option', { name: /Fix the launch pad/ }).locator('mark')).toHaveText('launch');
+  await expectNoSeriousAxeViolations(page, 'Command menu: highlighted results');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -165,6 +211,21 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
     page.getByRole('region', { name: 'Relations' }).getByRole('link', { name: /Order more fuel/ }),
   ).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue view: relations');
+  // Sub-issues (#451): the block with "Add existing issue…", the command menu's picker step, then the block with a row.
+  await expect(
+    page.getByRole('region', { name: 'Sub-issues' }).getByRole('button', { name: 'Add existing issue…' }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue view: sub-issues block, empty');
+  await page.getByRole('button', { name: 'Add existing issue…' }).click();
+  await expect(page.getByRole('combobox', { name: /Sub-issue/ })).toBeFocused();
+  await page.keyboard.type('Order more');
+  await expect(page.getByRole('dialog', { name: 'Command menu' }).getByRole('option').first()).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Command menu: add an existing sub-issue');
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('region', { name: 'Sub-issues' }).getByRole('link', { name: /Order more fuel/ }),
+  ).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Issue view: sub-issues block, with a sub-issue');
   await page.getByRole('button', { name: 'More' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue menu');
@@ -183,6 +244,22 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.goto('/acme-rockets/settings');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Workspace settings');
+  // API tokens (#404): empty, the form, the secret that is shown once, and the list with a token in it.
+  await page.goto('/acme-rockets/settings/tokens');
+  await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();
+  await expect(page.getByText('No API tokens yet.')).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'API tokens: none yet');
+  await page.getByRole('banner').getByRole('button', { name: 'Create token' }).click();
+  const tokenDialog = page.getByRole('dialog', { name: 'Create token' });
+  await expect(tokenDialog).toBeVisible();
+  await tokenDialog.getByRole('textbox', { name: 'Name' }).fill('Axe walk');
+  await expectNoSeriousAxeViolations(page, 'API tokens: create');
+  await tokenDialog.getByRole('button', { name: 'Create token' }).click();
+  await expect(page.getByRole('dialog', { name: /^Copy .Axe walk. now$/ })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'API tokens: the secret, shown once');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('table', { name: 'Your tokens' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'API tokens: with a token');
   await page.getByRole('link', { name: 'Project settings of Triage' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Project settings');

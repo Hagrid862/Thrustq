@@ -201,9 +201,34 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     'assignment_marker',
     rows.assignment_marker.filter((row) => row.user_id === userId && issues.has(row.issue_id)),
   );
+  // A saved view (P5): the person's own while it is personal; shared with a team, everybody who sees the team, and the
+  // project of a view of one.
   add(
     'saved_view',
-    rows.saved_view.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
+    rows.saved_view.filter(
+      (row) =>
+        row.workspace_id === workspaceId &&
+        (row.shared_with_team_id === null
+          ? row.user_id === userId
+          : teams.has(row.shared_with_team_id) && (row.project_id === null || projects.has(row.project_id))),
+    ),
+  );
+  // Notifications (P7, P8): the person's own, and only while they can see the issue.
+  add(
+    'notification',
+    rows.notification.filter((row) => row.user_id === userId && issues.has(row.issue_id)),
+  );
+  add(
+    'issue_subscription',
+    rows.issue_subscription.filter((row) => row.user_id === userId && issues.has(row.issue_id)),
+  );
+  add(
+    'notification_preference',
+    rows.notification_preference.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
+  );
+  add(
+    'group_collapse',
+    rows.group_collapse.filter((row) => row.user_id === userId && row.workspace_id === workspaceId),
   );
   return out;
 }
@@ -286,7 +311,15 @@ export class LocalCopy {
         [...this.table('activity_event').values()].filter(under).map((event) => event.id as string),
       );
       this.removeWhere('activity_event_ref', (row) => events.has(row.activity_event_id as string));
-      for (const child of ['issue_alias', 'issue_label', 'comment', 'activity_event', 'assignment_marker'] as const) {
+      for (const child of [
+        'issue_alias',
+        'issue_label',
+        'comment',
+        'activity_event',
+        'assignment_marker',
+        'notification',
+        'issue_subscription',
+      ] as const) {
         this.removeWhere(child, under);
       }
       // Either end: a relation is held only while both issues are.
@@ -382,7 +415,22 @@ function outOfScope(
         ? null
         : "someone else's marker, or one on an issue the person cannot see";
     case 'saved_view':
-      return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's saved view";
+      if (row.workspace_id !== workspaceId) return 'another workspace';
+      if (row.user_id === userId && row.shared_with_team_id === null) return null;
+      return row.shared_with_team_id !== null &&
+        seen.teams.has(row.shared_with_team_id as string) &&
+        (row.project_id === null || seen.projects.has(row.project_id as string))
+        ? null
+        : "someone else's saved view, or one shared with a team or project the person cannot see";
+    case 'notification':
+    case 'issue_subscription':
+      return row.user_id === userId && issueSeen(row.issue_id)
+        ? null
+        : "someone else's notification or subscription, or one about an issue the person cannot see";
+    case 'notification_preference':
+      return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's preference";
+    case 'group_collapse':
+      return row.user_id === userId && row.workspace_id === workspaceId ? null : "someone else's group collapse";
   }
 }
 

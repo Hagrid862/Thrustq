@@ -417,4 +417,37 @@ describe('the selection across pages', () => {
     expect(selectedTitle()).toBe('Task 2');
     await waitFor(() => expect(focusedTitle()).toBe('Task 2'));
   });
+
+  it('returns with the groups the person opened, and the selection inside one (Esc from the issue)', async () => {
+    const { user, view, tree } = await open([issue(1), issue(2, { status: 'done' }), issue(3, { status: 'done' })]);
+    // Done starts collapsed: open it, go down into it and select its second row.
+    await user.click(screen.getByRole('button', { name: /^Done/ }));
+    await user.keyboard('jjj');
+    expect(selectedTitle()).toBe('Task 3');
+    view.unmount();
+    render(tree);
+    expect(screen.getByRole('button', { name: /^Done/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(selectedTitle()).toBe('Task 3');
+    await waitFor(() => expect(focusedTitle()).toBe('Task 3'));
+  });
+
+  it('keeps a group the person closed closed when the list mounts again', async () => {
+    const { user, view, tree } = await open([issue(1), issue(2, { status: 'done' })]);
+    await user.click(screen.getByRole('button', { name: /^Todo/ }));
+    view.unmount();
+    render(tree);
+    expect(screen.getByRole('button', { name: /^Todo/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /^Done/ }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('starts a reloaded list from what the account saved (#449): Done stays open, Todo stays closed', async () => {
+    const { user, view, tree } = await open([issue(1), issue(2, { status: 'done' })]);
+    await user.click(screen.getByRole('button', { name: /^Done/ }));
+    await user.click(screen.getByRole('button', { name: /^Todo/ }));
+    view.unmount();
+    clearSelectionMemory();
+    render(tree);
+    expect(screen.getByRole('button', { name: /^Done/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /^Todo/ }).getAttribute('aria-expanded')).toBe('false');
+  });
 });

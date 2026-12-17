@@ -24,7 +24,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_FILTERS, filtersFromFields, type IssueFilters, NO_ASSIGNEE } from '../lib/filters/model';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
-import { id, rows, WEB } from '../lib/local-db/testing';
+import { id, rows, TEAM, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { issueRows } from '../lib/store/issue-fixture';
 import { Query, selectIssueGroups } from '../lib/store/query';
@@ -63,6 +63,8 @@ const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'cancel
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
 const LABELS = Array.from({ length: 8 }, (_, n) => id(`e${n + 10}`));
 const at = '2026-12-08T09:00:00.000Z';
+/** Three cycles of the team, the first running on 2026-12-14 (UTC), as the date and cycle conditions of #433 read them. */
+const CYCLES = [id('c1'), id('c2'), id('c3')];
 
 function store(count = ISSUES) {
   const issues = Array.from({ length: count }, (_, i) => ({
@@ -71,6 +73,9 @@ function store(count = ISSUES) {
     priority: PRIORITIES[i % PRIORITIES.length] as SyncRow<'issue'>['priority'],
     assignee_id: i % 3 === 0 ? ANA : i % 3 === 1 ? BEN : null,
     created_at: new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString(),
+    creator_id: i % 2 === 0 ? ANA : BEN,
+    due_date: i % 4 === 0 ? null : `2026-12-${String(1 + (i % 28)).padStart(2, '0')}`,
+    cycle_id: i % 5 === 0 ? null : (CYCLES[i % CYCLES.length] as string),
   }));
   const links = issues.map((issue, i) => ({
     ...rows.issueLabel(id(`2${i.toString(16).padStart(6, '0')}`), issue.id),
@@ -81,6 +86,7 @@ function store(count = ISSUES) {
     tx.replaceConfirmed({
       ...issueRows,
       issue: issues,
+      cycle: CYCLES.map((cycleId, n) => ({ ...rows.cycle(cycleId, n + 1, TEAM), starts_on: `2026-12-${14 + n * 14}` })),
       issue_label: links,
       label: LABELS.map((labelId, n) => ({
         id: labelId,
@@ -113,6 +119,14 @@ function listChange(s: Store) {
     filtersFromFields({ status: ['todo', 'in_progress'], priority: ['urgent', 'high'] }),
     filtersFromFields({ status: ['todo', 'in_progress'], priority: ['urgent', 'high'], label: [LABELS[0] as string] }),
     filtersFromFields({ assignee: [BEN, NO_ASSIGNEE], label: LABELS.slice(0, 3) }),
+    {
+      version: 2,
+      match: 'all',
+      conditions: [
+        { field: 'due_date', op: 'is_any_of', values: ['overdue'] },
+        { field: 'cycle', op: 'is_any_of', values: ['current'] },
+      ],
+    },
     EMPTY_FILTERS,
   ];
   const view = render(list(s, EMPTY_FILTERS));
@@ -189,6 +203,44 @@ describe('the filter selector alone', () => {
     const growth = fastestLarge / fastestSmall;
     console.info(
       `selectIssueGroups, filtered, no rendering, per call (fastest of ${REPEATS}): ${SMALL} issues ` +
+        `${fastestSmall.toFixed(3)} ms, ${LARGE} issues ${fastestLarge.toFixed(2)} ms, growth ${growth.toFixed(0)}x ` +
+        `for ${LARGE / SMALL}x the issues`,
+    );
+    expect(growth).toBeLessThan(MAX_SELECTOR_GROWTH);
+    expect(fastestLarge).toBeLessThan(HANG_LIMIT_MS);
+  });
+
+  it('grows linearly with the issues for the date, creator and cycle conditions of #433 as well', () => {
+    const many: IssueFilters = {
+      version: 2,
+      match: 'all',
+      conditions: [
+        { field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] },
+        { field: 'created', op: 'is_none_of', values: ['last_7d'] },
+        { field: 'updated', op: 'is_any_of', values: ['last_30d'] },
+        { field: 'creator', op: 'is_any_of', values: [ANA, BEN] },
+        { field: 'cycle', op: 'is_any_of', values: ['current', 'upcoming'] },
+      ],
+    };
+    const small = store(SMALL);
+    const large = store(LARGE);
+    const time = (s: Store, calls: number) => {
+      const query = new Query(s);
+      const start = performance.now();
+      for (let call = 0; call < calls; call++) selectIssueGroups(query, { projectId: WEB }, undefined, many);
+      return (performance.now() - start) / calls;
+    };
+    time(small, SMALL_CALLS);
+    time(large, LARGE_CALLS);
+    let fastestSmall = Number.POSITIVE_INFINITY;
+    let fastestLarge = Number.POSITIVE_INFINITY;
+    for (let repeat = 0; repeat < REPEATS; repeat++) {
+      fastestSmall = Math.min(fastestSmall, time(small, SMALL_CALLS));
+      fastestLarge = Math.min(fastestLarge, time(large, LARGE_CALLS));
+    }
+    const growth = fastestLarge / fastestSmall;
+    console.info(
+      `selectIssueGroups, five new conditions, per call (fastest of ${REPEATS}): ${SMALL} issues ` +
         `${fastestSmall.toFixed(3)} ms, ${LARGE} issues ${fastestLarge.toFixed(2)} ms, growth ${growth.toFixed(0)}x ` +
         `for ${LARGE / SMALL}x the issues`,
     );

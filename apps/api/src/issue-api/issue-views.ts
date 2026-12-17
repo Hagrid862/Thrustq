@@ -1,7 +1,7 @@
-import type { IssueSummary, PersonRef } from '@thrustq/shared';
+import { type CycleRef, type IssueSummary, type PersonRef, utcDate } from '@thrustq/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { type Client, isAnyUuid } from '../database/database.js';
-import { issue, issueLabel, label, project } from '../database/schema.js';
+import { cycle, issue, issueLabel, label, project } from '../database/schema.js';
 import { PermissionService } from '../permission/permission.service.js';
 
 // The shapes the issue endpoints answer with, built from rows the caller may already see. Nothing here decides
@@ -9,6 +9,21 @@ import { PermissionService } from '../permission/permission.service.js';
 // reached from an issue (its labels, parent, people) is in the same workspace and, for the parent, the same project.
 
 export const keyOf = (prefix: string, number: number): string => `${prefix}-${number}`;
+
+/** A cycle row as the API shows it. `today` is a UTC date (`YYYY-MM-DD`): the cycle is current while it is in it. */
+export function cycleRef(
+  row: { id: string; number: number; name: string | null; startsOn: string; endsOn: string },
+  today: string,
+): CycleRef {
+  return {
+    id: row.id,
+    number: row.number,
+    name: row.name,
+    starts_on: row.startsOn,
+    ends_on: row.endsOn,
+    current: row.startsOn <= today && today <= row.endsOn,
+  };
+}
 
 const permissions = new PermissionService();
 
@@ -45,9 +60,18 @@ export async function summaries(client: Client, workspaceId: string, ids: readon
       prefix: project.prefix,
       teamId: project.teamId,
       archivedAt: project.archivedAt,
+      cycleId: cycle.id,
+      cycleNumber: cycle.number,
+      cycleName: cycle.name,
+      cycleStartsOn: cycle.startsOn,
+      cycleEndsOn: cycle.endsOn,
     })
     .from(issue)
     .innerJoin(project, eq(project.id, issue.projectId))
+    // The cycle of the issue, shown with it and with no check of its own: whoever sees an issue sees the team that owns
+    // its project (only a team's members and the owners see its projects), and P2 keeps the cycle in that team, which
+    // the join says again so that a cycle left over from another team is never shown.
+    .leftJoin(cycle, and(eq(cycle.id, issue.cycleId), eq(cycle.teamId, project.teamId)))
     .where(and(isAnyUuid(issue.id, ids), eq(project.workspaceId, workspaceId)));
   const labelRows = await client
     .select({ issueId: issueLabel.issueId, id: label.id, name: label.name, color: label.color })
@@ -77,6 +101,7 @@ export async function summaries(client: Client, workspaceId: string, ids: readon
     rows.flatMap((row) => (row.assigneeId ? [row.assigneeId] : [])),
   );
 
+  const today = utcDate(new Date());
   const byId = new Map<string, IssueSummary>();
   for (const row of rows) {
     const parentNumber = row.parentId ? parents.get(row.parentId) : undefined;
@@ -100,6 +125,19 @@ export async function summaries(client: Client, workspaceId: string, ids: readon
       // A parent is always in the same project (`issue_parent_fk`), so it has the same prefix.
       parent:
         row.parentId && parentNumber !== undefined ? { id: row.parentId, key: keyOf(row.prefix, parentNumber) } : null,
+      cycle:
+        row.cycleId !== null && row.cycleNumber !== null && row.cycleStartsOn !== null && row.cycleEndsOn !== null
+          ? cycleRef(
+              {
+                id: row.cycleId,
+                number: row.cycleNumber,
+                name: row.cycleName,
+                startsOn: row.cycleStartsOn,
+                endsOn: row.cycleEndsOn,
+              },
+              today,
+            )
+          : null,
       due_date: row.dueDate,
       created_at: row.createdAt.toISOString(),
       updated_at: row.updatedAt.toISOString(),

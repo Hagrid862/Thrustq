@@ -1,10 +1,18 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { apiToken, clientMutationResult, invitation, session, signInRequest } from '../database/schema.js';
+import {
+  apiToken,
+  change,
+  clientMutationResult,
+  invitation,
+  notification,
+  session,
+  signInRequest,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createInvitation, createUser, createWorkspace } from '../test/factories.js';
-import { CLEANUP_TARGETS, cleanUp, deleteInBatches } from './cleanup.js';
+import { createInvitation, createIssue, createNotification, createUser, createWorkspace } from '../test/factories.js';
+import { CLEANUP_TARGETS, cleanUp, deleteExpiredNotifications, deleteInBatches } from './cleanup.js';
 
 // Times relative to the database clock, which is what the cleanup compares with.
 const ago = (interval: string) => sql`now() - ${interval}::interval`;
@@ -118,6 +126,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       sessions: 2,
       apiTokens: 2,
       mutationResults: 1,
+      notifications: 0,
     });
     expect(await remaining()).toEqual({
       // An accepted invitation stays, as the record of who joined, even past its expiry.
@@ -148,6 +157,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       sessions: 0,
       apiTokens: 0,
       mutationResults: 0,
+      notifications: 0,
     });
     expect(await remaining()).toEqual(after);
   });
@@ -203,5 +213,86 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     }
     expect((await cleanUp(database.db)).sessions).toBe(1);
     expect((await remaining()).sessions).toEqual([]);
+  });
+  describe('notifications (P10)', () => {
+    const addNotification = async (
+      issueId: string,
+      recipient: string,
+      createdAt: ReturnType<typeof ago>,
+      read = false,
+    ) =>
+      createNotification(database.db, {
+        issueId,
+        userId: recipient,
+        createdAt: createdAt as never,
+        readAt: read ? (sql`now()` as never) : null,
+      });
+    const changesOf = (entityId: string) =>
+      database.db.select().from(change).where(eq(change.entityId, entityId)).orderBy(asc(change.seq));
+
+    it('deletes the ones older than 90 days, read or not, writes a delete change for each, and keeps the others', async () => {
+      const { id: issueId } = await createIssue(database.db);
+      const old = await addNotification(issueId, userId, ago('91 days'));
+      const oldRead = await addNotification(issueId, userId, ago('120 days'), true);
+      const recent = await addNotification(issueId, userId, ago('89 days'));
+      const fresh = await addNotification(issueId, userId, ago('1 minute'));
+
+      expect((await cleanUp(database.db)).notifications).toBe(2);
+
+      const left = (await database.db.select({ id: notification.id }).from(notification)).map((row) => row.id);
+      expect(left).toEqual(expect.arrayContaining([recent.id, fresh.id]));
+      expect(left).not.toEqual(expect.arrayContaining([old.id]));
+      expect(left).not.toEqual(expect.arrayContaining([oldRead.id]));
+      for (const gone of [old, oldRead]) {
+        // One delete, in the person's user scope and the issue's project: only their devices are told.
+        expect(
+          (await changesOf(gone.id)).map(({ op, userId: scopeUser, projectId }) => ({ op, scopeUser, projectId })),
+        ).toEqual([{ op: 'delete', scopeUser: userId, projectId: expect.any(String) }]);
+      }
+      expect(await changesOf(recent.id)).toEqual([]);
+      // Idempotent.
+      expect((await cleanUp(database.db)).notifications).toBe(0);
+    });
+
+    it('goes on in bounded batches, each its own transaction, and stops when aborted', async () => {
+      const { id: issueId } = await createIssue(database.db);
+      for (let i = 0; i < 5; i++) await addNotification(issueId, userId, ago('100 days'));
+      const count = () =>
+        database.db
+          .select({ id: notification.id })
+          .from(notification)
+          .where(and(eq(notification.issueId, issueId)))
+          .then((rows) => rows.length);
+
+      expect(await deleteExpiredNotifications(database.db, { batchSize: 2, maxBatches: 1 })).toBe(2);
+      expect(await count()).toBe(3);
+      expect(await deleteExpiredNotifications(database.db, { batchSize: 2, signal: AbortSignal.abort() })).toBe(0);
+      expect(await count()).toBe(3);
+      expect(await deleteExpiredNotifications(database.db, { batchSize: 2 })).toBe(3);
+      expect(await count()).toBe(0);
+    });
+
+    it('skips a notification another transaction holds instead of waiting for it, and takes it on the next run', async () => {
+      const { id: issueId } = await createIssue(database.db);
+      const held = await addNotification(issueId, userId, ago('100 days'));
+      const free = await addNotification(issueId, userId, ago('100 days'));
+      const pool = database.openPool(1);
+      const holder = await pool.connect();
+      try {
+        await holder.query('begin');
+        await holder.query('select 1 from notification where id = $1 for update', [held.id]);
+        expect((await cleanUp(database.db)).notifications).toBe(1);
+        expect(
+          await database.db.select({ id: notification.id }).from(notification).where(eq(notification.id, held.id)),
+        ).toHaveLength(1);
+        expect(
+          await database.db.select({ id: notification.id }).from(notification).where(eq(notification.id, free.id)),
+        ).toHaveLength(0);
+      } finally {
+        await holder.query('rollback');
+        holder.release();
+      }
+      expect((await cleanUp(database.db)).notifications).toBe(1);
+    });
   });
 });

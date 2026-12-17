@@ -127,6 +127,11 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/board` | View switcher: Board | `layout-kanban` (`IconLayoutKanban`) | `rectangle.split.3x1` | The icon name is fine; the UI says "Board" (glossary) |
 | `icon/project` | Project in the sidebar | `square-rounded` (`IconSquareRounded`) | `square` | Neutral placeholder until projects get colors |
 | `icon/triage` | Triage project | `inbox` (`IconInbox`) | `tray` | The icon only; the word "inbox" is reserved (glossary) |
+| `icon/notifications` | Inbox (sidebar, `⌘K`) | `bell` (`IconBell`) | `bell` | Not `inbox`: that icon is the Triage project's. Not in Figma (#436), SF Symbol to verify |
+| `icon/subscribe` | Subscribe (issue header, `⌘K`) | `bell` (`IconBell`) | `bell` | The same bell as the Inbox: it is the action, not a place. Not in Figma (#442) |
+| `icon/unsubscribe` | Unsubscribe (issue header, `⌘K`) | `bell-off` (`IconBellOff`) | `bell.slash` | Not in Figma (#442), SF Symbol to verify |
+| `icon/notification-settings` | Notifications (workspace menu) | `bell-cog` (`IconBellCog`) | `bell.badge` | A bell with a cog, to tell it from the Inbox. Not in Figma (#442), SF Symbol to verify |
+| `icon/webhook` | Webhooks (workspace menu, owners) | `webhook` (`IconWebhook`) | `point.3.connected.trianglepath.dotted` | Not in Figma (#446), SF Symbol to verify |
 | `icon/invite` | Invite people | `user-plus` (`IconUserPlus`) | `person.badge.plus` | |
 | `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |
@@ -144,9 +149,11 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/link` | Copy link | `link` (`IconLink`) | `link` | `15:7758`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/sparkles` | Copy prompt (menu, `⌘K`, issue header button) | `sparkles` (`IconSparkles`) | `sparkles` | `15:7759`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/calendar` | Due date (board card details, issue properties) | `calendar` (`IconCalendar`) | `calendar` | `15:7760`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
-| `icon/subtask` | Sub-issue count on board cards | `subtask` (`IconSubtask`) | `list.bullet.indent` | `15:7761`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
+| `icon/subtask` | Sub-issue count on board cards, "Add existing issue…" (#451) | `subtask` (`IconSubtask`) | `list.bullet.indent` | `15:7761`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
 | `icon/blocked` | Blocked mark on list rows and board cards (P15, #429), "Mark as blocked by…", "Mark as blocking…" | `ban` (`IconBan`) | `nosign` | No Figma component yet (relations have no frame). Drawn at 14 px on rows and cards, 16 px in menus |
 | `icon/arrow-merge` | Mark as duplicate of… (#429) | `arrow-merge` (`IconArrowMerge`) | `arrow.triangle.merge` | No Figma component yet. "Relate to…" uses `icon/link` |
+| `icon/corner-left-up` | Set parent… (#451) | `corner-left-up` (`IconCornerLeftUp`) | `arrow.turn.left.up` | No Figma component yet (no frame) |
+| `icon/unlink` | Remove parent (#451) | `unlink` (`IconUnlink`) | `link.badge.minus` | No Figma component yet (no frame) |
 | `icon/alert-triangle` | Error and warning (#36, #39) | `alert-triangle` (`IconAlertTriangle`) | `exclamationmark.triangle` | `7:4559` |
 | `icon/info-circle` | Information (#36) | `info-circle` (`IconInfoCircle`) | `info.circle` | `7:4560` |
 | `icon/cloud-off` | Offline (#39) | `cloud-off` (`IconCloudOff`) | `icloud.slash` | `7:4561` |

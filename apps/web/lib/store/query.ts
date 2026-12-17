@@ -12,6 +12,7 @@ import {
   type SyncEntity,
   type SyncRow,
 } from '@thrustq/shared';
+import { filterContext } from '../filters/clock';
 import { compileFilters, type IssueFilters, isFiltering } from '../filters/model';
 import {
   compareIssues,
@@ -157,8 +158,12 @@ export type IssueScope =
   /** `viewerId`: leave out the team's projects that person can't see, even if the copy holds them (like the sidebar). */
   | { teamId: string; viewerId?: string }
   | { assigneeId: string }
-  /** The issues in one cycle, whichever project of its team they are in. */
-  | { cycleId: string };
+  /**
+   * The issues in one cycle, whichever project of its team they are in. `viewerId`: leave out the issues of projects that
+   * person can't see (a private project they are not in), even if the copy holds them: the cycle's list, board and
+   * progress count only what the person can see (P2, the permission rule).
+   */
+  | { cycleId: string; viewerId?: string };
 
 /** A list group or a board column: issue IDs by priority, then newest. */
 export type IssueGroup = { status: IssueStatus; issueIds: readonly string[] };
@@ -182,6 +187,30 @@ function teamProjectIds(query: Query, scope: { teamId: string; viewerId?: string
   });
 }
 
+/**
+ * A filter that keeps the issues of a cycle sitting in a project `viewerId` can see: the same second check the team's list
+ * makes (`teamProjectIds`), since the server sends only visible issues but a stale copy may hold more. The role is read
+ * once and each project once per filter. Without a `viewerId` it keeps everything.
+ */
+function cycleVisibility(query: Query, viewerId: string | undefined): (ids: readonly string[]) => readonly string[] {
+  if (!viewerId) return (ids) => ids;
+  const role = selectWorkspaceRole(query, viewerId);
+  const seen = new Map<string, boolean>();
+  const visible = (projectId: string) => {
+    let known = seen.get(projectId);
+    if (known === undefined) {
+      const project = query.row('project', projectId);
+      known = project !== undefined && canSeeProject(query, project, viewerId, role);
+      seen.set(projectId, known);
+    }
+    return known;
+  };
+  return (ids) => {
+    const kept = ids.filter((id) => visible((query.peek('issue', id) as SyncRow<'issue'>).project_id));
+    return kept.length === ids.length ? ids : kept;
+  };
+}
+
 /** The IDs of an issue's labels, reading the links it has: only for a label filter. */
 function issueLabelIds(query: Query, issueId: string): string[] {
   const ids: string[] = [];
@@ -199,7 +228,7 @@ function issueLabelIds(query: Query, issueId: string): string[] {
  */
 function filterIssueIds(query: Query, ids: readonly string[], filters: IssueFilters | undefined): readonly string[] {
   if (!filters || !isFiltering(filters) || ids.length === 0) return ids;
-  const passes = compileFilters(filters);
+  const passes = compileFilters(filters, filterContext(query));
   return ids.filter((id) => {
     const issue = query.row('issue', id);
     return issue !== undefined && passes(issue, () => issueLabelIds(query, id));
@@ -245,9 +274,10 @@ function unfilteredGroups(query: Query, scope: IssueScope, order: readonly Issue
     }));
   }
   if ('cycleId' in scope) {
+    const visible = cycleVisibility(query, scope.viewerId);
     return order.map((status) => ({
       status,
-      issueIds: query.ids('issuesByCycleStatus', `${scope.cycleId}:${status}`),
+      issueIds: visible(query.ids('issuesByCycleStatus', `${scope.cycleId}:${status}`)),
     }));
   }
   const projects = teamProjectIds(query, scope);
@@ -305,12 +335,39 @@ export function selectTeamsOf(query: Query, userId: string): SyncRow<'team'>[] {
   return teams.sort(byName);
 }
 
-/** The person's own saved views by name (F19): the local copy only ever holds theirs, the filter is a second guard. */
+/**
+ * The person's own personal saved views by name (F19): the ones they have not shared with a team. The copy holds other
+ * people's views too, shared with a team (#444), so the owner is checked here.
+ */
 export function selectSavedViews(query: Query, userId: string): SyncRow<'saved_view'>[] {
   return query
     .rows('saved_view')
-    .filter((row) => row.user_id === userId)
+    .filter((row) => row.user_id === userId && row.shared_with_team_id === null)
     .sort(byName);
+}
+
+/** A view shared with a team, and the team (#444, P5). */
+export type TeamView = { view: SyncRow<'saved_view'>; team: SyncRow<'team'> };
+
+/**
+ * The views shared with a team the person sees, by name: the sidebar's "Team views". The person's own shared views are
+ * here too, not under "Saved views". A person sees the teams they are in, and an owner every team; the server sends
+ * no other, and the check is the second guard. A view of a project also needs the project to be one the person sees.
+ */
+export function selectTeamViews(query: Query, userId: string): TeamView[] {
+  const role = selectWorkspaceRole(query, userId);
+  const views: TeamView[] = [];
+  for (const view of query.rows('saved_view')) {
+    if (view.shared_with_team_id === null) continue;
+    const team = selectTeamOfPerson(query, view.shared_with_team_id, userId);
+    if (!team) continue;
+    if (view.project_id !== null) {
+      const project = query.row('project', view.project_id);
+      if (!project || !canSeeProject(query, project, userId, role)) continue;
+    }
+    views.push({ view, team });
+  }
+  return views.sort((a, b) => byName(a.view, b.view));
 }
 
 /** Every team in the local copy by name: the person's own, and every other one when they own the workspace. */
@@ -349,6 +406,19 @@ export function selectCommentAuthor(query: Query, userId: string): CommentAuthor
   const membershipId = query.lookup('workspaceMemberByUser', userId);
   const membership = membershipId ? query.row('workspace_member', membershipId) : undefined;
   return { name: personLabel(user), former: membership?.removed_at != null };
+}
+
+/**
+ * The current name of each person of `userIds` the copy knows, by id; one the directory has no entry for is left out
+ * (a mention of them shows "Unknown person"). A former member keeps their name.
+ */
+export function selectMentionNames(query: Query, userIds: readonly string[]): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const id of userIds) {
+    const user = query.row('user', id);
+    if (user) names[id] = personLabel(user);
+  }
+  return names;
 }
 
 /** A person of the workspace: the directory entry, the membership and whether they left. */
@@ -572,7 +642,8 @@ export function selectScopeIssueCount(query: Query, scope: IssueScope): number {
     return keys(scope.assigneeId).reduce((sum, key) => sum + query.ids('issuesByAssigneeStatus', key).length, 0);
   }
   if ('cycleId' in scope) {
-    return keys(scope.cycleId).reduce((sum, key) => sum + query.ids('issuesByCycleStatus', key).length, 0);
+    const visible = cycleVisibility(query, scope.viewerId);
+    return keys(scope.cycleId).reduce((sum, key) => sum + visible(query.ids('issuesByCycleStatus', key)).length, 0);
   }
   return teamProjectIds(query, scope).reduce(
     (sum, projectId) => sum + keys(projectId).reduce((n, key) => n + query.ids('issuesByProjectStatus', key).length, 0),
@@ -627,12 +698,19 @@ export function selectIssueCycle(query: Query, issueId: string): SyncRow<'cycle'
   return cycleId ? query.row('cycle', cycleId) : undefined;
 }
 
+/** A team's cycle by its number (the address of a cycle page), or `undefined` when the copy has none. */
+export function selectCycleByNumber(query: Query, teamId: string, number: number): SyncRow<'cycle'> | undefined {
+  return selectCyclesOf(query, teamId).find((cycle) => cycle.number === number);
+}
+
 /**
  * A cycle's progress: its issues in Done and its issues except the Canceled ones, the rule of a project's progress
- * (`selectProjectProgress`). Counts index entries only.
+ * (`selectProjectProgress`). With `viewerId` only the issues of projects that person can see count (P2): a private
+ * project they are not in adds nothing to either number. Reads index entries, and each issue's project only for that.
  */
-export function selectCycleProgress(query: Query, cycleId: string): { done: number; total: number } {
-  const count = (status: IssueStatus) => query.ids('issuesByCycleStatus', `${cycleId}:${status}`).length;
+export function selectCycleProgress(query: Query, cycleId: string, viewerId?: string): { done: number; total: number } {
+  const visible = cycleVisibility(query, viewerId);
+  const count = (status: IssueStatus) => visible(query.ids('issuesByCycleStatus', `${cycleId}:${status}`)).length;
   const done = count('done');
   const total = LIST_STATUS_ORDER.reduce((sum, status) => (status === 'canceled' ? sum : sum + count(status)), 0);
   return { done, total };

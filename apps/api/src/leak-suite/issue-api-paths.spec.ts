@@ -1,11 +1,22 @@
 import type { INestApplication } from '@nestjs/common';
-import { type ApiTokenScope, apiErrorSchema } from '@thrustq/shared';
-import { eq, sql } from 'drizzle-orm';
+import { type ApiTokenScope, addDays, apiErrorSchema, utcDate } from '@thrustq/shared';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { issue, issueAlias, issueRelation, project, rateLimitCounter, workspaceCounter } from '../database/schema.js';
+import {
+  cycle,
+  issue,
+  issueAlias,
+  issueRelation,
+  notification,
+  notificationPreference,
+  project,
+  rateLimitCounter,
+  workspaceCounter,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { createCycle } from '../test/factories.js';
 import {
   createWorld,
   expectAbsent,
@@ -92,6 +103,8 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
     if (!['owner', 'projectMember'].includes(viewer)) expectAbsent(text, 'SECR', `${label(viewer)} on ${where}`);
   };
   const issueRows = () => rowsOfW().filter((row) => row.entity === 'issue');
+  /** A team of the world that `viewer` can not see: the other team's, and for the other team's member, team T. */
+  const hiddenTeamOf = (viewer: Viewer) => (viewer === 'otherTeamMember' ? world.ids.teamT : world.ids.teamB);
   const lastSeq = async () =>
     (await database.db.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, world.workspaceId)))[0]
       ?.lastSeq;
@@ -175,6 +188,44 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
             { field: 'priority', op: 'is_none_of', values: ['none'] },
           ],
         },
+        // #433: the creator, the dates and the cycle name nobody's hidden issue either. A cycle is team data: another
+        // team's cycle, the keywords and "no cycle" all stay among the issues the person sees.
+        {
+          version: 2,
+          match: 'all',
+          conditions: [{ field: 'creator', op: 'is_any_of', values: [world.people.projectMember, world.people.owner] }],
+        },
+        {
+          version: 2,
+          match: 'all',
+          conditions: [{ field: 'creator', op: 'is_none_of', values: [world.people.owner] }],
+        },
+        {
+          version: 2,
+          match: 'any',
+          conditions: [
+            { field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] },
+            { field: 'due_date', op: 'is_empty' },
+          ],
+        },
+        {
+          version: 2,
+          match: 'any',
+          conditions: [
+            { field: 'created', op: 'is_any_of', values: ['last_24h', 'last_7d', 'last_30d'] },
+            { field: 'updated', op: 'is_none_of', values: ['last_24h'] },
+          ],
+        },
+        {
+          version: 2,
+          match: 'any',
+          conditions: [
+            { field: 'cycle', op: 'is_any_of', values: ['current', 'upcoming', MISSING] },
+            { field: 'cycle', op: 'is_empty' },
+          ],
+        },
+        { version: 2, match: 'all', conditions: [{ field: 'cycle', op: 'is_none_of', values: ['current'] }] },
+        { version: 2, match: 'all', conditions: [{ field: 'cycle', op: 'is_not_empty' }] },
       ];
       const query = (filter: unknown) => `filter=${encodeURIComponent(JSON.stringify(filter))}&limit=100`;
       for (const viewer of CURRENT) {
@@ -398,6 +449,131 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         expectNothingHidden(viewer, filtered.text, 'the projects of team B');
       }
       for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/projects`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/cycles', () => {
+    it('lists exactly the cycles of the teams the person sees, nothing of another team, and the same empty list for a team they can not see as for one that is not there', async () => {
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/cycles`);
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = new Set((response.body.cycles as { id: string }[]).map((entry) => entry.id));
+        const expected = new Set(
+          rowsOfW()
+            .filter((row) => row.entity === 'cycle' && row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        expect(listed, label(viewer)).toEqual(expected);
+        expectNothingHidden(viewer, response.text, 'the cycles');
+        for (const teamId of [world.ids.teamT, world.ids.teamB]) {
+          const named = await get(viewer, `${base()}/cycles?team_id=${teamId}&current=false`);
+          expect(named.status, label(viewer)).toBe(200);
+          expectNothingHidden(viewer, named.text, 'the cycles of a named team');
+        }
+        if (viewer !== 'owner') {
+          const hidden = await get(viewer, `${base()}/cycles?team_id=${hiddenTeamOf(viewer)}`);
+          const missing = await get(viewer, `${base()}/cycles?team_id=${MISSING}`);
+          expect(hidden.body, label(viewer)).toEqual(missing.body);
+        }
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/cycles`)).status, label(viewer)).toBe(404);
+    });
+  });
+
+  describe('the cycle in the issue list and in an issue', () => {
+    // Issue P (open project) and issue S (the private one), both of team T, are in a cycle that is running today. The
+    // person who sees P but not S is the one to watch: S, its key and whatever names it must not come out of `cycle`.
+    const added: string[] = [];
+    let running = '';
+    beforeAll(async () => {
+      const today = utcDate(new Date());
+      const made = await createCycle(database.db, {
+        teamId: world.ids.teamT,
+        name: 'Cycle zq-running-t',
+        startsOn: addDays(today, -1),
+        endsOn: addDays(today, 5),
+      });
+      running = made.id;
+      world.rows.push({
+        entity: 'cycle',
+        id: made.id,
+        name: 'running cycle of team T',
+        to: ['owner', 'teamMember', 'projectMember'],
+        workspace: 'W',
+        once: [],
+        needles: [made.name ?? ''],
+        projects: [],
+      });
+      added.push(made.id);
+      for (const id of [world.ids.issueP, world.ids.issueS]) {
+        await database.db.update(issue).set({ cycleId: running }).where(eq(issue.id, id));
+      }
+    });
+    afterAll(async () => {
+      await database.db
+        .update(issue)
+        .set({ cycleId: null })
+        .where(inArray(issue.id, [world.ids.issueP, world.ids.issueS]));
+      await database.db.delete(cycle).where(inArray(cycle.id, added));
+      const index = world.rows.findIndex((row) => row.id === running);
+      if (index >= 0) world.rows.splice(index, 1);
+    });
+
+    const idsOf = (body: { items: { id: string }[] }) => new Set(body.items.map((item) => item.id));
+
+    it('lists the issues in the running cycle, by id or as current, only the ones the person may see, with no trace of the private project', async () => {
+      const inCycle = [world.ids.issueP, world.ids.issueS];
+      for (const viewer of CURRENT) {
+        const expected = new Set(
+          issueRows()
+            .filter((row) => inCycle.includes(row.id) && row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        for (const which of ['current', running]) {
+          const response = await get(viewer, `${base()}/issues?cycle=${which}&limit=100`);
+          expect(response.status, label(viewer)).toBe(200);
+          expect(idsOf(response.body), `${label(viewer)} ${which}`).toEqual(expected);
+          expectNothingHidden(viewer, response.text, 'the issues of a cycle');
+        }
+        const none = await get(viewer, `${base()}/issues?cycle=none&limit=100`);
+        expect(none.status).toBe(200);
+        for (const id of inCycle) expect(idsOf(none.body).has(id), label(viewer)).toBe(false);
+        expectNothingHidden(viewer, none.text, 'the issues in no cycle');
+      }
+    });
+
+    it('answers a cycle of a team the person can not see like a cycle that is not there, in the list', async () => {
+      const cycleOfB = world.rows.find((row) => row.entity === 'cycle' && row.name === 'cycle of team B')?.id ?? '';
+      for (const viewer of ['teamMember', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
+        // Team B's cycle for the people outside B, and team T's running one for the person who is in B only.
+        const named = viewer === 'otherTeamMember' ? running : cycleOfB;
+        const hidden = await get(viewer, `${base()}/issues?cycle=${named}`);
+        const missing = await get(viewer, `${base()}/issues?cycle=${MISSING}`);
+        expect(hidden.status, label(viewer)).toBe(200);
+        expect(hidden.body, label(viewer)).toEqual(missing.body);
+        expect(hidden.body.items).toEqual([]);
+        expectNothingHidden(viewer, hidden.text, 'a cycle of a team they do not see');
+      }
+    });
+
+    it('shows the cycle in an issue and in the issue list to the people who see the issue, and to nobody else', async () => {
+      for (const viewer of CURRENT) {
+        const list = await get(viewer, `${base()}/issues?limit=100`);
+        const mine = (list.body.items as { id: string; cycle: { id: string } | null }[]).filter((item) =>
+          [world.ids.issueP, world.ids.issueS].includes(item.id),
+        );
+        for (const item of mine) expect(item.cycle?.id, label(viewer)).toBe(running);
+        expectNothingHidden(viewer, list.text, 'the issue list with cycles');
+        const key = keys.get(world.ids.issueP)?.key ?? '';
+        const detail = await get(viewer, `/api/issues/${key}`);
+        if (viewer === 'owner' || viewer === 'teamMember' || viewer === 'projectMember') {
+          expect(detail.status, label(viewer)).toBe(200);
+          expect(detail.body.cycle.id).toBe(running);
+        } else {
+          expect(detail.status, label(viewer)).toBe(404);
+        }
+        expectNothingHidden(viewer, detail.text, 'an issue with a cycle');
+      }
     });
   });
 
@@ -680,8 +856,179 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
     expect(await lastSeq()).toEqual(before);
   });
 
+  describe('GET /api/workspaces/{workspaceId}/notifications', () => {
+    /** The notifications of the world, with the person they are for and the people who may receive them (nobody if hidden). */
+    const notes = () => rowsOfW().filter((row) => row.entity === 'notification');
+
+    it('lists exactly the notifications the person may receive (their own, about issues they can see), with a token, and nothing of the rest', async () => {
+      expect(notes().length).toBeGreaterThanOrEqual(4);
+      for (const viewer of CURRENT) {
+        const response = await get(viewer, `${base()}/notifications?limit=100`);
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = new Set((response.body.items as { id: string }[]).map((item) => item.id));
+        const expected = new Set(
+          notes()
+            .filter((row) => row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        expect(listed, label(viewer)).toEqual(expected);
+        expectNothingHidden(viewer, response.text, 'the notification list');
+      }
+    });
+
+    it('never lists a notification about an issue the person can not see, which they still own, however it is paged', async () => {
+      // The team member has two: about the private issue S and about the issue of the private project B, both leftovers of
+      // an access they no longer have (P8). Neither is listed, by one page or by many.
+      for (const query of ['limit=100', 'limit=1', 'limit=1&cursor=garbage']) {
+        const response = await get('teamMember', `${base()}/notifications?${query}`);
+        if (query.includes('garbage')) {
+          expect(response.status, query).toBe(400);
+          continue;
+        }
+        expect(response.status, query).toBe(200);
+        expectNothingHidden('teamMember', response.text, `notifications ${query}`);
+      }
+      let cursor: string | null = null;
+      const seen: string[] = [];
+      for (let pages = 0; pages < 10; pages++) {
+        const response = await get('teamMember', `${base()}/notifications?limit=1${cursor ? `&cursor=${cursor}` : ''}`);
+        expect(response.status).toBe(200);
+        seen.push(...(response.body.items as { id: string }[]).map((item) => item.id));
+        expectNothingHidden('teamMember', response.text, 'a page of notifications');
+        cursor = response.body.next_cursor;
+        if (!cursor) break;
+      }
+      expect(new Set(seen)).toEqual(
+        new Set(
+          notes()
+            .filter((row) => row.to.includes('teamMember'))
+            .map((row) => row.id),
+        ),
+      );
+    });
+
+    it('answers 404 to a former member, another workspace’s member and someone in no workspace, with nothing in the body', async () => {
+      for (const viewer of OUTSIDE) {
+        const response = await get(viewer, `${base()}/notifications`);
+        expect(response.status, label(viewer)).toBe(404);
+        expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        expectNothingHidden(viewer, response.text, 'the notification list');
+      }
+      expect((await get('stranger', `/api/workspaces/${MISSING}/notifications`)).status).toBe(404);
+    });
+  });
+
+  describe('POST /api/notifications/read', () => {
+    const notes = () => rowsOfW().filter((row) => row.entity === 'notification');
+    const readAts = async () => {
+      const rows = await database.db.select({ id: notification.id, readAt: notification.readAt }).from(notification);
+      return new Map(rows.map((row) => [row.id, row.readAt]));
+    };
+    const mark = (viewer: Viewer, body: object, scope: ApiTokenScope = 'read_write') =>
+      http().post('/api/notifications/read').set(auth(viewer, scope)).send(body);
+
+    it('is 403 for a read token, for everyone, and writes nothing', async () => {
+      const before = await lastSeq();
+      for (const viewer of viewers) {
+        const response = await mark(viewer, { ids: [notes()[0]?.id] }, 'read');
+        expect(response.status, label(viewer)).toBe(403);
+        expect(apiErrorSchema.parse(response.body).message).toBe('This API token can only read');
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it('marks nothing of anyone else’s, and nothing about a hidden issue, and answers them like ids that do not exist', async () => {
+      const before = await lastSeq();
+      const reads = await readAts();
+      const everyId = notes().map((row) => row.id);
+      for (const viewer of viewers) {
+        const missing = await mark(viewer, { ids: [MISSING] });
+        const response = await mark(viewer, {
+          ids: everyId.filter((id) => !notes().some((row) => row.id === id && row.to.includes(viewer))),
+        });
+        expect(response.status, label(viewer)).toBe(200);
+        expect(response.body, label(viewer)).toEqual(missing.body);
+        expect(response.body).toEqual({ marked_read: 0 });
+      }
+      expect(await lastSeq()).toEqual(before);
+      expect(await readAts()).toEqual(reads);
+    });
+
+    it('answers all for a workspace the person is not a member of with 404, and touches nothing', async () => {
+      const before = await lastSeq();
+      for (const viewer of OUTSIDE) {
+        const response = await mark(viewer, { all: true, workspace_id: world.workspaceId });
+        expect(response.status, label(viewer)).toBe(404);
+        expect(apiErrorSchema.parse(response.body).code).toBe('not_found');
+        expectNothingHidden(viewer, response.text, 'mark all');
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it('leaves unread, with all, an own visible notification whose type has the in-app switch off (#491), and writes nothing', async () => {
+      // The types of the notifications teamMember sees and has unread: turn the in-app switch of every one of them off.
+      const own = notes().filter((row) => row.to.includes('teamMember') && !row.name.includes('hidden'));
+      const rows = await database.db
+        .select({ userId: notification.userId, type: notification.type, readAt: notification.readAt })
+        .from(notification)
+        .where(
+          inArray(
+            notification.id,
+            own.map((row) => row.id),
+          ),
+        );
+      const unread = rows.filter((row) => row.readAt === null);
+      expect(unread.length).toBeGreaterThan(0);
+      const userId = unread[0]?.userId ?? '';
+      const types = [...new Set(unread.map((row) => row.type))];
+      const switches = await database.db
+        .insert(notificationPreference)
+        .values(types.map((type) => ({ userId, workspaceId: world.workspaceId, type, inApp: false, email: true })))
+        .returning({ id: notificationPreference.id });
+      try {
+        const before = await lastSeq();
+        const reads = await readAts();
+        const response = await mark('teamMember', { all: true, workspace_id: world.workspaceId });
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({ marked_read: 0 });
+        expect(await readAts()).toEqual(reads);
+        expect(await lastSeq()).toEqual(before);
+      } finally {
+        // The rest of the file reads the declared world: put it back.
+        await database.db.delete(notificationPreference).where(
+          and(
+            eq(notificationPreference.userId, userId),
+            inArray(
+              notificationPreference.id,
+              switches.map((row) => row.id),
+            ),
+          ),
+        );
+      }
+    });
+
+    it('marks, with all, only the person’s own notifications about issues they can see, and leaves the hidden ones unread', async () => {
+      const reads = await readAts();
+      const response = await mark('teamMember', { all: true, workspace_id: world.workspaceId });
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ marked_read: 1 });
+      const after = await readAts();
+      for (const row of notes()) {
+        const mine = row.to.includes('teamMember');
+        const wasUnread = reads.get(row.id) === null;
+        if (mine && wasUnread) expect(after.get(row.id), row.name).not.toBeNull();
+        else expect(after.get(row.id), row.name).toEqual(reads.get(row.id));
+      }
+      // The two about issues they can not see are still unread.
+      for (const name of ['hidden-secret', 'hidden-bee']) {
+        const hidden = notes().find((row) => row.name === `notification of teamMember about ${name}`);
+        expect(after.get(hidden?.id ?? ''), name).toBeNull();
+      }
+    });
+  });
+
   it('keeps the rows tracked by the world as they were after all of the above', () => {
-    // A guard for this file: nothing it did was meant to change a row it tracked (the writes above were all refused).
+    // A guard for this file: nothing it did was meant to change a row it tracked (the writes above were refused; the one Inbox test that writes marks only the caller's own notifications).
     expect(world.rows.filter((row: TrackedRow) => row.entity === 'issue').length).toBeGreaterThan(5);
     expect(uuid7()).toMatch(/^0193f500-/);
   });

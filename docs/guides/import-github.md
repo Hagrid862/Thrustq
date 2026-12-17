@@ -132,6 +132,79 @@ Make a **Read and write** token for the seeded owner on the **API tokens** page 
 
 ## For developers
 
-- `src/plan.ts` is the pure part (status, label colour, parent rule, header, description), `src/github.ts` reads GitHub with `gh api --paginate --slurp`, `src/thrustq.ts` is the API client (pacing, retries, `Idempotency-Key`, token scrubbing), `src/import.ts` is the run, `src/verify.ts` and `src/report.ts` are the check and the summary, `src/main.ts` is the command.
-- Tests: `pnpm --filter @thrustq/import-github-issues test`. They are part of `pnpm check` (`pnpm test` runs every package), with a fake `gh` and a fake API; no network.
+The importer has two parts. **`scripts/import-core/`** (`@thrustq/import-core`, [#452](https://github.com/Hagrid862/Thrustq/issues/452)) is everything every importer needs, and knows nothing of GitHub. **`scripts/import-github-issues/`** is the GitHub source on top of it. Linear ([`scripts/import-linear/`](import-linear.md#for-developers), [#454](https://github.com/Hagrid862/Thrustq/issues/454)) is a second source, and Jira ([`scripts/import-jira/`](import-jira.md#for-developers), [#458](https://github.com/Hagrid862/Thrustq/issues/458)) is a third.
+
+### What the core does
+
+| File | What it holds |
+| --- | --- |
+| `client.ts` | The API client: the token only in the `Authorization` header and scrubbed from every message, pacing under the write limit (50 writes a minute), a `429` waits for `Retry-After`, a network error or `5xx` is retried up to 5 times with a growing wait, `idempotencyKey(prefix, scope, item)`, `parseBaseUrl`, `checkToken` |
+| `text.ts` | The limits of the API, `clip`, `labelColor`, the mapping file (`parseMapping`), and the header that is the identity: `headerLine(source, id, url)` and `parseHeader(source, description)` |
+| `adf.ts` | `adfToMarkdown(adf)`: Jira's description format (ADF) to the Markdown Thrustq shows, and a list of what it lost ([below](#adf-to-markdown)) |
+| `structure.ts` | `planStructure`: the [one level rule](#one-level-of-sub-issues), parent before sub-issues, loops broken |
+| `source.ts` | The interface a source implements (below) |
+| `run.ts` | `prepare` and `runImport`: workspace, team and projects of the mapping, what is already there, labels, issues, comments, the report, the stop after 10 failures in a row or a `401`/`403` |
+| `verify.ts`, `report.ts` | `runVerify` (`--verify`) and the text of the report |
+| `test-support.ts` | `FakeThrustq`, an in-memory stand-in for the issue API, for the tests of a source |
+
+### Add a source
+
+A source reads its own system with its own credentials (never stored, never printed), and hands the core one **`ImportSource`** (`import-core/src/source.ts`). The core never reads the source. It needs:
+
+| What | How |
+| --- | --- |
+| `name` | As in the header: `Linear` gives `Imported from Linear ENG-42 · <url>` |
+| `keyPrefix`, `scope` | The first part of every `Idempotency-Key`, and what the issues come from (the repository, a team). The key is `<keyPrefix>-<12 hex of the scope>-<item>`: another source or scope never shares a key. **Never change a prefix after a real run**: a retry would no longer find the earlier write |
+| `issues` | The issues to make, **a parent before its sub-issues** (`planStructure` gives that order). Each is a `PlannedIssue`: `ref` (its id in the source, stable), `title`, `description` (starts with `headerLine(...)`), `status` (`backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`), `priority` (leave it out when the source has none: the key is then not sent), `labels` (name and one of the five colours), `parentRef`, `projectKey` (a key of `mapping.projects`, or null for Triage), `comments` (oldest first) |
+| `droppedLinks` | The parent links the one level rule could not keep (only counted in the report) |
+| `labelOf(ref)`, `refOfHeader(description)` | How a person names an issue (`#42`), and the ref a description's header is the import of (`null` when the header is not of this source and scope: this is how a run finds what an earlier run made) |
+| `summary` | The report line about what the source had |
+
+A comment is a `PlannedComment` with `id`, `body` and a `marker`: the first line of `body`. The run adds a comment only when no comment of the issue starts with its marker, so the marker names the author and the date (the author is not a Thrustq user), and must come out the same on every run.
+
+Then a source needs a command like `scripts/import-github-issues/src/main.ts`: read the token from `THRUSTQ_TOKEN` (`checkToken`) and the address from `THRUSTQ_URL` (`parseBaseUrl`), make a `ThrustqClient`, build the source, call `runImport(source, options, { client, mapping, out })` (or `runVerify(await prepare(source, options, deps), n)`), print `formatReport` and exit `1` when `hasFailed`. Ground rules from [P17](../roadmap-post-mvp.md#decisions): a source is built and tested on **recorded fixtures**, so no account is needed to build it, and nothing here calls a live service in a test.
+
+### The GitHub source
+
+- `src/github.ts` reads GitHub with `gh api --paginate --slurp`; `src/plan.ts` is the pure part (status, the header and comment text, the `Part of #N` line, the structure through `planStructure`); `src/source.ts` hands the plan to the core as an `ImportSource` (`githubSource`); `src/import.ts`, `src/verify.ts`, `src/report.ts` and `src/thrustq.ts` are the core's `runImport`, `runVerify`, `formatReport` and client with the GitHub settings (`gh-import` keys, the `GitHub` header); `src/main.ts` is the command.
+- Tests: `pnpm --filter @thrustq/import-core test` and `pnpm --filter @thrustq/import-github-issues test`. Both are part of `pnpm check` (`pnpm test` runs every package), with a fake `gh` and a fake API; no network. The core's own tests cover pacing, retries, the header, the idempotency key, the structure rule and a whole run with a source that is not GitHub.
+- The files of the core are imported by relative path (`../../import-core/src/index.ts`), not as a package dependency: Node strips the types of a `.ts` file only outside `node_modules`, and these scripts run straight from the source.
 - The one thing the issue API lacked is creating a label: `POST /api/workspaces/{workspaceId}/labels` (`label.create`) was added for this script, through the mutation registry, with contract tests and in the [leak suite](leak-suite.md). See [the issue API](api.md#write).
+
+### ADF to Markdown
+
+Jira Cloud returns descriptions and comments as ADF, a JSON tree. `adfToMarkdown(adf)` in `import-core/src/adf.ts` ([#455](https://github.com/Hagrid862/Thrustq/issues/455)) is the pure converter the Jira source ([#458](https://github.com/Hagrid862/Thrustq/issues/458)) uses. It takes the document (the object, or its JSON text) and returns `{ markdown, losses }`. It never throws and never calls anything: the same document gives the same text. `losses` lists, once each and in the order met, what the Markdown no longer says; an importer can count them in its report. The text is not cut here: the importer clips it to `TEXT_MAX` as it does for any description.
+
+| ADF | Markdown | Loss noted |
+| --- | --- | --- |
+| `paragraph`, `text`, `hardBreak` | paragraphs, a `\` line break (a space inside a heading or a table cell); an empty paragraph is dropped | |
+| `heading` (1 to 6) | `#` to `######` | |
+| `strong`, `em`, `strike`, `code` marks | `**`, `*` (`_` next to a bold neighbour, so `***` is never written), `~~`, a code span (its fence is longer than any backticks inside) | |
+| neighbours that share `strong`, `em` or `strike` but differ in other marks (bold, then bold and italic, with no space) | one span with the other marks inside, `**Hello*World***`, never `**Hello****_World_**` (the renderer would show the asterisks) | |
+| an address written as plain text: `http://` and `https://`, `www.`, an e-mail with an underscore | `[address](target)`, the text escaped and the target as written, so `https://x.test/a_b?x=1&y=2` links to itself. The renderer would link it too, but with the backslashes of the escaping inside the target. The address ends where the renderer ends it: at a space or `<`, without the closing `.,:;!?'"*_~]` and a `)` that has no `(` (a `www.` target is `https://`) | |
+| `link` mark | `[text](url)` for `http:`, `https:` and `mailto:` only; the address is normalised and `(`, `)`, `<`, `>` and spaces are percent-encoded | other schemes (`javascript:`, `data:`, `file:`, a relative address): the text stays, the link goes |
+| `bulletList`, `orderedList` (with `order`), nested | `-` and `1.` lists, nested by indentation | |
+| `taskList`, `taskItem` | `- [ ]` and `- [x]` | |
+| `decisionList`, `decisionItem` | a bullet list | |
+| `codeBlock` | a fenced block, the language kept when it is plain letters, digits, `_`, `+` or `-` | |
+| `blockquote` | `>` quote | |
+| `panel` | a quote (its type, `info`, `warning`, ..., is dropped) | `panel shown as a quote` |
+| `rule` | `---` | |
+| `table`, `tableRow`, `tableHeader`, `tableCell` | a GFM table. A first row of header cells is the header; with none the header row is empty. A cell is one line (its paragraphs joined by a space, a `\|` for a pipe) | `merged table cells split` (a `colspan` becomes empty cells, a `rowspan` is lost) |
+| `mention` | the plain text `@Name`. Not a `mention:` link ([P9](../roadmap-post-mvp.md#decisions)): the author of a Jira mention is not a Thrustq user, and the account id is never written | |
+| `emoji` | the character, else its `:short_name:` | |
+| `date` | `YYYY-MM-DD` (UTC) | |
+| `status` | its text | |
+| `inlineCard`, `blockCard`, `embedCard` | a link to its address, when it is `http`, `https` or `mailto` | `<type> without an address dropped` (`inlineCard`, `blockCard` or `embedCard`; also for an unsafe address) |
+| `mediaSingle`, `mediaGroup`, `media`, `mediaInline`, `caption` | a file of Jira (an attachment: the importer does not copy files) is the line _Attachment not imported: name_; an external image is a link, never an image; a caption is a paragraph | `attachment not imported` |
+| `expand`, `nestedExpand` | the title in bold, then the content (the folding is lost) | |
+| `layoutSection`, `layoutColumn` | the columns one after the other | |
+| `extension`, `bodiedExtension`, `inlineExtension` (macros) | the `text` of the macro, or its content | `macro "<key>" read as text` |
+| `strong`, `em` or `strike` where the renderer could not open or close the mark (next to a letter on one side and a punctuation mark on the other, as in `x**(a)**y`) | the text without the mark | `emphasis dropped next to a letter and a punctuation mark` |
+| other marks (`underline`, `textColor`, `subsup`, `backgroundColor`, `annotation`, ...) | the text without the mark | `mark "<type>" dropped` |
+| any other node | its content as blocks or inline text, else its `text`, `title`, `url` or `alt` attribute | `node "<type>" read as text` |
+| not an ADF document (a string that is not JSON, a node that is not `doc`) | empty text | `not an ADF document` |
+
+What the output never holds, so the [safe renderer](../../apps/web/components/markdown.tsx) shows it as written: raw HTML or an entity (`<`, `&` and the characters Markdown reads as syntax are escaped, so a word of the document is never a tag or a link), an image, a footnote, a `mention:` link, or a link to anything but `http`, `https` or `mailto`. A line that would start a heading, list or quote gets a backslash, and a line never starts with four spaces. Nesting deeper than 40 levels is read as text.
+
+Tests: `import-core/src/adf.test.ts` runs one hand-made, Jira-shaped document per node and mark (`adf.fixtures.ts`, each with its Markdown, its losses and what the renderer shows of it), plus hostile and broken input. `apps/web/components/markdown-adf.test.tsx` renders every fixture through the real `Markdown` component and checks the words, the elements and the links. No fixture was fetched from Jira, and no test calls it.

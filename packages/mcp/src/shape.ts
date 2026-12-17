@@ -1,6 +1,24 @@
-import type { Comment, Issue, IssueSummary, PersonRef } from '@thrustq/shared';
+import {
+  type Comment,
+  type CycleRef,
+  cycleLabel,
+  type Issue,
+  type IssueSummary,
+  type PersonRef,
+} from '@thrustq/shared';
 
 const person = (value: PersonRef | null) => (value ? { id: value.id, name: value.name } : null);
+
+/** A cycle as an agent reads it: the id that `update_issue` and `list_issues` take, and what a person calls it. */
+export function describeCycle(cycle: CycleRef) {
+  return {
+    id: cycle.id,
+    label: cycleLabel(cycle),
+    starts_on: cycle.starts_on,
+    ends_on: cycle.ends_on,
+    current: cycle.current,
+  };
+}
 
 /** Links and the workspace an issue is shown with. */
 export type Links = { issueUrl: (key: string) => string };
@@ -16,6 +34,7 @@ export function summarizeIssue(issue: IssueSummary, links: Links) {
     labels: issue.labels.map((label) => label.name),
     project: { id: issue.project.id, prefix: issue.project.prefix, name: issue.project.name },
     parent: issue.parent?.key ?? null,
+    cycle: issue.cycle ? describeCycle(issue.cycle) : null,
     due_date: issue.due_date,
     updated_at: issue.updated_at,
     url: links.issueUrl(issue.key),

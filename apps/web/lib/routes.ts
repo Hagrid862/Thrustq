@@ -31,6 +31,11 @@ export function isTeamId(value: string): boolean {
   return uuidPattern.test(value);
 }
 
+/** A cycle's address names it by its number in the team (P1): a positive whole number, never written with a leading zero. */
+export function isCycleNumber(value: string): boolean {
+  return /^[1-9][0-9]{0,8}$/.test(value);
+}
+
 /** A saved view's address names it by its UUID too (F19). */
 export function isSavedViewId(value: string): boolean {
   return uuidPattern.test(value);
@@ -47,9 +52,16 @@ const segment = encodeURIComponent;
 export const routes = {
   /** The workspace root. It sends the person on to My issues, the start page. */
   workspace: (workspace: string) => `/${segment(workspace)}`,
+  /** The person's notifications (P7 to P11, #436). */
+  inbox: (workspace: string) => `/${segment(workspace)}/inbox`,
   myIssues: (workspace: string) => `/${segment(workspace)}/my-issues`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
+  /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
+  cycle: (workspace: string, teamId: string, number: number) =>
+    `/${segment(workspace)}/team/${segment(teamId)}/cycle/${segment(String(number))}`,
+  /** A team's cycles, past, current and upcoming (#427). */
+  cycles: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/cycles`,
   project: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}`,
   projectSettings: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/settings`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
@@ -60,6 +72,10 @@ export const routes = {
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
   /** The person's own API tokens (#404): not the workspace's, so every member has the page. */
   tokens: (workspace: string) => `/${segment(workspace)}/settings/tokens`,
+  /** The workspace's webhooks, their delivery log, test events and redeliveries (#446): owners only. */
+  webhooks: (workspace: string) => `/${segment(workspace)}/settings/webhooks`,
+  /** The person's own notification switches for the workspace (#442): every member has the page. */
+  notifications: (workspace: string) => `/${segment(workspace)}/settings/notifications`,
 } as const;
 
 /** Marks the project page a person lands on right after creating the workspace (F1 step 7). */
@@ -78,9 +94,12 @@ export type RouteName = keyof typeof routes;
  */
 export const routePatterns: Record<RouteName, string> = {
   workspace: '/[workspace]',
+  inbox: '/[workspace]/inbox',
   myIssues: '/[workspace]/my-issues',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',
+  cycle: '/[workspace]/team/[teamId]/cycle/[number]',
+  cycles: '/[workspace]/team/[teamId]/cycles',
   project: '/[workspace]/project/[prefix]',
   projectSettings: '/[workspace]/project/[prefix]/settings',
   issue: '/[workspace]/issue/[issue]',
@@ -88,4 +107,6 @@ export const routePatterns: Record<RouteName, string> = {
   settings: '/[workspace]/settings',
   members: '/[workspace]/settings/members',
   tokens: '/[workspace]/settings/tokens',
+  webhooks: '/[workspace]/settings/webhooks',
+  notifications: '/[workspace]/settings/notifications',
 };

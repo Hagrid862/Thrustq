@@ -47,7 +47,14 @@ describe('WorkspaceCommands in the command menu', () => {
   it('opens with Create issue and the pages, Create issue showing the C of the shortcut table', async () => {
     const user = setup(BEN);
     await open(user);
-    expect(titles()).toEqual(['Create issueC', 'Go to My issues', 'Go to team…', 'Go to project…', 'Go to Members']);
+    expect(titles()).toEqual([
+      'Create issueC',
+      'Go to Inbox',
+      'Go to My issues',
+      'Go to team…',
+      'Go to project…',
+      'Go to Members',
+    ]);
   });
 
   it('goes to a project through the step and closes the menu', async () => {

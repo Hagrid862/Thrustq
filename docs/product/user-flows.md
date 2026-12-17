@@ -447,6 +447,12 @@ The same menus also offer **Copy issue ID** (`WEB-42`) and **Copy link** (the is
 1. A popover asks for one thing, the name. The view stores the scope, the filters and the layout.
 2. The view appears under "Saved views" in the sidebar. The section is hidden until a view exists. The page header shows only the view name.
 3. Changing filters on a saved view does not save them. The button reads "Update view", and the header menu offers "Save as new view".
+
+Shared views (post-MVP, P5, [#444](https://github.com/Hagrid862/Thrustq/issues/444)):
+
+- The header menu of a view of a team or a project offers its creator "Share with team", which asks first ("Share “…” with <team>?"). The view then moves from "Saved views" to "Team views" in the sidebar, for everyone in the team, each item with the team's name. "Stop sharing" (same menu, asks first) puts it back under the creator's Saved views and takes it from the team's.
+- A person a view is shared with opens it like their own: they see the issues they can see, the filters can be changed on screen, and "Save as new view" makes a personal copy. There is no "Update view", "Share with team" or "Delete view" for them. Sharing, stopping and deleting work offline like the rest.
+- A view of a private project reaches only the team's people who are in that project. Leaving the team, or the project, removes the shared view from the person's copy.
 4. Delete from the view menu, after a confirmation.
 
 **Alternatives and errors**

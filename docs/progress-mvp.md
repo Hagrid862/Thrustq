@@ -88,7 +88,7 @@ For the orchestrator, after a restart:
 | 018.3 | #168 Sync engine: rejections, backoff, 401, sync status | #275 | A sync error shows as the offline line |
 | 039.1 | #183 Background jobs: pg-boss, worker, cleanup | #276 | After the first deploy check the log for `Job runner started` |
 | 027 | #84 Sign out and local data removal | #277 | "Sign out" is a temporary entry at the foot of the sidebar until #91 moves it into the workspace menu. Not covered: two real tabs, a notice for a removed person, 409 conflict, revoke retry on reconnect |
-| 032.2 | #176 Make private, make public, impact dry run | #279 | `project.set_access`, `POST /api/projects/{id}/access-impact`. No UI yet; the F15 remove dialog for private projects has no impact endpoint |
+| 032.2 | #176 Make private, make public, impact dry run | #279 | `project.set_access`, `POST /api/projects/{id}/access-impact`. No UI yet. The F15 remove dialog for private projects got its own dry run later, `GET /api/projects/{id}/members/{userId}/removal-impact` ([#456](https://github.com/Hagrid862/Thrustq/issues/456)) |
 | 037 | #94 Workspace members API: roles and removal | #278 | Removed member's next pull or push is 404 `not_found` (docs), not 401 as the issue says; sessions are not revoked. Demotion has no dry run |
 | — | Review follow-ups: editor `readOnly` and link escaping, purge notice, `CLEANUP_CRON` | #280 | |
 | 033.1 | #177 Organization rows in pull | #281 | Tests only; pull already delivered the rows. No writer yet for a profile name change |
@@ -134,7 +134,7 @@ For the orchestrator, after a restart:
 | 065.1 | #198 Filter model, URL state, chips | #336 | Attempts #331 and #333 closed (conflicts) |
 | 058.2 | #194 Command menu issue actions | #335 | Attempt #330 closed (conflict). No Create label in the label step |
 | 065.2 | #199 Filters panel | #338 | |
-| 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; no highlighting of matched words |
+| 074 | #131 Full-text search in descriptions and comments | #337 | Local copy only, no index; matched words are marked since #460 |
 | 067.1 | #200 Offline and syncing indicator in the shell | #339 | Sidebar footer only; nothing visible when the sidebar is collapsed or below 1024 px |
 | 067.2 | #201 One needs-a-connection guard, rejected and purged notices | #345 | |
 | 070 | #127 Copy issue ID, link and prompt | #349 | Also mounts the toast viewport in the root layout (toasts never showed before) |
@@ -162,7 +162,7 @@ For the orchestrator, after a restart:
 | 079.1 | #213 Playwright harness on the production images | #377 | `apps/e2e`, CI job `e2e` |
 | 079.2 | #214 E2E: team, project and invitation flows | #388 | Success criteria 3 and 4 checked |
 | 080.1 | #215 E2E: two-person loop, keyboard only | #399 | Attempt #396 closed. Added the Comment and Switch to board / list commands |
-| 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker: reload while offline fails (known gap) |
+| 080.2 | #216 E2E: access loss, refresh, closed tab, connection drop | #398 | No service worker then: reload while offline failed (known gap, closed by #457, [offline shell](guides/offline-shell.md)) |
 | 081.1 | #217 Automated axe checks in E2E | #394 | Experimental rule `label-content-name-mismatch` was off; on again in #391 |
 | 081.2 | #218 Manual accessibility checklist | #392 | `docs/design/accessibility-checklist.md`; no screen reader run |
 | — | #389 Announce own property changes | #395 | Found by #218 |
@@ -174,7 +174,7 @@ For the orchestrator, after a restart:
 
 Nothing. All code and test issues of the MVP are merged; no open pull requests, no running worker.
 
-Production is live since 2026-12-14: #78 (Resend, domain `thrustq.hagrido.com`) and #141 (Railway deploy, `dev` merged into `main` in #401) are done. Left, all needing Nikodem: #142 production configuration and smoke test, #143 monitoring, #144 backups and restore drill (backups need the Railway Pro plan), #145 release checklist, #146 acceptance and dogfooding; and the checks that need the live deploy, in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed): #172, #183 (the `Job runner started` log line is there: done), #404 (a token on the live app) and #405 (the issue API against production). Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
+Production is live since 2026-12-14: #78 (Resend, domain `thrustq.hagrido.com`) and #141 (Railway deploy, `dev` merged into `main` in #401) are done. #144 is done too: the database is dumped every night to Cloudflare R2 and the first restore drill passed on 2026-12-15 ([backups](guides/backups.md)). Left, all needing Nikodem: #142 production configuration and smoke test, #143 monitoring, #145 release checklist, #146 acceptance and dogfooding; and the checks that need the live deploy, in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed): #172, #183 (the `Job runner started` log line is there: done), #404 (a token on the live app) and #405 (the issue API against production). Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
 
 Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push). The issue and pull request rules are in [How work is tracked](#how-work-is-tracked).
 
@@ -182,12 +182,9 @@ Follow-ups collected from reviews:
 
 - Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
 - Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
-- Filters: a keyboard drag announcement does not mention a card hidden by the active filter.
-- Sub-issues: no way to pick an existing issue as a sub-issue or remove a parent.
-- Project view: an in-flight pull can clear the `syncing` flag before the pull that carries a new project lands.
-- Group open state in the list resets (selection inside an opened group is not restored after `Esc`).
 - First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
 - F15 remove dialog for private projects has no impact endpoint and no issue yet.
+- Project view: `not-found` is shown while offline or in error for a project whose pull has not landed yet (a project created, then the connection drops before the pull).
 
 ## Blocked
 
@@ -202,5 +199,5 @@ None.
 
 | Order | Issue | State |
 | --- | --- | --- |
-| 085 to 089 | #142 production configuration and smoke test, #143 monitoring, #144 backups and restore drill, #145 release checklist, #146 acceptance and dogfooding | Waiting for Nikodem; the deploy (#141) is done. #144 needs the Railway Pro plan |
-| — | #407 production import, #406 MCP tokens, #408 switch date | Waiting for Nikodem; the deploy is done, and on 2026-12-15 the workspace the MCP token reads had no issues and only the Triage project, so the projects of `mapping.json` must be created first. Take the import after #144 (backups) and the smoke test (#142). Until the switch date above GitHub Issues stay the source; the steps are in [needs-nikodem.md](needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq) |
+| 085 to 089 | #142 production configuration and smoke test, #143 monitoring, #145 release checklist, #146 acceptance and dogfooding | Waiting for Nikodem; the deploy (#141) is done and #144 (backups) is done |
+| — | #407 production import, #406 MCP tokens, #408 switch date | Waiting for Nikodem; the deploy is done, and on 2026-12-15 the workspace the MCP token reads had no issues and only the Triage project, so the projects of `mapping.json` must be created first. Backups are in place (#144), so the import can follow the smoke test (#142). Until the switch date above GitHub Issues stay the source; the steps are in [needs-nikodem.md](needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq) |

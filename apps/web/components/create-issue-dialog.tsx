@@ -33,6 +33,7 @@ import {
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { mentionPeopleOf } from '../lib/use-mention-people';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
@@ -102,6 +103,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   const inert = problem !== null || !canEdit;
 
   const sections = useMemo(() => projectSections(targets, true), [targets]);
+  /** The `@` picker lists who can see the project the issue goes to (P8). */
+  const mentionPeople = useMemo(() => mentionPeopleOf(viewers), [viewers]);
   const people = useMemo(() => assigneeSections(viewers, myId, draft.assigneeId), [viewers, myId, draft.assigneeId]);
   const labelRows = useMemo(() => labelItems(labels), [labels]);
   const cycleRows = useMemo(
@@ -314,6 +317,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
                   placeholder="Add a description…"
                   value={draft.description}
                   onChange={(description) => set({ description })}
+                  mentionPeople={mentionPeople}
                   maxLength={MARKDOWN_MAX_LENGTH}
                   // `Esc` leaves the dialog's own handling alone (the discard question), instead of leaving the field.
                   onEscape={() => {}}

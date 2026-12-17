@@ -134,6 +134,55 @@
       "when": 1797284588405,
       "tag": "0018_add-cycle-changed-activity",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797330729994,
+      "tag": "0019_add-notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797410842609,
+      "tag": "0020_add-cycle-rollover-activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797414458110,
+      "tag": "0021_add-webhooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797418493023,
+      "tag": "0022_add-shared-saved-views",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797421051846,
+      "tag": "0023_add-webhook-delivery-state",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797422592969,
+      "tag": "0024_add-group-collapse",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797424339144,
+      "tag": "0025_webhook-manual-sends",
+      "breakpoints": true
     }
   ]
 }

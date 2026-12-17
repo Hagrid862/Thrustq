@@ -7,6 +7,7 @@ import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { notificationTypeSchema } from '../notification.js';
 import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
 import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
 
@@ -172,11 +173,62 @@ export const syncRowSchemas = {
     scope: savedViewScopeSchema,
     project_id: uuidSchema.nullable(),
     team_id: uuidSchema.nullable(),
+    // The team the view is shared with (P5, #444); null while it is personal. A row without the key, from a server
+    // before it, reads as personal.
+    shared_with_team_id: uuidSchema.nullable().default(null),
     // A response: a shape this build doesn't know reads as no filters rather than failing the pull.
     filters: z.union([issueFilterSchema, z.object(legacySavedViewFiltersSchema.shape)]),
     layout: savedViewLayoutSchema,
     created_at: timestampSchema,
     updated_at: timestampSchema,
+  }),
+  // Notifications (P7 to P11): all three are in the user scope, so only their owner receives them. Not on the wire:
+  // `notification.emailed_at`, the server's own record of the email digest.
+  /**
+   * One line of the Inbox. `data` is small and per `type`: `{ from, to }` for `status_changed`. Delivered only while
+   * the person can see the issue (P8). `read_at` is `null` while it is unread.
+   */
+  notification: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    issue_id: uuidSchema,
+    type: notificationTypeSchema,
+    actor_id: uuidSchema,
+    comment_id: uuidSchema.nullable(),
+    data: z.record(z.string(), z.unknown()),
+    read_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /**
+   * A manual choice about an issue: `true` is a subscribe, `false` an unsubscribe, which wins over subscribing
+   * automatically (P7). No row means the automatic rules decide. Delivered only while the person can see the issue.
+   */
+  issue_subscription: z.object({
+    id,
+    user_id: uuidSchema,
+    issue_id: uuidSchema,
+    subscribed: z.boolean(),
+    created_at: timestampSchema,
+  }),
+  /** The two switches of one person for one type, in one workspace. No row means the defaults of P11. */
+  notification_preference: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    type: notificationTypeSchema,
+    in_app: z.boolean(),
+    email: z.boolean(),
+  }),
+  // The collapsed groups of the issue lists (#449, P6): one row per person and status they closed or opened, in the user
+  // scope. No row means the default (`isGroupCollapsed`). One setting for every list of the person.
+  /** Whether the person closed (`true`) or opened (`false`) the group of one status, in every list. */
+  group_collapse: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    status: issueStatusSchema,
+    collapsed: z.boolean(),
   }),
 } as const;
 

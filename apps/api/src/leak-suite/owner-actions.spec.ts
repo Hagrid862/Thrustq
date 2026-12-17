@@ -3,7 +3,14 @@ import { apiErrorSchema } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assignmentMarker, workspace, workspaceCounter } from '../database/schema.js';
+import {
+  assignmentMarker,
+  notification,
+  webhook,
+  webhookDelivery,
+  workspace,
+  workspaceCounter,
+} from '../database/schema.js';
 import { notImplementedMutations } from '../sync/handlers/index.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation } from '../test/factories.js';
@@ -12,6 +19,7 @@ import {
   as,
   createWorld,
   expectAbsent,
+  notificationNamed,
   push,
   startApp,
   uuid7,
@@ -56,6 +64,9 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       ?.lastSeq;
   const workspaceName = async () =>
     (await database.db.select().from(workspace).where(eq(workspace.id, world.workspaceId)))[0]?.name;
+
+  /** The secrets the owner was given for the webhooks of W (#440): they must be in no other answer. */
+  const webhookSecrets: string[] = [];
 
   describe('owner endpoints', () => {
     interface EndpointCase {
@@ -107,6 +118,73 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: CURRENT,
         namesRow: true,
       },
+      // Webhook management (#440). Every route is owner-only; the ones that name a row of W are 404 for W's strangers.
+      {
+        route: 'POST /api/webhooks',
+        send: (who, w) =>
+          who.post('/api/webhooks', { url: webhookUrl, events: ['issue.created'], teamId: w.ids.teamT }),
+        ok: 201,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'GET /api/webhooks',
+        send: (who) => who.get('/api/webhooks'),
+        ok: 200,
+        sees: CURRENT,
+        // Names no row: another workspace's owner gets their own (empty) list, and `webhook lists` below shows it is empty.
+        namesRow: false,
+      },
+      {
+        route: 'PATCH /api/webhooks/{webhookId}',
+        send: (who) => who.patch(`/api/webhooks/${webhooks.update}`, { enabled: false }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'DELETE /api/webhooks/{webhookId}',
+        send: (who) => who.delete(`/api/webhooks/${webhooks.remove}`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/webhooks/{webhookId}/rotate-secret',
+        send: (who) => who.post(`/api/webhooks/${webhooks.rotate}/rotate-secret`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      // The delivery log, the test event, the redelivery and the takeover (#446): the same rule, and the same four rows.
+      {
+        route: 'GET /api/webhooks/{webhookId}/deliveries',
+        send: (who) => who.get(`/api/webhooks/${webhooks.deliveries}/deliveries`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/webhooks/{webhookId}/ping',
+        send: (who) => who.post(`/api/webhooks/${webhooks.ping}/ping`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver',
+        send: (who) => who.post(`/api/webhooks/${webhooks.redeliver}/deliveries/${deliveryOfRedeliver}/redeliver`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/webhooks/{webhookId}/take-over',
+        send: (who) => who.post(`/api/webhooks/${webhooks.takeOver}/take-over`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       {
         route: 'GET /api/teams/{teamId}/members/{userId}/removal-impact',
         send: (who, w) => who.get(`/api/teams/${w.ids.teamT}/members/${w.people.teamMember}/removal-impact`),
@@ -122,6 +200,14 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: ['owner', 'projectMember'],
         namesRow: true,
       },
+      {
+        route: 'GET /api/projects/{projectId}/members/{userId}/removal-impact',
+        send: (who, w) => who.get(`/api/projects/${w.ids.projectS}/members/${w.people.projectMember}/removal-impact`),
+        ok: 200,
+        // The project is looked up first: someone who can't see it gets 404, someone who can gets 403.
+        sees: ['owner', 'projectMember'],
+        namesRow: true,
+      },
     ];
 
     let pendingInvitationId = '';
@@ -133,6 +219,33 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         teamId: world.ids.teamT,
       });
       pendingInvitationId = pending.id;
+    });
+
+    // The webhooks the routes above change: one each, made by the owner, so that the owner's own request goes last.
+    const webhookUrl = 'https://hooks.example.test/zq-leak-webhook';
+    const webhooks = { update: '', remove: '', rotate: '', deliveries: '', ping: '', redeliver: '', takeOver: '' };
+    let deliveryOfRedeliver = '';
+    beforeAll(async () => {
+      for (const name of Object.keys(webhooks) as (keyof typeof webhooks)[]) {
+        const made = await client('owner').post('/api/webhooks', { url: webhookUrl, events: ['issue.created'] });
+        webhooks[name] = made.body.webhook.id;
+        webhookSecrets.push(made.body.secret);
+      }
+      // One entry of the log, as the delivery job writes it, for the redelivery to name.
+      const [entry] = await database.db
+        .insert(webhookDelivery)
+        .values({
+          webhookId: webhooks.redeliver,
+          eventId: uuid7(),
+          eventType: 'issue.created',
+          attempt: 1,
+          statusCode: 200,
+          durationMs: 5,
+          attemptedAt: new Date(),
+          deliveredAt: new Date(),
+        })
+        .returning();
+      deliveryOfRedeliver = entry?.id ?? '';
     });
 
     describe.each(cases)('$route', ({ send, ok, sees, namesRow }) => {
@@ -163,6 +276,67 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         const response = await send(client('owner'), world);
         expect(response.status, JSON.stringify(response.body)).toBe(ok);
       });
+    });
+  });
+
+  describe('webhooks: what a list and a refusal show', () => {
+    it('shows another workspace’s owner none of W’s webhooks, and nobody but the owner a secret, a url or a webhook id', async () => {
+      const mine = await client('owner').get('/api/webhooks');
+      expect(mine.status).toBe(200);
+      const ids = (await database.db.select().from(webhook).where(eq(webhook.workspaceId, world.workspaceId))).map(
+        (row) => row.id,
+      );
+      expect(ids.length).toBeGreaterThan(0);
+      for (const viewer of viewers) {
+        if (viewer === 'owner') continue;
+        const responses = [
+          await client(viewer).get('/api/webhooks'),
+          await client(viewer).post('/api/webhooks', { url: 'https://zq-hook.example.test/', events: ['issue.moved'] }),
+        ];
+        for (const response of responses) {
+          // Only the owner of another workspace gets in, and only into their own workspace.
+          if (viewer === 'outsider') expect([200, 201]).toContain(response.status);
+          else expect([403, 404], `${label(viewer)}`).toContain(response.status);
+          for (const id of ids) expectAbsent(response.text, id, `${label(viewer)}, a webhook of W`);
+          for (const secret of webhookSecrets) expectAbsent(response.text, secret, `${label(viewer)}, a secret of W`);
+          expectAbsent(response.text, 'zq-leak-webhook', `${label(viewer)}, the url of a webhook of W`);
+          // Refused, so nothing of a secret at all; the other workspace's owner is given their own new one.
+          if (viewer !== 'outsider') expectAbsent(response.text, 'whsec_', `${label(viewer)}, a secret`);
+        }
+      }
+    });
+
+    it('lists the owner’s webhooks without a secret, and without the ciphertext', async () => {
+      const response = await client('owner').get('/api/webhooks');
+      expect(response.status).toBe(200);
+      expectAbsent(response.text, 'whsec_', 'the owner’s list');
+      for (const secret of webhookSecrets) expectAbsent(response.text, secret, 'the owner’s list');
+      expectAbsent(response.text, 'secret', 'the owner’s list');
+    });
+  });
+
+  describe('webhooks: the delivery log', () => {
+    it('shows the owner the entries without a secret, a signature, a body or a message of the network, and nobody else any', async () => {
+      // A webhook of W with entries: the one the redelivery case above seeded and queued on.
+      const [seeded] = await database.db
+        .select({ webhookId: webhookDelivery.webhookId })
+        .from(webhookDelivery)
+        .innerJoin(webhook, eq(webhook.id, webhookDelivery.webhookId))
+        .where(eq(webhook.workspaceId, world.workspaceId))
+        .limit(1);
+      const logOf = `/api/webhooks/${seeded?.webhookId}/deliveries`;
+      const listed = await client('owner').get(logOf);
+      expect(listed.status).toBe(200);
+      expect(listed.body.deliveries.length).toBeGreaterThan(0);
+      for (const secret of webhookSecrets) expectAbsent(listed.text, secret, 'the owner’s delivery log');
+      expectAbsent(listed.text, 'whsec_', 'the owner’s delivery log');
+      expectAbsent(listed.text, 'signature', 'the owner’s delivery log');
+      for (const viewer of viewers) {
+        if (viewer === 'owner') continue;
+        const response = await client(viewer).get(logOf);
+        expect([403, 404], label(viewer)).toContain(response.status);
+        expectAbsent(response.text, 'issue.created', `${label(viewer)}, the delivery log of W`);
+      }
     });
   });
 
@@ -245,6 +419,17 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'comment.create', args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, body: 'zq-planted comment' }) },
       { name: 'comment.edit', args: (w) => ({ comment_id: w.ids.commentS, body: 'zq-planted edit' }) },
       { name: 'comment.delete', args: (w) => ({ comment_id: w.ids.commentS }) },
+      { name: 'issue.subscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.unsubscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
+      // Someone else's notification (the project member's, about the private issue): not_found, as for one that is not there.
+      {
+        name: 'notification.mark_read',
+        args: (w) => ({ notification_id: notificationNamed(w, 'projectMember', 'secret') }),
+      },
+      {
+        name: 'notification.mark_unread',
+        args: (w) => ({ notification_id: notificationNamed(w, 'projectMember', 'secret') }),
+      },
       {
         name: 'saved_view.create',
         args: (w) => ({
@@ -329,6 +514,59 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       },
     );
 
+    it('notification.mark_read and mark_unread: someone else’s notification is not_found, to the owner of the workspace too', async () => {
+      const before = await lastSeq();
+      for (const viewer of ['owner', 'teamMember', 'nonMember'] as const) {
+        for (const name of ['notification.mark_read', 'notification.mark_unread'] as const) {
+          const [result] = await push(app, world.people[viewer], world.workspaceId, [
+            { name, args: { notification_id: notificationNamed(world, 'projectMember', 'secret') } },
+          ]);
+          expect(result, `${label(viewer)} ${name}`).toMatchObject({ status: 'rejected', code: 'not_found' });
+        }
+      }
+      expect(await lastSeq()).toEqual(before);
+    });
+
+    it('notification.mark_read and mark_all_read: a notification about an issue the person can’t see is not_found, and is left alone (P8)', async () => {
+      const hidden = notificationNamed(world, 'teamMember', 'hidden-secret');
+      const before = await lastSeq();
+      const [read, all] = await push(app, world.people.teamMember, world.workspaceId, [
+        { name: 'notification.mark_read', args: { notification_id: hidden } },
+        { name: 'notification.mark_all_read', args: {} },
+      ]);
+      expect(read, JSON.stringify(read)).toMatchObject({ status: 'rejected', code: 'not_found' });
+      expect(all, JSON.stringify(all)).toMatchObject({ status: 'applied' });
+      // Their own notification about the open issue was marked; the hidden one was not, and no change names it.
+      expect(await lastSeq()).toEqual((before ?? 0) + 1);
+      const rows = await database.db
+        .select()
+        .from(notification)
+        .where(eq(notification.userId, world.people.teamMember));
+      expect(rows.map((row) => [row.data, row.readAt === null])).toEqual(
+        expect.arrayContaining([
+          [{ note: 'zq-notification-hidden-secret' }, true],
+          [{ note: 'zq-notification-hidden-bee' }, true],
+          [{ note: 'zq-notification-open' }, false],
+        ]),
+      );
+    });
+
+    it('notification.mark_all_read and issue.subscribe: write nothing for another person’s rows', async () => {
+      const before = await lastSeq();
+      for (const viewer of ['owner', 'nonMember', 'otherTeamMember'] as const) {
+        const [result] = await push(app, world.people[viewer], world.workspaceId, [
+          { name: 'notification.mark_all_read', args: {} },
+        ]);
+        expect(result, label(viewer)).toMatchObject({ status: 'applied' });
+      }
+      expect(await lastSeq()).toEqual(before);
+      const [secretNote] = await database.db
+        .select()
+        .from(notification)
+        .where(eq(notification.id, notificationNamed(world, 'projectMember', 'secret')));
+      expect(secretNote?.readAt).toBeNull();
+    });
+
     it('saved_view.update and saved_view.delete: someone else’s view is not_found, to the owner of the workspace too', async () => {
       const [view] = world.rows.filter((row) => row.entity === 'saved_view' && row.to.includes('projectMember'));
       const before = await lastSeq();
@@ -344,6 +582,30 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       expect(await lastSeq()).toEqual(before);
       expect(viewers.length).toBeGreaterThan(0);
     });
+  });
+
+  it('saved_view.update, .delete and .set_sharing on a view shared with T: forbidden to those who receive it, not_found to the rest, nothing written', async () => {
+    // Shared with T, so the people of T and the owners name it (P5); only its creator changes it (#444).
+    const [view] = world.rows.filter(
+      (row) => row.entity === 'saved_view' && row.name === 'saved view of T shared with T',
+    );
+    const before = await lastSeq();
+    const calls = [
+      ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
+      ['saved_view.delete', { saved_view_id: view?.id }],
+      ['saved_view.set_sharing', { saved_view_id: view?.id, team_id: null }],
+    ] as const;
+    for (const viewer of ['owner', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
+      for (const [name, args] of calls) {
+        const [result] = await push(app, world.people[viewer], world.workspaceId, [{ name, args }]);
+        const named = view?.to.includes(viewer);
+        expect(result, `${label(viewer)} ${name}`).toMatchObject({
+          status: 'rejected',
+          code: named ? 'forbidden' : 'not_found',
+        });
+      }
+    }
+    expect(await lastSeq()).toEqual(before);
   });
 
   describe('the owner and nobody else', () => {

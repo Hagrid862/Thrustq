@@ -3,21 +3,17 @@
 import type { IssueStatus } from '@thrustq/shared';
 import { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { type IssueFilters, isFiltering } from '../lib/filters/model';
+import { rememberCollapsed, rememberedCollapsed } from '../lib/list/group-memory';
+import { useGroupCollapse } from '../lib/list/use-group-collapse';
 import { useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
-import {
-  buildItems,
-  COLLAPSED_AT_START,
-  drawnRuns,
-  indexOfRow,
-  layoutItems,
-  listHeight,
-  offsetAt,
-} from '../lib/list/windowing';
+import { buildItems, drawnRuns, indexOfRow, layoutItems, listHeight, offsetAt } from '../lib/list/windowing';
 import { type IssueScope, useIssueGroups, useNewAssignmentIssueIds, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useSelection } from '../lib/use-selection';
-import { useCreateIssue } from './create-issue-provider';
+import { BULK_BAR_ROOM, BulkBar } from './bulk-bar';
+import { BulkIssueCommands } from './bulk-commands';
+import { type CreateIssueOptions, useCreateIssue } from './create-issue-provider';
 import { IssueCommands } from './issue-commands';
 import { IssueGroupHeader } from './issue-group-header';
 import { IssueRow } from './issue-row';
@@ -29,6 +25,11 @@ type Props = {
   workspace: string;
   /** The filters (#198): only the matching issues show, and groups with no match are hidden. Without any every status shows, empty or not. */
   filters?: IssueFilters;
+  /**
+   * What a group header's "+" opens the create form with, besides the group's status. The default is the scope's project,
+   * or a team's Triage; a cycle's page passes its team's Triage and the cycle (#427).
+   */
+  create?: Omit<CreateIssueOptions, 'status'>;
 };
 
 /** The header is `h-32`, a row `h-row` (`size/row`, 36) and `max-md:h-44` on phones (layout.md): the CSS and these must agree. */
@@ -58,8 +59,9 @@ function isPhone() {
 
 /**
  * An issue list (F9, #190; My issues and a team's, F10, #110): one group per status, active work first, Done and Canceled collapsed until the
- * person opens them. Which groups are open is this component's state only: it starts the same on every visit
- * (remembering it is post-MVP, #41).
+ * person opens them. Which groups are open is kept per list in memory for the session (`group-memory`), so `Esc` or the
+ * browser's back from an issue brings the list back as it was. A list with nothing remembered starts from the account's
+ * setting (`useGroupCollapse`, #449): every group the person closed or opened in any list, on any device.
  *
  * My issues (`scope.assigneeId`) shows each row's project instead of its assignee. A team's list spans its projects:
  * each row reads its own project for its ID, and the keys act on the selected issue's project.
@@ -69,12 +71,14 @@ function isPhone() {
  * its own issue, so this component re-renders when a group's membership changes, not when an issue's fields do.
  *
  * The keyboard (#109): `J` / `K` (and the arrows) move the selection over the rows of the open groups, `Enter` opens the
- * selected one, `S P A L` open its pickers and `I` assigns it to you (F8). The selected row is drawn even when it lies
+ * selected one, `S P A L` open its pickers and `I` assigns it to you (F8). Bulk edit (#453, P16): `X`, `Shift+J` / `Shift+K`,
+ * `Shift+click` and `⌘A` mark several rows, a bar says how many ("3 selected"), `S P A L I` and the command menu then
+ * change all of them, and `Esc` clears the marks. Phone web keeps one selection. The selected row is drawn even when it lies
  * outside the slice (`drawnRuns`), so it keeps its node and focus while the person scrolls away, and a key that moves to
  * a row that isn't drawn yet scrolls to it. The selection is remembered per list, so `Esc` from the issue brings the
  * list back with it (F9), and it follows its issue when a pull reorders or regroups the rows.
  */
-export function IssueList({ scope, workspace, filters }: Props) {
+export function IssueList({ scope, workspace, filters, create }: Props) {
   const mine = 'assigneeId' in scope;
   const filtered = filters !== undefined && isFiltering(filters);
   const groups = useIssueGroups(scope, undefined, filters);
@@ -85,9 +89,21 @@ export function IssueList({ scope, workspace, filters }: Props) {
   const createIssue = useCreateIssue();
   const team = useRow('team', 'teamId' in scope ? scope.teamId : null);
   // Where a "+" on a group header creates: the project, or a team's Triage. My issues has none: the form picks (F7).
-  const createIn = 'projectId' in scope ? scope.projectId : team?.default_project_id;
+  const createIn = create ?? { projectId: 'projectId' in scope ? scope.projectId : team?.default_project_id };
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<IssueStatus>>(() => new Set(COLLAPSED_AT_START));
+  // Which groups are open comes back with the list after `Esc` from an issue (kept per list, in memory): a selected row in a group the
+  // person opened is still there to be selected. A list with nothing remembered (`null`) follows the account's setting,
+  // read on every render: on a new browser it arrives with the first pull, after the list is on screen.
+  const memoryKey = selectionKey(scope);
+  const account = useGroupCollapse();
+  const [groupState, setGroupState] = useState(() => ({
+    key: memoryKey,
+    collapsed: rememberedCollapsed(memoryKey) ?? null,
+  }));
+  // The same component can be given another list (another scope): it starts again from what that list remembers.
+  if (groupState.key !== memoryKey)
+    setGroupState({ key: memoryKey, collapsed: rememberedCollapsed(memoryKey) ?? null });
+  const collapsed = groupState.collapsed ?? account.collapsed;
 
   const items = useMemo(() => buildItems(groups, collapsed, { hideEmpty: filtered }), [groups, collapsed, filtered]);
   const layout = useMemo(
@@ -105,22 +121,33 @@ export function IssueList({ scope, workspace, filters }: Props) {
     },
     [ref],
   );
-  const selection = useSelection({ kind: 'list', columns, onOpen: openRow, memoryKey: selectionKey(scope) });
+  // Phone web keeps one selection (P16): none of the keys of bulk edit are bound there.
+  const selection = useSelection({
+    kind: 'list',
+    columns,
+    onOpen: openRow,
+    memoryKey: selectionKey(scope),
+    multi: !phone,
+  });
   const pickers = useRowShortcuts({
     selectedId: selection.selectedId,
     reveal: selection.focusSelected,
     cellsHidden: phone,
     assigneeHidden: mine,
+    markedIds: selection.markedIds,
   });
   const pinned = indexOfRow(items, selection.selectedId);
 
-  const toggle = useCallback((status: IssueStatus) => {
-    setCollapsed((current) => {
-      const next = new Set(current);
+  const toggle = useCallback(
+    (status: IssueStatus) => {
+      const next = new Set(collapsed);
       if (!next.delete(status)) next.add(status);
-      return next;
-    });
-  }, []);
+      rememberCollapsed(memoryKey, next);
+      setGroupState({ key: memoryKey, collapsed: next });
+      account.save(status, next.has(status));
+    },
+    [collapsed, memoryKey, account.save],
+  );
 
   const onPicker = pickers.setPickerOpen;
 
@@ -149,7 +176,7 @@ export function IssueList({ scope, workspace, filters }: Props) {
             count={item.count}
             expanded={item.expanded}
             onToggle={() => toggle(item.status)}
-            onCreate={() => createIssue.open({ projectId: createIn, status: item.status })}
+            onCreate={() => createIssue.open({ ...createIn, status: item.status })}
           />
         ) : (
           <IssueRow
@@ -160,6 +187,7 @@ export function IssueList({ scope, workspace, filters }: Props) {
             isNew={isNew.has(item.issueId)}
             item={selection.itemProps(item.issueId)}
             picker={openPicker?.issueId === item.issueId ? openPicker.picker : null}
+            targets={openPicker?.issueId === item.issueId ? openPicker.targets : null}
             onPicker={onPicker}
           />
         ),
@@ -171,9 +199,12 @@ export function IssueList({ scope, workspace, filters }: Props) {
 
   return (
     <div ref={ref}>
-      {/* The keyboard-selected row is the issue the command menu acts on (F12, #194). */}
-      <IssueCommands issueId={selection.selectedId} workspace={workspace} />
+      {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
+      <IssueCommands issueId={selection.markedIds.length > 0 ? null : selection.selectedId} workspace={workspace} />
+      <BulkIssueCommands issueIds={selection.markedIds} />
       {children}
+      {selection.markedIds.length > 0 && <div aria-hidden style={{ height: BULK_BAR_ROOM }} />}
+      <BulkBar count={selection.markedIds.length} onClear={selection.clearMarks} />
     </div>
   );
 }

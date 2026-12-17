@@ -67,7 +67,32 @@ export const ISSUES = {
   movedIn: nid(8), // was OPEN-4, now SECR-4
 } as const;
 
-export const VIEWS = { anaSecret: nid(95), benTeam: nid(96) } as const;
+/**
+ * Saved views. `anaSecret` and `benTeam` are personal (the user scope). The shared ones (#444, P5) are in the team scope:
+ * `sharedOpen` is Ben's view of the team, shared with it; `sharedSecret` is Ana's view of the private project, shared
+ * with the team, so it also needs the project; `sharedOther` is shared with the other team, whose only reader is the owner.
+ */
+export const VIEWS = {
+  anaSecret: nid(95),
+  benTeam: nid(96),
+  sharedOpen: nid(101),
+  sharedSecret: nid(102),
+  sharedOther: nid(103),
+} as const;
+
+/** Notifications (#431): Ana's about the private project's issue, Ben's about the open one, and Ana's switches. */
+export const NOTIFICATIONS = {
+  anaSecret: nid(97),
+  benOpen: nid(98),
+  anaSubscription: nid(99),
+  anaSwitch: nid(100),
+} as const;
+
+/** The collapsed list groups (#449): Ana's own, and Ben's, which Ana never receives. */
+export const GROUP_COLLAPSE = {
+  ana: nid(110),
+  ben: nid(111),
+} as const;
 
 /** A row of the world, and where it is: the scope columns the server filters by. */
 interface Entry {
@@ -358,7 +383,8 @@ export function createWorld(): LeakServer {
   });
   server.add('label', { id: id('f1'), workspace_id: W, name: 'Bug', color: 'red', created_at: at, updated_at: at });
 
-  // Saved views: personal, in the user scope. Ana's is a view of the private project, Ben's of the team.
+  // Saved views: personal ones in the user scope (Ana's is a view of the private project, Ben's of the team), and ones
+  // shared with a team in the team scope (#444).
   const view = (viewId: string, userId: string, name: string, scope: 'project' | 'team', target: string) => ({
     id: viewId,
     user_id: userId,
@@ -367,6 +393,7 @@ export function createWorld(): LeakServer {
     scope,
     project_id: scope === 'project' ? target : null,
     team_id: scope === 'team' ? target : null,
+    shared_with_team_id: null as string | null,
     filters: {},
     layout: 'list' as const,
     created_at: at,
@@ -374,6 +401,48 @@ export function createWorld(): LeakServer {
   });
   server.add('saved_view', view(VIEWS.anaSecret, ANA, 'View zq-view-secret', 'project', SECRET), { user: ANA });
   server.add('saved_view', view(VIEWS.benTeam, BEN, 'View zq-view-ben', 'team', T), { user: BEN });
+  server.add(
+    'saved_view',
+    { ...view(VIEWS.sharedOpen, BEN, 'View zq-view-shared-open', 'team', T), shared_with_team_id: T },
+    { team: T },
+  );
+  server.add(
+    'saved_view',
+    { ...view(VIEWS.sharedSecret, ANA, 'View zq-view-shared-secret', 'project', SECRET), shared_with_team_id: T },
+    { team: T, project: SECRET },
+  );
+  server.add(
+    'saved_view',
+    { ...view(VIEWS.sharedOther, OLGA, 'View zq-view-shared-other', 'team', T2), shared_with_team_id: T2 },
+    { team: T2 },
+  );
+
+  // Notifications, subscriptions and switches (P7, P8): personal, in the user scope; the first two also need the issue.
+  server.add(
+    'notification',
+    {
+      ...base.notification(NOTIFICATIONS.anaSecret, ISSUES.mineSecret),
+      type: 'assigned',
+      data: { note: 'zq-note-secret' },
+    },
+    { user: ANA, project: SECRET },
+  );
+  server.add(
+    'notification',
+    { ...base.notification(NOTIFICATIONS.benOpen, ISSUES.mineOpen), user_id: BEN, data: { note: 'zq-note-ben' } },
+    { user: BEN, project: OPEN },
+  );
+  server.add('issue_subscription', base.subscription(NOTIFICATIONS.anaSubscription, ISSUES.mineSecret), {
+    user: ANA,
+    project: SECRET,
+  });
+  server.add('notification_preference', base.preference(NOTIFICATIONS.anaSwitch), { user: ANA });
+  server.add('group_collapse', base.collapse(GROUP_COLLAPSE.ana), { user: ANA });
+  server.add(
+    'group_collapse',
+    { ...base.collapse(GROUP_COLLAPSE.ben), user_id: BEN, status: 'canceled', collapsed: false },
+    { user: BEN },
+  );
 
   // Moves: an issue that left the private project for the open one, and one that went the other way. Its old ID is an
   // alias that names the other project (a reference scope), and its move entry has a reference per side.

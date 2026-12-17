@@ -1,4 +1,4 @@
-import { Body, Controller, Header, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -10,9 +10,13 @@ import {
 import {
   type ProjectAccessImpact,
   type ProjectAccessImpactRequest,
+  type ProjectMemberParams,
+  type ProjectMemberRemovalImpact,
   type ProjectParams,
   projectAccessImpactRequestSchema,
   projectAccessImpactSchema,
+  projectMemberParamsSchema,
+  projectMemberRemovalImpactSchema,
   projectParamsSchema,
 } from '@thrustq/shared';
 import { SignedIn } from '../actor/actor.guard.js';
@@ -43,5 +47,23 @@ export class ProjectController {
     @Body({ schema: projectAccessImpactRequestSchema }) body: ProjectAccessImpactRequest,
   ): Promise<ProjectAccessImpact> {
     return this.projects.accessImpact(signedIn.userId, params.projectId, body);
+  }
+
+  /**
+   * The impact of removing a person from a private project, for the confirm dialog (F15): how many issues would be
+   * unassigned (D9). A dry run of the member removal: nothing changes. Owners only. Online, like the mutation.
+   */
+  @Get(':projectId/members/:userId/removal-impact')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: projectMemberRemovalImpactSchema })
+  @ApiUnauthorizedResponse({ description: 'Not signed in' })
+  @ApiForbiddenResponse({ description: 'The person sees the project but is not an owner (D3)' })
+  @ApiNotFoundResponse({ description: 'No such project in the person’s workspace, or they cannot see it' })
+  @ApiConflictResponse({ description: 'The project is public: it has no member list (D20)' })
+  removalImpact(
+    @SignedIn() signedIn: RequestUser,
+    @Param({ schema: projectMemberParamsSchema }) params: ProjectMemberParams,
+  ): Promise<ProjectMemberRemovalImpact> {
+    return this.projects.removalImpact(signedIn.userId, params.projectId, params.userId);
   }
 }

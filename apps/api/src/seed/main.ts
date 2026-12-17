@@ -80,6 +80,7 @@ async function main() {
     console.log(
       `seed: ${counts.issues} issues, ${counts.comments} comments, ${counts.activityEvents} activity entries`,
     );
+    console.log(`seed: ${counts.cycles} cycles, ${counts.relations} relations, ${counts.notifications} notifications`);
     console.log(
       `seed: ${counts.users} people, ${counts.teams} teams, ${counts.projects} projects, ${counts.labels} labels`,
     );

@@ -2,6 +2,7 @@
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
+import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
 import type { SyncEntity, SyncRow } from './rows.js';
 
@@ -64,6 +65,16 @@ export function uuid7Timestamp(id: string): string {
   return new Date(ms).toISOString();
 }
 
+/**
+ * The team a saved view can be shared with: its own team, or the team of its project (P5). `null` for My issues, and
+ * for a project view whose project is not in the view, where the server decides.
+ */
+export function savedViewTeamId(view: SyncView, saved: SyncRow<'saved_view'>): string | null {
+  if (saved.scope === 'team') return saved.team_id;
+  if (saved.scope === 'project' && saved.project_id) return view.get('project', saved.project_id)?.team_id ?? null;
+  return null;
+}
+
 /** The local ID of an `issue_label` row a mutation adds. The pull brings the server's row, which replaces it. */
 export function optimisticIssueLabelId(mutationId: string, labelId: string): string {
   return `${mutationId}:${labelId}`;
@@ -75,6 +86,19 @@ export function optimisticIssueLabelId(mutationId: string, labelId: string): str
  * which replaces it.
  */
 export function optimisticIssueRelationId(mutationId: string): string {
+  return mutationId;
+}
+
+/**
+ * The local ID of an `issue_subscription` or a `notification_preference` row a mutation creates: the mutation's own id,
+ * which is a `uuid7` and so a valid row id. The pull brings the server's row, which replaces it.
+ */
+export function optimisticNotificationSettingId(mutationId: string): string {
+  return mutationId;
+}
+
+/** The local ID of a `group_collapse` row a mutation creates: the mutation's own id (a `uuid7`). The pull brings the server's row. */
+export function optimisticGroupCollapseId(mutationId: string): string {
   return mutationId;
 }
 
@@ -157,6 +181,67 @@ function markSeen(view: SyncView, userId: string, at: string, issueId?: string):
     if (issueId === undefined || marker.issue_id === issueId) unseen.push(marker);
   }
   for (const marker of unseen) view.put('assignment_marker', { ...marker, assignment_seen_at: at });
+}
+
+/**
+ * Sets `read_at` of the person's own notifications: `notificationId` alone, or, without it, every unread one **that the
+ * Inbox shows** (#491): a type whose in-app switch is off is left alone, as on the server, because the person never
+ * sees those rows and marking them read would stop their email digest. A named notification is always touched.
+ */
+function setRead(
+  view: SyncView,
+  userId: string,
+  readAt: string | null,
+  notificationId?: string,
+  hiddenTypes: readonly string[] = [],
+): void {
+  const changed: SyncRow<'notification'>[] = [];
+  for (const row of view.rows('notification')) {
+    if (row.user_id !== userId || (notificationId !== undefined && row.id !== notificationId)) continue;
+    if (hiddenTypes.includes(row.type)) continue;
+    // Marking as read touches only unread ones, marking as unread only read ones: the same value is a no-op.
+    if ((readAt === null) !== (row.read_at === null)) changed.push(row);
+  }
+  for (const row of changed) view.put('notification', { ...row, read_at: readAt });
+}
+
+/** The types the person's Inbox hides in the workspace: their in-app switch is off in the view (the queue before it included). */
+function hiddenTypes(view: SyncView, userId: string, workspaceId: string) {
+  const own: SyncRow<'notification_preference'>[] = [];
+  for (const row of view.rows('notification_preference')) {
+    if (row.user_id === userId && row.workspace_id === workspaceId) own.push(row);
+  }
+  return typesWithInAppOff(own);
+}
+
+/** The person's own manual choice about an issue, if the view has one. */
+function subscriptionOf(view: SyncView, userId: string, issueId: string): SyncRow<'issue_subscription'> | undefined {
+  for (const row of view.rows('issue_subscription')) {
+    if (row.user_id === userId && row.issue_id === issueId) return row;
+  }
+  return undefined;
+}
+
+/** `issue.subscribe` and `issue.unsubscribe`: the choice is a row, so the same one again is a no-op. */
+function setSubscribed(
+  view: SyncView,
+  { userId, mutationId, at }: Pick<MutatorContext, 'userId' | 'mutationId' | 'at'>,
+  issueId: string,
+  subscribed: boolean,
+): void {
+  if (!view.get('issue', issueId)) return;
+  const current = subscriptionOf(view, userId, issueId);
+  if (!current) {
+    view.put('issue_subscription', {
+      id: optimisticNotificationSettingId(mutationId),
+      user_id: userId,
+      issue_id: issueId,
+      subscribed,
+      created_at: at,
+    });
+  } else if (current.subscribed !== subscribed) {
+    view.put('issue_subscription', { ...current, subscribed });
+  }
 }
 
 /**
@@ -263,15 +348,18 @@ export const optimisticMutators: OptimisticMutators = {
       scope: args.scope,
       project_id: args.scope === 'project' ? args.project_id : null,
       team_id: args.scope === 'team' ? args.team_id : null,
+      shared_with_team_id: null,
       filters: args.filters,
       layout: args.layout,
       created_at: at,
       updated_at: at,
     });
   },
-  'saved_view.update': (view, args, { at }) => {
+  // A shared view is in the copy of the whole team, but only its creator changes it (P5): the server answers
+  // `forbidden` to anybody else, so the view is left alone here.
+  'saved_view.update': (view, args, { userId, at }) => {
     const saved = view.get('saved_view', args.saved_view_id);
-    if (!saved) return;
+    if (!saved || saved.user_id !== userId) return;
     view.put('saved_view', {
       ...saved,
       name: args.name ?? saved.name,
@@ -280,5 +368,66 @@ export const optimisticMutators: OptimisticMutators = {
       updated_at: at,
     });
   },
-  'saved_view.delete': (view, args) => view.delete('saved_view', args.saved_view_id),
+  'saved_view.delete': (view, args, { userId }) => {
+    if (view.get('saved_view', args.saved_view_id)?.user_id === userId) view.delete('saved_view', args.saved_view_id);
+  },
+  // Only the person's own view, and only the team it belongs to: what the server accepts. Anything else the server
+  // answers `forbidden`, `not_found` or `validation_failed`, so the view is left alone here (#444).
+  'saved_view.set_sharing': (view, args, { userId, at }) => {
+    const saved = view.get('saved_view', args.saved_view_id);
+    if (!saved || saved.user_id !== userId) return;
+    if (args.team_id !== null && args.team_id !== savedViewTeamId(view, saved)) return;
+    if (saved.shared_with_team_id === args.team_id) return;
+    view.put('saved_view', { ...saved, shared_with_team_id: args.team_id, updated_at: at });
+  },
+  // Notifications: only the person's own rows, and only the ones the view has: a notification the person can't see is
+  // not in it, and the server answers `not_found` for it.
+  'notification.mark_read': (view, args, { userId, at }) => setRead(view, userId, at, args.notification_id),
+  'notification.mark_unread': (view, args, { userId }) => setRead(view, userId, null, args.notification_id),
+  // Only what the Inbox shows: a type with in-app off stays unread, as on the server (#491).
+  'notification.mark_all_read': (view, _args, { userId, workspaceId, at }) =>
+    setRead(view, userId, at, undefined, hiddenTypes(view, userId, workspaceId)),
+  'issue.subscribe': (view, args, context) => setSubscribed(view, context, args.issue_id, true),
+  'issue.unsubscribe': (view, args, context) => setSubscribed(view, context, args.issue_id, false),
+  'notification_preference.set': (view, args, { userId, workspaceId, mutationId }) => {
+    let current: SyncRow<'notification_preference'> | undefined;
+    for (const row of view.rows('notification_preference')) {
+      if (row.user_id === userId && row.workspace_id === workspaceId && row.type === args.type) current = row;
+    }
+    const next = notificationPreferenceOf(args.type, {
+      in_app: args.in_app ?? current?.in_app,
+      email: args.email ?? current?.email,
+    });
+    if (current) {
+      if (current.in_app === next.in_app && current.email === next.email) return;
+      view.put('notification_preference', { ...current, ...next });
+      return;
+    }
+    view.put('notification_preference', {
+      id: optimisticNotificationSettingId(mutationId),
+      workspace_id: workspaceId,
+      user_id: userId,
+      type: args.type,
+      ...next,
+    });
+  },
+  // One row per person and status; the same value again is a no-op, as on the server (#449).
+  'preference.set_group_collapsed': (view, args, { userId, workspaceId, mutationId }) => {
+    let current: SyncRow<'group_collapse'> | undefined;
+    for (const row of view.rows('group_collapse')) {
+      if (row.user_id === userId && row.workspace_id === workspaceId && row.status === args.status) current = row;
+    }
+    if (current) {
+      if (current.collapsed === args.collapsed) return;
+      view.put('group_collapse', { ...current, collapsed: args.collapsed });
+      return;
+    }
+    view.put('group_collapse', {
+      id: optimisticGroupCollapseId(mutationId),
+      workspace_id: workspaceId,
+      user_id: userId,
+      status: args.status,
+      collapsed: args.collapsed,
+    });
+  },
 };

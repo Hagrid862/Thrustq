@@ -67,12 +67,35 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'owner-actions.spec.ts',
   },
   'POST /api/projects/{projectId}/access-impact': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'GET /api/projects/{projectId}/members/{userId}/removal-impact': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
   'GET /api/invitations': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'POST /api/invitations': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/invitations/link': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'DELETE /api/invitations/{invitationId}': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/invitations/lookup': { reach: 'public', kind: 'token', testedIn: 'rest-paths.spec.ts' },
   'POST /api/invitations/accept': { reach: 'cookie', kind: 'token', testedIn: 'rest-paths.spec.ts' },
+  // Webhook management (#440): owners only, browser session only. A token can't make, list, change or delete a webhook, or
+  // read a secret: a leaked token must not be able to point a webhook at an address of its own.
+  'POST /api/webhooks': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'GET /api/webhooks': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'PATCH /api/webhooks/{webhookId}': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'DELETE /api/webhooks/{webhookId}': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/webhooks/{webhookId}/rotate-secret': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  // The delivery log, the test event, the redelivery and the takeover of a webhook (#446): the same rule, cookie only.
+  'GET /api/webhooks/{webhookId}/deliveries': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/webhooks/{webhookId}/ping': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
+  'POST /api/webhooks/{webhookId}/take-over': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  // The one-click unsubscribe of the email digest (#445): a signed token, no session, and nothing but `{ status }` back.
+  'POST /api/notifications/unsubscribe': { reach: 'public', kind: 'token', testedIn: 'rest-paths.spec.ts' },
   // The issue endpoints for tokens and agents (#405). Reads open to any token, writes to a `read_write` token.
   'GET /api/workspaces/{workspaceId}/issues': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'POST /api/workspaces/{workspaceId}/issues': {
@@ -87,6 +110,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   },
   'GET /api/workspaces/{workspaceId}/teams': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/projects': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
+  'GET /api/workspaces/{workspaceId}/cycles': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/members': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/labels': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/statuses': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
@@ -112,6 +136,13 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'issue-api-paths.spec.ts',
   },
   'POST /api/issues/{idOrKey}/comments': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
+  // The Inbox for tokens and agents (#439): the caller's own notifications, never one about an issue they can't see.
+  'GET /api/workspaces/{workspaceId}/notifications': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'POST /api/notifications/read': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
   'GET /api/examples/{id}': { reach: 'cookie', kind: 'scaffold', testedIn: null },
   'POST /api/examples': { reach: 'cookie', kind: 'scaffold', testedIn: null },
 };
@@ -119,7 +150,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
 /**
  * - `member`: any member who can see the project the mutation names (issues, comments, labels): a hidden project is
  *   `not_found`, tested in `owner-actions.spec.ts` ("writes under a hidden project").
- * - `own`: only the person's own rows (saved views, markers). Another person's saved view is `not_found`; another
+ * - `own`: only the person's own rows (saved views, which a team that a person shares one with may name but not change, markers, notifications, subscriptions, preferences). Another person's saved view is `not_found`; another
  *   person's marker is a no-op that writes nothing, so nobody learns whom an issue is assigned to. An issue they
  *   can't see is `not_found` for `assignment.mark_seen`.
  * - `owner`: owners only, in the matrix of `owner-cases.ts`.
@@ -151,6 +182,14 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'saved_view.create': 'own',
   'saved_view.update': 'own',
   'saved_view.delete': 'own',
+  'saved_view.set_sharing': 'own',
+  'notification.mark_read': 'own',
+  'notification.mark_unread': 'own',
+  'notification.mark_all_read': 'own',
+  'issue.subscribe': 'own',
+  'issue.unsubscribe': 'own',
+  'notification_preference.set': 'own',
+  'preference.set_group_collapsed': 'own',
   'workspace.rename': 'owner',
   'workspace_member.set_role': 'owner',
   'workspace_member.remove': 'owner',

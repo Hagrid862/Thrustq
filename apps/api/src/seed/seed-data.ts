@@ -4,10 +4,14 @@ import type {
   NewActivityEvent,
   NewAssignmentMarker,
   NewComment,
+  NewCycle,
   NewIssue,
   NewIssueAlias,
   NewIssueLabel,
+  NewIssueRelation,
+  NewIssueSubscription,
   NewLabel,
+  NewNotification,
   NewProject,
   NewProjectMember,
   NewTeam,
@@ -20,6 +24,9 @@ import type {
 // The data of the seed script (#219): one workspace with several people, teams, public and private projects, labels,
 // 1,000 issues and their comments and Activity, made from a seed number and nothing else (no clock, no database), so
 // the same options give the same rows, ids included. `seed.ts` writes them.
+//
+// Cycles, relations, notifications and subscriptions (#459) come last, from a random source of their own, so the rows
+// above are exactly the ones the performance guide was first measured on.
 
 export interface SeedOptions {
   /** The seed of the random source. The same number gives the same workspace. */
@@ -45,6 +52,10 @@ export interface SeedData {
   readonly assignmentMarkers: readonly (NewAssignmentMarker & { id: string })[];
   readonly comments: readonly (NewComment & { id: string })[];
   readonly activityEvents: readonly (NewActivityEvent & { id: string })[];
+  readonly cycles: readonly (NewCycle & { id: string })[];
+  readonly issueRelations: readonly (NewIssueRelation & { id: string })[];
+  readonly notifications: readonly (NewNotification & { id: string })[];
+  readonly issueSubscriptions: readonly (NewIssueSubscription & { id: string })[];
 }
 
 /** The first moment of the seeded history. Nothing reads the clock, so the rows are the same on every run. */
@@ -54,6 +65,20 @@ const DAY = 24 * 60 * 60 * 1000;
 const SPAN = 330 * DAY;
 
 export const SEED_WORKSPACE_SLUG = 'seed';
+
+/** Mixed into the seed for the random source of the rows added after the first version, so those rows never move the first ones. */
+const EXTRA_ROWS_SALT = 0x5eed459;
+/** A cycle is 4 weeks long (the longest allowed), so 330 days of history are 12 cycles a team. */
+const CYCLE_WEEKS = 4;
+/** Of 100 issues, how many are in a cycle. */
+const IN_CYCLE_PERCENT = 85;
+/** How many of 100 issues are on one side of a relation. */
+const RELATED_PERCENT = 8;
+/** Notifications of the owner (whom the measurements sign in as) and of the first member. */
+const OWNER_NOTIFICATIONS = 500;
+const MEMBER_NOTIFICATIONS = 100;
+/** Of 100 notifications, how many are still unread. */
+const UNREAD_PERCENT = 30;
 
 interface PersonSpec {
   readonly name: string;
@@ -540,6 +565,165 @@ export function generateSeed(options: SeedOptions = DEFAULT_SEED_OPTIONS): SeedD
     }
   }
 
+  // The rows of #459, from a random source of their own: the draws above, and so the ids and the text of everything
+  // above, do not depend on them.
+  const extra = createRandom((options.seed ^ EXTRA_ROWS_SALT) >>> 0);
+  const extraId = () => extra.uuid7();
+  const owner = people[0] as (typeof people)[number];
+
+  // Cycles (docs/product/cycles.md): every team has used 4-week cycles that start on a Monday from the first day of the
+  // history, and has turned them off since. A team with cycles off is not rolled over by the hourly job (P3), so the
+  // seed needs no clock and the job never rewrites it; the pages of a past cycle open by their address (point 22).
+  const cycles: SeedData['cycles'][number][] = [];
+  const cycleOfTeam = new Map<string, SeedData['cycles'][number][]>();
+  const seededTeams = teams.map((row) => ({
+    ...row,
+    cyclesEnabled: false,
+    cycleLengthWeeks: CYCLE_WEEKS,
+    cycleStartWeekday: 1,
+    cycleSettingsBy: owner.id,
+  }));
+  const cycleLengthMs = CYCLE_WEEKS * 7 * DAY;
+  for (const row of seededTeams) {
+    const own: SeedData['cycles'][number][] = [];
+    for (let at = START, number = 1; at < START + SPAN; at += cycleLengthMs, number++) {
+      own.push({
+        id: extraId(),
+        workspaceId,
+        teamId: row.id,
+        number,
+        name: null,
+        startsOn: day(at),
+        endsOn: day(at + cycleLengthMs - DAY),
+        createdAt: iso(START),
+      });
+    }
+    cycles.push(...own);
+    cycleOfTeam.set(row.id, own);
+  }
+  const teamOfProject = new Map(projects.map((row) => [row.id, row.teamId]));
+  const seededIssues = issues.map((row) => {
+    if (!extra.chance(IN_CYCLE_PERCENT / 100)) return row;
+    const own = cycleOfTeam.get(teamOfProject.get(row.projectId) as string) as SeedData['cycles'][number][];
+    const when = (row.createdAt as Date).getTime();
+    const found = own[Math.min(Math.floor((when - START) / cycleLengthMs), own.length - 1)];
+    return found ? { ...row, cycleId: found.id } : row;
+  });
+
+  // Relations, between issues of one project, so whoever sees one sees the other. `blocks` goes from the earlier issue
+  // to the later one and `duplicate_of` from the later one to the earlier one, so no chain of either type loops back.
+  const issueRelations: SeedData['issueRelations'][number][] = [];
+  const related = new Set<string>();
+  const byProject = new Map<string, SeedData['issues'][number][]>();
+  for (const row of issues) byProject.set(row.projectId, [...(byProject.get(row.projectId) ?? []), row]);
+  for (const [projectId, own] of byProject) {
+    const wanted = Math.round((own.length * RELATED_PERCENT) / 100);
+    for (let made = 0, tries = 0; made < wanted && tries < wanted * 5 && own.length > 1; tries++) {
+      const second = extra.between(1, own.length - 1);
+      const first = extra.int(second);
+      const [earlier, afterIssue] = [own[first], own[second]] as [(typeof own)[number], (typeof own)[number]];
+      const pair = `${earlier.id}/${afterIssue.id}`;
+      if (related.has(pair)) continue;
+      related.add(pair);
+      const type = extra.weighted<'blocks' | 'related' | 'duplicate_of'>([
+        [50, 'blocks'],
+        [35, 'related'],
+        [15, 'duplicate_of'],
+      ]);
+      // `blocks`: the earlier issue blocks the later one. `duplicate_of`: the later one repeats the earlier one.
+      const [issueId, relatedIssueId] =
+        type === 'related'
+          ? earlier.id < afterIssue.id
+            ? [earlier.id, afterIssue.id]
+            : [afterIssue.id, earlier.id]
+          : type === 'blocks'
+            ? [earlier.id, afterIssue.id]
+            : [afterIssue.id, earlier.id];
+      issueRelations.push({
+        id: extraId(),
+        workspaceId,
+        issueId,
+        relatedIssueId,
+        type,
+        createdBy: extra.pick(viewers.get(projectId) as string[]),
+        createdAt: afterIssue.createdAt as Date,
+      });
+      made++;
+    }
+  }
+
+  // Notifications for the owner, whom the measurements sign in as, and for the first member: what the other people of
+  // each issue did, as the rules of #434 would have told them. Read for most, unread for the rest. `emailed_at` is set
+  // so the digest job has nothing to send.
+  const issueById = new Map(issues.map((row) => [row.id, row]));
+  const notifications: SeedData['notifications'][number][] = [];
+  const subscriptions: SeedData['issueSubscriptions'][number][] = [];
+  for (const [index, wanted] of [OWNER_NOTIFICATIONS, MEMBER_NOTIFICATIONS].entries()) {
+    const recipient = people[index] as (typeof people)[number];
+    const sees = (issueId: string) =>
+      (viewers.get(issueById.get(issueId)?.projectId as string) as string[]).includes(recipient.id);
+    const candidates: Omit<NewNotification, 'id' | 'workspaceId' | 'userId' | 'readAt' | 'emailedAt'>[] = [];
+    for (const row of comments) {
+      if (row.authorId !== recipient.id && sees(row.issueId)) {
+        candidates.push({
+          issueId: row.issueId,
+          type: 'commented',
+          actorId: row.authorId,
+          commentId: row.id,
+          data: {},
+          createdAt: row.createdAt as Date,
+        });
+      }
+    }
+    for (const row of issues) {
+      if (!sees(row.id)) continue;
+      if (row.assigneeId === recipient.id && row.creatorId !== recipient.id) {
+        candidates.push({
+          issueId: row.id,
+          type: 'assigned',
+          actorId: row.creatorId,
+          data: {},
+          createdAt: row.createdAt as Date,
+        });
+      }
+      const actorId = row.assigneeId ?? row.creatorId;
+      if (row.status !== 'backlog' && actorId !== recipient.id) {
+        candidates.push({
+          issueId: row.id,
+          type: 'status_changed',
+          actorId,
+          data: { from: 'backlog', to: row.status },
+          createdAt: row.updatedAt as Date,
+        });
+      }
+    }
+    const subscribedTo = new Set<string>();
+    for (const entry of extra.sample(candidates, wanted)) {
+      const unread = extra.chance(UNREAD_PERCENT / 100);
+      const createdMs = (entry.createdAt as Date).getTime();
+      notifications.push({
+        id: extraId(),
+        workspaceId,
+        userId: recipient.id,
+        ...entry,
+        readAt: unread ? null : iso(createdMs + extra.between(1, 48) * 60 * 60 * 1000),
+        emailedAt: iso(createdMs),
+      });
+      if (!subscribedTo.has(entry.issueId) && extra.chance(0.5)) {
+        subscribedTo.add(entry.issueId);
+        subscriptions.push({
+          id: extraId(),
+          userId: recipient.id,
+          issueId: entry.issueId,
+          subscribed: true,
+          createdAt: iso(createdMs),
+        });
+      }
+    }
+  }
+  // Newest last, as they were made.
+  notifications.sort((a, b) => (a.createdAt as Date).getTime() - (b.createdAt as Date).getTime());
+
   // The next number of each project: one more than the highest alias (`project.next_issue_number`).
   const projectsWithCounters = projects.map((row) => ({ ...row, nextIssueNumber: (counters.get(row.id) ?? 0) + 1 }));
 
@@ -553,16 +737,20 @@ export function generateSeed(options: SeedOptions = DEFAULT_SEED_OPTIONS): SeedD
     },
     users,
     workspaceMembers,
-    teams,
+    teams: seededTeams,
     teamMembers,
     projects: projectsWithCounters,
     projectMembers,
     labels,
-    issues,
+    issues: seededIssues,
     issueAliases,
     issueLabels,
     assignmentMarkers,
     comments,
     activityEvents,
+    cycles,
+    issueRelations,
+    notifications,
+    issueSubscriptions: subscriptions,
   };
 }

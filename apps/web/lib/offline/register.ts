@@ -1,0 +1,99 @@
+/**
+ * The page's side of the shell worker (#457, docs/guides/offline-shell.md): register it, tell it what this page
+ * loaded, and delete what it kept. Nothing here throws: a browser without service workers, or a blocked one, is an app
+ * that still works online.
+ */
+import type { WarmMessage } from './worker';
+
+/** The caches of the shell worker start with this (`worker.ts`); sign-out deletes every one of them (`removeShell`). */
+export const SHELL_CACHE_PREFIX = 'thrustq-shell-';
+
+type RegisterOptions = {
+  /** For tests. Defaults to `production`: development has hot reloading, which a kept page would fight. */
+  enabled?: boolean;
+  container?: Pick<ServiceWorkerContainer, 'register' | 'ready'> | null;
+  /** For tests. The page's address and what it loaded so far. */
+  page?: () => { url: string; resources: readonly string[] };
+};
+
+/** The built files this page loaded: the worker keeps them, so the page opens without the network. */
+export function warmMessage(url: string, resources: readonly string[], origin: string): WarmMessage {
+  const assets = resources.filter((name) => {
+    try {
+      const resource = new URL(name, origin);
+      return resource.origin === origin && resource.pathname.startsWith('/_next/static/');
+    } catch {
+      return false;
+    }
+  });
+  return { type: 'warm', url, assets: [...new Set(assets)] };
+}
+
+const browserPage = () => ({
+  url: window.location.href,
+  resources: performance.getEntriesByType('resource').map((entry) => entry.name),
+});
+
+function browserContainer(): ServiceWorkerContainer | null {
+  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+}
+
+/**
+ * Registers the worker, and once it is active tells it this page, so the first visit is kept too (a worker does not
+ * see the files its own first page loaded). Call it for someone whose session is confirmed: the shell is for the signed-in.
+ * Returns whether it started.
+ */
+export async function registerShellWorker({
+  enabled = process.env.NODE_ENV === 'production',
+  container = browserContainer(),
+  page = browserPage,
+}: RegisterOptions = {}): Promise<boolean> {
+  if (!enabled || !container) return false;
+  try {
+    // `updateViaCache: 'none'`: the browser asks the server for the script on every check, so a new deploy is seen.
+    await container.register('/sw.js', { scope: '/', updateViaCache: 'none' });
+    const { active } = await container.ready;
+    const { url, resources } = page();
+    active?.postMessage(warmMessage(url, resources, new URL(url).origin));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+type Storage = Pick<CacheStorage, 'keys' | 'delete'>;
+type Registrations = {
+  getRegistrations(): Promise<readonly Pick<ServiceWorkerRegistration, 'active' | 'unregister'>[]>;
+};
+
+/**
+ * Takes the shell out of this browser: unregisters the worker and deletes every cache it made. Sign-out calls it with
+ * the local copy (ADR 0002 point 3). The worker goes first and the caches after it, because a worker that still
+ * controls the next page (the sign-in screen) would keep its built files again. The next sign-in registers it anew.
+ * Resolves when it is done; never rejects, and does nothing where there are no workers or caches (jsdom, an old browser).
+ */
+export async function removeShell(
+  storage: Storage | undefined = globalThis.caches,
+  container: Registrations | null = browserContainer(),
+) {
+  try {
+    const registrations = (await container?.getRegistrations()) ?? [];
+    const ours = registrations.filter((registration) => {
+      try {
+        return new URL(registration.active?.scriptURL ?? '').pathname === '/sw.js';
+      } catch {
+        return false;
+      }
+    });
+    await Promise.all(ours.map((registration) => registration.unregister()));
+  } catch {
+    // Blocked: the worker is gone with the caches below, or it never was.
+  }
+  if (!storage) return;
+  try {
+    const names = await storage.keys();
+    await Promise.all(names.filter((name) => name.startsWith(SHELL_CACHE_PREFIX)).map((name) => storage.delete(name)));
+  } catch {
+    // Storage blocked: the worker could not have kept anything either.
+  }
+}

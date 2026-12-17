@@ -1,15 +1,27 @@
+import { isMentionUserId, MENTION_SCHEME } from '@thrustq/shared';
 import type { Root, RootContent } from 'mdast';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cx } from '../lib/cx';
 
 /** The heading level a Markdown `#` becomes; deeper levels follow and stop at `h6`. */
 export type MarkdownHeadingLevel = 2 | 3 | 4 | 5 | 6;
 
+/** The current names of the people a text mentions, by user id (lower case). `useMentionNames` makes it. */
+export type MentionNames = Readonly<Record<string, string>>;
+
+/** What a mention of someone the person's copy doesn't know shows: no name, and not the one the writer typed. */
+export const UNKNOWN_PERSON = 'Unknown person';
+
 type Props = {
   /** The stored Markdown (ADR 0001 rule 8). Written by other people: never trusted. */
   children: string;
+  /**
+   * Who the mentions of the text are (P9: `[@Name](mention:<user id>)`). A mention shows `@` and the person's name here,
+   * never the name stored in the text; an id that is not here shows "Unknown person".
+   */
+  mentions?: MentionNames;
   /**
    * The page already has its `h1` (the issue title) and the section headings, so a `#` in a
    * description must not become a second `h1`. Default 3: under the `h2` of the description or comment region.
@@ -68,6 +80,26 @@ export function safeUrl(url: string): string {
   return safeProtocol.test(url.slice(0, colon)) ? url : '';
 }
 
+/**
+ * The URL filter of the renderer: `safeUrl`, and also the target of a mention, `mention:<user id>`, for a link and for
+ * nothing else (an image's `src` never is one). Anything after `mention:` that is not a user id is dropped, like any
+ * other scheme.
+ */
+const markdownUrl: UrlTransform = (url, key, node) =>
+  key === 'href' &&
+  node.tagName === 'a' &&
+  url.startsWith(MENTION_SCHEME) &&
+  isMentionUserId(url.slice(MENTION_SCHEME.length))
+    ? url
+    : safeUrl(url);
+
+/** The user id of a mention link, in lower case, or `null` for any other link. */
+function mentionIdOf(href: string | undefined): string | null {
+  if (!href?.startsWith(MENTION_SCHEME)) return null;
+  const id = href.slice(MENTION_SCHEME.length);
+  return isMentionUserId(id) ? id.toLowerCase() : null;
+}
+
 function isExternal(href: string) {
   return /^(https?:)?\/\//i.test(href);
 }
@@ -100,7 +132,41 @@ function remarkFootnotesAsText() {
   };
 }
 
+type LinkLike = { type: string; url?: string; identifier?: string; children?: unknown[] };
+
+/**
+ * P9: a mention is `[@Name](mention:<user id>)` and shows the person's current name. This puts `@Name` (from `names`,
+ * else "Unknown person") in as the whole text of each such link, whatever the writer typed, so a stale or a hostile name
+ * is never shown. A reference-style link to a mention (`[x][1]`, `[1]: mention:<id>`) is the same link.
+ */
+function remarkMentions({ names }: { names: MentionNames }) {
+  return (tree: Root) => {
+    const definitions = new Map<string, string>();
+    const collect = (node: LinkLike) => {
+      if (node.type === 'definition' && node.identifier && node.url) definitions.set(node.identifier, node.url);
+      for (const child of node.children ?? []) collect(child as LinkLike);
+    };
+    collect(tree as LinkLike);
+
+    const label = (url: string) => [{ type: 'text', value: `@${names[mentionIdOf(url) ?? ''] ?? UNKNOWN_PERSON}` }];
+    const walk = (parent: { children?: unknown[] }) => {
+      const siblings = parent.children;
+      siblings?.forEach((child, index) => {
+        const node = child as LinkLike;
+        const url = node.type === 'linkReference' ? definitions.get(node.identifier ?? '') : node.url;
+        if ((node.type === 'link' || node.type === 'linkReference') && url !== undefined && mentionIdOf(url) !== null) {
+          siblings[index] = { type: 'link', url, children: label(url) };
+        } else {
+          walk(node);
+        }
+      });
+    };
+    walk(tree);
+  };
+}
+
 const remarkPlugins = [remarkGfm, remarkFootnotesAsText];
+const noNames: MentionNames = {};
 
 const headingStyles = [
   'text-section text-text-primary',
@@ -131,18 +197,39 @@ function Link({ href, title, children }: { href?: string; title?: string; childr
 const cellAlign = (style: ComponentPropsWithoutRef<'td'>['style']) =>
   style?.textAlign && { textAlign: style.textAlign };
 
+/**
+ * The link of a mention is not a link: it shows the person's name, as a chip of text, and goes nowhere (a mention never navigates).
+ * `remarkMentions` has already put the name in as the text of the link, so what the writer typed is not shown.
+ */
+function Anchor({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) {
+  if (mentionIdOf(href) !== null) {
+    // A chip (P9): `@Name` on `surface/selected` in `accent/text` (9.15 / 4.84), as the "New" chip. Not focusable: it goes
+    // nowhere. Its accessible name is its text, "@Ada Lovelace" (or "@Unknown person").
+    return (
+      <span className="rounded-4 bg-surface-selected px-4 py-px font-medium text-accent-text [box-decoration-break:clone]">
+        {children}
+      </span>
+    );
+  }
+  return (
+    <Link href={href} title={title}>
+      {children}
+    </Link>
+  );
+}
+
 const baseComponents: Components = {
+  a: ({ href, title, children }) => (
+    <Anchor href={href} title={title}>
+      {children}
+    </Anchor>
+  ),
   p: ({ children }) => <p>{children}</p>,
   strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
   em: ({ children }) => <em>{children}</em>,
   del: ({ children }) => <del>{children}</del>,
   br: () => <br />,
   hr: () => <hr className="border-border-default" />,
-  a: ({ href, title, children }) => (
-    <Link href={href} title={title}>
-      {children}
-    </Link>
-  ),
   // Images are never loaded (no uploads in the MVP, and a remote image would tell its host who read the issue).
   img: ({ src, alt }) => {
     const label = alt || (typeof src === 'string' ? src : '');
@@ -252,16 +339,16 @@ function componentsFor(level: MarkdownHeadingLevel): Components {
  * CommonMark + GFM (tables, strikethrough, task lists, autolinks) to React elements, never to an HTML
  * string. Raw HTML shows as the text that was typed, URLs pass `safeUrl`, only `allowedElements` render,
  * and each element gets only the props picked in its component. No hooks: works in server components.
- * `className` is for layout.
+ * A mention link (P9) shows the current name from `mentions`, as text, and goes nowhere. `className` is for layout.
  */
-export function Markdown({ children, headingLevel = 3, className }: Props) {
+export function Markdown({ children, mentions, headingLevel = 3, className }: Props) {
   return (
     <div className={cx('flex min-w-0 flex-col gap-12 break-words text-reading text-text-primary', className)}>
       <ReactMarkdown
-        remarkPlugins={remarkPlugins}
+        remarkPlugins={[...remarkPlugins, [remarkMentions, { names: mentions ?? noNames }]]}
         allowedElements={allowedElements}
         unwrapDisallowed
-        urlTransform={safeUrl}
+        urlTransform={markdownUrl}
         components={componentsFor(headingLevel)}
       >
         {children}

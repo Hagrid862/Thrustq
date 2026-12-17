@@ -34,8 +34,11 @@ export type Draft = {
   cycleId: string | null;
 };
 
-/** A draft with only what the opener decided: the project, and a status when a board column's "+" set one. */
-export function emptyDraft(projectId: string, status: IssueStatus = 'backlog'): Draft {
+/**
+ * A draft with only what the opener decided: the project, a status when a board column's "+" set one and a cycle when
+ * the button is on a cycle's page (#427).
+ */
+export function emptyDraft(projectId: string, status: IssueStatus = 'backlog', cycleId: string | null = null): Draft {
   return {
     title: '',
     description: '',
@@ -44,7 +47,7 @@ export function emptyDraft(projectId: string, status: IssueStatus = 'backlog'): 
     priority: 'none',
     assigneeId: null,
     labelIds: [],
-    cycleId: null,
+    cycleId,
   };
 }
 

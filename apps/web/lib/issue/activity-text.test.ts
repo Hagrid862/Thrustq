@@ -1,6 +1,7 @@
 import {
   type ActivityEventKind,
   activityEventKindSchema,
+  jobActivityKinds,
   mutationActivityKinds,
   mutationRegistry,
 } from '@thrustq/shared';
@@ -60,6 +61,15 @@ describe('activityText', () => {
     expect(text('cycle_changed', { from: null, to: gone })).toBe('added the issue to a cycle');
     expect(text('cycle_changed', { from: gone, to: null })).toBe('removed the issue from its cycle');
     expect(text('cycle_changed', { from: gone, to: CYCLE_2 })).toBe('changed the cycle');
+  });
+
+  it('reads the rollover of a cycle by the cycle it moved to, and "the next cycle" for one the copy does not hold', () => {
+    expect(text('cycle_rollover', { from: CYCLE_2, to: CYCLE_3 })).toBe('moved to Launch (rollover)');
+    expect(text('cycle_rollover', { from: CYCLE_3, to: CYCLE_2 })).toBe('moved to Cycle 2 (rollover)');
+    expect(text('cycle_rollover', { from: CYCLE_2, to: '01939000-0000-7000-8000-0000000000e9' })).toBe(
+      'moved to the next cycle (rollover)',
+    );
+    expect(text('cycle_rollover', {})).toBe('moved to the next cycle (rollover)');
   });
 
   it('reads the assignee changes, the lost access one included', () => {
@@ -167,6 +177,7 @@ describe('the Activity wording and the mutation registry', () => {
     due_date_changed: { from: '2026-12-01', to: '2026-12-02' },
     parent_changed: { from: null, to: PARENT },
     cycle_changed: { from: null, to: CYCLE_2 },
+    cycle_rollover: { from: CYCLE_2, to: CYCLE_3 },
     moved: {},
     relation_added: { type: 'blocks' },
     relation_removed: { type: 'blocked_by' },
@@ -185,7 +196,14 @@ describe('the Activity wording and the mutation registry', () => {
         expect(sentence).not.toMatch(/undefined|null|\[object|[0-9a-f]{8}-[0-9a-f]{4}/);
       }
     }
-    // Every kind a mutation can write was checked, and every kind there is belongs to some mutation.
+    // The kinds a job writes (the rollover) have no mutation, so they are checked here with the same rules.
+    for (const kind of jobActivityKinds) {
+      const sentence = text(kind, samples[kind]);
+      checked.add(kind);
+      expect(sentence, `a job writes ${kind}`).toMatch(/^[a-z][^<>{}]+$/);
+      expect(sentence).not.toMatch(/undefined|null|\[object|[0-9a-f]{8}-[0-9a-f]{4}/);
+    }
+    // Every kind a mutation or a job can write was checked, and every kind there is belongs to one of them.
     expect([...checked].sort()).toEqual([...activityEventKindSchema.options].sort());
   });
 

@@ -107,6 +107,7 @@ describe('token reach, the static guard', () => {
         'POST /api/workspaces/{workspaceId}/labels: read_write',
         'GET /api/workspaces/{workspaceId}/teams: read',
         'GET /api/workspaces/{workspaceId}/projects: read',
+        'GET /api/workspaces/{workspaceId}/cycles: read',
         'GET /api/workspaces/{workspaceId}/members: read',
         'GET /api/workspaces/{workspaceId}/labels: read',
         'GET /api/workspaces/{workspaceId}/statuses: read',
@@ -120,6 +121,9 @@ describe('token reach, the static guard', () => {
         'POST /api/issues/{idOrKey}/comments: read_write',
         'POST /api/issues/{idOrKey}/relations: read_write',
         'DELETE /api/issues/{idOrKey}/relations/{relationId}: read_write',
+        // The Inbox (#439): reading it for any token, marking read for a `read_write` token.
+        'GET /api/workspaces/{workspaceId}/notifications: read',
+        'POST /api/notifications/read: read_write',
       ].sort(),
     );
   });
@@ -173,6 +177,7 @@ describe.runIf(hasTestDatabase)('token reach, against the running API', () => {
       union all select 'project', count(*) from project
       union all select 'session', count(*) from session
       union all select 'api_token', count(*) from api_token
+      union all select 'webhook', count(*) from webhook
       union all select 'sign_in_request', count(*) from sign_in_request
       order by 1`);
     return rows;

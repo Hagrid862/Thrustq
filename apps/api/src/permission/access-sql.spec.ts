@@ -65,6 +65,18 @@ const allowed: Record<string, string> = {
     "names the leak fixture's people (`teamMember`) as the viewer who sees the public project only",
   'sync/handlers/issue-relation.spec.ts':
     "names the leak fixture's people (`teamMember`, `projectMember`) as the viewers who see one side of a relation or both",
+  'sync/handlers/mention.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as who mentions and who is mentioned, and who can't see the private project",
+  'sync/handlers/notification.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as the owners of notifications and the viewers who see one project or both",
+  'sync/handlers/notify.spec.ts':
+    "names the leak fixture's people (`teamMember`, `projectMember`) as who assigns, comments and is told, and who can't see the private project",
+  'notification-digest/notification-digest.spec.ts':
+    'removes a person from their workspace to test that a person who left is not emailed',
+  'webhook/webhook-manual.spec.ts':
+    'demotes the creator of a webhook to test that another owner has to take it over before it can be turned on again',
+  'webhook/webhook-delivery.spec.ts':
+    'removes an owner from the workspace and demotes them to test that a webhook of someone who is no longer an owner is turned off',
   'sync/handlers/saved-view.spec.ts':
     "names the leak fixture's people, and removes a project member to test a view of a lost project",
   'seed/seed.ts': 'writes the seeded workspace, so it inserts the membership rows (no access decision)',

@@ -37,6 +37,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 | Command | What it does |
 | --- | --- |
 | `pnpm check` | Everything CI runs on the code: lint, types, tests, build, bundle budget |
+| `pnpm smoke` | The post-deploy smoke test of a running deployment: needs `SMOKE_BASE_URL` ([Smoke test](#smoke-test)). Not part of `pnpm check` |
 | `pnpm bundle-size` | Compare the built JavaScript with `apps/web/bundle-budget.json` (run after `pnpm build`; see [Performance](performance.md#bundle-budget)) |
 | `pnpm lint` / `pnpm format` | Biome, check / fix |
 | `pnpm typecheck` | TypeScript, all packages and the Railway file |
@@ -62,7 +63,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 `POST /api/auth/sign-in` sends the sign-in email (F1, D16). The API needs three settings for it:
 
 - `PUBLIC_APP_URL`: the origin people open, e.g. `https://thrustq.example.com` (the `web` domain). The link in the email points at `/sign-in/confirm` there. Required in production, where it must be `https` (the link carries the sign-in token); locally it defaults to `http://localhost:3000`.
-- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, nothing else. Outside production, leaving it unset uses a random key per process.
+- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)), and makes every webhook secret unreadable ([below](#webhooks)). Outside production, leaving it unset uses a random key per process.
 - `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in.
 
 Everyone else gets the invite-only answer and no email.
@@ -99,6 +100,8 @@ Sign-in requests are limited per address and per client IP, confirmations per cl
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
 
 The client IP: the API's peer is `web`, which passes `X-Forwarded-For` on unchanged, and Railway's edge writes the client's address at its end. So production on Railway uses `TRUSTED_PROXY_HOPS=1` (set in `.railway/railway.ts`). Locally, leave it at `0`: the header is ignored and every request counts as the connection's address. Never set it higher than the number of proxies in front of the API, or a client can choose its own address. A limit that counts everyone as one address means the value is too low.
+
+How that was checked (#142), by reading the code: `clientIp` (`apps/api/src/common/client-ip.ts`) takes the entry `TRUSTED_PROXY_HOPS` from the end of `X-Forwarded-For`, and only the sign-in, confirmation, invitation, unsubscribe and failed-token routes use it, always through that function and never the raw header. Tests: `client-ip.spec.ts` (the walk along the header), `sign-in-limits.spec.ts` (a real request with one trusted hop counts the forwarded address and ignores what the client wrote to its left; with none the header is ignored) and `apps/web/lib/api-proxy-forwarding.test.ts`. The last one pins the hop between `web` and `api`: Next's rewrite proxy (next 16.5.0, httpxy without `xfwd`) passes `X-Forwarded-For` on unchanged and only adds `X-Forwarded-Host`, so the entry Railway's edge wrote is still the last. If a Next upgrade changes that, the test fails. What no test can show is how Railway's edge writes the header; that stays the one-off live check in [needs-nikodem](../needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed).
 
 ## Security headers
 
@@ -203,6 +206,9 @@ What it writes, by default:
 | Issues | 1,000, weighted over the projects (the largest, `APP` and `API`, get about 200 each), in all six statuses and five priorities, 70 % assigned, about 8 % sub-issues (one level), 15 % of the open ones with a due date |
 | Comments | about 1,200: half the issues have none, a few have a thread of 7 to 12 |
 | Activity | about 3,900 entries: `issue_created`, `label_added`, `status_changed` and `comment_created` |
+| Cycles | 36: 12 a team, each 4 weeks (the longest allowed) from Monday 5 January 2026. **Every team has cycles turned off** ([P3](../roadmap-post-mvp.md#decisions): they stay readable): the hourly cycle job skips a team with cycles off, so it never rolls the seeded issues over, and the seed needs no clock. The cycle pages open by their address (`/seed/team/<id>/cycles`); "Current cycle" is not in the sidebar. 85 % of the issues are in the cycle of their team that holds their creation date |
+| Relations | about 80, 8 % of the issues on each project, between two issues of one project: `blocks` (50 %), `related` (35 %) and `duplicate_of` (15 %) |
+| Notifications | 600: 500 for the owner and 100 for Ben (`commented`, `assigned` and `status_changed`, about 30 % unread), each about an issue the person sees and none left for the email digest. Half of them come with a subscription of that person to the issue |
 
 Every person, assignee and commenter can see the project the issue is in (the [permission rule](../architecture/data-model.md#the-permission-rule)). Aliases, the project counters (`next_issue_number`), assignment markers and the change log are written as an `issue.create` would leave them, so a pull from nothing returns the whole workspace a person may see, and a pull from a cursor returns the same rows as changes. Each row is written through the change writer in one transaction: a failed seed leaves nothing behind.
 
@@ -220,7 +226,7 @@ pnpm --filter @thrustq/api seed --issues 5000 --seed 7 --reset
 
 Guards: the command refuses to run when `NODE_ENV=production` or a Railway variable (`RAILWAY_ENVIRONMENT`, `RAILWAY_PROJECT_ID`, …) is set, and when the database already has a person or a workspace (an error that names `--reset`). The production image contains the file, but a deployed service refuses it for those two reasons. `nest build` empties `dist`, so don't run it while `pnpm dev` is running.
 
-The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random source in `src/common/random.ts`; [Performance](performance.md#measured-success-criteria-6-and-7) says how it is used to measure the success criteria. `seed.spec.ts` checks that it is deterministic, that nobody is given a project they can't see, and that a pull as the owner returns every row.
+The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random source in `src/common/random.ts`; [Performance](performance.md#measured-success-criteria-6-and-7) says how it is used to measure the success criteria. `seed.spec.ts` checks that it is deterministic, that nobody is given a project they can't see, and that a pull as the owner returns every row. The cycles, relations, notifications and subscriptions ([#459](https://github.com/Hagrid862/Thrustq/issues/459)) are made after the issues, from a random source of their own (the seed mixed with a constant), so the 1,000 issues, their comments and their ids are exactly the ones the [performance guide](performance.md) was first measured on; only the `cycle_id` of the issues is new.
 
 ### Property-based sync tests
 
@@ -300,7 +306,27 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, and client mutation results older than 30 days. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, and notifications older than 90 days (P10). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+
+### The cycle job
+
+`cycle.rollover` (P1 and P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425), `apps/api/src/jobs/cycle-rollover.ts`) runs every hour at minute 7, UTC (`CYCLE_ROLLOVER_CRON`; not a variable), one run at a time. For every team with cycles on it:
+
+- **creates the missing cycles**, so the team has the current cycle and the next two (it lays out the same way as turning cycles on does, and writes nothing when everything is in place);
+- **moves the issues of every cycle that ended** and are not Done or Canceled to the next cycle (the running one, or on a day that belongs to no cycle the next to start), through the change writer, each with a `cycle_rollover` Activity entry whose actor is `team.cycle_settings_by` (the web app shows it as "Moved to Cycle 5 (rollover)"). Issues in archived projects stay where they are, and so does everything of a team with cycles off. It writes no notification.
+
+The day is the UTC date of the API's clock, so a run is at most an hour after a cycle ends. It is idempotent and catches up: a run after downtime creates every missing cycle and moves the issues of every cycle that ended meanwhile, to that cycle in one step, one entry per issue. On a day between two cycles (after a start day was changed) it only adds the cycles that are missing at the end and leaves the planned ones as they are. With several API instances, pg-boss claims each occurrence once, and the team row's lock keeps two runs that overlap from moving an issue twice. Each team has its own transactions (500 issues at most in one), so a team that fails doesn't hold back the others: the failure is logged and the run ends as failed, and pg-boss retries it (twice, then the next hour's run). A team that has cycles on but no `cycle_settings_by` (it is set whenever cycles are turned on) gets its cycles but no rollover, and a warning in the log.
+
+### The notification email digest
+
+`notification.email-digest` (P11, [#445](https://github.com/Hagrid862/Thrustq/issues/445)) runs every 5 minutes (`*/5 * * * *`, `DIGEST_CRON` in `src/notification-digest/digest.job.ts`; not a variable). It emails each person at most one digest per 15 minutes, listing the notifications that are **unread, not yet emailed, at least 15 minutes old** and whose **type has the email switch on** (the person's row for that workspace and type, else the default of P11: on for `assigned` and `mentioned`). Per row it says the issue ID and title, what happened ("Ada commented") and a link; never comment text.
+
+- **One email per person, grouped by workspace.** Switches are per workspace and the digest is per person, so rows of every workspace the person is in go in one email, one group each with its own Inbox link and unsubscribe links.
+- **A row is looked at again at send time:** the person must still see its issue (P8, the visibility view), its type must still have email on, it must still be unread. A row that fails stays as it is and is not marked.
+- **At most once.** Per person, one transaction takes a lock, checks the 15-minute pause (no row of the person was emailed less than 15 minutes ago), locks up to 50 rows and sets `emailed_at`; the email goes out after the commit. A retry of the job or a second API instance never selects those rows again. If the send fails, the rows are put back and the next run (5 minutes later) tries again, with no limit on attempts (a row stops being tried when it is read, when it is 24 hours old, or when the cleanup deletes it). If the process dies between the commit and the send, that email is lost. A notification that stays unread for days is emailed once and never again.
+- **Only recent rows.** A notification older than 24 hours is never emailed, so the first run after a deploy, or a person turning an email switch on, does not email a backlog. More than 50 ready rows go in the next digest.
+- **In development** the email, with its `List-Unsubscribe` headers, is written to the API's log (local transport); the unsubscribe links point at `PUBLIC_APP_URL`. Without `SIGN_IN_CODE_SECRET` the key of the links is random per process, so a link in an email from before a restart stops working.
+- **Unsubscribe.** Every link carries a signed token (`v1.<user>.<workspace or all>.<type or all>.<MAC>`). The MAC is HMAC-SHA-256, keyed with a key derived (HKDF-SHA-256) from `SIGN_IN_CODE_SECRET` with its own purpose label, so no new variable is needed and the key differs from the sign-in code key and from the webhook key (#440). The body's links open `/unsubscribe#token=…` (the token in the fragment), whose button POSTs it; the `List-Unsubscribe` header's URL is `POST /api/notifications/unsubscribe?token=…`, which a mail provider calls with `List-Unsubscribe=One-Click` (RFC 8058). The route is public (no session, no API token is read), POST only (a GET changes nothing, since mail scanners open links), limited to 300 requests per IP and 10 minutes, and answers 404 to any token the API did not sign. It turns the **email** switch off for the person and scope in the token and records a `notification_preference` change; it never touches the in-app switch.
 
 ### In tests
 
@@ -344,9 +370,9 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 - A test that finds a real bug in the app fixes it in the same pull request, with a test of its own.
 - **A new screen or state a spec reaches is checked with axe** (#217, below).
 - Helpers that need no browser (the log parser) have Vitest tests next to them and run with `pnpm test`.
-- **Connection loss has two simulations** (`support/connection.ts`): `goOffline(context)` is a real drop (`navigator.onLine` is false, the `offline` event fires, every request fails), and `blockSync(context)` is a flaky connection (pages load, every `/api/sync/*` request fails, the browser still says it is online). The app has no service worker, so a page that is not loaded yet cannot be opened offline and an offline reload fails: a test that reloads or closes the tab uses `blockSync`, and one that goes offline works on the page it is already on. Closing a tab is `page.close()` and a new page of the same context: the local database and its queue belong to the context.
+- **Connection loss has two simulations** (`support/connection.ts`): `goOffline(context)` is a real drop (`navigator.onLine` is false, the `offline` event fires, every request fails), and `blockSync(context)` is a flaky connection (pages load, every `/api/sync/*` request fails, the browser still says it is online). The app has a service worker that keeps the pages of the workspace ([offline shell](offline-shell.md), #457), so after `expectShellKept(page)` (`support/shell.ts`) a page that was opened online reloads or opens in a new tab offline; a page not opened yet cannot. A test that closes the tab and opens it again with the queue still full uses `blockSync`, which keeps the page loadable and the browser online. Closing a tab is `page.close()` and a new page of the same context: the local database and its queue belong to the context.
 
-**Accessibility checks (axe).** `support/axe.ts` runs [axe-core](https://github.com/dequelabs/axe-core) (`@axe-core/playwright`) with the WCAG 2.0 to 2.2 A and AA rules on the screen as it is, once in the light mode and once in the dark mode (`page.emulateMedia({ colorScheme })`, the app follows `prefers-color-scheme`), and fails the test on any **serious or critical** finding. Minor and moderate ones are not failures; the [testing checklist](../design/accessibility.md#testing-checklist) reviews them. `tests/accessibility.spec.ts` walks the sign-in screens, the first run and the workspace (list, board, issue view, pickers, filters, command menu, create dialogs, settings, not found).
+**Accessibility checks (axe).** `support/axe.ts` runs [axe-core](https://github.com/dequelabs/axe-core) (`@axe-core/playwright`) with the WCAG 2.0 to 2.2 A and AA rules on the screen as it is, once in the light mode and once in the dark mode (`page.emulateMedia({ colorScheme })`, the app follows `prefers-color-scheme`), and fails the test on any **serious or critical** finding. Minor and moderate ones are not failures; the [testing checklist](../design/accessibility.md#testing-checklist) reviews them. `tests/accessibility.spec.ts` walks the sign-in screens, the first run and the workspace (list, board, issue view, relations and sub-issues, pickers, filters with any or all, "is not" and the new fields, saved views, command menu, create dialogs, settings, API tokens, not found) and the unsubscribe page. The specs of the post-MVP screens scan their own: the Inbox (`inbox.spec.ts`), cycles (`cycles.spec.ts`), notification preferences (`notification-preferences.spec.ts`) and the `@` picker (`mention-picker.spec.ts`); [the accessibility checklist](../design/accessibility-checklist.md#the-screens-added-after-the-mvp) lists which screen is in which spec. `tests/bulk-edit.spec.ts` does bulk edit from the keyboard alone (the list and the board) and scans both with issues selected, and a picker over three issues.
 
 - A new spec that reaches a new screen or state calls `await expectNoSeriousAxeViolations(page, 'Name of the screen')` there. The name is what the failure message shows. The failure is soft, so one run lists the findings of every screen; each finding gives the rule, the impact, the colour mode, the element's selector and HTML, and the rule's help page.
 - Fix a finding in the app, in the same pull request. No axe rule is disabled now. `label-content-name-mismatch` (Label in Name, WCAG 2.5.3, #391) is on: a control's name starts with its visible text. A decorative shortcut hint is drawn by a pseudo-element with an empty text alternative (`ShortcutHint`), and a group header's name is "In Progress 0 issues". Disabling a rule needs a reason next to it in `support/axe.ts`.
@@ -361,11 +387,13 @@ CI runs the suite in the `e2e` job, next to `check` and `images`, with traces ke
 
 | Job | Time | Of which |
 | --- | --- | --- |
-| `e2e` | about 2.5 to 3 min | install and browser 30 s, build and start the images 80 s, the tests 40 s |
-| `check` (for comparison) | about 3.5 min | tests 2.5 min |
+| `e2e` | about 8 min (2026-12-16, 43 tests; 2.5 to 3 min on 2026-12-13 with 14 tests) | install and browser 30 s, build and start the images 80 s, the tests the rest |
+| `check` (for comparison) | about 6 to 7.5 min (2026-12-16; 3.5 min on 2026-12-13) | tests the most of it |
 | `images` (for comparison) | about 1 min | |
 
-The jobs run side by side, so a pull request waits for `check`, the slowest, and the suite adds nothing to the wait for now. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each (14 tests: 40 s).
+**Since the post-MVP screens** (2026-12-16, [#459](https://github.com/Hagrid862/Thrustq/issues/459)): the suite has 43 tests and takes 3.6 minutes whole on a fast laptop with the images already running (3.3 minutes with 38 tests, before this branch was rebased onto the newer `dev`). The tests of #459 add about 12 seconds on that machine: the unsubscribe test 2 s, the saved view, the new filter fields and the tokens page in the workspace walk 7 s, the empty cycle page and the cycle filter 3 s; they use no extra first run. In CI the first run of the pull request took `e2e` 8 min 3 s, `check` 7 min 17 s and `images` 1 min 27 s (the run of #528: `e2e` 7 min 40 s, `check` 6 min 1 s); update the table when the suite grows again.
+
+The jobs run side by side, so a pull request waits for `e2e`, now the slowest (`check` is close), and the suite adds a little to the wait. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each (14 tests: 40 s).
 
 ## CI
 
@@ -395,6 +423,44 @@ GitHub holds the code, the pull requests and CI. The issues move from GitHub Iss
 
 Otherwise the job fails and its log says what to add. Editing the body re-runs only this check, not the build. The check is a reminder, not proof: the key pattern also matches `UTF-8` or `SHA-256`, and the reviewer reads the body. The body reaches the script through an environment variable (`PR_BODY`), never inside the shell command, because it is text from whoever opened the pull request. To try it: `PR_BODY='Closes #1' node scripts/check-pr-body/src/main.ts`. Tests: `pnpm --filter @thrustq/check-pr-body test` (part of `pnpm check`). Nobody has to make the check required; Nikodem may add it to the branch protection of `dev` ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)).
 
+## Production variables
+
+Every variable a deployment reads. Set the ones marked **you** in the Railway dashboard (or `railway variables`); `.railway/railway.ts` sets the rest and marks yours with `preserve()`, so `railway config apply` never overwrites them. The API refuses to start in production when a required one is missing or bad, and its log names the variable, never the value. `.env.example` lists the same names, and a test (`scripts/smoke/src/variables.test.ts`) fails when a name in the config, the Railway file or the backup script is missing from it or from this guide.
+
+| Service | Variable | Set by | What it is |
+| --- | --- | --- | --- |
+| `api` | `NODE_ENV` | the image | `production`. Turns on the production checks below. |
+| `api` | `PORT` | `railway.ts` | `3001`. |
+| `api` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. Required. |
+| `api` | `RESEND_API_KEY`, `EMAIL_FROM` | **you** | The mail provider ([Email](#email-resend)). Required; `MAIL_TRANSPORT` defaults to `resend` and `local` is refused. |
+| `api` | `PUBLIC_APP_URL` | **you** | The `web` domain, `https`, an origin only ([Sign-in](#sign-in)). Required. |
+| `api` | `SIGN_IN_CODE_SECRET` | **you** | The HMAC key, 32 characters or more, made once ([Sign-in](#sign-in)). Required. Also the root of the keys of the unsubscribe links and of the webhook secrets: changing it rotates every webhook secret ([Webhooks](#webhooks)). |
+| `api` | `SIGN_IN_ALLOWLIST` | **you** | Optional. Addresses that may sign in and create a workspace without an invitation (D17). Your own belongs here. |
+| `api` | `TRUSTED_PROXY_HOPS` | `railway.ts` | `1` ([Rate limits](#rate-limits)). Required. |
+| `api` | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts` | `30`, the time between SIGTERM and SIGKILL ([Background jobs](#settings)). |
+| `api` | `LOG_LEVEL`, `MAIL_TRANSPORT`, `SIGN_IN_EMAIL_INTERVAL_SECONDS`, `SIGN_IN_EMAIL_LIMIT`, `SIGN_IN_EMAIL_WINDOW_MINUTES`, `SIGN_IN_IP_LIMIT`, `SIGN_IN_IP_WINDOW_MINUTES`, `SIGN_IN_CONFIRM_IP_LIMIT`, `PERSON_REQUEST_LIMIT`, `JOBS_RUNNER`, `JOBS_STOP_TIMEOUT_SECONDS`, `CLEANUP_CRON`, `CLEANUP_TIME_ZONE` | nobody | Optional, with defaults that production uses ([Rate limits](#rate-limits), [Background jobs](#settings)). Set one only to change it. |
+| `api`, `web`, `db-backup` | `RAILWAY_DOCKERFILE_PATH` | `railway.ts` | The Dockerfile each service builds. |
+| `web` | `API_URL` | `railway.ts` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001`, read when `web` is built (`next.config.ts`). |
+| `db-backup` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. |
+| `db-backup` | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | **you** | The R2 bucket the dumps go to ([backups](backups.md#variables-of-the-db-backup-service)). Required. |
+| `db-backup` | `BACKUP_AGE_RECIPIENT`, `BACKUP_ALLOW_UNENCRYPTED` | **you** | Encrypt the dump, or say plain text is fine. One of them is required. |
+| `db-backup` | `R2_ENDPOINT`, `BACKUP_PREFIX` | nobody | Optional. The endpoint is made from `R2_ACCOUNT_ID`; the prefix of the dump names is `daily`. |
+
+The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `api` and nothing else.
+
+## Webhooks
+
+> Issues: [#440](https://github.com/Hagrid862/Thrustq/issues/440) and [#443](https://github.com/Hagrid862/Thrustq/issues/443), decisions P12 to P14 of the [post-MVP roadmap](../roadmap-post-mvp.md#decisions). The routes are in the [API guide](api.md#webhooks), what is delivered and how a receiver checks it in the [webhooks guide](webhooks.md), and the data in the [data model](../architecture/data-model.md).
+
+- **No new variable.** The signing secret of a webhook is stored encrypted (AES-256-GCM). The key is derived (HKDF-SHA-256) from `SIGN_IN_CODE_SECRET` with a purpose label of its own (`thrustq webhook-secret v1`), so it differs from the sign-in code key and from the unsubscribe key. Production already requires `SIGN_IN_CODE_SECRET`.
+- **Rotating `SIGN_IN_CODE_SECRET` rotates every webhook secret (P14).** The key changes, so no stored secret can be decrypted any more: the old ciphertexts fail to open (they never open to a wrong value). Delivery treats such a webhook as one it cannot sign for: **it turns it off** (`enabled: false`, `disabledReason` says the secret can't be read), sends nothing, and emails the workspace's owners. After changing the variable, an owner opens **Webhooks** in the workspace menu and chooses **Rotate secret** (or calls `POST /api/webhooks/{id}/rotate-secret`) for **each** webhook and gives the new secret to its receiver. Webhooks are not lost: their url, events and team stay. There is no way to read the old secrets back, so there is nothing to migrate. Plan the change together with the receivers.
+- **Outside production without `SIGN_IN_CODE_SECRET`** the key is random per process: a secret made before a restart can't be read afterwards. Set the variable in `.env` to keep webhooks across restarts in development.
+- **The url rule at save time:** `https`, at most 2,048 characters, and `http://localhost` when `NODE_ENV` is not `production`.
+- **Delivery runs inside the API** (#443): the scheduled job `webhook.dispatch` (pg-boss, every 10 seconds, one run at a time across every API instance) reads the change log after each webhook's cursor, queues `webhook_delivery` rows, sends the due ones (8 requests in flight at most across webhooks, one per webhook, 10 seconds each) and records the result. It needs the job runner (`JOBS_RUNNER` is on by default outside tests) and **no new variable**. A deploy or a restart loses nothing: a request that was in flight keeps its lease (2 minutes) and is sent again after it, so a receiver may see an event twice (it deduplicates on the `id` of the body, [the guide](webhooks.md#the-events)). Several instances are fine: the job is a singleton and every row is claimed with a lease.
+- **The network.** The API must be able to reach the public internet on any port of the receivers' addresses over `https`. It refuses private, loopback, link-local, CGNAT, metadata and Railway-internal addresses itself, at every attempt ([the rules](webhooks.md#which-addresses-thrustq-will-call-the-ssrf-guard)), so no firewall rule is needed for that, but an egress filter on the platform is a second line. **Outside production** (`NODE_ENV` is not `production`) loopback is allowed for `http://localhost` receivers, which is a request to the API's own machine: every deployed environment, a preview or a staging copy included, must run the image's `NODE_ENV=production`, which never allows it. The request ignores `HTTP_PROXY` and similar variables.
+- **Email.** When the server turns a webhook off, the owners are emailed through the same transport as every other email (`MAIL_TRANSPORT`, [Email](#email)); the email names the host, never the whole address.
+- **Looking at it.** `webhook_delivery` has one row per attempt: `status_code`, a fixed `error` (`http_500`, `timeout`, `connection_refused`, `tls_error`, `blocked:address_not_allowed`, or `skipped:…` when nothing was sent because the owner can't see the issue, the comment is gone or the webhook is off), `duration_ms`, `next_attempt_at` (null once delivered or given up). The log of the API says that a webhook was turned off, by id. It never holds a secret, a signature, a body or an answer. The rows are not deleted by the cleanup job yet.
+
 ## Secrets
 
 - Local: `.env`, ignored by git. `.env.example` lists the names.
@@ -420,6 +486,42 @@ The Railway file type-checks but has not been applied to a real project. If `pla
 
 Railway's older `railway.json` files are deprecated and new services can't use them ([Railway docs](https://docs.railway.com/config-as-code)), hence the TypeScript file.
 
+## Smoke test
+
+`pnpm smoke` is a script that checks a running deployment with a few requests and prints one line for each. Run it after a deploy, from your machine. It is not the `smoke` job of CI: that one starts the production images with `compose.smoke.yaml` and checks them before merge. This one checks the real deployment (#142).
+
+```bash
+SMOKE_BASE_URL=https://thrustq.example.com SMOKE_WEB_URL=https://thrustq.example.com pnpm smoke
+```
+
+| Variable | Needed | What it does |
+| --- | --- | --- |
+| `SMOKE_BASE_URL` | yes | The origin where `/api` answers. In production that is the **web** domain, because `api` has no public domain and `web` forwards `/api/*` to it. `https`, an origin only. |
+| `SMOKE_WEB_URL` | no | The web origin. Adds `web` (the page answers 2xx) and, when it differs from `SMOKE_BASE_URL`, `web-proxy` (`/api/health` through `web` reaches a healthy API). |
+| `SMOKE_EMAIL` | no, **off by default** | Adds `sign-in`: asks for a sign-in email for this address. **That sends a real email** and counts against the [rate limits](#rate-limits) of the address (one a minute) and the IP. The check passes on `email_sent` and fails on `invite_only`, so the address must be allowed to sign in (it can be your `SIGN_IN_ALLOWLIST` address). It does not read the inbox: look there yourself. |
+| `SMOKE_SESSION_COOKIE` | no, **off by default** | Adds `pull`: reads `GET /api/auth/me` for the person's workspace, then one `POST /api/sync/pull` from the start and checks the answer against the shared schema (`type: "changes"`). It reads and writes nothing else. Take the value from the browser's developer tools (Application, Cookies, `__Host-thrustq_session`) of a signed-in session, or sign in by hand and copy it. Use the token alone or `name=token`. |
+
+The checks, in order: `health` (`GET /api/health` is 200 and `database` is `ok`), `web`, `web-proxy`, `sign-in` and `pull`. A check that is not asked for says `skip` and why. A failing check does not stop the others. The exit code is 0 when everything that ran passed, 1 when a check failed, and 2 when a setting is wrong (nothing is sent then).
+
+```text
+smoke: API at https://thrustq.example.com, web at https://thrustq.example.com
+ok    health      HTTP 200, database ok (84 ms)
+ok    web         GET / answers HTTP 200 (61 ms)
+skip  web-proxy   SMOKE_BASE_URL is already the web origin
+skip  sign-in     SMOKE_EMAIL is not set; set it to send a real sign-in email to that address
+skip  pull        SMOKE_SESSION_COOKIE is not set; set it to run one sync pull
+smoke: 2 passed, 0 failed, 3 skipped
+```
+
+Secrets:
+
+- The cookie and the address are read from the environment, never from an argument, and are not printed. Set the cookie with `read -rs SMOKE_SESSION_COOKIE && export SMOKE_SESSION_COOKIE`, so it is not in the shell history.
+- A line holds a status, a name and a short reason. No response body is printed, and anything that would repeat the cookie or the address is replaced with `[redacted]`.
+- With `SMOKE_EMAIL` or `SMOKE_SESSION_COOKIE` set, `SMOKE_BASE_URL` must be `https` (plain `http` only for `localhost`), and the script follows no redirect of the API, so neither goes anywhere else.
+- A session cookie works like a password for its 30 days. Sign out in the browser when you are done (that revokes it), or use a session you made for this.
+
+Not covered: that migrations are current. `GET /api/health` answers only whether the database does, so a deploy whose pre-deploy step failed is caught by Railway (the deploy stops) and not by this script. The first check after a deploy is therefore the deployment's status in Railway; this script shows it is serving.
+
 ## Email (Resend)
 
 The API's `mail/` module has two transports, chosen by `MAIL_TRANSPORT`:
@@ -430,6 +532,6 @@ The API's `mail/` module has two transports, chosen by `MAIL_TRANSPORT`:
 Production refuses to start with `local`, or without `RESEND_API_KEY` and `EMAIL_FROM`. So set both **before the first deploy** of `api`:
 
 1. Create a Resend account.
-2. Add a domain you own, and add the DNS records Resend shows (SPF, DKIM). Leave click tracking off (the default): it would send the sign-in link through a redirect.
+2. Add a domain you own, and add the DNS records Resend shows (SPF, DKIM). Leave click tracking off (the default): it would send the sign-in link, and the links in the notification email that carry a token in `#token=…` (the unsubscribe page's), through a redirect that hands the whole link to the tracking server. RFC 8058 wants the `List-Unsubscribe` and `List-Unsubscribe-Post` headers of the notification digest covered by the DKIM signature: after the first real digest, look at the received message's `DKIM-Signature` header and check that its `h=` tag lists both ([needs-nikodem](../needs-nikodem.md)); Gmail and Yahoo show the one-click unsubscribe button only then.
 3. Create an API key with sending access only.
 4. Set `RESEND_API_KEY` and `EMAIL_FROM` on the `api` service in Railway. To send real email from your machine, add both and `MAIL_TRANSPORT=resend` to your local `.env`.

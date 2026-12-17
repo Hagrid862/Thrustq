@@ -56,6 +56,15 @@ const relations = pull('1043', [
   upsert('issue_relation', rows.issueRelation(id('df'), ISSUE_WEB, ISSUE_WEB_TWO, 'related')),
 ]);
 
+/** Ana's notification and subscription for each of WEB-1 and SEC-1, and her switches, which are about no issue. */
+const notifications = pull('1044', [
+  upsert('notification', rows.notification(id('e5'), ISSUE_WEB)),
+  upsert('notification', rows.notification(id('e6'), ISSUE_SEC)),
+  upsert('issue_subscription', rows.subscription(id('e7'), ISSUE_WEB)),
+  upsert('issue_subscription', rows.subscription(id('e8'), ISSUE_SEC)),
+  upsert('notification_preference', rows.preference(id('e9'))),
+]);
+
 /** Every row on disk, per entity, sorted by ID. */
 async function onDisk(db: LocalDatabase) {
   const result: Record<string, unknown[]> = {};
@@ -107,6 +116,33 @@ describe('applyPull', () => {
     expect(store.rows('team')).toHaveLength(0);
   });
 
+  // Views shared with a team (#444) are delivered with the team, and with the project of a view of one.
+  it('purges the views shared with a lost team, the person’s own included, and keeps their personal ones', async () => {
+    await both(
+      pull('1050', [
+        upsert('saved_view', rows.savedView(id('f1'), { shared_with_team_id: TEAM })),
+        upsert('saved_view', rows.savedView(id('f2'), { user_id: id('a9'), shared_with_team_id: TEAM })),
+        upsert('saved_view', rows.savedView(id('f3'))),
+      ]),
+    );
+    await both(pull('1051', [], { purge: { teams: [TEAM] } }));
+    expect(store.rows('saved_view').map((view) => view.id)).toEqual([id('f3')]);
+  });
+
+  it('purges a shared view of a lost project, and keeps the personal view of it (F19)', async () => {
+    await both(
+      pull('1050', [
+        upsert('saved_view', rows.savedView(id('f1'), { scope: 'project', project_id: SEC, team_id: null })),
+        upsert(
+          'saved_view',
+          rows.savedView(id('f2'), { scope: 'project', project_id: SEC, team_id: null, shared_with_team_id: TEAM }),
+        ),
+      ]),
+    );
+    await both(pull('1051', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('saved_view').map((view) => view.id)).toEqual([id('f1')]);
+  });
+
   it('purges before applying changes, so an issue moved out of a lost project survives', async () => {
     await both(
       pull(
@@ -127,6 +163,18 @@ describe('applyPull', () => {
     expect(store.rows('issue_relation').map((row) => row.id)).toEqual([id('df')]);
     await both(pull('1058', [], { purge: { projects: [WEB] } }));
     expect(store.rows('issue_relation')).toHaveLength(0);
+  });
+
+  it('takes the notifications and subscriptions of an issue along, and of a lost project, in memory as on disk', async () => {
+    await both(notifications);
+    expect(store.rows('notification')).toHaveLength(2);
+    await both(pull('1057', [remove('issue', ISSUE_SEC)]));
+    expect(store.rows('notification').map((row) => row.id)).toEqual([id('e5')]);
+    expect(store.rows('issue_subscription').map((row) => row.id)).toEqual([id('e7')]);
+    await both(pull('1058', [], { purge: { projects: [WEB] } }));
+    expect(store.rows('notification')).toHaveLength(0);
+    expect(store.rows('issue_subscription')).toHaveLength(0);
+    expect(store.rows('notification_preference')).toHaveLength(1);
   });
 
   it('takes the rows under an issue along with its delete', async () => {

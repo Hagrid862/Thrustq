@@ -226,7 +226,38 @@ importers:
         specifier: ^26.6.11
         version: 26.6.11
 
+  scripts/import-core:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
   scripts/import-github-issues:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
+  scripts/import-jira:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
+  scripts/import-linear:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
+  scripts/smoke:
+    dependencies:
+      '@thrustq/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      zod:
+        specifier: ^4.6.0
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^26.6.11

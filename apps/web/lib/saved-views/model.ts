@@ -16,11 +16,47 @@ import {
 import { type FilterField, type IssueFilters, restrictFilters, sameFilters } from '../filters/model';
 
 /** A project's list has no project filter: every issue is in it. */
-export const PROJECT_FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee'];
+export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [
+  'status',
+  'priority',
+  'label',
+  'assignee',
+  'creator',
+  'cycle',
+  'due_date',
+  'created',
+  'updated',
+];
 /** A team's list spans projects, so the project filter belongs to it. */
-export const TEAM_FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'assignee', 'project'];
+export const TEAM_FILTER_FIELDS: readonly FilterField[] = [
+  'status',
+  'priority',
+  'label',
+  'assignee',
+  'creator',
+  'project',
+  'cycle',
+  'due_date',
+  'created',
+  'updated',
+];
 /** The assignee is always the person, so My issues has no assignee filter. */
-export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = ['status', 'priority', 'label', 'project'];
+export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = [
+  'status',
+  'priority',
+  'label',
+  'creator',
+  'project',
+  'cycle',
+  'due_date',
+  'created',
+  'updated',
+];
+/**
+ * A cycle's page lists one cycle's issues, so a cycle filter would only narrow it to nothing or to everything: it has
+ * the team's filters without it. It has no "Save view" (cycles.md, open point 26), so no saved view reads this list.
+ */
+export const CYCLE_PAGE_FILTER_FIELDS: readonly FilterField[] = TEAM_FILTER_FIELDS.filter((field) => field !== 'cycle');
 
 /** The filter fields the page of a scope honours: what a saved view of that scope can store and show. */
 export function filterFieldsOf(scope: SavedViewScope): readonly FilterField[] {
@@ -81,4 +117,17 @@ export function viewNameMessage(name: string): string | undefined {
   if (length === 0) return 'Name the view.';
   if (length > NAME_MAX_LENGTH) return `Use ${NAME_MAX_LENGTH} characters or fewer.`;
   return undefined;
+}
+
+/**
+ * The team a view can be shared with (P5): the team of a team view, or of its project's, as far as the local copy knows.
+ * `null` for My issues and for a project that isn't in the copy. The server decides; this is only whether to offer it.
+ */
+export function shareableTeamId(
+  view: Pick<SyncRow<'saved_view'>, 'scope' | 'project_id' | 'team_id'>,
+  projectTeamId: string | null,
+): string | null {
+  if (view.scope === 'team') return view.team_id;
+  if (view.scope === 'project') return projectTeamId;
+  return null;
 }

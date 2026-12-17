@@ -1,6 +1,10 @@
 import { Controller, Get, Header, Param, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import {
+  type CycleList,
+  type CycleListQuery,
+  cycleListQuerySchema,
+  cycleListSchema,
   ISSUE_API_PAGE_DEFAULT,
   type LabelList,
   labelListSchema,
@@ -64,6 +68,23 @@ export class WorkspaceCatalogController {
     @Query({ schema: projectListQuerySchema }) query: ProjectListQuery,
   ): Promise<ProjectList> {
     return this.catalog.projects(user.userId, params.workspaceId, query.team_id);
+  }
+
+  /**
+   * The cycles of the teams the caller can see, newest first within a team. `team_id` narrows them to teams (a team the
+   * caller can't see is an empty list), `current=true` to the running cycles and `current=false` to the others.
+   */
+  @Get('cycles')
+  @AllowApiToken('read')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: cycleListSchema })
+  @ApiBadRequestResponse({ description: '`team_id` or `current` is not valid' })
+  cycles(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: workspaceParamsSchema }) params: WorkspaceParams,
+    @Query({ schema: cycleListQuerySchema }) query: CycleListQuery,
+  ): Promise<CycleList> {
+    return this.catalog.cycles(user.userId, params.workspaceId, query);
   }
 
   /** The current members of the workspace, with their role. Someone who has left is not listed. */

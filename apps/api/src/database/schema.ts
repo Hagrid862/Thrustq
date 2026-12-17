@@ -24,6 +24,8 @@ import {
   labelColorSchema,
   MARKDOWN_MAX_LENGTH,
   NAME_MAX_LENGTH,
+  type NotificationType,
+  notificationTypeSchema,
   PROJECT_PREFIX_PATTERN,
   type ProjectAccess,
   projectAccessSchema,
@@ -37,8 +39,16 @@ import {
   savedViewScopeSchema,
   syncChangeOpSchema,
   syncEntities,
+  WEBHOOK_DISABLED_REASON_MAX_LENGTH,
+  WEBHOOK_URL_MAX_LENGTH,
+  type WebhookDeliveryEvent,
+  type WebhookDeliveryOrigin,
+  type WebhookEvent,
   WORKSPACE_SLUG_PATTERN,
   type WorkspaceRole,
+  webhookDeliveryEventSchema,
+  webhookDeliveryOriginSchema,
+  webhookEventSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
 import { type SQL, sql } from 'drizzle-orm';
@@ -633,7 +643,9 @@ export const assignmentMarker = pgTable(
 );
 
 /**
- * A personal saved view (F19, Should). Visible only to its owner: the user scope of the sync. `project_id` and
+ * A saved view (F19, Should). Personal: visible only to its owner, the user scope of the sync. Shared with a team
+ * (P5, #444): `shared_with_team_id` is set, the row is in the team scope and every person who sees the team (and, for a
+ * view of a project, the project) receives it, while only its creator, `user_id`, changes it. `project_id` and
  * `team_id` have foreign keys, but the IDs inside `filters` have none: a view whose project or label the person can't
  * see any more simply matches nothing. `project` and `team` rows are never deleted, so the keys never block.
  */
@@ -653,6 +665,11 @@ export const savedView = pgTable(
     projectId: uuid().references(() => project.id, { onDelete: 'restrict' }),
     /** Set only when `scope` is `team`. */
     teamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
+    /**
+     * The team the view is shared with, null while it is personal. Only the view's own team, or the team of its
+     * project, which `saved_view.set_sharing` checks (the database can't see through `project_id`).
+     */
+    sharedWithTeamId: uuid().references(() => team.id, { onDelete: 'restrict' }),
     /** Validated by the shared `savedViewFiltersSchema` before it is written. */
     filters: jsonb().$type<SavedViewFilters>().notNull(),
     layout: text().$type<SavedViewLayout>().notNull(),
@@ -661,6 +678,8 @@ export const savedView = pgTable(
   },
   (t) => [
     index('saved_view_user_id_idx').on(t.userId),
+    // The team scope's snapshot and purge read the views of a team.
+    index('saved_view_shared_with_team_id_idx').on(t.sharedWithTeamId).where(sql`${t.sharedWithTeamId} is not null`),
     check('saved_view_name_check', isName(t.name)),
     check('saved_view_scope_check', isOneOf(t.scope, savedViewScopeSchema.options)),
     check('saved_view_layout_check', isOneOf(t.layout, savedViewLayoutSchema.options)),
@@ -672,6 +691,133 @@ export const savedView = pgTable(
         or (${t.scope} = 'team' and ${t.teamId} is not null and ${t.projectId} is null)
         or (${t.scope} = 'my_issues' and ${t.projectId} is null and ${t.teamId} is null)`,
     ),
+    // My issues is the person's own list: it can't be shared. A team view is shared with its own team only.
+    check(
+      'saved_view_shared_with_team_check',
+      sql`${t.sharedWithTeamId} is null
+        or (${t.scope} = 'project')
+        or (${t.scope} = 'team' and ${t.sharedWithTeamId} = ${t.teamId})`,
+    ),
+  ],
+);
+
+// Notifications (P7 to P11, data-model.md "notification"). All three tables are in the user scope: only their owner
+// receives a row. Nothing here writes a notification yet (#434): the tables, the subscription and preference
+// mutations and the sync rows are the foundation.
+
+/**
+ * One line of a person's Inbox. Written by the server only. `comment_id` has no foreign key, so a notification
+ * survives the deletion of its comment (as `activity_event.comment_id` does). `emailed_at` is the email digest's own
+ * record (P11) and never leaves the server. A row is deleted by the cleanup 90 days after it was made (P10).
+ */
+export const notification = pgTable(
+  'notification',
+  {
+    id: id(),
+    /** Copied from the issue's project, for the change log. */
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    type: text().$type<NotificationType>().notNull(),
+    /** Who did it. */
+    actorId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** For `mentioned` and `commented`. No foreign key. */
+    commentId: uuid(),
+    /** Small, per type: `{ from, to }` for `status_changed`. */
+    data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /** Null while unread. */
+    readAt: timestamp({ withTimezone: true }),
+    /** When the email digest took it in. Server only. */
+    emailedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('notification_user_id_created_at_idx').on(t.userId, t.createdAt),
+    index('notification_issue_id_idx').on(t.issueId),
+    index('notification_created_at_idx').on(t.createdAt),
+    check('notification_type_check', isOneOf(t.type, notificationTypeSchema.options)),
+    check('notification_data_check', sql`jsonb_typeof(${t.data}) = 'object'`),
+  ],
+);
+
+/**
+ * A manual subscribe (`true`) or unsubscribe (`false`) of one person to one issue (P7). A manual unsubscribe wins over
+ * subscribing automatically, so the row is what the automatic rules (#434) look at first. No row: the automatic rules
+ * decide. At most one row per person and issue.
+ */
+export const issueSubscription = pgTable(
+  'issue_subscription',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'restrict' }),
+    subscribed: boolean().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('issue_subscription_user_id_issue_id_unique').on(t.userId, t.issueId),
+    // The subscribers of an issue (#434).
+    index('issue_subscription_issue_id_idx').on(t.issueId),
+  ],
+);
+
+/**
+ * The in-app and the email switch of one person for one notification type in one workspace (P11). No row: the
+ * defaults of the shared `defaultNotificationPreference`. The workspace is there because every change names one.
+ */
+export const notificationPreference = pgTable(
+  'notification_preference',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    type: text().$type<NotificationType>().notNull(),
+    inApp: boolean().notNull(),
+    email: boolean().notNull(),
+  },
+  (t) => [
+    unique('notification_preference_user_id_workspace_id_type_unique').on(t.userId, t.workspaceId, t.type),
+    check('notification_preference_type_check', isOneOf(t.type, notificationTypeSchema.options)),
+  ],
+);
+
+/**
+ * Whether one person closed or opened the group of one issue status in their lists (#449, P6; group-collapse-state.md).
+ * One setting for every list. No row for a status: the default of the shared `isGroupCollapsed`. The workspace is there
+ * because every change names one; with one workspace per person (D13) it is the account's setting.
+ */
+export const groupCollapse = pgTable(
+  'group_collapse',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    status: text().$type<IssueStatus>().notNull(),
+    collapsed: boolean().notNull(),
+  },
+  (t) => [
+    unique('group_collapse_user_id_workspace_id_status_unique').on(t.userId, t.workspaceId, t.status),
+    check('group_collapse_status_check', isOneOf(t.status, issueStatusSchema.options)),
   ],
 );
 
@@ -982,6 +1128,115 @@ export const apiToken = pgTable(
   ],
 );
 
+/**
+ * A webhook (epic #56, P12 to P14): an owner's request to be told about changes of the workspace, or of one team
+ * (`team_id` null is the whole workspace). It acts with `created_by`'s visibility at delivery (#443). The signing
+ * secret is kept only encrypted (`secret_encrypted`, AES-256-GCM, see `webhook/webhook-secret.ts`) and shown once,
+ * at creation and at a rotation. Server-only: it doesn't sync.
+ */
+export const webhook = pgTable(
+  'webhook',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'restrict' }),
+    /** The owner whose visibility the webhook acts with. */
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    url: text().notNull(),
+    events: text().array().$type<WebhookEvent[]>().notNull(),
+    /** Null: the whole workspace. */
+    teamId: uuid(),
+    /** `v1`, the 12-byte IV, the ciphertext and the 16-byte tag. Never leaves the server. */
+    secretEncrypted: bytea().notNull(),
+    enabled: boolean().notNull().default(true),
+    /** Why the server turned it off. Null while enabled, and after a pause by an owner. */
+    disabledReason: text(),
+    /**
+     * The `seq` of the last `change` of the workspace the delivery has read (#443): it looks at what is after it. Set at
+     * the workspace's current `seq` when the webhook is made and when it is turned back on, so a webhook never replays
+     * history. Null only on a row from before delivery existed: the first run starts it at the current `seq`.
+     */
+    changeSeq: bigint({ mode: 'number' }),
+    /** Events in a row that failed every attempt (#443). Reset by one that is delivered; 20 turn the webhook off. */
+    consecutiveFailures: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('webhook_workspace_id_created_at_idx').on(t.workspaceId, t.createdAt),
+    // The team, in the workspace of the webhook. A null `team_id` is not checked.
+    foreignKey({
+      name: 'webhook_team_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [team.id, team.workspaceId],
+    }).onDelete('restrict'),
+    check('webhook_url_check', sql`char_length(${t.url}) between 1 and ${number(WEBHOOK_URL_MAX_LENGTH)}`),
+    check(
+      'webhook_events_check',
+      sql`cardinality(${t.events}) between 1 and ${number(webhookEventSchema.options.length)}
+        and ${t.events} <@ array[${sql.join(webhookEventSchema.options.map(literal), sql`, `)}]::text[]`,
+    ),
+    check('webhook_secret_encrypted_check', sql`octet_length(${t.secretEncrypted}) > 0`),
+    check('webhook_change_seq_check', sql`${t.changeSeq} is null or ${t.changeSeq} >= 0`),
+    check('webhook_consecutive_failures_check', sql`${t.consecutiveFailures} >= 0`),
+    check(
+      'webhook_disabled_reason_check',
+      sql`${t.disabledReason} is null or (not ${t.enabled} and ${isAtMost(t.disabledReason, WEBHOOK_DISABLED_REASON_MAX_LENGTH)})`,
+    ),
+  ],
+);
+
+/**
+ * One attempt to deliver one event to one webhook (#443 writes and reads it; #440 only makes the table). `event_id` is
+ * the id the receiver is sent, the same for every attempt of one event. A webhook's deliveries go with it.
+ */
+export const webhookDelivery = pgTable(
+  'webhook_delivery',
+  {
+    id: id(),
+    webhookId: uuid()
+      .notNull()
+      .references(() => webhook.id, { onDelete: 'cascade' }),
+    eventId: uuid().notNull(),
+    /** The event, or `ping` for a test event (#446). */
+    eventType: text().$type<WebhookDeliveryEvent>().notNull(),
+    /**
+     * Where the attempt came from (#446): `schedule` (the change log, with its retries) or a manual `redeliver` or `ping`.
+     * Only a scheduled attempt is retried and counts toward the failures in a row that turn a webhook off.
+     */
+    origin: text().$type<WebhookDeliveryOrigin>().notNull().default('schedule'),
+    /** 1 for the first try. A manual send has the next free number of its event. */
+    attempt: integer().notNull(),
+    /** Null when there was no answer (a refused address, a timeout). */
+    statusCode: integer(),
+    /** A short description of why the attempt failed, never the secret or a signature. */
+    error: text(),
+    durationMs: integer(),
+    /** When the request was made (#446). Null until then, and on a row from before the column. */
+    attemptedAt: timestamp({ withTimezone: true }),
+    /** When the next attempt is due: null once delivered or given up. */
+    nextAttemptAt: timestamp({ withTimezone: true }),
+    deliveredAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('webhook_delivery_webhook_id_event_id_attempt_unique').on(t.webhookId, t.eventId, t.attempt),
+    index('webhook_delivery_webhook_id_created_at_idx').on(t.webhookId, t.createdAt),
+    // The retry pickup (#443): what is due, and not delivered.
+    index('webhook_delivery_next_attempt_at_idx')
+      .on(t.nextAttemptAt)
+      .where(sql`${t.nextAttemptAt} is not null and ${t.deliveredAt} is null`),
+    check('webhook_delivery_event_type_check', isOneOf(t.eventType, webhookDeliveryEventSchema.options)),
+    check('webhook_delivery_origin_check', isOneOf(t.origin, webhookDeliveryOriginSchema.options)),
+    check('webhook_delivery_attempt_check', sql`${t.attempt} >= 1`),
+    check('webhook_delivery_status_code_check', sql`${t.statusCode} is null or ${t.statusCode} between 100 and 599`),
+    check('webhook_delivery_duration_ms_check', sql`${t.durationMs} is null or ${t.durationMs} >= 0`),
+  ],
+);
+
 export type NewComment = typeof comment.$inferInsert;
 export type ActivityEvent = typeof activityEvent.$inferSelect;
 export type NewActivityEvent = typeof activityEvent.$inferInsert;
@@ -991,6 +1246,14 @@ export type AssignmentMarker = typeof assignmentMarker.$inferSelect;
 export type NewAssignmentMarker = typeof assignmentMarker.$inferInsert;
 export type SavedView = typeof savedView.$inferSelect;
 export type NewSavedView = typeof savedView.$inferInsert;
+export type Notification = typeof notification.$inferSelect;
+export type NewNotification = typeof notification.$inferInsert;
+export type IssueSubscription = typeof issueSubscription.$inferSelect;
+export type NewIssueSubscription = typeof issueSubscription.$inferInsert;
+export type GroupCollapse = typeof groupCollapse.$inferSelect;
+export type NewGroupCollapse = typeof groupCollapse.$inferInsert;
+export type NotificationPreference = typeof notificationPreference.$inferSelect;
+export type NewNotificationPreference = typeof notificationPreference.$inferInsert;
 export type WorkspaceCounter = typeof workspaceCounter.$inferSelect;
 export type Change = typeof change.$inferSelect;
 export type NewChange = typeof change.$inferInsert;
@@ -1003,3 +1266,7 @@ export type NewInvitation = typeof invitation.$inferInsert;
 export type RateLimitCounter = typeof rateLimitCounter.$inferSelect;
 export type SessionRow = typeof session.$inferSelect;
 export type ApiTokenRow = typeof apiToken.$inferSelect;
+export type WebhookRow = typeof webhook.$inferSelect;
+export type NewWebhookRow = typeof webhook.$inferInsert;
+export type WebhookDeliveryRow = typeof webhookDelivery.$inferSelect;
+export type NewWebhookDeliveryRow = typeof webhookDelivery.$inferInsert;

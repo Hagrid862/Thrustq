@@ -3,7 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { filterChips } from './chips';
 import { type FilterField, filtersFromFields, NO_ASSIGNEE } from './model';
 
-const ALL: readonly FilterField[] = ['status', 'priority', 'label', 'assignee', 'project'];
+const ALL: readonly FilterField[] = [
+  'status',
+  'priority',
+  'label',
+  'assignee',
+  'creator',
+  'project',
+  'cycle',
+  'due_date',
+  'created',
+  'updated',
+];
 const names: Record<string, string> = { todo: 'Todo', done: 'Done', urgent: 'Urgent', a: 'Ana', b: 'Ben', c: 'Cy' };
 const nameOf = (_field: FilterField, value: string) => (value === NO_ASSIGNEE ? 'No assignee' : names[value]);
 const v2 = (...conditions: IssueFilterCondition[]) => ({ version: 2 as const, match: 'all' as const, conditions });
@@ -67,5 +78,53 @@ describe('filter chips', () => {
   it('leave out the fields a page does not honour', () => {
     const filters = filtersFromFields({ status: ['todo'], project: ['x'] });
     expect(filterChips(filters, nameOf, ['status']).map((chip) => chip.field)).toEqual(['status']);
+  });
+});
+
+describe('chips for the fields of #433', () => {
+  const named = (_field: FilterField, value: string) =>
+    ({ overdue: 'Overdue', due_this_week: 'Due this week', last_7d: 'Last 7 days', current: 'Current', a: 'Ana' })[
+      value
+    ];
+
+  it('read "Due date: Overdue", "Created is not Last 7 days", "Cycle: Current", "Creator: Ana"', () => {
+    const chips = filterChips(
+      v2(
+        { field: 'creator', op: 'is_any_of', values: ['a'] },
+        { field: 'cycle', op: 'is_any_of', values: ['current'] },
+        { field: 'due_date', op: 'is_any_of', values: ['overdue', 'due_this_week'] },
+        { field: 'created', op: 'is_none_of', values: ['last_7d'] },
+      ),
+      named,
+      ALL,
+    );
+    expect(chips).toEqual([
+      { field: 'creator', name: 'Creator', operator: ':', value: 'Ana' },
+      { field: 'cycle', name: 'Cycle', operator: ':', value: 'Current' },
+      { field: 'due_date', name: 'Due date', operator: ':', value: 'Overdue, Due this week' },
+      { field: 'created', name: 'Created', operator: 'is not', value: 'Last 7 days' },
+    ]);
+  });
+
+  it('name "no cycle" and "no due date", and "is not" them', () => {
+    const chips = filterChips(
+      v2(
+        { field: 'cycle', op: 'is_empty' },
+        { field: 'due_date', op: 'is_not_empty' },
+        { field: 'updated', op: 'is_empty' },
+      ),
+      named,
+      ALL,
+    );
+    expect(chips).toEqual([
+      { field: 'cycle', name: 'Cycle', operator: ':', value: 'No cycle' },
+      { field: 'due_date', name: 'Due date', operator: 'is not', value: 'No due date' },
+      { field: 'updated', name: 'Updated', operator: 'is', value: 'empty' },
+    ]);
+  });
+
+  it('leave out a field the page does not have', () => {
+    const chips = filterChips(v2({ field: 'cycle', op: 'is_any_of', values: ['current'] }), named, ['status', 'label']);
+    expect(chips).toEqual([]);
   });
 });

@@ -19,7 +19,7 @@ Blocks (for a new environment): real sign-in and invitation emails, and the firs
 
 ## #141 Deploy to Railway (084)
 
-**Done on 2026-12-14** (#141 is closed). The Railway project has `postgres`, `api` (no public domain) and `web`, `https://thrustq.hagrido.com/api/health` answers status ok and database ok, and `dev` was merged into `main` in #401. The steps stay below for a second environment. Database backups are a Railway Pro plan feature: they belong to #144.
+**Done on 2026-12-14** (#141 is closed). The Railway project has `postgres`, `api` (no public domain) and `web`, `https://thrustq.hagrido.com/api/health` answers status ok and database ok, and `dev` was merged into `main` in #401. The steps stay below for a second environment. Database backups run as the `db-backup` cron service, not as Railway volume backups, which are a Pro plan feature (#144, [backups](guides/backups.md)).
 
 Blocks (for a new environment): #142 production configuration, #143 monitoring, #144 backups, and the release. Creating the project starts billing (about $5 a month on the Hobby plan).
 
@@ -172,10 +172,12 @@ Blocks: nothing. The [post-MVP roadmap](roadmap-post-mvp.md) is planned so that 
    - Fifteen cycle details the first cycles issues ([#419](https://github.com/Hagrid862/Thrustq/issues/419)) had to choose, listed in [cycles, open points](product/cycles.md#open-points) (points 11 to 15 are from [#426](https://github.com/Hagrid862/Thrustq/issues/426), the settings and the picker: the picker offers only the running and upcoming cycles of a team with cycles on, the Cycle row is hidden for an issue in no cycle of a team with cycles off, the row has no key of its own, the create form drops its cycle when the project is of another team, and an empty name takes a cycle's name off. There is no Figma frame for the cycle settings or the picker: they follow the settings pages and the existing pickers; points 6 to 10 are from [#421](https://github.com/Hagrid862/Thrustq/issues/421): an issue may be put in a cycle of a team with cycles off or in an ended cycle, the entry for a cycle cleared by a move names no cycle, the workspace export does not carry cycles yet, and an offline create in a cycle is dropped if its empty upcoming cycle is deleted first): days between two cycles after a start-day change, where the first cycle starts when cycles are turned on, turning off keeps the running cycle, number reuse, and a first cycle that is shorter than its length after cycles were off. Say so if one should differ.
    - Three relation details the first relations issue ([#424](https://github.com/Hagrid862/Thrustq/issues/424)) had to choose, decision 48 of the [sync protocol](architecture/sync-protocol.md#decisions-made-here): a relation cannot be added or removed while either issue is in an archived project (the same rule as every issue change); `A blocks B` and `B blocks A` may both exist (nothing in P15 forbids a loop, and a cycle of blocks is not checked); and a person who sees only one issue reads "another issue" in its Activity, never the other's key. Say so if one should differ.
    - Four relation details the relations-in-the-API issue ([#430](https://github.com/Hagrid862/Thrustq/issues/430)) had to choose, in [the API guide](guides/api.md#relations): adding a duplicate relation through the API or the MCP does **not** cancel the issue (P15's "mark as duplicate of" is the web screen's two mutations; an agent sends `set_issue_status` itself); the export gets a `relations` member and `version` stays `1`, because adding a member is not a break by the format's own rule; an issue answers at most 100 relations, oldest first, as it does for sub-issues; the MCP's `remove_relation` names a relation by its type and the other issue, not by an id. Say so if one should differ.
+   - Adding an existing sub-issue and setting or removing a parent ([#451](https://github.com/Hagrid862/Thrustq/issues/451)): four details it had to choose, listed in [#451 Parent screens](#451-the-add-existing-sub-issue-and-set-parent-screens-have-no-figma-frame). Say so if one should differ.
    - Relations in the screens ([#429](https://github.com/Hagrid862/Thrustq/issues/429)): four details it had to choose, listed in [#429 Relations screens](#429-the-relations-screens-have-no-figma-frame). Say so if one should differ.
+   - Five notification details the first notifications issue ([#431](https://github.com/Hagrid862/Thrustq/issues/431)) had to choose, decision 50 of the [sync protocol](architecture/sync-protocol.md#decisions-made-here): the in-app switch is **on** for every type when a person has set nothing (P11 only gives the email defaults); the switches are **per workspace**, not per account; a notification about an issue the person lost is hidden, not deleted, and comes back if access does; a notification keeps its comment's id after the comment is deleted (what the Inbox then shows is #436's); and subscribing, unsubscribing and reading ignore the archived state of the project. Say so if one should differ.
 2. **Look** at the new screens when they land. None has a Figma frame: inbox, notification settings, cycles, webhooks, relations, the bulk edit bar, the new filter controls. Draw them, or accept the build. The pixel comparison left in #373 needs the Figwright plugin open in Figma.
-3. **Run** the Linear ([#454](https://github.com/Hagrid862/Thrustq/issues/454)) and Jira ([#458](https://github.com/Hagrid862/Thrustq/issues/458)) importers against real accounts, with your own keys, only if you want that data in Thrustq. They are built and tested on recorded fixtures.
-4. **Production:** nothing new to set. Email notifications ([#445](https://github.com/Hagrid862/Thrustq/issues/445)) use the Resend setup of #78; webhook secrets ([#440](https://github.com/Hagrid862/Thrustq/issues/440)) are encrypted with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable means rotating every webhook secret.
+3. **Run** the Linear ([#454](https://github.com/Hagrid862/Thrustq/issues/454), [steps](#454-run-the-linear-import-against-a-real-workspace)) and Jira ([#458](https://github.com/Hagrid862/Thrustq/issues/458), [steps](#458-run-the-jira-import-against-a-real-site)) importers against real accounts, with your own keys, only if you want that data in Thrustq. They are built and tested on recorded fixtures.
+4. **Production:** nothing new to set. Email notifications ([#445](https://github.com/Hagrid862/Thrustq/issues/445)) use the Resend setup of #78 (keep click tracking off in Resend: tracked links would hand the `#token=…` of the unsubscribe page to the tracking server; and after the first real digest check that the `DKIM-Signature` of the received message lists `List-Unsubscribe` and `List-Unsubscribe-Post` in its `h=` tag, which RFC 8058 needs for the mail client's Unsubscribe button), and their unsubscribe links are signed with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable also voids the unsubscribe links already sent; webhook secrets ([#440](https://github.com/Hagrid862/Thrustq/issues/440)) are encrypted with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable means rotating every webhook secret.
 
 ## #422 The new filter controls have no Figma frame
 
@@ -189,3 +191,50 @@ Blocks: nothing. Relations in the issue view and the command menu ([#429](https:
 2. **"Mark as duplicate of" is two mutations, not atomic** (as decision 48 of the sync protocol says): the relation, then Canceled. If the server refuses the relation (an archived project, an issue that lost visibility) the issue is still canceled. Removing a duplicate relation later does not undo the cancel; the status is changed back like any status.
 3. **The blocked icon ignores the issue's own status.** It shows while a blocker is open, also on an issue that is Done or Canceled itself (P15 says "an open blocker", nothing else). Say so if closed issues should not show it.
 4. **Adding is from `⌘K` and the issue menu only** (the issue's scope). The Relations block has no "Add relation" button, and there is no shortcut key: P15 and the shortcut table name none.
+
+## #451 The add-existing sub-issue and set-parent screens have no Figma frame
+
+Blocks: nothing. "Add existing issue…" in the Sub-issues block, "Set parent…" and "Remove parent" in `⌘K` and the issue menu ([#451](https://github.com/Hagrid862/Thrustq/issues/451)) are built from the design documents: the button sits next to "Add sub-issue", the pickers are the command menu's issue search in a step, the two new menu items follow the relation items. What was built is in [components.md](design/components.md#issue-view-blocks-38-page-components-21604) and [icons.md](design/icons.md). Draw it in Figma or accept the build. Four details the roadmap does not decide, so the build chose:
+
+1. **"Set parent…" on a sub-issue moves it under another parent.** The server allows it (last write wins), so the picker lists the other top-level issues of the project and marks the current parent "Current". Nothing else changes: the old parent just loses a sub-issue.
+2. **"Set parent…" is not listed while the issue has sub-issues, and "Add existing issue…" is not drawn on a sub-issue.** Both would only be answered with `invalid_parent` (one level); the rule is checked before the request, so the rejection only appears after a race with someone else's change, with the usual notice "it can’t be a sub-issue there".
+3. **Nothing is added to the other issue's Activity beyond what the server already writes.** A change is one `parent_changed` entry on the issue that moved; the parent's own Activity does not mention it (the existing rule of `issue.set_parent`).
+4. **The words a screen reader hears after a pick** are mine: "WEB-43 added as a sub-issue", "Parent set to WEB-43" and "Parent removed".
+
+## #454 Run the Linear import against a real workspace
+
+Blocks: nothing in development. The importer is built and tested on recorded fixtures ([guide](guides/import-linear.md)); only run it if you want the Linear data in Thrustq.
+
+1. In Linear make a **personal API key** (Settings → Account → Security & access → Personal API keys). In Thrustq make a **Read and write** token on the API tokens page. Keep both out of the repository.
+2. In the Thrustq workspace make the team and the projects that [`scripts/import-linear/mapping.json`](../scripts/import-linear/mapping.json) names (it maps a Linear project or team to a Thrustq project, and everything else goes to the Triage project of `triageTeam`), or edit the file to the names you have.
+3. Run, with the two keys in the environment (`read -rs`, as in the guide):
+
+   ```bash
+   node scripts/import-linear/src/main.ts --dry-run --limit 10   # reads Linear: if it fails on a field, the queries need a fix (the fixtures are hand-made)
+   node scripts/import-linear/src/main.ts --dry-run             # the counts must match Linear's, per team
+   node scripts/import-linear/src/main.ts --limit 10            # a trial
+   node scripts/import-linear/src/main.ts                       # the import
+   node scripts/import-linear/src/main.ts                       # again: must say 0 created
+   node scripts/import-linear/src/main.ts --verify              # all match; check the 20 listed issues by hand
+   ```
+
+4. Decide the [open points](guides/import-linear.md#open-points) (Triage as Backlog, relations as header text, archived issues included) if one should differ, then revoke both keys.
+
+## #458 Run the Jira import against a real site
+
+Blocks: nothing in development. The importer is built and tested on recorded fixtures ([guide](guides/import-jira.md)); only run it if you want the Jira data in Thrustq.
+
+1. In Atlassian make an **API token** (<https://id.atlassian.com/manage-profile/security/api-tokens> → **Create API token**; the plain one, not "with scopes"). The account must be able to browse the projects you want. In Thrustq make a **Read and write** token on the API tokens page. Keep both out of the repository.
+2. In the Thrustq workspace make the team and the projects that [`scripts/import-jira/mapping.json`](../scripts/import-jira/mapping.json) names (it maps a Jira project, by key or name, to a Thrustq project, and everything else goes to the Triage project of `triageTeam`), or edit the file to the names you have.
+3. Run, with the secrets in the environment (`read -rs`, as in the guide) and `JIRA_URL=https://<your site>.atlassian.net`, `JIRA_EMAIL=<your Atlassian email>`:
+
+   ```bash
+   node scripts/import-jira/src/main.ts --dry-run --limit 10   # reads Jira: if it fails on a field, the requests need a fix (the fixtures are hand-made). --limit still reads the whole scope first, so use --project KEY to make a trial quick
+   node scripts/import-jira/src/main.ts --dry-run             # the counts must match Jira's, per project
+   node scripts/import-jira/src/main.ts --limit 10            # a trial
+   node scripts/import-jira/src/main.ts                       # the import
+   node scripts/import-jira/src/main.ts                       # again: must say 0 created
+   node scripts/import-jira/src/main.ts --verify              # all match; check the 20 listed issues by hand
+   ```
+
+4. Decide the [open points](guides/import-jira.md#open-points) (a Backlog status is Todo, In Review is In Progress, resolutions other than Won't Do and Duplicate are Done, links as header text) if one should differ, then revoke both tokens.

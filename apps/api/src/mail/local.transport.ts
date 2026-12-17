@@ -20,6 +20,9 @@ export class LocalMailTransport extends MailTransport {
   async send(message: MailMessage): Promise<void> {
     this.messages.push({ ...message });
     if (this.messages.length > KEPT_MESSAGES) this.messages.shift();
-    this.logger.log(`Not sent (local transport)\nTo: ${message.to}\nSubject: ${message.subject}\n\n${message.text}`);
+    const headers = Object.entries(message.headers ?? {}).map(([name, value]) => `${name}: ${value}\n`);
+    this.logger.log(
+      `Not sent (local transport)\nTo: ${message.to}\nSubject: ${message.subject}\n${headers.join('')}\n${message.text}`,
+    );
   }
 }

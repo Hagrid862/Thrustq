@@ -1,6 +1,9 @@
 'use client';
 
 import {
+  IconBell,
+  IconBellCog,
+  IconCalendarEvent,
   IconChevronDown,
   IconEdit,
   IconFilter2,
@@ -9,25 +12,32 @@ import {
   IconLock,
   IconLogout,
   IconPlus,
+  IconRefresh,
   IconSearch,
   IconSettings,
   IconSquareRounded,
   IconUserCircle,
   IconUserPlus,
   IconUsers,
+  IconWebhook,
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { currentCycleOf, todayOf } from '../lib/cycle/cycles';
+import { useUnreadInboxCount } from '../lib/inbox/use-inbox';
 import { useInviteScope } from '../lib/invitation/scope';
+import { useNow } from '../lib/issue/use-now';
 import { routes } from '../lib/routes';
 import {
+  useCyclesOf,
   useNewAssignmentCount,
   useSavedViews,
   useSidebarProjects,
   useSidebarTeams,
+  useTeamViews,
   useWorkspace,
   useWorkspaceRole,
 } from '../lib/store';
@@ -60,7 +70,7 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Settings for an owner, API tokens (the person's own, #404, in a group of its own), then Sign out last behind
+ * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, Notifications and API tokens (the person's own, #442 and #404, in a group of their own), then Sign out last behind
  * a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
  * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
  */
@@ -79,14 +89,25 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
       items: [
         { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
         ...(owner
-          ? [{ id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) }]
+          ? [
+              { id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) },
+              { id: 'webhooks', label: 'Webhooks', icon: IconWebhook, onSelect: open(routes.webhooks(workspace)) },
+            ]
           : []),
       ],
     },
     {
       // Personal, so for every member and apart from the workspace's own pages above (#404).
       id: 'personal',
-      items: [{ id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) }],
+      items: [
+        {
+          id: 'notifications',
+          label: 'Notifications',
+          icon: IconBellCog,
+          onSelect: open(routes.notifications(workspace)),
+        },
+        { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
+      ],
     },
     {
       id: 'session',
@@ -266,6 +287,45 @@ function ProjectRow({
   );
 }
 
+/**
+ * "Current cycle" and "Cycles" under a team that has cycles turned on (#427). "Current cycle" is the running cycle's page,
+ * and is left out on a day no cycle runs (days can sit between two cycles, cycles.md open point 1): a row that opened
+ * the list under that name would say something else than it does. A past cycle's page keeps "Cycles" selected.
+ */
+function TeamCycleLinks({ workspace, team }: { workspace: string; team: SyncRow<'team'> }) {
+  const pathname = usePathname();
+  const cycles = useCyclesOf(team.cycles_enabled ? team.id : null);
+  const current = currentCycleOf(cycles, todayOf(useNow()));
+  if (!team.cycles_enabled) return null;
+  const currentHref = current ? routes.cycle(workspace, team.id, current.number) : null;
+  const listHref = routes.cycles(workspace, team.id);
+  const inCycle = pathname?.startsWith(`${routes.team(workspace, team.id)}/cycle/`) ?? false;
+  return (
+    <>
+      {currentHref && (
+        <li className="flex flex-col">
+          <SidebarItem
+            icon={IconRefresh}
+            label="Current cycle"
+            indent
+            href={currentHref}
+            selected={pathname === currentHref}
+          />
+        </li>
+      )}
+      <li className="flex flex-col">
+        <SidebarItem
+          icon={IconCalendarEvent}
+          label="Cycles"
+          indent
+          href={listHref}
+          selected={pathname === listHref || (inCycle && pathname !== currentHref)}
+        />
+      </li>
+    </>
+  );
+}
+
 /** One team and the projects the person can see in it. A team without any still shows (F9), with a quiet line. */
 function TeamSection({
   workspace,
@@ -304,6 +364,7 @@ function TeamSection({
           </Link>
         )}
       </li>
+      <TeamCycleLinks workspace={workspace} team={team} />
       {projects.map((project) => (
         <li key={project.id} className="group/row relative flex flex-col">
           <ProjectRow
@@ -355,10 +416,53 @@ function SavedViewsSection({ workspace, userId }: { workspace: string; userId: s
 }
 
 /**
+ * "Team views" (P5, #444): the views shared with a team of the person, by name, each a link to its page with the team's
+ * name after it. An owner sees the views of every team, like its teams. The person's own shared views are here, not under
+ * "Saved views". Hidden until one exists.
+ */
+function TeamViewsSection({ workspace, userId }: { workspace: string; userId: string }) {
+  const pathname = usePathname();
+  const heading = useId();
+  const views = useTeamViews(userId);
+  if (views.length === 0) return null;
+  return (
+    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-2">
+      <h2
+        id={heading}
+        className="flex h-sidebar-item items-center px-8 text-small-medium text-text-tertiary max-md:h-44"
+      >
+        Team views
+      </h2>
+      <ul className="flex max-h-[30vh] flex-col gap-2 overflow-y-auto">
+        {views.map(({ view, team }) => {
+          const href = routes.view(workspace, view.id);
+          return (
+            <li key={view.id} className="flex flex-col">
+              <SidebarItem
+                icon={IconFilter2}
+                label={view.name}
+                href={href}
+                selected={pathname === href}
+                trailing={
+                  <span className="max-w-[40%] shrink-0 truncate text-small text-text-tertiary">
+                    <span className="sr-only">, </span>
+                    {team.name}
+                  </span>
+                }
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
  * The Shell C sidebar (layout.md, "Shell C anatomy"): side padding 12, filling the box it is shown in. The dock
  * (`SidebarDock`, bare on `surface/bg`, 240 wide from 1280 px and 220 below) and the overlay or phone drawer
  * (`SidebarDrawer`) set its width. Top to bottom: the workspace menu and Create issue (in a 44 px row on the header
- * card's center line), Search issues and My issues, the teams with the projects the person can see, and Invite
+ * card's center line), Search issues, Inbox (with its unread count, #436) and My issues, the teams with the projects the person can see, and Invite
  * people (owners) with the sync indicator at the bottom.
  *
  * It reads the person's teams, projects and role from the local copy (#91): a private project the person isn't in
@@ -375,6 +479,7 @@ export function Sidebar({ workspace, className }: Props) {
   const identity = useSyncIdentity();
   const userId = identity?.userId ?? null;
   const newAssignments = useNewAssignmentCount(userId ?? '');
+  const unreadNotifications = useUnreadInboxCount(userId);
   const row = useWorkspace(identity?.workspaceId ?? '');
   const role = useWorkspaceRole(userId);
   const teams = useSidebarTeams(userId);
@@ -412,6 +517,13 @@ export function Sidebar({ workspace, className }: Props) {
           }}
         />
         <SidebarItem
+          icon={IconBell}
+          label="Inbox"
+          href={routes.inbox(workspace)}
+          selected={isAt(pathname, routes.inbox(workspace))}
+          trailing={<CountBadge count={unreadNotifications} label="unread" />}
+        />
+        <SidebarItem
           icon={IconUserCircle}
           label="My issues"
           href={routes.myIssues(workspace)}
@@ -421,6 +533,7 @@ export function Sidebar({ workspace, className }: Props) {
       </div>
 
       {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
+      {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
 
       <section aria-labelledby={teamsHeading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">

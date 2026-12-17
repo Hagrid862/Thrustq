@@ -6,7 +6,8 @@
 // Environment: DATABASE_URL (to sign in as the seeded owner by creating a session row, so no email is needed),
 // APP_URL (default http://localhost:3319: the origin of the web app, which must equal the API's PUBLIC_APP_URL),
 // RUNS (a multiplier for the number of samples, default 1), ONLY (a comma-separated list of scenarios to run:
-// first-sync, optimistic, quick-create, search, navigation, list-scroll, board-scroll), PROFILES (default `desktop,slow`).
+// first-sync, optimistic, quick-create, search, navigation, list-scroll, board-scroll, filter, inbox, cycle-relations),
+// PROFILES (default `desktop,slow`).
 //
 // What each number is, how to read it and how the stack is started: docs/guides/performance.md. This is not part of
 // `pnpm check`: it needs a running stack and takes minutes, and its times depend on the machine.
@@ -142,6 +143,8 @@ interface Done {
   readonly leafTextChanges?: string;
   /** More leaf elements than at the start have text that matches this regular expression (its source). */
   readonly textAppears?: string;
+  /** What the list shows differs from what it showed at the start: its rows in the window and its group headers. */
+  readonly listChanges?: boolean;
 }
 
 interface Timed {
@@ -178,6 +181,17 @@ async function timeKey(
               (element) => element.children.length === 0 && appearsPattern?.test(element.textContent ?? ''),
             ).length;
           const appearsBaseline = appearsPattern ? countAppears() : 0;
+          // The rows in the window and the group headers ("Todo 80 issues"): both change when the filters do.
+          const listSignature = () =>
+            [...document.querySelectorAll('[data-issue-id]')]
+              .map((row) => row.getAttribute('data-issue-id'))
+              .join(',') +
+            '|' +
+            [...document.querySelectorAll('[aria-label]')]
+              .map((element) => element.getAttribute('aria-label') ?? '')
+              .filter((label) => /\d+ issues?$/.test(label))
+              .join(',');
+          const listBaseline = done.listChanges ? listSignature() : '';
           const leaf = pattern
             ? ([...document.querySelectorAll('span')].find(
                 (element) => element.children.length === 0 && pattern.test(element.textContent ?? ''),
@@ -185,6 +199,7 @@ async function timeKey(
             : null;
           const leafBaseline = leaf?.textContent ?? null;
           const isDone = () => {
+            if (done.listChanges) return listSignature() !== listBaseline;
             if (appearsPattern) return countAppears() > appearsBaseline;
             if (pattern) return leaf !== null && leaf.textContent !== leafBaseline;
             if (done.appears || done.gone) {
@@ -828,6 +843,294 @@ async function navigation(browser: Browser, profile: Profile): Promise<Navigatio
   };
 }
 
+// ------------------------------------------------------------------------- the post-MVP screens (#459): filters, Inbox, cycles
+
+/** Asks the database for one value: what the browser cannot tell (ids of teams, the issues that have relations). */
+async function query<Row extends object>(text: string, values: unknown[] = []): Promise<Row[]> {
+  if (!databaseUrl) throw new Error('DATABASE_URL is not set');
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  try {
+    return (await client.query<Row>(text, values)).rows;
+  } finally {
+    await client.end();
+  }
+}
+
+interface Filters {
+  /** One step is one click in the panel. The first two groups use the fields of the MVP, the others the new ones. */
+  readonly mvp: Stats;
+  readonly mvpPaint: Stats;
+  readonly anyAll: Stats;
+  readonly anyAllPaint: Stats;
+  readonly newFields: Stats;
+  readonly newFieldsPaint: Stats;
+  readonly clear: Stats;
+  readonly clearPaint: Stats;
+  /** Clicks after which the list did not change within the wait (nothing to time). */
+  readonly unchanged: number;
+  readonly steps: number;
+  readonly teamIssues: number;
+}
+
+/**
+ * The filter panel on the team list of Web (about 410 issues, the largest list there is): a click on a value, on
+ * "Match any" or on "Clear filters", to the first change of the list. Each pass is from an empty filter: the MVP fields
+ * (status, priority), "Match any" and "Match all" over two conditions (#422), then the fields of #433 (cycle, due date,
+ * created) with "Match any", then "Clear filters".
+ */
+async function filters(browser: Browser, profile: Profile): Promise<Filters> {
+  const [web] = await query<{ id: string }>("select id from team where name = 'Web'");
+  const { context, page } = await newPage(browser, profile);
+  await page.goto(`${appUrl}/${workspace}/team/${web?.id}`);
+  await page.waitForSelector('[data-issue-id]');
+  await page.waitForFunction(() => !document.querySelector('[data-skeleton]'));
+  await page.waitForTimeout(500);
+  const [counted] = await query<{ count: string }>(
+    'select count(*) from issue i join project p on p.id = i.project_id where p.team_id = $1',
+    [web?.id],
+  );
+  const teamIssues = Number(counted?.count);
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Filters' });
+  await panel.waitFor();
+  // The sections that start folded are opened once, outside the timing.
+  for (const name of ['Priority', 'Cycle', 'Due date', 'Created']) await panel.getByRole('button', { name }).click();
+  const groups = { mvp: [] as Timed[], anyAll: [] as Timed[], newFields: [] as Timed[], clear: [] as Timed[] };
+  let unchanged = 0;
+  let steps = 0;
+  const click = async (group: keyof typeof groups, label: string) => {
+    steps++;
+    const option = panel.getByText(label, { exact: true }).first();
+    const timed = await timeKey(page, () => option.click(), { listChanges: true }, 3000, 'click');
+    if (timed) groups[group].push(timed);
+    else unchanged++;
+    await page.waitForTimeout(150);
+  };
+  const clear = async () => {
+    steps++;
+    const timed = await timeKey(
+      page,
+      () => panel.getByRole('button', { name: 'Clear filters' }).click(),
+      { listChanges: true },
+      3000,
+      'click',
+    );
+    if (timed) groups.clear.push(timed);
+    else unchanged++;
+    await page.waitForTimeout(150);
+  };
+  const passes = Math.max(2, Math.round(6 * multiplier));
+  for (let pass = 0; pass < passes; pass++) {
+    await click('mvp', 'Todo');
+    await click('mvp', 'Urgent');
+    await click('anyAll', 'Match any');
+    await click('anyAll', 'Match all');
+    await clear();
+    await click('newFields', 'Cycle 7');
+    await click('newFields', 'Overdue');
+    await click('anyAll', 'Match any');
+    await click('newFields', 'Last 30 days');
+    await clear();
+  }
+  await context.close();
+  const dom = (timed: Timed[]) => stats(timed.map((t) => t.dom));
+  const paint = (timed: Timed[]) => stats(timed.map((t) => t.paint));
+  return {
+    mvp: dom(groups.mvp),
+    mvpPaint: paint(groups.mvp),
+    anyAll: dom(groups.anyAll),
+    anyAllPaint: paint(groups.anyAll),
+    newFields: dom(groups.newFields),
+    newFieldsPaint: paint(groups.newFields),
+    clear: dom(groups.clear),
+    clearPaint: paint(groups.clear),
+    unchanged,
+    steps,
+    teamIssues,
+  };
+}
+
+interface Inbox {
+  readonly open: Stats;
+  readonly openPaint: Stats;
+  readonly rows: number;
+  readonly total: number;
+  readonly unread: number;
+  readonly toggle: Stats;
+  readonly togglePaint: Stats;
+  readonly markAll: Stats;
+  readonly markAllPaint: Stats;
+  readonly scroll: Scroll[];
+}
+
+/**
+ * The Inbox of the owner, who has 500 notifications (the seed): opening it from the sidebar, reading and unreading the
+ * selected row with `U` (the count in the sidebar is the change that is timed), "Mark all as read", and a flick down
+ * and up the list. The marks are put back afterwards, so a run leaves the data as it found it.
+ */
+async function inbox(browser: Browser, scrollBrowser: Browser, profile: Profile): Promise<Inbox> {
+  const [ada] = await query<{ id: string }>('select id from "user" where email = $1', [owner]);
+  const saved = await query<{ id: string; read_at: Date | null }>(
+    'select id, read_at from notification where user_id = $1',
+    [ada?.id],
+  );
+  const restore = () =>
+    query(
+      'update notification set read_at = saved.read_at from (select unnest($1::uuid[]) as id, unnest($2::timestamptz[]) as read_at) saved where notification.id = saved.id',
+      [saved.map((row) => row.id), saved.map((row) => row.read_at)],
+    );
+  const inboxLink = 'a[href$="/inbox"]';
+  const open: Timed[] = [];
+  const toggle: Timed[] = [];
+  const markAll: Timed[] = [];
+  let rows = 0;
+  let unread = 0;
+  try {
+    {
+      const { context, page } = await newPage(browser, profile);
+      await openProject(page, 'APP');
+      await page.waitForTimeout(800);
+      const samples = Math.max(3, Math.round(8 * multiplier));
+      for (let i = 0; i < samples; i++) {
+        const timed = await timeKey(
+          page,
+          () => page.locator(inboxLink).first().click(),
+          { appears: '[data-notification-id]' },
+          5000,
+          'click',
+        );
+        if (timed) open.push(timed);
+        await page.waitForTimeout(300);
+        rows = await page.locator('[data-notification-id]').count();
+        unread = Number(/\d+/.exec((await page.locator(inboxLink).first().textContent()) ?? '')?.[0] ?? 0);
+        if (i === 0) {
+          // `U` on the selected row: read, unread, read, ... The count next to Inbox in the sidebar is what changes.
+          await page.keyboard.press('j');
+          await page.waitForTimeout(150);
+          const toggles = Math.max(6, Math.round(24 * multiplier));
+          for (let n = 0; n < toggles; n++) {
+            const timed = await timeKey(page, () => page.keyboard.press('u'), { textChanges: inboxLink }, 3000);
+            if (timed) toggle.push(timed);
+            await page.waitForTimeout(150);
+          }
+        }
+        await page.getByRole('link', { name: 'Web app', exact: true }).first().click();
+        await page.waitForSelector('[data-issue-id]');
+        await page.waitForTimeout(300);
+      }
+      await context.close();
+    }
+    // "Mark all as read": a new device each time, with the marks put back before it.
+    for (let i = 0; i < Math.max(3, Math.round(5 * multiplier)); i++) {
+      await restore();
+      const { context, page } = await newPage(browser, profile);
+      await page.goto(`${appUrl}/${workspace}/inbox`);
+      await page.waitForSelector('[data-notification-id]');
+      await page.waitForTimeout(800);
+      const timed = await timeKey(
+        page,
+        () => page.getByRole('button', { name: 'Mark all as read' }).click(),
+        { textChanges: inboxLink },
+        5000,
+        'click',
+      );
+      if (timed) markAll.push(timed);
+      await context.close();
+    }
+    await restore();
+  } catch (error) {
+    await restore();
+    throw error;
+  }
+  // A flick down the whole list and back (500 rows, a window of about 30 in the DOM), in a window with the real GPU.
+  const scroll: Scroll[] = [];
+  const { context, page } = await newPage(scrollBrowser, profile);
+  await page.goto(`${appUrl}/${workspace}/inbox`);
+  await page.waitForSelector('[data-notification-id]');
+  await page.waitForTimeout(1500);
+  for (let i = 0; i < Math.max(3, Math.round(5 * multiplier)); i++) {
+    scroll.push(await scrollWith(page, 760, 450, 0, 100, 60));
+    await scrollWith(page, 760, 450, 0, -100, 60);
+  }
+  await context.close();
+  const dom = (timed: Timed[]) => stats(timed.map((t) => t.dom));
+  const paint = (timed: Timed[]) => stats(timed.map((t) => t.paint));
+  return {
+    open: dom(open),
+    openPaint: paint(open),
+    rows,
+    total: saved.length,
+    unread,
+    toggle: dom(toggle),
+    togglePaint: paint(toggle),
+    markAll: dom(markAll),
+    markAllPaint: paint(markAll),
+    scroll,
+  };
+}
+
+interface CycleRelations {
+  readonly cycle: Stats;
+  readonly cyclePaint: Stats;
+  readonly issuesInCycle: number;
+  readonly relation: Stats;
+  readonly relationPaint: Stats;
+}
+
+/**
+ * The cycle pages and the relations block, with the local copy filled: a cycle from the Cycles list of the Web team (its
+ * issues as a list, with the progress), and an issue's page opened from the link of a relation on another issue.
+ */
+async function cycleRelations(browser: Browser, profile: Profile): Promise<CycleRelations> {
+  const [web] = await query<{ id: string }>("select id from team where name = 'Web'");
+  const pairs = await query<{ prefix: string; number: number }>(
+    `select p.prefix, i.number from issue_relation r
+       join issue i on i.id = r.issue_id join project p on p.id = i.project_id
+      where r.type = 'blocks' and p.team_id = $1 order by i.created_at limit 12`,
+    [web?.id],
+  );
+  const { context, page } = await newPage(browser, profile);
+  await page.goto(`${appUrl}/${workspace}/team/${web?.id}/cycles`);
+  await page
+    .getByRole('link', { name: /^Cycle \d+/ })
+    .first()
+    .waitFor();
+  await page.waitForTimeout(800);
+  const cycle: Timed[] = [];
+  let issuesInCycle = 0;
+  const cycleSamples = Math.max(3, Math.round(8 * multiplier));
+  const links = page.getByRole('link', { name: /^Cycle \d+/ });
+  for (let i = 0; i < cycleSamples; i++) {
+    const link = links.nth(i % Math.max(1, await links.count()));
+    const timed = await timeKey(page, () => link.click(), { appears: '[data-issue-id]' }, 5000, 'click');
+    if (timed) cycle.push(timed);
+    await page.waitForTimeout(300);
+    issuesInCycle = Math.max(issuesInCycle, await page.locator('[data-issue-id]').count());
+    await page.goBack();
+    await links.first().waitFor();
+    await page.waitForTimeout(300);
+  }
+  const relation: Timed[] = [];
+  for (const pair of pairs.slice(0, Math.max(3, Math.round(8 * multiplier)))) {
+    await page.goto(`${appUrl}/${workspace}/issue/${pair.prefix}-${pair.number}`);
+    const link = page.getByRole('region', { name: 'Relations' }).getByRole('link').first();
+    await link.waitFor();
+    await page.waitForTimeout(500);
+    const timed = await timeKey(page, () => link.click(), { textChanges: 'h1' }, 5000, 'click');
+    if (timed) relation.push(timed);
+    await page.waitForTimeout(300);
+  }
+  await context.close();
+  return {
+    cycle: stats(cycle.map((t) => t.dom)),
+    cyclePaint: stats(cycle.map((t) => t.paint)),
+    issuesInCycle,
+    relation: stats(relation.map((t) => t.dom)),
+    relationPaint: stats(relation.map((t) => t.paint)),
+  };
+}
+
 // --------------------------------------------------------------------------------------------------------- the run
 
 const mergeScroll = (runs: readonly Scroll[]) => ({
@@ -847,6 +1150,62 @@ function scrollLine(label: string, runs: readonly Scroll[]): string {
   return `| ${label} | ${merged.frames} | ${fmt(merged.p50.p50, 1)} | ${fmt(merged.frame.p50, 1)} | ${fmt(merged.max.max, 0)} | ${merged.over25} (${fmt((100 * merged.over25) / Math.max(1, merged.frames), 1)} %) | ${merged.over50} | ${merged.longTasks} (${fmt(merged.longTaskMs)} ms) | ${fmt(merged.moved.p50)} of ${fmt(runs[0]?.distance ?? 0)} |`;
 }
 
+// ------------------------------------------------------------------------------------------------------ the budgets
+
+/**
+ * The budgets of the post-MVP screens (#459, docs/guides/performance.md, "The screens after the MVP"): a limit for the
+ * **p95 to the next paint** of one measurement, per profile, in ms. They were set from the run of 2026-12-16 as 1.5 times
+ * its p95, rounded up to 5 ms, and never under 30 ms (one slow frame in 24 samples moved the `U` p95 from 3 to 17 ms between two runs): a number this loose catches a jump (a render that got twice as
+ * slow), not a drift, and a run on a quiet machine passes with room. Change one only with a new run, and say why in the
+ * guide. A scenario that was not run is not checked. The script exits with 1 when a limit is passed.
+ */
+interface Budget {
+  readonly scenario: string;
+  readonly key: string;
+  readonly what: string;
+  readonly desktop: number;
+  readonly slow: number;
+}
+
+export const BUDGETS: readonly Budget[] = [
+  { scenario: 'filter', key: 'mvpPaint', what: 'Filter: status or priority, click to paint', desktop: 75, slow: 310 },
+  { scenario: 'filter', key: 'anyAllPaint', what: 'Filter: any or all, click to paint', desktop: 60, slow: 180 },
+  { scenario: 'filter', key: 'newFieldsPaint', what: 'Filter: cycle, due date, created', desktop: 55, slow: 145 },
+  { scenario: 'filter', key: 'clearPaint', what: 'Filter: Clear filters', desktop: 55, slow: 170 },
+  { scenario: 'inbox', key: 'openPaint', what: 'Inbox: open to the first row', desktop: 85, slow: 365 },
+  { scenario: 'inbox', key: 'togglePaint', what: 'Inbox: `U` read or unread', desktop: 30, slow: 35 },
+  { scenario: 'inbox', key: 'markAllPaint', what: 'Inbox: Mark all as read', desktop: 60, slow: 120 },
+  { scenario: 'cycleRelations', key: 'cyclePaint', what: 'Cycle page from the Cycles list', desktop: 120, slow: 615 },
+  { scenario: 'cycleRelations', key: 'relationPaint', what: 'Issue from a relation link', desktop: 50, slow: 225 },
+];
+
+/** Scrolling the Inbox: no frame over 50 ms and no long task, as measured on both profiles. */
+const INBOX_SCROLL_MAX = { over50: 0, longTasks: 0 };
+
+/** The lines of the budget table for one profile, and how many limits were passed. */
+function checkBudgets(profile: Profile, results: Record<string, unknown>): { lines: string[]; failures: number } {
+  const lines: string[] = [];
+  let failures = 0;
+  for (const budget of BUDGETS) {
+    const measured = (results[budget.scenario] as Record<string, Stats> | undefined)?.[budget.key];
+    if (!measured) continue;
+    const limit = profile.name === 'slow' ? budget.slow : budget.desktop;
+    const over = !(measured.p95 <= limit);
+    if (over) failures++;
+    lines.push(`| ${budget.what} | ${fmt(measured.p95)} | ${limit} | ${over ? '**over**' : 'ok'} |`);
+  }
+  const scroll = (results.inbox as { scroll?: Scroll[] } | undefined)?.scroll;
+  if (scroll) {
+    const merged = mergeScroll(scroll);
+    const over = merged.over50 > INBOX_SCROLL_MAX.over50 || merged.longTasks > INBOX_SCROLL_MAX.longTasks;
+    if (over) failures++;
+    lines.push(
+      `| Inbox: scrolling, frames over 50 ms / long tasks | ${merged.over50} / ${merged.longTasks} | ${INBOX_SCROLL_MAX.over50} / ${INBOX_SCROLL_MAX.longTasks} | ${over ? '**over**' : 'ok'} |`,
+    );
+  }
+  return { lines, failures };
+}
+
 async function main() {
   const wanted = (name: string) => only.size === 0 || only.has(name);
   const profileNames = (process.env.PROFILES ?? 'desktop,slow').split(',').filter(Boolean);
@@ -855,6 +1214,7 @@ async function main() {
   // frame on a full-width list that a headed one draws without a miss. `SCROLL_HEADLESS=1` forces headless.
   const scrollBrowser = process.env.SCROLL_HEADLESS === '1' ? browser : await chromium.launch({ headless: false });
   const report: string[] = [];
+  let budgetFailures = 0;
   // Each block is printed as soon as it is measured, so a run that fails late still shows what it measured.
   const emit = (...lines: string[]) => {
     report.push(...lines);
@@ -964,6 +1324,59 @@ async function main() {
         scrollLine('Team list of Web (4 projects)', r.team),
       );
     }
+    if (wanted('filter')) {
+      console.error('filter');
+      const r = await filters(browser, profile);
+      results.filter = r;
+      emit(
+        '',
+        `Filters on the team list of Web (${r.teamIssues} issues; ${r.steps} clicks, ${r.unchanged} left the list as it was and are not timed):`,
+        header,
+        row('MVP fields (status, priority): click to the new list, DOM', r.mvp),
+        row('MVP fields: next paint', r.mvpPaint),
+        row('"Match any" and "Match all" (#422), and "Match any" over the new fields: DOM', r.anyAll),
+        row('Any or all: next paint', r.anyAllPaint),
+        row('New fields (cycle, due date, created, #433): DOM', r.newFields),
+        row('New fields: next paint', r.newFieldsPaint),
+        row('"Clear filters": DOM', r.clear),
+        row('"Clear filters": next paint', r.clearPaint),
+      );
+    }
+    if (wanted('inbox')) {
+      console.error('inbox');
+      const r = await inbox(browser, scrollBrowser, profile);
+      results.inbox = r;
+      const scrollHeader =
+        '| What | frames | frame p50 (ms) | frame p95 (ms) | worst frame (ms) | frames over 25 ms | frames over 50 ms | long tasks | scrolled (px) |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+      emit(
+        '',
+        `Inbox (${r.total} notifications, ${r.unread} unread, ${r.rows} rows in the DOM):`,
+        header,
+        row('Open from the sidebar to the first row, DOM', r.open),
+        row('Open: next paint', r.openPaint),
+        row('`U` on the selected row to the count in the sidebar, DOM', r.toggle),
+        row('`U`: next paint', r.togglePaint),
+        row('"Mark all as read" to the count gone from the sidebar, DOM', r.markAll),
+        row('"Mark all as read": next paint', r.markAllPaint),
+        '',
+        scrollHeader,
+        scrollLine('Inbox flick', r.scroll),
+      );
+    }
+    if (wanted('cycle-relations')) {
+      console.error('cycle-relations');
+      const r = await cycleRelations(browser, profile);
+      results.cycleRelations = r;
+      emit(
+        '',
+        `Cycle pages and relations (a cycle has up to ${r.issuesInCycle} issues in the window):`,
+        header,
+        row('A cycle from the Cycles list to its rows, DOM', r.cycle),
+        row('A cycle: next paint', r.cyclePaint),
+        row('An issue from a relation link: DOM', r.relation),
+        row('An issue from a relation link: next paint', r.relationPaint),
+      );
+    }
     if (wanted('board-scroll')) {
       console.error('board-scroll');
       const r = await boardScroll(scrollBrowser, profile);
@@ -978,9 +1391,24 @@ async function main() {
         scrollLine('Board, horizontal', r.horizontal),
       );
     }
+    const checked = checkBudgets(profile, results);
+    if (checked.lines.length > 0) {
+      budgetFailures += checked.failures;
+      emit(
+        '',
+        `Budgets of the post-MVP screens, p95 to the next paint, in ms (\`${profile.name}\`):`,
+        '| What | p95 | budget | |',
+        '| --- | --- | --- | --- |',
+        ...checked.lines,
+      );
+    }
   }
   await browser.close();
   if (scrollBrowser !== browser) await scrollBrowser.close();
+  if (budgetFailures > 0) {
+    console.error(`${budgetFailures} budget(s) passed: see the tables above.`);
+    process.exitCode = 1;
+  }
   const text = report.join('\n');
   if (process.env.OUT) {
     await writeFile(process.env.OUT, `${text}\n`);

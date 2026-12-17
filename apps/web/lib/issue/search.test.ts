@@ -8,7 +8,7 @@ import { ANA, BEN, OPS, SECURITY, sidebarRows } from '../store/sidebar-fixture';
 import { Store } from '../store/store';
 import { slowdown, timeCalibration } from '../testing/budget';
 import { ISSUE_JUMP_LIMIT, searchIssues } from './search';
-import { snippetAround } from './search-snippet';
+import { matchRanges, snippetAround, snippetWithRanges } from './search-snippet';
 
 const search = (userId: string, text: string, options?: { limit?: number }, store = listStore()) =>
   searchIssues(new Query(store), userId, text, options).map((hit) => hit.key);
@@ -228,7 +228,19 @@ describe('searchIssues in descriptions and comments (#131)', () => {
     return store;
   };
   const hits = (userId: string, text: string, store = textStore()) =>
-    searchIssues(new Query(store), userId, text).map((hit) => ({ key: hit.key, match: hit.match }));
+    searchIssues(new Query(store), userId, text).map((hit) => ({
+      key: hit.key,
+      match: hit.match && { field: hit.match.field, snippet: hit.match.snippet },
+    }));
+
+  it('says where the words are in the snippet and in the title, to mark them', () => {
+    const [hit] = searchIssues(new Query(textStore()), BEN, 'safari');
+    const marks = hit?.match?.ranges.map(({ start, end }) => hit.match?.snippet.slice(start, end));
+    expect(marks).toEqual(['Safari']);
+    expect(hit?.titleRanges).toEqual([]);
+    const [byTitle] = searchIssues(new Query(textStore()), BEN, 'CRASH');
+    expect(byTitle?.titleRanges?.map(({ start, end }) => byTitle.issue.title.slice(start, end))).toEqual(['Crash']);
+  });
 
   it('finds an issue by words of its description, with the snippet around the match', () => {
     expect(hits(BEN, 'safari')).toEqual([
@@ -452,6 +464,106 @@ describe('snippetAround', () => {
     expect(snippetAround('one two three', ['three', 'two'])).toBe('one two three');
     expect(snippetAround('one two three', ['four'])).toBe('one two three');
     expect(snippetAround(`start ${'x '.repeat(100)}`, ['four'])).toMatch(/^start x x.*…$/);
+  });
+});
+
+/** The marked stretches of `text`, as text, so a test reads what the person would see marked. */
+const marked = (text: string, words: string[]) =>
+  matchRanges(text, words).map(({ start, end }) => text.slice(start, end));
+
+describe('matchRanges', () => {
+  it('finds a word in any case, every time it is there', () => {
+    expect(marked('Billing bill BILL', ['bill'])).toEqual(['Bill', 'bill', 'BILL']);
+    expect(matchRanges('Billing', ['bill'])).toEqual([{ start: 0, end: 4 }]);
+  });
+
+  it('follows the fold rules: accents and the letters without a decomposition', () => {
+    expect(marked('Łódź i Ørsted, Đorđe', ['lodz', 'orsted', 'dorde'])).toEqual(['Łódź', 'Ørsted', 'Đorđe']);
+    expect(marked('Ána está aquí', ['ana'])).toEqual(['Ána']);
+  });
+
+  it('keeps the combining mark of a decomposed letter inside the match', () => {
+    const decomposed = 'Un café noir'.normalize('NFD');
+    expect(marked(decomposed, ['cafe'])).toEqual(['café'.normalize('NFD')]);
+    expect(marked(decomposed, ['caf'])).toEqual(['caf']);
+    // The composed form is the same word.
+    expect(marked('Un café noir', ['cafe'])).toEqual(['café']);
+  });
+
+  it('marks several words, in the order of the text', () => {
+    expect(marked('Sign in fails after the reset', ['reset', 'sign'])).toEqual(['Sign', 'reset']);
+  });
+
+  it('joins overlapping and touching matches into one range', () => {
+    expect(marked('Reworked', ['rework', 'work'])).toEqual(['Reworked'.slice(0, 6)]);
+    expect(marked('Reworked', ['rewo', 'work'])).toEqual(['Rework']);
+    expect(marked('foobar', ['foo', 'bar'])).toEqual(['foobar']);
+    expect(marked('aaa', ['aa'])).toEqual(['aaa']);
+    expect(marked('foo bar', ['foo', 'bar'])).toEqual(['foo', 'bar']);
+  });
+
+  it('never cuts a surrogate pair', () => {
+    expect(marked('🚀launch🚀 now', ['launch'])).toEqual(['launch']);
+    expect(marked('😀😀 smile', ['smile'])).toEqual(['smile']);
+    expect(matchRanges('😀 smile', ['smile'])).toEqual([{ start: 3, end: 8 }]);
+  });
+
+  it('marks the characters of Markdown and markup as the text they are', () => {
+    expect(marked('<img src=x onerror=alert(1)> & "quoted"', ['img', 'quoted'])).toEqual(['img', 'quoted']);
+  });
+
+  it('gives no ranges for no match, no words or an empty word', () => {
+    expect(matchRanges('Hello', ['world'])).toEqual([]);
+    expect(matchRanges('Hello', [])).toEqual([]);
+    expect(matchRanges('Hello', [''])).toEqual([]);
+    expect(matchRanges('', ['a'])).toEqual([]);
+  });
+});
+
+describe('snippetWithRanges', () => {
+  const at = (result: ReturnType<typeof snippetWithRanges>) =>
+    result.ranges.map(({ start, end }) => result.snippet.slice(start, end));
+
+  it('has the same snippet as snippetAround, and the ranges in it', () => {
+    const text = `${'alpha beta gamma delta '.repeat(8)}NEEDLE ${'epsilon zeta eta theta '.repeat(8)}`.trim();
+    const result = snippetWithRanges(text, ['needle']);
+    expect(result.snippet).toBe(snippetAround(text, ['needle']));
+    expect(at(result)).toEqual(['NEEDLE']);
+  });
+
+  it('finds the ranges in the collapsed text, not in the original with its line breaks', () => {
+    const result = snippetWithRanges('# Title\n\n\n- first\n- Second item', ['second']);
+    expect(result.snippet).toBe('# Title - first - Second item');
+    expect(at(result)).toEqual(['Second']);
+  });
+
+  it('marks a match at the very start, where the snippet has no ellipsis', () => {
+    const result = snippetWithRanges(`Needle ${'word '.repeat(60)}`, ['needle']);
+    expect(result.snippet.startsWith('Needle')).toBe(true);
+    expect(result.ranges[0]).toEqual({ start: 0, end: 6 });
+  });
+
+  it('marks a match at the end, before the closing ellipsis, and never marks the ellipsis', () => {
+    const text = `${'word '.repeat(60)}needle ${'more '.repeat(5)}`.trim();
+    const long = snippetWithRanges(`${text} ${'tail '.repeat(40)}`, ['needle']);
+    expect(long.snippet.startsWith('…')).toBe(true);
+    expect(long.snippet.endsWith('…')).toBe(true);
+    expect(at(long)).toEqual(['needle']);
+    const edge = snippetWithRanges(`${'word '.repeat(60)}needle`, ['needle']);
+    expect(edge.snippet.endsWith('needle')).toBe(true);
+    expect(edge.ranges.at(-1)?.end).toBe(edge.snippet.length);
+    // The ellipsis at the start is not part of any range.
+    expect(long.ranges[0]?.start).toBeGreaterThanOrEqual(1);
+    expect(long.ranges.every(({ end }) => end <= long.snippet.length - 1)).toBe(true);
+  });
+
+  it('marks accents and case in the original text, and several words', () => {
+    const result = snippetWithRanges('Zażółć gęślą jaźń: Café with ŁÓDŹ', ['zazolc', 'cafe', 'lodz']);
+    expect(at(result)).toEqual(['Zażółć', 'Café', 'ŁÓDŹ']);
+  });
+
+  it('does not mark words of one letter, which no text matches by', () => {
+    expect(at(snippetWithRanges('Fix a bug in a box', ['a', 'bug']))).toEqual(['bug']);
   });
 });
 

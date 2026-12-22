@@ -40,6 +40,8 @@ export class FakeThrustq {
   issues: Stored[] = [];
   relations: StoredRelation[] = [];
   readonly replays = new Map<string, unknown>();
+  /** A refusal is stored under its key like a success is, and answered again (apps/api/src/sync/push.service.ts). */
+  readonly refusals = new Map<string, { status: number; body: unknown }>();
   readonly requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
   /** Throws or answers a failure for a request, to test failure handling. */
   failWhen: (method: string, path: string, body: unknown) => Response | null = () => null;
@@ -59,9 +61,14 @@ export class FakeThrustq {
     // The real rule (apps/api/src/issue-api/idempotency.ts): 1 to 128 printable ASCII characters, no space.
     if (requestKey !== null && !/^[\x21-\x7e]{1,128}$/.test(requestKey))
       return json(400, { code: 'validation_failed', message: 'Must be 1 to 128 printable characters' });
-    const failure = this.failWhen(method, path, body);
-    if (failure) return failure;
-    return this.route(method, url, headers.get('idempotency-key'), body);
+    const refused = requestKey === null ? undefined : this.refusals.get(requestKey);
+    if (refused) return json(refused.status, refused.body);
+    const response = this.failWhen(method, path, body) ?? this.route(method, url, requestKey, body);
+    // A 409 is a mutation's own refusal. A 401, 403, 429 or 5xx is answered before or instead of one, and not stored.
+    if (requestKey !== null && response.status === 409) {
+      this.refusals.set(requestKey, { status: 409, body: await response.clone().json() });
+    }
+    return response;
   };
 
   private next(prefix: string): string {
@@ -112,11 +119,14 @@ export class FakeThrustq {
     if (method === 'GET' && path === `${ws}/labels`) return json(200, { labels: this.labels });
     if (method === 'POST' && path === `${ws}/labels`) {
       const { name, color } = body as { name: string; color: string };
+      const replay = key ? this.replays.get(key) : undefined;
+      if (replay) return json(201, replay, { 'idempotent-replayed': 'true' });
       if (this.labels.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
         return json(409, { code: 'conflict', message: 'A label with this name exists', requestId: 'r1' });
       }
       const label = { id: this.next('label'), name, color };
       this.labels.push(label);
+      if (key) this.replays.set(key, label);
       return json(201, label);
     }
     if (method === 'GET' && path === `${ws}/issues`) {
@@ -164,7 +174,9 @@ export class FakeThrustq {
       const target = this.issues.find((entry) => entry.id === labelPath[1]);
       const label = this.labels.find((entry) => entry.id === (body as { label_id: string }).label_id);
       if (!target || !label) return json(404, { code: 'not_found', message: 'Not found' });
-      if (!target.labels.some((entry) => entry.id === label.id)) target.labels.push(label);
+      const replay = key ? this.replays.get(key) : undefined;
+      if (!replay && !target.labels.some((entry) => entry.id === label.id)) target.labels.push(label);
+      if (key) this.replays.set(key, true);
       return json(200, this.detail(target));
     }
     const relationPath = /^\/api\/issues\/([^/]+)\/relations$/.exec(path);

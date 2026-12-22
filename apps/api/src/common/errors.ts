@@ -7,6 +7,7 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  ServiceUnavailableException,
   StandardSchemaValidationPipe,
   type StandardSchemaValidationPipeOptions,
 } from '@nestjs/common';
@@ -24,6 +25,16 @@ export { errorForLog };
 export class RateLimitedException extends HttpException {
   constructor(readonly retryAfterSeconds: number) {
     super('Too many requests. Wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
+  }
+}
+
+/**
+ * 503 `service_unavailable` on purpose: the server is doing as much of this as it takes at once, try again in
+ * `retryAfterSeconds` (the `Retry-After` header). Load, not a fault, so it is not reported as one.
+ */
+export class ServerBusyException extends ServiceUnavailableException {
+  constructor(readonly retryAfterSeconds: number) {
+    super('Try again in a moment');
   }
 }
 
@@ -118,7 +129,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const response = host.switchToHttp().getResponse<Response>();
     const requestId = response.locals.requestId ?? 'unknown';
     const { status, body } = this.describe(exception);
-    if (status >= 500) {
+    if (status >= 500 && !(exception instanceof ServerBusyException)) {
       // A deliberate HttpException says what happened; anything else needs its stack.
       const error = exception instanceof HttpException ? exception.message : errorForLog(exception);
       this.logger.error({ requestId, error });
@@ -132,7 +143,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
         route: (request?.route as { path?: string } | undefined)?.path,
       });
     }
-    if (exception instanceof RateLimitedException) {
+    if (exception instanceof RateLimitedException || exception instanceof ServerBusyException) {
       response.setHeader('Retry-After', String(exception.retryAfterSeconds));
     }
     const { replayed, ...fields } = (typeof exception === 'object' && exception && refusedWrites.get(exception)) || {};

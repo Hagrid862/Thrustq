@@ -105,6 +105,15 @@ The client IP: the API's peer is `web`, which passes `X-Forwarded-For` on unchan
 
 How that was checked (#142), by reading the code: `clientIp` (`apps/api/src/common/client-ip.ts`) takes the entry `TRUSTED_PROXY_HOPS` from the end of `X-Forwarded-For`, and only the sign-in, confirmation, invitation, unsubscribe and failed-token routes use it, always through that function and never the raw header. Tests: `client-ip.spec.ts` (the walk along the header), `sign-in-limits.spec.ts` (a real request with one trusted hop counts the forwarded address and ignores what the client wrote to its left; with none the header is ignored) and `apps/web/lib/api-proxy-forwarding.test.ts`. The last one pins the hop between `web` and `api`: Next's rewrite proxy (next 16.5.0, httpxy without `xfwd`) passes `X-Forwarded-For` on unchanged and only adds `X-Forwarded-Host`, so the entry Railway's edge wrote is still the last. If a Next upgrade changes that, the test fails. What no test can show is how Railway's edge writes the header; that stays the one-off live check in [needs-nikodem](../needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed).
 
+### First syncs at once
+
+A first sync (a pull with no cursor) reads the whole workspace into memory and holds a database connection, so the API builds only a few at a time ([decision 57](../architecture/sync-protocol.md#decisions-made-here); figures in the [performance guide](performance.md#first-syncs-at-once)). The counts are per API instance. No variable is needed in production.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.7 GB for each with 50,000 issues. |
+| `FIRST_SYNC_WAIT_SECONDS` | `15` | How long one waits for its turn before `503` with `Retry-After`, 0 to 25. |
+
 ## Security headers
 
 Issue [#222](https://github.com/Hagrid862/Thrustq/issues/222). The web app and the API each set their own headers. The API's reach the browser unchanged, because the web app forwards `/api/*` as it is.
@@ -442,7 +451,7 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `api` | `SIGN_IN_ALLOWLIST` | **you** | Optional. Addresses that may sign in and create a workspace without an invitation (D17). Your own belongs here. |
 | `api` | `TRUSTED_PROXY_HOPS` | `railway.ts` | `1` ([Rate limits](#rate-limits)). Required. |
 | `api` | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts` | `30`, the time between SIGTERM and SIGKILL ([Background jobs](#settings)). |
-| `api` | `LOG_LEVEL`, `MAIL_TRANSPORT`, `SIGN_IN_EMAIL_INTERVAL_SECONDS`, `SIGN_IN_EMAIL_LIMIT`, `SIGN_IN_EMAIL_WINDOW_MINUTES`, `SIGN_IN_IP_LIMIT`, `SIGN_IN_IP_WINDOW_MINUTES`, `SIGN_IN_CONFIRM_IP_LIMIT`, `PERSON_REQUEST_LIMIT`, `JOBS_RUNNER`, `JOBS_STOP_TIMEOUT_SECONDS`, `CLEANUP_CRON`, `CLEANUP_TIME_ZONE` | nobody | Optional, with defaults that production uses ([Rate limits](#rate-limits), [Background jobs](#settings)). Set one only to change it. |
+| `api` | `LOG_LEVEL`, `MAIL_TRANSPORT`, `SIGN_IN_EMAIL_INTERVAL_SECONDS`, `SIGN_IN_EMAIL_LIMIT`, `SIGN_IN_EMAIL_WINDOW_MINUTES`, `SIGN_IN_IP_LIMIT`, `SIGN_IN_IP_WINDOW_MINUTES`, `SIGN_IN_CONFIRM_IP_LIMIT`, `PERSON_REQUEST_LIMIT`, `FIRST_SYNC_CONCURRENCY`, `FIRST_SYNC_WAIT_SECONDS`, `JOBS_RUNNER`, `JOBS_STOP_TIMEOUT_SECONDS`, `CLEANUP_CRON`, `CLEANUP_TIME_ZONE` | nobody | Optional, with defaults that production uses ([Rate limits](#rate-limits), [First syncs at once](#first-syncs-at-once), [Background jobs](#settings)). Set one only to change it. |
 | `api`, `web`, `db-backup` | `RAILWAY_DOCKERFILE_PATH` | `railway.ts` | The Dockerfile each service builds. |
 | `web` | `API_URL` | `railway.ts` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001`, read when `web` is built (`next.config.ts`). |
 | `api`, `web` | `SENTRY_DSN` | **you** | Optional: the DSN of the service's own project in Sentry ([Monitoring](monitoring.md#error-tracking)). Without it nothing is sent. `web` reads it when it is built. |

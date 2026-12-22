@@ -78,6 +78,10 @@ const envSchema = z.object({
   SIGN_IN_CONFIRM_IP_LIMIT: optional(whole(1, 100_000)).default(60),
   // Requests per minute of one signed-in person, over every signed-in route, cookie or API token (P19).
   PERSON_REQUEST_LIMIT: optional(whole(1, 1_000_000)).default(600),
+  // First syncs (a pull with no cursor) built at once: each takes memory and a database connection (#616).
+  FIRST_SYNC_CONCURRENCY: optional(whole(1, 20)).default(2),
+  // How long one waits for its turn before `503`. The web's proxy gives up on the API after 30 s.
+  FIRST_SYNC_WAIT_SECONDS: optional(whole(0, 25)).default(15),
   // How many addresses at the end of X-Forwarded-For were written by proxies we trust. 0 ignores the header and uses
   // the connection's address. Required in production (Railway: 1). See common/client-ip.ts.
   TRUSTED_PROXY_HOPS: optional(whole(0, 10)).default(0),

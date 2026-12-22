@@ -1,4 +1,15 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Readable } from 'node:stream';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Res,
+  StreamableFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ApiOkResponse, ApiResponse } from '@nestjs/swagger';
 import {
   type PullRequest,
@@ -10,11 +21,17 @@ import {
   pushRequestSchema,
   pushResponseSchema,
 } from '@thrustq/shared';
+import type { Response } from 'express';
 import { ActorGuard, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
+import { FirstSyncGate } from './first-sync-gate.js';
 import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
+import { encodePullBody } from './pull-body.js';
 import { PushService } from './push.service.js';
+
+/** A first sync whose reader takes nothing for this long is cut off, so it can't keep its answer in memory for ever. */
+const SEND_STALL_MS = 60_000;
 
 /**
  * The sync protocol's endpoints (sync-protocol.md). Before anything here, the body parser answers `400` to a body that
@@ -30,6 +47,7 @@ export class SyncController {
   constructor(
     private readonly pulls: PullService,
     private readonly pushes: PushService,
+    private readonly firstSyncs: FirstSyncGate,
   ) {}
 
   /**
@@ -42,11 +60,16 @@ export class SyncController {
   @ApiResponse({ status: 400, description: 'The body is not valid, not JSON, or over 4 MB' })
   @ApiResponse({ status: 401, description: 'Not signed in' })
   @ApiResponse({ status: 404, description: 'Not a current member of the workspace' })
-  @ApiResponse({ status: 503, description: 'The protocol version is newer than the server' })
+  @ApiResponse({
+    status: 503,
+    description: 'The protocol version is newer than the server, or too many first syncs at once (`Retry-After`)',
+  })
   pull(
     @SignedIn() user: RequestUser,
     @Body({ schema: pullRequestSchema }) request: PullRequest,
-  ): Promise<PullResponse> {
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<PullResponse | StreamableFile> {
+    if (request.cursor === null) return this.firstSync(user.userId, request, response);
     return this.pulls.pull(user.userId, request);
   }
 
@@ -64,5 +87,30 @@ export class SyncController {
     @Body({ schema: pushRequestSchema }) request: PushRequest,
   ): Promise<PushResponse> {
     return { type: 'results', results: await this.pushes.push(user.userId, request) };
+  }
+
+  /**
+   * A pull with `cursor: null` reads the whole workspace, so only a few run at once (`FirstSyncGate`, #616). The answer
+   * is encoded a part at a time here, not by the framework in one call.
+   */
+  private async firstSync(userId: string, request: PullRequest, response: Response): Promise<StreamableFile> {
+    const gone = new AbortController();
+    response.once('close', () => gone.abort());
+    const place = await this.firstSyncs.enter(userId, gone.signal);
+    try {
+      const gzip = response.req.acceptsEncodings('gzip') === 'gzip';
+      const chunks = await encodePullBody(await this.pulls.pull(userId, request), { gzip });
+      const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      place.built(length);
+      if (response.closed) place.done();
+      else response.once('close', () => place.done());
+      response.setTimeout(SEND_STALL_MS, () => response.destroy());
+      response.setHeader('Vary', 'Accept-Encoding');
+      if (gzip) response.setHeader('Content-Encoding', 'gzip');
+      return new StreamableFile(Readable.from(chunks), { type: 'application/json; charset=utf-8', length });
+    } catch (error) {
+      place.done();
+      throw error;
+    }
   }
 }

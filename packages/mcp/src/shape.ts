@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   type Comment,
   type CycleRef,
@@ -52,15 +53,22 @@ export function textPart(text: string, offset: number) {
 }
 
 /**
+ * What `get_issue` asks for with `description_offset`: it stands for this text read up to this offset. So a part is read
+ * only after the one before it, of the same text. A string on purpose: `update_issue` does not take it for a version.
+ */
+export function partToken(description: string, offset: number): string {
+  return `part-${createHash('sha256').update(`${offset}\n${description}`).digest('hex').slice(0, 16)}`;
+}
+
+/**
  * A description, or the part of it that fits. `description_version` comes with a whole description and with its last
- * part only: an agent that has read just the start of a long text has no version to overwrite it with. Every part says
- * which version it is of (`of_version`), and `get_issue` reads a later one only for that same version, so parts of two
- * texts are never joined.
+ * part only: an agent that has read just the start of a long text has no version to overwrite it with.
  */
 function describeText(issue: Issue, offset: number) {
   const part = textPart(issue.description, offset);
-  const version = part.next_offset === null ? { description_version: issue.description_version } : {};
-  if (offset === 0 && part.next_offset === null) return { description: part.text, ...version };
+  const last = part.next_offset === null;
+  const version = last ? { description_version: issue.description_version } : {};
+  if (offset === 0 && last) return { description: part.text, ...version };
   return {
     description: part.text,
     ...version,
@@ -68,8 +76,8 @@ function describeText(issue: Issue, offset: number) {
       offset,
       next_offset: part.next_offset,
       total_length: issue.description.length,
-      of_version: issue.description_version,
-      note: 'Only a part of the description. Read the others with get_issue, passing next_offset as description_offset and of_version as description_version, and join all of them before you send a description to update_issue.',
+      ...(part.next_offset === null ? {} : { next_token: partToken(issue.description, part.next_offset) }),
+      note: 'Only a part of the description. Read the others with get_issue, passing next_offset as description_offset and next_token as description_token, and join all of them before you send a description to update_issue.',
     },
   };
 }

@@ -705,43 +705,79 @@ describe('get_issue with long texts', () => {
     const { client } = await start(longIssue(() => ({ description: long, description_version: 3 })));
     const parts: string[] = [];
     let offset: number | null = 0;
-    let ofVersion: number | undefined;
+    let token: string | undefined;
     while (offset !== null) {
       const data: ReturnType<typeof dataOf> = dataOf(
         await client.callTool({
           name: 'get_issue',
-          arguments: { issue: 'WEB-42', description_offset: offset, description_version: ofVersion },
+          arguments: { issue: 'WEB-42', description_offset: offset, description_token: token },
         }),
       );
-      ofVersion = data.description_part.of_version;
-      expect(ofVersion).toBe(3);
       expect(data.description.length).toBeLessThanOrEqual(30_000);
       expect(data.description_part.total_length).toBe(long.length);
       parts.push(data.description);
       offset = data.description_part.next_offset;
+      token = data.description_part.next_token;
       expect(data.description_version).toBe(offset === null ? 3 : undefined);
+      // Nothing in an earlier part can be sent to update_issue as the version.
+      if (offset !== null) expect(Number(token)).toBeNaN();
+      else expect(token).toBeUndefined();
     }
     expect(parts.join('')).toBe(long);
     expect(parts.length).toBe(3);
   });
 
-  it('refuses to join parts of a description that changed in between', async () => {
+  it('does not take the token of a part for the version of an update', async () => {
+    const { client, fake } = await start(
+      api('read_write', (request) =>
+        path(request) === '/api/issues/WEB-42'
+          ? {
+              body: {
+                ...issueFull({ description: long }),
+                comments: { items: [], next_cursor: null },
+                activity: { items: [], next_cursor: null },
+              },
+            }
+          : undefined,
+      ),
+    );
+    const first = dataOf(await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } }));
+    const result = await client.callTool({
+      name: 'update_issue',
+      arguments: {
+        issue: 'WEB-42',
+        description: first.description,
+        description_version: first.description_part.next_token,
+      },
+    });
+    expect(result.isError).toBe(true);
+    expect(fake.seen.filter((request) => request.method === 'PATCH')).toEqual([]);
+  });
+
+  it('refuses to join parts of a description that changed in between, and to skip one', async () => {
     let current = { description: long, description_version: 3 };
     const { client } = await start(longIssue(() => current));
-    const first = dataOf(await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } }));
-    current = { description: `edited ${long}`, description_version: 4 };
-    const next = { issue: 'WEB-42', description_offset: first.description_part.next_offset };
+    const read = async (args: Record<string, unknown>) =>
+      client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42', ...args } });
+    const first = dataOf(await read({})).description_part;
+    const next = { description_offset: first.next_offset, description_token: first.next_token };
 
-    const unversioned = await client.callTool({ name: 'get_issue', arguments: next });
-    expect(unversioned.isError).toBe(true);
-    expect(textOf(unversioned)).toContain('needs description_version');
-    const stale = await client.callTool({
-      name: 'get_issue',
-      arguments: { ...next, description_version: first.description_part.of_version },
-    });
-    expect(stale.isError).toBe(true);
-    expect(textOf(stale)).toMatch(/now at version 4.*without description_offset/);
-    expect(textOf(stale)).not.toContain('edited');
+    const tokenless = await read({ description_offset: first.next_offset });
+    expect(tokenless.isError).toBe(true);
+    expect(textOf(tokenless)).toContain('needs description_token');
+    for (const description_offset of [first.next_offset + 30_000, long.length + 1]) {
+      const skipped = await read({ ...next, description_offset });
+      expect(skipped.isError, String(description_offset)).toBe(true);
+    }
+
+    current = { description: `edited ${long}`, description_version: 4 };
+    // The same call again is refused again: the refusal gives nothing to go on with.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const stale = await read(next);
+      expect(stale.isError).toBe(true);
+      expect(textOf(stale)).toMatch(/without description_offset/);
+      expect(textOf(stale)).not.toMatch(/version|part-|edited|\d/);
+    }
   });
 
   it('takes a shorter page of comments that are too long together, and cuts one that is too long alone', async () => {

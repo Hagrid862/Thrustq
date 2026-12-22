@@ -139,9 +139,10 @@ export function createApiClient({
 
     const read = response.ok ? raw.readBody?.(response) : undefined;
     if (read) {
-      // Cut off halfway, or not what was promised: the same to a caller, which asks again.
+      // Cut off halfway, or not what was promised: the same to a caller, which asks again. It keeps the status of the
+      // success, as below.
       return (await read.catch((cause: unknown) => {
-        throw unreachable(cause);
+        throw unreachable(cause, response.status);
       })) as ApiData<M, P>;
     }
 

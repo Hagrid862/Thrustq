@@ -80,8 +80,10 @@ describe('a first sync as lines', () => {
 
   it('fails like an unreachable server when the answer is cut short', async () => {
     vi.stubGlobal('fetch', async () => arriving(lines().slice(0, -10), 64));
+    // With the status of the success: how the engine tells a cut answer from no answer at all.
     await expect(sendPull(request(null), new AbortController().signal)).rejects.toMatchObject({
       code: 'network_error',
+      status: 200,
     });
   });
 

@@ -76,3 +76,11 @@ export function nextCycleDates(previousEndsOn: string, settings: CycleSettings):
 export function cycleLabel(cycle: { readonly number: number; readonly name: string | null }): string {
   return cycle.name ?? `Cycle ${cycle.number}`;
 }
+
+/**
+ * The line of a `cycle_rollover` Activity entry, without the person: the job moved the issue, nobody did (P3). `to` is
+ * what people read for the cycle it moved to (`cycleLabel`), or `null` when the reader can't see it.
+ */
+export function cycleRolloverText(to: string | null): string {
+  return `moved to ${to ?? 'the next cycle'} (rollover)`;
+}

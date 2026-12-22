@@ -41,7 +41,7 @@ import { type Actor, PermissionService } from '../permission/permission.service.
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 import { isDateKey, isTimestampKey } from './cursor-keys.js';
 import { issueFilterWhere } from './filter-sql.js';
-import { containing, foldedTexts, READ_TIMEOUT_MS } from './fold-sql.js';
+import { READ_TIMEOUT_MS, textHasEvery } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
 import { firstRows } from './stretches.js';
@@ -167,7 +167,7 @@ export class IssueReader {
           issue.projectId,
           projects.map((row) => row.id),
         ),
-        ...filters(userId, workspaceId, query),
+        ...filters(userId, query),
       ];
       // What follows a cursor: the rest of the issues with its key, then the later keys.
       let stretches: SQL[][] = [[]];
@@ -623,8 +623,8 @@ function projectFilters(query: IssueListQuery): SQL[] {
   return where;
 }
 
-/** The other filters of the list query, besides the workspace and the visible projects. */
-function filters(userId: string, workspaceId: string, query: IssueListQuery): SQL[] {
+/** The other filters of the list query, besides the workspace and the visible projects, which the caller adds. */
+function filters(userId: string, query: IssueListQuery): SQL[] {
   const list = (value: string) => value.split(',');
   const where: SQL[] = [];
   if (query.status) where.push(sql`${issue.status} = any(${sql.param(list(query.status))}::text[])`);
@@ -674,13 +674,8 @@ function filters(userId: string, workspaceId: string, query: IssueListQuery): SQ
     if (clause) where.push(clause);
   }
   if (query.q) {
-    // Every word is in the title or the description, folded as the search folds (accents and case don't count). The
-    // texts are folded once for all the words (`foldedTexts`).
-    const words = [...new Set(fold(query.q).trim().split(/\s+/))];
-    const each = words.map((word) => sql`(f.t like ${containing(word)} or f.d like ${containing(word)})`);
-    where.push(
-      sql`${issue.id} in (select f.id from ${foldedTexts(userId, workspaceId)} as f where ${sql.join(each, sql` and `)})`,
-    );
+    // Every word is in the title or the description, folded as the search folds (accents and case don't count).
+    where.push(textHasEvery([...new Set(fold(query.q).trim().split(/\s+/))]));
   }
   return where;
 }

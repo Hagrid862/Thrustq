@@ -3,6 +3,7 @@
 import {
   type ClipboardEvent,
   type ComponentPropsWithRef,
+  type ComponentType,
   type KeyboardEvent,
   type Ref,
   useCallback,
@@ -35,7 +36,6 @@ import { matchesShortcut, type ShortcutId } from '../lib/shortcuts/definitions';
 import { useFieldControl } from './field';
 import type { MarkdownHeadingLevel } from './markdown';
 import { MentionList, mentionOptionId } from './mention-list';
-import { MentionMarkdown } from './mention-markdown';
 import { SegmentedControl } from './segmented-control';
 
 export type MarkdownEditorMode = 'write' | 'preview';
@@ -64,14 +64,16 @@ type Props = TextareaProps & {
   onIdle?: (value: string) => void;
   idleDelay?: number;
   /**
-   * Shows the Write / Preview switch above the field (comments). The description has none: components.md
-   * draws it with no buttons and no helper line.
+   * What draws the preview (`MentionMarkdown`). Passing it shows the Write / Preview switch above the field (comments);
+   * the description has none: components.md draws it with no buttons and no helper line. The host imports it, not the
+   * editor: the renderer is the heavy part, and the editor is also in quick create, which every signed-in page loads and
+   * which has no preview (#609).
    */
-  previewToggle?: boolean;
+  preview?: ComponentType<{ children: string; headingLevel?: MarkdownHeadingLevel }>;
   /** Controlled mode; leave out to let the switch keep it. */
   mode?: MarkdownEditorMode;
   onModeChange?: (mode: MarkdownEditorMode) => void;
-  /** Passed to the preview's `Markdown`. */
+  /** Passed to `preview`. */
   headingLevel?: MarkdownHeadingLevel;
   /**
    * The people the `@` picker offers (P8: those who can see the issue; `useIssueMentionPeople`). Without it, or empty,
@@ -140,7 +142,7 @@ export function MarkdownEditor({
   onEscape,
   onIdle,
   idleDelay = 1000,
-  previewToggle = false,
+  preview: Preview,
   mode: modeProp,
   onModeChange,
   headingLevel,
@@ -376,7 +378,7 @@ export function MarkdownEditor({
 
   return (
     <div className={cx('flex min-w-0 flex-col gap-8', className)}>
-      {previewToggle && (
+      {Preview && (
         <SegmentedControl
           label="Editor mode"
           options={modeOptions}
@@ -401,7 +403,7 @@ export function MarkdownEditor({
           ref={setRef}
           value={value}
           // Kept in the page while previewing, so its undo history survives the switch.
-          hidden={mode === 'preview'}
+          hidden={mode === 'preview' && Preview !== undefined}
           onChange={(event) => {
             remember(event.currentTarget);
             changed(event.currentTarget.value);
@@ -448,14 +450,14 @@ export function MarkdownEditor({
         )}
       </div>
       {/* Rendered only while previewing: typing never re-renders it. */}
-      {mode === 'preview' && (
+      {mode === 'preview' && Preview && (
         <section
           id={previewId}
           aria-label="Preview"
           className="max-h-480 min-h-120 overflow-y-auto rounded-6 border border-border-default px-12 py-8"
         >
           {value.trim() ? (
-            <MentionMarkdown headingLevel={headingLevel}>{value}</MentionMarkdown>
+            <Preview headingLevel={headingLevel}>{value}</Preview>
           ) : (
             <p className="text-reading text-text-tertiary">Nothing to preview</p>
           )}

@@ -54,8 +54,18 @@ export const ENTITY_TABLES = Object.keys(ENTITY_INDEXES) as SyncEntity[];
 /** Where a queue entry stands. `applied` entries are not sent again and leave with the next pull (spec, The queue). */
 export type QueueEntryState = 'pending' | 'applied';
 
+/** A mutation on its way into the queue: what is sent, and what only this device needs to know about it. */
+export type QueuedMutation = MutationEnvelope & {
+  /**
+   * For a description save: the text it was typed on top of, or `null` for "Use mine", which no field typed. It tells
+   * a save that continues a refused one from one made without seeing it, which must not replace its text in the draft
+   * (`foldSave`). Never sent.
+   */
+  over?: string | null;
+};
+
 /** One queued mutation. `seq` orders the queue: the order the person made the mutations in. */
-export type QueueEntry = MutationEnvelope & {
+export type QueueEntry = QueuedMutation & {
   seq: number;
   state: QueueEntryState;
   /** The `applied` result (e.g. the issue `number`), once known. */
@@ -78,6 +88,11 @@ export type QueueEntry = MutationEnvelope & {
 export type DescriptionDraft = {
   issue_id: string;
   text: string;
+  /**
+   * The texts `text` is made of, when saves that did not see each other (two tabs) are kept one after the other: a
+   * later save replaces only the one it was typed on. Absent when `text` is one.
+   */
+  parts?: string[];
   /** The `description_version` the text was written against. */
   base_version: number;
   /** The version the server had when it refused the save (`details.current_version`). */

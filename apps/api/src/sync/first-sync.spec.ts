@@ -19,7 +19,7 @@ import { ServerBusyException } from '../common/errors.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createWorkspace, createWorkspaceMember } from '../test/factories.js';
-import { FirstSyncGate } from './first-sync-gate.js';
+import { FIRST_SYNC_UNSENT_BYTES, FirstSyncGate } from './first-sync-gate.js';
 import { PullService } from './pull.service.js';
 
 // First syncs over HTTP when every place is taken (#616): the gate's own rules are in `first-sync-gate.spec.ts`.
@@ -160,7 +160,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     });
     // The first request waits for this place, so the answer to the second is queued behind it.
     const taken = await enter(userId, new AbortController().signal);
-    taken.built(0, { sent: () => 0, cut: () => {} });
+    taken.built(0, () => {});
     try {
       const socket = await open();
       socket.write(raw(userId) + raw(other));
@@ -202,6 +202,56 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
       entered.mockRestore();
     }
   });
+
+  it('drops the connection of an answer the gate cuts, and gives its place to the next', async () => {
+    const other = (await createWorkspaceMember(database.db, { workspaceId, role: 'owner' })).userId;
+    const gate = app.get(FirstSyncGate);
+    const enter = gate.enter.bind(gate);
+    const built = vi.fn();
+    const spy = vi.spyOn(gate, 'enter').mockImplementationOnce(async (who, signal) => {
+      const place = await enter(who, signal);
+      return {
+        ...place,
+        // As if it were long enough to fill the room for unsent answers by itself.
+        built: (_bytes, cut) => {
+          place.built(FIRST_SYNC_UNSENT_BYTES, cut);
+          built();
+        },
+      };
+    });
+    // More than a connection that nobody reads takes in.
+    const filler = 'x'.repeat(1024 * 1024);
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<unknown[]> };
+    const batches = vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
+      for (let i = 0; i < 32; i++) yield [{ entity: 'issue', op: 'upsert', row: { filler } }];
+    });
+    const socket = await open();
+    const closed = once(socket, 'close');
+    let answer = '';
+    try {
+      socket.write(raw(userId));
+      socket.pause();
+      await vi.waitFor(() => expect(built).toHaveBeenCalled(), { timeout: 10_000 });
+      // Long past the time the answer was allowed.
+      const late = Date.now() + 365 * 24 * 60 * 60 * 1000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(late);
+      try {
+        await pull(null).set(TEST_USER_HEADER, other).expect(200);
+      } finally {
+        clock.mockRestore();
+      }
+      socket.setEncoding('latin1');
+      socket.on('data', (chunk: string) => (answer = (answer + chunk).slice(-16)));
+      socket.resume();
+      await closed;
+      // The last chunk of a whole answer never came.
+      expect(answer.endsWith('0\r\n\r\n')).toBe(false);
+    } finally {
+      socket.destroy();
+      spy.mockRestore();
+      batches.mockRestore();
+    }
+  }, 30_000);
 
   it('reports no error when the client leaves before the answer starts', async () => {
     const errors = vi.spyOn(Logger.prototype, 'error');

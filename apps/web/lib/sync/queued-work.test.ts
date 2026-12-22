@@ -511,3 +511,32 @@ describe('description drafts are shared between tabs', () => {
     expect(issue()?.description).toBe("Ben's text");
   });
 });
+
+describe('a tab of a rolled back build left open across the roll forward (#601)', () => {
+  /** What the newer build's page does as it opens the database: no `versionchange`, the version does not move. */
+  async function takeOver(tab: Tab): Promise<void> {
+    const meta = await tab.db.meta.get('sync');
+    if (!meta) throw new Error('No sync state');
+    await tab.db.meta.put({ ...meta, schema_version: LOCAL_SCHEMA_VERSION + 1, cursor: null });
+    await tab.db.issue.clear();
+  }
+
+  it.each(['changes', 'reset'] as const)('writes nothing into the newer copy, for a %s answer', async (answer) => {
+    const onCopyTaken = vi.fn();
+    const onPull = vi.fn();
+    let reset = false;
+    const tab = await syncedTab({
+      onCopyTaken,
+      onPull,
+      sendPull: async (request) => (reset ? { type: 'reset', reason: 'cursor_expired' } : server.pull(request)),
+    });
+    await takeOver(tab);
+    benWrites("Ben's text");
+    reset = answer === 'reset';
+
+    expect(await tab.engine.pull()).toEqual({ status: 'closed' });
+    expect(onCopyTaken).toHaveBeenCalledOnce();
+    expect(await tab.db.issue.count()).toBe(0);
+    expect((await tab.db.meta.get('sync'))?.schema_version).toBe(LOCAL_SCHEMA_VERSION + 1);
+  });
+});

@@ -60,6 +60,8 @@ The `Pull request body` check is skipped for `dev` into `main`. Do not merge on 
 
 `api` runs `node dist/database/migrate.js` as its pre-deploy step, before the new version takes traffic ([where migrations run](setup.md#where-migrations-run)). All pending migrations run in one transaction: if one fails, none is applied, the deploy stops and the old API keeps serving.
 
+The same step can also fail after the migrations have committed, in the [backfill of the search texts](setup.md#where-migrations-run) (#615). The deploy stops and the old API keeps serving, but the migrations stay applied. Deploy again: the backfill takes up the rows that are left.
+
 Every migration follows [expand, then contract](setup.md#expand-then-contract): the API that is running while it is applied, and the one you would roll back to, must still work. Read the new SQL before the release:
 
 ```bash

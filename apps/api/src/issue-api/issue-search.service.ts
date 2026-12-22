@@ -16,17 +16,10 @@ import {
 } from '@thrustq/shared';
 import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
-import { comment, issue, project } from '../database/schema.js';
+import { comment, commentSearch, issue, issueSearch, project } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo } from '../permission/visibility.js';
-import {
-  containing,
-  DESCRIPTION_CHARS,
-  foldedDescription,
-  foldSql,
-  READ_TIMEOUT_MS,
-  startingWith,
-} from './fold-sql.js';
+import { containing, DESCRIPTION_CHARS, READ_TIMEOUT_MS, startingWith } from './fold-sql.js';
 import { IssueReader } from './issue-reader.service.js';
 import { keyOf, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
@@ -56,47 +49,77 @@ interface Ranked {
 }
 
 /**
- * The SQL half of the search: ids of a superset of the issues the shared ranking can match, newest-updated first. The
- * titles, the searched part of the descriptions and the comments are folded once (`f` and `c`, materialized), and each
- * word is only a `like` over the folded text, so the cost doesn't grow with the number of words.
+ * A word that fewer issue and comment texts than this have starts the search from them (the trigram indexes give
+ * them). With a more common word the issues are read newest-updated first, which finds 500 soon.
  */
-function candidateIds(userId: string, workspaceId: string, needle: SearchNeedle): SQL {
+export const RARE_TEXTS = 5_000;
+
+/** The issues with `word` (folded) in their title, the searched part of their description or a comment. */
+function issuesWith(word: string): SQL {
+  const pattern = containing(word);
+  return sql`select ${issueSearch.issueId} from ${issueSearch}
+      where ${issueSearch.title} like ${pattern} or ${issueSearch.description} like ${pattern}
+    union all select ${commentSearch.issueId} from ${commentSearch} where ${commentSearch.body} like ${pattern}`;
+}
+
+/**
+ * The longest word of the search that only texts can have, when few have it: null otherwise. A word that reads as an
+ * ID also finds keys, and a word under three letters has no trigram, so neither can start the search. The count is of
+ * every workspace's texts and stops at `RARE_TEXTS`: it only chooses how the same issues are found.
+ */
+async function rareWord(tx: Transaction, needle: SearchNeedle): Promise<string | null> {
+  const [word] = needle.words
+    .filter((entry) => entry.length >= 3 && !isIdLike(entry))
+    .sort((a, b) => b.length - a.length);
+  if (word === undefined) return null;
+  const { rows } = await tx.execute<{ count: number }>(
+    sql`select count(*)::int as count from (${issuesWith(word)} limit ${RARE_TEXTS}) as texts`,
+  );
+  return (rows[0]?.count ?? RARE_TEXTS) < RARE_TEXTS ? word : null;
+}
+
+/**
+ * The SQL half of the search: ids of a superset of the issues the shared ranking can match, newest-updated first. Each
+ * word is a `like` over the folded texts (`issue_search`, `comment_search`). `rare` is a word of the search that only
+ * narrows where the database starts from: it changes no result.
+ */
+function candidateIds(userId: string, workspaceId: string, needle: SearchNeedle, rare: string | null): SQL {
+  const visible = sql`${project.workspaceId} = ${workspaceId} and ${projectVisibleTo(userId, project.id)}`;
+  const visibleIssues = sql`${issue} inner join ${project} on ${project.id} = ${issue.projectId}`;
+  const keyOfRow = sql`lower(${project.prefix} || '-' || ${issue.number}::text)`;
   const [only] = needle.words;
   if (needle.words.length === 1 && only !== undefined && /^[a-z]{2,5}-[0-9]{1,9}$/.test(only)) {
     // A whole key (`web-42`, or the start of one): it finds issues by key, or by the same letters in a title, and no text
-    // of any other kind can have it, so nothing is folded.
-    return sql`select ${issue.id} as id from ${issue} inner join ${project} on ${project.id} = ${issue.projectId}
-      where ${project.workspaceId} = ${workspaceId} and ${projectVisibleTo(userId, project.id)}
-        and (lower(${project.prefix} || '-' || ${issue.number}::text) like ${startingWith(only)} or lower(${issue.title}) like ${containing(only)})
+    // of any other kind can have it, so no text is read.
+    return sql`select ${issue.id} as id from ${visibleIssues}
+      where ${visible} and (${keyOfRow} like ${startingWith(only)} or lower(${issue.title}) like ${containing(only)})
       order by ${issue.updatedAt} desc, ${issue.id} limit ${CANDIDATES}`;
   }
   // Words of one letter only count in a title, and a text that has longer words ignores them (`searchNeedle`).
   const significant = needle.words.filter((word) => word.length >= MIN_TEXT_WORD);
   const words = [...new Set(significant.length > 0 ? significant : needle.words)];
-  const inComments = words.some((word) => word.length >= MIN_TEXT_WORD);
   const conditions = words.map((word) => {
-    const any: SQL[] = [sql`f.t like ${containing(word)}`];
+    const pattern = containing(word);
+    const any: SQL[] = [sql`${issueSearch.title} like ${pattern}`];
     if (word.length >= MIN_TEXT_WORD) {
-      any.push(sql`f.d like ${containing(word)}`);
-      any.push(sql`f.id in (select c.issue_id from c where c.b like ${containing(word)})`);
+      any.push(sql`${issueSearch.description} like ${pattern}`);
+      // A comment is searched as far as a description. Most are shorter than that in bytes, and are not cut.
+      any.push(sql`exists (select 1 from ${commentSearch} where ${commentSearch.issueId} = ${issue.id}
+        and ${commentSearch.body} like ${pattern}
+        and (octet_length(${commentSearch.body}) <= ${DESCRIPTION_CHARS} or left(${commentSearch.body}, ${DESCRIPTION_CHARS}) like ${pattern}))`);
     }
     // A word that reads as an ID (`web-4`, `42`) also matches the start of the issue's key or number.
     if (isIdLike(word)) {
-      any.push(sql`f.k like ${startingWith(word)}`);
-      any.push(sql`f.n like ${startingWith(word)}`);
+      any.push(sql`${keyOfRow} like ${startingWith(word)}`);
+      any.push(sql`${issue.number}::text like ${startingWith(word)}`);
     }
     return sql`(${sql.join(any, sql` or `)})`;
   });
-  const commentTexts = inComments
-    ? sql`, c as materialized (select ${comment.issueId} as issue_id, ${foldSql(sql`left(${comment.body}, ${DESCRIPTION_CHARS})`)} as b from ${comment} where ${comment.issueId} in (select id from f))`
-    : sql`, c as materialized (select null::uuid as issue_id, null::text as b where false)`;
-  return sql`with f as materialized (
-      select ${issue.id} as id, ${foldSql(issue.title)} as t, ${foldedDescription(issue.description)} as d,
-        lower(${project.prefix} || '-' || ${issue.number}::text) as k, ${issue.number}::text as n, ${issue.updatedAt} as updated_at
-      from ${issue} inner join ${project} on ${project.id} = ${issue.projectId}
-      where ${project.workspaceId} = ${workspaceId} and ${projectVisibleTo(userId, project.id)})
-    ${commentTexts}
-    select f.id from f where ${sql.join(conditions, sql` and `)} order by f.updated_at desc, f.id limit ${CANDIDATES}`;
+  if (rare !== null) conditions.push(sql`${issue.id} in (${issuesWith(rare)})`);
+  return sql`select ${issue.id} as id from ${visibleIssues}
+    inner join ${issueSearch} on ${issueSearch.issueId} = ${issue.id}
+    where ${visible} and ${sql.join(conditions, sql` and `)}
+    order by ${issue.updatedAt} desc, ${issue.id} limit ${CANDIDATES}`;
 }
 
 /**
@@ -165,7 +188,8 @@ export class IssueSearch {
     workspaceId: string,
     needle: SearchNeedle,
   ): Promise<Candidate[]> {
-    const { rows: found } = await tx.execute<{ id: string }>(candidateIds(userId, workspaceId, needle));
+    const rare = await rareWord(tx, needle);
+    const { rows: found } = await tx.execute<{ id: string }>(candidateIds(userId, workspaceId, needle, rare));
     const rows = await tx
       .select({
         id: issue.id,
@@ -230,11 +254,12 @@ export class IssueSearch {
     const rows = await tx
       .select({ issueId: comment.issueId, body: comment.body })
       .from(comment)
+      .innerJoin(commentSearch, eq(commentSearch.commentId, comment.id))
       .where(
         and(
           isAnyUuid(comment.issueId, ids),
           sql`(${sql.join(
-            words.map((word) => sql`${foldSql(comment.body)} like ${containing(word)}`),
+            words.map((word) => sql`${commentSearch.body} like ${containing(word)}`),
             sql` or `,
           )})`,
         ),

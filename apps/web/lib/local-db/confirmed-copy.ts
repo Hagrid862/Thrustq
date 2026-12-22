@@ -41,6 +41,27 @@ function tables(db: LocalDatabase) {
 }
 
 /**
+ * Another build reset the copy for its own schema or protocol since this page opened it, without a `versionchange` this
+ * tab could hear: a rolled-back build opens a newer database at that database's version number, so rolling forward
+ * again changes nothing IndexedDB announces. Nothing may be written into the copy from here any more.
+ */
+export class CopyTakenError extends Error {
+  constructor() {
+    super('The local copy now belongs to another build');
+    this.name = 'CopyTakenError';
+  }
+}
+
+/** The sync state, inside a transaction about to write the confirmed copy: only the copy of this code's versions. */
+async function readOwnMeta(db: LocalDatabase): Promise<SyncMeta> {
+  const meta = await readSyncMeta(db);
+  if (meta.schema_version !== LOCAL_SCHEMA_VERSION || meta.protocol_version !== SYNC_PROTOCOL_VERSION) {
+    throw new CopyTakenError();
+  }
+  return meta;
+}
+
+/**
  * Deletes issues and every row under them: aliases, labels, comments, Activity with its refs, markers, the person's
  * notifications and subscriptions, and the relations that name them on either end (a relation is held only while
  * both of its issues are).
@@ -158,7 +179,7 @@ export async function applyPullChanges<T = undefined>(
   options: ApplyPullOptions<T>,
 ): Promise<ApplyPullResult<T>> {
   return db.transaction('rw', tables(db), async () => {
-    const meta = await readSyncMeta(db);
+    const meta = await readOwnMeta(db);
     if (options.sentWith && !isSentState(meta, options.sentWith)) {
       return { stale: true, removedMutationIds: [], result: undefined };
     }
@@ -184,19 +205,18 @@ export async function applyPullChanges<T = undefined>(
 
 /**
  * Deletes the confirmed copy, the cursor and the held sets at once, keeping the queue and the `client_id`. For a
- * `reset` pull response and a local schema version change: the next pull is a full download (`cursor: null`).
+ * `reset` pull response: the next pull is a full download (`cursor: null`). Throws `CopyTakenError`, writing nothing,
+ * when the copy is another build's by now (as `applyPullChanges` does).
  */
 export async function resetConfirmedCopy(db: LocalDatabase): Promise<void> {
   await db.transaction('rw', tables(db), async () => {
-    const meta = await readSyncMeta(db);
+    const meta = await readOwnMeta(db);
     await Promise.all(ENTITY_TABLES.map((entity) => db[entity].clear()));
     await db.meta.put({
       ...meta,
       cursor: null,
       held_teams: [],
       held_projects: [],
-      schema_version: LOCAL_SCHEMA_VERSION,
-      protocol_version: SYNC_PROTOCOL_VERSION,
     });
   });
 }

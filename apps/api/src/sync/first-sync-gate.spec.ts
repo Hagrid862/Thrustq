@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerBusyException } from '../common/errors.js';
 import {
-  FIRST_SYNC_SEND_BYTES_PER_SECOND,
+  FIRST_SYNC_SEND_FLOOR_BYTES_PER_SECOND,
   FIRST_SYNC_SEND_GRACE_MS,
-  FIRST_SYNC_SEND_LIMIT_MS,
   FIRST_SYNC_UNSENT_BYTES,
   FirstSyncGate,
   type FirstSyncPlace,
@@ -26,9 +25,6 @@ function queue(of: FirstSyncGate) {
   const at = (name: string) => places.get(name) as FirstSyncPlace;
   return { granted, enter, at };
 }
-
-/** An answer whose reader has taken `taken()` bytes. */
-const send = (taken: () => number = () => 0) => ({ sent: taken, cut: vi.fn() });
 
 /** Lets the promise callbacks run. */
 const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -56,7 +52,7 @@ describe('the first sync gate', () => {
     void enter('a');
     void enter('b');
     await settled();
-    at('a').built(1000, send());
+    at('a').built(1000, vi.fn());
     await settled();
     expect(granted).toEqual(['a', 'b']);
   });
@@ -66,7 +62,7 @@ describe('the first sync gate', () => {
     void enter('a');
     void enter('b');
     await settled();
-    at('a').built(FIRST_SYNC_UNSENT_BYTES, send());
+    at('a').built(FIRST_SYNC_UNSENT_BYTES, vi.fn());
     await settled();
     expect(granted).toEqual(['a']);
     at('a').done();
@@ -83,7 +79,7 @@ describe('the first sync gate', () => {
     expect(granted).toEqual(['tab 1', 'ana']);
 
     // Still being sent: the person's place is taken until it has gone out.
-    at('tab 1').built(10, send());
+    at('tab 1').built(10, vi.fn());
     await settled();
     expect(granted).toEqual(['tab 1', 'ana']);
     at('tab 1').done();
@@ -91,56 +87,50 @@ describe('the first sync gate', () => {
     expect(granted).toEqual(['tab 1', 'ana', 'tab 2']);
   });
 
-  it('cuts a slow reader that holds everyone up, once it has had its time', async () => {
-    vi.useFakeTimers();
-    const { granted, enter, at } = queue(gate(1, 25));
-    void enter('a');
-    await vi.advanceTimersByTimeAsync(0);
-    const slow = send();
-    at('a').built(FIRST_SYNC_UNSENT_BYTES, slow);
-    void enter('b');
-    await vi.advanceTimersByTimeAsync(FIRST_SYNC_SEND_GRACE_MS - 1000);
-    expect(slow.cut).not.toHaveBeenCalled();
-    expect(granted).toEqual(['a']);
+  const allowed = (bytes: number) => FIRST_SYNC_SEND_GRACE_MS + (bytes / FIRST_SYNC_SEND_FLOOR_BYTES_PER_SECOND) * 1000;
 
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(slow.cut).toHaveBeenCalledOnce();
-    expect(granted).toEqual(['a', 'b']);
-  });
-
-  it('leaves a slow reader alone while nobody waits for the room', async () => {
+  it('cuts an answer that has had its time, when somebody waits for the room it holds', async () => {
     vi.useFakeTimers();
     const { granted, enter, at } = queue(gate(1));
-    void enter('a', 'nora');
-    await vi.advanceTimersByTimeAsync(0);
-    const slow = send();
-    at('a').built(FIRST_SYNC_UNSENT_BYTES, slow);
-    // The same person's next one waits for this one whatever is cut.
-    const left = expect(enter('tab 2', 'nora')).rejects.toBeInstanceOf(ServerBusyException);
-    await vi.advanceTimersByTimeAsync(FIRST_SYNC_SEND_LIMIT_MS);
-    await left;
-    expect(slow.cut).not.toHaveBeenCalled();
-    expect(granted).toEqual(['a']);
-  });
-
-  it('lets a reader that keeps up finish, but not for ever', async () => {
-    vi.useFakeTimers();
-    const of = gate(1, 25);
-    const { granted, enter, at } = queue(of);
     void enter('a');
     await vi.advanceTimersByTimeAsync(0);
-    const since = Date.now();
-    const quick = send(() => ((Date.now() - since) / 1000) * FIRST_SYNC_SEND_BYTES_PER_SECOND);
-    at('a').built(FIRST_SYNC_UNSENT_BYTES, quick);
-    await vi.advanceTimersByTimeAsync(FIRST_SYNC_SEND_LIMIT_MS - 10_000);
-    void enter('b');
-    await vi.advanceTimersByTimeAsync(9000);
-    expect(quick.cut).not.toHaveBeenCalled();
-    expect(granted).toEqual(['a']);
+    const cut = vi.fn();
+    at('a').built(FIRST_SYNC_UNSENT_BYTES, cut);
 
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(quick.cut).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(allowed(FIRST_SYNC_UNSENT_BYTES) - 1);
+    const early = expect(enter('b')).rejects.toBeInstanceOf(ServerBusyException);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cut).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await early;
+    // It asks again, as a client told to does.
+    void enter('b');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cut).toHaveBeenCalledOnce();
     expect(granted).toEqual(['a', 'b']);
+  });
+
+  it('gives a longer answer longer, so a slow line never gets cut', () => {
+    // 30 MB, a large workspace compressed, at 125 kB a second.
+    const bytes = 30_000_000;
+    expect((bytes / 125_000) * 1000).toBeLessThan(allowed(bytes) / 4);
+    expect(allowed(2 * bytes)).toBeGreaterThan(allowed(bytes));
+  });
+
+  it('leaves an answer that has had its time alone while nobody waits for the room', async () => {
+    vi.useFakeTimers();
+    const { enter, at } = queue(gate(1));
+    void enter('a', 'nora');
+    await vi.advanceTimersByTimeAsync(0);
+    const cut = vi.fn();
+    at('a').built(FIRST_SYNC_UNSENT_BYTES, cut);
+    await vi.advanceTimersByTimeAsync(allowed(FIRST_SYNC_UNSENT_BYTES));
+    // The same person's next one waits for this one whatever is cut.
+    const left = expect(enter('tab 2', 'nora')).rejects.toBeInstanceOf(ServerBusyException);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await left;
+    expect(cut).not.toHaveBeenCalled();
   });
 
   it('answers busy, with a time to retry, to one that waited too long', async () => {

@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { type ReactNode, useMemo } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
+import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
+import type { SyncEngine } from '../lib/sync/engine';
+import { SyncEngineProvider } from '../lib/sync/provider';
 import { CommandMenuProvider, useRegisterCommands } from './command-menu-provider';
 
 const command = (id: string, title: string, extra: Partial<Command> = {}): Command => ({
@@ -181,6 +184,22 @@ describe('CommandMenu', () => {
     expect(input().getAttribute('aria-activedescendant')).toBeNull();
     await user.keyboard('{Enter}');
     expect(menu()).toBeTruthy();
+  });
+
+  it('says the workspace is loading, not "No results", while the first pull has not arrived', async () => {
+    const status = { state: 'syncing', pending: 0, stopped: null, hasCopy: false };
+    const engine = { subscribeStatus: () => () => {}, getStatus: () => status } as unknown as SyncEngine;
+    const user = userEvent.setup();
+    render(
+      <SyncEngineProvider value={engine}>
+        <CommandMenuProvider>
+          <Page source={source} />
+        </CommandMenuProvider>
+      </SyncEngineProvider>,
+    );
+    await open(user);
+    await user.keyboard('zzzz');
+    expect(within(menu()).getByRole('status').textContent).toBe(STILL_LOADING_NOTICE);
   });
 
   it('says how many results there are for what was typed, and nothing before that', async () => {

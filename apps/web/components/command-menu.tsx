@@ -16,7 +16,9 @@ import type { Command, CommandRunContext, CommandStep } from '../lib/command-men
 import type { CommandRegistry } from '../lib/command-menu/registry';
 import { resolveResults } from '../lib/command-menu/results';
 import { cx } from '../lib/cx';
+import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
+import { useSyncStatus } from '../lib/sync/provider';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
@@ -145,6 +147,9 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
 
   const step = steps.at(-1);
   const results = useMemo(() => resolveResults({ sources, step, query }), [sources, step, query]);
+  // Before the first pull has arrived there is nothing to search yet, which is not the same as nothing found.
+  const sync = useSyncStatus();
+  const loading = !sync.hasCopy && sync.state === 'syncing';
   // The first row is active until the person moves: after typing, after a step, and when the active row is gone.
   const active = results.flat.find((command) => command.id === activeId) ?? results.flat[0];
   // By the command, not by its place: with an id per place, new results keep the old `aria-activedescendant` and a
@@ -313,7 +318,9 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             aria-live="polite"
             className={cx(results.empty && 'flex h-command-item items-center px-16')}
           >
-            {results.empty && <span className="text-body text-text-tertiary">No results</span>}
+            {results.empty && (
+              <span className="text-body text-text-tertiary">{loading ? STILL_LOADING_NOTICE : 'No results'}</span>
+            )}
             {/* How many there are for what was typed; the list itself shows it to the eye. */}
             {!results.empty && query.trim() !== '' && (
               <span className="sr-only">

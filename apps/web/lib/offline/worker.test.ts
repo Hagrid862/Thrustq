@@ -482,8 +482,139 @@ describe('a deploy', () => {
   });
 });
 
+describe('what opened offline before a deploy', () => {
+  const OLD = 'thrustq-shell-build-0';
+  const NEW_PAGE = '<html>new build</html>';
+  const message = (worker: ReturnType<typeof setup>['worker']) => {
+    const pending: Promise<unknown>[] = [];
+    worker.onMessage({ data: { type: 'warm', url: PAGE, assets: [] }, waitUntil: (p) => pending.push(p) });
+    return Promise.all(pending);
+  };
+  const activate = (worker: ReturnType<typeof setup>['worker']) => {
+    const pending: Promise<unknown>[] = [];
+    worker.onActivate({ waitUntil: (p) => pending.push(p) });
+    return Promise.all(pending);
+  };
+
+  /** The old build's cache holding these addresses (in a cache of another name: what a schema reset noted). */
+  async function kept(paths: string[], name = OLD) {
+    const stores = new Map([[name, fakeCache()]]);
+    for (const path of paths) await stores.get(name)?.put(`${ORIGIN}${path}`, html('<html>old build</html>'));
+    return stores;
+  }
+
+  const newBuild = (stores: Map<string, ReturnType<typeof fakeCache>>, fetch = async () => html(NEW_PAGE)) => {
+    const next = setup(fetch, { buildId: 'build-1', stores });
+    const texts = async () =>
+      new Map(
+        await Promise.all(
+          [...(await next.cache()).entries].map(
+            async ([url, response]) => [url.slice(ORIGIN.length), await response.clone().text()] as const,
+          ),
+        ),
+      );
+    return { ...next, texts };
+  };
+
+  // In a browser the page's message reaches the new worker before its `activate` event: both orders must work.
+  it.each(['message first', 'activation first'])(
+    'is fetched again from the network once a page reports, the start pages and newest addresses (%s)',
+    async (order) => {
+      const paths = [
+        '/beta/issue/OPS-1',
+        ...Array.from({ length: 12 }, (_, i) => `/acme/issue/WEB-${i + 1}`),
+        '/_next/static/chunks/old.js',
+      ];
+      const { worker, stores, texts, fetch } = newBuild(await kept(paths));
+      if (order === 'message first') {
+        await message(worker);
+        await activate(worker);
+      } else {
+        await activate(worker);
+        await message(worker);
+      }
+      const now = await texts();
+      expect([...now.keys()].sort()).toEqual(
+        [
+          '/acme/my-issues',
+          '/beta/my-issues',
+          ...Array.from({ length: 10 }, (_, i) => `/acme/issue/WEB-${i + 3}`),
+        ].sort(),
+      );
+      expect(new Set(now.values())).toEqual(new Set([NEW_PAGE]));
+      expect(fetch).toHaveBeenCalledTimes(12);
+      expect([...stores.keys()]).toEqual(['thrustq-shell-build-1']);
+    },
+  );
+
+  it('is still there for a worker that was stopped before a page reported', async () => {
+    const stores = await kept(['/acme/inbox']);
+    await activate(newBuild(stores).worker);
+    const restarted = newBuild(stores);
+    await message(restarted.worker);
+    expect([...(await restarted.texts()).keys()]).toContain('/acme/inbox');
+  });
+
+  it('includes the addresses a schema reset took out of the old cache', async () => {
+    const { worker, stores, texts } = newBuild(await kept(['/acme/inbox'], 'thrustq-shell-dropped'));
+    await message(worker);
+    expect((await texts()).get('/acme/inbox')).toBe(NEW_PAGE);
+    expect([...stores.keys()]).toEqual(['thrustq-shell-build-1']);
+  });
+
+  it('is asked for again at the next report when the connection dropped', async () => {
+    let online = false;
+    const { worker, stores, texts } = newBuild(await kept(['/acme/inbox']), async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return html(NEW_PAGE);
+    });
+    await message(worker);
+    expect(stores.has(OLD)).toBe(true);
+    online = true;
+    await message(worker);
+    expect((await texts()).get('/acme/inbox')).toBe(NEW_PAGE);
+    expect(stores.has(OLD)).toBe(false);
+  });
+
+  it('is asked for again at the next report when the server answered with an error', async () => {
+    let status = 502;
+    const { worker, stores, texts } = newBuild(await kept(['/acme/inbox']), async () =>
+      status === 200 ? html(NEW_PAGE) : new Response('Bad gateway', { status }),
+    );
+    await message(worker);
+    expect(stores.has(OLD)).toBe(true);
+    status = 200;
+    await message(worker);
+    expect((await texts()).get('/acme/inbox')).toBe(NEW_PAGE);
+    expect(stores.has(OLD)).toBe(false);
+  });
+
+  it('is not fetched a second time, and not at all when nothing was kept', async () => {
+    const { worker, fetch } = newBuild(await kept(['/acme/inbox']));
+    await message(worker);
+    const calls = fetch.mock.calls.length;
+    await message(worker);
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    const fresh = newBuild(await kept([]));
+    await message(fresh.worker);
+    expect(fresh.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('is left alone after a sign-out deleted the shell', async () => {
+    const stores = await kept(['/acme/inbox']);
+    const { worker, fetch } = newBuild(stores, async () => {
+      // Signed out while the first page is on its way.
+      stores.clear();
+      return html(NEW_PAGE);
+    });
+    await message(worker);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect([...stores.values()].flatMap((store) => [...store.entries])).toEqual([]);
+  });
+});
+
 describe('a new build', () => {
-  it('takes over at once and drops the caches of earlier builds, and no other cache', async () => {
+  it('takes over at once, and drops the caches of earlier builds and no other once a page reports', async () => {
     const { worker, stores, claim, skipWaiting } = setup(async () => html());
     stores.set('thrustq-shell-build-0', fakeCache());
     stores.set('thrustq-shell-build-1', fakeCache());
@@ -497,8 +628,12 @@ describe('a new build', () => {
     const activate: Promise<unknown>[] = [];
     worker.onActivate({ waitUntil: (p) => activate.push(p) });
     await Promise.all(activate);
-    expect([...stores.keys()].sort()).toEqual(['something-else', 'thrustq-shell-build-1']);
     expect(claim).toHaveBeenCalledOnce();
+
+    const warm: Promise<unknown>[] = [];
+    worker.onMessage({ data: { type: 'warm', url: PAGE, assets: [] }, waitUntil: (p) => warm.push(p) });
+    await Promise.all(warm);
+    expect([...stores.keys()].sort()).toEqual(['something-else', 'thrustq-shell-build-1']);
   });
 
   it('names its cache after the build', () => {

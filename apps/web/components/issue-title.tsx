@@ -3,6 +3,7 @@
 import { ISSUE_TITLE_MAX_LENGTH, titleSchema } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useIssueEditing } from '../lib/issue/use-archived';
+import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { toast } from '../lib/toast';
 
 type Props = { issueId: string; title: string };
@@ -38,6 +39,25 @@ export function IssueTitle({ issueId, title }: Props) {
     setDraft(title);
     entered.current = title;
   }, [title, editing]);
+
+  /** The newest state the hand-over reads: its listener outlives a render. */
+  const live = useRef({ editing, draft, title });
+  live.current = { editing, draft, title };
+
+  // The page reloads for a newer build while the person is in the field (#601): the title is saved before it does.
+  useEffect(() => {
+    const handOver = () => {
+      const { editing, draft, title } = live.current;
+      if (!editing || draft.trim() === entered.current.trim()) return;
+      const parsed = titleSchema.safeParse(draft);
+      if (!parsed.success) return;
+      // Saved now: leaving the field must not send it again.
+      entered.current = draft;
+      if (parsed.data !== title) void mutate('issue.set_title', { issue_id: issueId, title: parsed.data });
+    };
+    window.addEventListener(HAND_OVER_EVENT, handOver);
+    return () => window.removeEventListener(HAND_OVER_EVENT, handOver);
+  }, [issueId, mutate]);
 
   const save = () => {
     if (discard.current) {

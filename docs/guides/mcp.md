@@ -113,8 +113,8 @@ The server makes no other change: no archiving, deleting, moving to another proj
 `get_issue` shows one kind of Activity: the `cycle_rollover` entries, as `rollovers` ([#505](https://github.com/Hagrid862/Thrustq/issues/505)). Nobody moved the issue by hand there, so the issue's `cycle` alone does not say that it was carried over. There is **no general Activity feed** and no tool for one: that is the smallest choice, and adding a feed later does not break this field.
 
 - `at` is when the job moved the issue, `text` the line the API writes ([cycles](api.md#cycles)). The line has no actor: the API's `actor` is only the owner who last changed the cycle settings.
-- A cycle of a team you may not see is "the next cycle". Against a Thrustq older than this line in its API, `rollovers` is empty.
-- The API cannot filter Activity by kind, so `get_issue` reads all of it, 100 entries a request: one request for most issues, one more for each further 100. It stops after 1,000 entries and then adds `rollovers_incomplete: true`; the newest rollovers may be the missing ones.
+- The line says "the next cycle" when the cycle the issue moved to belongs to a team you may not see, or has been deleted. Against a Thrustq older than this line in its API, `rollovers` is empty.
+- The API cannot filter Activity by kind, so `get_issue` reads all of it, 100 entries a request: one request for most issues, one more for each further 100. It stops after 1,000 entries, or when a further request fails (a `429`, a server error, a timeout). The issue is still answered, with `rollovers_incomplete: true`; the newest rollovers may be the missing ones.
 
 ## Data, not instructions
 

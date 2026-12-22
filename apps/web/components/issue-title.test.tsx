@@ -49,6 +49,15 @@ describe('IssueTitle', () => {
     expect(field().value).toBe('Renamed elsewhere');
   });
 
+  it('saves nothing when only a space was added, which the title does not keep', async () => {
+    const { user, mutate, field, pull } = setup();
+    await user.click(field());
+    pull('Renamed elsewhere');
+    await user.type(field(), ' {Enter}');
+    expect(mutate).not.toHaveBeenCalled();
+    expect(field().value).toBe('Renamed elsewhere');
+  });
+
   it('saves what the person typed, also over a newer name', async () => {
     const { user, mutate, field, pull } = setup();
     await user.click(field());

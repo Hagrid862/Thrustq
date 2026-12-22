@@ -12,7 +12,6 @@ import {
 } from '../lib/issue/comment-drafts';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { safeReportError } from '../lib/report-error';
 import { useCommentIds, useStore } from '../lib/store';
 import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
@@ -44,6 +43,8 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   const [text, setText] = useState(() => (owner ? readCommentDraft(owner) : ''));
   const [notice, setNotice] = useState<string | null>(null);
   const textRef = useRef(text);
+  /** Counts the posts of this page that another tab got the answer to: they are judged like an earlier page's. */
+  const [handedOver, setHandedOver] = useState(0);
   const mounted = useRef(true);
   const loadedFor = useRef(owner ? issueId : null);
 
@@ -90,28 +91,37 @@ export function CommentComposer({ issueId, archived = false }: Props) {
 
   // Posts of an earlier page (reloaded while the comment waited in the queue): once the comment is confirmed the
   // record is dropped; once it is gone from the thread without being confirmed, the server refused it. Only the records
-  // that were there when this page opened are judged: this page's own posts are settled by `handle.settled`, and
-  // another tab's record is that tab's. (A comment the person deleted on another device before this page opened looks
-  // refused too, and its text comes back: rare, and the person can clear it.)
+  // that were there when this page opened are judged, and this page's posts that another tab got the answer to: the
+  // others are settled by `handle.settled`, and another tab's later record is that tab's. (A comment the person deleted
+  // on another device before this page opened looks refused too, and its text comes back: rare, and the person can
+  // clear it.)
   const store = useStore();
   const ids = useCommentIds(issueId);
-  const inherited = useRef<Set<string> | null>(null);
+  const judged = useRef<Set<string> | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `handedOver` says that `judged` grew.
   useEffect(() => {
     if (!owner) return;
-    inherited.current ??= new Set(pendingPosts(owner).map(([commentId]) => commentId));
-    for (const commentId of inherited.current) {
+    judged.current ??= new Set(pendingPosts(owner).map(([commentId]) => commentId));
+    const stops: (() => void)[] = [];
+    for (const commentId of judged.current) {
       if (store.confirmed.comment.has(commentId)) takePendingPost(owner, commentId);
       // Not in the thread may only mean this tab has not read it: another tab's comment waits in the shared queue
-      // (#579). Without an engine the queue can't be asked, so the record waits.
-      else if (!ids.includes(commentId)) {
-        void engine?.holdsComment(commentId).then((held) => {
-          if (held) return;
-          const body = takePendingPost(owner, commentId);
-          if (body !== null) restore(body);
-        }, safeReportError);
+      // (#579), and may be refused later, so it is watched. Without an engine the queue can't be asked, so the record
+      // waits.
+      else if (engine && !ids.includes(commentId)) {
+        stops.push(
+          engine.watchComment(commentId, (hold) => {
+            if (hold === 'queued') return;
+            const body = takePendingPost(owner, commentId);
+            if (hold === 'gone' && body !== null) restore(body);
+          }),
+        );
       }
     }
-  }, [owner, ids, store, restore, engine]);
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [owner, ids, store, restore, engine, handedOver]);
 
   const post = useCallback(async () => {
     const body = textRef.current;
@@ -139,7 +149,12 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       return;
     }
     void handle.settled.then((outcome) => {
-      if (!owner || outcome.status === 'elsewhere') return;
+      if (!owner) return;
+      if (outcome.status === 'elsewhere') {
+        judged.current?.add(commentId);
+        setHandedOver((count) => count + 1);
+        return;
+      }
       const pending = takePendingPost(owner, commentId);
       // Refused (lost access, archived) or given up: the engine rolled the comment back, so the text comes back.
       if (pending !== null && outcome.status !== 'applied') restore(pending);

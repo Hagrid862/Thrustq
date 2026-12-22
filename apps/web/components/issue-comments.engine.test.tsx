@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocalDatabase } from '../lib/local-db';
-import { ANA, useFreshIndexedDb, WORKSPACE } from '../lib/local-db/testing';
+import { ANA, pull, useFreshIndexedDb, WORKSPACE } from '../lib/local-db/testing';
 import { safeReportError } from '../lib/report-error';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows } from '../lib/store/issue-fixture';
@@ -16,7 +16,7 @@ import { Store } from '../lib/store/store';
 import { SyncEngine } from '../lib/sync/engine';
 import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
-import { fakeServer } from '../lib/sync/testing';
+import { fakePulls, fakeServer } from '../lib/sync/testing';
 import { clearToasts } from '../lib/toast';
 import { IssueView } from './issue-view';
 
@@ -29,15 +29,15 @@ async function open() {
   const { db } = await openLocalDatabase(ANA, WORKSPACE);
   const store = new Store();
   const server = fakeServer();
+  const pulls = fakePulls();
   const engine = new SyncEngine({
     db,
     store,
     userId: ANA,
     workspaceId: WORKSPACE,
     send: (request, signal) => server.send(request, signal),
-    sendPull: async () => {
-      throw new Error('No pull in these tests');
-    },
+    // Fails like a dropped connection unless a test queued an answer.
+    sendPull: pulls.send,
     lock: processLock,
     pushDelay: 0,
     environment: {
@@ -66,7 +66,7 @@ async function open() {
       </StoreProvider>,
     );
   show();
-  return { store, user, server, engine, db, show };
+  return { store, user, server, pulls, engine, db, show };
 }
 
 const composer = () => screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
@@ -207,8 +207,9 @@ describe('Comments on the sync engine', () => {
     expect(Object.keys(window.localStorage).filter((key) => key.startsWith('thrustq:comment-pending:'))).toEqual([]);
   });
 
-  it('keeps another tab’s queued comment out of the box, so it is not sent twice (#579)', async () => {
-    // This tab is already open, on another page: its store has not read what the other tab queues.
+  /** A second tab whose composer is open while the first tab's comment waits in the queue they share. */
+  async function otherTabWaits() {
+    // Already open, on another page: its store has not read what the first tab queues.
     const second = await open();
     cleanup();
     const first = await open();
@@ -217,15 +218,54 @@ describe('Comments on the sync engine', () => {
     await expect.poll(() => first.db.queue.count()).toBe(1);
     cleanup();
 
-    const held = vi.spyOn(second.engine, 'holdsComment');
+    const holds: string[] = [];
+    const watch = second.engine.watchComment.bind(second.engine);
+    vi.spyOn(second.engine, 'watchComment').mockImplementation((commentId, change) =>
+      watch(commentId, (hold) => {
+        holds.push(hold);
+        change(hold);
+      }),
+    );
     second.show();
-    await waitFor(() => expect(held).toHaveBeenCalled());
-    await held.mock.results[0]?.value;
+    await waitFor(() => expect(holds).toContain('queued'));
+    return { first, second };
+  }
+
+  it('keeps another tab’s queued comment out of the box, so it is not sent twice (#579)', async () => {
+    await otherTabWaits();
     expect(composer().value).toBe('');
     expect(screen.queryByText(/wasn’t posted/)).toBeNull();
     expect(Object.keys(window.localStorage).filter((key) => key.startsWith('thrustq:comment-pending:'))).toHaveLength(
       1,
     );
+  });
+
+  it('gives back a comment refused while the composer stays open, with no reload', async () => {
+    const { first, second } = await otherTabWaits();
+    // The tab that posted is gone: this one sends the shared queue.
+    first.engine.close();
+    const [queued] = await first.db.queue.toArray();
+    second.server.rejectWith.set(queued?.mutation_id as string, 'not_found');
+    await second.engine.push();
+    await waitFor(() => expect(composer().value).toBe('From the other tab'));
+    expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
+  });
+
+  it('gives back this page’s comment when another tab got the refusal', async () => {
+    const other = await open();
+    cleanup();
+    const page = await open();
+    page.server.failWith = new Error('Offline');
+    await posted(page.user, 'Refused over there');
+    await expect.poll(() => page.db.queue.count()).toBe(1);
+    const [queued] = await page.db.queue.toArray();
+    other.server.rejectWith.set(queued?.mutation_id as string, 'not_found');
+    await other.engine.push();
+    // This tab's next pull finds the entry gone: it never learns how it ended.
+    page.pulls.answer(pull('1', []));
+    await page.engine.pull();
+    await waitFor(() => expect(composer().value).toBe('Refused over there'));
+    expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
   });
 
   it('posts one comment on two clicks and keeps what is typed while the write waits (#579)', async () => {

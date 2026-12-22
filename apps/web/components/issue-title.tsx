@@ -38,8 +38,9 @@ export function IssueTitle({ issueId, title }: Props) {
       setDraft(title);
       return;
     }
-    // Left as it was: there is nothing of the person's to save, and a newer name from a pull stays (#579).
-    if (draft === entered.current) {
+    // Left as it was: there is nothing of the person's to save, and a newer name from a pull stays (#579). Spaces
+    // around it don't count: the saved title drops them.
+    if (draft.trim() === entered.current.trim()) {
       setDraft(title);
       return;
     }

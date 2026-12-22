@@ -36,6 +36,7 @@ import { ApiRequestError } from '../api/error';
 import { issueKey } from '../issue/issue-key';
 import {
   applyPullChanges,
+  type CommentHold,
   type DescriptionDraft,
   descriptionSaveOf,
   ENTITY_TABLES,
@@ -45,7 +46,6 @@ import {
   forgetUsedDraft,
   getResultMark,
   getSyncState,
-  holdsComment,
   journalDraft,
   journaledDraft,
   journalMutation,
@@ -65,6 +65,7 @@ import {
   spendDraft,
   type UsedDraft,
   uuid7,
+  watchComment,
 } from '../local-db';
 import { safeReportError } from '../report-error';
 import { loadStore, readConfirmedRows } from '../store/load';
@@ -376,11 +377,20 @@ export class SyncEngine {
   }
 
   /**
-   * Whether this device still holds a comment, whichever tab posted it: the store has only what this tab has read. A
-   * closed engine can't ask, and answers that it does, so nothing is taken for refused.
+   * Tells where this device has a comment, whichever tab posted it, now and as the queue changes: the store has only
+   * what this tab has read. A closed engine says nothing, so nothing is taken for refused. Returns a function that
+   * stops it.
    */
-  holdsComment(commentId: string): Promise<boolean> {
-    return this.closed ? Promise.resolve(true) : holdsComment(this.db, commentId);
+  watchComment(commentId: string, change: (hold: CommentHold) => void): () => void {
+    if (this.closed) return () => {};
+    return watchComment(
+      this.db,
+      commentId,
+      (hold) => {
+        if (!this.closed) change(hold);
+      },
+      safeReportError,
+    );
   }
 
   /** The description draft of an issue (a save the server refused, ADR 0002), or `undefined`. */

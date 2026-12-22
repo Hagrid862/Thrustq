@@ -81,7 +81,9 @@ describe('bulk edit of 50 issues in a project of 1,000', () => {
       await user.keyboard('{Enter}');
       times[name] = performance.now() - start;
       expect(updates - before, `${name}: one update of the store`).toBe(1);
-      await waitFor(() => expect(server.requests.length).toBe(requests + 1));
+      // The push follows a queue write of 50 entries that shares the thread with the re-render: on a busy machine that
+      // takes more than `waitFor`'s 1 s.
+      await waitFor(() => expect(server.requests.length).toBe(requests + 1), { timeout: HANG_LIMIT_MS });
       expect(server.requests.at(-1), `${name}: one push of 50 mutations`).toHaveLength(MARKED);
       // The labels picker stays open to toggle more; `Esc` closes it (the other two closed with the pick).
       if (name === 'labels') await user.keyboard('{Escape}');

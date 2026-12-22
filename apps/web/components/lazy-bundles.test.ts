@@ -54,6 +54,17 @@ const resolve = (from: string, specifier: string) => {
   );
 };
 
+/** The pages reach much the same files, and parsing them is the slow part: each one is parsed once. */
+const parsed = new Map<string, string[]>();
+const importsOf = (file: string) => {
+  let imports = parsed.get(file);
+  if (!imports) {
+    imports = staticImports(file);
+    parsed.set(file, imports);
+  }
+  return imports;
+};
+
 /** The packages a file brings with it, each with the chain of files that leads to it. */
 function packagesOf(entry: string) {
   const chains = new Map([[path.join(root, entry), [entry]]]);
@@ -61,7 +72,7 @@ function packagesOf(entry: string) {
   // A `Map` also visits what is added while it is walked.
   for (const [file, chain] of chains) {
     if (!/\.tsx?$/.test(file)) continue;
-    for (const specifier of staticImports(file)) {
+    for (const specifier of importsOf(file)) {
       if (!specifier.startsWith('.')) {
         if (!packages.has(specifier)) packages.set(specifier, chain.join(' → '));
         continue;

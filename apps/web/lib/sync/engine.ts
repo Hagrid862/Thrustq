@@ -81,6 +81,7 @@ import { anchorsOf, findDangling } from './dangling';
 import { DraftStore } from './drafts';
 import { browserEnvironment, type SyncEnvironment } from './environment';
 import { browserLock, type SyncLock, syncLockName } from './lock';
+import { ParsedPull } from './pull-lines';
 import type { Rollback, RollbackReason } from './rollbacks';
 import { type SyncStatus, SyncStatusTracker, type SyncStopReason } from './status';
 
@@ -1104,7 +1105,8 @@ export class SyncEngine {
       };
       let response: ReturnType<typeof parsePullResponse>;
       try {
-        response = parsePullResponse(await this.options.sendPull(request, this.abort.signal));
+        const body = await this.options.sendPull(request, this.abort.signal);
+        response = body instanceof ParsedPull ? body.response : parsePullResponse(body);
       } catch (error) {
         if (this.closed) return { status: 'closed' };
         // "Wait" from the server is for the queue too.

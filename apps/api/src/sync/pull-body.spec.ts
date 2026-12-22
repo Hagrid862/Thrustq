@@ -1,9 +1,11 @@
 import { gunzipSync } from 'node:zlib';
-import type { PullResponse } from '@thrustq/shared';
+import { type PullResponse, pullLinesReader } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
-import { encodePullBody } from './pull-body.js';
+import { type PullBodyFormat, PullBodyWriter } from './pull-body.js';
 
-const changes = (count: number): PullResponse => ({
+type Changes = PullResponse & { type: 'changes' };
+
+const answer = (count: number): Changes => ({
   type: 'changes',
   cursor: '42',
   purge: { teams: [], projects: [] },
@@ -15,18 +17,52 @@ const changes = (count: number): PullResponse => ({
   })),
 });
 
-describe('the pull answer as bytes', () => {
-  const answers: [string, PullResponse][] = [
-    ['no changes', changes(0)],
-    ['one', changes(1)],
-    ['several parts', changes(2500)],
-    ['a reset', { type: 'reset', reason: 'cursor_ahead' }],
-  ];
+/** The bytes of `response`, given to the writer 1,000 changes at a time. */
+async function written(response: Changes, format: PullBodyFormat, gzip: boolean) {
+  const chunks: Buffer[] = [];
+  const writer = new PullBodyWriter((chunk) => chunks.push(chunk), { format, gzip });
+  const { changes, ...head } = response;
+  await writer.head(head);
+  for (let from = 0; from < changes.length; from += 1000) await writer.changes(changes.slice(from, from + 1000));
+  await writer.end();
+  const bytes = Buffer.concat(chunks);
+  expect(writer.length).toBe(bytes.length);
+  return (gzip ? gunzipSync(bytes) : bytes).toString();
+}
 
-  it.each(answers)('is the JSON of the response: %s', async (_, response) => {
-    const plain = await encodePullBody(response, { gzip: false });
-    expect(Buffer.concat(plain).toString()).toBe(JSON.stringify(response));
-    const gzipped = await encodePullBody(response, { gzip: true });
-    expect(gunzipSync(Buffer.concat(gzipped)).toString()).toBe(JSON.stringify(response));
+function read(lines: string) {
+  const reader = pullLinesReader();
+  for (const line of lines.split('\n')) if (line !== '') reader.line(line);
+  return reader.response();
+}
+
+describe('a first sync as bytes', () => {
+  // The last is over one part of 256 kB.
+  const sizes = [0, 1, 1000, 5000];
+
+  it.each(sizes)('as JSON is the text of the whole response: %i changes', async (count) => {
+    for (const gzip of [false, true]) {
+      expect(await written(answer(count), 'json', gzip)).toBe(JSON.stringify(answer(count)));
+    }
+  });
+
+  it.each(sizes)('as lines reads back as the response: %i changes', async (count) => {
+    for (const gzip of [false, true]) {
+      const lines = await written(answer(count), 'ndjson', gzip);
+      expect(lines.split('\n')).toHaveLength(count + 3);
+      expect(read(lines)).toEqual(answer(count));
+    }
+  });
+
+  it('as lines drops a change of an entity the client does not know', async () => {
+    const lines = (await written(answer(2), 'ndjson', false)).replace('"comment"', '"reaction"');
+    expect(read(lines)).toEqual({ ...answer(2), changes: answer(2).changes.slice(1) });
+  });
+
+  it('as lines is refused when it is cut short', async () => {
+    const lines = (await written(answer(3), 'ndjson', false)).split('\n');
+    expect(() => read(lines.slice(0, -2).join('\n'))).toThrow('before its end line');
+    expect(() => read(lines.toSpliced(2, 1).join('\n'))).toThrow('lines missing');
+    expect(() => read('')).toThrow('before its end line');
   });
 });

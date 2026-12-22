@@ -1,9 +1,10 @@
-import { Readable } from 'node:stream';
+import { PassThrough } from 'node:stream';
 import {
   Body,
   Controller,
   HttpCode,
   HttpStatus,
+  Logger,
   Post,
   Res,
   StreamableFile,
@@ -12,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ApiOkResponse, ApiResponse } from '@nestjs/swagger';
 import {
+  PULL_LINES_TYPE,
   type PullRequest,
   type PullResponse,
   type PushRequest,
@@ -24,14 +26,19 @@ import {
 import type { Response } from 'express';
 import { ActorGuard, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
+import { errorForLog } from '../common/error-for-log.js';
+import { captureError } from '../monitoring/monitoring.js';
 import { FirstSyncGate } from './first-sync-gate.js';
 import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
-import { encodePullBody } from './pull-body.js';
+import { PullBodyWriter } from './pull-body.js';
 import { PushService } from './push.service.js';
 
 /** A first sync whose reader takes nothing for this long is cut off, so it can't keep its answer in memory for ever. */
 const SEND_STALL_MS = 60_000;
+
+/** The client closed the connection while its first sync was read: nothing to report. */
+class ClientGone extends Error {}
 
 /**
  * The sync protocol's endpoints (sync-protocol.md). Before anything here, the body parser answers `400` to a body that
@@ -44,6 +51,8 @@ const SEND_STALL_MS = 60_000;
 @UseInterceptors(ProtocolVersionInterceptor)
 // 4. the body schema (the validation pipe), else 400; 5. membership, in the service, else 404.
 export class SyncController {
+  private readonly logger = new Logger(SyncController.name);
+
   constructor(
     private readonly pulls: PullService,
     private readonly pushes: PushService,
@@ -91,26 +100,60 @@ export class SyncController {
 
   /**
    * A pull with `cursor: null` reads the whole workspace, so only a few run at once (`FirstSyncGate`, #616). The answer
-   * is encoded a part at a time here, not by the framework in one call.
+   * is sent while the rows are read, not built as one object (#617): as the JSON of the response, or, for a client that
+   * accepts `application/x-ndjson`, one change a line. The database never waits for the client: what it has not taken
+   * yet is held here, compressed, and the gate counts it.
    */
   private async firstSync(userId: string, request: PullRequest, response: Response): Promise<StreamableFile> {
     const gone = new AbortController();
     response.once('close', () => gone.abort());
     const place = await this.firstSyncs.enter(userId, gone.signal);
-    try {
-      const gzip = response.req.acceptsEncodings('gzip') === 'gzip';
-      const chunks = await encodePullBody(await this.pulls.pull(userId, request), { gzip });
-      const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-      place.built(length);
-      if (response.closed) place.done();
-      else response.once('close', () => place.done());
-      response.setTimeout(SEND_STALL_MS, () => response.destroy());
-      response.setHeader('Vary', 'Accept-Encoding');
-      if (gzip) response.setHeader('Content-Encoding', 'gzip');
-      return new StreamableFile(Readable.from(chunks), { type: 'application/json; charset=utf-8', length });
-    } catch (error) {
-      place.done();
-      throw error;
-    }
+    const body = new PassThrough();
+    const gzip = response.req.acceptsEncodings('gzip') === 'gzip';
+    const format = response.req.accepts(['application/json', PULL_LINES_TYPE]) === PULL_LINES_TYPE ? 'ndjson' : 'json';
+    const writer = new PullBodyWriter((chunk) => body.write(chunk), { format, gzip });
+    const goOn = () => {
+      if (gone.signal.aborted) throw new ClientGone();
+    };
+    // Resolves once there is something to answer with. A failure before that is an ordinary error response; after it
+    // the status has gone out, so the connection is cut and the client sees an answer that never ended.
+    await new Promise<void>((started, failed) => {
+      let answering = false;
+      this.pulls
+        .firstSync(userId, request.workspace_id, {
+          head: async (head) => {
+            goOn();
+            await writer.head(head);
+            answering = true;
+            started();
+          },
+          changes: async (changes) => {
+            goOn();
+            await writer.changes(changes);
+          },
+        })
+        .then(async () => {
+          await writer.end();
+          body.end();
+          place.built(writer.length);
+          if (response.closed) place.done();
+          else response.once('close', () => place.done());
+        })
+        .catch((error: unknown) => {
+          writer.discard();
+          place.done();
+          if (!answering) return failed(error);
+          if (!(error instanceof ClientGone)) {
+            this.logger.error({ requestId: response.locals.requestId, error: errorForLog(error) });
+            captureError(error, { source: 'sync_pull' });
+          }
+          response.destroy();
+        });
+    });
+    response.setTimeout(SEND_STALL_MS, () => response.destroy());
+    response.setHeader('Vary', 'Accept, Accept-Encoding');
+    if (gzip) response.setHeader('Content-Encoding', 'gzip');
+    const type = format === 'ndjson' ? PULL_LINES_TYPE : 'application/json';
+    return new StreamableFile(body, { type: `${type}; charset=utf-8` });
   }
 }

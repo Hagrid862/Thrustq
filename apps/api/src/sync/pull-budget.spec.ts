@@ -48,6 +48,12 @@ const BYTES_HEADROOM = 1.1;
  * user-scope entity, only with a new entity of another scope. `pull-user-scope.spec.ts` holds the one read.
  */
 const MAX_STATEMENTS = 25;
+/**
+ * A snapshot reads the seven entities that grow with the workspace through a cursor (#617): a declare and one fetch per
+ * 2,000 rows each instead of one select, and one statement to plan the cursors. At 5,000 issues, three of them (issues,
+ * aliases, Activity) take three fetches.
+ */
+const MAX_FIRST_SYNC_STATEMENTS = MAX_STATEMENTS + 14;
 /** Bind parameters of the largest statement of a pull, whatever the size of the workspace or of the held lists. */
 const MAX_PARAMETERS = 12;
 
@@ -168,7 +174,7 @@ describe.runIf(hasTestDatabase)('pull budget: 5,000 issues', () => {
         `${(best.bytes / 1024 / 1024).toFixed(2)} MB, ${best.ms.toFixed(0)} ms (fastest of ${RUNS}), ` +
         `${best.queries.length} statements, largest ${largest(best.queries)} parameters, slowdown ${factor.toFixed(2)}`,
     );
-    expect(best.queries.length).toBeLessThanOrEqual(MAX_STATEMENTS);
+    expect(best.queries.length).toBeLessThanOrEqual(MAX_FIRST_SYNC_STATEMENTS);
     expect(largest(best.queries)).toBeLessThanOrEqual(MAX_PARAMETERS);
     expect(best.bytes).toBeLessThanOrEqual(answer.changes.length * BYTES_PER_ROW * BYTES_HEADROOM);
     expect(best.ms).toBeLessThanOrEqual(FIRST_SYNC_BUDGET * factor);

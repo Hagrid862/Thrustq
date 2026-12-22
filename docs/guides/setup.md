@@ -111,7 +111,7 @@ A first sync (a pull with no cursor) reads the whole workspace into memory and h
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.7 GB for each with 50,000 issues. |
+| `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.2 GB for each in the measurements, which does not grow with the number of rows. |
 | `FIRST_SYNC_WAIT_SECONDS` | `15` | How long one waits for its turn before `503` with `Retry-After`, 0 to 25. |
 
 ## Security headers

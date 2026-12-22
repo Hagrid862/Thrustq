@@ -24,10 +24,31 @@ import {
   scopeQueryOfAll,
   userScopeEntities,
 } from './change-scope.js';
-import { readWireRows, readWireRowsGrouped, readWireRowsIn, syncTables } from './sync-rows.js';
+import { readWireRows, readWireRowsBatched, readWireRowsGrouped, readWireRowsIn, syncTables } from './sync-rows.js';
 
 type ResetReason = z.infer<typeof syncResetReasonSchema>;
-type Bootstrap = Extract<PullResponse, { type: 'changes' }>['bootstrap'];
+type PullChanges = Extract<PullResponse, { type: 'changes' }>;
+type Bootstrap = PullChanges['bootstrap'];
+
+/**
+ * The entities whose rows grow with the issues of a workspace and its history: a snapshot reads them a batch at a time
+ * (#617). The others are few and take one statement each.
+ */
+const BATCHED_ENTITIES: ReadonlySet<SyncEntity> = new Set([
+  'issue',
+  'issue_alias',
+  'issue_label',
+  'issue_relation',
+  'comment',
+  'activity_event',
+  'activity_event_ref',
+]);
+
+/** Takes a first sync as it is read: what comes ahead of the rows, then the rows, in the order of `changes`. */
+export interface FirstSyncSink {
+  head(head: Omit<PullChanges, 'changes'>): Promise<void>;
+  changes(changes: readonly SyncChange[]): Promise<void>;
+}
 
 /** Thrown inside the pull's transaction to answer `reset`. */
 class PullReset extends Error {
@@ -96,6 +117,24 @@ export class PullService {
     }
   }
 
+  /**
+   * `pull` with `cursor: null`, handed to `sink` a batch at a time: the whole workspace can be larger than one
+   * response object, or one string, can be (#617). There are no incremental changes, nothing to purge and no reason to
+   * reset. The sink is called inside the snapshot's transaction, so it must not wait for the client. Throws
+   * `NotFoundException`, before the sink is called, when the person is not a current member of the workspace.
+   */
+  async firstSync(userId: string, workspaceId: string, sink: FirstSyncSink): Promise<void> {
+    const actor: Actor = { userId, workspaceId };
+    await this.database.snapshot(async (tx) => {
+      await this.permissions.assertMember(tx, actor);
+      const { lastSeq } = await this.counter(tx, workspaceId);
+      const visible = await this.visibleScopes(tx, actor);
+      const bootstrap: Bootstrap = { workspace: true, teams: [...visible.teams], projects: [...visible.projects] };
+      await sink.head({ type: 'changes', cursor: String(lastSeq), purge: { teams: [], projects: [] }, bootstrap });
+      for await (const changes of this.snapshotBatches(tx, actor, bootstrap)) await sink.changes(changes);
+    });
+  }
+
   private async read(tx: Transaction, actor: Actor, request: PullRequest): Promise<PullResponse> {
     await this.permissions.assertMember(tx, actor);
 
@@ -134,7 +173,10 @@ export class PullService {
 
     // 6–7. The incremental changes, collapsed, with their current rows. 8. The snapshot of the bootstrap.
     const incremental = after === null ? [] : await this.incrementalChanges(tx, actor, after, lastSeq, bootstrap);
-    const snapshot = await this.snapshotChanges(tx, actor, bootstrap);
+    const snapshot: SyncChange[] = [];
+    for await (const batch of this.snapshotBatches(tx, actor, bootstrap)) {
+      for (const entry of batch) snapshot.push(entry);
+    }
 
     // 9. Merge: a row in the snapshot is sent once, from there.
     const key = (entry: SyncChange) => `${entry.entity} ${entry.id}`;
@@ -178,14 +220,14 @@ export class PullService {
    * snapshot of a project also has the references that name it from other visible projects: `issue_alias` and
    * `activity_event_ref` rows with that project as `ref_project_id`.
    */
-  private async snapshotChanges(tx: Transaction, actor: Actor, bootstrap: Bootstrap): Promise<SyncChange[]> {
+  private async *snapshotBatches(tx: Transaction, actor: Actor, bootstrap: Bootstrap): AsyncGenerator<SyncChange[]> {
     const touches: SQL[] = [];
     if (bootstrap.projects.length > 0) {
       touches.push(isAnyUuid(sql`scope.project_id`, bootstrap.projects));
       touches.push(isAnyUuid(sql`scope.ref_project_id`, bootstrap.projects));
     }
     if (bootstrap.teams.length > 0) touches.push(isAnyUuid(sql`scope.team_id`, bootstrap.teams));
-    if (!bootstrap.workspace && touches.length === 0) return [];
+    if (!bootstrap.workspace && touches.length === 0) return;
     const inBootstrap = bootstrap.workspace ? sql`true` : (or(...touches) ?? sql`false`);
     const passes = scopeVisibleTo(actor.userId, {
       projectId: sql`scope.project_id`,
@@ -207,15 +249,20 @@ export class PullService {
       )`,
     );
 
-    const snapshot: SyncChange[] = [];
+    // A cursor is planned for its first rows unless told otherwise; all of them are read here.
+    await tx.execute(sql`set local cursor_tuple_fraction = 1`);
+    const upsert = (entity: SyncEntity, rows: readonly { id: string }[]) =>
+      rows.map((row) => ({ entity, id: row.id, op: 'upsert', row }) as SyncChange);
     for (const entity of syncEntities) {
       if (!syncTables[entity]) continue;
-      const rows = grouped.includes(entity)
-        ? (userRows.get(entity) ?? [])
-        : await readWireRowsIn(tx, entity, sql`select scope.id from (${scopeQuery(entity)}) as scope where ${inScope}`);
-      for (const row of rows) snapshot.push({ entity, id: row.id, op: 'upsert', row } as SyncChange);
+      if (grouped.includes(entity)) {
+        yield upsert(entity, userRows.get(entity) ?? []);
+        continue;
+      }
+      const ids = sql`select scope.id from (${scopeQuery(entity)}) as scope where ${inScope}`;
+      if (!BATCHED_ENTITIES.has(entity)) yield upsert(entity, await readWireRowsIn(tx, entity, ids));
+      else for await (const rows of readWireRowsBatched(tx, entity, ids)) yield upsert(entity, rows);
     }
-    return snapshot;
   }
 
   /**

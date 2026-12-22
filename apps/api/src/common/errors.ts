@@ -37,6 +37,37 @@ export class DescriptionConflictException extends ConflictException {
   }
 }
 
+/**
+ * 422 `idempotency_key_reused`: the `Idempotency-Key` names an earlier request with another target or body, so nothing
+ * was done. `resourceId` is what that request made, when a create with the same target was applied (#581).
+ */
+export class IdempotencyKeyReusedException extends HttpException {
+  constructor(readonly resourceId?: string) {
+    super(
+      'This Idempotency-Key was already used for a different request. Nothing was changed: use a new key.',
+      HttpStatus.UNPROCESSABLE_ENTITY,
+    );
+  }
+}
+
+/** The header of an answer whose write was not run now: it is the stored result of an earlier request. */
+export const REPLAYED_HEADER = 'Idempotent-Replayed';
+
+/** What a refused or failed write says besides its error: whether it was a stored refusal, and how far a `PATCH` got. */
+export interface RefusedWrite {
+  readonly replayed?: boolean;
+  readonly applied_fields?: string[];
+  readonly failed_field?: string;
+}
+
+const refusedWrites = new WeakMap<object, RefusedWrite>();
+
+/** Adds to what is known about the refusal `error`, for the filter to answer with. */
+export function noteRefusedWrite<T extends object>(error: T, note: RefusedWrite): T {
+  refusedWrites.set(error, { ...refusedWrites.get(error), ...note });
+  return error;
+}
+
 type Issue = Parameters<NonNullable<StandardSchemaValidationPipeOptions['exceptionFactory']>>[0][number];
 
 /** Thrown by the validation pipe when a body, query or path parameter doesn't match its schema. */
@@ -104,7 +135,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (exception instanceof RateLimitedException) {
       response.setHeader('Retry-After', String(exception.retryAfterSeconds));
     }
-    response.status(status).json({ ...body, requestId } satisfies ApiError);
+    const { replayed, ...fields } = (typeof exception === 'object' && exception && refusedWrites.get(exception)) || {};
+    if (replayed) response.setHeader(REPLAYED_HEADER, 'true');
+    response.status(status).json({ ...body, ...fields, requestId } satisfies ApiError);
   }
 
   private describe(exception: unknown): { status: number; body: Omit<ApiError, 'requestId'> } {
@@ -125,6 +158,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return {
         status,
         body: { code: 'conflict', message: exception.message, current_version: exception.currentVersion },
+      };
+    }
+    if (exception instanceof IdempotencyKeyReusedException) {
+      return {
+        status,
+        body: { code: 'idempotency_key_reused', message: exception.message, resource_id: exception.resourceId },
       };
     }
     // The body parser's limit (sync-protocol.md, "Request errors": over 4 MB is `400 bad_request`).

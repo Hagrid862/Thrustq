@@ -105,6 +105,7 @@ GitHub nests issues as deep as it likes. Thrustq has one level: an issue is top-
 - **Order:** a parent is made before its sub-issues, so `--limit N` never leaves a sub-issue without its parent.
 - **Keys are safe for any text:** a label name with a space or an accent (`good first issue`) is hashed into its `Idempotency-Key`, since the API accepts only printable ASCII without spaces.
 - **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
+- **A key names one request.** A later run that sends the key of an issue or comment with another text (the source changed, and the run did not recognise what it made: a rewritten header or first line) is answered `422 idempotency_key_reused` ([api.md](api.md#retrying-safely-idempotency-key)). The script takes what the API says the first request made as there already (skipped, not created). A `422` that names nothing (the first try was refused, and the text has changed since) is listed as a failure and can be made once the API forgets the key, 30 days after the first try. Such a comment does not stop the run either.
 
 ## Check the result
 

@@ -8,6 +8,8 @@ Not here, on purpose: renaming or deleting a label, creating projects or teams, 
 
 ## Call it
 
+`apps/api/openapi.json` names both ways to sign in (`apiToken`, `session`), the `Retry-After` and `Idempotent-Replayed` headers and the error statuses of each route.
+
 Make a token ([API tokens](api-tokens.md#make-a-token)) with **Read only** for the read routes, or **Read and write** for the writes, and put it in the `Authorization` header. A signed-in browser session works on the same routes. The examples use `$TQ` for the address and `$TOKEN` for the token:
 
 ```bash
@@ -29,16 +31,17 @@ curl -s "$TQ/api/auth/me" -H "Authorization: Bearer $TOKEN"     # who you are an
 
 ### Errors
 
-Every error has the same body, `{ "code", "message", "requestId" }`, and `validation_failed` also `issues` (`path` and `message` for each problem). Quote the `requestId` when you ask about one.
+Every error has the same body, `{ "code", "message", "requestId" }`, and `validation_failed` also `issues` (`path` and `message` for each problem). A `PATCH` of several fields that is refused or fails part way also has `applied_fields` and `failed_field` ([below](#write)). Quote the `requestId` when you ask about one.
 
 | Status | `code` | When |
 | --- | --- | --- |
-| `400` | `validation_failed`, `bad_request` | A body, query or `Idempotency-Key` that is not valid; a cursor that is not ours; a key that two of your workspaces have; a body over the limit |
+| `400` | `validation_failed`, `bad_request` | A body, query or `Idempotency-Key` that is not valid (U+0000 in a text, a date before year 1); a cursor that is not ours; a key that two of your workspaces have; a body over the limit |
 | `401` | `unauthorized` | No token, or a malformed, unknown, revoked or expired one: one answer for all |
 | `403` | `forbidden` | The token is `read` and the route writes ("This API token can only read") |
 | `404` | `not_found` | It does not exist, **or you may not see it**: the same body, so an answer never confirms a private project, issue or person |
 | `409` | `conflict` | The data says no: the description changed since the version you wrote against (the body has `current_version`), an assignee who can't see the project, a parent that is not valid, a cycle that is not one of the issue's team (`invalid_cycle`), an archived project (also for a relation, on either issue) |
-| `429` | `rate_limited` | More than 600 requests in a minute from one person, more than 60 writes in a minute with one token, more than 3 searches (or lists with `q`) from one person in flight, more than 50 searches waiting for their turn, or a search that waited more than 10 s. `Retry-After` says when |
+| `422` | `idempotency_key_reused` | The [`Idempotency-Key`](#retrying-safely-idempotency-key) was used for another target or body. Nothing was changed |
+| `429` | `rate_limited` | More than 600 requests in a minute from one person ([Limits](#limits)), more than 60 writes in a minute with one token, more than 3 searches (or lists with `q`) from one person in flight, more than 50 searches waiting for their turn, or a search that waited more than 10 s. `Retry-After` says when |
 | `503` | `service_unavailable` | A search or a text filter took over 5 s and was cancelled: the text is too much to search in that time |
 
 ## Read
@@ -100,7 +103,7 @@ curl -s "$TQ/api/workspaces/$WS/issues?assignee_id=me&status=todo,in_progress&te
 | `filter` | The [filters v2 model](#filters-v2-the-filter-parameter) as JSON: all or any of up to 20 conditions, each "is any of", "is none of", "is empty" or "is not empty", on the status, priority, label, assignee, creator, project, cycle, due date, created or updated of an issue |
 | `time_zone` | The IANA time zone name (`Europe/Warsaw`; a UTC offset such as `+02:00` also works) whose calendar the `filter` reads "overdue" and "due this week" in; `UTC` when left out. `400` for a name that is not a time zone |
 | `q` | Up to 8 words that must all be in the title or the first 50,000 characters of the description (case and accents don't count) |
-| `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first, no date last); `order=asc\|desc` |
+| `sort`, `order` | `updated_at` (default, newest first), `created_at`, `priority` (urgent first), `due_date` (earliest first; `desc` is latest first; no date last in both); `order=asc\|desc` |
 | `limit`, `cursor` | Page size (1 to 100) and the cursor of the last answer |
 
 All the filters of the table are joined with AND, `filter` included: `assignee_id=me` with a `filter` is "mine, and also what the filter says".
@@ -210,7 +213,7 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer 
 ```
 
 - **The description is the one field that is not last-write-wins.** Send the `description_version` you read with the issue (`description_version` in the answer). If the issue changed since, the answer is `409` with `current_version`, and nobody's text is replaced: read the issue again and merge. The other fields are last-write-wins and each change is in the Activity with its old and new value, as in the web app.
-- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, cycle, and the first one the rules refuse stops the request: the fields before it stay changed, and the error says which rule. Send one field per request when that matters.
+- **A `PATCH` of several fields is several mutations**, each in its own transaction (the change log and the handlers' lock order are written for one mutation at a time). They run in the order title, description, status, priority, assignee, due date, parent, cycle, and the first one the rules refuse stops the request: the fields before it stay changed. The error says which rule, `applied_fields` names the fields that were changed (empty when none) and `failed_field` the one that was refused; the fields after it were not tried. A `500` part way has them too, `failed_field` being the one that failed (left out when every field was changed and only reading the answer failed). Send one field per request when that matters.
 - An assignee must be a current member who can see the project (`409` otherwise). Assigning someone else makes the "new" marker for them, as in the app; assigning yourself does not.
 - Writing to an issue or comment in a project you may not see is `404`, whatever the body.
 
@@ -276,9 +279,11 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/relations/$RELATION_ID" -H "Authorizati
 
 Send `Idempotency-Key: <1 to 128 printable characters>` (a UUID is fine) on a write. It becomes the mutation's `client_mutation_id`: the server stores the result of every `(client, mutation)` for 30 days, so **the same key sent again gets the first answer and changes nothing** (the answer then has `Idempotent-Replayed: true`). A rejection is replayed too. Use it for every write a script or an agent may repeat after a timeout.
 
-- One key names one request, and its mutations are told apart by kind, not by arguments. Sending it again **with the same fields** gets the stored result and changes nothing. Sending it again with **other values for the same fields** is still the first request (the first values stay). Sending it again with **an extra field** in a `PATCH` applies that field as a new mutation and answers the issue. Make a new key for a different request.
+- **One key names one request:** the operation, what it writes to and the body. Sending the same request again gets the stored result and changes nothing (the order of the body's fields and of `label_ids` does not matter). The same key with **another target or body** (another issue, another text, one field more) is `422 idempotency_key_reused` and writes nothing: make a new key for a different request. Keys used before this check was added (#581) are not checked until the next request with them.
+- A key is taken together with what it writes. A request that failed with a `5xx` before anything was stored leaves the key free, so it may be sent again with another body. A rejection is stored, so it takes the key.
+- When the first request was a create of an issue, comment or label in the same place (the same workspace, or the same issue for a comment) and only the body differs, the `422` has `resource_id`: what that request made. An importer that sends a create again after the source changed uses it.
 - A retried write answers the issue **as it is now**, not the body of the first answer: someone may have changed it in between. `Idempotent-Replayed: true` says the write itself was not run again.
-- The key belongs to the person: another person's identical key is another request.
+- The key belongs to the person, over all their tokens and workspaces: another person's identical key is another request.
 - Without the header every write is new: a retried create makes a second issue.
 - A created issue's id comes from the key, so a retried create finds the issue it made.
 
@@ -431,7 +436,7 @@ cd perf && pnpm install --ignore-workspace && API_URL=http://127.0.0.1:3399 node
 ## For developers
 
 - Code: `apps/api/src/issue-api/`. `issue-reader.service.ts` (list, detail, key lookup, pages), `filter-sql.ts` (a filters v2 `filter` as SQL: the same meaning as `compileIssueFilter` in `packages/shared`, checked against it by `issue-filter.spec.ts` over fixed and random filters), `issue-search.service.ts` (the search), `issue-writer.service.ts` (turns a request into mutations), `workspace-catalog.service.ts` (teams to statuses), `notification-reader.service.ts`, `notification-writer.service.ts` and `notification-api.controller.ts` (the Inbox; `notification-api.spec.ts` has its contract tests), `idempotency.ts` (the key to ids), `rejections.ts` (a rejected mutation to an HTTP error), `fold-sql.ts`. The shapes are zod schemas in `packages/shared/src/issue-api.ts`, and the OpenAPI contract is generated from them.
-- A write is `PushService.push` with one mutation. `client_id` is a hash of the person's id, `mutation_id` a hash of the person, the key and the mutation's name, so a retry meets the stored result in `client_mutation_result` and no second write happens; a request without a key gets random ids.
+- A write is `PushService.push` with one mutation. `client_id` is a hash of the person's id, `mutation_id` a hash of the person, the key and the mutation's name, so a retry meets the stored result in `client_mutation_result` and no second write happens; a request without a key gets random ids. A request with a key stores one more row there (`api.request`, hashes of its target and body) and is refused if another request holds it (`claim` in `issue-writer.service.ts`, run by `PushService` in the mutation's own transaction, so a mutation that stores nothing does not take the key).
 - The webhook routes (`apps/api/src/webhook/`, `webhook.spec.ts` for the contract tests) are the exception: cookie-only on purpose, with an entry of `reach: 'cookie'` in `apps/api/src/leak-suite/paths.ts` and the owner matrix of `owner-actions.spec.ts`.
 - Every other route has `@AllowApiToken('read')` or `@AllowApiToken('read_write')` and an entry in `apps/api/src/leak-suite/paths.ts`; `token-reach.spec.ts` and `coverage.spec.ts` fail if a route is missing or disagrees.
 - `apps/api/src/issue-api/issue-api.spec.ts` has the contract tests of every route, the idempotency tests, the limits and the **parity test** that applies the same writes through this API and through `POST /api/sync/push` and compares the change rows, the Activity, the markers and the notifications (who is told what, #434).

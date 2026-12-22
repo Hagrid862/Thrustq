@@ -11,11 +11,10 @@ import { type Client, Database, isAnyUuid } from '../database/database.js';
 import { issue, notification, notificationPreference, project } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo } from '../permission/visibility.js';
+import { isTimestampKey } from './cursor-keys.js';
 import { keyOf, personRefs } from './issue-views.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** What `created_at::text` looks like: the database's own form, at most microseconds, with the zone. */
-const TIMESTAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?([+-][0-9]{2}(:?[0-9]{2})?)?$/;
 
 /** Where a page ended: the group (0 unread, 1 read), the last row's `created_at` as the database wrote it, and its id. */
 interface Cursor {
@@ -33,7 +32,7 @@ function decodeCursor(text: string): Cursor {
     if (
       (value.g === 0 || value.g === 1) &&
       typeof value.t === 'string' &&
-      TIMESTAMP.test(value.t) &&
+      isTimestampKey(value.t) &&
       typeof value.id === 'string' &&
       UUID.test(value.id)
     ) {

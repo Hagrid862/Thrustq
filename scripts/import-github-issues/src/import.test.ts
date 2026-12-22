@@ -14,6 +14,8 @@ function setup(github = data([]), mapping = MAPPING) {
     token: TOKEN,
     fetch: fake.fetch,
     sleep: async () => {},
+    // Retries count as writes, and with no real sleep the pacing would wait out the minute.
+    writesPerMinute: 10_000,
   });
   const deps = (gh = github) => ({ client, data: gh, mapping, out: (line: string) => lines.push(line) });
   return { fake, lines, deps };
@@ -162,6 +164,22 @@ describe('the import', () => {
     expect(new Set(fake.issues.map((entry) => entry.title)).size).toBe(8);
   });
 
+  it.each([
+    ['the second run', REPO, 'ACME/Widgets'],
+    ['the first run', 'ACME/Widgets', REPO],
+  ])('imports nothing twice when %s writes the repository in another letter case', async (_, first, second) => {
+    const { fake, deps } = setup();
+    await runImport({ ...OPTIONS, repo: first }, deps(REPOSITORY()));
+    const report = await runImport({ ...OPTIONS, repo: second }, deps(REPOSITORY()));
+    expect(report.issues).toEqual({ created: 0, skipped: 8, failed: 0 });
+    expect(report.comments).toEqual({ created: 0, skipped: 4, failed: 0 });
+    expect(report.differing).toBe(0);
+    // The header and the keys name the repository as GitHub writes it, whatever was typed.
+    expect(report.from).toBe(REPO);
+    expect(fake.issues).toHaveLength(8);
+    expect(fake.issues.every((entry) => entry.description.includes(`github.com/${REPO}/issues/`))).toBe(true);
+  });
+
   it('adds the comments an interrupted run left out, and only those', async () => {
     const { fake, deps } = setup();
     // The first run does not get this one comment written.
@@ -231,12 +249,12 @@ describe('the import', () => {
     ).toHaveLength(1);
   });
 
-  it('stops after ten failures in a row', async () => {
+  it('stops after ten failures in a row of a server that fails', async () => {
     const { fake, deps } = setup();
     fake.failWhen = (method, path) =>
       method === 'POST' && path.endsWith('/issues')
-        ? new Response(JSON.stringify({ code: 'bad_request', message: 'No' }), {
-            status: 400,
+        ? new Response(JSON.stringify({ code: 'internal_error', message: 'Internal server error' }), {
+            status: 500,
             headers: { 'content-type': 'application/json' },
           })
         : null;

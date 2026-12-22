@@ -31,6 +31,7 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 
 const replayed = (body: unknown): Response => json(201, body, { 'idempotent-replayed': 'true' });
 const notFound = (): Response => json(404, { code: 'not_found', message: 'Not found' });
+const archived = (): Response => json(409, { code: 'conflict', message: 'The project is archived' });
 /** `id_conflict` as the API answers it (apps/api/src/issue-api/rejections.ts). */
 const idConflict = (): Response => json(409, { code: 'conflict', message: 'This id is already in use' });
 
@@ -98,6 +99,10 @@ export class FakeThrustq {
   forget(): void {
     this.replays.clear();
     this.refusals.clear();
+  }
+
+  private isArchived(projectId: string): boolean {
+    return this.projects.some((entry) => entry.id === projectId && entry.archived);
   }
 
   private next(prefix: string): string {
@@ -188,6 +193,7 @@ export class FakeThrustq {
           ? this.projects.find((entry) => entry.id === input.project_id)
           : this.projects.find((entry) => entry.id === 'p-triage');
       if (!project) return json(404, { code: 'not_found', message: 'Not found' });
+      if (this.isArchived(project.id)) return archived();
       const id = this.take(key, 'issue');
       if (id === null) return idConflict();
       const number = (this.counters.get(project.id) ?? 0) + 1;
@@ -266,6 +272,7 @@ export class FakeThrustq {
           const now = target.comments.find((entry) => entry.id === replay.id);
           return now ? replayed(now) : notFound();
         }
+        if (this.isArchived(target.project.id)) return archived();
         const id = this.take(key, 'comment');
         if (id === null) return idConflict();
         const made = { id, body: String((body as { body: string }).body) };

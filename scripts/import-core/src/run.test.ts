@@ -49,7 +49,7 @@ const ISSUES: PlannedIssue[] = [
   issue('ENG-3', { status: 'canceled', priority: 'none' }),
 ];
 
-function source(issues: readonly PlannedIssue[] = ISSUES, droppedLinks: readonly string[] = ['ENG-9']): ImportSource {
+function source(issues: readonly PlannedIssue[] = ISSUES, droppedLinks: readonly string[] = ['ENG-3']): ImportSource {
   return {
     name: 'Tracker',
     keyPrefix: 'trk-import',
@@ -65,6 +65,8 @@ function source(issues: readonly PlannedIssue[] = ISSUES, droppedLinks: readonly
   };
 }
 
+const unlabelled = (planned: PlannedIssue): PlannedIssue => ({ ...planned, labels: [] });
+
 function setup(fake = new FakeThrustq()) {
   const lines: string[] = [];
   const client = new ThrustqClient({
@@ -72,6 +74,8 @@ function setup(fake = new FakeThrustq()) {
     token: TOKEN,
     fetch: fake.fetch,
     sleep: async () => {},
+    // Retries count as writes, and with no real sleep the pacing would wait out the minute.
+    writesPerMinute: 10_000,
   });
   const deps = { client, mapping: MAPPING, out: (line: string) => lines.push(line) };
   return { fake, lines, deps };
@@ -189,9 +193,7 @@ describe('the run, with a source that is not GitHub', () => {
 
     const broken = setup();
     broken.fake.failWhen = (method, path) =>
-      method === 'POST' && path.endsWith('/issues')
-        ? new Response(JSON.stringify({ code: 'validation_failed', message: 'No' }), { status: 400 })
-        : null;
+      method === 'POST' && path.endsWith('/issues') ? new Response('{}', { status: 500 }) : null;
     const many = Array.from({ length: 12 }, (_, index) => issue(`ENG-${index + 1}`));
     const aborted = await runImport(source(many, []), OPTIONS, broken.deps);
     expect(aborted.issues.failed).toBe(10);
@@ -344,7 +346,7 @@ describe('the run, with a source that is not GitHub', () => {
 
   it('still stops after ten relation failures in a row that are not refusals of the data', async () => {
     const { fake, deps } = setup();
-    refuseThoseOfTheFirst(fake, 400);
+    refuseThoseOfTheFirst(fake, 500);
     const report = await runImport(source(MANY), OPTIONS, deps);
     expect(report.aborted).toMatch(/10 failures in a row/);
     expect(report.relations).toMatchObject({ created: 0, failed: 10 });
@@ -424,9 +426,7 @@ describe('the run, with a source that is not GitHub', () => {
   it('still stops after ten comment failures in a row that are not refusals of the data', async () => {
     const { fake, deps } = setup();
     fake.failWhen = (method, path) =>
-      method === 'POST' && path.endsWith('/comments')
-        ? new Response(JSON.stringify({ code: 'validation_failed', message: 'No' }), { status: 400 })
-        : null;
+      method === 'POST' && path.endsWith('/comments') ? new Response('{}', { status: 500 }) : null;
     const report = await runImport(source(TALKATIVE), OPTIONS, deps);
     expect(report.aborted).toMatch(/10 failures in a row/);
     expect(report.comments).toMatchObject({ created: 0, failed: 10 });
@@ -437,7 +437,7 @@ describe('the run, with a source that is not GitHub', () => {
     // Nine comments fail, the tenth is refused by a rule of the data, the eleventh fails.
     fake.failWhen = (method, path, body) =>
       method === 'POST' && path.endsWith('/comments')
-        ? new Response('{}', { status: (body as { body: string }).body.includes('c10') ? 409 : 400 })
+        ? new Response('{}', { status: (body as { body: string }).body.includes('c10') ? 409 : 500 })
         : null;
     const report = await runImport(source(TALKATIVE), OPTIONS, deps);
     expect(report.aborted).toMatch(/10 failures in a row/);
@@ -447,11 +447,14 @@ describe('the run, with a source that is not GitHub', () => {
 
   it('counts a refused relation neither towards the failures in a row nor as the end of them', async () => {
     const { fake, deps } = setup();
-    let sent = 0;
-    fake.failWhen = (method, path) =>
-      method === 'POST' && path.endsWith('/relations')
-        ? new Response('{}', { status: ++sent === 10 ? 409 : 400 })
-        : null;
+    // The tenth relation of the list, ENG-1 blocks ENG-11, is refused. The others meet a server that fails.
+    fake.failWhen = (method, path, body) => {
+      if (method !== 'POST' || !path.endsWith('/relations')) return null;
+      const tenth = fake.issues.find((entry) => entry.title === 'Issue ENG-11');
+      return new Response('{}', {
+        status: (body as { related_issue: string }).related_issue === tenth?.id ? 409 : 500,
+      });
+    };
     const report = await runImport(source(MANY), OPTIONS, deps);
     expect(report.aborted).toMatch(/10 failures in a row/);
     expect(report.relations).toMatchObject({ created: 0, failed: 11 });
@@ -600,6 +603,157 @@ describe('the run, with a source that is not GitHub', () => {
         ),
       );
     }
+  });
+
+  it('says which imported issues differ from the source, and does not update them', async () => {
+    const { fake, lines, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const [first, second, third] = ISSUES as [PlannedIssue, PlannedIssue, PlannedIssue];
+    // ENG-1 was closed and renamed at the source, ENG-2 got another body.
+    const changed = [
+      { ...first, status: 'done' as const, title: 'Renamed' },
+      { ...second, description: `${second.description}, edited` },
+      third,
+    ];
+    const sent = writes(fake).length;
+    const report = await runImport(source(changed), OPTIONS, deps);
+    expect(report.differing).toBe(2);
+    expect(lines).toContain('skip     ENG-1 is API-1 (differs from Tracker: title, status)');
+    expect(lines).toContain('skip     ENG-2 is API-2 (differs from Tracker: description)');
+    expect(formatReport(report)).toContain(
+      'Already imported, but different from Tracker: 2. A run does not update them; --verify lists the differences',
+    );
+    expect(writes(fake)).toHaveLength(sent);
+
+    const verified = await runVerify(await prepare(source(changed), OPTIONS, deps), 20);
+    expect(verified.mismatches.map((mismatch) => mismatch.problem)).toEqual([
+      'title differs (API-1)',
+      'status is todo, expected done (API-1)',
+      'description differs (API-2)',
+    ]);
+    // The sample shows what is in Thrustq, not what the source has.
+    expect(verified.sample.join('\n')).toContain('ENG-1 → API-1: todo');
+  });
+
+  it('makes the new sub-issue of an imported sub-issue top-level, in the same project', async () => {
+    const { fake, lines, deps } = setup();
+    const parent = issue('ENG-1', { projectKey: 'platform' });
+    await runImport(source([parent, issue('ENG-2', { parentRef: 'ENG-1' })], []), OPTIONS, deps);
+    // ENG-2 has a sub-issue now, so the source keeps that link and drops the one to ENG-1.
+    const now = source([parent, issue('ENG-2'), issue('ENG-3', { parentRef: 'ENG-2' })], ['ENG-2']);
+    const dry = await runImport(now, { ...OPTIONS, dryRun: true }, deps);
+    expect(lines).toContain('would    ENG-3 todo (top-level: ENG-2 is a sub-issue in Thrustq)');
+    expect(dry.subIssues).toBe(0);
+
+    const report = await runImport(now, OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.issues).toEqual({ created: 1, skipped: 2, failed: 0 });
+    expect(report.subIssues).toBe(0);
+    expect(report.droppedLinks).toEqual(['ENG-2', 'ENG-3']);
+    expect(fake.issues.find((entry) => entry.title === 'Issue ENG-3')).toMatchObject({
+      parent: null,
+      project: { name: 'API' },
+    });
+    const verified = await runVerify(await prepare(now, OPTIONS, deps), 20);
+    expect(verified.mismatches.map((mismatch) => mismatch.issue)).toEqual(['ENG-2']);
+  });
+
+  it('makes it though an earlier version of the run had it refused as a sub-issue of a sub-issue', async () => {
+    const { fake, deps } = setup();
+    const parent = issue('ENG-1');
+    await runImport(source([parent, issue('ENG-2', { parentRef: 'ENG-1' })], []), OPTIONS, deps);
+    // What the API still answers under the key that version sent.
+    fake.refusals.set(idempotencyKey('trk-import', `${SCOPE}\n${fake.workspaceId}`, 'iENG-3'), {
+      status: 409,
+      body: { code: 'conflict', message: "Can't make this a sub-issue" },
+    });
+    const now = source([parent, issue('ENG-2'), issue('ENG-3', { parentRef: 'ENG-2' })], ['ENG-2']);
+    const report = await runImport(now, OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.issues.created).toBe(1);
+
+    // And it is found again by its id when its header was rewritten.
+    const made = fake.issues.find((entry) => entry.title === 'Issue ENG-3');
+    if (made) made.description = 'Rewritten';
+    fake.forget();
+    expect((await runImport(now, OPTIONS, deps)).issues).toEqual({ created: 0, skipped: 3, failed: 0 });
+  });
+
+  const numbered = (from: number, to: number, patch: Partial<PlannedIssue> = {}) =>
+    Array.from({ length: to - from + 1 }, (_, index) => issue(`ENG-${from + index}`, patch));
+  const refuse = (fake: FakeThrustq, status: number, titles: readonly string[]) => {
+    fake.failWhen = (method, path, body) =>
+      method === 'POST' && path.endsWith('/issues') && titles.includes((body as { title: string }).title)
+        ? new Response(JSON.stringify({ code: 'refused', message: 'No' }), { status })
+        : null;
+  };
+
+  it('goes on past any number of sub-issues of an issue that could not be made', async () => {
+    const { fake, deps } = setup();
+    refuse(fake, 500, ['Issue ENG-1']);
+    const issues = [issue('ENG-1'), ...numbered(2, 12, { parentRef: 'ENG-1' }), issue('ENG-13')];
+    const report = await runImport(source(issues, []), OPTIONS, deps);
+    expect(report.aborted).toBeNull();
+    expect(report.issues).toEqual({ created: 1, skipped: 0, failed: 12 });
+  });
+
+  it.each([400, 404, 409, 422])('goes on past any number of issues the API refuses with %i', async (status) => {
+    const { fake, deps } = setup();
+    const issues = numbered(1, 13);
+    refuse(
+      fake,
+      status,
+      issues.slice(0, 12).map((entry) => entry.title),
+    );
+    const report = await runImport(source(issues, []), OPTIONS, deps);
+    expect(report.aborted).toBeNull();
+    expect(report.issues).toEqual({ created: 1, skipped: 0, failed: 12 });
+  });
+
+  it('counts as skipped what another run made in the meantime', async () => {
+    const { fake, deps } = setup();
+    // Both runs read the empty workspace before either writes, so one of them gets replayed answers.
+    const [one, two] = await Promise.all(
+      [1, 2].map(() => runImport(source([...ISSUES.map(unlabelled)]), OPTIONS, deps)),
+    );
+    expect(fake.issues).toHaveLength(3);
+    expect(fake.issues.flatMap((entry) => entry.comments)).toHaveLength(2);
+    expect((one?.issues.created ?? 0) + (two?.issues.created ?? 0)).toBe(3);
+    expect((one?.issues.skipped ?? 0) + (two?.issues.skipped ?? 0)).toBe(3);
+    expect((one?.comments.created ?? 0) + (two?.comments.created ?? 0)).toBe(2);
+    expect((one?.comments.skipped ?? 0) + (two?.comments.skipped ?? 0)).toBe(2);
+  });
+
+  it('sends nothing into an archived project, so restoring it is enough', async () => {
+    const { fake, deps } = setup();
+    await runImport(source([issue('ENG-1')], []), OPTIONS, deps);
+    // The imported issue was moved to a project that is archived since.
+    const web = fake.projects.find((entry) => entry.id === 'p-web');
+    const parent = fake.issues[0];
+    if (!web || !parent) throw new Error('the fake has no such thing');
+    parent.project = web;
+    web.archived = true;
+    const comments = Array.from({ length: 11 }, (_, index) => comment(`c${index + 1}`));
+    const more = [issue('ENG-1', { comments }), issue('ENG-2', { parentRef: 'ENG-1' }), issue('ENG-3')];
+    const sent = writes(fake).length;
+    const report = await runImport(source(more, []), OPTIONS, deps);
+    expect(report.aborted).toBeNull();
+    expect(report.issues).toEqual({ created: 1, skipped: 1, failed: 1 });
+    expect(report.comments).toEqual({ created: 0, skipped: 0, failed: 11 });
+    expect(report.failures[0]?.message).toBe('not sent: the project "Web app" is archived');
+    expect(writes(fake)).toHaveLength(sent + 1);
+
+    web.archived = false;
+    const restored = await runImport(source(more, []), OPTIONS, deps);
+    expect(restored.failures).toEqual([]);
+    expect(restored.issues.created).toBe(1);
+    expect(restored.comments.created).toBe(11);
+  });
+
+  it('counts only the lost links of the issues within --limit', async () => {
+    const { deps } = setup();
+    const report = await runImport(source(), { ...OPTIONS, limit: 2 }, deps);
+    expect(report.droppedLinks).toEqual([]);
   });
 
   it('checks the result against the plan, and lists what differs', async () => {

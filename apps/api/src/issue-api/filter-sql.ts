@@ -50,7 +50,7 @@ function dueHolds(values: readonly string[], clock: IssueFilterClock): SQL {
 
 /** Created or updated within the widest of the windows: windows are nested, so the oldest cutoff is the one. */
 function ageHolds(column: SQL, values: readonly string[], clock: IssueFilterClock): SQL {
-  const oldest = values.map((value) => clock.since[value as IssueFilterAgeValue]).reduce((a, b) => (a < b ? a : b));
+  const [oldest] = values.map((value) => clock.since[value as IssueFilterAgeValue]).toSorted();
   return sql`${column} >= ${oldest}::timestamptz`;
 }
 

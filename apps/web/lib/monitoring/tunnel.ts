@@ -8,7 +8,7 @@ export const MAX_ENVELOPE_BYTES = 64 * 1024;
 export function ingestUrl(dsn: string): string | null {
   const url = URL.parse(dsn);
   const project = url?.pathname.slice(1);
-  if (!url || url.protocol !== 'https:' || !url.username || !project || !/^\d+$/.test(project)) return null;
+  if (url?.protocol !== 'https:' || !url.username || !project || !/^\d+$/.test(project)) return null;
   return `https://${url.host}/api/${project}/envelope/?sentry_version=7&sentry_key=${url.username}`;
 }
 

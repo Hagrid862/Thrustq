@@ -194,7 +194,6 @@ describe('ApiTokensPage', () => {
       await user.click(within(box).getByRole('button', { name: 'Create token' }));
       expect(apiMock).toHaveBeenCalledWith('post', '/api/tokens', {
         body: { name: 'Claude on my laptop', scope: 'read_write', expiresInDays: 365 },
-        signal: expect.any(AbortSignal),
       });
     });
 
@@ -256,14 +255,17 @@ describe('ApiTokensPage', () => {
       expect(((await within(box).findByRole('textbox', { name: 'Token' })) as HTMLInputElement).value).toBe(SECRET);
     });
 
-    it('gives up on a request with no answer, so the dialog can be closed, and reads the list again', async () => {
+    /** Sends the form to a server that doesn't answer, and waits until the dialog unlocks. */
+    async function stall() {
       const { user } = setup();
       const box = await openDialog(user);
       await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
+      let answer: () => void = () => {};
+      const made = token({ id: '0193f300-0000-7000-8000-000000000999', name: 'CI' });
       apiMock.mockImplementationOnce(
-        (_method: string, _path: string, options: { signal: AbortSignal }) =>
-          new Promise((_resolve, reject) => {
-            options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve({ token: made, secret: SECRET });
           }),
       );
       const lists = () => apiMock.mock.calls.filter(([method]) => method === 'get').length;
@@ -275,10 +277,25 @@ describe('ApiTokensPage', () => {
       } finally {
         vi.useRealTimers();
       }
-      expect(within(box).getByRole('alert').textContent).toContain('No answer from the server');
+      expect(within(box).getByRole('alert').textContent).toContain('The token may still be made');
       expect(lists()).toBe(before + 1);
+      return { user, box, made, answer: () => act(async () => answer()) };
+    }
+
+    it('lets the dialog be closed when no answer comes, and lists a token that was made after that', async () => {
+      const { user, answer } = await stall();
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await answer();
+      expect(within(await table()).getAllByRole('rowheader')).toHaveLength(1);
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining('“CI” was made after all'));
+      expect(document.body.textContent).not.toContain(SECRET);
+    });
+
+    it('still shows the secret of an answer that comes late to the open dialog', async () => {
+      const { box, answer } = await stall();
+      await answer();
+      expect((within(box).getByRole('textbox', { name: 'Token' }) as HTMLInputElement).value).toBe(SECRET);
     });
 
     it('closes on Esc again after the server refused', async () => {

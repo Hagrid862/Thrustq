@@ -82,11 +82,12 @@ export function listTokens(signal?: AbortSignal): Promise<Attempt<ApiToken[]>> {
 }
 
 /** `POST /api/tokens`: the secret is in the answer, once. Never throws. */
-export function createToken(
-  input: { name: string; scope: ApiTokenScope; expiresInDays: number },
-  signal?: AbortSignal,
-): Promise<Attempt<CreateApiTokenResult>> {
-  return attempt(() => api('post', '/api/tokens', { body: input, ...(signal ? { signal } : {}) }));
+export function createToken(input: {
+  name: string;
+  scope: ApiTokenScope;
+  expiresInDays: number;
+}): Promise<Attempt<CreateApiTokenResult>> {
+  return attempt(() => api('post', '/api/tokens', { body: input }));
 }
 
 /** `DELETE /api/tokens/{tokenId}`. Never throws. */

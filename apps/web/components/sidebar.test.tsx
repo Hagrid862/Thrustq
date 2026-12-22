@@ -253,6 +253,19 @@ describe('Sidebar', () => {
       expect(teams.parentElement).toBe(box.parentElement);
     });
 
+    // An `sr-only` text is absolutely positioned: a scroll box that isn't positioned doesn't clip it, and it stretches
+    // the whole document, which then scrolls the app off the screen. jsdom lays nothing out, so this holds the classes.
+    it('positions every scroll box, so no screen-reader text leaves it and stretches the page (#589)', () => {
+      const { nav } = renderSidebar(
+        BEN,
+        sidebarStore({ saved_view: [{ ...view(id('f1'), 'Shared'), shared_with_team_id: TEAM, user_id: ANA }] }),
+      );
+      expect(nav.querySelector('.sr-only')).not.toBeNull();
+      const boxes = [nav, ...nav.querySelectorAll('.overflow-y-auto')];
+      expect(boxes).toHaveLength(3);
+      for (const box of boxes) expect(box.classList.contains('relative'), box.outerHTML.slice(0, 120)).toBe(true);
+    });
+
     it('keeps a view shared with a team out of "Saved views": it is under "Team views"', () => {
       const store = sidebarStore({
         saved_view: [view(id('f1'), 'Mine'), { ...view(id('f2'), 'Shared by me'), shared_with_team_id: TEAM }],

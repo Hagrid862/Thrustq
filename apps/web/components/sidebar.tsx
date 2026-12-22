@@ -493,7 +493,10 @@ export function Sidebar({ workspace, className }: Props) {
 
   return (
     // The bar itself scrolls only in a window too short for its fixed parts (400% zoom).
-    <nav aria-label="Sidebar" className={cx('flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12', className)}>
+    <nav
+      aria-label="Sidebar"
+      className={cx('relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12', className)}
+    >
       <div className="flex h-header shrink-0 items-center gap-4">
         <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} owner={owner} />
         <IconButton
@@ -539,13 +542,15 @@ export function Sidebar({ workspace, className }: Props) {
       {/*
         The views scroll in a box of their own, capped so that Teams, its sibling, starts in sight however many there
         are. It does not shrink (a short window would squeeze it to nothing), and it takes no more than its views need.
+        The scroll boxes and the bar are `relative`: an `sr-only` text is absolute, and would leave an unpositioned box
+        and stretch the whole document.
       */}
-      <div className="flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto empty:hidden">
+      <div className="relative flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto empty:hidden">
         {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
         {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
       </div>
 
-      <section aria-labelledby={teamsHeading} className="flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto">
+      <section aria-labelledby={teamsHeading} className="relative flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto">
         <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">
           <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
             Teams

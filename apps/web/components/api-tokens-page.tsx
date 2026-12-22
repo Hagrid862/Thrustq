@@ -34,7 +34,7 @@ type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; t
 
 const TITLE = 'API tokens';
 
-/** The dialog can't be closed while a token is being made, so a request with no answer is given up after this long. */
+/** The dialog can't be closed while a token is being made. With no answer after this long it can, and the request stays out. */
 const CREATE_TIMEOUT_MS = 30_000;
 
 /** The guide, for the empty state: the file in the repository, which is where the docs live. */
@@ -75,10 +75,11 @@ export function ApiTokensPage() {
     return () => controller.abort();
   }, [attempt]);
 
+  // A token whose answer came late can be in the list already, from the read after the wait.
   const added = (token: ApiToken) =>
     setState((current) => ({
       status: 'ready',
-      tokens: [token, ...(current.status === 'ready' ? current.tokens : [])],
+      tokens: [token, ...(current.status === 'ready' ? current.tokens.filter((other) => other.id !== token.id) : [])],
     }));
   const removed = (id: string) =>
     setState((current) =>
@@ -136,7 +137,7 @@ type DialogProps = {
 
 /**
  * `Esc` and the scrim are ignored from the moment the token is being made until "Done": closing while it saves would
- * leave a token whose secret nobody saw. A request that gets no answer unlocks it after `CREATE_TIMEOUT_MS`.
+ * leave a token whose secret nobody saw. A request with no answer unlocks it after `CREATE_TIMEOUT_MS`.
  */
 function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFocus }: DialogProps) {
   const locked = useRef(false);
@@ -204,6 +205,7 @@ function CreateTokenSteps({
       locked={locked}
       onCancel={onClose}
       onUnknown={onUnknown}
+      onLate={onCreated}
       onCreated={(made) => {
         onCreated(made.token);
         setFresh(made);
@@ -217,10 +219,13 @@ function CreateForm({
   onCancel,
   onCreated,
   onUnknown,
+  onLate,
 }: {
   locked: RefObject<boolean>;
   onCancel: () => void;
   onUnknown: () => void;
+  /** The token was made after the dialog was closed: there is nowhere left to show its secret. */
+  onLate: (token: ApiToken) => void;
   onCreated: (made: Fresh) => void;
 }) {
   const [name, setName] = useState('');
@@ -229,8 +234,17 @@ function CreateForm({
   const [error, setError] = useState<string | undefined>();
   const [note, setNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  /** No answer after `CREATE_TIMEOUT_MS`: the dialog can be closed. */
+  const [stalled, setStalled] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
   const running = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -247,20 +261,32 @@ function CreateForm({
     setError(undefined);
     setNote(undefined);
     const days = EXPIRY_CHOICES.find((choice) => choice.value === expiry)?.days ?? 30;
-    const gaveUp = new AbortController();
-    const timer = setTimeout(() => gaveUp.abort(), CREATE_TIMEOUT_MS);
-    const answer = await createToken({ name: trimmed, scope, expiresInDays: days }, gaveUp.signal);
+    let waited = false;
+    // The server may still make the token, so the request is not aborted: its answer is taken whenever it comes.
+    const timer = setTimeout(() => {
+      waited = true;
+      locked.current = false;
+      setStalled(true);
+      setNote('No answer yet. The token may still be made: if you close this, check the list before you try again.');
+      onUnknown();
+    }, CREATE_TIMEOUT_MS);
+    const answer = await createToken({ name: trimmed, scope, expiresInDays: days });
     clearTimeout(timer);
+    // Closed while the request was out. `locked` may belong to a new form by now, so it is left alone.
+    if (!mounted.current) {
+      if (!answer.ok) return onUnknown();
+      onLate(answer.value.token);
+      toast(`“${answer.value.token.name}” was made after all. Its secret can’t be shown, so revoke it.`);
+      return;
+    }
     running.current = false;
     setBusy(false);
+    setStalled(false);
+    setNote(undefined);
     if (!answer.ok) {
       locked.current = false;
-      if (gaveUp.signal.aborted) {
-        // The server may have made it all the same: the list is read again, so it shows up to be revoked.
-        setNote('No answer from the server. If the token is in the list, revoke it: its secret can’t be shown.');
-        onUnknown();
-        return;
-      }
+      // After a long wait a failure doesn't say that nothing was made.
+      if (waited) onUnknown();
       setNote(troubleText(answer.trouble, 'make the token'));
       return;
     }
@@ -317,7 +343,7 @@ function CreateForm({
         </p>
       )}
       <div className="mt-24 flex items-center justify-end gap-8">
-        <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
+        <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
         <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>

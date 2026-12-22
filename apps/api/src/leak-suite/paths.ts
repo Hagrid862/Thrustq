@@ -190,6 +190,7 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'issue.unsubscribe': 'own',
   'notification_preference.set': 'own',
   'preference.set_group_collapsed': 'own',
+  'user.set_name': 'own',
   'workspace.rename': 'owner',
   'workspace_member.set_role': 'owner',
   'workspace_member.remove': 'owner',

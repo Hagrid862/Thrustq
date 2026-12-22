@@ -10,6 +10,15 @@ export const NAME_MAX_LENGTH = 80;
 /** A workspace, team, project or person name: 1–80 code points after trimming, storable as database text. */
 export const nameSchema = lengthBetween(z.string().trim(), 1, NAME_MAX_LENGTH);
 
+/**
+ * The display name a person gives themselves: a name on one line. It is printed inside lines of text others read
+ * (lists, the copied prompt, tool output), so a line break or another control character can't be part of it.
+ */
+export const personNameSchema = nameSchema.refine(
+  (value) => !/[\p{Cc}\u2028\u2029]/u.test(value),
+  'Must be one line without control characters',
+);
+
 /** The `{workspace}` part of URLs. Fixed after creation. */
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 

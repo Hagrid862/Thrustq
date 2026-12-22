@@ -17,6 +17,7 @@ import {
   IconSettings,
   IconSquareRounded,
   IconUserCircle,
+  IconUserEdit,
   IconUserPlus,
   IconUsers,
   IconWebhook,
@@ -70,8 +71,9 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, Notifications and API tokens (the person's own, #442 and #404, in a group of their own), then Sign out last behind
- * a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
+ * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, then Profile,
+ * Notifications and API tokens (the person's own, #585, #442 and #404, in a group of their own), then Sign out last
+ * behind a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
  * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
  */
 function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: string; owner: boolean }) {
@@ -100,6 +102,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
       // Personal, so for every member and apart from the workspace's own pages above (#404).
       id: 'personal',
       items: [
+        { id: 'profile', label: 'Profile', icon: IconUserEdit, onSelect: open(routes.profile(workspace)) },
         {
           id: 'notifications',
           label: 'Notifications',

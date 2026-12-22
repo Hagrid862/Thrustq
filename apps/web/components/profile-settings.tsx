@@ -1,0 +1,50 @@
+'use client';
+
+import { setNameMessage, setOwnName } from '../lib/profile/set-name';
+import { useStoreStatus, useUser, useWorkspaceRole } from '../lib/store';
+import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { RenameForm } from './rename-form';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { ShellNotFound } from './shell-not-found';
+import { ShellPlaceholder } from './shell-placeholder';
+
+const TITLE = 'Profile';
+
+type Props = {
+  /** For tests. */
+  save?: typeof setOwnName;
+};
+
+/**
+ * The "Profile" page (#585, no Figma frame: built from `docs/design` with the settings pages): the person's display
+ * name, the field-and-Save pattern of the other renames. Every member has it, so it only waits for the local copy to
+ * know who they are; someone with no current membership in a copy that has had its first pull gets Not found.
+ */
+export function ProfileSettings({ save = setOwnName }: Props) {
+  const identity = useSyncIdentity();
+  const status = useStoreStatus();
+  const sync = useSyncStatus();
+  const role = useWorkspaceRole(identity?.userId);
+  const user = useUser(identity?.userId);
+  const engine = useSyncEngine();
+
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
+  if (role === null || !user) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
+  return (
+    <>
+      <ShellHeader title={TITLE} />
+      <ShellContent>
+        <RenameForm
+          label="Display name"
+          hint={`People see it instead of your email address, ${user.email}. It is the same in every workspace.`}
+          name={user.name ?? ''}
+          rename={(value) => (engine ? save(engine, value) : Promise.resolve({ kind: 'failed' }))}
+          message={setNameMessage}
+          renamedToast="Name saved"
+          autoComplete="name"
+        />
+      </ShellContent>
+    </>
+  );
+}

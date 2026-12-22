@@ -648,6 +648,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [1, (p) => ({ name: 'workspace.rename', args: { name: `Workspace ${p.rng.hex(4)}` } })],
+  [1, (p) => ({ name: 'user.set_name', args: { name: `Person ${p.rng.hex(4)}` } })],
 ];
 
 /** Things that name rows of another workspace, or are not valid at all. None may ever be applied. */

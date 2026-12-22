@@ -21,6 +21,7 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]/views/[viewId]`               | A saved view (personal, or shared with a team), by UUID       | #129, #444       |
 | `/[workspace]/settings`                     | Workspace settings (name)                                     | #224             |
 | `/[workspace]/settings/members`             | Members                                                       | #95              |
+| `/[workspace]/settings/profile`             | Profile (the person's own display name)                       | #585             |
 | `/[workspace]/settings/tokens`              | API tokens (the person's own)                                 | #404             |
 | `/[workspace]/settings/webhooks`            | Webhooks: delivery log, test event, redeliver (owners)        | #446             |
 | `/[workspace]/settings/notifications`       | Notifications (the person's own switches)                     | #442             |

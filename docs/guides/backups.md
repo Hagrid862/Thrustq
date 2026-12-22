@@ -20,7 +20,7 @@ Railway's own volume backups are a Pro plan feature and this project runs on Hob
 | Recovery point | up to 24 hours of data can be lost (no point-in-time recovery). Change the cron schedule for a smaller window. |
 | Cost | R2 includes 10 GB-month of storage, free egress and 1 million writes a month. The service runs for seconds a day. |
 
-A new environment: set the R2 variables **before** the first 03:00 UTC run, or that run fails. A failed run is not reported anywhere yet: look at the service's deployments in Railway, or wait for monitoring ([#143](https://github.com/Hagrid862/Thrustq/issues/143)).
+A new environment: set the R2 variables **before** the first 03:00 UTC run, or that run fails. With `BACKUP_MONITOR_URL` set, a failed or missing run sends an email ([monitoring](monitoring.md#backup-monitor)).
 
 ## Variables of the `db-backup` service
 
@@ -32,6 +32,7 @@ Set them in Railway, never in the repository. `DATABASE_URL` is wired by `.railw
 | `R2_BUCKET` | `thrustq-db-backups` |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | An R2 API token, **Object Read & Write**, limited to that one bucket. Cloudflare dashboard, R2, Manage API tokens. |
 | `BACKUP_AGE_RECIPIENT` | The **public** key of an [age](https://age-encryption.org) key pair; with it set, every dump is encrypted before upload. |
+| `BACKUP_MONITOR_URL` | Optional: where the run reports its start and result ([monitoring](monitoring.md#backup-monitor)). |
 | `BACKUP_ALLOW_UNENCRYPTED` | Set to `1` to upload plain text when there is no `BACKUP_AGE_RECIPIENT`. Without both, the run fails: a forgotten variable must not turn into plain-text dumps. |
 
 Encrypt (a dump holds every email address, issue text and hashed sign-in tokens): make a key pair once on your own machine, keep the private key in a password manager, and put only the public key (`age1…`) in `BACKUP_AGE_RECIPIENT`:

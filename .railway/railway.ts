@@ -76,6 +76,8 @@ export default defineRailway(() => {
       // BACKUP_ALLOW_UNENCRYPTED=1 says plain text is fine.
       BACKUP_AGE_RECIPIENT: preserve(),
       BACKUP_ALLOW_UNENCRYPTED: preserve(),
+      // Optional: the check-in URL of the cron monitor (docs/guides/monitoring.md).
+      BACKUP_MONITOR_URL: preserve(),
     },
   });
 

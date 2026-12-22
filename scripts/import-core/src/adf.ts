@@ -65,6 +65,8 @@ interface Context {
   readonly lose: (what: string) => void;
   /** On one line only (a table cell, a heading): a line break is a space. */
   readonly flat: boolean;
+  /** Below a table cell, where a second table cannot be one. */
+  readonly inCell?: boolean;
 }
 
 function parseDocument(input: unknown, lose: (what: string) => void): AdfNode | null {
@@ -422,7 +424,7 @@ function mediaNote(node: AdfNode, ctx: Context): string {
 }
 
 /** The pieces of one inline node (a text node with its marks is one piece; a node with children can be several). */
-function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
+function inlinePieces(node: AdfNode, ctx: Context): Piece[] {
   const plain = (text: string): Piece[] => [{ text, key: '', raw: null, marks: [] }];
   switch (node.type) {
     case 'text': {
@@ -461,15 +463,37 @@ function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
       ctx.lose(`macro "${stringAttr(node, 'extensionKey') || 'unknown'}" read as text`);
       return plain(escapeText(stringAttr(node, 'text')));
     }
-    default: {
-      // Not known: its text, and a note that it was not understood.
-      ctx.lose(`node "${node.type}" read as text`);
-      if (depth >= MAX_DEPTH) return plain(escapeText(plainText(node)));
-      const inner = childrenOf(node);
-      if (inner.length === 0) return plain(escapeText(typeof node.text === 'string' ? node.text : plainText(node)));
-      return inner.flatMap((child) => inlinePieces(child, depth + 1, ctx));
-    }
+    default:
+      return unknownPieces(node, ctx);
   }
+}
+
+/** The nodes `inlinePieces` reads by itself; it asks `unknownPieces` about every other one. */
+const isKnownInline = (node: AdfNode): boolean =>
+  INLINE.has(node.type) || node.type === 'blockCard' || node.type === 'embedCard' || node.type === 'media';
+
+/**
+ * A node this file does not know, in a line of text: what is inside it, and a note that it was not understood. The nodes
+ * below it keep their marks, links and line breaks. A loop, not a recursion: no depth is too deep for it.
+ */
+function unknownPieces(root: AdfNode, ctx: Context): Piece[] {
+  const pieces: Piece[] = [];
+  // What is still to be read, the last first.
+  const open: AdfNode[] = [root];
+  for (let node = open.pop(); node !== undefined; node = open.pop()) {
+    if (isKnownInline(node)) {
+      for (const piece of inlinePieces(node, ctx)) pieces.push(piece);
+      continue;
+    }
+    ctx.lose(`node "${node.type}" read as text`);
+    const inner = childrenOf(node);
+    if (inner.length === 0) {
+      const text = escapeText(typeof node.text === 'string' ? node.text : plainText(node));
+      pieces.push({ text, key: '', raw: null, marks: [] });
+    }
+    for (let index = inner.length - 1; index >= 0; index -= 1) open.push(inner[index] as AdfNode);
+  }
+  return pieces;
 }
 
 /** The first character a piece prints, for the piece before it: a marked piece starts with its mark, which is punctuation. */
@@ -701,8 +725,8 @@ function spaceNotes(pieces: readonly Piece[]): Piece[] {
 }
 
 /** One line of text from a run of inline nodes. */
-function inlineOf(nodes: readonly AdfNode[], depth: number, ctx: Context): string {
-  const pieces = mergePieces(spaceNotes(nodes.flatMap((node) => inlinePieces(node, depth, ctx))));
+function inlineOf(nodes: readonly AdfNode[], ctx: Context): string {
+  const pieces = mergePieces(spaceNotes(nodes.flatMap((node) => inlinePieces(node, ctx))));
   let text = renderPieces(pieces, ctx, '', '');
   if (!marksPair(text)) {
     // A mix of marks `emphasis` does not foresee (the next piece loses its mark, two code spans meet): the line is made
@@ -735,7 +759,7 @@ function blocksOf(nodes: readonly Json[] | undefined, depth: number, ctx: Contex
   const out: string[] = [];
   let run: AdfNode[] = [];
   const flush = () => {
-    if (run.length > 0) out.push(escapeLineStarts(inlineOf(run, depth, ctx)));
+    if (run.length > 0) out.push(escapeLineStarts(inlineOf(run, ctx)));
     run = [];
   };
   for (const raw of nodes ?? []) {
@@ -760,8 +784,7 @@ const indentLines = (text: string, prefix: string, firstPrefix = prefix): string
     .join('\n');
 
 /** A paragraph's line, as a block of its own. Used for the content of headings, cells and items. */
-const paragraphText = (node: AdfNode, depth: number, ctx: Context): string =>
-  escapeLineStarts(inlineOf(childrenOf(node), depth, ctx));
+const paragraphText = (node: AdfNode, ctx: Context): string => escapeLineStarts(inlineOf(childrenOf(node), ctx));
 
 /** The title of an expand, in bold, as a block before its content. */
 const titleOf = (node: AdfNode): string[] => {
@@ -772,8 +795,12 @@ const titleOf = (node: AdfNode): string[] => {
 const taskMarker = (item: AdfNode): string => `- [${stringAttr(item, 'state') === 'DONE' ? 'x' : ' '}] `;
 
 /** A list item behind its marker, the lines after the first one under the text. */
-const markedItem = (marker: string, body: string): string =>
-  body === '' ? marker.trimEnd() : indentLines(body, ' '.repeat(marker.length), marker);
+const markedItem = (marker: string, body: string): string => {
+  if (body === '') return marker.trimEnd();
+  // `- ---` is a rule by itself, not an item that holds one. Only a rule starts a body with `---`: text is escaped.
+  const text = marker === '- ' ? body.replace(/^---(?=\n|$)/, '***') : body;
+  return indentLines(text, ' '.repeat(marker.length), marker);
+};
 
 /** The nodes `blockOf` writes without going further down the tree. */
 const FLAT_BLOCKS = new Set([
@@ -806,7 +833,7 @@ function flatBlocks(root: AdfNode, ctx: Context): string[] {
   };
   for (let next = open.pop(); next !== undefined; next = open.pop()) {
     if ('run' in next) {
-      const line = next.run.length === 0 ? '' : escapeLineStarts(inlineOf(next.run, MAX_DEPTH, ctx));
+      const line = next.run.length === 0 ? '' : escapeLineStarts(inlineOf(next.run, ctx));
       if (next.marker === '') add(line);
       else add(markedItem(next.marker, line), true);
       continue;
@@ -848,13 +875,13 @@ function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
   const kids = () => childrenOf(node);
   switch (node.type) {
     case 'paragraph': {
-      const text = paragraphText(node, depth, ctx);
+      const text = paragraphText(node, ctx);
       return text === '' ? [] : [text];
     }
     case 'heading': {
       const raw = attr(node, 'level');
       const level = typeof raw === 'number' ? Math.min(6, Math.max(1, Math.trunc(raw))) : 1;
-      const text = inlineOf(kids(), depth, { ...ctx, flat: true }).replace(/\n/g, ' ');
+      const text = inlineOf(kids(), { ...ctx, flat: true }).replace(/\n/g, ' ');
       return text === '' ? [] : [`${'#'.repeat(level)} ${text}`];
     }
     case 'bulletList':
@@ -894,7 +921,7 @@ function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
       return blocksOf([{ type: 'paragraph', content: node.content }], depth, ctx);
     case 'blockCard':
     case 'embedCard': {
-      const text = inlineOf([node], depth, ctx);
+      const text = inlineOf([node], ctx);
       return text === '' ? [] : [text];
     }
     case 'expand':
@@ -976,7 +1003,7 @@ function itemBody(item: AdfNode, depth: number, ctx: Context): string {
 
 /** One line from the blocks of a table cell: a cell holds a line of text in Markdown. */
 function cellText(cell: AdfNode, depth: number, ctx: Context): string {
-  const blocks = blocksOf(cell.content, depth, { ...ctx, flat: true });
+  const blocks = blocksOf(cell.content, depth, { ...ctx, flat: true, inCell: true });
   // Not `/\s*\n\s*/`: it is quadratic on a long run of spaces.
   return blocks
     .join(' ')
@@ -987,6 +1014,10 @@ function cellText(cell: AdfNode, depth: number, ctx: Context): string {
     .replace(/\|/g, '\\|')
     .trim();
 }
+
+/** A table that cannot be one: the content of its cells, one block after another. */
+const cellBlocks = (rows: readonly (readonly AdfNode[])[], depth: number, ctx: Context): string[] =>
+  rows.flat().flatMap((cell) => blocksOf(cell.content, depth + 1, ctx));
 
 /** How many columns a cell takes. */
 const columnsOf = (cell: AdfNode): number => {
@@ -999,6 +1030,11 @@ function tableOf(node: AdfNode, depth: number, ctx: Context): string[] {
     .filter((row) => row.type === 'tableRow')
     .map((row) => childrenOf(row).filter((cell) => cell.type === 'tableCell' || cell.type === 'tableHeader'));
   if (rows.length === 0) return blocksOf(node.content, depth, ctx);
+  // A cell is one line, so a table in it would show its pipes as text, and each level of cells would escape them again.
+  if (ctx.inCell) {
+    ctx.lose('table inside a table cell, written without its rows and columns');
+    return cellBlocks(rows, depth, ctx);
+  }
   // Counted before any cell is made: the grid that is too large is never built.
   const columns = rows.reduce(
     (most, cells) =>
@@ -1011,7 +1047,7 @@ function tableOf(node: AdfNode, depth: number, ctx: Context): string[] {
   const nodes = rows.reduce((sum, cells) => sum + 1 + cells.length, 0);
   if (rows.length * columns > Math.max(FREE_GRID, GRID_PER_NODE * nodes)) {
     ctx.lose('table with too many empty cells, written without its rows and columns');
-    return rows.flat().flatMap((cell) => blocksOf(cell.content, depth + 1, ctx));
+    return cellBlocks(rows, depth, ctx);
   }
   const grid = rows.map((cells) =>
     cells.flatMap((cell) => {

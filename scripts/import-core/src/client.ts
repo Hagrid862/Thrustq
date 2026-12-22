@@ -125,6 +125,19 @@ export function idempotencyKey(prefix: string, scope: string, item: string): str
   return `${prefix}-${createHash('sha256').update(scope).digest('hex').slice(0, 12)}-${part}`;
 }
 
+/**
+ * The id the API gives what a write with this key creates: `RequestIds.row` in
+ * `apps/api/src/issue-api/idempotency.ts`, repeated here because a script can't import the app. One test vector is in
+ * both, so change them together. The importer finds by it what a run made with keys it no longer sends.
+ */
+export function createdId(userId: string, key: string, row: 'issue' | 'comment'): string {
+  const bytes = createHash('sha256').update(['thrustq-api-row', userId, key, row].join('\u0000'), 'utf8').digest();
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x70;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.toString('hex', 0, 16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export class ThrustqClient {
   private readonly baseUrl: string;
   private readonly token: string;

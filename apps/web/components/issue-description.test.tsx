@@ -193,6 +193,23 @@ describe('IssueDescription', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
     });
 
+    it.each(['{Control>}{Enter}{/Control}', '{Escape}'])(
+      'moves focus to "Edit description" after %s, not to the page',
+      async (key) => {
+        const { user } = setup();
+        await open(user);
+        await user.type(field(), `Done${key}`);
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit description' }));
+      },
+    );
+
+    it('moves focus back to the placeholder when the field is left empty', async () => {
+      const { user } = setup();
+      await open(user);
+      await user.keyboard('{Escape}');
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add a description…' }));
+    });
+
     it('keeps the text and saves it on Esc', async () => {
       const { user, mutate } = setup();
       await open(user);

@@ -4,27 +4,33 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, sidebarRows, sidebarStore } from '../lib/store/sidebar-fixture';
-import { SyncIdentityProvider } from '../lib/sync/provider';
+import type { SyncEngine } from '../lib/sync';
+import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { WorkspaceCommands } from './command-menu-navigation';
 import { CommandMenuProvider } from './command-menu-provider';
+import { fakeEngine } from './issue-picker-testing';
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: navigation.push }), usePathname: () => '/acme' }));
 
 const createIssue = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => createIssue }));
+const signOut = vi.hoisted(() => ({ start: vi.fn(async () => {}) }));
+vi.mock('./use-sign-out', () => ({ useSignOut: () => ({ start: signOut.start, dialog: null }) }));
 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 
-function setup(userId: string) {
+function setup(userId: string, engine: SyncEngine | null = null) {
   const user = userEvent.setup();
   render(
     <StoreProvider store={sidebarStore()}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
-        <CommandMenuProvider>
-          <WorkspaceCommands workspace="acme" />
-          <button type="button">Page</button>
-        </CommandMenuProvider>
+        <SyncEngineProvider value={engine}>
+          <CommandMenuProvider>
+            <WorkspaceCommands workspace="acme" />
+            <button type="button">Page</button>
+          </CommandMenuProvider>
+        </SyncEngineProvider>
       </SyncIdentityProvider>
     </StoreProvider>,
   );
@@ -49,6 +55,7 @@ describe('WorkspaceCommands in the command menu', () => {
     await open(user);
     expect(titles()).toEqual([
       'Create issueC',
+      'Sign out',
       'Go to Inbox',
       'Go to My issues',
       'Go to team…',
@@ -108,8 +115,44 @@ describe('WorkspaceCommands in the command menu', () => {
     expect(titles()).toEqual(['Go to project MobileApps']);
   });
 
-  it('never lists inviting people', async () => {
-    const user = setup(ANA);
+  it('offers an owner creating a project and a team, and a member neither', async () => {
+    const owner = setup(ANA, fakeEngine().engine);
+    await open(owner);
+    expect(titles().slice(0, 5)).toEqual([
+      'Create issueC',
+      'Create project',
+      'Create team',
+      'Invite people',
+      'Sign out',
+    ]);
+    cleanup();
+    const member = setup(BEN, fakeEngine().engine);
+    await open(member);
+    await member.keyboard('create');
+    expect(titles()).toEqual(['Create issueC']);
+  });
+
+  it.each([
+    ['create team', 'Create team'],
+    ['create project', 'Create project'],
+    ['invite', /^Invite people/],
+  ])('opens the dialog of "%s" once the menu has closed', async (typed, name) => {
+    const user = setup(ANA, fakeEngine().engine);
+    await open(user);
+    await user.keyboard(`${typed}{Enter}`);
+    expect(await screen.findByRole('dialog', { name })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Command menu' })).toBeNull();
+  });
+
+  it('signs out from the menu', async () => {
+    const user = setup(BEN);
+    await open(user);
+    await user.keyboard('sign out{Enter}');
+    await waitFor(() => expect(signOut.start).toHaveBeenCalledTimes(1));
+  });
+
+  it('never offers a member inviting people', async () => {
+    const user = setup(BEN, fakeEngine().engine);
     await open(user);
     await user.keyboard('invite');
     expect(screen.getByText('No results')).toBeTruthy();

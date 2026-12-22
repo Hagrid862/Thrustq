@@ -1,7 +1,7 @@
 /**
  * The navigation commands of the command menu (F12, #193): the pages a person can go to. Built from the local copy, so
  * only what they can see is listed (the sidebar's own rules: their teams, or every team for an owner; the projects
- * they can see, not archived). "Invite people" is not here and never will be: its only entry is the sidebar (#98).
+ * they can see, not archived). "Invite people" is an action, not a page: it is in `command-menu-navigation.tsx`.
  */
 import { IconBell, IconInbox, IconSettings, IconSquareRounded, IconUserCircle, IconUsers } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';

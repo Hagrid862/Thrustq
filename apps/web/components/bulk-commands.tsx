@@ -25,6 +25,7 @@ import {
 } from '../lib/issue/bulk';
 import { moveRequests } from '../lib/issue/bulk-move';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
+import { useEditableIssueIds } from '../lib/issue/use-archived';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { personLabel, Query, selectProjectViewers, useLabels, useMoveTargets, useStore } from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
@@ -57,7 +58,12 @@ type MoveTarget = { id: string; name: string; prefix: string };
  */
 export function BulkIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
   // Nothing marked, nothing read: the list mounts this always, and most of the time nothing is selected.
-  return issueIds.length === 0 ? null : <MarkedIssueCommands issueIds={issueIds} />;
+  return issueIds.length === 0 ? null : <EditableIssueCommands issueIds={issueIds} />;
+}
+
+/** The commands change the marked issues that can be changed: those of an archived project are left out. */
+function EditableIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
+  return <MarkedIssueCommands issueIds={useEditableIssueIds(issueIds)} />;
 }
 
 function MarkedIssueCommands({ issueIds }: { issueIds: readonly string[] }) {

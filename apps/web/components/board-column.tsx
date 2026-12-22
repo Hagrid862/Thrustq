@@ -80,7 +80,11 @@ function CardSlot({
     () => (status ? { issueId, key, status } : undefined),
     [issueId, key, status],
   );
-  const { ref: dragRef, isDragSource } = useDraggable({ id: issueId, data, disabled: !canDrag });
+  const { ref: dragRef, isDragSource } = useDraggable({
+    id: issueId,
+    data,
+    disabled: !canDrag || project?.archived_at != null,
+  });
 
   // Two owners of the slot's element: the drag library and the selection. The selection's ref hands back its cleanup.
   const { ref: itemRef } = item;

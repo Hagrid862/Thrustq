@@ -3,11 +3,13 @@
 import { useCallback, useRef, useState } from 'react';
 import { assigneeRequests, bulkAnnouncement } from '../issue/bulk';
 import { assigneeChangeText } from '../issue/change-announcement';
+import { ARCHIVED_TEXT, useEditableIssueIds, useIssueArchived } from '../issue/use-archived';
 import { useBulkChange } from '../issue/use-bulk-change';
 import { useIssueMutation } from '../issue/use-issue-mutation';
 import { useShortcut } from '../shortcuts/hooks';
 import { personLabel, Query, useIssue, useProjectViewers, useStore } from '../store';
 import { useSyncIdentity } from '../sync/provider';
+import { toast } from '../toast';
 
 const NO_IDS: readonly string[] = [];
 
@@ -53,9 +55,12 @@ export function useRowShortcuts({
   const { canEdit, mutate } = useIssueMutation();
   const bulk = useBulkChange();
   const store = useStore();
+  // A bulk change leaves out the issues of archived projects: they are read-only.
+  const targets = useEditableIssueIds(markedIds);
+  const selectedArchived = useIssueArchived(selectedId);
   // The latest marks for the mouse's `setPickerOpen`, which stays the same function for the life of the hook.
-  const marks = useRef(markedIds);
-  marks.current = markedIds;
+  const marks = useRef<readonly string[]>(targets);
+  marks.current = targets;
   const myId = useSyncIdentity()?.userId;
   const selected = useIssue(selectedId);
   // Who can be assigned is the selected issue's project: a list of My issues or a team spans several.
@@ -64,13 +69,19 @@ export function useRowShortcuts({
   const bulkMode = markedIds.length > 0;
   // With marked issues the picker hangs from the selected row (or the first marked one) and changes them all.
   const anchorId = selectedId ?? markedIds[0] ?? null;
+  // Nothing the keys would act on can be changed: they say why.
+  const readOnly = bulkMode ? targets.length === 0 : selectedArchived;
   const toggle = (picker: RowPicker) => () => {
     if (!anchorId) return false;
+    if (readOnly) {
+      toast(ARCHIVED_TEXT);
+      return;
+    }
     reveal();
     setOpen((current) =>
       current?.issueId === anchorId && current.picker === picker
         ? null
-        : { issueId: anchorId, picker, targets: bulkMode ? markedIds : null },
+        : { issueId: anchorId, picker, targets: bulkMode ? targets : null },
     );
   };
   const enabled = active && canEdit && anchorId !== null;
@@ -87,10 +98,14 @@ export function useRowShortcuts({
     'issue.assign-to-me',
     () => {
       if (!canAssignMe || !myId) return false;
+      if (readOnly) {
+        toast(ARCHIVED_TEXT);
+        return;
+      }
       if (bulkMode) {
         // Everyone who is not you yet; the server refuses a project you can't see, per issue (one notice).
         const query = new Query(store);
-        const issues = markedIds.flatMap((id) => query.row('issue', id) ?? []);
+        const issues = targets.flatMap((id) => query.row('issue', id) ?? []);
         const me = viewers.find((user) => user.id === myId) ?? query.row('user', myId);
         const requests = assigneeRequests(issues, myId);
         if (requests.length === 0) return false;

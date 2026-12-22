@@ -82,6 +82,20 @@ describe('CreateIssueDialog', () => {
     expect(within(dialog()).queryByRole('button', { name: /^Status/ })).toBeNull();
   });
 
+  it('returns to the title after a project is picked, so the next Enter creates the issue there', async () => {
+    const { user, mutate } = setup();
+    await user.type(title(), 'Dark mode{Tab}');
+    await findPicker('Project');
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('combobox'));
+    await user.keyboard('security{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+    await user.keyboard('{Enter}');
+    expect(mutate).toHaveBeenCalledExactlyOnceWith(
+      'issue.create',
+      expect.objectContaining({ project_id: SECURITY, title: 'Dark mode' }),
+    );
+  });
+
   it('creates with Enter from the title: sends issue.create, closes and toasts the ID with Open', async () => {
     const { user, mutate, onOpenChange, onOpenIssue } = setup();
     await user.type(title(), '  Dark mode {Enter}');

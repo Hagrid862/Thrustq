@@ -13,7 +13,6 @@ import { CONFIG, type Config } from '../config/config.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
 import { type NewWebhookRow, type WebhookRow, webhook, workspaceCounter } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
-import { REASON_CREATOR_NOT_OWNER } from './webhook-delivery.service.js';
 import { createWebhookSecret, encryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 import { webhookUrlProblem } from './webhook-url.js';
 
@@ -195,11 +194,10 @@ export class WebhookService {
   }
 
   /**
-   * The server turned the webhook off because its creator stopped being an owner, or the creator is not one now (a
-   * webhook an owner had turned off before its creator was demoted or removed).
+   * Whether the creator is no longer an owner of the workspace, asked now. `disabledReason` is not asked: it says why the
+   * webhook was turned off, and it stays after a take-over or after the creator got the role back.
    */
   private async lostCreator(tx: Transaction, hook: WebhookRow): Promise<boolean> {
-    if (hook.disabledReason === REASON_CREATOR_NOT_OWNER) return true;
     const membership = await this.permissions.findMembership(tx, {
       userId: hook.createdBy,
       workspaceId: hook.workspaceId,

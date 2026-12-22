@@ -91,7 +91,7 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 Decided by the owner on 2026-12-22 ([#527](https://github.com/Hagrid862/Thrustq/issues/527)), adding to P12 and P13:
 
 - **The delivery log is kept 30 days.** The cleanup job deletes `webhook_delivery` rows older than that.
-- **A webhook turned off because its creator stopped being an owner** is revived by another owner turning it on, and that owner becomes its creator: from then on it acts with their visibility.
+- **A webhook turned off because its creator stopped being an owner** is revived by another owner turning it on, and that owner becomes its creator: from then on it acts with their visibility. A webhook whose creator is an owner when it is turned on keeps that creator.
 - **A URL with a username or a password** (`https://user:pw@host`) is refused when it is saved.
 
 ### Relations and bulk edit

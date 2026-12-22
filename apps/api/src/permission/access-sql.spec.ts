@@ -74,7 +74,7 @@ const allowed: Record<string, string> = {
   'notification-digest/notification-digest.spec.ts':
     'removes a person from their workspace to test that a person who left is not emailed',
   'webhook/webhook-manual.spec.ts':
-    'demotes the creator of a webhook to test that another owner has to take it over before it can be turned on again',
+    'demotes the creator of a webhook to test that an owner who turns it on again becomes its creator',
   'webhook/webhook-delivery.spec.ts':
     'removes an owner from the workspace and demotes them to test that a webhook of someone who is no longer an owner is turned off',
   'sync/handlers/saved-view.spec.ts':

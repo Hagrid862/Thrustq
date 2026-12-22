@@ -263,7 +263,9 @@ function WebhookItem({
       toast(troubleText(answer.trouble, enabled ? 'turn the webhook on' : 'turn the webhook off'));
       return false;
     }
-    if (answer.value.createdById !== webhook.createdById) toast('Turned on. You made this webhook now.');
+    // Not from the change of creator alone: on a stale page someone else may have taken it over before.
+    const { createdById } = answer.value;
+    if (createdById === userId && webhook.createdById !== userId) toast('Turned on. You made this webhook now.');
     onChanged(answer.value);
     return true;
   };

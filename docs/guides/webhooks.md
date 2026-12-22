@@ -42,7 +42,7 @@ Every request body is one JSON object:
 
 A webhook acts with the visibility of **the owner who made it** (P12), checked when each request is made, like an API token: an event about an issue in a project that person can not see is **not sent**, and nothing about it is in any other request. A webhook of a **team** gets the events of the issues that are in that team's projects, and a move out of the team. A webhook is turned off if its creator is no longer an owner of the workspace (a demotion, a removal, a departure): owners see every project, so a member's visibility is never used.
 
-Another owner brings such a webhook back by **turning it on**, and becomes its maker: from then on it acts with their visibility. They see every project, private ones included, so it sends what it did before, to the same address with the same secret. The former owner may control that address and know that secret: **check the address, and rotate the secret, before you turn it on.** The page says so and asks first. What happened while it was off is not sent.
+Another owner brings such a webhook back by **turning it on**, and becomes its maker: from then on it acts with their visibility. (If an owner is its maker again by then, because one took it over or the maker got the role back, the maker stays.) They see every project, private ones included, so it sends what it did before, to the same address with the same secret. The former owner may control that address and know that secret: **check the address, and rotate the secret, before you turn it on.** The page says so and asks first. What happened while it was off is not sent.
 
 ## The request
 

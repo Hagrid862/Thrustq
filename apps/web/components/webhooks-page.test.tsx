@@ -477,6 +477,19 @@ describe('WebhooksPage', () => {
     });
   });
 
+  describe('turning on a stale page', () => {
+    it('does not say the owner made it when another had taken it over (#527)', async () => {
+      const { user } = setup({ webhooks: [webhook({ enabled: false, createdById: BEN })] });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      const box = await dialog();
+      // The server's answer: on, and made by a third owner who took it over after this page loaded.
+      apiMock.mockResolvedValueOnce(webhook({ createdById: '0193f300-0000-7000-8000-0000000000cc' }));
+      await user.click(within(box).getByRole('button', { name: 'Turn on' }));
+      expect(await screen.findByRole('button', { name: `Turn off ${URL_A}` })).toBeDefined();
+      expect(toast).not.toHaveBeenCalledWith('Turned on. You made this webhook now.');
+    });
+  });
+
   describe('taking over', () => {
     it('is offered for a webhook someone else made, not for one the owner made', async () => {
       setup({

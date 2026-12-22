@@ -540,6 +540,34 @@ describe.runIf(hasTestDatabase)('webhook delivery log, test event and redelivery
       expect(revived.body).toMatchObject({ enabled: true, createdById: w.second });
     });
 
+    it('leaves the creator alone when an owner took it over before another turned it on', async () => {
+      const w = await world();
+      const third = (await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role: 'owner' })).userId;
+      const { id } = await hook(w);
+      await demote(w, w.owner);
+      await delivery.run();
+      expect((await as(app, w.second).post(`/api/webhooks/${id}/take-over`)).status).toBe(200);
+      // The reason it was turned off is still there, and its creator is an owner again.
+      expect(await stored(id)).toMatchObject({ disabledReason: REASON_CREATOR_NOT_OWNER, createdBy: w.second });
+
+      const on = await as(app, third).patch(`/api/webhooks/${id}`, { enabled: true });
+      expect(on.body).toMatchObject({ enabled: true, disabledReason: null, createdById: w.second });
+    });
+
+    it('leaves the creator alone when they got the role back before another owner turned it on', async () => {
+      const w = await world();
+      const { id } = await hook(w);
+      await demote(w, w.owner);
+      await delivery.run();
+      await database.db
+        .update(workspaceMember)
+        .set({ role: 'owner' })
+        .where(and(eq(workspaceMember.workspaceId, w.workspaceId), eq(workspaceMember.userId, w.owner)));
+
+      const on = await as(app, w.second).patch(`/api/webhooks/${id}`, { enabled: true });
+      expect(on.body).toMatchObject({ enabled: true, createdById: w.owner });
+    });
+
     it('takes over without turning it on', async () => {
       const w = await world();
       const { id } = await hook(w, { enabled: false });

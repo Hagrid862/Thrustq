@@ -1,4 +1,4 @@
-import { expectSynced, goOffline, goOnline, syncState } from '../support/connection';
+import { expectQueued, expectSynced, goOffline, goOnline, syncState } from '../support/connection';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun, signOut } from '../support/flows';
 import { createIssue, issueRow, setStatus } from '../support/issue-ui';
@@ -29,6 +29,7 @@ test('a reload while offline opens the app and the list, and the changes made of
   await goOffline(member.context);
   await expect(syncState(ben)).toContainText('Offline, changes will sync');
   await setStatus(ben, 'ACM-1', 'Backlog', 'Todo');
+  await expectQueued(ben, 1);
 
   // He reloads: the app opens from the kept shell, and the list from the copy, change included.
   await ben.reload();
@@ -75,6 +76,9 @@ test('an address never opened goes to the kept start page while offline, so the 
 }) => {
   const { member } = await ownerAndMember(page, browser);
   const ben = member.page;
+  // The worker is in charge of Ben's first page before he leaves it. A load that starts while the worker is still
+  // activating can end up with no controller at all, and stays so until the next load.
+  await expectShellKept(ben);
   // Ben opens the start page with a full load, so the worker keeps it. The inbox was never loaded in this browser.
   await ben.goto('/acme-rockets/my-issues');
   await expect(ben.getByRole('heading', { level: 1, name: 'My issues' })).toBeVisible();

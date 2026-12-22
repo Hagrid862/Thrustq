@@ -8,6 +8,7 @@ import { CURRENT_CYCLE, cycleRows, cycleStore, NEXT_CYCLE, NOW } from '../lib/st
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA } from '../lib/store/sidebar-fixture';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { findPicker } from '../lib/testing/overlay';
 import { clearToasts } from '../lib/toast';
 import { CreateIssueDialog } from './create-issue-dialog';
 import { fakeEngine } from './issue-picker-testing';
@@ -51,6 +52,7 @@ describe('CreateIssueDialog: cycle', () => {
     expect(chip('Cycle: none').textContent).toContain('Cycle');
     chip('Cycle: none').focus();
     await user.keyboard('{Enter}');
+    await findPicker('Set cycle');
     await user.keyboard('cycle 3{Enter}');
     expect(chip(/^Cycle: Cycle 3/)).toBeTruthy();
     await user.keyboard('{Control>}{Enter}{/Control}');
@@ -81,6 +83,7 @@ describe('CreateIssueDialog: cycle', () => {
     expect(chip(/^Cycle: Cycle 2/)).toBeTruthy();
     // Mobile is in Apps, another team than the cycle's.
     await user.click(chip('Project: Triage'));
+    await findPicker('Project');
     await user.keyboard('mobile{Enter}');
     expect(within(dialog()).getByRole('status').textContent).toContain('The cycle was removed');
     expect(within(dialog()).queryByRole('button', { name: /^Cycle:/ })).toBeNull();

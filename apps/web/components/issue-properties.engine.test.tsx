@@ -16,6 +16,7 @@ import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { fakeServer } from '../lib/sync/testing';
 import { slowdown, timeCalibration } from '../lib/testing/budget';
+import { findPicker } from '../lib/testing/overlay';
 import { clearToasts } from '../lib/toast';
 import { IssueView } from './issue-view';
 
@@ -65,7 +66,6 @@ async function open() {
 }
 
 const property = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}:`) });
-const picker = (name: RegExp) => screen.findByRole('listbox', { name });
 const optionsIn = async (listbox: HTMLElement) =>
   within(listbox)
     .getAllByRole('option')
@@ -116,7 +116,7 @@ describe('IssueProperties on the sync engine', () => {
     ];
     for (const [key, listbox, option, name, label] of cases) {
       await user.keyboard(key);
-      await picker(listbox);
+      await findPicker(listbox);
       await user.click(await screen.findByRole('option', { name: new RegExp(option) }));
       expect(property(name).getAttribute('aria-label')).toBe(label);
       await waitFor(() => expect(document.activeElement).toBe(property(name)));
@@ -126,7 +126,7 @@ describe('IssueProperties on the sync engine', () => {
   it('picks with the keyboard alone: key, type to filter, Enter', async () => {
     const { user } = await open();
     await user.keyboard('p');
-    await picker(/change priority/i);
+    await findPicker(/change priority/i);
     await user.keyboard('urg{Enter}');
     expect(property('Priority').getAttribute('aria-label')).toBe('Priority: Urgent');
     expect(screen.queryByRole('listbox')).toBeNull();
@@ -135,7 +135,7 @@ describe('IssueProperties on the sync engine', () => {
   it('toggles labels with Enter, stays open, and closes with Esc', async () => {
     const { user } = await open();
     await user.keyboard('l');
-    const list = await picker(/labels/i);
+    const list = await findPicker(/labels/i);
     expect(await optionsIn(list)).toHaveLength(3);
     await user.keyboard('feat{Enter}');
     expect(property('Labels').getAttribute('aria-label')).toBe('Labels: Bug, Feature');
@@ -155,6 +155,6 @@ describe('IssueProperties on the sync engine', () => {
     const { user } = await open();
     property('Status').focus();
     await user.keyboard('p');
-    expect(await picker(/change priority/i)).toBeDefined();
+    expect(await findPicker(/change priority/i)).toBeDefined();
   });
 });

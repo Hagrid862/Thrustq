@@ -1,10 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ActivityEventKind, Comment, Issue, IssueSummary, WebhookEvent } from '@thrustq/shared';
+import type { ActivityEventKind, Comment, Issue, IssueSummary, PersonRef, WebhookEvent } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import { Database, isAnyUuid } from '../database/database.js';
 import { activityEventRef, project } from '../database/schema.js';
 import { IssueReader } from '../issue-api/issue-reader.service.js';
-import { keyOf } from '../issue-api/issue-views.js';
+import { keyOf, personRefs } from '../issue-api/issue-views.js';
 import { projectVisibleTo } from '../permission/visibility.js';
 import { type ChangedField, changedFieldOf } from './webhook-events.js';
 
@@ -17,6 +17,10 @@ export interface WebhookEventSource {
   readonly issueId: string;
   readonly commentId: string | null;
   readonly data: Record<string, unknown>;
+  /** Who made the change. */
+  readonly actorId: string;
+  /** The event's `seq` in the change log, or null for one queued before it was kept. */
+  readonly seq: number | null;
   readonly createdAt: Date;
 }
 
@@ -26,6 +30,10 @@ export interface WebhookPayload {
   type: WebhookEvent;
   created_at: string;
   workspace_id: string;
+  /** Grows with every change of the workspace: the order of two events. Gaps are normal. */
+  seq?: number;
+  /** Who made the change, so that a receiver that writes back can ignore its own writes. */
+  actor: PersonRef;
   data: Record<string, unknown>;
 }
 
@@ -62,12 +70,15 @@ export class WebhookPayloads {
     }
     const data = await this.dataOf(creatorId, workspaceId, event, issue);
     if (!data) return { skipped: 'gone' };
+    const people = await personRefs(this.database.db, workspaceId, [event.actorId]);
     return {
       payload: {
         id: event.id,
         type: event.type,
         created_at: event.createdAt.toISOString(),
         workspace_id: workspaceId,
+        ...(event.seq !== null && { seq: event.seq }),
+        actor: people.get(event.actorId) ?? { id: event.actorId, name: null },
         data,
       },
     };

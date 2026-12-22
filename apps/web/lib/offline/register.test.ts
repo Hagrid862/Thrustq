@@ -158,20 +158,29 @@ describe('removeShell', () => {
 describe('dropOtherPages', () => {
   const PAGE = `${ORIGIN}/acme/my-issues`;
 
-  it('leaves this page and the built files, in the shell’s caches only', async () => {
+  it('leaves this page and the built files, in the shell’s caches only, and notes the addresses taken out', async () => {
     const caches = new Map(
       [`${SHELL_CACHE_PREFIX}build-1`, 'other'].map((name) => [
         name,
         new Set([PAGE, `${ORIGIN}/acme/inbox`, `${ORIGIN}/_next/static/chunks/a.js`]),
       ]),
     );
-    await dropOtherPages(`${PAGE}#comment-1`, {
+    const storage = {
       keys: async () => [...caches.keys()],
-      open: async (name) => ({
-        keys: async () => [...(caches.get(name) ?? [])].map((url) => new Request(url)),
-        delete: async (request) => !!caches.get(name)?.delete((request as Request).url),
-      }),
-    });
+      open: async (name: string) => {
+        const entries = caches.get(name) ?? new Set<string>();
+        caches.set(name, entries);
+        return {
+          keys: async () => [...entries].map((url) => new Request(url)),
+          put: async (request: RequestInfo | URL) => void entries.add(String(request)),
+          delete: async (request: RequestInfo | URL) => entries.delete((request as Request).url),
+        };
+      },
+    };
+    await dropOtherPages(`${PAGE}#comment-1`, storage);
+    // A second reset leaves the note as it is.
+    await dropOtherPages(PAGE, storage);
+    expect([...(caches.get(`${SHELL_CACHE_PREFIX}dropped`) ?? [])]).toEqual([`${ORIGIN}/acme/inbox`]);
     expect([...(caches.get(`${SHELL_CACHE_PREFIX}build-1`) ?? [])]).toEqual([
       PAGE,
       `${ORIGIN}/_next/static/chunks/a.js`,

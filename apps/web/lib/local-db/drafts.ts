@@ -110,7 +110,8 @@ export function mergeDraftText(
   over: string,
 ): Pick<DescriptionDraft, 'text' | 'parts'> {
   if (over === draft.text) return { text };
-  const parts = [...(draft.parts ?? [draft.text])];
+  // A tab of an older build edits `text` and leaves `parts` as they were: then `text` is all there is to go by.
+  const parts = draft.parts?.join('\n\n') === draft.text ? [...draft.parts] : [draft.text];
   let at = parts.indexOf(over);
   if (at < 0) at = parts.findIndex((part) => text.startsWith(part));
   if (at < 0) parts.push(text);
@@ -130,11 +131,11 @@ export function mergeIntoDraft(draft: DescriptionDraft, text: string, over: stri
 /** The draft with a later save of its issue in it: one that was refused, or queued behind the refused one. */
 export function foldSave(draft: DescriptionDraft, save: Pick<DescriptionSave, 'text' | 'over'>): DescriptionDraft {
   if (typeof save.over === 'string') return mergeIntoDraft(draft, save.text, save.over);
-  // What the person wrote in the draft since stays alone: "Use mine" sent what they had before that.
-  if (draft.source === 'edited') return draft;
-  // "Use mine" behind another save's refusal is added beside it. A save queued by a version that recorded nothing
-  // replaces it, as that version did: the newest text wins.
-  return mergeIntoDraft(draft, save.text, save.over === null ? '' : draft.text);
+  // "Use mine" behind another save's refusal is added beside what waits, unless that holds the text already.
+  if (save.over === null) return draft.text.includes(save.text) ? draft : mergeIntoDraft(draft, save.text, '');
+  // A save queued by a version that recorded nothing replaces the draft, as that version did: the newest text wins,
+  // and what the person wrote in the draft since stays alone.
+  return draft.source === 'edited' ? draft : mergeIntoDraft(draft, save.text, draft.text);
 }
 
 /**

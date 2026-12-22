@@ -193,20 +193,40 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     }
   }
 
-  /** The addresses the build before had kept and this one has yet to fetch: filled at activation. */
-  let keptBefore: Promise<string[]> = Promise.resolve([]);
+  /**
+   * What opened offline before a deploy opens again: the start page of each workspace that had a page kept by another
+   * build, then the newest of those pages, fetched from the network so they are this build's. The other caches are the
+   * list (their addresses only, never what was kept), so it does not matter whether the page reports before or after
+   * this worker activates, or whether the worker was stopped in between. They are deleted once every address was
+   * fetched; after a failed request they stay, for the next report.
+   */
+  async function keepAgain(cache: WorkerCache) {
+    const names = (await scope.caches.keys()).filter((name) => name.startsWith(prefix) && name !== cacheName);
+    const pages: string[] = [];
+    for (const name of names) {
+      try {
+        const keys = await (await scope.caches.open(name)).keys();
+        pages.push(...keys.map((key) => key.url).filter((url) => isShellPage(new URL(url))));
+      } catch {
+        // A cache that can't be read is deleted all the same.
+      }
+    }
+    const startPages = pages.map((url) => startPageOf(new URL(url)));
+    let failed = false;
+    for (const address of new Set([...startPages, ...pages.slice(-maxKeptAgain).reverse()])) {
+      // A sign-out deletes the caches: nothing is kept after it.
+      if (!(await scope.caches.keys()).includes(cacheName)) return;
+      await keep(cache, new URL(address), []).catch(() => {
+        failed = true;
+      });
+    }
+    if (!failed) await Promise.all(names.map((name) => scope.caches.delete(name)));
+  }
 
   async function warm(message: WarmMessage) {
     const cache = await scope.caches.open(cacheName);
     await keep(cache, new URL(message.url, scope.location.origin), [...message.assets]);
-    // Then what opened offline before the deploy, so that it still does: from the network, so this build's pages.
-    const again = keptBefore;
-    keptBefore = Promise.resolve([]);
-    for (const address of await again) {
-      // A sign-out deletes the caches: nothing is kept after it.
-      if (!(await scope.caches.keys()).includes(cacheName)) return;
-      await keep(cache, new URL(address), []).catch(() => {});
-    }
+    await keepAgain(cache);
   }
 
   function isWarmMessage(data: unknown): data is WarmMessage {
@@ -221,35 +241,14 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     if (isWarmMessage(event.data)) event.waitUntil(warm(event.data).catch(() => {}));
   }
 
-  /**
-   * The caches of earlier builds go; so does nothing else. Returns the addresses to keep again for this build: the
-   * start page of each workspace that had a page kept, then the newest pages. Addresses only, never what was kept.
-   */
-  async function dropOldCaches(): Promise<string[]> {
-    const names = (await scope.caches.keys()).filter((name) => name.startsWith(prefix) && name !== cacheName);
-    const pages: string[] = [];
-    for (const name of names) {
-      try {
-        const keys = await (await scope.caches.open(name)).keys();
-        pages.push(...keys.map((key) => key.url).filter((url) => isShellPage(new URL(url))));
-      } catch {
-        // A cache that can't be read is deleted all the same.
-      }
-    }
-    await Promise.all(names.map((name) => scope.caches.delete(name)));
-    const startPages = pages.map((url) => startPageOf(new URL(url)));
-    return [...new Set([...startPages, ...pages.slice(-maxKeptAgain).reverse()])];
-  }
-
   // A new worker takes over at once: its network-first pages are the same as the old one's, and its cache is the new build's.
   function onInstall(event: WorkerEvent) {
     event.waitUntil(scope.skipWaiting());
   }
 
+  // The caches of earlier builds are not read for an answer (`keptPage`, `asset`); `keepAgain` deletes them.
   function onActivate(event: WorkerEvent) {
-    // Fetching them again waits for a page to report: activation holds up every navigation until it is done.
-    keptBefore = dropOldCaches().catch((): string[] => []);
-    event.waitUntil(keptBefore.then(() => scope.clients.claim()));
+    event.waitUntil(scope.clients.claim());
   }
 
   scope.addEventListener('install', onInstall);

@@ -40,6 +40,7 @@ describe('api', () => {
     const health = healthSchema.parse(response.body);
     // CI always provides a database, so there the real connection is tested.
     expect(health.database).toBe(hasTestDatabase ? 'ok' : 'not-configured');
+    expect(health.migrations).toBe(hasTestDatabase ? 'current' : 'unknown');
   });
 
   it('gives every response a request ID, and keeps a safe one from the caller', async () => {

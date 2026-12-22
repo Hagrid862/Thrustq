@@ -2253,6 +2253,8 @@ export interface operations {
                         status: "ok";
                         /** @enum {string} */
                         database: "ok" | "not-configured";
+                        /** @enum {string} */
+                        migrations: "current" | "pending" | "unknown";
                     };
                 };
             };

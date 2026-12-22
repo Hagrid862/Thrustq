@@ -34,7 +34,7 @@ export const pullChanges = (changes: unknown[] = []) => ({
 export function healthy(): Record<string, Handler> {
   return {
     'GET /': () => ({ raw: '<html></html>', headers: { 'content-type': 'text/html' } }),
-    'GET /api/health': () => ({ body: { status: 'ok', database: 'ok' } }),
+    'GET /api/health': () => ({ body: { status: 'ok', database: 'ok', migrations: 'current' } }),
     'POST /api/auth/sign-in': () => ({ body: { status: 'email_sent' } }),
     'GET /api/auth/me': () => ({
       body: {

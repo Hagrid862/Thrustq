@@ -480,7 +480,7 @@ Nothing is deployed yet, because creating the project starts billing.
 5. Create an empty project named `thrustq` and link it: `railway init --name thrustq`.
 6. Preview with `railway config plan`. Check that it lists `postgres`, `api`, `web` and `db-backup`, then run `railway config apply`. Set the `db-backup` variables ([backups](backups.md#variables-of-the-db-backup-service)) before its first 03:00 UTC run, or that run fails.
 7. Give `web` a domain (service, Settings, Networking, Generate Domain). Do **not** give `api` one.
-8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok"}`.
+8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok","migrations":"current"}`.
 9. Back up `postgres` before real data goes in: the `db-backup` cron service dumps it to Cloudflare R2 every night (Hobby has no volume backups). Setup and the restore drill: [database backups](backups.md).
 10. Optional: turn on pull request environments (project settings). They are billed like production.
 
@@ -503,16 +503,17 @@ SMOKE_BASE_URL=https://thrustq.example.com SMOKE_WEB_URL=https://thrustq.example
 | `SMOKE_EMAIL` | no, **off by default** | Adds `sign-in`: asks for a sign-in email for this address. **That sends a real email** and counts against the [rate limits](#rate-limits) of the address (one a minute) and the IP. The check passes on `email_sent` and fails on `invite_only`, so the address must be allowed to sign in (it can be your `SIGN_IN_ALLOWLIST` address). It does not read the inbox: look there yourself. |
 | `SMOKE_SESSION_COOKIE` | no, **off by default** | Adds `pull`: reads `GET /api/auth/me` for the person's workspace, then one `POST /api/sync/pull` from the start and checks the answer against the shared schema (`type: "changes"`). It reads and writes nothing else. Take the value from the browser's developer tools (Application, Cookies, `__Host-thrustq_session`) of a signed-in session, or sign in by hand and copy it. Use the token alone or `name=token`. |
 
-The checks, in order: `health` (`GET /api/health` is 200 and `database` is `ok`), `web`, `web-proxy`, `sign-in` and `pull`. A check that is not asked for says `skip` and why. A failing check does not stop the others. The exit code is 0 when everything that ran passed, 1 when a check failed, and 2 when a setting is wrong (nothing is sent then).
+The checks, in order: `health` (`GET /api/health` is 200 and `database` is `ok`), `migrations` (the same answer says `migrations` is `current`, see below), `web`, `web-proxy`, `sign-in` and `pull`. A check that is not asked for says `skip` and why. A failing check does not stop the others. The exit code is 0 when everything that ran passed, 1 when a check failed, and 2 when a setting is wrong (nothing is sent then).
 
 ```text
 smoke: API at https://thrustq.example.com, web at https://thrustq.example.com
 ok    health      HTTP 200, database ok (84 ms)
+ok    migrations  every migration of the running API is applied (0 ms)
 ok    web         GET / answers HTTP 200 (61 ms)
 skip  web-proxy   SMOKE_BASE_URL is already the web origin
 skip  sign-in     SMOKE_EMAIL is not set; set it to send a real sign-in email to that address
 skip  pull        SMOKE_SESSION_COOKIE is not set; set it to run one sync pull
-smoke: 2 passed, 0 failed, 3 skipped
+smoke: 3 passed, 0 failed, 3 skipped
 ```
 
 Secrets:
@@ -522,7 +523,7 @@ Secrets:
 - With `SMOKE_EMAIL` or `SMOKE_SESSION_COOKIE` set, `SMOKE_BASE_URL` must be `https` (plain `http` only for `localhost`), and the script follows no redirect of the API, so neither goes anywhere else.
 - A session cookie works like a password for its 30 days. Sign out in the browser when you are done (that revokes it), or use a session you made for this.
 
-Not covered: that migrations are current. `GET /api/health` answers only whether the database does, so a deploy whose pre-deploy step failed is caught by Railway (the deploy stops) and not by this script. The first check after a deploy is therefore the deployment's status in Railway; this script shows it is serving.
+**Migrations.** `GET /api/health` answers `migrations`: `current` when every migration shipped in the running API's `apps/api/migrations` is recorded in the database, `pending` when one is not, `unknown` when that could not be read. The route is public, so it names no migration and gives no count. The status stays 200 either way, so Railway's health check and uptime monitoring are not affected; the smoke test is what fails. It says nothing about a newer version whose deploy stopped: if the pre-deploy step fails, the old version keeps serving and reports `current`, so look at the deployment's status in Railway too. The script also requires the `migrations` field, so against an image from before [#509](https://github.com/Hagrid862/Thrustq/issues/509) (after a rollback, say) `health` fails with `unexpected answer`.
 
 ## Email (Resend)
 

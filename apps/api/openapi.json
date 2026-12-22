@@ -125,11 +125,20 @@
                         "ok",
                         "not-configured"
                       ]
+                    },
+                    "migrations": {
+                      "type": "string",
+                      "enum": [
+                        "current",
+                        "pending",
+                        "unknown"
+                      ]
                     }
                   },
                   "required": [
                     "status",
-                    "database"
+                    "database",
+                    "migrations"
                   ],
                   "additionalProperties": false
                 }

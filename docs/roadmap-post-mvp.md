@@ -99,7 +99,7 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 
 ### Hardening
 
-- **P18.** From [#373](https://github.com/Hagrid862/Thrustq/issues/373): fixed to match Figma: the issue title and description inset and the auth preview cards ([#423](https://github.com/Hagrid862/Thrustq/issues/423)). Kept as built: the "Create issue" button in the header (no "More" menu has content yet), the sidebar team row as a link with its actions, the always visible sidebar toggle, the group header "+" hidden on phones, and the team and project settings form layout. Left to Nikodem: the sign-in wording and the pixel comparison of the frames #373 did not reach.
+- **P18.** From [#373](https://github.com/Hagrid862/Thrustq/issues/373): fixed to match Figma: the issue title and description inset and the auth preview cards ([#423](https://github.com/Hagrid862/Thrustq/issues/423)). Kept as built: the "Create issue" button in the header (no "More" menu has content yet), the sidebar team row as a link with its actions, the always visible sidebar toggle, the group header "+" hidden on phones, and the team and project settings form layout. Left to Nikodem: the sign-in wording and the pixel comparison of the frames #373 did not reach. The wording was decided on 2026-12-22: the sign-in screen keeps the app's words, not Figma's ([components.md](design/components.md#onboarding-members-and-settings-29)).
 - **P19.** From the [security review](guides/security-review-mvp.md): a session ends 90 days after it was created however often it is used, and signed-in routes have a per-person limit (600 requests a minute by default). The first-user rule (D17) stays Nikodem's decision.
 - **P20.** #391: the group header's name starts with its visible text ("In Progress 0 issues"), the shortcut hint of the create dialog chips moves out of the button's text content, and the axe rule `label-content-name-mismatch` is turned on again.
 
@@ -115,7 +115,7 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 
 Nothing here blocks the waves. Details are in [needs-nikodem.md](needs-nikodem.md#post-mvp-plan).
 
-- Decide: the sign-in wording (Figma against the build, #373); whether issues of an archived project leave My issues and search, and whether archived projects can be listed and unarchived; the first-user rule (D17); whether deleting issues is wanted; whether web push is ever wanted (it needs VAPID keys).
+- Decide: whether issues of an archived project leave My issues and search, and whether archived projects can be listed and unarchived; the first-user rule (D17); whether deleting issues is wanted; whether web push is ever wanted (it needs VAPID keys).
 - Look: the new screens have no Figma frames (inbox, cycles, webhooks, notification settings, relations, bulk bar, filter controls). Draw them or accept the build; the remaining pixel comparison of #373 needs the Figwright plugin open.
 - Run: the Linear and Jira importers against real accounts, with your own keys, if you want that data.
 - Production: nothing new. Email notifications use the Resend setup of #78; webhooks derive their key from `SIGN_IN_CODE_SECRET`.

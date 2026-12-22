@@ -1,15 +1,8 @@
 'use client';
 
-import { type Query, useQuery } from '../store';
+import { useQuery } from '../store';
+import { isArchived } from './archived';
 import { type IssueMutation, useIssueMutation } from './use-issue-mutation';
-
-/** What a key says when it can't act on an issue of an archived project. */
-export const ARCHIVED_TEXT = 'This project is archived.';
-
-function isArchived(query: Query, issueId: string): boolean {
-  const issue = query.row('issue', issueId);
-  return issue !== undefined && query.row('project', issue.project_id)?.archived_at != null;
-}
 
 /**
  * Whether the issue is in an archived project. Such an issue is read-only: the server refuses every change to it

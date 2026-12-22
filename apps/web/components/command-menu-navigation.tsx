@@ -86,9 +86,9 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
       title: 'Sign out',
       group: 'actions',
       icon: IconLogout,
-      keywords: ['log out'],
-      // It acts on `Enter`: a word of an issue's title must not put it first.
+      // It acts on `Enter` without asking: one word (`s` for Settings, `sign` of an issue's title) must not run it.
       titleStartOnly: true,
+      minQueryWords: 2,
       run: (menu) => {
         menu.close();
         menu.afterClose(() => void signOut.current());

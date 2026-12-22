@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
+import { ARCHIVED_TEXT, skippedText } from '../issue/archived';
 import { assigneeRequests, bulkAnnouncement } from '../issue/bulk';
 import { assigneeChangeText } from '../issue/change-announcement';
-import { ARCHIVED_TEXT, useEditableIssueIds, useIssueArchived } from '../issue/use-archived';
+import { useEditableIssueIds, useIssueArchived } from '../issue/use-archived';
 import { useBulkChange } from '../issue/use-bulk-change';
 import { useIssueMutation } from '../issue/use-issue-mutation';
 import { useShortcut } from '../shortcuts/hooks';
@@ -61,6 +62,9 @@ export function useRowShortcuts({
   // The latest marks for the mouse's `setPickerOpen`, which stays the same function for the life of the hook.
   const marks = useRef<readonly string[]>(targets);
   marks.current = targets;
+  const skipped = markedIds.length - targets.length;
+  const skippedNow = useRef(skipped);
+  skippedNow.current = skipped;
   const myId = useSyncIdentity()?.userId;
   const selected = useIssue(selectedId);
   // Who can be assigned is the selected issue's project: a list of My issues or a team spans several.
@@ -78,6 +82,7 @@ export function useRowShortcuts({
       return;
     }
     reveal();
+    if (bulkMode && skipped > 0) toast(skippedText(skipped));
     setOpen((current) =>
       current?.issueId === anchorId && current.picker === picker
         ? null
@@ -110,6 +115,7 @@ export function useRowShortcuts({
         const requests = assigneeRequests(issues, myId);
         if (requests.length === 0) return false;
         void bulk.run(requests, bulkAnnouncement(assigneeChangeText(me ? personLabel(me) : null), issues.length));
+        if (skipped > 0) toast(skippedText(skipped));
         return true;
       }
       if (!selectedId) return false;
@@ -125,6 +131,7 @@ export function useRowShortcuts({
 
   /** A picker opened or closed by the mouse, or closed by `Esc` or a pick. */
   const setPickerOpen = useCallback((issueId: string, picker: RowPicker, next: boolean) => {
+    if (next && skippedNow.current > 0 && marks.current.includes(issueId)) toast(skippedText(skippedNow.current));
     setOpen((current) => {
       // A cell of a marked row changes every marked issue, one of any other row only its own.
       if (next) return { issueId, picker, targets: marks.current.includes(issueId) ? marks.current : null };

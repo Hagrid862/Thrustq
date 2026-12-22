@@ -13,6 +13,7 @@ import {
 import { issuePrioritySchema, issueStatusSchema } from '@thrustq/shared';
 import { useCallback, useMemo, useState } from 'react';
 import type { Command, CommandRunContext, CommandSource, CommandStep } from '../lib/command-menu/commands';
+import { skippedText } from '../lib/issue/archived';
 import {
   assigneeRequests,
   bulkAnnouncement,
@@ -63,16 +64,25 @@ export function BulkIssueCommands({ issueIds }: { issueIds: readonly string[] })
 
 /** The commands change the marked issues that can be changed: those of an archived project are left out. */
 function EditableIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
-  return <MarkedIssueCommands issueIds={useEditableIssueIds(issueIds)} />;
+  const editable = useEditableIssueIds(issueIds);
+  return <MarkedIssueCommands issueIds={editable} skipped={issueIds.length - editable.length} />;
 }
 
-function MarkedIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
+function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[]; skipped: number }) {
   const store = useStore();
   const issues = useIssues(issueIds);
   const labels = useLabels();
   const labelsOf = useLabelsOf(issueIds);
   const myId = useSyncIdentity()?.userId;
-  const { canEdit, online, run } = useBulkChange();
+  const { canEdit, online, run: send } = useBulkChange();
+  const run = useCallback<typeof send>(
+    async (requests, announcement) => {
+      const sent = await send(requests, announcement);
+      if (sent && skipped > 0) toast(skippedText(skipped));
+      return sent;
+    },
+    [send, skipped],
+  );
   const projectIds = useMemo(() => [...new Set(issues.map((issue) => issue.project_id))], [issues]);
   const viewers = useCommonViewers(projectIds);
   const moveTargets = useMoveTargets(myId, commonValue(issues, (issue) => issue.project_id) ?? '');

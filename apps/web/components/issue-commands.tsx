@@ -108,6 +108,8 @@ type Options = {
 const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
   items.flatMap((entry) => ('items' in entry ? [...entry.items] : [entry]));
 
+const SUBSCRIBE_COMMAND_ID = 'issue-actions:subscribe';
+
 /**
  * The commands of one issue (F12, #194): set status, set priority, assign to… and add labels as nested steps, and
  * "Assign to me". The steps are built from the pickers' own rows (`statusItems`, `priorityItems`, `assigneeSections`,
@@ -115,8 +117,6 @@ const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): Picke
  * "Assign to me" when it is already you or you can't see the project, labels when the workspace has none, and a row
  * that would do nothing (the picker's disabled row). Picking runs the same mutation as the picker, offline too, and closes.
  */
-const SUBSCRIBE_COMMAND_ID = 'issue-actions:subscribe';
-
 export function issueCommands({
   issue,
   displayId,

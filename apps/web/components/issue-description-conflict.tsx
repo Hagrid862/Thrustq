@@ -5,7 +5,7 @@ import { diffLines } from '../lib/issue/line-diff';
 import type { DescriptionDraft } from '../lib/local-db';
 import { safeReportError } from '../lib/report-error';
 import { useQuery } from '../lib/store';
-import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 
@@ -48,6 +48,8 @@ function useOtherEditor(issueId: string, selfId: string | null): string | null {
 export function IssueDescriptionConflict({ issueId, current, currentVersion, draft, canEdit }: Props) {
   const engine = useSyncEngine();
   const selfId = useSyncIdentity()?.userId ?? null;
+  // Not `canEdit`: that is off in an archived project, where discarding (local only) is the one way out of a draft.
+  const { canEdit: canDiscard } = useConnectionGuard();
   const editor = useOtherEditor(issueId, selfId);
   const [comparing, setComparing] = useState(false);
   const messageId = useId();
@@ -92,7 +94,7 @@ export function IssueDescriptionConflict({ issueId, current, currentVersion, dra
         <Button size="small" variant="primary" disabled={!ready || !canEdit} onClick={() => void keepMine()}>
           Use mine
         </Button>
-        <Button size="small" variant="text" disabled={!canEdit} onClick={discard}>
+        <Button size="small" variant="text" disabled={!canDiscard} onClick={discard}>
           Discard
         </Button>
       </div>

@@ -144,6 +144,21 @@ describe('WorkspaceCommands in the command menu', () => {
     expect(screen.queryByRole('dialog', { name: 'Command menu' })).toBeNull();
   });
 
+  // It signs out without asking, so no single word on the way to another command may reach it.
+  it.each(['s', 'sign', 'out', 'log out'])('does not offer Sign out for "%s"', async (typed) => {
+    const user = setup(BEN);
+    await open(user);
+    await user.keyboard(typed);
+    expect(titles()).not.toContain('Sign out');
+  });
+
+  it('offers Sign out for two words from the start of its title', async () => {
+    const user = setup(BEN);
+    await open(user);
+    await user.keyboard('sign o');
+    expect(titles()).toContain('Sign out');
+  });
+
   it('signs out from the menu', async () => {
     const user = setup(BEN);
     await open(user);

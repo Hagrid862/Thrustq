@@ -130,6 +130,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   };
   const showPicker = (name: PickerName) => {
     chips.current[name]?.focus();
+    // A key opens the picker without `onOpenChange`: an earlier pick must not decide where `Esc` goes now.
+    if (name === 'project') projectPicked.current = false;
     setOpenPicker(name);
   };
 

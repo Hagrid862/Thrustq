@@ -20,6 +20,7 @@ import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { showRollbackNotices } from '../lib/sync/rollbacks';
 import { fakeServer } from '../lib/sync/testing';
+import { findPicker } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts, getToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
@@ -226,7 +227,7 @@ describe('the board by keyboard', () => {
   it('picks with the keyboard alone, on the selected card only', async () => {
     const { user, store } = await open([issue(1), issue(2)]);
     await user.keyboard('{ArrowDown}jp');
-    await screen.findByRole('listbox', { name: /change priority/i });
+    await findPicker(/change priority/i);
     await user.keyboard('urg{Enter}');
     expect(store.row('issue', issueId(2))?.priority).toBe<IssuePriority>('urgent');
     expect(store.row('issue', issueId(1))?.priority).toBe<IssuePriority>('none');
@@ -235,7 +236,7 @@ describe('the board by keyboard', () => {
   it('toggles labels with Enter, which stays open, and closes with Esc back on the card', async () => {
     const { user } = await open([issue(1), issue(2)]);
     await user.keyboard('{ArrowDown}l');
-    const list = await screen.findByRole('listbox', { name: /labels/i });
+    const list = await findPicker(/labels/i);
     await user.keyboard('feat{Enter}');
     expect(
       within(list)
@@ -274,7 +275,7 @@ describe('the board by keyboard', () => {
   it('declines the keys while a picker is open and while the person cannot change anything', async () => {
     const { user } = await open([issue(1), issue(2)]);
     await user.keyboard('{ArrowDown}s');
-    await screen.findByRole('listbox', { name: /change status/i });
+    await findPicker(/change status/i);
     await user.keyboard('jk');
     expect(selectedTitle()).toBe('Task 1');
     await user.keyboard('{Escape}');
@@ -553,7 +554,7 @@ describe('a column longer than the slice that is drawn', () => {
   it('opens a picker and lifts a selected card that is outside the slice', async () => {
     const { user, store } = await open(many);
     await user.keyboard('{ArrowUp}p');
-    await screen.findByRole('listbox', { name: /change priority/i });
+    await findPicker(/change priority/i);
     await user.keyboard('low{Enter}');
     expect(store.row('issue', issueId(300))?.priority).toBe('low');
     await user.keyboard(' {ArrowRight} ');

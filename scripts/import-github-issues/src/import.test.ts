@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FatalError, type ImportOptions, PreflightError, prepare, runImport } from './import.ts';
 import { comment, data, FakeThrustq, issue, MAPPING, REPO, TOKEN } from './test-support.ts';
-import { idempotencyKey, ThrustqClient } from './thrustq.ts';
+import { ThrustqClient } from './thrustq.ts';
 import { runVerify } from './verify.ts';
 
 const OPTIONS: ImportOptions = { repo: REPO, dryRun: false, limit: null, workspaceId: null };
@@ -164,11 +164,15 @@ describe('the import', () => {
 
   it('adds the comments an interrupted run left out, and only those', async () => {
     const { fake, deps } = setup();
+    // The first run does not get this one comment written.
+    fake.failWhen = (method, path, body) =>
+      method === 'POST' && path.endsWith('/comments') && (body as { body: string }).body.includes('issuecomment-12')
+        ? new Response('{}', { status: 400 })
+        : null;
     await runImport(OPTIONS, deps(REPOSITORY()));
     const first = fake.issues.find((entry) => entry.title === 'Issue 1');
-    // A run that stopped before it wrote this comment: the comment is not there, and the API has no stored answer for it.
-    first?.comments.pop();
-    fake.replays.delete(idempotencyKey(`${REPO}\n${fake.workspaceId}`, 'c12'));
+    expect(first?.comments).toHaveLength(1);
+    fake.failWhen = () => null;
     const report = await runImport(OPTIONS, deps(REPOSITORY()));
     expect(report.comments).toEqual({ created: 1, skipped: 3, failed: 0 });
     expect(first?.comments).toHaveLength(2);

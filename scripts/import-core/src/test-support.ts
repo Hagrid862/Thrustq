@@ -31,6 +31,8 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 
 const replayed = (body: unknown): Response => json(201, body, { 'idempotent-replayed': 'true' });
 const notFound = (): Response => json(404, { code: 'not_found', message: 'Not found' });
+/** `id_conflict` as the API answers it (apps/api/src/issue-api/rejections.ts). */
+const idConflict = (): Response => json(409, { code: 'conflict', message: 'This id is already in use' });
 
 /** An in-memory Thrustq: one workspace, a team "Core" with its Triage project and two projects, no issues. */
 export class FakeThrustq {
@@ -48,6 +50,8 @@ export class FakeThrustq {
   readonly replays: Map<string, unknown>;
   /** A refusal is stored under its key like a success is, and answered again (apps/api/src/sync/push.service.ts). */
   readonly refusals: Map<string, { status: number; body: unknown }>;
+  /** Ids of the issues and comments ever made, which stay taken when the row is deleted or out of the person's sight. */
+  private readonly taken: Set<string>;
   readonly requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
   /** Throws or answers a failure for a request, to test failure handling. */
   failWhen: (method: string, path: string, body: unknown) => Response | null = () => null;
@@ -62,6 +66,7 @@ export class FakeThrustq {
     this.workspaceId = left ? '33333333-3333-4333-8333-333333333333' : 'aaaaaaaa-1111-4111-8111-111111111111';
     this.replays = left?.replays ?? new Map();
     this.refusals = left?.refusals ?? new Map();
+    this.taken = left?.taken ?? new Set();
   }
 
   readonly fetch: typeof fetch = async (input, init) => {
@@ -89,8 +94,22 @@ export class FakeThrustq {
     return response;
   };
 
+  /** As the cleanup job does after 30 days: the answers stored under the keys go, the rows they made stay. */
+  forget(): void {
+    this.replays.clear();
+    this.refusals.clear();
+  }
+
   private next(prefix: string): string {
     return `${prefix}-${++this.ids}`;
+  }
+
+  /** The id of a new row, or null for `id_conflict`: what its key would make is there already, or was. */
+  private take(key: string | null, row: 'issue' | 'comment'): string | null {
+    const id = key ? createdId('u1', key, row) : this.next(row);
+    if (this.taken.has(id)) return null;
+    this.taken.add(id);
+    return id;
   }
 
   private summary(issue: Stored) {
@@ -169,10 +188,12 @@ export class FakeThrustq {
           ? this.projects.find((entry) => entry.id === input.project_id)
           : this.projects.find((entry) => entry.id === 'p-triage');
       if (!project) return json(404, { code: 'not_found', message: 'Not found' });
+      const id = this.take(key, 'issue');
+      if (id === null) return idConflict();
       const number = (this.counters.get(project.id) ?? 0) + 1;
       this.counters.set(project.id, number);
       const stored: Stored = {
-        id: key ? createdId('u1', key, 'issue') : this.next('issue'),
+        id,
         key: `${project.prefix}-${number}`,
         number,
         title: String(input.title),
@@ -245,10 +266,9 @@ export class FakeThrustq {
           const now = target.comments.find((entry) => entry.id === replay.id);
           return now ? replayed(now) : notFound();
         }
-        const made = {
-          id: key ? createdId('u1', key, 'comment') : this.next('comment'),
-          body: String((body as { body: string }).body),
-        };
+        const id = this.take(key, 'comment');
+        if (id === null) return idConflict();
+        const made = { id, body: String((body as { body: string }).body) };
         target.comments.push(made);
         if (key) this.replays.set(key, made);
         return json(201, made);

@@ -412,6 +412,13 @@ describe('the run, with a source that is not GitHub', () => {
     expect(again.comments).toEqual({ created: 0, skipped: 0, failed: 11 });
     expect(again.relations).toMatchObject({ created: 1, failed: 0 });
     expect(commentsOf(fake)).toEqual([]);
+
+    // With the keys forgotten the API answers 409, since a deleted comment's id stays taken.
+    fake.forget();
+    const later = await runImport(source(TALKATIVE), OPTIONS, deps);
+    expect(later.comments).toEqual({ created: 0, skipped: 0, failed: 11 });
+    expect(later.failures[0]?.message).toBe('409 conflict: This id is already in use');
+    expect(commentsOf(fake)).toEqual([]);
   });
 
   it('still stops after ten comment failures in a row that are not refusals of the data', async () => {
@@ -425,14 +432,77 @@ describe('the run, with a source that is not GitHub', () => {
     expect(report.comments).toMatchObject({ created: 0, failed: 10 });
   });
 
-  it('posts no comment twice when a run can no longer tell that it made it', async () => {
+  it('counts a refused comment neither towards the failures in a row nor as the end of them', async () => {
     const { fake, deps } = setup();
-    await runImport(source(), OPTIONS, deps);
-    // Someone rewrote the first line, which is what a run looks for. Only the key, the same in every run, is left.
+    // Nine comments fail, the tenth is refused by a rule of the data, the eleventh fails.
+    fake.failWhen = (method, path, body) =>
+      method === 'POST' && path.endsWith('/comments')
+        ? new Response('{}', { status: (body as { body: string }).body.includes('c10') ? 409 : 400 })
+        : null;
+    const report = await runImport(source(TALKATIVE), OPTIONS, deps);
+    expect(report.aborted).toMatch(/10 failures in a row/);
+    expect(report.comments).toMatchObject({ created: 0, failed: 11 });
+    expect(report.relations.created).toBe(0);
+  });
+
+  it('counts a refused relation neither towards the failures in a row nor as the end of them', async () => {
+    const { fake, deps } = setup();
+    let sent = 0;
+    fake.failWhen = (method, path) =>
+      method === 'POST' && path.endsWith('/relations')
+        ? new Response('{}', { status: ++sent === 10 ? 409 : 400 })
+        : null;
+    const report = await runImport(source(MANY), OPTIONS, deps);
+    expect(report.aborted).toMatch(/10 failures in a row/);
+    expect(report.relations).toMatchObject({ created: 0, failed: 11 });
+  });
+
+  // More issues than the failures in a row that stop a run, each with a comment, and one relation.
+  const EDITED: PlannedIssue[] = Array.from({ length: 12 }, (_, index) =>
+    issue(`ENG-${index + 1}`, {
+      comments: [comment(`c${index + 1}`)],
+      relations: index === 0 ? [{ type: 'blocks', ref: 'ENG-2' }] : [],
+    }),
+  );
+
+  it.each([
+    ['while the API has the keys', false],
+    ['after the API has forgotten the keys', true],
+  ])('skips what it made though the headers and first lines were rewritten, %s', async (_, forgotten) => {
+    const { fake, deps } = setup();
+    await runImport(source(EDITED), OPTIONS, deps);
+    for (const entry of fake.issues) entry.description = 'Rewritten';
     for (const entry of commentsOf(fake)) entry.body = 'Rewritten';
-    await runImport(source(), OPTIONS, deps);
-    await runImport(source(), OPTIONS, deps);
-    expect(commentsOf(fake)).toHaveLength(2);
+    fake.relations = [];
+    if (forgotten) fake.forget();
+    const sent = writes(fake).length;
+    const report = await runImport(source(EDITED), OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.aborted).toBeNull();
+    expect(report.issues).toEqual({ created: 0, skipped: 12, failed: 0 });
+    expect(report.comments).toEqual({ created: 0, skipped: 12, failed: 0 });
+    // The removed relation is the only write.
+    expect(report.relations.created).toBe(1);
+    expect(writes(fake)).toHaveLength(sent + 1);
+  });
+
+  // An issue moved to a team or private project the person is not in answers 404, as one that does not exist.
+  const hide = (fake: FakeThrustq, title: string) => {
+    fake.issues = fake.issues.filter((entry) => entry.title !== title);
+  };
+
+  it.each([
+    ['while the API has the key', false, /^404 not_found/],
+    ['after the API has forgotten the key', true, /^409 conflict: This id is already in use$/],
+  ])('does not make again an issue the person can no longer see, %s', async (_, forgotten, message) => {
+    const { fake, deps } = setup();
+    await runImport(source([issue('ENG-1')]), OPTIONS, deps);
+    hide(fake, 'Issue ENG-1');
+    if (forgotten) fake.forget();
+    const report = await runImport(source([issue('ENG-1')]), OPTIONS, deps);
+    expect(report.issues).toEqual({ created: 0, skipped: 0, failed: 1 });
+    expect(report.failures[0]?.message).toMatch(message);
+    expect(fake.issues).toEqual([]);
   });
 
   const IMPORTED: PlannedIssue[] = [
@@ -488,6 +558,17 @@ describe('the run, with a source that is not GitHub', () => {
     expect(report.comments).toEqual({ created: 0, skipped: 3, failed: 0 });
     expect(writes(fake)).toHaveLength(sent);
     expect(contents(fake)).toEqual(before);
+  });
+
+  // The exception of docs/guides/import-github.md: the earlier keys have no workspace, so a taken id of theirs does not
+  // say whether the issue is hidden here or was made by a trial elsewhere, where this import has to make it.
+  it('makes again an issue of a run with the earlier keys that the person can no longer see', async () => {
+    const { fake, deps } = setup();
+    await earlierRun(fake);
+    hide(fake, 'Issue ENG-3');
+    fake.forget();
+    const report = await runImport(source(IMPORTED), OPTIONS, deps);
+    expect(report.issues).toEqual({ created: 1, skipped: 2, failed: 0 });
   });
 
   it('imports into the workspace the person joined after a trial in another one', async () => {

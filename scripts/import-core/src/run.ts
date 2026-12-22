@@ -155,13 +155,20 @@ export interface Existing {
   readonly comments: readonly CommentItem[];
 }
 
-/**
- * The key of an issue or a comment as runs before #572 sent it, without the workspace. A new key is not answered with
- * what such a run made, so the run looks for it by its id (`createdId`): that holds when its header or first line was
- * rewritten in Thrustq.
- */
+/** The key of an issue or a comment: the same in every run. */
+const lastingKey = (context: Context, item: string): string =>
+  idempotencyKey(context.source.keyPrefix, context.keyScope, item);
+
+/** That key as runs before #572 sent it, without the workspace. */
 const earlierKey = (context: Context, item: string): string =>
   idempotencyKey(context.source.keyPrefix, context.source.scope, item);
+
+/**
+ * The ids an earlier run can have made this issue or comment with, from either key (`createdId`). A run looks for them
+ * as well as for the header or the first line, which may have been rewritten in Thrustq.
+ */
+const madeIds = (context: Context, item: string, row: 'issue' | 'comment'): string[] =>
+  [earlierKey(context, item), lastingKey(context, item)].map((key) => createdId(context.userId, key, row));
 
 /** An issue by the id of what made it, or null when the workspace has none. */
 async function issueById(context: Context, id: string): Promise<IssueDetail | null> {
@@ -211,8 +218,12 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
   } while (cursor);
   for (const planned of context.scope) {
     if (found.has(planned.ref)) continue;
-    const detail = await issueById(context, createdId(context.userId, earlierKey(context, `i${planned.ref}`), 'issue'));
-    if (detail) await keep(planned.ref, detail);
+    for (const id of madeIds(context, `i${planned.ref}`, 'issue')) {
+      const detail = await issueById(context, id);
+      if (!detail) continue;
+      await keep(planned.ref, detail);
+      break;
+    }
   }
   return found;
 }
@@ -291,15 +302,13 @@ class Tracker {
     // A rule of the data that refuses one relation or comment (409: an archived project; 404: an issue the person can't
     // see, a comment deleted after an earlier run made it) says nothing about the next one. One issue can have many,
     // and a comment keeps its key, so the API repeats its answer in every run: they must not keep the rest from being
-    // made.
+    // made. Nor is it a success, so the failures before it stay in the row.
     if (
       (kind === 'relations' || kind === 'comments') &&
       error instanceof ApiError &&
       (error.status === 409 || error.status === 404)
-    ) {
-      this.streak = 0;
+    )
       return;
-    }
     this.streak++;
     if (this.streak >= MAX_FAILURES_IN_A_ROW) {
       throw new FatalError(
@@ -381,11 +390,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
           if (project) body.project_id = project.id;
           else body.team_id = targets.triageTeamId;
         }
-        const created = await client.post<IssueDetail>(
-          `${ws}/issues`,
-          body,
-          idempotencyKey(source.keyPrefix, context.keyScope, `i${planned.ref}`),
-        );
+        const created = await client.post<IssueDetail>(`${ws}/issues`, body, lastingKey(context, `i${planned.ref}`));
         made.set(planned.ref, created.id);
         report.issues.created++;
         if (parentId !== null) report.subIssues++;
@@ -575,8 +580,8 @@ async function importComments(
   tracker: Tracker,
 ): Promise<void> {
   for (const comment of planned.comments) {
-    const earlier = createdId(context.userId, earlierKey(context, `c${comment.id}`), 'comment');
-    if (existing.some((entry) => entry.id === earlier || firstLine(entry.body).trimEnd() === comment.marker)) {
+    const ids = madeIds(context, `c${comment.id}`, 'comment');
+    if (existing.some((entry) => ids.includes(entry.id) || firstLine(entry.body).trimEnd() === comment.marker)) {
       report.comments.skipped++;
       continue;
     }
@@ -588,7 +593,7 @@ async function importComments(
       await context.deps.client.post(
         `/api/issues/${issueId}/comments`,
         { body: comment.body },
-        idempotencyKey(context.source.keyPrefix, context.keyScope, `c${comment.id}`),
+        lastingKey(context, `c${comment.id}`),
       );
       report.comments.created++;
       tracker.ok();

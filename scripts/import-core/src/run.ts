@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   ApiError,
   type CommentItem,
@@ -91,7 +92,19 @@ export interface Context {
   readonly workspaceId: string;
   readonly workspaceName: string;
   readonly scope: readonly PlannedIssue[];
+  /** New in every run: part of the keys of the writes that are safe to send again (`runKey`). */
+  readonly runId: string;
 }
+
+/**
+ * The key of a write that Thrustq cannot do twice: a label (its name is unique), a label on an issue, a relation. The
+ * API stores what it answered under a key for 30 days, a refusal too, so a key that stayed the same between runs would
+ * repeat "the project is archived" after the project is restored, and call a removed relation made. It is the same for
+ * the retries of one request, which is all these writes need. Issues and comments keep a key that never changes: there
+ * it is a guard against making them twice.
+ */
+const runKey = (context: Context, item: string): string =>
+  idempotencyKey(context.source.keyPrefix, context.source.scope, `${item}-${context.runId}`);
 
 export function scopeOf(source: ImportSource, limit: number | null): readonly PlannedIssue[] {
   return limit === null ? source.issues : source.issues.slice(0, limit);
@@ -122,6 +135,7 @@ export async function prepare(source: ImportSource, options: ImportOptions, deps
     workspaceId,
     workspaceName: me.workspace?.id === workspaceId ? me.workspace.name : workspaceId,
     scope: scopeOf(source, options.limit),
+    runId: randomBytes(6).toString('hex'),
   };
 }
 
@@ -237,6 +251,12 @@ class Tracker {
     }
     this.report[kind].failed++;
     this.report.failures.push({ what, message: error instanceof Error ? error.message : String(error) });
+    // A rule of the data that refuses one relation (409: an archived project; 404: an issue the person can't see) says
+    // nothing about the next one. One such issue can have many, and they must not keep the rest from being made.
+    if (kind === 'relations' && error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+      this.streak = 0;
+      return;
+    }
     this.streak++;
     if (this.streak >= MAX_FAILURES_IN_A_ROW) {
       throw new FatalError(
@@ -400,7 +420,7 @@ async function ensureLabels(
       const made = await client.post<LabelRef>(
         `/api/workspaces/${context.workspaceId}/labels`,
         { name: thrustqName, color: colors.get(lower) ?? 'blue' },
-        idempotencyKey(context.source.keyPrefix, context.source.scope, `l-${lower}`),
+        runKey(context, `l-${lower}`),
       );
       ids.set(lower, made.id);
       byName.set(made.name.toLowerCase(), made.id);
@@ -438,7 +458,7 @@ async function attachLabels(
       await context.deps.client.post(
         `/api/issues/${detail.id}/labels`,
         { label_id: labelId },
-        idempotencyKey(context.source.keyPrefix, context.source.scope, `a${planned.ref}-${labelId}`),
+        runKey(context, `a${planned.ref}-${labelId}`),
       );
       report.labelsAttached++;
       tracker.ok();
@@ -491,7 +511,7 @@ async function importRelations(
       await client.post(
         `/api/issues/${made.get(relation.from)}/relations`,
         { type: relation.type, related_issue: made.get(relation.to) },
-        idempotencyKey(source.keyPrefix, source.scope, `r-${relation.type}-${relation.from}-${relation.to}`),
+        runKey(context, `r-${relation.type}-${relation.from}-${relation.to}`),
       );
       report.relations.created++;
       tracker.ok();

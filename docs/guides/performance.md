@@ -403,11 +403,11 @@ pnpm bundle-size    # measures .next and compares it with apps/web/bundle-budget
 
 ```
 Client JavaScript, gzip (budget in bundle-budget.json)
-  shared by every page     168.5 kB   budget   185.0 kB
-  largest chunk             71.9 kB   budget    80.0 kB
-  all client JavaScript    780.6 kB   budget   860.0 kB
+  shared by every page     168.6 kB   budget   185.0 kB
+  largest chunk             72.1 kB   budget    80.0 kB
+  all client JavaScript    903.5 kB   budget   950.0 kB
   first load of a route, budget 540.0 kB each:
-    /[workspace]/views/[viewId]                  513.5 kB
+    /[workspace]/issue/[issue]                   479.8 kB
     …
 ```
 
@@ -426,16 +426,25 @@ The `/dev/*` pages (design catalogue, test boards) and the error pages are left 
 
 ### The budget
 
-`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured).
+`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured). On 2026-12-22 `total` was raised to 950 kB ([#609](https://github.com/Hagrid862/Thrustq/issues/609)): splitting the board into its own chunk took the total from 854.1 kB to 903.5 kB, all of it in the copies the `/dev/*` pages get (102.5 kB before, 151.2 kB after). The files people can download add up to 751.6 kB before and 752.3 kB after. The margin is about 5 %.
 
 | Number | Measured | Budget |
 | --- | --- | --- |
-| `shared` | 168.5 kB | 185 kB (189,440 B) |
-| `route` | 513.5 kB, `/[workspace]/views/[viewId]` | 540 kB (552,960 B) |
-| `total` | 780.6 kB | 860 kB (880,640 B) |
-| `chunk` | 71.9 kB | 80 kB (81,920 B) |
+| `shared` | 168.6 kB | 185 kB (189,440 B) |
+| `route` | 479.8 kB, `/[workspace]/issue/[issue]` | 540 kB (552,960 B) |
+| `total` | 903.5 kB | 950 kB (972,800 B) |
+| `chunk` | 72.1 kB | 80 kB (81,920 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.
+
+### Kept out of a first load
+
+A route without the issue view stays under 470 kB ([#609](https://github.com/Hagrid862/Thrustq/issues/609)). The one `route` budget has room enough to let either of these slip back, so `components/lazy-bundles.test.ts` fails when a static import does that.
+
+| What | Who gets it | How |
+| --- | --- | --- |
+| The Markdown renderer (`react-markdown`, `remark-gfm`; 46 kB) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
+| The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). If it can't be fetched, the board's place says so and offers a reload, and it loads by itself when the connection returns |
 
 ### When it fails
 

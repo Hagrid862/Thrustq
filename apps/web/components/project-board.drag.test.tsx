@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { IssueStatus, SyncRow } from '@thrustq/shared';
 import type { ComponentProps } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { issueRows } from '../lib/store/issue-fixture';
@@ -10,6 +10,7 @@ import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine } from './issue-picker-testing';
+import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBoard } from './project-board';
 
 /**
@@ -74,6 +75,9 @@ const cardOf = (n: number, status: IssueStatus = 'todo') => ({
 const dropEnd = (source: unknown, target: unknown, canceled = false) =>
   drag.provider?.onDragEnd?.({ canceled, operation: { source, target } } as never);
 const column = (name: string) => screen.getByRole('group', { name });
+
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 beforeEach(() => {
   setViewportWidth(1440);

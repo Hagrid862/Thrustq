@@ -3,7 +3,7 @@
 import { IconEdit, IconLayoutKanban, IconList, IconLock } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useEffect, useMemo } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import type { ProjectLayout } from '../lib/project/layout-preference';
@@ -16,6 +16,7 @@ import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { loadIssueBoard } from './lazy-issue-board';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
 
 const views: readonly SegmentedOption<ProjectLayout>[] = [
@@ -104,6 +105,11 @@ export function ProjectViews({
 }) {
   const narrow = usePhone();
   const noBoard = useNoBoard();
+  // The board's code is fetched as soon as there is a way to it, so it opens at once, also offline (#609). A failure is
+  // left alone here: the board itself says it couldn't load, when it is asked for.
+  useEffect(() => {
+    loadIssueBoard().catch(() => {});
+  }, []);
   const source = useMemo<CommandSource | null>(() => {
     if (noBoard) return null;
     const next: ProjectLayout = layout === 'board' ? 'list' : 'board';

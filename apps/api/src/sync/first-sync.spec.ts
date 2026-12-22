@@ -1,9 +1,15 @@
 import 'reflect-metadata';
 import { once } from 'node:events';
 import { type AddressInfo, connect } from 'node:net';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { apiErrorSchema, pullResponseSchema } from '@thrustq/shared';
+import {
+  apiErrorSchema,
+  PULL_LINES_TYPE,
+  parsePullResponse,
+  pullLinesReader,
+  pullResponseSchema,
+} from '@thrustq/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ActorResolver, TEST_USER_HEADER } from '../actor/actor-resolver.js';
@@ -13,7 +19,7 @@ import { ServerBusyException } from '../common/errors.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createWorkspace, createWorkspaceMember } from '../test/factories.js';
-import { FirstSyncGate } from './first-sync-gate.js';
+import { FIRST_SYNC_UNSENT_BYTES, FirstSyncGate } from './first-sync-gate.js';
 import { PullService } from './pull.service.js';
 
 // First syncs over HTTP when every place is taken (#616): the gate's own rules are in `first-sync-gate.spec.ts`.
@@ -59,7 +65,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     }
     const plain = await pull(null).set('accept-encoding', 'identity').expect(200);
     expect(plain.headers['content-encoding']).toBeUndefined();
-    expect(Number(plain.headers['content-length'])).toBe(Buffer.byteLength(plain.text));
+    expect(pullResponseSchema.parse(plain.body)).toMatchObject({ type: 'changes' });
   });
 
   it('answers 503 with Retry-After while the places are taken, and still answers other pulls', async () => {
@@ -73,6 +79,37 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     } finally {
       taken.done();
     }
+    await pull(null).expect(200);
+  });
+
+  it('sends the same answer a change a line to a client that asks for it', async () => {
+    const whole = await pull(null).set('accept', 'application/json').expect(200);
+    const lines = await pull(null)
+      .set('accept', `${PULL_LINES_TYPE}, application/json`)
+      .buffer(true)
+      .parse((response, done) => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => (text += chunk));
+        response.on('end', () => done(null, text));
+      })
+      .expect(200);
+    expect(lines.headers['content-type']).toBe(`${PULL_LINES_TYPE}; charset=utf-8`);
+    const reader = pullLinesReader();
+    for (const line of (lines.body as string).trimEnd().split('\n')) reader.line(line);
+    expect(reader.response()).toEqual(parsePullResponse(whole.body));
+  });
+
+  it('cuts the connection, and frees the place, when reading fails after the answer has started', async () => {
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<never[]> };
+    vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
+      // A turn of the event loop, as a read of the database takes: the status goes out before the failure.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      yield [];
+      throw new Error('the database went away');
+    });
+    // No status to read: the answer never ended.
+    await expect(pull(null).then()).rejects.toThrow();
     await pull(null).expect(200);
   });
 
@@ -163,6 +200,80 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
       spy.mockRestore();
       pulls.mockRestore();
       entered.mockRestore();
+    }
+  });
+
+  it('drops the connection of an answer the gate cuts, and gives its place to the next', async () => {
+    const other = (await createWorkspaceMember(database.db, { workspaceId, role: 'owner' })).userId;
+    const gate = app.get(FirstSyncGate);
+    const enter = gate.enter.bind(gate);
+    const built = vi.fn();
+    const spy = vi.spyOn(gate, 'enter').mockImplementationOnce(async (who, signal) => {
+      const place = await enter(who, signal);
+      return {
+        ...place,
+        // As if it were long enough to fill the room for unsent answers by itself.
+        built: (_bytes, cut) => {
+          place.built(FIRST_SYNC_UNSENT_BYTES, cut);
+          built();
+        },
+      };
+    });
+    // More than a connection that nobody reads takes in.
+    const filler = 'x'.repeat(1024 * 1024);
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<unknown[]> };
+    const batches = vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
+      for (let i = 0; i < 32; i++) yield [{ entity: 'issue', op: 'upsert', row: { filler } }];
+    });
+    const socket = await open();
+    const closed = once(socket, 'close');
+    let answer = '';
+    try {
+      socket.write(raw(userId));
+      socket.pause();
+      await vi.waitFor(() => expect(built).toHaveBeenCalled(), { timeout: 10_000 });
+      // Long past the time the answer was allowed.
+      const late = Date.now() + 365 * 24 * 60 * 60 * 1000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(late);
+      try {
+        await pull(null).set(TEST_USER_HEADER, other).expect(200);
+      } finally {
+        clock.mockRestore();
+      }
+      socket.setEncoding('latin1');
+      socket.on('data', (chunk: string) => (answer = (answer + chunk).slice(-16)));
+      socket.resume();
+      await closed;
+      // The last chunk of a whole answer never came.
+      expect(answer.endsWith('0\r\n\r\n')).toBe(false);
+    } finally {
+      socket.destroy();
+      spy.mockRestore();
+      batches.mockRestore();
+    }
+  }, 30_000);
+
+  it('reports no error when the client leaves before the answer starts', async () => {
+    const errors = vi.spyOn(Logger.prototype, 'error');
+    const gate = app.get(FirstSyncGate);
+    const enter = gate.enter.bind(gate);
+    const socket = await open();
+    const spy = vi.spyOn(gate, 'enter').mockImplementationOnce(async (who, signal) => {
+      const place = await enter(who, signal);
+      const left = new Promise((done) => signal.addEventListener('abort', done, { once: true }));
+      socket.destroy();
+      await left;
+      return place;
+    });
+    try {
+      socket.write(raw(userId));
+      await vi.waitFor(() => expect(spy).toHaveBeenCalled());
+      // Its place is free again once it has given up.
+      await vi.waitFor(() => pull(null).expect(200), { timeout: 5000 });
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      errors.mockRestore();
     }
   });
 

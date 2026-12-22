@@ -678,14 +678,14 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull', () => {
 
     it('reads the snapshot of a first sync in the same transaction as its cursor and visibility', async () => {
       const service = app.get(PullService);
-      const internals = service as unknown as { snapshotChanges: (...args: unknown[]) => Promise<unknown> };
-      const original = internals.snapshotChanges.bind(service);
+      const internals = service as unknown as { snapshotBatches: (...args: unknown[]) => AsyncGenerator<unknown> };
+      const original = internals.snapshotBatches.bind(service);
       let late = '';
-      vi.spyOn(internals, 'snapshotChanges').mockImplementationOnce(async (...args: unknown[]) => {
+      vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* (...args: unknown[]) {
         const written = await createIssue(database.db, { projectId: fixture.public.project.id, title: 'Too late' });
         await record('issue', written.id);
         late = written.id;
-        return original(...args);
+        yield* original(...args);
       });
 
       const answer = await pullChanges(owner(), null);

@@ -34,7 +34,15 @@ type BodyOption<O> = O extends { requestBody?: infer T }
 
 export type ApiOptions<M extends ApiMethod, P extends ApiPath<M>> = PathOption<Operation<M, P>> &
   QueryOption<Operation<M, P>> &
-  BodyOption<Operation<M, P>> & { signal?: AbortSignal; headers?: Record<string, string> };
+  BodyOption<Operation<M, P>> & {
+    signal?: AbortSignal;
+    headers?: Record<string, string>;
+    /** Reads a successful answer itself, or returns `undefined` to have it read as JSON. */
+    readBody?: ReadBody;
+  };
+
+/** For an answer that isn't one JSON value, such as a pull sent a line at a time. */
+export type ReadBody = (response: Response) => Promise<unknown> | undefined;
 
 type SuccessStatus = 200 | 201 | 202 | 204;
 
@@ -56,6 +64,7 @@ type RawOptions = {
   body?: unknown;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  readBody?: ReadBody;
 };
 
 function buildUrl(template: string, { path = {}, query = {} }: RawOptions): string {
@@ -127,6 +136,15 @@ export function createApiClient({
 
     // Before reading the body: the status is enough.
     if (response.status === 401) onUnauthorized();
+
+    const read = response.ok ? raw.readBody?.(response) : undefined;
+    if (read) {
+      // Cut off halfway, or not what was promised: the same to a caller, which asks again. It keeps the status of the
+      // success, as below.
+      return (await read.catch((cause: unknown) => {
+        throw unreachable(cause, response.status);
+      })) as ApiData<M, P>;
+    }
 
     const text = await response.text().catch((cause: unknown) => {
       // A success cut off halfway keeps its status, so a caller can tell it from no answer at all.

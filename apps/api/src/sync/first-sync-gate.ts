@@ -45,9 +45,9 @@ interface Sending {
 }
 
 /**
- * How many first syncs (`cursor: null`) the API answers at once (#616). One reads the whole workspace into memory and
- * holds a database connection, so a few at the same time took the connection pool and gigabytes of memory, and every
- * other request failed with them. Here at most `FIRST_SYNC_CONCURRENCY` are built at a time, the others wait in order
+ * How many first syncs (`cursor: null`) the API answers at once (#616). One reads the whole workspace, holding a
+ * database connection for seconds and memory for its rows and answer, so a crowd of them at the same time took the
+ * connection pool and gigabytes of memory, and every other request failed with them. Here at most `FIRST_SYNC_CONCURRENCY` are built at a time, the others wait in order
  * of arrival, and one that waits longer than `FIRST_SYNC_WAIT_SECONDS` is answered `503` with `Retry-After`, which
  * every client retries. A person has one at a time, so one person's tabs and scripts can't take every place.
  *

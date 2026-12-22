@@ -124,7 +124,7 @@ A fresh browser profile (nothing on the device), the owner opens a project: the 
 | Of it, the pull request | slow | 8 | 549 | 565 | 565 |
 | Reload with the local copy: to the first row | slow | 8 | 719 | 747 | 747 |
 
-The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements, see [below](#the-pulls-statements); [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure).
+The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements, see [below](#the-pulls-statements); [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure). It is sent while it is read ([a large first sync](#a-large-first-sync)).
 
 A push has a budget of its own: [Push budget](#push-budget).
 
@@ -321,7 +321,7 @@ What CI can check without a browser, because it does not depend on the machine, 
 
 ## The pull's statements
 
-`pull-budget.spec.ts` holds a pull to **25 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484).
+`pull-budget.spec.ts` holds a pull to **25 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the seven entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 39 for the spec's 5,000 issues.
 
 **When the budget still has to change.**
 
@@ -358,6 +358,20 @@ The others keep one read each on purpose. Their tables are the large ones (issue
 | API memory, peak | 4.7 GB | 2.1 GB |
 
 The peak follows `FIRST_SYNC_CONCURRENCY` (2 here), not how many ask.
+
+## A large first sync
+
+[#617](https://github.com/Hagrid862/Thrustq/issues/617). The same setup, with Activity added to 1,500,688 entries: 1.7 million rows and 630 MB of JSON.
+
+| One first sync | Before | After, as lines | After, as JSON (a tab from before) |
+| --- | --- | --- | --- |
+| Answer | `500` (`Invalid string length`) after 6.5 s | `200` in 10.3 s | `200` in 14.2 s |
+| API memory, peak | 2.4 GB | 0.48 GB | 0.47 GB |
+| Health and an ordinary pull, slowest | 2.8 s | 0.08 s | 0.08 s |
+
+Four at once (two built at a time) peak at 0.51 GB and are done in 32 s. In headless Chromium, through the production web app and its proxy, the answer arrived after 12 s and the whole copy was in IndexedDB after 55 s. A tab that runs the code from before can't read 630 MB of JSON; it can after a reload.
+
+At 50,000 issues with 200,000 Activity entries (160 MB), one first sync now peaks at 0.4 to 0.5 GB instead of 1.0 GB. A small one takes as long as before (the budget spec's 5,000 issues: about 170 ms).
 
 ## The notification digest scan
 

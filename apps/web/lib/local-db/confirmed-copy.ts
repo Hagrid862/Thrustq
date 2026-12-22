@@ -109,8 +109,11 @@ export async function purgeScopes(db: LocalDatabase, purge: PullChanges['purge']
   }
 }
 
+/** Rows of one bulk call: a first sync can have more than a million of one entity (#617). */
+const BULK_ROWS = 5000;
+
 /**
- * Step 2 of a pull: applies `changes` in array order. Runs of the same entity and op are written in one bulk call. A
+ * Step 2 of a pull: applies `changes` in array order. Runs of the same entity and op are written in bulk calls. A
  * delete of a row that isn't there is a no-op; a delete of an issue takes the rows under it along.
  */
 export async function applyChanges(db: LocalDatabase, changes: readonly SyncChange[]): Promise<void> {
@@ -118,7 +121,7 @@ export async function applyChanges(db: LocalDatabase, changes: readonly SyncChan
   while (start < changes.length) {
     const first = changes[start] as SyncChange;
     let end = start + 1;
-    while (end < changes.length) {
+    while (end < changes.length && end - start < BULK_ROWS) {
       const next = changes[end] as SyncChange;
       if (next.entity !== first.entity || next.op !== first.op) break;
       end++;

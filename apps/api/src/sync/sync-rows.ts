@@ -1,7 +1,7 @@
 import { type SyncEntity, type SyncRow, syncRowSchemas } from '@thrustq/shared';
 import { asc, getTableColumns, type SQL, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
-import { type Client, isAnyUuid } from '../database/database.js';
+import { type Client, isAnyUuid, type Transaction } from '../database/database.js';
 import {
   activityEvent,
   activityEventRef,
@@ -129,6 +129,49 @@ export async function readWireRowsIn<E extends SyncEntity>(client: Client, entit
  * scope is one of these; an entity that adds one has to convert it here. `pull-user-scope.spec.ts` compares the two
  * reads.
  */
+/** Rows a cursor gives at a time. */
+export const ROWS_PER_BATCH = 2000;
+
+/**
+ * `readWireRowsIn` a batch at a time through a server-side cursor, so a workspace's whole history is never in memory at
+ * once (#617). The same rows in the same order. It needs the caller's transaction, and one batched read of an entity
+ * per transaction: the cursor is named after it and lasts until the transaction ends.
+ */
+export async function* readWireRowsBatched<E extends SyncEntity>(
+  tx: Transaction,
+  entity: E,
+  ids: SQL,
+): AsyncGenerator<SyncRow<E>[]> {
+  const columns = Object.entries(wireColumns(entity));
+  const idColumn = wireColumns(entity).id;
+  if (!idColumn) throw new Error(`Sync: ${entity} has no id column`);
+  const list = sql.join(
+    columns.map(([key, column]) => sql`${column} as ${sql.identifier(key)}`),
+    sql`, `,
+  );
+  const cursor = sql.identifier(`wire_${entity}`);
+  await tx.execute(sql`declare ${cursor} no scroll cursor for
+    select ${list} from ${syncTableOf(entity)} where ${idColumn} in (${ids}) order by ${idColumn}`);
+  for (;;) {
+    const { rows } = await tx.execute<Record<string, unknown>>(
+      sql`fetch forward ${sql.raw(String(ROWS_PER_BATCH))} from ${cursor}`,
+    );
+    if (rows.length > 0) {
+      // The values as the driver gives them to a raw statement, mapped as `select` maps them.
+      yield rows.map(
+        (row) =>
+          Object.fromEntries(
+            columns.map(([key, column]) => {
+              const value = row[key];
+              return [key, value === null ? null : toWire(column.mapFromDriverValue(value))];
+            }),
+          ) as SyncRow<E>,
+      );
+    }
+    if (rows.length < ROWS_PER_BATCH) return;
+  }
+}
+
 export async function readWireRowsGrouped(
   client: Client,
   entities: readonly SyncEntity[],

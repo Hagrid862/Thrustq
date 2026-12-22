@@ -176,12 +176,13 @@ export class FakeThrustq {
       if (own === other) return json(400, { code: 'validation_failed', message: 'An issue cannot relate to itself' });
       // As `canonicalIssueRelation` in packages/shared: one row per pair and type, `related` in id order.
       const swapped = input.type === 'blocked_by' || input.type === 'duplicated_by';
-      const type = (
-        { blocks: 'blocks', blocked_by: 'blocks', duplicate_of: 'duplicate_of', duplicated_by: 'duplicate_of' } as Record<
-          string,
-          StoredRelation['type']
-        >
-      )[input.type] ?? 'related';
+      const types: Record<string, StoredRelation['type']> = {
+        blocks: 'blocks',
+        blocked_by: 'blocks',
+        duplicate_of: 'duplicate_of',
+        duplicated_by: 'duplicate_of',
+      };
+      const type = types[input.type] ?? 'related';
       let [issueId, relatedIssueId] = swapped ? [other.id, own.id] : [own.id, other.id];
       if (type === 'related' && issueId > relatedIssueId) [issueId, relatedIssueId] = [relatedIssueId, issueId];
       const replay = key ? this.replays.get(key) : undefined;

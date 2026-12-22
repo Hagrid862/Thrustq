@@ -14,7 +14,7 @@ The local copy keeps the app working through a connection drop. A **service work
 
 Nothing the API says is ever in a cache: the worker does not see `/api/*` at all (no `respondWith`), so a sync request fails offline exactly as before, and the sync indicator shows the offline state.
 
-The worker keeps at most 60 pages (the oldest go first) and the built files of the builds it has seen, in one cache named `thrustq-shell-<build>`.
+The worker keeps at most 60 pages (the oldest go first) and the built files it has seen, in a cache named `thrustq-shell-<build>`. A page is replaced only once the new one is stored, so a full disk leaves the old one. The cache is only a help: when CacheStorage fails, requests go to the network as without a worker.
 
 ## The first visit
 
@@ -33,9 +33,10 @@ What a kept page holds: the rendered shell of the address (the workspace slug, t
 ## A new deploy
 
 - `/sw.js` is a route (`app/sw.js/route.ts`), not a file in `public/`: its text carries the build's ID (`.next/BUILD_ID`), so the browser, which compares the script byte for byte, sees a new worker with each build. It is sent `Cache-Control: no-cache` and registered with `updateViaCache: 'none'`.
-- The new worker calls `skipWaiting()` at install and, at activation, **deletes every `thrustq-shell-*` cache but its own** (no other cache) and claims the open pages. The cache of a build holds that build's pages and files together.
+- The new worker calls `skipWaiting()` at install and, at activation, **deletes every `thrustq-shell-*` cache but its own and the newest earlier one that holds a page** (no other cache) and claims the open pages. The cache of a build holds that build's pages and files together.
+- The new cache starts empty, and the connection can drop before anything is in it. **While it holds no page**, offline navigations are answered from the kept earlier one. Once it has a page the earlier pages are never served: old code must not run against a local database the new build may have upgraded. A built file found in the earlier cache is copied over.
 - An online load always reaches the server (network first), so after a deploy **the next online load uses the new build**; the kept pages are replaced as they are visited.
-- Offline, the old build is what is shown. When the connection returns, the first sync with the old code gets the answer of ADR 0002: the server supports the current and the previous protocol version, and an older client gets `upgrade_required`, on which the web **reloads once** (`lib/sync/upgrade.ts`). That reload is a navigation, the network answers it, and it brings the new build. It cannot be answered from the cache, because the cache is used only when the network fails. So an old shell never keeps syncing with a newer API than ADR 0002 allows.
+- Offline, before a page of the new build is kept, the old build is what is shown. When the connection returns, the first sync with the old code gets the answer of ADR 0002: the server supports the current and the previous protocol version, and an older client gets `upgrade_required`, on which the web **reloads once** (`lib/sync/upgrade.ts`). That reload is a navigation, the network answers it, and it brings the new build. It cannot be answered from the cache, because the cache is used only when the network fails. So an old shell never keeps syncing with a newer API than ADR 0002 allows.
 
 ## Sign-out
 
@@ -45,7 +46,7 @@ What a kept page holds: the rendered shell of the address (the workspace slug, t
 
 - **Unit** (`lib/offline/*.test.ts`): which addresses are kept (and that the worker gets the reserved slugs as the addresses that are not a workspace; `lib/routes.test.ts` fails when a top-level page of `app/` is not reserved), network first and the fallback, headers of a kept page unchanged, no redirect, error or non-HTML page kept, the API and RSC requests not answered, the 60-page limit, the warm message, install and activation (old caches dropped, others kept), the script run alone in an empty scope (it must stay self-contained). `sign-out.test.ts` and `session-gate.test.tsx` cover the two call sites, `security-headers.test.ts` the matcher and the policy.
 - **E2E** (`apps/e2e/tests/offline-reload.spec.ts`, on the production images): a person on a loaded page goes offline, changes an issue, reloads and sees the list with the change, comes back online and the other person has it; a new tab opens a kept page offline, and an address never opened ends on the start page with its address and heading (the redirect, checked in Chromium); no answer of the API is in the cache; sign-out deletes the shell, and offline the address no longer opens; no Content Security Policy violation in any of them.
-- **Not tested end to end: a new deploy.** It needs two builds of the web image. The unit tests cover the parts (a new build has a new cache name, activation drops the old one, a page is never served from the cache while the network answers).
+- **Not tested end to end: a new deploy.** It needs two builds of the web image. The unit tests cover the parts (a new build has a new cache name, activation keeps one earlier cache and drops the rest, offline falls back to it only while the new one has no page, a page is never served from the cache while the network answers).
 
 ## Adding to it
 
@@ -60,5 +61,5 @@ Written in the pull request of #457; the product's owner decides:
 - Whether **removal from the workspace** (a `404` from sync, which deletes the local database) should also delete the kept shell. ADR 0002 names sign-out only, so only sign-out does.
 - **Firefox and Safari** were not tried (the E2E suite is Chromium): see the note on `worker-src` above.
 - **Offline only for pages already opened.** A first visit offline, and an address never opened in this browser, do not work; an unvisited address of a workspace that has its start page kept is redirected to that start page (not to the page asked for).
-- A tab left open on the old build **loses its lazy chunks** when the new worker deletes the old cache, if the server no longer has them either (the same as a deploy without a worker; Next.js reloads the page on a failed chunk).
+- A tab left open on the old build **loses its lazy chunks** once the second worker after it deletes its cache, if the server no longer has them either (the same as a deploy without a worker; Next.js reloads the page on a failed chunk).
 - **The server answering `502`/`503` during a deploy** shows the error, not the kept page: the cache is used when the request fails, not when the server answers. Falling back on a gateway error would show the old shell while a deploy runs.

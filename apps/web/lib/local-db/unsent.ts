@@ -1,16 +1,19 @@
 import { Dexie } from 'dexie';
 import { listLocalDatabases } from './delete';
+import { journaledMutationIds } from './journal';
 
 /** Pending queue entries of one database, read without this code's schema: whatever is on disk counts. */
 async function pendingIn(name: string): Promise<number> {
   const db = new Dexie(name);
   try {
     await db.open();
-    if (!db.tables.some((table) => table.name === 'queue')) return 0;
-    return await db
-      .table('queue')
-      .filter((entry: { state?: unknown }) => entry.state !== 'applied')
-      .count();
+    const queue: { mutation_id?: unknown; state?: unknown }[] = db.tables.some((table) => table.name === 'queue')
+      ? await db.table('queue').toArray()
+      : [];
+    const queued = new Set(queue.map((entry) => entry.mutation_id));
+    // Also what a closed page left behind and no page has moved into the queue yet (`journal.ts`).
+    const left = journaledMutationIds(name).filter((mutationId) => !queued.has(mutationId));
+    return queue.filter((entry) => entry.state !== 'applied').length + left.length;
   } finally {
     db.close();
   }

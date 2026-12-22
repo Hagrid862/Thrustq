@@ -414,8 +414,8 @@ function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeade
 
 /**
  * "Filter…" in `⌘K` (#447): listed while a page with a list or a board is up, because the panel is mounted then. It
- * opens the panel once the menu is gone, so the menu doesn't take focus back from it, and moves focus into a panel
- * that was open already.
+ * opens the panel once the menu is gone and has returned focus, so it doesn't take focus back from the panel, and
+ * moves focus into a panel that was open already.
  */
 function useFilterCommand(onOpen: () => void, firstHeader: FirstHeader) {
   const source = useMemo<CommandSource>(
@@ -428,10 +428,13 @@ function useFilterCommand(onOpen: () => void, firstHeader: FirstHeader) {
           group: 'actions',
           icon: IconFilter2,
           run: (menu) => {
-            menu.afterClose(() => {
-              onOpen();
-              firstHeader.current?.focus();
-            });
+            // The menu's dialog returns focus after `afterClose`, so wait a frame or it takes focus back from the panel.
+            menu.afterClose(() =>
+              requestAnimationFrame(() => {
+                onOpen();
+                firstHeader.current?.focus();
+              }),
+            );
             menu.close();
           },
         },

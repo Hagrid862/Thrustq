@@ -154,6 +154,57 @@ export function writeLastProject(workspaceId: string, projectId: string): void {
   }
 }
 
+const KEPT_PREFIX = 'thrustq:create-issue:';
+
+type Owner = { userId: string; workspaceId: string };
+
+const keptKey = ({ userId, workspaceId }: Owner) => `${KEPT_PREFIX}${userId}:${workspaceId}`;
+
+/**
+ * Keeps an open form across a reload the app makes itself (a newer build, #601). `sessionStorage`: this tab only, and
+ * gone with it. Sign-out clears it (`clearKeptCreateDrafts`).
+ */
+export function keepCreateDraft(owner: Owner, draft: Draft): void {
+  try {
+    window.sessionStorage.setItem(keptKey(owner), JSON.stringify(draft));
+  } catch {
+    // Blocked or full: the form is lost with the reload.
+  }
+}
+
+/** The form kept for this person and workspace, or `null`. */
+export function readKeptCreateDraft(owner: Owner): Draft | null {
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(keptKey(owner)) ?? 'null') as Partial<Draft> | null;
+    if (typeof value?.title !== 'string' || typeof value.description !== 'string') return null;
+    if (typeof value.projectId !== 'string' || !Array.isArray(value.labelIds)) return null;
+    // Kept by the build before: what it did not know is as a new form has it.
+    return { ...emptyDraft(value.projectId), ...value } as Draft;
+  } catch {
+    return null;
+  }
+}
+
+export function forgetCreateDraft(owner: Owner): void {
+  try {
+    window.sessionStorage.removeItem(keptKey(owner));
+  } catch {
+    // Blocked: nothing was kept either.
+  }
+}
+
+/** Forgets every kept form (sign-out), or every one but `keep`'s (someone else signed in). */
+export function clearKeptCreateDrafts(keep?: Owner): void {
+  const kept = keep && keptKey(keep);
+  try {
+    for (const key of Object.keys(window.sessionStorage)) {
+      if (key.startsWith(KEPT_PREFIX) && key !== kept) window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Blocked: nothing was kept either.
+  }
+}
+
 /** How long the toast waits for the server's number before it says `WEB-?`. */
 export const NUMBER_WAIT_MS = 1000;
 

@@ -1,4 +1,5 @@
 import { clearCommentDrafts } from '../issue/comment-drafts';
+import { clearKeptCreateDrafts } from '../issue/create-issue';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
 import { removeShell } from '../offline/register';
 import type { SyncEngine } from '../sync/engine';
@@ -103,6 +104,7 @@ export async function signOut(
   }
   clearIdentityHints();
   clearCommentDrafts();
+  clearKeptCreateDrafts();
   // A count of discarded changes not yet shown is this person's: the next one in this tab is not told it.
   takeDiscarded();
   announceSignOut();

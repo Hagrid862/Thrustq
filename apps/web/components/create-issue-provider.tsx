@@ -2,13 +2,15 @@
 
 import type { IssueStatus } from '@thrustq/shared';
 import { usePathname, useRouter } from 'next/navigation';
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   canPickProject,
   type Draft,
   defaultProject,
   emptyDraft,
+  forgetCreateDraft,
   NO_TEAM_NOTICE,
+  readKeptCreateDraft,
   readLastProject,
   STILL_LOADING_NOTICE,
 } from '../lib/issue/create-issue';
@@ -70,7 +72,29 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
   const { canEdit } = useIssueMutation();
   const { hasCopy } = useSyncStatus();
   const storeStatus = useStoreStatus();
-  const [session, setSession] = useState<{ id: number; open: boolean; initial: Draft } | null>(null);
+  const [session, setSession] = useState<{ id: number; open: boolean; initial: Draft; restored?: Draft } | null>(null);
+
+  // The app reloaded for a newer build while the form was open (#601): it opens again with what it held, once there is
+  // a copy to show its project from. A project the person can no longer see gives way to the one a new issue would get.
+  useEffect(() => {
+    if (!identity || !canEdit || !hasCopy || storeStatus !== 'ready' || session) return;
+    const kept = readKeptCreateDraft(identity);
+    if (!kept) return;
+    const query = new Query(store);
+    const project = canPickProject(query, identity.userId, kept.projectId)
+      ? query.row('project', kept.projectId)
+      : defaultProject(query, identity.userId, { lastProjectId: readLastProject(identity.workspaceId) });
+    // No project at all (yet): the form stays kept.
+    if (!project) return;
+    forgetCreateDraft(identity);
+    const cycleId = kept.cycleId && query.row('cycle', kept.cycleId)?.team_id === project.team_id ? kept.cycleId : null;
+    setSession({
+      id: 1,
+      open: true,
+      initial: emptyDraft(project.id),
+      restored: { ...kept, projectId: project.id, cycleId },
+    });
+  }, [identity, canEdit, hasCopy, storeStatus, session, store]);
 
   const open = useCallback(
     (options: CreateIssueOptions = {}) => {
@@ -116,8 +140,13 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
         <CreateIssueDialog
           key={session.id}
           open={session.open}
-          onOpenChange={(next) => setSession((current) => current && { ...current, open: next })}
+          onOpenChange={(next) => {
+            // Created or discarded: nothing of it is to come back after a reload.
+            if (!next && identity) forgetCreateDraft(identity);
+            setSession((current) => current && { ...current, open: next });
+          }}
           initial={session.initial}
+          restored={session.restored}
           onOpenIssue={(key, issueId) => router.push(routes.issue(workspace, key ?? issueId))}
         />
       )}

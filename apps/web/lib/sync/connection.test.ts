@@ -97,6 +97,40 @@ describe('connection state, retries and sign-in', () => {
     tabs = [];
   });
 
+  it('retries a push that fails right after the connection comes back, with the browser’s listener order', async () => {
+    const environment = manualEnvironment();
+    const pulls = pullEndpoint(environment);
+    let failing = false;
+    let sent = 0;
+    const { db, engine } = await openTab({
+      environment,
+      pushDelay: null,
+      send: async (request, signal) => {
+        sent++;
+        if (failing) throw networkError();
+        return server.send(request, signal);
+      },
+      sendPull: pulls.send,
+    });
+    engine.start();
+    await until(() => engine.getStatus().state === 'idle');
+    environment.goOffline();
+    await engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+
+    failing = true;
+    // `Date` too: the retry time is kept in the database and read against the clock.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    // The wake-up starts the push before the listener that counts the connection change runs.
+    environment.goOnline();
+    await until(() => engine.getStatus().state === 'error');
+    expect(sent).toBe(1);
+    failing = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await until(() => sent === 2);
+    await flush();
+    expect((await readQueue(db)).filter((entry) => entry.state === 'pending')).toEqual([]);
+  });
+
   it('goes offline, syncing, idle through a connection drop, and pushes what was queued once', async () => {
     const environment = manualEnvironment();
     const pulls = pullEndpoint(environment);

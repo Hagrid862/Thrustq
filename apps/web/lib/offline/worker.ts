@@ -62,6 +62,8 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
   const cacheName = `${prefix}${config.buildId}`;
   // The pages of one person's workspaces: a few per workspace in daily use. Beyond this the oldest go.
   const maxPages = 60;
+  // Of the addresses a replaced build had kept, how many of the newest are fetched again, start pages aside.
+  const maxKeptAgain = 10;
   const staticPrefix = '/_next/static/';
   const slugPattern = new RegExp(config.slugPattern);
 
@@ -78,6 +80,9 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
   }
 
   const isStaticAsset = (url: URL) => sameOrigin(url) && url.pathname.startsWith(staticPrefix);
+
+  /** The start page of the workspace of an address. */
+  const startPageOf = (url: URL) => `${url.origin}/${url.pathname.split('/')[1]}/my-issues`;
 
   /** A page worth keeping: the server's own answer, `200`, HTML, no redirect on the way. */
   const isCacheablePage = (response: Response) =>
@@ -109,7 +114,7 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     // A page that was never opened: go to the start page of the same workspace, if that was kept. A redirect, not the
     // start page's HTML under this address: the app does not route on from a page served for another address, it
     // would show My issues under the wrong URL. The redirected navigation is answered from the cache, right above.
-    const startUrl = `${url.origin}/${url.pathname.split('/')[1]}/my-issues`;
+    const startUrl = startPageOf(url);
     if (await cache.match(startUrl, { ignoreVary: true })) return Response.redirect(startUrl, 302);
     return undefined;
   }
@@ -167,16 +172,20 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
       String(match[1]).replaceAll('&amp;', '&'),
     );
 
-  async function warm(message: WarmMessage) {
-    const cache = await scope.caches.open(cacheName);
-    const pageUrl = new URL(message.url, scope.location.origin);
-    const assets = [...message.assets];
+  /**
+   * Keeps a page, unless it is kept already, the built files its HTML names, and the files given. `false` when the server
+   * failed (a `5xx`) instead of answering for the page.
+   */
+  async function keep(cache: WorkerCache, pageUrl: URL, assets: string[]): Promise<boolean> {
+    let answered = true;
     if (isShellPage(pageUrl) && !(await cache.match(pageUrl.href, { ignoreVary: true }))) {
       const response = await scope.fetch(pageUrl.href, {
         credentials: 'same-origin',
         headers: { Accept: 'text/html' },
       });
-      if (isCacheablePage(response)) {
+      answered = response.status < 500;
+      // Not after a sign-out deleted the shell while the page was on its way.
+      if (isCacheablePage(response) && (await scope.caches.keys()).includes(cacheName)) {
         assets.push(...assetsNamedBy(await response.clone().text()));
         await keepPage(pageUrl.href, response);
       }
@@ -187,6 +196,41 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
         await cache.add(url.href).catch(() => {});
       }
     }
+    return answered;
+  }
+
+  /**
+   * What opened offline before a deploy opens again: the start page of each workspace that had a page kept by another
+   * build, then the newest of those pages, fetched from the network so they are this build's. The other caches are the
+   * list (their addresses only, never what was kept), so it does not matter whether the page reports before or after
+   * this worker activates, or whether the worker was stopped in between. They are deleted once every address was
+   * fetched; after a failed request or a server error they stay, for the next report.
+   */
+  async function keepAgain(cache: WorkerCache) {
+    const names = (await scope.caches.keys()).filter((name) => name.startsWith(prefix) && name !== cacheName);
+    const pages: string[] = [];
+    for (const name of names) {
+      try {
+        const keys = await (await scope.caches.open(name)).keys();
+        pages.push(...keys.map((key) => key.url).filter((url) => isShellPage(new URL(url))));
+      } catch {
+        // A cache that can't be read is deleted all the same.
+      }
+    }
+    const startPages = pages.map((url) => startPageOf(new URL(url)));
+    let failed = false;
+    for (const address of new Set([...startPages, ...pages.slice(-maxKeptAgain).reverse()])) {
+      // A sign-out deletes the caches: nothing is kept after it.
+      if (!(await scope.caches.keys()).includes(cacheName)) return;
+      if (!(await keep(cache, new URL(address), []).catch(() => false))) failed = true;
+    }
+    if (!failed) await Promise.all(names.map((name) => scope.caches.delete(name)));
+  }
+
+  async function warm(message: WarmMessage) {
+    const cache = await scope.caches.open(cacheName);
+    await keep(cache, new URL(message.url, scope.location.origin), [...message.assets]);
+    await keepAgain(cache);
   }
 
   function isWarmMessage(data: unknown): data is WarmMessage {
@@ -201,25 +245,14 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     if (isWarmMessage(event.data)) event.waitUntil(warm(event.data).catch(() => {}));
   }
 
-  /** The caches of earlier builds go; so does nothing else. */
-  async function dropOldCaches() {
-    const names = await scope.caches.keys();
-    await Promise.all(
-      names.filter((name) => name.startsWith(prefix) && name !== cacheName).map((n) => scope.caches.delete(n)),
-    );
-  }
-
   // A new worker takes over at once: its network-first pages are the same as the old one's, and its cache is the new build's.
   function onInstall(event: WorkerEvent) {
     event.waitUntil(scope.skipWaiting());
   }
 
+  // The caches of earlier builds are not read for an answer (`keptPage`, `asset`); `keepAgain` deletes them.
   function onActivate(event: WorkerEvent) {
-    event.waitUntil(
-      dropOldCaches()
-        .catch(() => {})
-        .then(() => scope.clients.claim()),
-    );
+    event.waitUntil(scope.clients.claim());
   }
 
   scope.addEventListener('install', onInstall);

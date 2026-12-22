@@ -12,6 +12,7 @@ import {
   openLocalDatabase,
 } from '../local-db';
 import { type LocalDatabaseLoss, watchLocalDatabase } from '../local-db/watch';
+import { dropOtherPages } from '../offline/register';
 import type { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
 import type { SyncIdentity } from './identity-hint';
@@ -50,11 +51,13 @@ export async function openWorkspaceSync(
   store: Store,
   options: StartOptions = {},
 ): Promise<OpenedSync> {
-  const { db } = await openLocalDatabase(identity.userId, identity.workspaceId);
+  const { db, status } = await openLocalDatabase(identity.userId, identity.workspaceId);
+  // The database is this build's now: a page kept by an earlier one must not open it (without a connection).
+  if (status === 'schema_reset') await dropOtherPages();
   const { onPull, onUpgradeRequired, onCopyLost, ...engineOptions } = options;
   let stopSharing = () => {};
   // Before the engine subscribes to the database: Dexie calls the later subscribers first, and this one ends the chain.
-  watchLocalDatabase(db, (loss) => {
+  const copyTaken = watchLocalDatabase(db, (loss) => {
     stopSharing();
     // Before the engine closes. Not after a delete: nothing of the person may be written then.
     if (loss === 'upgraded') askForUnsavedText();
@@ -65,6 +68,7 @@ export async function openWorkspaceSync(
     ...syncSenders(identity.userId),
     // One rollback toast per issue and batch, announced by the toast viewport's live region.
     onRollback: showRollbackNotices,
+    onCopyTaken: copyTaken,
     ...engineOptions,
     db,
     store,
@@ -74,7 +78,13 @@ export async function openWorkspaceSync(
       if (outcome.status === 'pulled') clearUpgradeReload();
       onPull?.(outcome);
     },
-    onUpgradeRequired: onUpgradeRequired ?? ((version) => reloadForUpgrade(version)),
+    onUpgradeRequired:
+      onUpgradeRequired ??
+      ((version) => {
+        // The reload would drop what is still in a field or a form.
+        askForUnsavedText();
+        reloadForUpgrade(version);
+      }),
   });
   stopSharing = shareQueue(db, () => void engine.refreshQueue());
   try {

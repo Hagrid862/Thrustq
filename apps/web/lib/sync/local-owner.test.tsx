@@ -6,6 +6,7 @@ import { ApiRequestError } from '../api/error';
 import { discardedText, forgetOthers } from '../auth/forget-others';
 import { redirectToSignIn } from '../auth/redirect';
 import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
+import { emptyDraft, keepCreateDraft, readKeptCreateDraft } from '../issue/create-issue';
 import { enqueueMutation, listLocalDatabases, openLocalDatabase, uuid7 } from '../local-db';
 import { ANA, BEN, id, useFreshIndexedDb, WORKSPACE } from '../local-db/testing';
 import { Store } from '../store/store';
@@ -150,11 +151,13 @@ describe('after a 401', () => {
 });
 
 describe('once a person is confirmed', () => {
-  it("deletes other people's copies, hints and comment drafts, also with no hint for this address", async () => {
+  it("deletes other people's copies, hints and drafts, also with no hint for this address", async () => {
     await seed(ANA);
     writeIdentityHint('globex', ana);
     writeCommentDraft({ userId: ANA, workspaceId: WORKSPACE, issueId: id('d1') }, 'Ana was typing');
     writeCommentDraft({ userId: BEN, workspaceId: WORKSPACE, issueId: id('d1') }, 'Ben was typing');
+    keepCreateDraft(ana, { ...emptyDraft(id('d2')), title: 'Ana had a form open' });
+    keepCreateDraft(ben, { ...emptyDraft(id('d2')), title: 'Ben had a form open' });
 
     renderProvider(async () => ben);
     await waitFor(() => expect(probe()).toBe(`${BEN} syncing`));
@@ -163,12 +166,15 @@ describe('once a person is confirmed', () => {
     expect(hint('globex')).toBeNull();
     expect(readCommentDraft({ userId: ANA, workspaceId: WORKSPACE, issueId: id('d1') })).toBe('');
     expect(readCommentDraft({ userId: BEN, workspaceId: WORKSPACE, issueId: id('d1') })).toBe('Ben was typing');
+    expect(readKeptCreateDraft(ana)).toBeNull();
+    expect(readKeptCreateDraft(ben)?.title).toBe('Ben had a form open');
   });
 
   it('deletes the copy of a workspace the person is no longer in', async () => {
     await seed(ANA);
     writeIdentityHint('acme', ana);
     writeCommentDraft({ userId: ANA, workspaceId: WORKSPACE, issueId: id('d1') }, 'Ana was typing');
+    keepCreateDraft(ana, { ...emptyDraft(id('d2')), title: 'Ana had a form open' });
     stubMe(ANA, null);
 
     await expect(whoIsSignedIn('acme')).resolves.toBeNull();
@@ -176,6 +182,7 @@ describe('once a person is confirmed', () => {
     expect(await databases()).toEqual([]);
     expect(hint('acme')).toBeNull();
     expect(readCommentDraft({ userId: ANA, workspaceId: WORKSPACE, issueId: id('d1') })).toBe('');
+    expect(readKeptCreateDraft(ana)).toBeNull();
   });
 
   it("keeps the person's own current workspace when another address is asked about", async () => {

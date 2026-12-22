@@ -132,6 +132,7 @@ export class WebhookManual {
       return {
         eventId: source.eventId,
         eventType: source.eventType,
+        eventSeq: source.eventSeq,
         origin: 'redeliver',
         attempt: (last?.attempt ?? source.attempt) + 1,
       };
@@ -145,7 +146,12 @@ export class WebhookManual {
   private async queue(
     userId: string,
     webhookId: string,
-    plan: (tx: Transaction) => Promise<Pick<WebhookDeliveryRow, 'eventId' | 'eventType' | 'origin' | 'attempt'>>,
+    plan: (
+      tx: Transaction,
+    ) => Promise<
+      Pick<WebhookDeliveryRow, 'eventId' | 'eventType' | 'origin' | 'attempt'> &
+        Partial<Pick<WebhookDeliveryRow, 'eventSeq'>>
+    >,
   ): Promise<WebhookDelivery> {
     return this.database.transaction(async (tx) => {
       const actor = await this.webhooks.ownerActor(tx, userId);

@@ -13,6 +13,7 @@ import { CONFIG, type Config } from '../config/config.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
 import { type NewWebhookRow, type WebhookRow, webhook, workspaceCounter } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
+import { WebhookDelivery } from './webhook-delivery.service.js';
 import { createWebhookSecret, encryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 import { webhookUrlProblem } from './webhook-url.js';
 
@@ -51,6 +52,7 @@ export class WebhookService {
   constructor(
     private readonly database: Database,
     private readonly permissions: PermissionService,
+    private readonly delivery: WebhookDelivery,
     @Inject(WEBHOOK_SECRET_KEY) private readonly key: Buffer,
     @Inject(CONFIG) config: Config,
   ) {
@@ -101,7 +103,8 @@ export class WebhookService {
   /**
    * `PATCH /api/webhooks/{webhookId}`: the url, the events, the team (`null` for the whole workspace) and `enabled`.
    * Turning it on clears the reason the server turned it off; turning it off by hand leaves no reason. Turning on a
-   * webhook whose creator is no longer an owner makes the signed-in owner its creator (#527).
+   * webhook whose creator is no longer an owner makes the signed-in owner its creator (#527). Turning it off by hand keeps
+   * what already waits to be sent, for when it is turned on again (#584).
    */
   async update(userId: string, webhookId: string, input: UpdateWebhook): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
@@ -109,11 +112,16 @@ export class WebhookService {
       const url = input.url === undefined ? undefined : this.canonicalUrl(input.url);
       const current = await this.lock(tx, actor, webhookId);
       if (input.teamId) await this.permissions.assertCanSeeTeam(tx, actor, input.teamId);
+      if (input.enabled === false && current.enabled) await this.delivery.queueBeforePause(tx, webhookId);
       // A webhook turned back on sends what happens from then on: what happened while it was off is not replayed.
       const resumed = input.enabled === true && !current.enabled;
       // #527: the owner who revives a webhook that lost its creator becomes its creator, so it acts with their
       // visibility from the first event on. Without that the delivery job would turn it off again within 10 seconds.
       const adopted = resumed && (await this.lostCreator(tx, current));
+      // What waited when the server turned it off, or for a maker who is no longer an owner, is not sent.
+      if (resumed && (adopted || current.disabledReason !== null)) await this.delivery.giveUpWaiting(tx, webhookId);
+      // Another address, or a fresh start: a `429`'s wait and the slowness were about what was there before.
+      const startsAfresh = resumed || (url !== undefined && url !== current.url);
       const [row] = await tx
         .update(webhook)
         .set({
@@ -123,6 +131,7 @@ export class WebhookService {
           ...(input.enabled !== undefined && { enabled: input.enabled, disabledReason: null }),
           ...(resumed && { changeSeq: await this.currentSeq(tx, actor.workspaceId), consecutiveFailures: 0 }),
           ...(adopted && { createdBy: userId }),
+          ...(startsAfresh && { heldUntil: null, limitedSince: null, slow: false }),
         })
         .where(eq(webhook.id, webhookId))
         .returning();
@@ -151,7 +160,9 @@ export class WebhookService {
   async takeOver(userId: string, webhookId: string): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
       const actor = await this.ownerActor(tx, userId);
-      await this.lock(tx, actor, webhookId);
+      const current = await this.lock(tx, actor, webhookId);
+      // As when it is turned on: what waited for a maker who is no longer an owner is not sent with another's eyes.
+      if (!current.enabled && (await this.lostCreator(tx, current))) await this.delivery.giveUpWaiting(tx, webhookId);
       const [row] = await tx.update(webhook).set({ createdBy: userId }).where(eq(webhook.id, webhookId)).returning();
       if (!row) throw new NotFoundException();
       this.logger.log(`webhook ${row.id} taken over`);

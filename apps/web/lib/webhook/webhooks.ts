@@ -167,7 +167,7 @@ export function outcomeText(
     case 'delivered':
       return `Delivered${delivery.statusCode ? ` (${delivery.statusCode})` : ''}`;
     case 'waiting':
-      return 'Waiting';
+      return delivery.statusCode === 429 ? 'Waiting: the receiver asked to slow down' : 'Waiting';
     case 'skipped':
       return `Not sent: ${skipText(delivery.error)}`;
     case 'failed':

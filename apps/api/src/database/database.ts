@@ -1,8 +1,10 @@
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { CONFIG, type Config } from '../config/config.js';
+import { migrationsFolder } from './migrate.js';
 import * as schema from './schema.js';
 
 /** The Drizzle client with the whole schema. */
@@ -52,12 +54,17 @@ export function trackConnections(pool: pg.Pool): { end(): Promise<void> } {
   };
 }
 
+/** PostgreSQL's `undefined_table`: nothing has ever been migrated. */
+const UNDEFINED_TABLE = '42P01';
+
 /** The connection pool and the Drizzle client on top of it. */
 @Injectable()
 export class Database implements OnApplicationShutdown {
   private readonly connections: pg.Pool | null;
   private readonly tracked: { end(): Promise<void> } | null;
   private readonly client: Db | null;
+  /** When each migration shipped with this build was generated, which is how Drizzle records an applied one. */
+  private shipped: number[] | undefined;
 
   constructor(@Inject(CONFIG) config: Config) {
     // Configuration makes DATABASE_URL required in production.
@@ -93,6 +100,24 @@ export class Database implements OnApplicationShutdown {
     if (!this.connections) return 'not-configured';
     await this.connections.query('select 1');
     return 'ok';
+  }
+
+  /**
+   * Whether every migration in `migrations` is recorded as applied. Extra records (an older build after a rollback)
+   * don't count against it. Never throws: the health check must not fail because of this.
+   */
+  async migrationState(): Promise<'current' | 'pending' | 'unknown'> {
+    if (!this.connections) return 'unknown';
+    try {
+      this.shipped ??= readMigrationFiles({ migrationsFolder }).map((migration) => migration.folderMillis);
+      const { rows } = await this.connections.query<{ created_at: string }>(
+        'select created_at from drizzle.__drizzle_migrations',
+      );
+      const applied = new Set(rows.map((row) => Number(row.created_at)));
+      return this.shipped.every((when) => applied.has(when)) ? 'current' : 'pending';
+    } catch (error) {
+      return (error as { code?: unknown }).code === UNDEFINED_TABLE ? 'pending' : 'unknown';
+    }
   }
 
   /**

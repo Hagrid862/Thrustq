@@ -68,7 +68,7 @@ jobs:
       - name: Build and start the production images
         run: docker compose -f compose.smoke.yaml up -d --build --wait
       - name: The web app reaches the API and the database
-        run: curl --fail --silent http://127.0.0.1:3100/api/health | grep '"database":"ok"'
+        run: curl --fail --silent http://127.0.0.1:3100/api/health | grep '"database":"ok","migrations":"current"'
       - name: Web pages carry a nonce-based Content Security Policy and the security headers
         run: |
           curl --silent --head http://127.0.0.1:3100/sign-in | tr -d '\r' | tee web-headers.txt

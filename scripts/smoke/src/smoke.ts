@@ -1,5 +1,6 @@
 import {
   currentUserSchema,
+  type Health,
   healthSchema,
   parsePullResponse,
   SYNC_PROTOCOL_VERSION,
@@ -173,12 +174,22 @@ export async function runSmoke(settings: Settings, deps: Dependencies): Promise<
     deps.report?.(result);
   };
 
+  // Read by `health`, judged by `migrations`: one request answers both.
+  let migrations: Health['migrations'] | null = null;
+
   await run('health', async () => {
     const response = await call(new URL('/api/health', baseUrl));
     if (response.status !== 200) throw new CheckFailure(`GET /api/health: HTTP ${response.status}, expected 200`);
     const health = parse(healthSchema, await json(response, 'GET /api/health'), 'GET /api/health');
+    migrations = health.migrations;
     if (health.database !== 'ok') throw new CheckFailure(`database is ${health.database}, expected ok`);
     return 'HTTP 200, database ok';
+  });
+
+  await run('migrations', async () => {
+    if (migrations === null) throw new Skipped('there is no health answer to read it from');
+    if (migrations !== 'current') throw new CheckFailure(`migrations are ${migrations}, expected current`);
+    return 'every migration of the running API is applied';
   });
 
   await run('web', async () => {

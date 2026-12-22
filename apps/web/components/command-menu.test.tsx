@@ -194,8 +194,9 @@ describe('CommandMenu', () => {
     it('replaces the list with the step, puts a chip in the input and renames the input', async () => {
       await enterStep();
       expect(options().map((option) => option.textContent)).toEqual(['TriageWeb', 'SecurityWeb']);
-      const chip = within(menu()).getByRole('button', { name: 'Back' });
+      const chip = within(menu()).getByRole('button', { name: /, back$/ });
       expect(chip.textContent).toBe('Move to project');
+      expect(chip.getAttribute('aria-label')).toBe('Move to project, back');
       expect(input().getAttribute('placeholder')).toBe('Find a project…');
       expect(input().getAttribute('aria-label')).toBe('Move to project, Find a project…');
       expect(screen.getByRole('listbox').getAttribute('aria-label')).toBe('Move to project');
@@ -227,18 +228,18 @@ describe('CommandMenu', () => {
     it('goes back one step with Esc, with Backspace on an empty query and with the chip, then Esc closes', async () => {
       const { user } = await enterStep();
       await user.keyboard('{Escape}');
-      expect(within(menu()).queryByRole('button', { name: 'Back' })).toBeNull();
+      expect(within(menu()).queryByRole('button', { name: /, back$/ })).toBeNull();
       expect(options()).toHaveLength(4);
 
       await user.keyboard('{ArrowDown}{ArrowDown}{Enter}x');
       // Backspace first deletes the text, and only an empty query goes back.
       await user.keyboard('{Backspace}');
-      expect(within(menu()).getByRole('button', { name: 'Back' })).toBeTruthy();
+      expect(within(menu()).getByRole('button', { name: /, back$/ })).toBeTruthy();
       await user.keyboard('{Backspace}');
-      expect(within(menu()).queryByRole('button', { name: 'Back' })).toBeNull();
+      expect(within(menu()).queryByRole('button', { name: /, back$/ })).toBeNull();
 
       await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
-      await user.click(within(menu()).getByRole('button', { name: 'Back' }));
+      await user.click(within(menu()).getByRole('button', { name: /, back$/ }));
       expect(options()).toHaveLength(4);
       expect(document.activeElement).toBe(input());
 

@@ -68,7 +68,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
 const titles = () => optionTexts(screen.queryByRole('listbox') ?? document.body);
-const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: 'Back' })?.textContent;
+const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: /, back$/ })?.textContent;
 const said = () => getAnnouncements().map((entry) => entry.text);
 
 /** Opens the step of `command` and searches `text`. */

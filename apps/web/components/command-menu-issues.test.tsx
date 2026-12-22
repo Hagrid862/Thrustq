@@ -168,7 +168,7 @@ describe('search with / (F11)', () => {
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
     expect(options()).toHaveLength(0);
     // It is the first level: there is no chip to leave, and Esc is "Close".
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /, back$/ })).toBeNull();
     expect(screen.getByText('Close')).toBeTruthy();
   });
 
@@ -221,7 +221,7 @@ describe('search with / (F11)', () => {
     const row = screen.getByRole('option', { name: /Search issues/ });
     expect(row.getAttribute('aria-keyshortcuts')).toBe('/');
     await user.click(row);
-    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /, back$/ })).toBeTruthy();
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
     await user.keyboard('login');
     expect(titles()).toEqual(['WEB-1Fix the login']);
@@ -242,7 +242,7 @@ describe('search with / (F11)', () => {
     await open(user);
     await user.keyboard('search results{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-3');
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /, back$/ })).toBeNull();
   });
 
   it('finds an issue by an old ID, shows "moved to" and opens it by its current ID', async () => {

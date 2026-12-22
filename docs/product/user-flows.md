@@ -307,7 +307,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 1. `[CMDK]` opens. Empty query shows context actions first (for the selected issue: set status, assign, move to project…), then navigation.
 2. Typing matches: actions, issues (by ID or title), projects, teams.
 3. `Enter` runs the action or opens the item. Actions that need a value continue in the same menu (e.g. "Set status" → status list); the step shows as a chip in the input.
-4. `Esc` closes, or goes back one step. Clicking the step chip (×, "Back") or `Backspace` on an empty query also goes back one step; clicking outside, on the scrim, closes.
+4. `Esc` closes, or goes back one step. Clicking the step chip (×, "<step>, back") or `Backspace` on an empty query also goes back one step; clicking outside, on the scrim, closes.
 
 Typing "copy" with an issue selected or open lists Copy issue ID, Copy link and Copy prompt (F18).
 

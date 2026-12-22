@@ -233,6 +233,8 @@ describe('MembersPage', () => {
       button.focus();
       await user.keyboard('{Enter}');
       await screen.findByRole('menu', { name: 'Role of Ben' });
+      // Opened with the keyboard, the first row that can be picked is active, a moment after the menu appears.
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Owner'));
       // "Member" is Ben's own role and disabled: the arrows skip it.
       await user.keyboard('{ArrowDown}');
       expect(document.activeElement?.textContent).toBe('Owner');
@@ -314,7 +316,7 @@ describe('MembersPage', () => {
     it('starts on Cancel, waits for the numbers, then removes with workspace_member.remove', async () => {
       const { user, mutate } = renderPage();
       const dialog = await openDialog(user);
-      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
       await within(dialog).findByText(/will lose access to 3 private projects/);
       await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
       expect(mutate).toHaveBeenCalledWith('workspace_member.remove', { user_id: BEN });
@@ -374,7 +376,9 @@ describe('MembersPage', () => {
       act(() => fake.setStatus({ ...IDLE, state: 'offline' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(toast).toHaveBeenCalledWith('Ben will be removed when the connection is back.');
-      expect(document.activeElement).toBe(within(row('Ben')).getByRole('button', { name: 'More for Ben' }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(row('Ben')).getByRole('button', { name: 'More for Ben' })),
+      );
     });
 
     it('closes with another notice when sync stops after Confirm, which never answers', async () => {
@@ -428,7 +432,8 @@ describe('MembersPage', () => {
       const more = within(row('Ben')).getByRole('button', { name: 'More for Ben' });
       more.focus();
       await user.keyboard('{Enter}');
-      // Change role is first; Remove Ben is behind the divider.
+      // Change role is first and takes the focus a moment after the menu appears; Remove Ben is behind the divider.
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Change role'));
       await user.keyboard('{ArrowDown}');
       expect(document.activeElement?.textContent).toBe('Remove Ben');
       await user.keyboard('{Enter}');
@@ -437,7 +442,7 @@ describe('MembersPage', () => {
       await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 3000 });
-      expect(document.activeElement).toBe(more);
+      await waitFor(() => expect(document.activeElement).toBe(more));
       expect(mutate).not.toHaveBeenCalled();
     });
 

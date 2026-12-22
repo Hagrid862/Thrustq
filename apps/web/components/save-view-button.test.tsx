@@ -63,7 +63,9 @@ describe('SaveViewButton', () => {
     expect(screen.queryByRole('button', { name: 'Save view' })).toBeNull();
     cleanup();
     open('?status=todo');
-    const buttons = within(screen.getByRole('list', { name: 'Filters' }).parentElement as HTMLElement)
+    // The chips sit in a box of their own; the buttons are beside it, in the bar.
+    const bar = screen.getByRole('list', { name: 'Filters' }).parentElement?.parentElement as HTMLElement;
+    const buttons = within(bar)
       .getAllByRole('button')
       .map((button) => button.textContent);
     expect(buttons.slice(-2)).toEqual(['Save view', 'Clear filters']);

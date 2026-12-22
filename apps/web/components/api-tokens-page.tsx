@@ -34,6 +34,9 @@ type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; t
 
 const TITLE = 'API tokens';
 
+/** The dialog can't be closed while a token is being made. With no answer after this long it can, and the request stays out. */
+const CREATE_TIMEOUT_MS = 30_000;
+
 /** The guide, for the empty state: the file in the repository, which is where the docs live. */
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/api-tokens.md';
 
@@ -72,10 +75,11 @@ export function ApiTokensPage() {
     return () => controller.abort();
   }, [attempt]);
 
+  // A token whose answer came late can be in the list already, from the read after the wait.
   const added = (token: ApiToken) =>
     setState((current) => ({
       status: 'ready',
-      tokens: [token, ...(current.status === 'ready' ? current.tokens : [])],
+      tokens: [token, ...(current.status === 'ready' ? current.tokens.filter((other) => other.id !== token.id) : [])],
     }));
   const removed = (id: string) =>
     setState((current) =>
@@ -111,7 +115,13 @@ export function ApiTokensPage() {
           />
         </div>
       </ShellContent>
-      <CreateTokenDialog open={creating} onOpenChange={setCreating} onCreated={added} returnFocus={opener} />
+      <CreateTokenDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={added}
+        onUnknown={() => setAttempt((count) => count + 1)}
+        returnFocus={opener}
+      />
     </>
   );
 }
@@ -120,17 +130,22 @@ type DialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: (token: ApiToken) => void;
+  /** A create that got no answer: the list may be out of date. */
+  onUnknown: () => void;
   returnFocus: RefObject<HTMLElement | null>;
 };
 
-/** `Esc` and the scrim are ignored while the secret is shown: only "Done" closes it. */
-function CreateTokenDialog({ open, onOpenChange, onCreated, returnFocus }: DialogProps) {
-  const revealing = useRef(false);
+/**
+ * `Esc` and the scrim are ignored from the moment the token is being made until "Done": closing while it saves would
+ * leave a token whose secret nobody saw. A request with no answer unlocks it after `CREATE_TIMEOUT_MS`.
+ */
+function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFocus }: DialogProps) {
+  const locked = useRef(false);
   return (
     <Dialog.Root
       open={open}
       onOpenChange={(next, details) => {
-        if (!next && revealing.current) {
+        if (!next && locked.current) {
           details.cancel();
           return;
         }
@@ -148,9 +163,15 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, returnFocus }: Dialo
             levelThree,
             modalMotion,
             'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
-          <CreateTokenSteps revealing={revealing} onClose={() => onOpenChange(false)} onCreated={onCreated} />
+          <CreateTokenSteps
+            locked={locked}
+            onClose={() => onOpenChange(false)}
+            onCreated={onCreated}
+            onUnknown={onUnknown}
+          />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -160,26 +181,31 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, returnFocus }: Dialo
 type Fresh = { token: ApiToken; secret: string };
 
 function CreateTokenSteps({
-  revealing,
+  locked,
   onClose,
   onCreated,
+  onUnknown,
 }: {
-  revealing: RefObject<boolean>;
+  locked: RefObject<boolean>;
   onClose: () => void;
   onCreated: (token: ApiToken) => void;
+  onUnknown: () => void;
 }) {
   // The only place the secret is kept. Unmounting the dialog drops it.
   const [fresh, setFresh] = useState<Fresh | null>(null);
   useEffect(() => {
-    revealing.current = fresh !== null;
+    locked.current = fresh !== null;
     return () => {
-      revealing.current = false;
+      locked.current = false;
     };
-  }, [fresh, revealing]);
+  }, [fresh, locked]);
   if (fresh) return <Reveal fresh={fresh} onDone={onClose} />;
   return (
     <CreateForm
+      locked={locked}
       onCancel={onClose}
+      onUnknown={onUnknown}
+      onLate={onCreated}
       onCreated={(made) => {
         onCreated(made.token);
         setFresh(made);
@@ -188,15 +214,37 @@ function CreateTokenSteps({
   );
 }
 
-function CreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (made: Fresh) => void }) {
+function CreateForm({
+  locked,
+  onCancel,
+  onCreated,
+  onUnknown,
+  onLate,
+}: {
+  locked: RefObject<boolean>;
+  onCancel: () => void;
+  onUnknown: () => void;
+  /** The token was made after the dialog was closed: there is nowhere left to show its secret. */
+  onLate: (token: ApiToken) => void;
+  onCreated: (made: Fresh) => void;
+}) {
   const [name, setName] = useState('');
   const [scope, setScope] = useState<ApiTokenScope>('read');
   const [expiry, setExpiry] = useState<ExpiryValue>('30');
   const [error, setError] = useState<string | undefined>();
   const [note, setNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  /** No answer after `CREATE_TIMEOUT_MS`: the dialog can be closed. */
+  const [stalled, setStalled] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
   const running = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -208,14 +256,37 @@ function CreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: 
       return;
     }
     running.current = true;
+    locked.current = true;
     setBusy(true);
     setError(undefined);
     setNote(undefined);
     const days = EXPIRY_CHOICES.find((choice) => choice.value === expiry)?.days ?? 30;
+    let waited = false;
+    // The server may still make the token, so the request is not aborted: its answer is taken whenever it comes.
+    const timer = setTimeout(() => {
+      waited = true;
+      locked.current = false;
+      setStalled(true);
+      setNote('No answer yet. The token may still be made: if you close this, check the list before you try again.');
+      onUnknown();
+    }, CREATE_TIMEOUT_MS);
     const answer = await createToken({ name: trimmed, scope, expiresInDays: days });
+    clearTimeout(timer);
+    // Closed while the request was out. `locked` may belong to a new form by now, so it is left alone.
+    if (!mounted.current) {
+      if (!answer.ok) return onUnknown();
+      onLate(answer.value.token);
+      toast(`“${answer.value.token.name}” was made after all. Its secret can’t be shown, so revoke it.`);
+      return;
+    }
     running.current = false;
     setBusy(false);
+    setStalled(false);
+    setNote(undefined);
     if (!answer.ok) {
+      locked.current = false;
+      // After a long wait a failure doesn't say that nothing was made.
+      if (waited) onUnknown();
       setNote(troubleText(answer.trouble, 'make the token'));
       return;
     }
@@ -272,7 +343,7 @@ function CreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: 
         </p>
       )}
       <div className="mt-24 flex items-center justify-end gap-8">
-        <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
+        <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
         <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
@@ -337,6 +408,9 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
   );
 }
 
+/** On a phone the last column stays at the right edge, so "Revoke" is in sight while the rest scrolls under it. */
+const stickyActions = 'max-md:sticky max-md:right-0 max-md:bg-surface-panel';
+
 function TokenList({
   state,
   onRetry,
@@ -382,7 +456,8 @@ function TokenList({
     );
   }
   return (
-    <div className="overflow-x-auto">
+    // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
+    <div className="relative overflow-x-auto">
       <table aria-label="Your tokens" className="w-full border-collapse text-left">
         <thead>
           <tr className="text-small-medium text-text-tertiary">
@@ -391,7 +466,7 @@ function TokenList({
                 {heading}
               </th>
             ))}
-            <th scope="col" className="px-12 pb-4">
+            <th scope="col" className={cx('px-12 pb-4', stickyActions)}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -421,7 +496,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
 
   return (
     <tr className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-240 truncate rounded-l-6 px-12 py-8 font-normal">
+      <th scope="row" className="max-w-240 truncate rounded-l-6 px-12 py-8 font-normal max-md:max-w-160">
         {token.name}
       </th>
       <td className="px-12 py-8 text-text-secondary">{scopeLabel(token.scope)}</td>
@@ -430,7 +505,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
       <td className={cx('px-12 py-8', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
         {expiresText(token.expiresAt)}
       </td>
-      <td className="rounded-r-6 px-8 py-4 text-right">
+      <td className={cx('rounded-r-6 px-8 py-4 text-right', stickyActions)}>
         <ConfirmDialog
           tone="danger"
           title={`Revoke “${token.name}”?`}

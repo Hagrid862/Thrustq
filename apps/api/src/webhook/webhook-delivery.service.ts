@@ -1,16 +1,18 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import type { IssueSummary, WebhookDeliveryEvent, WebhookDeliveryOrigin, WebhookEvent } from '@thrustq/shared';
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, min, ne, or, sql } from 'drizzle-orm';
+import {
+  WEBHOOK_EDITOR_NOT_OWNER_REASON,
+  type WebhookDeliveryEvent,
+  type WebhookDeliveryOrigin,
+  type WebhookEvent,
+} from '@thrustq/shared';
+import { and, asc, eq, gt, isNotNull, isNull, lte, min, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock } from '../common/clock.js';
 import type { Config } from '../config/config.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
 import {
   activityEvent,
-  activityEventRef,
   change,
-  issue,
-  project,
   type WebhookRow,
   webhook,
   webhookDelivery,
@@ -25,6 +27,7 @@ import { PermissionService } from '../permission/permission.service.js';
 import { systemResolver } from './ssrf-guard.js';
 import { eventOfKind } from './webhook-events.js';
 import { type LaneCandidate, WebhookLanes } from './webhook-lanes.js';
+import { formerOwners } from './webhook-owners.js';
 import { type WebhookEventSource, type WebhookPayload, WebhookPayloads } from './webhook-payload.js';
 import {
   holdSeconds,
@@ -33,6 +36,7 @@ import {
   WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_RATE_LIMIT_PATIENCE_SECONDS,
 } from './webhook-schedule.js';
+import { eventsOfTeam } from './webhook-scope.js';
 import { decryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 import { type SendRequest, type SendResult, send } from './webhook-sender.js';
 import { signatureHeader } from './webhook-signature.js';
@@ -40,7 +44,8 @@ import { signatureHeader } from './webhook-signature.js';
 // The delivery of webhooks (#443, epic #56, P12, P13). One scheduled job, `webhook.dispatch`, every 10 seconds, on one
 // API instance at a time (`singleton`), in three steps that are each safe to run again:
 //
-//   1. creators: a webhook whose creator is no longer an owner of the workspace is turned off (P12).
+//   1. creators: a webhook whose creator, or whoever last set its address or secret, is no longer an owner of the
+//      workspace is turned off (P12).
 //   2. fan-out: the change log is read after each webhook's cursor (`webhook.change_seq`). Every Activity entry written
 //      since, whose kind is an event the webhook asked for, in the webhook's team, makes a `webhook_delivery` row for
 //      attempt 1, due now. The mutation handlers know nothing about webhooks: the events come from the log after the
@@ -97,6 +102,7 @@ export const WEBHOOK_ATTEMPTS_PER_VISIT = 5;
 export const WEBHOOK_LEASE_SECONDS = 120;
 
 export const REASON_CREATOR_NOT_OWNER = 'The person who made this webhook is no longer an owner of the workspace.';
+export const REASON_EDITOR_NOT_OWNER = WEBHOOK_EDITOR_NOT_OWNER_REASON;
 export const REASON_SECRET_UNREADABLE =
   "The signing secret can't be read any more because the server's key changed. Rotate the secret, then turn the webhook back on.";
 export const reasonTooManyFailures = (limit: number) =>
@@ -218,26 +224,23 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
    * owner's visibility, so when the creator is not a current **owner** of the workspace (removed, left, or made a
    * member), it is turned off. Done by the job rather than on every membership change, so that one place covers every
    * way of losing the role (a demotion, a removal, a workspace the person left) and no membership code knows webhooks.
+   * The same goes for the owner who last set the address or the secret: they chose where it sends.
    */
   private async disableWebhooksOfNonOwners(): Promise<number> {
-    const enabled = await this.database.db
-      .select({ id: webhook.id, workspaceId: webhook.workspaceId, createdBy: webhook.createdBy })
-      .from(webhook)
-      .where(eq(webhook.enabled, true));
+    const enabled = await this.database.db.select().from(webhook).where(eq(webhook.enabled, true));
     let disabled = 0;
     for (const hook of enabled) {
-      if (await this.isOwner(hook)) continue;
-      if (await this.disable(hook.id, REASON_CREATOR_NOT_OWNER, hook.createdBy)) disabled++;
+      if (await this.disableIfNotOwned(hook)) disabled++;
     }
     return disabled;
   }
 
-  private async isOwner(hook: { workspaceId: string; createdBy: string }): Promise<boolean> {
-    const membership = await this.permissions.findMembership(this.database.db, {
-      userId: hook.createdBy,
-      workspaceId: hook.workspaceId,
-    });
-    return membership?.role === 'owner';
+  /** `null` when everybody who answers for the webhook is an owner; else whether this call turned it off. */
+  private async disableIfNotOwned(hook: WebhookRow): Promise<boolean | null> {
+    const former = await formerOwners(this.permissions, this.database.db, hook);
+    if (former.length === 0) return null;
+    const reason = former.includes(hook.createdBy) ? REASON_CREATOR_NOT_OWNER : REASON_EDITOR_NOT_OWNER;
+    return this.disable(hook.id, reason, hook);
   }
 
   // --- 2. Fan-out -------------------------------------------------------------------------------------------------------
@@ -303,14 +306,11 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
         .select({
           eventId: activityEvent.id,
           kind: activityEvent.kind,
-          teamId: project.teamId,
           // The entry's first change row: what orders the events for the receiver.
           seq: sql<number>`min(${change.seq})`.mapWith(Number),
         })
         .from(change)
         .innerJoin(activityEvent, eq(activityEvent.id, change.entityId))
-        .innerJoin(issue, eq(issue.id, activityEvent.issueId))
-        .innerJoin(project, eq(project.id, issue.projectId))
         .where(
           and(
             eq(change.workspaceId, hook.workspaceId),
@@ -321,13 +321,13 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
             sql`${change.createdAt} = ${activityEvent.createdAt}`,
           ),
         )
-        .groupBy(activityEvent.id, activityEvent.kind, project.teamId)
+        .groupBy(activityEvent.id, activityEvent.kind)
         .orderBy(sql`min(${change.seq})`);
       const wanted = rows.flatMap((row) => {
         const type = eventOfKind(row.kind);
         return type && hook.events.includes(type) ? [{ ...row, type }] : [];
       });
-      const inScope = hook.teamId ? await this.inTeamScope(tx, hook.teamId, wanted) : wanted;
+      const inScope = hook.teamId ? await eventsOfTeam(tx, hook.teamId, wanted) : wanted;
       if (inScope.length > 0) {
         const now = this.clock.now();
         await tx
@@ -394,37 +394,6 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
             and ${webhookDelivery.deliveredAt} is null)`,
         ),
       );
-  }
-
-  /**
-   * The events of a team's webhook: an event about an issue that is now in the team, and a move whose old project was in
-   * the team (so the receiver learns an issue left). Nothing about any other team.
-   */
-  private async inTeamScope<T extends { eventId: string; type: WebhookEvent; teamId: string }>(
-    tx: Transaction,
-    teamId: string,
-    rows: readonly T[],
-  ): Promise<T[]> {
-    const movedFromTeam = new Set<string>();
-    const moves = rows.filter((row) => row.type === 'issue.moved' && row.teamId !== teamId);
-    if (moves.length > 0) {
-      const from = await tx
-        .select({ eventId: activityEventRef.activityEventId })
-        .from(activityEventRef)
-        .innerJoin(project, eq(project.id, activityEventRef.projectId))
-        .where(
-          and(
-            inArray(
-              activityEventRef.activityEventId,
-              moves.map((row) => row.eventId),
-            ),
-            eq(activityEventRef.side, 'from'),
-            eq(project.teamId, teamId),
-          ),
-        );
-      for (const row of from) movedFromTeam.add(row.eventId);
-    }
-    return rows.filter((row) => row.teamId === teamId || movedFromTeam.has(row.eventId));
   }
 
   // --- 3. Send ----------------------------------------------------------------------------------------------------------
@@ -558,10 +527,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
       } else await this.close(delivery, 'skipped:webhook_disabled');
       return null;
     }
-    if (!(await this.isOwner(hook))) {
-      await this.disable(hook.id, REASON_CREATOR_NOT_OWNER, hook.createdBy);
-      return null;
-    }
+    if ((await this.disableIfNotOwned(hook)) !== null) return null;
     const secret = decryptWebhookSecret(this.key, hook.id, hook.secretEncrypted);
     if (secret === null) {
       await this.disable(hook.id, REASON_SECRET_UNREADABLE);
@@ -611,32 +577,8 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     }
     const source = await this.eventOf(delivery.eventId, delivery.eventType, delivery.eventSeq);
     if (!source) return { skipped: 'gone' };
-    const built = await this.payloads.build(hook.createdBy, hook.workspaceId, source);
-    if ('skipped' in built) return built;
-    if (hook.teamId && !(await this.stillForTeam(hook.teamId, source, built.payload))) return { skipped: 'left_team' };
-    return built.payload;
-  }
-
-  /**
-   * Whether a team's webhook may still be sent what was built: the issue it shows is in the team now, or the event is the
-   * move that took it out of the team. An event can wait long (a retry, a pause, a `429`), and the issue move on.
-   */
-  private async stillForTeam(teamId: string, source: WebhookEventSource, payload: WebhookPayload): Promise<boolean> {
-    // The project of the issue as it is about to be sent, so nothing can move between the check and the request.
-    const { issue: sent } = payload.data as { issue: IssueSummary };
-    const [now] = await this.database.db
-      .select({ teamId: project.teamId })
-      .from(project)
-      .where(eq(project.id, sent.project.id));
-    if (now?.teamId === teamId) return true;
-    if (source.type !== 'issue.moved') return false;
-    const ends = await this.database.db
-      .select({ side: activityEventRef.side, teamId: project.teamId })
-      .from(activityEventRef)
-      .innerJoin(project, eq(project.id, activityEventRef.projectId))
-      .where(eq(activityEventRef.activityEventId, source.id));
-    const inTeam = (side: 'from' | 'to') => ends.find((end) => end.side === side)?.teamId === teamId;
-    return inTeam('from') && !inTeam('to');
+    const built = await this.payloads.build(hook.createdBy, hook.workspaceId, source, hook.teamId);
+    return 'skipped' in built ? built : built.payload;
   }
 
   private async eventOf(eventId: string, type: WebhookEvent, seq: number | null): Promise<WebhookEventSource | null> {
@@ -740,10 +682,10 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
   /**
    * Turns the webhook off with a reason, gives up what was waiting for it, and emails the owners. Returns false when it
    * was not enabled any more (nothing is done and nobody is emailed twice). A webhook turned off by the server keeps
-   * its `disabled_reason` until an owner turns it back on. With `creator`, only while that person is still its creator:
-   * an owner may have taken it over since the caller read it (#527).
+   * its `disabled_reason` until an owner turns it back on. With `asRead`, only while the same people answer for it: an
+   * owner may have taken it over, or changed its address or secret, since the caller read it (#527).
    */
-  private async disable(webhookId: string, reason: string, creator?: string): Promise<boolean> {
+  private async disable(webhookId: string, reason: string, asRead?: WebhookRow): Promise<boolean> {
     const hook = await this.database.transaction(async (tx) => {
       const [row] = await tx
         .update(webhook)
@@ -752,7 +694,9 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
           and(
             eq(webhook.id, webhookId),
             eq(webhook.enabled, true),
-            creator ? eq(webhook.createdBy, creator) : undefined,
+            asRead && eq(webhook.createdBy, asRead.createdBy),
+            asRead && sql`${webhook.urlSetBy} is not distinct from ${asRead.urlSetBy}`,
+            asRead && sql`${webhook.secretSetBy} is not distinct from ${asRead.secretSetBy}`,
           ),
         )
         .returning();

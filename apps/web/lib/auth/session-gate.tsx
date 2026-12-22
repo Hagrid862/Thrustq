@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { registerShellWorker } from '../offline/register';
 import { safeReportError } from '../report-error';
+import { askAndForgetOthers, tellDiscarded } from './forget-others';
 import { signInRoute } from './return-to';
 import { retryPendingSignOut } from './sign-out';
 import { onSignedOutElsewhere } from './sign-out-state';
@@ -30,11 +31,12 @@ const hasNoWorkspace = (me: unknown) =>
 
 /**
  * `GET /api/auth/me`: a 401 sends the person to sign-in, back to this page afterwards (`redirectToSignIn`). A session
- * an offline sign-out couldn't revoke is revoked first (`retryPendingSignOut`), so the answer is that 401.
+ * an offline sign-out couldn't revoke is revoked first (`retryPendingSignOut`), so the answer is that 401. An answer
+ * deletes what this browser keeps of anyone else (`forgetOthers`) before it is returned.
  */
 export async function checkSession() {
   await retryPendingSignOut();
-  return api('get', '/api/auth/me');
+  return askAndForgetOthers(() => api('get', '/api/auth/me'));
 }
 
 /**
@@ -56,9 +58,11 @@ export function SessionGate({
     check().then(
       (me) => {
         if (!active) return;
-        if (hasNoWorkspace(me)) navigate('/');
+        if (hasNoWorkspace(me)) return navigate('/');
+        // What was deleted here unsent, by this check or before the page that led here.
+        tellDiscarded();
         // Signed in, in a workspace: from now on a reload opens this app without the network (#457).
-        else keepShell();
+        keepShell();
       },
       (error: unknown) => {
         // Signed out is handled by the client. Offline or a server error must not lock the person out.

@@ -31,7 +31,7 @@ The free plan has 5,000 errors a month for the whole organization. What one runn
 | --- | --- | --- |
 | API | 20, each kind of error once | 50 |
 | Web server | 10, each kind of error once | 20 |
-| Browser tunnel | 30 requests, 10 from one address | 60 |
+| Browser tunnel | 30 events; 10 requests from one address | 60 events |
 
 The browser also sends each error once per session and at most 5 per page load, and skips requests with no answer, chunks that did not load, aborts, errors thrown on the server, 401, 404 and 5xx answers from the API. Two errors are the same kind when the type, the message after cleaning and the line that threw match.
 
@@ -39,7 +39,7 @@ The limits are counted in memory, so they start again after every restart and de
 
 ### The browser's tunnel
 
-The browser posts to `/error_tunnel` on the app's own origin, so the Content Security Policy stays `connect-src 'self'`. The web server counts the request against the limits, then takes the error event out, scrubs it again and sends it to its own project only. The Sentry SDK is loaded on the first error, not with the page. Stack traces from the browser name the built (minified) files: source maps are not uploaded.
+The browser posts to `/error_tunnel` on the app's own origin, so the Content Security Policy stays `connect-src 'self'`. The web server takes the error event out, scrubs it again and sends it to its own project only. It reads at most 10 requests an hour from one address (one /64 of IPv6 is one address), and at most 64 KiB of each. The limits for everyone count only error events about to be sent (an event id and an exception or a message). The Sentry SDK is loaded on the first error, not with the page. Stack traces from the browser name the built (minified) files: source maps are not uploaded.
 
 ### Test error
 

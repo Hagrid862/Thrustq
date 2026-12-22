@@ -9,7 +9,7 @@ import { signInRequest, user } from '../database/schema.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { InvitedAddress } from './invited-address.js';
 import { type NewSession, SessionService } from './session.service.js';
-import { SIGN_IN_CODE_KEY } from './sign-in.service.js';
+import { emailSubject, SIGN_IN_CODE_KEY } from './sign-in.service.js';
 import { hashSignInToken, sameDigest, signInCodeHmac } from './sign-in-secrets.js';
 
 /** What a confirmation did: the answer, and the session to put in the cookie when it signed someone in. */
@@ -21,6 +21,12 @@ export interface SignInConfirmOutcome {
 type Consumed = { email: string; redirectPath: string | null; invitationId: string | null };
 type Refused = Exclude<SignInConfirmResult['status'], 'signed_in' | 'invite_only'>;
 
+/**
+ * Wrong codes of one address in a day (a fixed window, from midnight UTC), over all its emails: after them no code of
+ * that address is taken until the window ends. The link is not affected.
+ */
+const WRONG_CODE_LIMIT: RateLimit = { name: 'sign_in_code:email', limit: 20, windowSeconds: 86_400 };
+
 /** Every new user is created under this lock, so "no user yet" (the first user, D17) is true for one of them only. */
 const NEW_USER_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('sign_in:new_user', 0))`;
 
@@ -31,8 +37,10 @@ const NEW_USER_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('sign_in
  * used by one conditional update (`consumed_at is null and expires_at > now() and attempts < 5`), so of any number of
  * parallel attempts with one email exactly one signs in, and the link and the code stop working together.
  *
- * The code path locks the request's row first. Each guess then waits for the one before it, so a burst of parallel
- * guesses still gets only `SIGN_IN_MAX_CODE_ATTEMPTS` wrong codes before the request is used up.
+ * The code path locks the request's row first. Each code then waits for the one before it, so parallel
+ * requests still get only `SIGN_IN_MAX_CODE_ATTEMPTS` wrong codes before the request is used up. New emails don't
+ * reset the count of `WRONG_CODE_LIMIT`, which is per address: over it a code is answered `expired` and counted
+ * nowhere, so the request stays usable by its link.
  *
  * May the address still sign in? The sign-in request checked it, but things change in 15 minutes: an existing user
  * always may, and a new one only if the address is allowlisted or invited, or if there is still no user at all. New
@@ -120,7 +128,12 @@ export class SignInConfirmService {
       .for('update');
     if (!row) return 'expired';
 
+    // Read and counted under the row's lock, so parallel requests are counted exactly.
+    const subject = emailSubject(input.email);
+    if (await this.rateLimiter.isUsedUp(WRONG_CODE_LIMIT, subject, tx)) return 'expired';
+
     if (!sameDigest(codeHmac, row.codeHmac)) {
+      await this.rateLimiter.hit(WRONG_CODE_LIMIT, subject, tx);
       const [counted] = await tx
         .update(signInRequest)
         .set({ attempts: sql`${signInRequest.attempts} + 1` })

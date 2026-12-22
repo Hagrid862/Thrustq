@@ -64,6 +64,31 @@ describe('the command', () => {
     expect(missing.text).toContain('no Linear team with the key NOPE');
   });
 
+  it('leaves private teams out unless asked, and counts what it left out', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'import-linear-private-'));
+    cpSync(FIXTURES, dir, { recursive: true });
+    for (const name of ['issues-1.json', 'issues-2.json']) {
+      const page = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+      for (const node of page.data.issues.nodes) if (node.team.key === 'MOB') node.team.private = true;
+      writeFileSync(join(dir, name), JSON.stringify(page));
+    }
+    const server = await startFakeLinear({ dir: `${dir}/` });
+    const environment = { ...env(), LINEAR_API_URL: server.url };
+    try {
+      const left = await run(['--mapping', mapping], new FakeThrustq(), environment);
+      expect(left.code).toBe(0);
+      expect(left.text).toContain('Left out: 2 issues (with 1 comment) of private teams (MOB)');
+      expect(left.text).toContain('--include-private-teams');
+      expect(left.fake.issues).toHaveLength(7);
+      expect(left.fake.issues.map((entry) => entry.title)).not.toContain('App crashes on launch');
+      const all = await run(['--mapping', mapping, '--include-private-teams'], new FakeThrustq(), environment);
+      expect(all.fake.issues).toHaveLength(9);
+      expect(all.text).not.toContain('Left out:');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('warns about a mapping entry that no Linear team or project has', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'import-linear-')), 'mapping.json');
     writeFileSync(file, JSON.stringify({ triageTeam: 'Core', projects: { Platform: 'API', Platfrom: 'API' } }));
@@ -211,8 +236,8 @@ describe('an issue that cannot be read', () => {
         : fetch(input, init);
     const fake = new FakeThrustq();
     for (const [argv, expected] of [
-      [[], 'Issues:   8 created'],
-      [['--verify'], 'Checked 8 issues against Linear: all match'],
+      [[], 'Issues:   6 created'],
+      [['--verify'], 'Checked 6 issues against Linear: all match'],
     ] as const) {
       const output: string[] = [];
       const code = await main([...argv, '--mapping', mapping], env(), (line) => output.push(line), {
@@ -222,8 +247,9 @@ describe('an issue that cannot be read', () => {
       });
       expect(code).toBe(1);
       expect(output.join('\n')).toContain(expected);
+      // ENG-5 and ENG-6 would go where ENG-4 is: they are kept out with it.
       expect(output.join('\n')).toMatch(
-        /Could not be read from Linear, so left out \(1\)[\s\S]*\n {2}ENG-4: Linear 404: IssueMore_comments/,
+        /Could not be read from Linear, so left out \(3\)[\s\S]*\n {2}ENG-4: Linear 404: IssueMore_comments[\s\S]*\n {2}ENG-5: left out: which project it belongs in cannot be told[\s\S]*\n {2}ENG-6: left out with its parent ENG-5/,
       );
     }
   });

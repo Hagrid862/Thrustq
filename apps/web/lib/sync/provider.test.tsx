@@ -16,6 +16,7 @@ import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } f
 import { useIssue, useStoreStatus } from '../store/hooks';
 import type { Store } from '../store/store';
 import { type ManualEnvironment, manualEnvironment } from './environment';
+import { markSignIn } from './identity-hint';
 import type { SyncLock } from './lock';
 import {
   SyncProvider,
@@ -233,6 +234,22 @@ describe('SyncProvider', () => {
     await sleep(50);
     expect(await listLocalDatabases()).toEqual([]);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('loads the page again when the change of the hint comes after the deletion it explains', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
+
+    await Dexie.delete(otherTab());
+    await waitFor(() => expect(problem()).toBe('deleted'), slow);
+    expect(navigate).not.toHaveBeenCalled();
+
+    localStorage.removeItem('thrustq:workspace:acme');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'thrustq:workspace:acme' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledOnce(), slow);
   });
 
   it('says nothing when the delete is a sign-out in another tab', async () => {
@@ -581,15 +598,34 @@ describe('SyncProvider', () => {
     expect(await listLocalDatabases()).toEqual([]);
   });
 
-  it("keeps other people's and other workspaces' copies when one is removed", async () => {
+  it("deletes only the removed workspace's database, not one that appeared since", async () => {
     await seedLocalCopy();
-    await seedLocalCopy(BEN);
     writeIdentityHint('acme', ana);
+    // The push waits for the sync lock while Ben's copy appears, after Ana was confirmed.
+    let release = () => {};
+    void lock('held', () => new Promise<void>((resolve) => (release = resolve)));
     pushFailure = removed();
     renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText(/\ssyncing$/)).toBeDefined(), slow);
+    await seedLocalCopy(BEN);
+    release();
     await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/'), slow);
     expect((await listLocalDatabases()).map((database) => database.userId)).toEqual([BEN]);
   }, 20_000);
+
+  it('deletes nothing when someone signs in while it is forgetting the others, and loads again', async () => {
+    await seedLocalCopy(BEN);
+    const names = Dexie.getDatabaseNames.bind(Dexie);
+    const spy = vi.spyOn(Dexie, 'getDatabaseNames').mockImplementationOnce((() => {
+      markSignIn();
+      return names();
+    }) as typeof Dexie.getDatabaseNames);
+    renderProvider(async () => ana);
+    await waitFor(() => expect(navigate).toHaveBeenCalledOnce(), slow);
+    expect((await listLocalDatabases()).map((database) => database.userId)).toEqual([BEN]);
+    expect(opened).toEqual([]);
+    spy.mockRestore();
+  });
 
   it('opens nothing and syncs nothing while a sign-out is running', async () => {
     await seedLocalCopy();

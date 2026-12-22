@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from '@testing-library/react';
-import { formatMention } from '@thrustq/shared';
+import { formatMention, parseMentions } from '@thrustq/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { isCostlyMarkdown } from '../lib/markdown-cost';
 import { slowdown, timeCalibration } from '../lib/testing/budget';
 import { Markdown, safeUrl } from './markdown';
 
@@ -410,11 +411,74 @@ describe('Markdown mentions (P9)', () => {
     expect(container.querySelector('[href]')).toBeNull();
   });
 
+  it('is a chip only when the server tells the person, else the name as text', () => {
+    for (const markdown of [
+      `[x](mention&#58;${ana})`,
+      `[x](mention\\:${ana})`,
+      `[x](<mention:${ana}>)`,
+      `[x](mention:${ana} "title")`,
+      `[x]( mention:${ana})`,
+      `[x][1]\n\n[1]: mention:${ana}`,
+    ]) {
+      expect(parseMentions(markdown), markdown).toEqual([]);
+      const container = mentions(markdown);
+      expect(container.textContent, markdown).toBe('@Ana Smith');
+      expect(container.querySelector('.bg-surface-selected, a, [href]'), markdown).toBeNull();
+      cleanup();
+    }
+  });
+
   it('leaves other links as they were', () => {
     const container = mentions(`[site](https://example.com) and [@Ana](mention:${ana})`);
     const links = container.querySelectorAll('a');
     expect(links).toHaveLength(1);
     expect(links[0]?.getAttribute('rel')).toContain('noopener');
     expect(container.textContent).toBe('site and @Ana Smith');
+  });
+});
+
+describe('very heavy Markdown', () => {
+  afterEach(cleanup);
+
+  const fill = (part: string, length = 100_000) => part.repeat(Math.ceil(length / part.length)).slice(0, length);
+  const shownAsTyped = (markdown: string) => {
+    const container = renderMarkdown(markdown);
+    const shown = container.firstElementChild as HTMLElement;
+    return shown.children.length === 0 && shown.textContent === markdown;
+  };
+
+  it.each([
+    ['lines that continue a list item', `- a\n${fill('b\n')}`],
+    ['lines that continue a quote', `> a\n${fill('  b\n')}`],
+    ['emphasis marks', fill('a*')],
+    ['nested brackets', '['.repeat(50_000) + ']'.repeat(50_000)],
+    ['emphasis in emphasis', `${'*a '.repeat(1_000)}${'a* '.repeat(1_000)}`.trim()],
+    ['links that never close', fill('[a](')],
+    ['footnote marks', fill('[^a]')],
+    ['a wide table with many rows', `${'|a'.repeat(2_000)}|\n${'|-'.repeat(2_000)}|\n${fill('a\n', 20_000)}`],
+    ['the same table in a quote', `> ${'|a'.repeat(500)}|\n> ${'|-'.repeat(500)}|\n${fill('> a\n', 20_000)}`],
+    ['quotes in quotes', fill('>')],
+    ['lists in lists', fill('1. ')],
+    ['deep emphasis', `${'*'.repeat(4_000)}a${'*'.repeat(4_000)}`],
+    ['a fence inside an HTML comment', `<!--\n\n\`\`\`\n-->\n\n- a\n${fill('b\n', 20_000)}`],
+    // Each of these fences is one to the parser too: its closing line must not be taken for an opening.
+    ['text after a fence that follows a line', `text\n\`\`\`\nx\n\n\`\`\`\n${fill('*a_ ')}`],
+    ['text after an indented fence', ` \`\`\`\nx\n\n\`\`\`\n${fill('*a_ ')}`],
+    ['text after a fence in a list', `- \`\`\`\n  x\n\n\`\`\`\ny\n\`\`\`\n\n\`\`\`\n${fill('*a_ ')}`],
+    ['text after a fence behind a byte order mark', `\uFEFF- ~~~\n  x\n\n~~~\ny\n~~~\n\n~~~\n${fill('*a_ ')}`],
+    // A line of no-break spaces is text to the parser, so the paragraph goes on.
+    ['a paragraph with lines of no-break spaces', fill('*a_ *a_ *a_ *a_\n\u00a0\n')],
+  ])('shows %s as typed', (_name, markdown) => {
+    expect(shownAsTyped(markdown)).toBe(true);
+  });
+
+  it.each([
+    ['a long list', fill('- [ ] **one** [link](https://example.com) `code`\n', 20_000)],
+    ['a long log in a fence', `Log:\n\n\`\`\`\n- a\n${fill('[x] *y* b\n', 80_000)}\`\`\`\n\nDone.`],
+    ['long formatted paragraphs', fill('Some words, then **bold** and _more_.\n\n')],
+    ['a log in a fence that opens the text', `\uFEFF\`\`\`\n${fill('[x] *y* b\n', 80_000)}\`\`\``],
+    ['a table', `|a|b|c|\n|-|-|-|\n${fill('|1|2|3|\n', 20_000)}`],
+  ])('still renders %s', (_name, markdown) => {
+    expect(isCostlyMarkdown(markdown)).toBe(false);
   });
 });

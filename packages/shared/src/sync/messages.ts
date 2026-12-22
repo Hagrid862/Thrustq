@@ -33,6 +33,12 @@ export const syncProtocolVersionProbeSchema = z.looseObject({ protocol_version: 
 const protocolVersion = z.literal(SYNC_PROTOCOL_VERSION);
 const uniqueIds = z.array(uuidSchema).refine(isUnique, 'Must be unique');
 
+/**
+ * The header of a push and a pull that names the person the client syncs for. The server answers `401` when the
+ * session is someone else's (sync-protocol.md, "Every request").
+ */
+export const SYNC_USER_HEADER = 'x-thrustq-user';
+
 export const pullRequestSchema = z
   .strictObject({
     protocol_version: protocolVersion,

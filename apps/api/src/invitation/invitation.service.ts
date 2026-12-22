@@ -20,6 +20,7 @@ import { type Invitation as InvitationRow, invitation, type Project, user } from
 import { Jobs } from '../jobs/jobs.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
+import { lockForInvitationUse } from './invitation-access.js';
 import { createInvitationToken, hashInvitationToken } from './invitation-token.js';
 import { sendInvitationEmailJob } from './send-invitation-email.job.js';
 
@@ -99,6 +100,8 @@ export class InvitationService {
     scope: InvitationScope,
     emails: readonly string[],
   ): Promise<CreateEmailInvitationsResult> {
+    // Before the owner check, so that it can't go stale: a demotion waits, or has committed.
+    await lockForInvitationUse(tx, actor.workspaceId);
     await this.permissions.assertOwner(tx, actor);
     const resolved = await this.resolveScope(tx, actor, scope);
     const parsed = emails.map((raw) => ({ raw, result: emailSchema.safeParse(raw) }));
@@ -141,6 +144,7 @@ export class InvitationService {
     await this.rateLimiter.enforce(INVITATION_LIMIT, actor.workspaceId);
     const token = createInvitationToken();
     const row = await this.database.transaction(async (tx) => {
+      await lockForInvitationUse(tx, actor.workspaceId);
       await this.permissions.assertOwner(tx, actor);
       const scope = await this.resolveScope(tx, actor, input);
       const [created] = await tx

@@ -70,6 +70,16 @@ export class RateLimiter {
     if (!result.allowed) throw new RateLimitedException(result.retryAfterSeconds);
   }
 
+  /** Whether `subject` has had all its hits of the current window. Counts nothing, for a limit on failures only. */
+  async isUsedUp(limit: RateLimit, subject: string, client?: Client): Promise<boolean> {
+    const windowStart = sql`date_bin(make_interval(secs => ${limit.windowSeconds}), now(), ${ORIGIN})`;
+    const [row] = await (client ?? this.database.db)
+      .select({ count: rateLimitCounter.count })
+      .from(rateLimitCounter)
+      .where(and(eq(rateLimitCounter.key, `${limit.name}:${subject}`), eq(rateLimitCounter.windowStart, windowStart)));
+    return row !== undefined && row.count >= limit.limit;
+  }
+
   /** Forgets the hits of `subject` in the current window, so it has its whole limit again. */
   async reset(limit: RateLimit, subject: string): Promise<void> {
     const windowStart = sql`date_bin(make_interval(secs => ${limit.windowSeconds}), now(), ${ORIGIN})`;

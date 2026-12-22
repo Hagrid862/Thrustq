@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ApiData } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
-import { endSession } from '../lib/auth/end-session';
-import { signInRoute } from '../lib/auth/return-to';
+import { discardedText, takeDiscarded } from '../lib/auth/forget-others';
 import { checkSession } from '../lib/auth/session-gate';
+import { prepareSignOut, signOut as signOutAndForget } from '../lib/auth/sign-out';
 import { safeReportError } from '../lib/report-error';
 import { routes } from '../lib/routes';
 import type { createWorkspace } from '../lib/workspace/create-workspace';
@@ -15,6 +15,7 @@ import { Delayed } from './delayed';
 import { FirstRunLayout } from './first-run-layout';
 import { SignInInviteOnly } from './sign-in-invite-only';
 import { SignInLayout } from './sign-in-layout';
+import { useSignOut } from './use-sign-out';
 import { WorkspaceCreateForm } from './workspace-create-form';
 
 type Me = ApiData<'get', '/api/auth/me'>;
@@ -32,8 +33,10 @@ type Props = {
   load?: () => Promise<Me>;
   /** For tests. A full page load with `replace`, so Back doesn't return to a screen that is done. */
   navigate?: (path: string) => void;
-  /** For tests. */
-  signOut?: () => Promise<boolean>;
+  /** For tests. Counts what signing out would lose (`prepareSignOut`). */
+  prepare?: typeof prepareSignOut;
+  /** For tests. Deletes what is local, ends the session and opens sign-in (`signOut`). */
+  signOut?: typeof signOutAndForget;
   /** For tests. */
   create?: typeof createWorkspace;
 };
@@ -45,11 +48,21 @@ const replace = (path: string) => window.location.replace(path);
  * never sees anything else here; someone who may create one gets `[WS-CREATE]`; everyone else the invite-only state.
  * Signed out, the API client sends them to sign-in. Nothing is drawn until the answer is there, so no screen flashes.
  */
-export function StartScreen({ load = checkSession, navigate = replace, signOut = endSession, create }: Props) {
+export function StartScreen({
+  load = checkSession,
+  navigate = replace,
+  prepare = prepareSignOut,
+  signOut = signOutAndForget,
+  create,
+}: Props) {
   const [state, setState] = useState<State>({ kind: 'checking' });
   const [attempt, setAttempt] = useState(0);
-  const [signOutError, setSignOutError] = useState<string>();
-  const leaving = useRef(false);
+  const [discarded, setDiscarded] = useState(0);
+  // The same sign-out as in the workspace menu (F21): nothing of this person stays for the next one.
+  const { start: changeEmail, dialog } = useSignOut({
+    prepare,
+    perform: (engine) => signOut(engine, { navigate }),
+  });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks again after "Try again".
   useEffect(() => {
@@ -57,8 +70,13 @@ export function StartScreen({ load = checkSession, navigate = replace, signOut =
     load().then(
       ({ user, workspace, canCreateWorkspace }) => {
         if (!active) return;
-        if (workspace) navigate(routes.myIssues(workspace.slug));
-        else setState({ kind: canCreateWorkspace ? 'create' : 'invite-only', email: user.email });
+        if (workspace) {
+          navigate(routes.myIssues(workspace.slug));
+          return;
+        }
+        const count = takeDiscarded();
+        if (count > 0) setDiscarded(count);
+        setState({ kind: canCreateWorkspace ? 'create' : 'invite-only', email: user.email });
       },
       (error: unknown) => {
         if (!active) return;
@@ -74,22 +92,10 @@ export function StartScreen({ load = checkSession, navigate = replace, signOut =
     };
   }, [load, navigate, attempt]);
 
-  async function changeEmail() {
-    if (leaving.current) return;
-    leaving.current = true;
-    setSignOutError(undefined);
-    if (await signOut()) {
-      navigate(signInRoute);
-      return;
-    }
-    leaving.current = false;
-    setSignOutError("Couldn't sign out. Check your connection and try again.");
-  }
-
   // Always in the page, so a screen reader announces the message as it appears.
-  const signOutAlert = (
+  const lost = (
     <p role="alert" className="text-small text-danger-text empty:hidden">
-      {signOutError}
+      {discarded > 0 && discardedText(discarded)}
     </p>
   );
 
@@ -112,9 +118,10 @@ export function StartScreen({ load = checkSession, navigate = replace, signOut =
               <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
                 Use a different email
               </Button>
-              {signOutAlert}
+              {lost}
             </div>
           </div>
+          {dialog}
         </FirstRunLayout>
       );
     case 'invite-only':
@@ -122,8 +129,9 @@ export function StartScreen({ load = checkSession, navigate = replace, signOut =
         <SignInLayout>
           <div className="flex flex-col gap-16">
             <SignInInviteOnly email={state.email} onChangeEmail={changeEmail} />
-            {signOutAlert}
+            {lost}
           </div>
+          {dialog}
         </SignInLayout>
       );
     case 'unreachable':

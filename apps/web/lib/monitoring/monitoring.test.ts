@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
 import { shouldReport } from './should-report';
-import { createTunnel, ingestUrl, MAX_ENVELOPE_BYTES, TUNNEL_LIMITS } from './tunnel';
+import { addressKey, createTunnel, ingestUrl, MAX_ENVELOPE_BYTES, TUNNEL_LIMITS } from './tunnel';
 
 const apiError = (status: number, code: 'unauthorized' | 'not_found' | 'network_error' | 'conflict') =>
   new ApiRequestError('no', { code, status });
@@ -29,11 +29,12 @@ describe('shouldReport', () => {
 
 describe('error tunnel', () => {
   const dsn = 'https://public@o1.ingest.de.sentry.io/2';
+  const eventId = 'e1'.repeat(16);
   const envelope = [
-    JSON.stringify({ event_id: 'e1', dsn: 'https://other@evil.example.com/9' }),
+    JSON.stringify({ event_id: eventId, dsn: 'https://other@other.example.com/9' }),
     JSON.stringify({ type: 'event' }),
     JSON.stringify({
-      event_id: 'e1',
+      event_id: eventId,
       request: { headers: { cookie: 'secret' } },
       exception: { values: [{ type: 'Error', value: 'anna@example.com' }] },
     }),
@@ -100,6 +101,64 @@ describe('error tunnel', () => {
       duplex: 'half',
     } as RequestInit);
     expect((await tunnel(chunked)).status).toBe(413);
+  });
+
+  const item = (event: unknown) => ['{}', '{"type":"event"}', JSON.stringify(event)].join('\n');
+  const exception = { values: [{ type: 'Error', value: 'x' }] };
+
+  it.each([
+    ['an empty object', item({})],
+    ['an array', item([])],
+    ['no id', item({ exception })],
+    ['an id that is not one', item({ event_id: 'e1', exception })],
+    ['nothing about an error', item({ event_id: eventId })],
+    ['no exception values', item({ event_id: eventId, exception: { values: [] } })],
+    [
+      'an event after more items than a browser sends',
+      `{}\n${'{"type":"session"}\n{}\n'.repeat(4)}${item({ event_id: eventId, exception }).slice(3)}`,
+    ],
+  ])('refuses %s', async (_name, body) => {
+    const send = vi.fn<typeof fetch>(async () => new Response());
+    expect((await createTunnel({ dsn, send })(post(body))).status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('counts only what it forwards against the shared limits', async () => {
+    const send = vi.fn<typeof fetch>(async () => new Response());
+    const tunnel = createTunnel({ dsn, send });
+    const tooLarge = 'x'.repeat(MAX_ENVELOPE_BYTES + 1);
+    for (let index = 0; index < TUNNEL_LIMITS.daily; index++) {
+      expect((await tunnel(from(`junk${index}`, 'junk'))).status).toBe(400);
+      expect((await tunnel(from(`empty${index}`, item({})))).status).toBe(400);
+      expect((await tunnel(from(`large${index}`, tooLarge))).status).toBe(413);
+    }
+    for (let index = 0; index < TUNNEL_LIMITS.hourly; index++) {
+      expect((await tunnel(from(`real${index}`))).status).toBe(200);
+    }
+    expect((await tunnel(from('one-more'))).status).toBe(429);
+    expect(send).toHaveBeenCalledTimes(TUNNEL_LIMITS.hourly);
+  });
+
+  it('counts one IPv6 /64 as one address', async () => {
+    const tunnel = createTunnel({ dsn, send: vi.fn<typeof fetch>(async () => new Response()) });
+    for (let index = 0; index < TUNNEL_LIMITS.perAddress; index++) {
+      expect((await tunnel(from(`2001:db8:1:2::${index + 1}`, 'junk'))).status).toBe(400);
+    }
+    expect((await tunnel(from('2001:0DB8:0001:0002:ffff:ffff:ffff:ffff'))).status).toBe(429);
+    expect((await tunnel(from('2001:db8:1:3::1'))).status).toBe(200);
+  });
+
+  it.each([
+    ['192.0.2.1', '192.0.2.1'],
+    ['::ffff:192.0.2.1', '192.0.2.1'],
+    ['::ffff:c000:201', '192.0.2.1'],
+    ['2001:db8::1', '2001:db8:0:0'],
+    ['2001:db8:0:0:1::', '2001:db8:0:0'],
+    ['::1', '0:0:0:0'],
+    ['fe80::1%en0', 'fe80::1%en0'],
+    ['unknown', 'unknown'],
+  ])('counts %s as %s', (address, key) => {
+    expect(addressKey(address)).toBe(key);
   });
 
   it('is off without a DSN', async () => {

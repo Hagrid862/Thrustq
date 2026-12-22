@@ -16,7 +16,8 @@ interface Stored {
   labels: { id: string; name: string; color: string }[];
   project: { id: string; name: string; prefix: string };
   parent: { id: string; key: string } | null;
-  comments: { id: string; body: string }[];
+  comments: { id: string; author: { id: string; name: string }; body: string }[];
+  creator: { id: string; name: string };
 }
 
 interface StoredRelation {
@@ -233,6 +234,7 @@ export class FakeThrustq {
         project: { id: project.id, name: project.name, prefix: project.prefix },
         parent: parent ? { id: parent.id, key: parent.key } : null,
         comments: [],
+        creator: { id: 'u1', name: 'A' },
       };
       this.issues.push(stored);
       const answer = this.detail(stored);
@@ -296,7 +298,7 @@ export class FakeThrustq {
         if (this.isArchived(target.project.id)) return archived();
         const id = this.take(key, 'comment');
         if (id === null) return idConflict();
-        const made = { id, body: String((body as { body: string }).body) };
+        const made = { id, author: { id: 'u1', name: 'A' }, body: String((body as { body: string }).body) };
         target.comments.push(made);
         if (key) this.replays.set(key, made);
         return json(201, made);

@@ -51,7 +51,8 @@ export interface LinearIssue {
   readonly estimate: number | null;
   /** `type` is one of triage, backlog, unstarted, started, completed, canceled. */
   readonly state: { readonly name: string; readonly type: string };
-  readonly team: { readonly key: string; readonly name: string };
+  /** `private`: only the members of the team see its issues in Linear. */
+  readonly team: { readonly key: string; readonly name: string; readonly private: boolean };
   readonly project: string | null;
   readonly cycle: {
     readonly number: number;
@@ -78,9 +79,18 @@ export interface LinearData {
   readonly unreadable: readonly Unreadable[];
   /** How many issues are in the trash, and are left out. */
   readonly trashed: number;
+  /** Where the issues in the trash were: they are not imported, but their sub-issues are placed by them. */
+  readonly trashedPlaces?: readonly PlacedIssue[];
   /** The name of every project that has an issue Linear listed: in the trash and unreadable ones too. */
   readonly projects: readonly string[];
 }
+
+/** What says which Thrustq project an issue goes to. */
+export type PlacedIssue = Pick<LinearIssue, 'identifier' | 'parentIdentifier' | 'project'> & {
+  readonly team: Pick<LinearIssue['team'], 'key' | 'name'>;
+  /** A field of it could not be read, so a missing project or parent here may be one it has. */
+  readonly partlyRead?: boolean;
+};
 
 /** A failure of the Linear API, with what its answer says. Never carries a header or the key. */
 export class LinearError extends Error {
@@ -301,7 +311,7 @@ const WORKSPACE = `query Workspace($after: String) {
 
 const ISSUE_FIELDS = `id identifier title description url createdAt completedAt canceledAt archivedAt trashed dueDate priority estimate
   state { name type }
-  team { key name }
+  team { key name private }
   project { name }
   cycle { number name startsAt endsAt }
   assignee { ${PERSON} }
@@ -427,7 +437,7 @@ function toIssue(
     priority,
     estimate,
     state: { name: text(state.name), type: text(state.type) },
-    team: { key: text(team.key), name: text(team.name) },
+    team: { key: text(team.key), name: text(team.name), private: team.private === true },
     project: isRecord(raw.project) ? orNull(raw.project.name) : null,
     cycle:
       cycle && typeof cycle.number === 'number'
@@ -492,7 +502,8 @@ async function readIssuePage(
   const bad = badIssues(answer.problems);
   const whole = answer.data !== null;
   const listed = whole ? answer : await client.request<{ issues?: unknown }>('IssueRefs', ISSUE_REFS, variables);
-  if (!whole) badIssues(listed.problems);
+  // A trashed issue is not asked for again, so what failed of it in this list is all there is to know.
+  const badRefs = whole ? bad : badIssues(listed.problems);
   if (listed.data === null) throw new LinearError(200, `Issues: ${[...bad.values()][0]}`);
   const connection = isRecord(listed.data.issues) ? listed.data.issues : {};
   // Not `page.nodes`: the path of an error counts the nodes as they came, a null one too.
@@ -502,7 +513,7 @@ async function readIssuePage(
     const raw = isRecord(node) ? node : {};
     const identifier = orNull(raw.identifier);
     if (whole) entries.push({ raw, problem: bad.get(index) });
-    else if (identifier === null || raw.trashed === true) entries.push({ raw });
+    else if (identifier === null || raw.trashed === true) entries.push({ raw, problem: badRefs.get(index) });
     else entries.push(await readOne(client, identifier, raw));
   }
   return { entries, page: pageOf(connection) };
@@ -577,6 +588,7 @@ export async function readLinear(client: LinearClient, teams: readonly string[] 
   const issues: LinearIssue[] = [];
   const unreadable: Unreadable[] = [];
   let trashed = 0;
+  const trashedPlaces: PlacedIssue[] = [];
   const projects = new Set<string>();
   const seen = new Set<string>();
   after = null;
@@ -592,12 +604,18 @@ export async function readLinear(client: LinearClient, teams: readonly string[] 
       if (identifier !== null) seen.add(identifier);
       const project = isRecord(raw.project) ? orNull(raw.project.name) : null;
       if (project !== null) projects.add(project);
+      const parentRef = isRecord(raw.parent) ? orNull(raw.parent.identifier) : null;
       if (raw.trashed === true) {
         trashed++;
+        if (identifier !== null) {
+          const key = identifier.slice(0, identifier.lastIndexOf('-'));
+          const team = known.find((entry) => entry.key === key) ?? { key, name: key };
+          const unread = problem === undefined ? {} : { partlyRead: true };
+          trashedPlaces.push({ identifier, parentIdentifier: parentRef, project, team, ...unread });
+        }
         continue;
       }
       const ref = identifier ?? `an issue with no identifier (id ${text(raw.id) || 'unknown'})`;
-      const parentRef = isRecord(raw.parent) ? orNull(raw.parent.identifier) : null;
       if (problem !== undefined || identifier === null) {
         unreadable.push({ ref, message: problem ?? 'Linear gave no identifier', parentRef });
         continue;
@@ -621,5 +639,5 @@ export async function readLinear(client: LinearClient, teams: readonly string[] 
     (a, b) =>
       a.createdAt.localeCompare(b.createdAt) || a.identifier.localeCompare(b.identifier, 'en', { numeric: true }),
   );
-  return { organization, teams: known, projects: [...projects], issues, unreadable, trashed };
+  return { organization, teams: known, projects: [...projects], issues, unreadable, trashed, trashedPlaces };
 }

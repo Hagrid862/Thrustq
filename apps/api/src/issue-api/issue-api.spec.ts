@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type { INestApplication } from '@nestjs/common';
 import {
   type ApiTokenScope,
@@ -21,9 +23,10 @@ import {
   teamListSchema,
   utcDate,
 } from '@thrustq/shared';
-import { and, asc, count, eq, gt } from 'drizzle-orm';
+import { and, asc, count, eq, gt, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { ApiTokenService } from '../auth/api-token.service.js';
 import {
   activityEvent,
@@ -40,6 +43,7 @@ import { mutationHandlers } from '../sync/handlers/index.js';
 import { PushService } from '../sync/push.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createComment,
   createCycle,
   createIssue,
   createLabel,
@@ -50,7 +54,17 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { apiClientId, RequestIds } from './idempotency.js';
 import { IssueReader } from './issue-reader.service.js';
+
+/** The client id API writes were stored under before migration 0032: a UUID v7 shaped hash of the person's id. */
+function formerClientId(userId: string): string {
+  const b = createHash('sha256').update(`thrustq-api-client\u0000${userId}`, 'utf8').digest().subarray(0, 16);
+  b[6] = ((b[6] ?? 0) & 0x0f) | 0x70;
+  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80;
+  const hex = b.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 // The issue endpoints (#405): the contract of every route, the idempotency of writes, the parity with the web app's
 // writes, and the limits. Who may see what is in `leak-suite/issue-api-paths.spec.ts`.
@@ -1157,6 +1171,101 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
   });
 
   describe('Idempotency-Key', () => {
+    it('keeps the results of API writes under a client id that no push can use', async () => {
+      const pushAsOther = (clientId: string) =>
+        http()
+          .post('/api/sync/push')
+          .set(TEST_USER_HEADER, other)
+          .send({
+            protocol_version: 1,
+            workspace_id: workspaceId,
+            client_id: clientId,
+            mutations: [{ mutation_id: uuid7(), name: 'test.unknown', args: {} }],
+          });
+      await pushAsOther(apiClientId(member)).expect(400);
+      // The former id is an ordinary client id: a push may use it, and it has no effect on the API.
+      await pushAsOther(formerClientId(member)).expect(200);
+      await create({ title: 'Still written' });
+    });
+
+    it('meets the answer the former release stored after the rows were copied', async () => {
+      const issue = await create({ title: 'Handled by the old API', status: 'todo' });
+      const patchKey = { 'Idempotency-Key': 'late-old-patch' };
+      const createKey = { 'Idempotency-Key': 'late-old-create' };
+      const body = { title: 'Late', project_id: projectId };
+      expect((await patch(`/api/issues/${issue.id}`, { status: 'done' }, 'member', patchKey)).status).toBe(200);
+      const first = await post(`${base()}/issues`, body, 'member', createKey);
+      expect(first.status).toBe(201);
+      // What the former release wrote is under its client id only.
+      await database.db
+        .update(clientMutationResult)
+        .set({ clientId: formerClientId(member) })
+        .where(eq(clientMutationResult.clientId, apiClientId(member)));
+      expect((await patch(`/api/issues/${issue.id}`, { status: 'in_progress' })).status).toBe(200);
+
+      const patched = await patch(`/api/issues/${issue.id}`, { status: 'done' }, 'member', patchKey);
+      expect(patched.status, JSON.stringify(patched.body)).toBe(200);
+      expect(patched.body.status).toBe('in_progress');
+      expect(patched.headers['idempotent-replayed']).toBe('true');
+      const created = await post(`${base()}/issues`, body, 'member', createKey);
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body.id).toBe(first.body.id);
+      const reused = await post(`${base()}/issues`, { ...body, title: 'Other' }, 'member', createKey);
+      expect(reused.status).toBe(422);
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.clientId, formerClientId(member)));
+    });
+
+    it('copies stored results to the new client id, so a retry gets its first answer from either API', async () => {
+      const headers = { 'Idempotency-Key': 'moved-client-1' };
+      const body = { title: 'Written before the move', project_id: projectId };
+      const first = await post(`${base()}/issues`, body, 'member', headers);
+      expect(first.status).toBe(201);
+      // The rows as the API stored them before, and a row of another person under the same id.
+      await database.db
+        .update(clientMutationResult)
+        .set({ clientId: formerClientId(member) })
+        .where(eq(clientMutationResult.clientId, apiClientId(member)));
+      const foreign = uuid7();
+      await database.db.insert(clientMutationResult).values({
+        clientId: formerClientId(member),
+        mutationId: foreign,
+        userId: other,
+        name: 'test.unknown',
+        outcome: 'rejected',
+        result: {},
+      });
+
+      const stored = (clientId: string) =>
+        database.db
+          .select()
+          .from(clientMutationResult)
+          .where(and(eq(clientMutationResult.clientId, clientId), eq(clientMutationResult.userId, member)))
+          .orderBy(clientMutationResult.mutationId);
+      const before = await stored(formerClientId(member));
+      expect(before.length).toBeGreaterThan(0);
+
+      const migration = new URL('../../migrations/0032_move-api-client-ids.sql', import.meta.url);
+      await database.db.execute(sql.raw(await readFile(migration, 'utf8')));
+
+      // What the API that is still serving reads stays as it was; the new one reads a copy, as old.
+      expect(await stored(formerClientId(member))).toEqual(before);
+      expect(await stored(apiClientId(member))).toEqual(
+        before.map((row) => ({ ...row, clientId: apiClientId(member) })),
+      );
+
+      const second = await post(`${base()}/issues`, body, 'member', headers);
+      expect(second.status).toBe(201);
+      expect(second.headers['idempotent-replayed']).toBe('true');
+      expect(second.body.id).toBe(first.body.id);
+      const untouched = await database.db
+        .select({ clientId: clientMutationResult.clientId })
+        .from(clientMutationResult)
+        .where(eq(clientMutationResult.mutationId, foreign));
+      expect(untouched).toEqual([{ clientId: formerClientId(member) }]);
+      // The former rows go with the cleanup job; here, so that the tests after this one see the person's own client.
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.clientId, formerClientId(member)));
+    });
+
     it('gives a retried create the first answer and creates nothing more', async () => {
       const key = 'retry-create-1';
       const before = await maxSeq();
@@ -1291,6 +1400,48 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(same.body.id).toBe(created.id);
       expect(same.headers['idempotent-replayed']).toBe('true');
       expect(await maxSeq()).toBe(before);
+    });
+
+    it('creates under a spare id when the id the key gives is taken', async () => {
+      const db = database.db;
+      const issue = await create({ title: 'Target of a comment' });
+      const rowId = (key: string, row: string) => new RequestIds(member, key).row(row);
+      // Rows of another member already have the ids the keys give.
+      await createIssue(db, { id: rowId('held-issue', 'issue'), projectId, creatorId: other });
+      await createComment(db, { id: rowId('held-comment', 'comment'), issueId: issue.id, authorId: other });
+      await createLabel(db, { id: rowId('held-label', 'label'), workspaceId, name: 'Held' });
+
+      for (const [path, body, key, changed, row] of [
+        [`${base()}/issues`, { title: 'Mine', project_id: projectId }, 'held-issue', { title: 'Other' }, 'issue'],
+        [`/api/issues/${issue.id}/comments`, { body: 'mine' }, 'held-comment', { body: 'other' }, 'comment'],
+        [`${base()}/labels`, { name: 'Mine', color: 'red' }, 'held-label', { name: 'Other' }, 'label'],
+      ] as const) {
+        const headers = { 'Idempotency-Key': key };
+        const first = await post(path, body, 'member', headers);
+        expect(first.status, `${key} ${JSON.stringify(first.body)}`).toBe(201);
+        expect(first.body.id, key).not.toBe(rowId(key, row));
+
+        const again = await post(path, body, 'member', headers);
+        expect(again.body.id, key).toBe(first.body.id);
+        expect(again.headers['idempotent-replayed'], key).toBe('true');
+
+        const reused = await post(path, { ...body, ...changed }, 'member', headers);
+        expect(apiErrorSchema.parse(reused.body).resource_id, key).toBe(first.body.id);
+      }
+    });
+
+    it('is 409 when the person’s own earlier row holds the id and its stored result is gone', async () => {
+      const issue = await create({ title: 'Expired results' });
+      const headers = { 'Idempotency-Key': 'expired-results-1' };
+      const send = () => post(`/api/issues/${issue.id}/comments`, { body: 'once' }, 'member', headers);
+      expect((await send()).status).toBe(201);
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
+
+      const late = await send();
+
+      expect(late.status).toBe(409);
+      expect(apiErrorSchema.parse(late.body)).toMatchObject({ code: 'conflict', message: 'This id is already in use' });
+      expect((await get(`/api/issues/${issue.id}/comments`)).body.items).toHaveLength(1);
     });
 
     it('leaves the key free when a request failed and nothing was stored', async () => {

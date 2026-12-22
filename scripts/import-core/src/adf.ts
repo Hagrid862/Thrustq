@@ -237,7 +237,8 @@ function codeSpan(value: string): string {
 
 /**
  * A link target that is safe to print inside `(...)`, or null when the scheme is not http, https or mailto. A character
- * that would end or open something is percent-encoded. With `literalParens` a parenthesis gets a backslash instead, which
+ * that would end or open something is percent-encoded (a backtick
+ * too: a code span binds tighter than a link, so one in the target would pair with the next code span). With `literalParens` a parenthesis gets a backslash instead, which
  * the renderer reads back as the parenthesis: the target of an address written in the text is the address itself. An `&`
  * that would be read as an entity (`&amp;`) gets a backslash too.
  */
@@ -251,7 +252,7 @@ function safeHref(value: unknown, literalParens = false): string | null {
   }
   if (!SAFE_PROTOCOLS.has(url.protocol)) return null;
   return url.href
-    .replace(/[()\\<>\s]/g, (char) =>
+    .replace(/[()\\<>`\s]/g, (char) =>
       literalParens && (char === '(' || char === ')')
         ? `\\${char}`
         : `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
@@ -982,6 +983,12 @@ function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
         .replace(CONTROL, '')
         // The look-behind: without it a long run of empty lines inside the code is read again from each of them.
         .replace(/(?<!\n)\n+$/, '');
+      // A table cell is one line. A fence joined into it ends at the first run of as many backticks, and what follows is
+      // Markdown again, so there the code is a code span, whose fence is longer than every run inside.
+      if (ctx.flat) {
+        lose('code block in a table cell written as inline code');
+        return text === '' ? [] : [codeSpan(text)];
+      }
       const language = stringAttr(node, 'language').toLowerCase();
       const info = /^[a-z0-9_+-]{1,30}$/.test(language) ? language : '';
       // Not `Math.max(...)`: one argument for each fence line of the code overflows the stack.
@@ -1091,14 +1098,24 @@ function itemBody(item: AdfNode, depth: number, ctx: Context): string {
 function cellText(cell: AdfNode, depth: number, ctx: Context): string {
   const blocks = blocksOf(cell.content, depth, { ...ctx, flat: true, inCell: true });
   // Not `/\s*\n\s*/`: it is quadratic on a long run of spaces.
-  return blocks
-    .join(' ')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-    .join(' ')
-    .replace(/\|/g, '\\|')
-    .trim();
+  return (
+    blocks
+      .join(' ')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .join(' ')
+      // A pipe stays in its cell with an odd number of backslashes before it (parsers differ on an even one). Text has its
+      // backslashes escaped, so one more does it; code does not, and may need two: one then shows, but nothing splits.
+      // The look-behind: without it a long run of backslashes is read again from each of them.
+      .replace(/(?<!\\)\\*\|/g, (run) => {
+        const slashes = run.slice(0, -1);
+        if (slashes.length % 2 === 0) return `${slashes}\\|`;
+        ctx.lose('backslash added before a pipe in a table cell');
+        return `${slashes}\\\\|`;
+      })
+      .trim()
+  );
 }
 
 /** A table that cannot be one: the content of its cells, one block after another. */

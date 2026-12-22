@@ -107,9 +107,11 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
         'enabled',
         'events',
         'id',
+        'signingKeySetById',
         'teamId',
         'updatedAt',
         'url',
+        'urlSetById',
       ]);
     });
 

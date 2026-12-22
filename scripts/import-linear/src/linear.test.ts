@@ -49,7 +49,7 @@ describe('reading the fixtures', () => {
       priority: 2,
       estimate: 5,
       state: { name: 'Done', type: 'completed' },
-      team: { key: 'ENG', name: 'Engineering' },
+      team: { key: 'ENG', name: 'Engineering', private: false },
       project: 'Platform',
       cycle: { number: 3, name: null },
       assignee: 'Ada Lovelace',
@@ -191,7 +191,43 @@ describe('what cannot be read', () => {
     expect(data.issues).toHaveLength(8);
     expect(data.issues.map((issue) => issue.identifier)).not.toContain('ENG-6');
     expect(data.trashed).toBe(1);
+    expect(data.trashedPlaces).toHaveLength(1);
     expect(data.unreadable).toEqual([]);
+  });
+
+  // The fixtures give ENG-1 a project: a trashed issue keeps its sub-issues' place, so a failed field must show.
+  it.each([
+    ['on a page that answers', [] as string[]],
+    ['on a page that answers with nothing', ['ENG-6']],
+  ])('says that a trashed issue was read in part %s', async (_name, alsoBroken) => {
+    const trash = (answer: Answer) => {
+      const index = nodeAt(answer, 'ENG-1');
+      const node = answer.data?.issues.nodes[index];
+      if (node) node.trashed = true;
+      return index;
+    };
+    const fail = (answer: Answer) => (trash(answer) < 0 ? answer : failField(answer, 'ENG-1', 'project'));
+    const fetcher: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      const { operationName } = JSON.parse(String(init?.body)) as { operationName: string };
+      if (operationName !== 'Issues' && operationName !== 'IssueRefs') return response;
+      const answer = (await response.json()) as Answer;
+      if (answer.data === null) return new Response(JSON.stringify(answer), { status: 200 });
+      return new Response(JSON.stringify(fail(answer)), { status: 200 });
+    };
+    for (const identifier of alsoBroken) fake.fail(identifier, 'state');
+    try {
+      const reader = new LinearClient({
+        url: fake.url,
+        apiKey: FAKE_LINEAR_KEY,
+        fetch: fetcher,
+        sleep: async () => {},
+      });
+      const data = await readLinear(reader, null);
+      expect(data.trashedPlaces).toMatchObject([{ identifier: 'ENG-1', project: null, partlyRead: true }]);
+    } finally {
+      fake.heal();
+    }
   });
 
   it('asks again when the connection breaks while the answer comes', async () => {

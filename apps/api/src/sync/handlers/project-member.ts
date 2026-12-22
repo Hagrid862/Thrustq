@@ -1,6 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, type SQL } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
-import { issue, project, projectMember } from '../../database/schema.js';
+import { invitation, issue, project, projectMember } from '../../database/schema.js';
+import { lockForInvitationRevocation, revokeInvitations, sentTo } from '../../invitation/invitation-access.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
@@ -75,9 +76,9 @@ export const projectMemberAdd: MutationHandler<'project_member.add'> = async ({ 
 /**
  * `project_member.remove`. After the checks of `lockPrivateProject`, removing someone who isn't a member is a no-op.
  * Then D9: issues of the project assigned to someone who can no longer see it are unassigned. An owner keeps seeing it,
- * so nothing of theirs is unassigned.
+ * so nothing of theirs is unassigned. The pending invitations to their address for the project are revoked.
  *
- * Lock order: the project row first, so an `issue.move` into the project can't run at the same time (each would miss
+ * Lock order: the workspace's invitation lock (`invitation-access.ts`), the project row, so an `issue.move` into the project can't run at the same time (each would miss
  * the other's write, and D9 would be skipped), then the issues to unassign in id order, then the change writer's
  * counter.
  */
@@ -86,10 +87,12 @@ export const projectMemberRemove: MutationHandler<'project_member.remove'> = asy
   context,
 ) => {
   const { tx, actor } = context;
+  await lockForInvitationRevocation(tx, actor.workspaceId);
   await lockPrivateProject(context, project_id);
 
   const removed = await deleteProjectMember(tx, project_id, user_id);
   if (removed.length === 0) return {};
+  await revokeInvitations(tx, actor.workspaceId, and(eq(invitation.projectId, project_id), sentTo(user_id)) as SQL);
   const lost = await unassignLostAccess(tx, actor.userId, eq(issue.projectId, project_id));
 
   await changes.delete(tx, 'project_member', removed);

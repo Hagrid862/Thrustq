@@ -129,6 +129,7 @@ describe('the header and the comment line', () => {
       createdAt: '2026-11-03T08:10:00.000+0100',
       url: 'https://acme.atlassian.net/browse/PLAT-1?focusedCommentId=10100',
       author: 'Ada Lovelace',
+      restricted: false,
     };
     expect(commentLine(comment)).toBe(
       '**Ada Lovelace** commented on 2026-11-03 · [Jira](https://acme.atlassian.net/browse/PLAT-1?focusedCommentId=10100)',

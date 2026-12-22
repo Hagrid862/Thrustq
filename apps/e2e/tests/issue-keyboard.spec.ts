@@ -64,6 +64,8 @@ test('every Must issue action works from the keyboard, and the second person see
   await expectAfterPull(ben, async () => {
     await expect(listRow(ben, 'ACM-1')).toHaveAccessibleName(/Todo, High, assigned to ben-/, { timeout: 1000 });
     await expect(listRow(ben, 'ACM-2')).toHaveAccessibleName(/assigned to ada-/, { timeout: 1000 });
+    // In here too: `bug` is a new label, so its `issue.add_label` is queued once the server has made the label, which
+    // can be after the changes above reached Ben.
     await expect(listRow(ben, 'ACM-1').getByRole('button', { name: 'Labels: bug' })).toBeVisible({ timeout: 1000 });
   });
 

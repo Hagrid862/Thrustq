@@ -187,7 +187,8 @@ test('the cycle pages show a cycle’s issues with their progress, and pass axe'
   const filters = page.getByRole('complementary', { name: 'Filters' });
   await filters.getByRole('button', { name: 'Cycle', exact: true }).click();
   await filters.getByText('Upcoming', { exact: true }).click();
-  await expect(page.getByText('No issues match these filters.')).toBeVisible();
+  // In `main`: the same sentence is also said in the shell's live region.
+  await expect(page.getByRole('main').getByText('No issues match these filters.')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Team list: cycle filter, no match');
   await filters.getByText('Upcoming', { exact: true }).click();
   await filters.getByText('Current', { exact: true }).click();

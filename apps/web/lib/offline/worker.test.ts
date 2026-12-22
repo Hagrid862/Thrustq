@@ -35,8 +35,10 @@ function fakeCache() {
 const html = (body = '<html>shell</html>', headers: Record<string, string> = {}) =>
   new Response(body, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers } });
 
-function setup(fetchImpl: (input: string | Request, init?: RequestInit) => Promise<Response>) {
-  const stores = new Map<string, ReturnType<typeof fakeCache>>();
+function setup(
+  fetchImpl: (input: string | Request, init?: RequestInit) => Promise<Response>,
+  { buildId = 'build-1', stores = new Map<string, ReturnType<typeof fakeCache>>() } = {},
+) {
   const listeners = new Map<string, (event: never) => void>();
   const fetch = vi.fn(fetchImpl);
   const claim = vi.fn(async () => {});
@@ -62,7 +64,7 @@ function setup(fetchImpl: (input: string | Request, init?: RequestInit) => Promi
       listeners.set(type, listener);
     },
   } as WorkerScope;
-  const worker = installWorker(scope, shellConfig('build-1'));
+  const worker = installWorker(scope, shellConfig(buildId));
   const cache = async () => (await scope.caches.open(worker.cacheName)) as unknown as ReturnType<typeof fakeCache>;
   return { scope, worker, stores, listeners, fetch, claim, skipWaiting, cache };
 }
@@ -419,67 +421,68 @@ describe('a cache that fails', () => {
   });
 });
 
-describe('a new build', () => {
-  const FILE = `${ORIGIN}/_next/static/chunks/old-1a2b.js`;
+describe('a deploy', () => {
+  const INBOX = `${ORIGIN}/acme/inbox`;
+  const SCRIPT = '/_next/static/chunks/new-3c4d.js';
 
-  /** What the build before this one left: a page and a file it loaded, and an older cache still. */
-  async function afterDeploy(fetchImpl: () => Promise<Response>) {
-    const context = setup(fetchImpl);
-    const previous = fakeCache();
-    await previous.put(PAGE, html('<html>old build</html>'));
-    await previous.put(FILE, new Response('old code'));
-    const oldest = fakeCache();
-    await oldest.put(PAGE, html('<html>oldest build</html>'));
-    context.stores.set('thrustq-shell-build-a', oldest);
-    context.stores.set('thrustq-shell-build-0', previous);
-    // Newer than the one kept, and without a page: a build nobody opened a page of.
-    context.stores.set('thrustq-shell-build-b', fakeCache());
+  /**
+   * The first load after a deploy still goes through the old build's worker, which is told about the page too. Only
+   * then does the new worker take over.
+   */
+  async function deploy() {
+    const stores = new Map<string, ReturnType<typeof fakeCache>>();
+    let build = 'old';
+    let online = true;
+    const server = async (input: string | Request) => {
+      if (!online) throw new TypeError('Failed to fetch');
+      const url = typeof input === 'string' ? input : input.url;
+      if (url.includes('/_next/static/')) return new Response('code', { status: 200 });
+      return html(build === 'old' ? '<html>old build</html>' : `<html><script src="${SCRIPT}"></script></html>`);
+    };
+    const old = setup(server, { buildId: 'build-0', stores });
+    for (const url of [PAGE, INBOX]) {
+      const visit = fetchEvent(url);
+      old.worker.onFetch(visit.event);
+      await visit.response();
+    }
+    build = 'new';
+    const first = fetchEvent(PAGE);
+    old.worker.onFetch(first.event);
+    await first.response();
+
+    const next = setup(server, { buildId: 'build-1', stores });
     const activate: Promise<unknown>[] = [];
-    context.worker.onActivate({ waitUntil: (p) => activate.push(p) });
+    next.worker.onActivate({ waitUntil: (p) => activate.push(p) });
     await Promise.all(activate);
-    return context;
+    return { ...next, goOffline: () => (online = false) };
   }
 
-  const offline = async () => {
-    throw new TypeError('Failed to fetch');
-  };
+  it('serves no page of the build before offline: its code must not meet an upgraded local database', async () => {
+    const { worker, goOffline } = await deploy();
+    goOffline();
+    for (const url of [PAGE, INBOX]) {
+      const page = fetchEvent(url);
+      worker.onFetch(page.event);
+      await expect(page.response()).rejects.toThrow('Failed to fetch');
+    }
+  });
 
-  it('still opens offline what the build before kept, until it has a page of its own', async () => {
-    const { worker, stores } = await afterDeploy(offline);
-    expect([...stores.keys()]).toEqual(['thrustq-shell-build-0']);
+  it('opens offline once the new worker is told the page, with the files its HTML names', async () => {
+    const { worker, cache, goOffline } = await deploy();
+    const pending: Promise<unknown>[] = [];
+    // A tab of the old build lists the old files only.
+    worker.onMessage({ data: { type: 'warm', url: PAGE, assets: [] }, waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    goOffline();
 
     const page = fetchEvent(PAGE);
     worker.onFetch(page.event);
-    expect(await (await page.response()).text()).toBe('<html>old build</html>');
-
-    const file = fetchEvent(FILE, { mode: 'no-cors' });
-    worker.onFetch(file.event);
-    expect(await (await file.response()).text()).toBe('old code');
-    // Copied over: a file both builds use must not go with the old cache.
-    expect(stores.get(worker.cacheName)?.entries.has(FILE)).toBe(true);
-
-    // A file alone is no page: the old one is still the answer.
-    const again = fetchEvent(PAGE);
-    worker.onFetch(again.event);
-    expect(await (await again.response()).text()).toBe('<html>old build</html>');
+    expect(await (await page.response()).text()).toContain(SCRIPT);
+    expect((await cache()).entries.has(`${ORIGIN}${SCRIPT}`)).toBe(true);
   });
+});
 
-  it('answers with its own pages only once it has one', async () => {
-    let online = true;
-    const { worker } = await afterDeploy(async () => {
-      if (!online) throw new TypeError('Failed to fetch');
-      return html('<html>new build</html>');
-    });
-    const inbox = fetchEvent(`${ORIGIN}/acme/inbox`);
-    worker.onFetch(inbox.event);
-    await inbox.response();
-
-    online = false;
-    const page = fetchEvent(PAGE);
-    worker.onFetch(page.event);
-    await expect(page.response()).rejects.toThrow('Failed to fetch');
-  });
-
+describe('a new build', () => {
   it('takes over at once and drops the caches of earlier builds, and no other cache', async () => {
     const { worker, stores, claim, skipWaiting } = setup(async () => html());
     stores.set('thrustq-shell-build-0', fakeCache());

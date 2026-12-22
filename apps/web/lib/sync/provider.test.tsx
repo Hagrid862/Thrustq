@@ -4,7 +4,7 @@ import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
 import { applyPullChanges, enqueueMutation, listLocalDatabases, openLocalDatabase, uuid7 } from '../local-db';
-import { LOCAL_SCHEMA_VERSION } from '../local-db/schema';
+import { LOCAL_SCHEMA_VERSION, storeDefinitions } from '../local-db/schema';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { useIssue, useStoreStatus } from '../store/hooks';
 import type { Store } from '../store/store';
@@ -19,6 +19,7 @@ import {
   useSyncStatus,
 } from './provider';
 import { openWorkspaceSync, type StartOptions, type SyncIdentity, writeIdentityHint } from './start';
+import { HAND_OVER_EVENT } from './upgrade';
 
 const ISSUE = id('d1');
 const ana = { userId: ANA, workspaceId: WORKSPACE };
@@ -248,6 +249,49 @@ describe('SyncProvider', () => {
     expect(problem()).toBe('updated');
     expect(screen.getByText('loading no issue no engine')).toBeDefined();
     expect(stopped).toEqual([ana]);
+    newer.close();
+  });
+
+  it('works with a database a rolled back build left newer than the code', async () => {
+    const newer = new Dexie(otherTab());
+    newer.version(LOCAL_SCHEMA_VERSION + 1).stores(storeDefinitions());
+    await newer.open();
+    newer.close();
+    writeIdentityHint('acme', ana);
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready no issue syncing')).toBeDefined(), slow);
+    await sleep(50);
+    expect(problem()).toBe('none');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('asks for typed text while the queue still takes it, before an upgrade closes the database', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedLocalCopy();
+    let engine: ReturnType<typeof useSyncEngine> = null;
+    opening = async (identity, store, options) => {
+      const copy = await open(identity, store, options);
+      engine = copy.engine;
+      return copy;
+    };
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
+    const handOver = () => {
+      void engine
+        ?.mutate('issue.set_description', { issue_id: ISSUE, description: 'the last words', base_version: 0 })
+        .catch(() => {});
+    };
+    window.addEventListener(HAND_OVER_EVENT, handOver, { once: true });
+
+    const newer = new Dexie(otherTab());
+    newer.version(LOCAL_SCHEMA_VERSION + 1).stores(storeDefinitions());
+    await newer.open();
+    await waitFor(() => expect(problem()).toBe('updated'), slow);
+    // In the queue, or in its copy that the next page puts there (#566).
+    await waitFor(async () => {
+      const queued = JSON.stringify(await newer.table('queue').toArray()) + JSON.stringify({ ...localStorage });
+      expect(queued).toContain('the last words');
+    });
     newer.close();
   });
 

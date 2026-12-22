@@ -1,7 +1,7 @@
 import { Dexie } from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocalDatabase } from './open';
-import { LOCAL_SCHEMA_VERSION, localDatabaseName } from './schema';
+import { LOCAL_SCHEMA_VERSION, localDatabaseName, storeDefinitions } from './schema';
 import { ANA, useFreshIndexedDb, WORKSPACE } from './testing';
 import { watchLocalDatabase } from './watch';
 
@@ -17,7 +17,7 @@ async function watched() {
 /** A newer build in another tab: the same tables, the next schema version. */
 async function upgrade() {
   const newer = new Dexie(NAME);
-  newer.version(LOCAL_SCHEMA_VERSION + 1).stores({ newer: 'id' });
+  newer.version(LOCAL_SCHEMA_VERSION + 1).stores({ ...storeDefinitions(), newer: 'id' });
   await newer.open();
   return newer;
 }
@@ -65,6 +65,17 @@ describe('watchLocalDatabase', () => {
     (await upgrade()).close();
     await expect(db.queue.toArray()).rejects.toThrow();
     expect(onLost).toHaveBeenCalledExactlyOnceWith('upgraded');
+  });
+
+  // A rollback: the database stays at the newer build's version, and the older code has to work with it.
+  it('keeps a database that was already newer than this code when it was opened', async () => {
+    (await upgrade()).close();
+    const { db, onLost } = await watched();
+    expect(await db.queue.toArray()).toEqual([]);
+    db.close({ disableAutoOpen: false });
+    expect(await db.queue.toArray()).toEqual([]);
+    expect(onLost).not.toHaveBeenCalled();
+    db.close();
   });
 
   it('reopens the same database after such a close', async () => {

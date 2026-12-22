@@ -100,27 +100,10 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     await trim(cache);
   }
 
-  const holdsPage = async (cache: WorkerCache) => (await cache.keys()).some((key) => !isStaticAsset(new URL(key.url)));
-
-  /** The caches of earlier builds, the newest first: the browser lists caches in the order they were made. */
-  const olderCaches = async () =>
-    (await scope.caches.keys()).filter((name) => name.startsWith(prefix) && name !== cacheName).reverse();
-
-  /**
-   * Where kept pages are read from: this build's cache, or while that one has no page yet (the connection dropped
-   * right after a deploy) the earlier build's. Never both: an old page runs old code against the local database,
-   * which the new build may have upgraded.
-   */
-  async function pageCache(): Promise<WorkerCache> {
-    const current = await scope.caches.open(cacheName);
-    if (await holdsPage(current)) return current;
-    const [previous] = await olderCaches();
-    return previous ? scope.caches.open(previous) : current;
-  }
-
   /** The kept answer to a navigation the network failed, when there is one. */
   async function keptPage(url: URL): Promise<Response | undefined> {
-    const cache = await pageCache();
+    // This build's cache only: an old page runs old code against a local database a new build may have upgraded.
+    const cache = await scope.caches.open(cacheName);
     const kept = await cache.match(url.href, { ignoreVary: true });
     if (kept) return kept;
     // A page that was never opened: go to the start page of the same workspace, if that was kept. A redirect, not the
@@ -150,38 +133,15 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     }
   }
 
-  /** A built file from any build's cache; one an earlier build kept is copied over, before that cache goes. */
-  async function keptAsset(event: FetchEvent): Promise<Response | undefined> {
-    const { request } = event;
-    const current = await scope.caches.open(cacheName);
-    const here = await current.match(request, { ignoreVary: true });
-    if (here) return here;
-    for (const name of await olderCaches()) {
-      const found = await (await scope.caches.open(name)).match(request, { ignoreVary: true });
-      if (found) {
-        event.waitUntil(current.put(request, found.clone()).catch(() => {}));
-        return found;
-      }
-    }
-    return undefined;
-  }
-
-  /**
-   * The built files have a hash in their name: a kept one is always the right one. The cache is only a help: when
-   * CacheStorage fails, the file comes from the network as without a worker.
-   */
+  /** The built files have a hash in their name: a kept one is always the right one. */
   async function asset(event: FetchEvent): Promise<Response> {
-    const kept = await keptAsset(event).catch(() => undefined);
+    // The cache is only a help: when CacheStorage fails, the file comes from the network as without a worker.
+    const cache = await scope.caches.open(cacheName).catch(() => undefined);
+    const kept = await cache?.match(event.request, { ignoreVary: true }).catch(() => undefined);
     if (kept) return kept;
     const response = await scope.fetch(event.request);
-    if (response.status === 200) {
-      const copy = response.clone();
-      event.waitUntil(
-        scope.caches
-          .open(cacheName)
-          .then((cache) => cache.put(event.request, copy))
-          .catch(() => {}),
-      );
+    if (cache && response.status === 200) {
+      event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
     }
     return response;
   }
@@ -198,17 +158,30 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     }
   }
 
+  /**
+   * The built files the HTML of a page names. After a deploy the tab that reports may still run the old build, whose
+   * list says nothing about the new page.
+   */
+  const assetsNamedBy = (html: string) =>
+    [...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)].map((match) =>
+      String(match[1]).replaceAll('&amp;', '&'),
+    );
+
   async function warm(message: WarmMessage) {
     const cache = await scope.caches.open(cacheName);
     const pageUrl = new URL(message.url, scope.location.origin);
+    const assets = [...message.assets];
     if (isShellPage(pageUrl) && !(await cache.match(pageUrl.href, { ignoreVary: true }))) {
       const response = await scope.fetch(pageUrl.href, {
         credentials: 'same-origin',
         headers: { Accept: 'text/html' },
       });
-      if (isCacheablePage(response)) await keepPage(pageUrl.href, response);
+      if (isCacheablePage(response)) {
+        assets.push(...assetsNamedBy(await response.clone().text()));
+        await keepPage(pageUrl.href, response);
+      }
     }
-    for (const name of message.assets) {
+    for (const name of assets) {
       const url = new URL(name, scope.location.origin);
       if (isStaticAsset(url) && !(await cache.match(url.href, { ignoreVary: true }))) {
         await cache.add(url.href).catch(() => {});
@@ -228,19 +201,12 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     if (isWarmMessage(event.data)) event.waitUntil(warm(event.data).catch(() => {}));
   }
 
-  /**
-   * The caches of earlier builds go, all but the newest one with a page: the new cache is empty, and offline that one
-   * still opens the app (`pageCache`). The next build's worker drops it.
-   */
+  /** The caches of earlier builds go; so does nothing else. */
   async function dropOldCaches() {
-    let keep: string | undefined;
-    for (const name of await olderCaches()) {
-      if (await holdsPage(await scope.caches.open(name))) {
-        keep = name;
-        break;
-      }
-    }
-    await Promise.all((await olderCaches()).filter((name) => name !== keep).map((n) => scope.caches.delete(n)));
+    const names = await scope.caches.keys();
+    await Promise.all(
+      names.filter((name) => name.startsWith(prefix) && name !== cacheName).map((n) => scope.caches.delete(n)),
+    );
   }
 
   // A new worker takes over at once: its network-first pages are the same as the old one's, and its cache is the new build's.

@@ -11,7 +11,7 @@ import { SyncEngine, type SyncEngineOptions } from './engine';
 import { shareQueue } from './queue-channel';
 import { showRollbackNotices } from './rollbacks';
 import { sendPull, sendPush } from './transport';
-import { clearUpgradeReload, reloadForUpgrade } from './upgrade';
+import { askForUnsavedText, clearUpgradeReload, reloadForUpgrade } from './upgrade';
 
 export type SyncIdentity = { userId: string; workspaceId: string };
 
@@ -42,6 +42,8 @@ export async function openWorkspaceSync(
   // Before the engine subscribes to the database: Dexie calls the later subscribers first, and this one ends the chain.
   watchLocalDatabase(db, (loss) => {
     stopSharing();
+    // Before the engine closes. Not after a delete: nothing of the person may be written then.
+    if (loss === 'upgraded') askForUnsavedText();
     engine.close();
     onCopyLost?.(loss);
   });

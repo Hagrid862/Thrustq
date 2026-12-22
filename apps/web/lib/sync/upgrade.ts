@@ -8,6 +8,14 @@ import { safeReportError } from '../report-error';
 
 export const UPGRADE_RELOAD_KEY = 'thrustq:upgrade-reload';
 
+/** A field that holds typed text hands it over when this fires: the local database is about to close (#580). */
+export const HAND_OVER_EVENT = 'thrustq:hand-over';
+
+/** Sent while the queue still takes writes. What it takes survives the upgrade. */
+export function askForUnsavedText(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(HAND_OVER_EVENT));
+}
+
 type UpgradeOptions = {
   /** Defaults to `sessionStorage`. `null`: no storage (blocked), which never reloads, so it can't loop. */
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;

@@ -2,7 +2,7 @@
 
 A simple, elegant issue tracker inspired by [Linear](https://linear.app). Fast, keyboard-first, and out of your way — tracking work should never feel like work.
 
-> **Status:** early development. The scope below describes where Thrustq is heading, not everything that exists today.
+> **Status:** live at <https://thrustq.hagrido.com>; the two-week acceptance run ([#146](https://github.com/Hagrid862/Thrustq/issues/146)) is still to come. `dev` can be ahead of what is live ([progress](docs/progress-mvp.md)).
 >
 > **Docs:** [`docs/`](docs/) · **Design:** [Figma file](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq) (pages: Design system, Components, prototypes)
 
@@ -40,7 +40,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 - **Inline editing** — change status, assignee, priority, or labels without opening the issue
 - **Copy prompt** — copy an issue as a Markdown prompt for an AI coding agent, with only what you can see
 - **Fast search & filters** — combine status, assignee, label, priority, and project
-- **Notifications** — a clear marker for new assignments, with mentions and status changes in a full inbox later
+- **Notifications** — a clear marker for new assignments, an inbox with comments, mentions and status changes, and an email digest
 
 ## Keyboard shortcuts
 
@@ -97,15 +97,15 @@ _Shortcuts are the intended defaults and may change as the app takes shape._
 
 ## Roadmap
 
-- [ ] Issues with statuses, priorities, assignees, and labels
-- [ ] List and board views
-- [ ] Command menu and keyboard shortcuts
-- [ ] Teams, projects, and cycles
-- [ ] Comments, activity, and notifications
-- [ ] Saved views and advanced filters
-- [ ] Authentication and workspace invitations
-- [ ] API and webhooks
-- [ ] Import from Linear / GitHub Issues / Jira
+- [x] Issues with statuses, priorities, assignees, and labels
+- [x] List and board views
+- [x] Command menu and keyboard shortcuts
+- [x] Teams, projects, and cycles
+- [x] Comments, activity, and notifications
+- [x] Saved views and advanced filters
+- [x] Authentication and workspace invitations
+- [x] API and webhooks
+- [x] Import from Linear / GitHub Issues / Jira
 
 ## Getting started
 
@@ -116,10 +116,11 @@ pnpm install
 cp .env.example .env
 docker compose up -d --wait
 set -a; source .env; set +a
+pnpm --filter @thrustq/api migrate
 pnpm dev
 ```
 
-Open <http://localhost:3000>. Details, CI and deployment are in the [setup guide](docs/guides/setup.md). The app is an empty shell so far: one page and a health check.
+Open <http://localhost:3000>. Details, CI and deployment are in the [setup guide](docs/guides/setup.md).
 
 ## Contributing
 

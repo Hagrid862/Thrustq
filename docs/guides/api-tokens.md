@@ -30,10 +30,10 @@ Tokens are **deny-by-default**. A request with `Authorization: Bearer` is refuse
 | --- | --- |
 | `GET /api/auth/me` | any valid token: who the token acts as |
 | `GET /api/tokens/self` | any valid token: its own `name`, `scope`, `expiresAt`, `lastUsedAt` (never the secret) |
-| `GET /api/workspaces/{workspaceId}/issues`, `…/teams`, `…/projects`, `…/members`, `…/labels`, `…/statuses`, `…/search`, `GET /api/issues/{idOrKey}` with `…/comments` and `…/activity` | any valid token (**read**) |
-| `POST /api/workspaces/{workspaceId}/issues`, `POST /api/workspaces/{workspaceId}/labels`, `PATCH /api/issues/{idOrKey}`, `POST` and `DELETE` on `/api/issues/{idOrKey}/labels`, `POST …/comments` | a token made with **Read and write** |
+| `GET /api/workspaces/{workspaceId}/issues`, `…/teams`, `…/projects`, `…/members`, `…/labels`, `…/statuses`, `…/cycles`, `…/notifications`, `…/search`, `GET /api/issues/{idOrKey}` with `…/comments` and `…/activity` | any valid token (**read**) |
+| `POST /api/workspaces/{workspaceId}/issues`, `POST /api/workspaces/{workspaceId}/labels`, `PATCH /api/issues/{idOrKey}`, `POST` and `DELETE` on `/api/issues/{idOrKey}/labels` and `…/relations`, `POST …/comments`, `POST /api/notifications/read` | a token made with **Read and write** |
 
-Everything else stays with the browser session: the sync protocol (pull and push), the workspace export, invitations, webhooks (an owner manages them with the session, [#440](https://github.com/Hagrid862/Thrustq/issues/440)), creating a workspace, the impact routes, sign-in and sign-out, and `/api/tokens` itself. **A token can't create, list or revoke tokens**, so a leaked token can't mint a longer-lived one. A `Read and write` token can change issues and comments, add and remove the labels of an issue and make a new label, and nothing about people: no invitation, no membership, no project or team settings, no archiving or deleting.
+Everything else stays with the browser session: the sync protocol (pull and push), the workspace export, invitations, webhooks (an owner manages them with the session, [#440](https://github.com/Hagrid862/Thrustq/issues/440)), creating a workspace, the impact routes, sign-in and sign-out, and `/api/tokens` itself. **A token can't create, list or revoke tokens**, so a leaked token can't mint a longer-lived one. A `Read and write` token can create and change issues, add comments, add and remove the labels and relations of an issue, make a new label and mark your notifications read, and nothing about people: no invitation, no membership, no project or team settings, no archiving or deleting.
 
 The scope narrows an opted-in route: `read` is any valid token, `read_write` asks for a token made with that scope (a `read` token gets `403 "This API token can only read"`). The route says which it wants; it is never guessed from the HTTP method. A client that wants to know what its token may do asks `GET /api/tokens/self` and reads `scope`, instead of parsing messages.
 
@@ -51,7 +51,7 @@ Every token expires: 1 to 365 days (the page offers 7, 30, 90 and 365; there is 
 | --- | --- |
 | `401 unauthorized` | A malformed, unknown, revoked or expired token, and any bearer value that does not start with `tq_pat_`. One body for all of them, the same as for the cookie, so a caller can't tell which. A bearer header never falls back to the cookie. |
 | `403 forbidden` | The route is not open to tokens ("This route needs a browser session, not an API token"; nothing is looked up), or the token is `read` and the route needs `read_write` ("This API token can only read"). |
-| `429 rate_limited` | Too many failed lookups: 30 in 5 minutes per client address, 10 in 5 minutes for the same presented value. `Retry-After` says when. Only failures count; a working token is never slowed down by them. |
+| `429 rate_limited` | Too many failed lookups: 30 in 5 minutes per client address, 10 in 5 minutes for the same presented value. `Retry-After` says when. Only failures count; a working token is never slowed down by them. A working token has the limits of [the issue API](api.md#limits): 60 writes a minute per token and 600 requests a minute per person. |
 
 A token request needs no `Origin` (curl, Node and MCP clients send none). A foreign `Origin` on a `POST`, `PUT`, `PATCH` or `DELETE` is `403` before anything is looked up: tokens are not for browser pages, and the API has no CORS. The web app itself never sends an `Authorization` header.
 

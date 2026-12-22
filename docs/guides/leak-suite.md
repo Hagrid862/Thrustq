@@ -27,7 +27,7 @@ Rows that name something hidden carry `zq-` text (titles, bodies, names), so a l
 
 | File | What it proves |
 | --- | --- |
-| `pull-paths.spec.ts` | `POST /api/sync/pull`, the only route that returns issues, aliases, comments, Activity, labels, markers and saved views: every row of the world reaches exactly the people it is declared for, in a first sync, as an up-to-date client pulling the whole log, and as a client that holds nothing. One group of tests per read path of the criterion (list and board, direct URL, old-ID redirect, Activity, comments, My issues, saved views, shared views, archived projects, search and `⌘K`, copied prompt). No hidden id or text appears anywhere in any answer, a purge and a bootstrap included. A person who is not in the workspace gets the answer of a workspace that doesn't exist |
+| `pull-paths.spec.ts` | `POST /api/sync/pull`, the route the web app gets its issues, aliases, comments, Activity, labels, markers and saved views from: every row of the world reaches exactly the people it is declared for, in a first sync, as an up-to-date client pulling the whole log, and as a client that holds nothing. One group of tests per read path of the criterion (list and board, direct URL, old-ID redirect, Activity, comments, My issues, saved views, shared views, archived projects, search and `⌘K`, copied prompt). No hidden id or text appears anywhere in any answer, a purge and a bootstrap included. A person who is not in the workspace gets the answer of a workspace that doesn't exist |
 | `rest-paths.spec.ts` | The routes that read workspace data: the export (owners only, and only their own workspace), the pending invitations, the invitation lookup and accept (the token is the access), the one-click unsubscribe of the email digest (#445: a signed token is the access, the answer is a status only, a forged or foreign token is `404`, and a signed-in person gets nothing more from it), `/api/auth/me` |
 | `owner-actions.spec.ts` | Every owner endpoint (the webhook routes of #440 included: a member is `403`, the secret and the url of W's webhooks are in no answer to anyone else) and every owner mutation, sent by every kind of person. The owner gets through. A member is `forbidden` for what they may see and `not_found` for what they may not, a person outside the workspace gets 404 for the whole request, and nothing is written (the change log does not move). The writes under a hidden project (`issue.*`, `comment.*`, `saved_view.*` naming S) are `not_found` to everyone who may not see it |
 | `access-loss.spec.ts` | A removed member loses access at once: removed from the workspace, from a private project, from the team, demoted from owner, a project made private. The next requests of the same session (a pull with its cursor, a queued push, the export, the owner endpoints) are refused or purged, and nothing of what happened after comes back |
@@ -39,13 +39,13 @@ Every pull is checked against every row of the world, not only the ones a test i
 
 ## The guard
 
-`paths.ts` lists every route of `apps/api/openapi.json` with what it is for access (`public`, `own`, `token`, `read`, `owner`, `write`) and the suite file that names it, and every mutation of the registry (`member`, `own`, `owner`, `not_built`). `coverage.spec.ts` fails when:
+`paths.ts` lists every route of `apps/api/openapi.json` with what it is for access (`public`, `own`, `token`, `read`, `owner`, `write`, `scaffold`) and the suite file that names it, and every mutation of the registry (`member`, `own`, `owner`, `not_built`). `coverage.spec.ts` fails when:
 
 - the contract has a route that is not listed (a new read route can't ship without a leak test), or a listed route is gone;
 - a `read`, `owner`, `write` or `token` route has no test file, or that file doesn't name the route in a test title;
 - a mutation is in the registry and not classified, an owner mutation has no case in `owner-cases.ts`, or one still marked `not_built` has a handler now;
 - a synced entity has no scope (the compiler already stops this), or no row in the world (`pull-paths.spec.ts`): **a new pull scope or entity without a leak test fails**;
-- a route that looks like a read of an issue, comment, alias, Activity or search appears: those travel through pull.
+- a route whose path looks like it returns an issue, comment, alias, Activity entry or search result is not on the test's list (the web app reads those through pull; the [issue API](api.md)'s routes are listed there).
 
 ## Add a read path
 

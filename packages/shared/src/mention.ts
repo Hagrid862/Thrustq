@@ -26,7 +26,8 @@ export function isMentionUserId(value: string): boolean {
  */
 const mentionLink = /\[((?:\\.|[^[\]\\\n])*)\]\(mention:([0-9a-fA-F-]{36})\)/y;
 
-const fenceOpen = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// The lookaheads keep the run whole: no shorter run is tried, so a line is read once, whatever follows the run.
+const fenceOpen = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 const listMarker = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/;
 
 /** A line indented by four or more columns (a tab counts as four). */
@@ -34,11 +35,23 @@ function isIndentedCode(line: string): boolean {
   return /^(?: {4}|\t)/.test(line);
 }
 
+/** Where the backtick runs of each length start, so the closer of a code span is looked up and not searched for. */
+function backtickRuns(text: string): Map<number, { starts: number[]; next: number }> {
+  const runs = new Map<number, { starts: number[]; next: number }>();
+  for (const run of text.matchAll(/`+/g)) {
+    const same = runs.get(run[0].length);
+    if (same) same.starts.push(run.index);
+    else runs.set(run[0].length, { starts: [run.index], next: 0 });
+  }
+  return runs;
+}
+
 /**
  * Finds the mentions of one paragraph, skipping code spans. A code span is a run of `n` backticks up to the next run
  * of exactly `n`; a run with no match is plain text.
  */
 function scanInline(text: string, found: Set<string>): void {
+  const runs = backtickRuns(text);
   let i = 0;
   while (i < text.length) {
     const char = text[i];
@@ -48,20 +61,11 @@ function scanInline(text: string, found: Set<string>): void {
       let end = i;
       while (text[end] === '`') end++;
       const length = end - i;
-      let close = end;
-      let closeEnd = -1;
-      while (close < text.length) {
-        const next = text.indexOf('`', close);
-        if (next === -1) break;
-        let runEnd = next;
-        while (text[runEnd] === '`') runEnd++;
-        if (runEnd - next === length) {
-          closeEnd = runEnd;
-          break;
-        }
-        close = runEnd;
-      }
-      i = closeEnd === -1 ? end : closeEnd;
+      // The scan only moves forward, so each list is read once.
+      const same = runs.get(length);
+      while (same && (same.starts[same.next] ?? Number.POSITIVE_INFINITY) < end) same.next++;
+      const close = same?.starts[same.next];
+      i = close === undefined ? end : close + length;
     } else if (char === '[' && text[i - 1] !== '!') {
       mentionLink.lastIndex = i;
       const match = mentionLink.exec(text);

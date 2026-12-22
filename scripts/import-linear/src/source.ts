@@ -112,6 +112,7 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
   parentRef: planned.parentIdentifier,
   relations: planned.relations,
   projectKey: planned.projectKey,
+  ...(planned.placeBy ? { placeBy: planned.placeBy } : {}),
   comments: planned.comments.map((comment) => ({
     id: comment.id,
     label: comment.url || `${planned.identifier} comment ${comment.id}`,
@@ -129,16 +130,31 @@ export interface LinearSource {
   readonly notes: readonly string[];
 }
 
+export interface LinearSourceOptions {
+  /** Import the issues of private teams too. Without it they are left out and counted. */
+  readonly privateTeams?: boolean;
+}
+
+/** The line of the report about the private teams that were left out, or nothing. */
+function leftOut(issues: LinearData['issues']): string {
+  if (issues.length === 0) return '';
+  const comments = issues.reduce((sum, issue) => sum + issue.comments.length, 0);
+  const keys = [...new Set(issues.map((issue) => issue.team.key))].sort().join(', ');
+  return `\nLeft out: ${plural(issues.length, 'issue')} (with ${plural(comments, 'comment')}) of private teams (${keys}). --include-private-teams imports them: everyone who sees the Thrustq project they go to reads them`;
+}
+
 /** The Linear issues of `data` as an `ImportSource`. The scope of the keys is the workspace (its url key). */
-export function linearSource(data: LinearData, mapping: Mapping): LinearSource {
-  const plan = buildPlan(data.issues, mapping, data.unreadable);
+export function linearSource(all: LinearData, mapping: Mapping, options: LinearSourceOptions = {}): LinearSource {
+  const hidden = options.privateTeams ? [] : all.issues.filter((issue) => issue.team.private);
+  const data: LinearData = { ...all, issues: all.issues.filter((issue) => !hidden.includes(issue)) };
+  const plan = buildPlan(data.issues, mapping, data.unreadable, data.trashedPlaces);
   const counts = countLinear(data);
   const { urlKey } = data.organization;
   const source: ImportSource = {
     name: 'Linear',
     keyPrefix: KEY_PREFIX,
     scope: urlKey,
-    summary: `Linear: ${plural(counts.issues, 'issue')} in ${plural(counts.teams, 'team')} (${counts.open} open, ${counts.completed} completed, ${counts.canceled} canceled; ${counts.archived} archived), ${plural(counts.comments, 'comment')}`,
+    summary: `Linear: ${plural(counts.issues, 'issue')} in ${plural(counts.teams, 'team')} (${counts.open} open, ${counts.completed} completed, ${counts.canceled} canceled; ${counts.archived} archived), ${plural(counts.comments, 'comment')}${leftOut(hidden)}`,
     issues: plan.issues.map(toCoreIssue),
     droppedLinks: plan.droppedLinks,
     unreadableRefs: new Set(data.unreadable.map((entry) => entry.ref)),

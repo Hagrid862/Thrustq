@@ -1,9 +1,10 @@
-import { isMentionUserId, MENTION_SCHEME } from '@thrustq/shared';
+import { isMentionUserId, MENTION_SCHEME, parseMentions } from '@thrustq/shared';
 import type { Root, RootContent } from 'mdast';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cx } from '../lib/cx';
+import { isCostlyMarkdown } from '../lib/markdown-cost';
 
 /** The heading level a Markdown `#` becomes; deeper levels follow and stop at `h6`. */
 export type MarkdownHeadingLevel = 2 | 3 | 4 | 5 | 6;
@@ -138,9 +139,13 @@ type LinkLike = { type: string; url?: string; identifier?: string; children?: un
  * P9: a mention is `[@Name](mention:<user id>)` and shows the person's current name. This puts `@Name` (from `names`,
  * else "Unknown person") in as the whole text of each such link, whatever the writer typed, so a stale or a hostile name
  * is never shown. A reference-style link to a mention (`[x][1]`, `[1]: mention:<id>`) is the same link.
+ *
+ * A chip says the person was told, so only an id that `parseMentions` finds in the text gets one (the server tells
+ * those). Any other way of writing the link shows the name as plain text.
  */
 function remarkMentions({ names }: { names: MentionNames }) {
-  return (tree: Root) => {
+  return (tree: Root, file: { value: unknown }) => {
+    const told = new Set(parseMentions(String(file.value)));
     const definitions = new Map<string, string>();
     const collect = (node: LinkLike) => {
       if (node.type === 'definition' && node.identifier && node.url) definitions.set(node.identifier, node.url);
@@ -154,8 +159,10 @@ function remarkMentions({ names }: { names: MentionNames }) {
       siblings?.forEach((child, index) => {
         const node = child as LinkLike;
         const url = node.type === 'linkReference' ? definitions.get(node.identifier ?? '') : node.url;
-        if ((node.type === 'link' || node.type === 'linkReference') && url !== undefined && mentionIdOf(url) !== null) {
-          siblings[index] = { type: 'link', url, children: label(url) };
+        const id = mentionIdOf(url);
+        if ((node.type === 'link' || node.type === 'linkReference') && url !== undefined && id !== null) {
+          // A link with no target is shown as its text.
+          siblings[index] = { type: 'link', url: told.has(id) ? url : '', children: label(url) };
         } else {
           walk(node);
         }
@@ -165,7 +172,21 @@ function remarkMentions({ names }: { names: MentionNames }) {
   };
 }
 
-const remarkPlugins = [remarkGfm, remarkFootnotesAsText];
+/** Elements inside elements. Nobody writes this deep, and a tree much deeper runs React out of stack. */
+const MAX_TREE_DEPTH = 300;
+
+function remarkDepthLimit() {
+  return (tree: Root) => {
+    const open: [{ children?: unknown[] }, number][] = [[tree, 0]];
+    for (let next = open.pop(); next; next = open.pop()) {
+      const [node, depth] = next;
+      if (depth > MAX_TREE_DEPTH) throw new RangeError('The text is nested too deep to show');
+      for (const child of node.children ?? []) open.push([child as { children?: unknown[] }, depth + 1]);
+    }
+  };
+}
+
+const remarkPlugins = [remarkGfm, remarkDepthLimit, remarkFootnotesAsText];
 const noNames: MentionNames = {};
 
 const headingStyles = [
@@ -342,17 +363,38 @@ function componentsFor(level: MarkdownHeadingLevel): Components {
  * A mention link (P9) shows the current name from `mentions`, as text, and goes nowhere. `className` is for layout.
  */
 export function Markdown({ children, mentions, headingLevel = 3, className }: Props) {
+  const rendered = render(children, mentions ?? noNames, headingLevel);
   return (
-    <div className={cx('flex min-w-0 flex-col gap-12 break-words text-reading text-text-primary', className)}>
-      <ReactMarkdown
-        remarkPlugins={[...remarkPlugins, [remarkMentions, { names: mentions ?? noNames }]]}
-        allowedElements={allowedElements}
-        unwrapDisallowed
-        urlTransform={markdownUrl}
-        components={componentsFor(headingLevel)}
-      >
-        {children}
-      </ReactMarkdown>
+    <div
+      className={cx(
+        'min-w-0 break-words text-reading text-text-primary',
+        rendered === null ? 'whitespace-pre-wrap' : 'flex flex-col gap-12',
+        className,
+      )}
+    >
+      {rendered ?? children}
     </div>
   );
+}
+
+/**
+ * The elements of the text, or null to show it as it was typed: a very heavy text
+ * (`isCostlyMarkdown`), and one nested too deep (`remarkDepthLimit`, or the parser runs out of stack first).
+ */
+function render(markdown: string, names: MentionNames, headingLevel: MarkdownHeadingLevel): ReactNode {
+  if (isCostlyMarkdown(markdown)) return null;
+  try {
+    // Called, not rendered as an element, so what it throws is caught here. It has no hooks.
+    return ReactMarkdown({
+      remarkPlugins: [...remarkPlugins, [remarkMentions, { names }]],
+      allowedElements,
+      unwrapDisallowed: true,
+      urlTransform: markdownUrl,
+      components: componentsFor(headingLevel),
+      children: markdown,
+    });
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
 }

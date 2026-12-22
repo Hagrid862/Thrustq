@@ -1,5 +1,5 @@
 import { type SyncEntity, syncEntities } from '@thrustq/shared';
-import { eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
+import { eq, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { alias, type PgTable } from 'drizzle-orm/pg-core';
 import { type Client, isAnyUuid } from '../database/database.js';
 import {
@@ -219,7 +219,7 @@ async function projectsById(client: Client, ids: readonly string[]) {
     ? await client
         .select({ id: project.id, workspaceId: project.workspaceId })
         .from(project)
-        .where(inArray(project.id, unique(ids)))
+        .where(isAnyUuid(project.id, ids))
     : [];
   return new Map(rows.map((row) => [row.id, row.workspaceId]));
 }
@@ -227,10 +227,7 @@ async function projectsById(client: Client, ids: readonly string[]) {
 /** Workspace of each team. */
 async function teamsById(client: Client, ids: readonly string[]) {
   const rows = ids.length
-    ? await client
-        .select({ id: team.id, workspaceId: team.workspaceId })
-        .from(team)
-        .where(inArray(team.id, unique(ids)))
+    ? await client.select({ id: team.id, workspaceId: team.workspaceId }).from(team).where(isAnyUuid(team.id, ids))
     : [];
   return new Map(rows.map((row) => [row.id, row.workspaceId]));
 }
@@ -247,7 +244,7 @@ async function issuesById(client: Client, ids: readonly string[]): Promise<Map<s
         .select({ id: issue.id, projectId: issue.projectId, workspaceId: project.workspaceId })
         .from(issue)
         .innerJoin(project, eq(project.id, issue.projectId))
-        .where(inArray(issue.id, unique(ids)))
+        .where(isAnyUuid(issue.id, ids))
     : [];
   return new Map(rows.map(({ id, ...place }) => [id, place]));
 }
@@ -259,7 +256,7 @@ async function activityEventsById(client: Client, ids: readonly string[]): Promi
         .from(activityEvent)
         .innerJoin(issue, eq(issue.id, activityEvent.issueId))
         .innerJoin(project, eq(project.id, issue.projectId))
-        .where(inArray(activityEvent.id, unique(ids)))
+        .where(isAnyUuid(activityEvent.id, ids))
     : [];
   return new Map(rows.map(({ id, ...place }) => [id, place]));
 }
@@ -270,7 +267,7 @@ async function workspacesOfUsers(client: Client, ids: readonly string[]): Promis
     ? await client
         .select({ userId: workspaceMember.userId, workspaceId: workspaceMember.workspaceId })
         .from(workspaceMember)
-        .where(inArray(workspaceMember.userId, unique(ids)))
+        .where(isAnyUuid(workspaceMember.userId, ids))
         .orderBy(workspaceMember.workspaceId)
     : [];
   const result = new Map<string, string[]>();
@@ -318,25 +315,15 @@ function savedViewTarget(row: ScopeRows['saved_view']): ChangeTarget {
   return target(row.id, row.workspaceId, { teamId: row.sharedWithTeamId, projectId: row.projectId });
 }
 
-const byIds = (ids: readonly string[]) => unique(ids);
-
 /** The scope rule of each entity: the "Sync scopes" table of the data model, row by row. */
 const scopes: { [E in SyncEntity]: EntityScope<E> } = {
   // Workspace scope: no column set, every current member.
   workspace: {
-    load: (client, ids) =>
-      client
-        .select({ id: workspace.id })
-        .from(workspace)
-        .where(inArray(workspace.id, byIds(ids))),
+    load: (client, ids) => client.select({ id: workspace.id }).from(workspace).where(isAnyUuid(workspace.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.id)),
   },
   user: {
-    load: (client, ids) =>
-      client
-        .select({ id: user.id })
-        .from(user)
-        .where(inArray(user.id, byIds(ids))),
+    load: (client, ids) => client.select({ id: user.id }).from(user).where(isAnyUuid(user.id, ids)),
     async targets(client, rows) {
       const workspaces = await workspacesOfUsers(
         client,
@@ -350,25 +337,19 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: workspaceMember.id, workspaceId: workspaceMember.workspaceId })
         .from(workspaceMember)
-        .where(inArray(workspaceMember.id, byIds(ids))),
+        .where(isAnyUuid(workspaceMember.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
   },
   label: {
     load: (client, ids) =>
-      client
-        .select({ id: label.id, workspaceId: label.workspaceId })
-        .from(label)
-        .where(inArray(label.id, byIds(ids))),
+      client.select({ id: label.id, workspaceId: label.workspaceId }).from(label).where(isAnyUuid(label.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
   },
 
   // Team scope: `team_id`.
   team: {
     load: (client, ids) =>
-      client
-        .select({ id: team.id, workspaceId: team.workspaceId })
-        .from(team)
-        .where(inArray(team.id, byIds(ids))),
+      client.select({ id: team.id, workspaceId: team.workspaceId }).from(team).where(isAnyUuid(team.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { teamId: row.id })),
   },
   team_member: {
@@ -376,7 +357,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: teamMember.id, teamId: teamMember.teamId })
         .from(teamMember)
-        .where(inArray(teamMember.id, byIds(ids))),
+        .where(isAnyUuid(teamMember.id, ids)),
     async targets(client, rows) {
       const teams = await teamsById(
         client,
@@ -388,10 +369,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
 
   cycle: {
     load: (client, ids) =>
-      client
-        .select({ id: cycle.id, teamId: cycle.teamId })
-        .from(cycle)
-        .where(inArray(cycle.id, byIds(ids))),
+      client.select({ id: cycle.id, teamId: cycle.teamId }).from(cycle).where(isAnyUuid(cycle.id, ids)),
     async targets(client, rows) {
       const teams = await teamsById(
         client,
@@ -407,7 +385,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: project.id, workspaceId: project.workspaceId })
         .from(project)
-        .where(inArray(project.id, byIds(ids))),
+        .where(isAnyUuid(project.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.id })),
   },
   project_member: {
@@ -415,7 +393,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: projectMember.id, projectId: projectMember.projectId })
         .from(projectMember)
-        .where(inArray(projectMember.id, byIds(ids))),
+        .where(isAnyUuid(projectMember.id, ids)),
     async targets(client, rows) {
       const projects = await projectsById(
         client,
@@ -426,10 +404,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
   },
   issue: {
     load: (client, ids) =>
-      client
-        .select({ id: issue.id, projectId: issue.projectId })
-        .from(issue)
-        .where(inArray(issue.id, byIds(ids))),
+      client.select({ id: issue.id, projectId: issue.projectId }).from(issue).where(isAnyUuid(issue.id, ids)),
     async targets(client, rows) {
       const projects = await projectsById(
         client,
@@ -444,7 +419,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: issueAlias.id, issueId: issueAlias.issueId, projectId: issueAlias.projectId })
         .from(issueAlias)
-        .where(inArray(issueAlias.id, byIds(ids))),
+        .where(isAnyUuid(issueAlias.id, ids)),
     async targets(client, rows) {
       const issues = await issuesById(
         client,
@@ -466,7 +441,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: issueRelation.id, issueId: issueRelation.issueId, relatedIssueId: issueRelation.relatedIssueId })
         .from(issueRelation)
-        .where(inArray(issueRelation.id, byIds(ids))),
+        .where(isAnyUuid(issueRelation.id, ids)),
     async targets(client, rows) {
       const issues = await issuesById(
         client,
@@ -486,19 +461,16 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
     client
       .select({ id: issueLabel.id, issueId: issueLabel.issueId })
       .from(issueLabel)
-      .where(inArray(issueLabel.id, byIds(ids))),
+      .where(isAnyUuid(issueLabel.id, ids)),
   ),
   comment: underIssue((client, ids) =>
-    client
-      .select({ id: comment.id, issueId: comment.issueId })
-      .from(comment)
-      .where(inArray(comment.id, byIds(ids))),
+    client.select({ id: comment.id, issueId: comment.issueId }).from(comment).where(isAnyUuid(comment.id, ids)),
   ),
   activity_event: underIssue((client, ids) =>
     client
       .select({ id: activityEvent.id, issueId: activityEvent.issueId })
       .from(activityEvent)
-      .where(inArray(activityEvent.id, byIds(ids))),
+      .where(isAnyUuid(activityEvent.id, ids)),
   ),
   // Project, with a reference: always both, the issue's project and the project the reference names.
   activity_event_ref: {
@@ -510,7 +482,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
           projectId: activityEventRef.projectId,
         })
         .from(activityEventRef)
-        .where(inArray(activityEventRef.id, byIds(ids))),
+        .where(isAnyUuid(activityEventRef.id, ids)),
     async targets(client, rows) {
       const events = await activityEventsById(
         client,
@@ -529,7 +501,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: assignmentMarker.id, issueId: assignmentMarker.issueId, userId: assignmentMarker.userId })
         .from(assignmentMarker)
-        .where(inArray(assignmentMarker.id, byIds(ids))),
+        .where(isAnyUuid(assignmentMarker.id, ids)),
     async targets(client, rows) {
       const issues = await issuesById(
         client,
@@ -557,7 +529,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
           projectId: savedView.projectId,
         })
         .from(savedView)
-        .where(inArray(savedView.id, byIds(ids))),
+        .where(isAnyUuid(savedView.id, ids)),
     targets: async (_client, rows) => rows.map((row) => savedViewTarget(row)),
   },
   // User scope, like a marker: `user_id`, and the issue's project, so a person who can't see the issue (any more) is not
@@ -567,7 +539,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: notification.id, issueId: notification.issueId, userId: notification.userId })
         .from(notification)
-        .where(inArray(notification.id, byIds(ids))),
+        .where(isAnyUuid(notification.id, ids)),
     targets: (client, rows) => underIssueOfUser(client, rows),
   },
   issue_subscription: {
@@ -575,7 +547,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: issueSubscription.id, issueId: issueSubscription.issueId, userId: issueSubscription.userId })
         .from(issueSubscription)
-        .where(inArray(issueSubscription.id, byIds(ids))),
+        .where(isAnyUuid(issueSubscription.id, ids)),
     targets: (client, rows) => underIssueOfUser(client, rows),
   },
   // User scope only, like a saved view: a setting names no issue.
@@ -588,7 +560,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
           userId: notificationPreference.userId,
         })
         .from(notificationPreference)
-        .where(inArray(notificationPreference.id, byIds(ids))),
+        .where(isAnyUuid(notificationPreference.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
   },
   // User scope only, the same: the setting of a person names no project and no team.
@@ -597,7 +569,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: groupCollapse.id, workspaceId: groupCollapse.workspaceId, userId: groupCollapse.userId })
         .from(groupCollapse)
-        .where(inArray(groupCollapse.id, byIds(ids))),
+        .where(isAnyUuid(groupCollapse.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
   },
 };

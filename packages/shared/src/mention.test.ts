@@ -53,6 +53,27 @@ describe('parseMentions', () => {
     expect(parseMentions(`\`\`\`a\` ${mention('Ana', ana)}`)).toEqual([ana]);
   });
 
+  it.each([
+    ['`', 'U+2028', '\u2028'],
+    ['`', 'U+2029', '\u2029'],
+    ['~', 'U+2028', '\u2028'],
+    ['~', 'U+2029', '\u2029'],
+  ])('reads a long run of %s with text and %s quickly', (char, _name, separator) => {
+    const text = `${char.repeat(100_000)}a${separator} ${mention('Ana', ana)}`;
+    const start = performance.now();
+    expect(parseMentions(text)).toEqual([ana]);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it('stays fast when many backtick runs have no closer', () => {
+    // Runs of distinct lengths, then as many short runs as fit.
+    const lengths = Array.from({ length: 260 }, (_, at) => '`'.repeat(at + 3)).join('a');
+    const text = `${lengths} ${'`a '.repeat(Math.floor((100_000 - lengths.length) / 3))}`.slice(0, 100_000);
+    const start = performance.now();
+    parseMentions(text);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
   it('ignores a mention in an indented code block, not in a list or a paragraph', () => {
     expect(parseMentions(`text\n\n    ${mention('Ana', ana)}\n\n${mention('Ben', ben)}`)).toEqual([ben]);
     expect(parseMentions(`\t${mention('Ana', ana)}`)).toEqual([]);

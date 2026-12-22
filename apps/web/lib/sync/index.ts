@@ -21,7 +21,6 @@ export { type Rollback, type RollbackReason, rollbackNotices, showRollbackNotice
 export {
   clearIdentityHint,
   clearIdentityHints,
-  forgetOtherPeople,
   hasLocalDatabase,
   type OpenedSync,
   openWorkspaceSync,
@@ -38,5 +37,5 @@ export {
   SyncStatusTracker,
   type SyncStopReason,
 } from './status';
-export { sendPull, sendPush } from './transport';
+export { syncSenders } from './transport';
 export { clearUpgradeReload, reloadForUpgrade, UPGRADE_RELOAD_KEY } from './upgrade';

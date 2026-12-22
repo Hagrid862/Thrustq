@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { utcDate } from '@thrustq/shared';
-import { and, asc, eq, gte, inArray, isNull, lt, notInArray } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lt, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock, ClockModule } from '../common/clock.js';
-import { Database, type Db } from '../database/database.js';
+import { Database, type Db, isAnyUuid } from '../database/database.js';
 import { activityEvent, cycle, issue, project, team } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
 import { keepCyclesLaidOut } from '../sync/handlers/cycle-layout.js';
@@ -114,7 +114,7 @@ async function rollOverBatch(db: Db, teamId: string, today: string, batchSize: n
     if (stale.length === 0) return { cyclesWritten: written.length, issuesMoved: 0, more: false };
 
     const ids = stale.map((moved) => moved.id);
-    await tx.update(issue).set({ cycleId: target.id }).where(inArray(issue.id, ids));
+    await tx.update(issue).set({ cycleId: target.id }).where(isAnyUuid(issue.id, ids));
     const events = await tx
       .insert(activityEvent)
       .values(

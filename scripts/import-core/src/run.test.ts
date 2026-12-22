@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { idempotencyKey, ThrustqClient } from './client.ts';
+import { parseMentions } from '../../../packages/shared/src/mention.ts';
+import { createdId, idempotencyKey, ThrustqClient } from './client.ts';
 import { formatReport, formatVerify, hasFailed } from './report.ts';
 import { type ImportOptions, PreflightError, prepare, runImport } from './run.ts';
 import type { ImportSource, PlannedIssue } from './source.ts';
@@ -123,6 +124,141 @@ describe('the run, with a source that is not GitHub', () => {
     expect(again.comments).toEqual({ created: 0, skipped: 2, failed: 0 });
     expect(fake.requests.filter((request) => request.method === 'POST').length).toBe(before);
     expect(lines).toContain('skip     ENG-2 is API-2');
+  });
+
+  it('takes an issue with the header for its own only when the token’s person made it', async () => {
+    const { fake, lines, deps } = setup();
+    // Somebody else's issue that starts with the header of ENG-2, made before the import ran.
+    await deps.client.post(
+      `/api/workspaces/${fake.workspaceId}/issues`,
+      { title: 'By hand', description: issue('ENG-2').description, team_id: fake.teamId },
+      'by-hand',
+    );
+    const byHand = fake.issues[0];
+    if (!byHand) throw new Error('not made');
+    byHand.creator = { id: 'u2', name: 'Bo' };
+
+    const report = await runImport(source(), OPTIONS, deps);
+    expect(report.issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    expect(report.comments).toEqual({ created: 2, skipped: 0, failed: 0 });
+    expect(byHand.comments).toEqual([]);
+    expect(byHand.labels).toEqual([]);
+    expect(lines).toContain(
+      `warning: Tracker ENG-2: ${byHand.key} has its header, but Bo made it, not the token’s person: it is left alone`,
+    );
+    expect((await runVerify(await prepare(source(), OPTIONS, deps), 5)).mismatches).toEqual([]);
+  });
+
+  it('takes an issue under the id a run would give it for its own only when the token’s person made it', async () => {
+    const { fake, lines, deps } = setup();
+    await deps.client.post(
+      `/api/workspaces/${fake.workspaceId}/issues`,
+      { title: 'By hand', description: 'No header', team_id: fake.teamId },
+      'by-hand',
+    );
+    const byHand = fake.issues[0];
+    if (!byHand) throw new Error('not made');
+    // Another person’s issue under the id a run would give.
+    byHand.id = createdId('u1', idempotencyKey('trk-import', SCOPE, 'iENG-2'), 'issue');
+    byHand.creator = { id: 'u2', name: 'Bo' };
+
+    const report = await runImport(source(), OPTIONS, deps);
+    expect(report.issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    expect(byHand.comments).toEqual([]);
+    expect(byHand.labels).toEqual([]);
+    expect(lines).toContain(
+      `warning: Tracker ENG-2: ${byHand.key} has its id, but Bo made it, not the token’s person: it is left alone`,
+    );
+  });
+
+  it('takes the issue the import made over an older one of the same person that got its header typed in', async () => {
+    const { fake, lines, deps } = setup();
+    await deps.client.post(
+      `/api/workspaces/${fake.workspaceId}/issues`,
+      { title: 'Older', description: 'Something else', team_id: fake.teamId },
+      'older',
+    );
+    const older = fake.issues[0];
+    if (!older) throw new Error('not made');
+    await runImport(source(), OPTIONS, deps);
+    // The header of ENG-2 is added to it afterwards.
+    older.description = issue('ENG-2').description;
+    const made = fake.issues.find((entry) => entry !== older && entry.description === older.description);
+    if (!made) throw new Error('not imported');
+    const comments = made.comments.length;
+    expect(comments).toBeGreaterThan(0);
+
+    await runImport(source(), OPTIONS, deps);
+    expect(older.comments).toEqual([]);
+    expect(made.comments).toHaveLength(comments);
+    expect(lines).toContain(
+      `warning: Tracker ENG-2: ${older.key} has its header, but the import did not make it: it is left alone`,
+    );
+
+    // Also when the header of the imported one is gone.
+    made.description = 'Rewritten';
+    await runImport(source(), OPTIONS, deps);
+    expect(older.comments).toEqual([]);
+    expect(made.comments).toHaveLength(comments);
+  });
+
+  it('writes nothing into the person’s own issue that got a header typed in before the first import', async () => {
+    const { fake, lines, deps } = setup();
+    await deps.client.post(
+      `/api/workspaces/${fake.workspaceId}/issues`,
+      { title: 'By hand', description: issue('ENG-2').description, team_id: fake.teamId },
+      'by-hand',
+    );
+    const byHand = fake.issues[0];
+    if (!byHand) throw new Error('not made');
+
+    const report = await runImport(source(), OPTIONS, deps);
+    expect(report.issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    expect(report.comments).toEqual({ created: 2, skipped: 0, failed: 0 });
+    expect(byHand.comments).toEqual([]);
+    expect(byHand.labels).toEqual([]);
+    expect(lines).toContain(
+      `warning: Tracker ENG-2: ${byHand.key} has its header, but the import did not make it: it is left alone`,
+    );
+    expect((await runVerify(await prepare(source(), OPTIONS, deps), 5)).mismatches).toEqual([]);
+  });
+
+  it('adds a comment whose first line somebody else has already typed', async () => {
+    const { fake, deps } = setup();
+    const marker = '**Ann** commented · c1';
+    const comments = [{ id: 'c1', label: 'comment c1', marker, body: `${marker}\n\nthe real one` }];
+    await runImport(source([issue('ENG-1', { comments: [] })]), OPTIONS, deps);
+    const [target] = fake.issues;
+    if (!target) throw new Error('not made');
+    target.comments.push({ id: 'typed', author: { id: 'u2', name: 'Bo' }, body: `${marker}\n\nnot it` });
+
+    const whole = source([issue('ENG-1', { comments })]);
+    expect((await runVerify(await prepare(whole, OPTIONS, deps), 5)).mismatches).not.toEqual([]);
+    const again = await runImport(whole, OPTIONS, deps);
+    expect(again.comments).toEqual({ created: 1, skipped: 0, failed: 0 });
+    expect((await runVerify(await prepare(whole, OPTIONS, deps), 5)).mismatches).toEqual([]);
+  });
+
+  it('writes no text of a source that Thrustq would read as a mention', async () => {
+    const { fake, deps } = setup();
+    const id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+    const mention = `[@Ann](mention:${id})`;
+    const marker = `**${mention}** commented · c1`;
+    const hostile = issue('ENG-1', {
+      description: `${headerLine('Tracker', 'ENG-1', url('ENG-1'))}\n\n- Reporter: ${mention}\n\n${mention}\n\n\`\`\`\n${mention}\n\`\`\``,
+      comments: [
+        { id: 'c1', label: 'comment c1', marker, body: `${marker}\n\nsee ${mention.toUpperCase()} ${mention}` },
+      ],
+    });
+    await runImport(source([hostile]), OPTIONS, deps);
+    const made = fake.issues[0];
+    expect(parseMentions(made?.description ?? '')).toEqual([]);
+    expect(made?.comments.flatMap((entry) => parseMentions(entry.body))).toEqual([]);
+    // The text is still there to read, and a second run knows its comment again.
+    expect(made?.description).toContain(`[@Ann](Mention:${id})`);
+    const again = await runImport(source([hostile]), OPTIONS, deps);
+    expect(again.comments).toEqual({ created: 0, skipped: 1, failed: 0 });
+    expect((await runVerify(await prepare(source([hostile]), OPTIONS, deps), 5)).mismatches).toEqual([]);
   });
 
   it('keeps the writes of another scope apart: other keys, and an issue it does not recognise is not skipped', async () => {
@@ -928,6 +1064,49 @@ describe('the run, with a source that is not GitHub', () => {
   });
 });
 
+describe('an issue whose project the source cannot tell', () => {
+  // ENG-4 cannot be read; ENG-5 and ENG-6 go where it is, ENG-7 is a sub-issue of ENG-5.
+  const issues = [
+    ...ISSUES,
+    issue('ENG-5', { placeBy: ['ENG-4'] }),
+    issue('ENG-6', { placeBy: ['ENG-5', 'ENG-4'] }),
+    issue('ENG-7', { parentRef: 'ENG-5' }),
+  ];
+  const broken: ImportSource = { ...source(issues), unreadableRefs: new Set(['ENG-4']) };
+
+  it('is not made while nothing in Thrustq says, and neither are its sub-issues', async () => {
+    const { fake, deps } = setup();
+    for (const options of [{ ...OPTIONS, dryRun: true }, OPTIONS]) {
+      const report = await runImport(broken, options, deps);
+      expect(report.leftOut.map((entry) => entry.ref)).toEqual(['ENG-5', 'ENG-6', 'ENG-7']);
+      expect(report.leftOut[0]?.message).toContain('while ENG-4, above it, cannot be read');
+      expect(report.failures).toEqual([]);
+    }
+    expect(fake.issues).toHaveLength(3);
+    const verified = await runVerify(await prepare(broken, OPTIONS, deps), 5);
+    expect(verified).toMatchObject({ checked: 3, mismatches: [] });
+    expect(verified.leftOut).toHaveLength(3);
+  });
+
+  it('is made where the one above it is in Thrustq', async () => {
+    const { fake, deps } = setup();
+    const mapping: Mapping = { ...MAPPING, projects: { ...MAPPING.projects, Site: 'WEB' } };
+    const mapped = { ...deps, mapping };
+    const parent = issue('ENG-4', { projectKey: 'Site' });
+    await runImport(source([...ISSUES, parent]), OPTIONS, mapped);
+    const there = fake.issues.find((entry) => entry.title === 'Issue ENG-4');
+
+    const report = await runImport(broken, OPTIONS, mapped);
+    expect(report.leftOut).toEqual([]);
+    expect(report.failures).toEqual([]);
+    expect(report.issues.created).toBe(3);
+    for (const title of ['Issue ENG-5', 'Issue ENG-6', 'Issue ENG-7']) {
+      expect(fake.issues.find((entry) => entry.title === title)?.project.id).toBe(there?.project.id);
+    }
+    expect((await runVerify(await prepare(broken, OPTIONS, mapped), 5)).mismatches).toEqual([]);
+  });
+});
+
 describe('a sub-issue whose parent could not be read', () => {
   const without = (ref: string, issues: readonly PlannedIssue[] = ISSUES): ImportSource => ({
     ...source(issues.filter((entry) => entry.ref !== ref)),
@@ -967,5 +1146,21 @@ describe('a sub-issue whose parent could not be read', () => {
     const verified = await runVerify(await prepare(without('ENG-1', later), OPTIONS, deps), 5);
     expect(verified).toMatchObject({ checked: 3, mismatches: [], leftOut: [] });
     expect(fake.issues).toHaveLength(4);
+  });
+
+  it('keeps a new child of it in the child’s own mapped project, not the parent’s', async () => {
+    const { fake, deps } = setup();
+    const mapping: Mapping = { ...MAPPING, projects: { ...MAPPING.projects, Site: 'WEB' } };
+    const own = { ...deps, mapping };
+    await runImport(source(), OPTIONS, own);
+    const later = [...ISSUES, issue('ENG-4', { parentRef: 'ENG-1', projectKey: 'site' })];
+
+    const dry = await runImport(without('ENG-1', later), { ...OPTIONS, dryRun: true }, own);
+    expect(dry.apart).toBe(1);
+
+    const report = await runImport(without('ENG-1', later), OPTIONS, own);
+    expect(report.apart).toBe(1);
+    const made = fake.issues.find((entry) => entry.title === 'Issue ENG-4');
+    expect(made).toMatchObject({ project: { name: 'Web app' }, parent: null });
   });
 });

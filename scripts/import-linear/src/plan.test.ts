@@ -27,7 +27,7 @@ const issue = (identifier: string, patch: Partial<LinearIssue> = {}): LinearIssu
   priority: 0,
   estimate: null,
   state: { name: 'Todo', type: 'unstarted' },
-  team: { key: 'ENG', name: 'Engineering' },
+  team: { key: 'ENG', name: 'Engineering', private: false },
   project: null,
   cycle: null,
   assignee: null,
@@ -208,6 +208,61 @@ describe('the project', () => {
 });
 
 describe('the plan', () => {
+  it('places a sub-issue of an issue in the trash as it places one of an issue that is there', () => {
+    const trashed = [
+      { identifier: 'ENG-1', parentIdentifier: null, project: 'Platform', team: { key: 'ENG', name: 'Engineering' } },
+    ];
+    const map = { triageTeam: 'Core', projects: { Platform: 'API', ENG: 'WEB' } };
+    const child = issue('ENG-2', { parentIdentifier: 'ENG-1' });
+    const [planned] = buildPlan([child], map, [], trashed).issues;
+    // The parent is not made, so the child is top-level, in the project its parent would be in.
+    expect(planned).toMatchObject({ parentIdentifier: null, projectKey: 'Platform' });
+  });
+
+  // ENG-4 > ENG-5 > ENG-6: the project of ENG-4 is one that fewer people see than the team's.
+  const map = { triageTeam: 'Core', projects: { Secret: 'WEB', ENG: 'API', Open: 'API' } };
+  const chain = (patch: Partial<LinearIssue> = {}) => [
+    issue('ENG-5', { parentIdentifier: 'ENG-4', ...patch }),
+    issue('ENG-6', { parentIdentifier: 'ENG-5' }),
+  ];
+  const placesOf = (plan: ReturnType<typeof buildPlan>) =>
+    plan.issues.map((entry) => [entry.identifier, entry.projectKey, entry.placeBy]);
+
+  it('does not guess a project for the sub-issues under one that could not be read', () => {
+    const unreadable = [{ ref: 'ENG-4', message: 'no', parentRef: null }];
+    expect(placesOf(buildPlan(chain(), map, unreadable))).toEqual([
+      ['ENG-5', null, ['ENG-4']],
+      ['ENG-6', null, ['ENG-5', 'ENG-4']],
+    ]);
+    // A Linear project of its own says where it goes.
+    expect(placesOf(buildPlan(chain({ project: 'Open' }), map, unreadable))).toEqual([
+      ['ENG-5', 'Open', undefined],
+      ['ENG-6', null, undefined],
+    ]);
+  });
+
+  it('does not guess one under a trashed issue that was read in part', () => {
+    const trashed = {
+      identifier: 'ENG-4',
+      parentIdentifier: null,
+      project: null,
+      team: { key: 'ENG', name: 'Engineering' },
+    };
+    expect(placesOf(buildPlan(chain(), map, [], [{ ...trashed, partlyRead: true }]))).toEqual([
+      ['ENG-5', null, ['ENG-4']],
+      ['ENG-6', null, ['ENG-5', 'ENG-4']],
+    ]);
+    expect(placesOf(buildPlan(chain(), map, [], [{ ...trashed, project: 'Secret', partlyRead: true }]))).toEqual([
+      ['ENG-5', 'Secret', undefined],
+      ['ENG-6', null, undefined],
+    ]);
+    // Read in full, it has no project: its team decides.
+    expect(placesOf(buildPlan(chain(), map, [], [trashed]))).toEqual([
+      ['ENG-5', 'ENG', undefined],
+      ['ENG-6', null, undefined],
+    ]);
+  });
+
   it('lists a parent before its sub-issues, keeps one level, and names a parent it could not keep', () => {
     const plan = buildPlan(
       [
@@ -235,12 +290,55 @@ describe('the plan', () => {
     expect(byId.get('ENG-5')?.title).toBe('Linear issue ENG-5');
   });
 
-  it('gives a sub-issue no project of its own', () => {
+  it('gives a sub-issue the project of its own mapping too', () => {
     const plan = buildPlan(
       [issue('ENG-1', { project: 'Platform' }), issue('ENG-2', { parentIdentifier: 'ENG-1', project: 'Platform' })],
       mapping,
     );
-    expect(plan.issues.map((entry) => entry.projectKey)).toEqual(['Platform', null]);
+    expect(plan.issues.map((entry) => entry.projectKey)).toEqual(['Platform', 'Platform']);
+  });
+
+  it.each([
+    ['it has no Linear project', null],
+    ['no mapping names its Linear project', 'Unmapped'],
+  ])('keeps a sub-issue with its parent, not where its team is mapped, when %s', (_, project) => {
+    // `engineering` maps the team both are in.
+    const plan = buildPlan(
+      [issue('ENG-1', { project: 'Platform' }), issue('ENG-2', { parentIdentifier: 'ENG-1', project })],
+      mapping,
+    );
+    expect(plan.issues.map((entry) => [entry.identifier, entry.projectKey])).toEqual([
+      ['ENG-1', 'Platform'],
+      ['ENG-2', null],
+    ]);
+  });
+
+  it('gives a sub-issue of another team than its parent’s its team’s mapping', () => {
+    const plan = buildPlan(
+      [
+        issue('ENG-1', { project: 'Platform' }),
+        issue('MOB-2', { parentIdentifier: 'ENG-1', team: { key: 'MOB', name: 'Mobile', private: false } }),
+      ],
+      mapping,
+    );
+    expect(plan.issues.map((entry) => entry.projectKey)).toEqual(['Platform', 'MOB']);
+  });
+
+  it('puts a sub-issue made top-level where the issue above it goes, when it has no Linear project', () => {
+    const plan = buildPlan(
+      [
+        issue('ENG-1', { project: 'Platform' }),
+        issue('ENG-2', { parentIdentifier: 'ENG-1' }),
+        issue('ENG-3', { parentIdentifier: 'ENG-2' }),
+      ],
+      mapping,
+    );
+    // ENG-2 has a sub-issue, so it is top-level; ENG-3 follows it in Thrustq.
+    expect(plan.issues.map((entry) => [entry.identifier, entry.parentIdentifier, entry.projectKey])).toEqual([
+      ['ENG-1', null, 'Platform'],
+      ['ENG-2', null, 'Platform'],
+      ['ENG-3', 'ENG-2', null],
+    ]);
   });
 });
 

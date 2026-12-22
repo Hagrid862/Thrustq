@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { and, count, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import {
   issue,
@@ -13,6 +13,7 @@ import {
   workspace,
   workspaceMember,
 } from '../../database/schema.js';
+import { lockForInvitationRevocation, revokeInvitations, sentBy, sentTo } from '../../invitation/invitation-access.js';
 import { visibleProjectIdsOf } from '../../permission/visibility.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
@@ -137,9 +138,9 @@ async function assertAnotherOwner(tx: Transaction, workspaceId: string, member: 
  *
  * Owner to member applies D9: the person sees only what their teams and private projects give them, so the issues
  * assigned to them in projects they no longer see are unassigned, each with an Activity entry. Member to owner
- * reduces nothing.
+ * reduces nothing. A demotion also revokes the pending invitations the person sent.
  *
- * Lock order: the projects the person sees now (before the checks, as every access reduction does), the workspace
+ * Lock order: the workspace's invitation lock (`invitation-access.ts`), the projects the person sees now (before the checks, as every access reduction does), the workspace
  * row, the person's membership, their issues in id order, then the change writer's counter. A demotion locks the
  * projects before it knows the role is a change; only a promotion, which reduces nothing, skips them.
  */
@@ -149,13 +150,17 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
 ) => {
   const { tx, actor, permissions } = context;
   await permissions.assertOwner(tx, actor);
-  if (role === 'member') await lockVisibleProjects(tx, actor.workspaceId, user_id);
+  if (role === 'member') {
+    await lockForInvitationRevocation(tx, actor.workspaceId);
+    await lockVisibleProjects(tx, actor.workspaceId, user_id);
+  }
   const member = await lockMember(context, user_id);
   if (member.removedAt) throw new MutationRejection('membership_invalid', 'The person is no longer in the workspace');
   if (member.role === role) return {};
   if (role === 'member') await assertAnotherOwner(tx, actor.workspaceId, member);
 
   await tx.update(workspaceMember).set({ role }).where(eq(workspaceMember.id, member.id));
+  if (role === 'member') await revokeInvitations(tx, actor.workspaceId, sentBy(user_id));
   const lost =
     role === 'member'
       ? await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id))
@@ -173,7 +178,7 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
  * mutations in the same push are then `not_found`, as the protocol says.
  *
  * Sets `removed_at`, deletes their team and project memberships, then D9: every issue assigned to them is unassigned
- * with an Activity entry. Their comments and Activity stay. Their sessions stay too (data-model.md): the next pull or
+ * with an Activity entry. The pending invitations they sent or were sent are revoked. Their comments and Activity stay. Their sessions stay too (data-model.md): the next pull or
  * push is `404 not_found`, and the client deletes its local copy.
  *
  * Lock order: as `set_role`, the projects first.
@@ -181,12 +186,14 @@ export const workspaceMemberSetRole: MutationHandler<'workspace_member.set_role'
 export const workspaceMemberRemove: MutationHandler<'workspace_member.remove'> = async ({ user_id }, context) => {
   const { tx, actor, permissions } = context;
   await permissions.assertOwner(tx, actor);
+  await lockForInvitationRevocation(tx, actor.workspaceId);
   await lockVisibleProjects(tx, actor.workspaceId, user_id);
   const member = await lockMember(context, user_id);
   if (member.removedAt) return {};
   await assertAnotherOwner(tx, actor.workspaceId, member);
 
   const removed = await removeFromWorkspace(tx, actor.workspaceId, user_id);
+  await revokeInvitations(tx, actor.workspaceId, or(sentBy(user_id), sentTo(user_id)) as SQL);
   const lost = await unassignLostAccess(tx, actor.userId, issuesAssignedInWorkspace(actor.workspaceId, user_id));
 
   await changes.upsert(tx, 'workspace_member', removed.member.id);

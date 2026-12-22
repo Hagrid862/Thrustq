@@ -1,3 +1,4 @@
+import { clearIdentityHints } from '../sync/identity-hint';
 import { isSignInPath, signInPath } from './return-to';
 
 let redirecting = false;
@@ -16,10 +17,12 @@ function reset(event: PageTransitionEvent) {
  *
  * A full page load, not a router push: it works outside React, and drops what the old session had in memory.
  * `replace`, so Back doesn't lead to a page that redirects again. The local copy and the sync queue are not
- * touched (sync protocol: a 401 keeps them).
+ * touched (sync protocol: a 401 keeps them), but the identity hints go: no copy opens again without a session.
  */
 export function redirectToSignIn(): void {
-  if (typeof window === 'undefined' || redirecting) return;
+  if (typeof window === 'undefined') return;
+  clearIdentityHints();
+  if (redirecting) return;
   const { pathname, search, hash } = window.location;
   if (isSignInPath(pathname)) return;
   redirecting = true;

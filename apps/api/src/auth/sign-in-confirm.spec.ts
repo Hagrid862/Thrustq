@@ -234,6 +234,47 @@ describe.runIf(hasTestDatabase)('POST /api/auth/sign-in/confirm', () => {
     });
   });
 
+  describe('wrong codes of one address in a day', () => {
+    const wrong = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+
+    /** `count` wrong codes for `email`, five to each new email. */
+    const guess = async (email: string, count: number) => {
+      let code = '';
+      for (let sent = 0; sent < count; sent++) {
+        if (sent % 5 === 0) code = (await emailFor(email)).code;
+        await confirm({ email, code: wrong(code) }).expect(200);
+      }
+    };
+
+    it('takes no code after 20, while the link of an email still signs in', async () => {
+      const email = 'guessed@example.test';
+      await createUser(database.db, { email });
+      await guess(email, 20);
+
+      const { token, code } = await emailFor(email);
+      for (let attempt = 1; attempt <= 6; attempt++) {
+        await confirm({ email, code: wrong(code) }).expect(200, { status: 'expired' });
+      }
+      await confirm({ email, code }).expect(200, { status: 'expired' });
+      // Refused codes use nothing up, so they can't stop the link.
+      expect((await requestRow(email))?.attempts).toBe(0);
+      await confirm({ token }).expect(200, { status: 'signed_in', redirectPath: null });
+    });
+
+    it('still takes the right code after 19, and counts each address on its own', async () => {
+      const email = 'clumsy@example.test';
+      const other = 'careful@example.test';
+      await createUser(database.db, { email });
+      await createUser(database.db, { email: other });
+      await guess(email, 19);
+
+      const { code } = await emailFor(other);
+      await confirm({ email: other, code }).expect(200, { status: 'signed_in', redirectPath: null });
+      const own = await emailFor(email);
+      await confirm({ email, code: own.code }).expect(200, { status: 'signed_in', redirectPath: null });
+    });
+  });
+
   it('creates one session from parallel attempts with one email, by link and by code', async () => {
     const email = 'member@example.test';
     const { token, code } = await emailFor(email);

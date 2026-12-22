@@ -43,6 +43,7 @@ export interface IssueSummary {
 }
 export interface CommentItem {
   readonly id: string;
+  readonly author: { readonly id: string; readonly name: string | null };
   readonly body: string;
 }
 /** A relation as the issue that lists it reads it, with the issue at the other end. */
@@ -56,6 +57,7 @@ export interface Page<T> {
   readonly next_cursor: string | null;
 }
 export interface IssueDetail extends IssueSummary {
+  readonly creator: { readonly id: string; readonly name: string | null };
   readonly description: string;
   readonly comments: Page<CommentItem>;
   /** At most 100, oldest first, only to issues the token's person can see. */

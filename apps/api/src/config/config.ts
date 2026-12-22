@@ -76,7 +76,7 @@ const envSchema = z.object({
   SIGN_IN_IP_WINDOW_MINUTES: optional(whole(1, 1440)).default(60),
   // Confirmations (link or code) from one IPv4 address, or one IPv6 /64, per window of SIGN_IN_IP_WINDOW_MINUTES.
   SIGN_IN_CONFIRM_IP_LIMIT: optional(whole(1, 100_000)).default(60),
-  // Requests per minute of one signed-in person, over every signed-in route, cookie or API token (P19).
+  // Requests per minute of one signed-in person over every signed-in route (P19), for the cookie and, apart, for tokens.
   PERSON_REQUEST_LIMIT: optional(whole(1, 1_000_000)).default(600),
   // First syncs (a pull with no cursor) built at once: each takes memory and a database connection (#616).
   FIRST_SYNC_CONCURRENCY: optional(whole(1, 20)).default(2),

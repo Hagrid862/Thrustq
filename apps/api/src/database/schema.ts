@@ -1210,6 +1210,12 @@ export const webhook = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
     url: text().notNull(),
+    /**
+     * The owners who last set the address and the secret, when somebody changed them after the webhook was made. Each
+     * answers for the webhook beside its creator: when one of them is no longer an owner, it is turned off.
+     */
+    urlSetBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    secretSetBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     events: text().array().$type<WebhookEvent[]>().notNull(),
     /** Null: the whole workspace. */
     teamId: uuid(),

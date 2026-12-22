@@ -67,6 +67,38 @@ describe('the command', () => {
     expect(missing.text).toContain('no Jira project with the key NOPE');
   });
 
+  it('leaves comments with restricted visibility out unless asked, and counts them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'import-jira-restricted-'));
+    cpSync(FIXTURES, dir, { recursive: true });
+    const file = join(dir, 'search-1.json');
+    const page = JSON.parse(readFileSync(file, 'utf8'));
+    const comments = page.issues.flatMap(
+      (entry: { fields: { comment?: { comments: Record<string, unknown>[] } } }) =>
+        entry.fields.comment?.comments ?? [],
+    );
+    const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const body = (text: string) => ({ type: 'doc', version: 1, content: [paragraph(text)] });
+    Object.assign(comments[0], { body: body('ROLEONLY'), visibility: { type: 'role', value: 'Administrators' } });
+    Object.assign(comments[1], { body: body('INTERNALNOTE'), jsdPublic: false });
+    writeFileSync(file, JSON.stringify(page));
+    const server = await startFakeJira({ dir: `${dir}/` });
+    const environment = { ...env(), JIRA_URL: server.url };
+    const written = (fake: FakeThrustq) => JSON.stringify(fake.issues);
+    try {
+      const left = await run(['--mapping', mapping], new FakeThrustq(), environment);
+      expect(left.code).toBe(0);
+      expect(left.text).toContain('Left out: 2 comments with restricted visibility');
+      expect(left.text).toContain('--include-restricted-comments');
+      expect(written(left.fake)).not.toMatch(/ROLEONLY|INTERNALNOTE/);
+      const all = await run(['--mapping', mapping, '--include-restricted-comments'], new FakeThrustq(), environment);
+      expect(written(all.fake)).toMatch(/ROLEONLY/);
+      expect(written(all.fake)).toMatch(/INTERNALNOTE/);
+      expect(all.text).not.toContain('Left out:');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('warns about a mapping entry that no project of the site has, by key or by name', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'import-jira-')), 'mapping.json');
     writeFileSync(

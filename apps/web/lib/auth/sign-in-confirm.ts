@@ -1,6 +1,7 @@
 import { signInCodeSchema, signInTokenSchema } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { clearIdentityHints, markSignIn } from '../sync/identity-hint';
 import { safeReturnTo } from './return-to';
 import { formatWait } from './sign-in-request';
 import { clearSignOutPending } from './sign-out-state';
@@ -54,6 +55,10 @@ async function confirm(
       case 'signed_in':
         // A new session replaced the cookie: an earlier sign-out's retry must not revoke this one.
         clearSignOutPending();
+        // Who is signed in now isn't known here yet: no copy opens for the person remembered before.
+        clearIdentityHints();
+        // Nor does an answer asked for before this one delete anything, in any tab.
+        markSignIn();
         // The API checked the path too; this is the same check as `returnTo`, so nothing else decides where to go.
         return { kind: 'signed-in', to: safeReturnTo(result.redirectPath) };
       case 'wrong_code':

@@ -7,9 +7,11 @@
  * When this browser has a local copy of the person signed in here last time (the identity hint), it is read at once,
  * so the first paint doesn't wait for the network, but read-only: no engine for `mutate`, nothing pushed or pulled.
  * Sync starts only when `GET /api/auth/me` names the same person and workspace. When it names someone else, the
- * remembered copy goes off screen without a single request, every other person's local database is deleted
- * (sync-protocol.md, `401` in Request errors) and the confirmed person's own copy opens and syncs. A `401` (the API client
- * sends the person to sign-in) or a person signed in to another workspace hides the copy and keeps it on disk.
+ * remembered copy goes off screen without a single request, and the confirmed person's own copy opens and syncs.
+ * Whatever `/api/auth/me` confirms, everything this browser keeps of anyone else, and of a workspace the person is no
+ * longer in, is deleted (`forgetOthers`). A `401` (the API client sends the person to sign-in) hides the copy, keeps
+ * it on disk and forgets the hints, so it opens again only for a confirmed session. When another tab's answer changes
+ * or forgets the hint of this address, this one closes its copy and loads the page again.
  * A `404` from a push or pull (removed from the workspace) deletes the whole local database, queue included, and opens
  * the start page. A push answered `409` (the database's `client_id` belongs to someone else there) asks who is signed
  * in again, and only when it is still the copy's owner deletes the database and starts a new one.
@@ -31,10 +33,11 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { forgetOthers, noteDiscarded, tellDiscarded } from '../auth/forget-others';
+import { checkSession } from '../auth/session-gate';
 import { isSignOutPending, onSignedOutElsewhere } from '../auth/sign-out-state';
-import { deleteLocalDatabase } from '../local-db';
+import { countUnsentChanges, deleteLocalDatabase } from '../local-db';
 import type { LocalDatabaseLoss } from '../local-db/watch';
 import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
@@ -44,11 +47,13 @@ import { backoffDelay } from './backoff';
 import { type ConnectionGuard, connectionGuard } from './connection-guard';
 import type { SyncEngine } from './engine';
 import { browserEnvironment, type SyncEnvironment } from './environment';
+import { signInMark } from './identity-hint';
 import {
   clearIdentityHint,
+  clearIdentityHints,
   discardConflictedCopy,
-  forgetOtherPeople,
   hasLocalDatabase,
+  isIdentityHintKey,
   type OpenedSync,
   openWorkspaceSync,
   readIdentityHint,
@@ -170,7 +175,7 @@ export function useConnectionGuard(): ConnectionGuard {
 
 /** Who `GET /api/auth/me` says is signed in, in this workspace; `null` when not this workspace. */
 export async function whoIsSignedIn(slug: string): Promise<SyncIdentity | null> {
-  const me = await api('get', '/api/auth/me');
+  const me = await checkSession();
   if (!me.workspace || me.workspace.slug !== slug) return null;
   return { userId: me.user.id, workspaceId: me.workspace.id };
 }
@@ -237,11 +242,19 @@ export function SyncProvider({
     let failed = false;
     /** The database was upgraded or deleted under this tab: nothing opens in this page again. */
     let lost: LocalDatabaseLoss | null = null;
+    /** Whose copy was deleted under this tab: a change of the hint that comes after it still says why. */
+    let lostKey: string | null = null;
     let reloaded = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
     /** The local copy read into `store`: the remembered person's (read-only) or the confirmed person's (syncing). */
     let current: { key: string; store: Store; opened: Promise<OpenedSync | null> } | null = null;
+    /** `initialStore` has held a copy's rows: nobody else's copy goes into it. */
+    let initialUsed = false;
+    /** The store of the last copy that started syncing. */
+    let startedStore: Store | null = null;
+    /** Another tab confirmed someone else: an answer still on its way is not acted on. */
+    let superseded = false;
 
     // Another tab signed out: an answer still on its way opens nothing. Its pending mark may be gone by then.
     let signedOutElsewhere = false;
@@ -250,12 +263,18 @@ export function SyncProvider({
     });
     const signingOut = () => signedOutElsewhere || isSignOutPending();
 
+    const hintNames = (key: string) => {
+      const hint = readIdentityHint(workspace);
+      return hint !== null && keyOf(hint) === key;
+    };
+
     const openCopy = (identity: SyncIdentity, store: Store) => {
       // A `401` from a push or pull: sync stopped, the copy and its queue stay on disk, unseen; the API client sends
       // the person to sign-in. Signed in again as the same person, the next provider pushes the queue (#84 decides
       // what sign-out deletes).
       const onUnauthorized = () => {
         if (disposed || current?.store !== store) return;
+        clearIdentityHints();
         void hide();
       };
       // A `404` from a push or pull: the person is no longer a member. The whole local database goes, queue included.
@@ -271,7 +290,15 @@ export function SyncProvider({
       };
       const onCopyLost = (loss: LocalDatabaseLoss) => {
         if (disposed || current?.store !== store) return;
+        // Deleted because someone else is confirmed now (`forgetOthers` forgets the hint first), here or in another
+        // tab: nothing to tell them, and their own copy opens.
+        if (loss === 'deleted' && !signingOut() && !hintNames(current.key)) {
+          if (startedStore === store) leave();
+          else void hide();
+          return;
+        }
         lost = loss;
+        if (loss === 'deleted') lostKey = current.key;
         settled = true;
         void hide();
         // A sign-out in another tab: the copy goes without a word, and `SessionGate` takes this tab to sign-in.
@@ -279,6 +306,7 @@ export function SyncProvider({
         setProblem(loss === 'upgraded' ? 'updated' : 'deleted');
         loadNewerCode();
       };
+      const named = hintNames(keyOf(identity));
       const opened = open(identity, store, { onUnauthorized, onRemoved, onConflict, onCopyLost })
         .then((copy) => {
           if (disposed) {
@@ -290,12 +318,29 @@ export function SyncProvider({
           return copy;
         })
         .catch((error: unknown) => {
+          // Forgotten while it opened (someone else is confirmed, or a sign-out): deleted under the read, no failure.
+          if (named && !hintNames(keyOf(identity))) return null;
           safeReportError(error);
           if (!disposed && current?.store === store) cannotOpen();
           return null;
         });
       current = { key: keyOf(identity), store, opened };
+      if (store === initialStore) initialUsed = true;
       return opened;
+    };
+
+    const start = (copy: OpenedSync, store: Store) => {
+      startedStore = store;
+      copy.start();
+    };
+
+    /** This page's copy and memory are another person's now: they go, and the page loads again. */
+    const leave = () => {
+      superseded = true;
+      settled = true;
+      void hide().then(() => {
+        if (!disposed) navigate(window.location.pathname + window.location.search);
+      });
     };
 
     /** After an upgrade, once. Offline there is no newer code to load; the `online` wake-up tries again. */
@@ -323,6 +368,12 @@ export function SyncProvider({
       settled = true;
       await hide();
       try {
+        noteDiscarded(
+          // A count that fails must not keep the data on disk.
+          await countUnsentChanges(
+            (database) => database.userId === identity.userId && database.workspaceId === identity.workspaceId,
+          ).catch(() => 0),
+        );
         await deleteLocalDatabase(identity.userId, identity.workspaceId);
       } catch (error) {
         safeReportError(error);
@@ -334,29 +385,37 @@ export function SyncProvider({
       if (!disposed) navigate('/');
     };
 
-    const confirm = async (identity: SyncIdentity, hint: SyncIdentity | null) => {
+    const confirm = async (identity: SyncIdentity) => {
       if (signingOut() || lost) return;
+      // Taken before the waits below: a sign-in during them makes this identity old.
+      const mark = signInMark();
       writeIdentityHint(workspace, identity);
-      const key = keyOf(identity);
+      // False with storage blocked, where no other tab can say anything here either.
+      const written = hintNames(keyOf(identity));
       const remembered = current;
-      if (remembered?.key === key) {
-        const copy = await remembered.opened;
-        if (disposed || lost) return;
-        if (copy) {
-          copy.start();
-          setSession({ store: remembered.store, engine: copy.engine, identity });
-          return;
-        }
-      }
-      const fresh = remembered !== null;
-      await hide();
-      // Someone else signed in where the hint's person was: their copy goes before anything of the new person shows.
-      if (hint && hint.userId !== identity.userId) await forgetOtherPeople(identity).catch(safeReportError);
+      const reused = remembered?.key === keyOf(identity) ? await remembered.opened : null;
       if (disposed || lost) return;
-      const store = fresh ? new Store() : initialStore;
+      // Anyone else's copy closes before it is deleted, and before anything of this person shows.
+      if (!reused) await hide();
+      if (disposed || signingOut()) return;
+      // Another tab confirmed someone else, or someone signed in, while this waited: nothing of theirs is deleted.
+      const overtaken = () => signInMark() !== mark || (written && !hintNames(keyOf(identity)));
+      if (overtaken()) return leave();
+      await forgetOthers(identity, overtaken).catch(safeReportError);
+      if (disposed || lost || signingOut()) return;
+      if (overtaken()) return leave();
+      tellDiscarded();
+      if (remembered && reused) {
+        // Closed meanwhile: another tab says someone else is here now.
+        if (current !== remembered) return;
+        start(reused, remembered.store);
+        setSession({ store: remembered.store, engine: reused.engine, identity });
+        return;
+      }
+      const store = initialUsed ? new Store() : initialStore;
       const copy = await openCopy(identity, store);
       if (!copy || disposed || lost) return;
-      copy.start();
+      start(copy, store);
       setSession({ store, engine: copy.engine, identity });
     };
 
@@ -378,7 +437,7 @@ export function SyncProvider({
       const store = new Store();
       const copy = await openCopy(identity, store);
       if (!copy || disposed || lost || signingOut()) return;
-      copy.start();
+      start(copy, store);
       setSession({ store, engine: copy.engine, identity });
     };
 
@@ -428,14 +487,14 @@ export function SyncProvider({
       asking = true;
       identify(workspace)
         .then((identity) => {
-          if (disposed) return;
+          if (disposed || superseded) return;
           settled = true;
           setUnreachable(false);
           // Signed in, but not to this workspace: show nothing of it.
           if (!identity) return nothingToShow();
           const condemned = conflicted;
-          if (!condemned) return confirm(identity, hint);
-          // Someone else: the copy stays on disk, unseen, as after a `401`.
+          if (!condemned) return confirm(identity);
+          // Someone else: nothing of it shows. What becomes of the copy is decision 57's.
           if (condemned.key !== keyOf(identity)) return nothingToShow();
           conflicted = null;
           return startOver(identity, condemned.clientId);
@@ -447,6 +506,7 @@ export function SyncProvider({
           if (error instanceof ApiRequestError && error.status === 401) {
             // Signed out: the API client sends the person to sign-in. The copy and its queue stay on disk, unseen.
             settled = true;
+            clearIdentityHints();
             setUnreachable(false);
             return nothingToShow();
           }
@@ -464,6 +524,16 @@ export function SyncProvider({
       else if (failed) retry();
       else ask();
     });
+    // Another tab confirmed someone else or forgot who was here: this page's copy and memory are not theirs.
+    const onStorage = (event: StorageEvent) => {
+      // The deletion of a copy can reach this tab before the change of the hint that explains it.
+      const key = current?.key ?? lostKey;
+      if (!key || !isIdentityHintKey(event.key, workspace) || signingOut()) return;
+      const now = readIdentityHint(workspace);
+      if (now && keyOf(now) === key) return;
+      leave();
+    };
+    window.addEventListener('storage', onStorage);
     ask();
 
     return () => {
@@ -471,6 +541,7 @@ export function SyncProvider({
       clearTimeout(retryTimer);
       stopWaking();
       stopListening();
+      window.removeEventListener('storage', onStorage);
       void current?.opened.then((copy) => copy?.stop());
     };
   }, [workspace, identify, open, environment, navigate, reload, retry, attempt]);

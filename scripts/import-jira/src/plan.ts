@@ -192,7 +192,7 @@ export interface PlannedIssue {
   readonly relations: readonly PlannedRelation[];
   /** The sub-issue link Thrustq keeps: the key of the parent, or null for a top-level issue. */
   readonly parentKey: string | null;
-  /** The key of `mapping.projects` that picks the project of a top-level issue, or null for Triage. */
+  /** The key of `mapping.projects` that picks the issue's project, or null: Triage, or the parent's project. */
   readonly projectKey: string | null;
   /** Oldest first, each with its text converted. */
   readonly comments: readonly { readonly comment: JiraComment; readonly body: string }[];
@@ -256,6 +256,7 @@ export function buildPlan(
       labels: [...new Set(issue.labels)],
       relations: relationsOf(issue),
       parentKey: parent,
+      // Jira keeps a sub-task in its parent's project, so it follows the parent also when that was moved in Thrustq.
       projectKey: parent !== null ? null : projectKeyOf(issue, mapping),
       comments: comments.map(({ comment, converted }) => ({ comment, body: commentBody(comment, converted) })),
       losses: [...description.losses, ...comments.flatMap(({ converted }) => converted.losses)],

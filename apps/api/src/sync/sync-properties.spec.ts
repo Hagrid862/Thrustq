@@ -20,7 +20,7 @@ import type { Db } from '../database/database.js';
 import { user, workspace } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createRandom, type Random } from '../test/random.js';
-import { buildWorkspace, type Cast, type Planned, planMutation } from '../test/sync-plan.js';
+import { buildWorkspace, type Cast, type Planned, planAway, planMutation } from '../test/sync-plan.js';
 import {
   type ChangesResponse,
   checkActivity,
@@ -41,7 +41,8 @@ import { mutationHandlers } from './handlers/index.js';
 // workspace, then a few dozen random steps by several people, in a random order: pushes of every kind of mutation
 // (issue edits, moves, comments, labels, saved views, access and membership changes, and hostile ones that name
 // another workspace or are malformed), bursts of pushes at the same time, pulls by every person's local copy, first
-// syncs, bad cursors, and replays of pushes already sent. After every step the checks of `test/sync-world.ts` run
+// syncs, bad cursors, replays of pushes already sent, and an issue that leaves a person's sight, loses rows there and
+// comes back (#577). After every step the checks of `test/sync-world.ts` run
 // against the whole database:
 //
 //   1. no pulled row is outside the puller's visible projects;
@@ -141,12 +142,14 @@ class Run {
           [6, 'replay'],
           [5, 'first sync'],
           [4, 'bad cursor'],
+          [4, 'out and back'],
         ] as const);
         if (kind === 'push') await this.push();
         else if (kind === 'burst') await this.burst();
         else if (kind === 'pull') await this.pull(this.rng.pick(this.everyone()));
         else if (kind === 'replay') await this.replay();
         else if (kind === 'first sync') await this.firstSync(this.rng.pick(this.everyone()));
+        else if (kind === 'out and back') await this.outAndBack();
         else await this.badCursor(this.rng.pick(this.everyone()));
       }
       await this.finish();
@@ -210,16 +213,21 @@ class Run {
     }));
     const sentTwice = rng.chance(0.1) && mutations.length > 1;
     if (sentTwice) mutations.push({ ...(rng.pick(mutations.slice(0, -1)) as MutationEnvelope) });
+    const body = this.body(first.userId, mutations);
+    return { userId: first.userId, planned, mutations, body, sentTwice };
+  }
+
+  /** The request of a push from one of the person's devices. */
+  private body(userId: string, mutations: readonly MutationEnvelope[]): Record<string, unknown> {
     // A person has a couple of devices, each with its own client id.
-    const devices = this.devices.get(first.userId) ?? [rng.uuid7(), rng.uuid7()];
-    this.devices.set(first.userId, devices);
-    const body = {
+    const devices = this.devices.get(userId) ?? [this.rng.uuid7(), this.rng.uuid7()];
+    this.devices.set(userId, devices);
+    return {
       protocol_version: SYNC_PROTOCOL_VERSION,
-      workspace_id: cast.workspaceId,
-      client_id: rng.pick(devices),
+      workspace_id: this.cast.workspaceId,
+      client_id: this.rng.pick(devices),
       mutations,
     };
-    return { userId: first.userId, planned, mutations, body, sentTwice };
   }
 
   /** Sends it and parses the answer: the results, each one in its place. */
@@ -245,6 +253,11 @@ class Run {
   private async push(): Promise<void> {
     const out = this.outgoing();
     if (!out) return this.note('push: nothing to plan');
+    await this.perform(out);
+  }
+
+  /** Sends one push and checks what it did. */
+  private async perform(out: Outgoing): Promise<void> {
     const before = this.world;
     const results = await this.send(out);
     this.note(`push by ${this.label(out, results)}`);
@@ -252,6 +265,28 @@ class Run {
     this.world = after;
     expectNone('the push answers', this.answerProblems(out, results, after));
     this.checkWorld(before, after, [out.userId]);
+  }
+
+  /**
+   * A person pulls, an issue they hold goes out of their sight and loses rows there, it comes back and they pull again.
+   * Mostly without a pull in between, so the next one sees the whole way out and back.
+   */
+  private async outAndBack(): Promise<void> {
+    const away = planAway(this.rng, this.world, this.cast.workspaceId, this.cast.decoy);
+    if (!away) return this.note('out and back: nothing to plan');
+    const act = (planned: Planned) => {
+      const mutations = [{ mutation_id: this.rng.uuid7(), name: planned.name, args: planned.args }];
+      const body = this.body(planned.userId, mutations);
+      return this.perform({ userId: planned.userId, planned: [planned], mutations, body, sentTwice: false });
+    };
+    for (const planned of away.setUp) await act(planned);
+    await this.pull(away.viewer);
+    await act(away.leave);
+    for (const planned of away.strip) await act(planned);
+    if (this.rng.chance(0.2)) await this.pull(away.viewer);
+    await act(away.back);
+    await this.pull(away.viewer);
+    count('out and back');
   }
 
   /** Several people push at the same time. The same checks, but their Activity can't be told apart. */
@@ -559,6 +594,7 @@ describe.runIf(hasTestDatabase)('sync properties over random runs', () => {
         'reset',
         'replay',
         'burst',
+        'out and back',
       ]) {
         expect(tally.get(key) ?? 0, key).toBeGreaterThan(0);
       }

@@ -7461,6 +7461,10 @@ export interface operations {
                             disabledReason: string | null;
                             /** Format: uuid */
                             createdById: string;
+                            /** Format: uuid */
+                            urlSetById: string | null;
+                            /** Format: uuid */
+                            signingKeySetById: string | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -7553,6 +7557,10 @@ export interface operations {
                             disabledReason: string | null;
                             /** Format: uuid */
                             createdById: string;
+                            /** Format: uuid */
+                            urlSetById: string | null;
+                            /** Format: uuid */
+                            signingKeySetById: string | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -7647,6 +7655,10 @@ export interface operations {
                         disabledReason: string | null;
                         /** Format: uuid */
                         createdById: string;
+                        /** Format: uuid */
+                        urlSetById: string | null;
+                        /** Format: uuid */
+                        signingKeySetById: string | null;
                         /** Format: date-time */
                         createdAt: string;
                         /** Format: date-time */
@@ -7729,6 +7741,7 @@ export interface operations {
                     /** Format: uuid */
                     teamId?: string | null;
                     enabled?: boolean;
+                    confirmedUrl?: string;
                 };
             };
         };
@@ -7749,6 +7762,10 @@ export interface operations {
                         disabledReason: string | null;
                         /** Format: uuid */
                         createdById: string;
+                        /** Format: uuid */
+                        urlSetById: string | null;
+                        /** Format: uuid */
+                        signingKeySetById: string | null;
                         /** Format: date-time */
                         createdAt: string;
                         /** Format: date-time */
@@ -7842,6 +7859,10 @@ export interface operations {
                             disabledReason: string | null;
                             /** Format: uuid */
                             createdById: string;
+                            /** Format: uuid */
+                            urlSetById: string | null;
+                            /** Format: uuid */
+                            signingKeySetById: string | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -7936,6 +7957,10 @@ export interface operations {
                         disabledReason: string | null;
                         /** Format: uuid */
                         createdById: string;
+                        /** Format: uuid */
+                        urlSetById: string | null;
+                        /** Format: uuid */
+                        signingKeySetById: string | null;
                         /** Format: date-time */
                         createdAt: string;
                         /** Format: date-time */

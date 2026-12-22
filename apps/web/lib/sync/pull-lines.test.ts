@@ -1,10 +1,11 @@
-import { PULL_LINES_TYPE, type PullRequest, pullLinesReader } from '@thrustq/shared';
+import { PULL_LINES_TYPE, type PullRequest, pullLinesReader, SYNC_USER_HEADER } from '@thrustq/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyPullChanges, openLocalDatabase } from '../local-db';
 import { ANA, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { ParsedPull, readPullLines } from './pull-lines';
-import { sendPull } from './transport';
+import { syncSenders } from './transport';
 
+const { sendPull } = syncSenders(ANA);
 const issue = upsert('issue', { ...rows.issue(id('d1'), WEB), title: 'Zażółć — 🚀' });
 const answer = pull('1042', [issue, upsert('issue', rows.issue(id('d2'), WEB, 2))], {
   bootstrap: { workspace: true, projects: [WEB] },
@@ -58,9 +59,11 @@ describe('a first sync as lines', () => {
 
   it('is asked for by a first sync only, and a JSON answer to it still works', async () => {
     const accepted: string[] = [];
+    const named: (string | undefined)[] = [];
     vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
-      const accept = (init.headers as Record<string, string>).accept as string;
-      accepted.push(accept);
+      const headers = init.headers as Record<string, string>;
+      named.push(headers[SYNC_USER_HEADER]);
+      accepted.push(headers.accept as string);
       // A server from before this change answers JSON whatever is asked.
       return accepted.length === 1 ? arriving(lines(), 64) : Response.json(answer);
     });
@@ -71,6 +74,8 @@ describe('a first sync as lines', () => {
     expect(await sendPull(request('1042'), signal)).toEqual(answer);
     const asked = `${PULL_LINES_TYPE}, application/json`;
     expect(accepted).toEqual([asked, asked, 'application/json']);
+    // However it is asked for, the request says whose copy it is.
+    expect(named).toEqual([ANA, ANA, ANA]);
   });
 
   it('fails like an unreachable server when the answer is cut short', async () => {

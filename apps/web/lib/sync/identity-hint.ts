@@ -1,0 +1,91 @@
+/**
+ * Who was signed in last time, per workspace address, in `localStorage`: what lets the local copy open before
+ * `GET /api/auth/me` answers. Without imports, so the `401` redirect of the API client can forget it too.
+ */
+export type SyncIdentity = { userId: string; workspaceId: string };
+
+const HINT_PREFIX = 'thrustq:workspace:';
+
+/**
+ * Who was signed in to the workspace at this address last time, so the local copy opens before `GET /api/auth/me`
+ * answers (or offline). Only a hint: the answer of `/api/auth/me` wins.
+ */
+export function readIdentityHint(slug: string): SyncIdentity | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(HINT_PREFIX + slug) ?? 'null');
+    if (value === null || typeof value !== 'object') return null;
+    const { userId, workspaceId } = value as Record<string, unknown>;
+    return typeof userId === 'string' && typeof workspaceId === 'string' ? { userId, workspaceId } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeIdentityHint(slug: string, identity: SyncIdentity): void {
+  try {
+    localStorage.setItem(HINT_PREFIX + slug, JSON.stringify(identity));
+  } catch {
+    // Storage blocked: the next start waits for `/api/auth/me`.
+  }
+}
+
+/** Everyone this browser remembers, one per workspace address. */
+export function identityHints(): SyncIdentity[] {
+  try {
+    return Object.keys(localStorage)
+      .filter((key) => key.startsWith(HINT_PREFIX))
+      .flatMap((key) => readIdentityHint(key.slice(HINT_PREFIX.length)) ?? []);
+  } catch {
+    return [];
+  }
+}
+
+/** Whether a `storage` event's key is the hint of this workspace address. */
+export const isIdentityHintKey = (key: string | null, slug: string): boolean => key === HINT_PREFIX + slug;
+
+/**
+ * Forgets every remembered person (sign-out, a `401`): a hint names a person and workspace, and opens their copy
+ * without a session. With `keep`, the hints that name them stay.
+ */
+export function clearIdentityHints(keep?: (identity: SyncIdentity) => boolean): void {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(HINT_PREFIX)) continue;
+      const identity = keep && readIdentityHint(key.slice(HINT_PREFIX.length));
+      if (identity && keep(identity)) continue;
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage blocked: there is no hint to forget.
+  }
+}
+
+/** Forgets the person remembered for one workspace address (removed from the workspace). */
+export function clearIdentityHint(slug: string): void {
+  try {
+    localStorage.removeItem(HINT_PREFIX + slug);
+  } catch {
+    // Storage blocked: there is no hint to forget.
+  }
+}
+
+// Outside `HINT_PREFIX`: forgetting everyone keeps it.
+const SIGN_IN_KEY = 'thrustq:sign-in';
+
+/** Notes, for every tab, that someone has just signed in: what was asked before may name someone else. */
+export function markSignIn(): void {
+  try {
+    localStorage.setItem(SIGN_IN_KEY, `${Date.now()}:${Math.random()}`);
+  } catch {
+    // Storage blocked: a late answer is told apart by the hints alone.
+  }
+}
+
+/** Changes with every sign-in in this browser. */
+export function signInMark(): string | null {
+  try {
+    return localStorage.getItem(SIGN_IN_KEY);
+  } catch {
+    return null;
+  }
+}

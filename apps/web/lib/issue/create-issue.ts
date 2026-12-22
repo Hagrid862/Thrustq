@@ -193,11 +193,12 @@ export function forgetCreateDraft(owner: Owner): void {
   }
 }
 
-/** Forgets every kept form (sign-out). */
-export function clearKeptCreateDrafts(): void {
+/** Forgets every kept form (sign-out), or every one but `keep`'s (someone else signed in). */
+export function clearKeptCreateDrafts(keep?: Owner): void {
+  const kept = keep && keptKey(keep);
   try {
     for (const key of Object.keys(window.sessionStorage)) {
-      if (key.startsWith(KEPT_PREFIX)) window.sessionStorage.removeItem(key);
+      if (key.startsWith(KEPT_PREFIX) && key !== kept) window.sessionStorage.removeItem(key);
     }
   } catch {
     // Blocked: nothing was kept either.

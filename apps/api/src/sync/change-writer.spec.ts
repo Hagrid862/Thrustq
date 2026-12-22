@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Db, type Transaction } from '../database/database.js';
 import { change, workspaceCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createLabel, createWorkspace } from '../test/factories.js';
+import { createLabel, createProject, createUser, createWorkspace } from '../test/factories.js';
 import { changes } from './change-writer.js';
 
 // The rule (data-model.md, "Sync"; README, "Database"): only the change writer writes the change log and the
@@ -178,6 +179,30 @@ describe.runIf(hasTestDatabase)('change writer: seq', () => {
     await expect(db.transaction((tx) => changes.upsert(tx, 'label', label.id))).rejects.toThrow(
       /has no workspace_counter row/,
     );
+  });
+
+  // Removing a member records the delete of one assignment marker per issue they were assigned to, and their scopes
+  // are read from those issues. PostgreSQL takes at most 65,535 bind parameters in a statement.
+  it('records the deletes of rows under more issues than a statement takes parameters', {
+    timeout: 120_000,
+  }, async () => {
+    const issues = 65_536;
+    const { id: workspaceId } = await createWorkspace(database.db);
+    const project = await createProject(database.db, { workspaceId });
+    const { id: userId } = await createUser(database.db);
+    const { rows } = await database.db.execute<{ id: string }>(sql`
+      insert into issue (project_id, number, title, creator_id)
+      select ${project.id}, n, 'Issue ' || n, ${userId} from generate_series(1, ${issues}::int) as n
+      returning id`);
+    const markers = rows.map((row) => ({ id: randomUUID(), issueId: row.id, userId }));
+
+    await db.transaction((tx) => changes.delete(tx, 'assignment_marker', markers));
+
+    const written = await database.db.execute(sql`
+      select count(*)::int as n, max(seq)::int as last from change
+      where workspace_id = ${workspaceId} and entity = 'assignment_marker' and op = 'delete'
+        and project_id = ${project.id} and user_id = ${userId}`);
+    expect(written.rows[0]).toEqual({ n: issues, last: issues });
   });
 
   it('makes a second writer wait for the first, and a reader sees neither until each commits', async () => {

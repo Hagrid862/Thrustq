@@ -16,6 +16,11 @@ export function formatReport(report: Report): string[] {
     `Labels:   ${report.labels.created} ${would ? 'would be created' : 'created'}, ${report.labels.existing} already there, ${report.labels.failed} failed`,
     `Sub-issues among the new issues: ${report.subIssues}`,
   ];
+  if (report.apart > 0) {
+    lines.push(
+      `Top-level, not sub-issues, as the mapping gives them another project than their parent: ${report.apart}`,
+    );
+  }
   const { relations } = report;
   if (relations.created + relations.skipped + relations.failed + relations.missing > 0) {
     const missing =

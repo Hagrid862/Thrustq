@@ -168,8 +168,28 @@ export interface JiraSource {
   readonly notes: readonly string[];
 }
 
+export interface JiraSourceOptions {
+  /** Import the comments with restricted visibility too. Without it they are left out and counted. */
+  readonly restrictedComments?: boolean;
+}
+
+/** The line of the report about the comments that were left out, or nothing. */
+const leftOut = (count: number): string =>
+  count === 0
+    ? ''
+    : `\nLeft out: ${plural(count, 'comment')} with restricted visibility (a role, a group or an internal note). --include-restricted-comments imports them: everyone who sees the Thrustq project reads them`;
+
 /** The Jira issues of `data` as an `ImportSource`. The scope of the keys is the site (its host). */
-export function jiraSource(data: JiraData, mapping: Mapping): JiraSource {
+export function jiraSource(all: JiraData, mapping: Mapping, options: JiraSourceOptions = {}): JiraSource {
+  const issues = all.issues.map((issue) =>
+    options.restrictedComments
+      ? issue
+      : { ...issue, comments: issue.comments.filter((comment) => !comment.restricted) },
+  );
+  const data: JiraData = { ...all, issues };
+  const hidden =
+    all.issues.reduce((sum, issue) => sum + issue.comments.length, 0) -
+    issues.reduce((sum, issue) => sum + issue.comments.length, 0);
   const plan = buildPlan(data.issues, mapping, data.unreadable);
   const counts = countJira(data);
   const { baseUrl, host } = data.site;
@@ -177,7 +197,7 @@ export function jiraSource(data: JiraData, mapping: Mapping): JiraSource {
     name: 'Jira',
     keyPrefix: KEY_PREFIX,
     scope: host,
-    summary: `Jira: ${plural(counts.issues, 'issue')} in ${plural(counts.projects, 'project')} (${counts.open} open, ${counts.done} done, ${counts.canceled} canceled), ${plural(counts.comments, 'comment')}`,
+    summary: `Jira: ${plural(counts.issues, 'issue')} in ${plural(counts.projects, 'project')} (${counts.open} open, ${counts.done} done, ${counts.canceled} canceled), ${plural(counts.comments, 'comment')}${leftOut(hidden)}`,
     issues: plan.issues.map(toCoreIssue),
     droppedLinks: plan.droppedLinks,
     unreadableRefs: new Set(data.unreadable.map((entry) => entry.ref)),

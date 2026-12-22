@@ -1,13 +1,16 @@
 import type { InvitationDetails } from '@thrustq/shared';
 import { createApiClient } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { askAndForgetOthers } from '../auth/forget-others';
 import { routes } from '../routes';
+import { clearIdentityHints } from '../sync/identity-hint';
 
 /**
  * Its own client: `/invite` is public, so a 401 is an answer here (the person is signed out), not a reason to leave
- * for sign-in with the page as `returnTo` before the invitation was even shown.
+ * for sign-in with the page as `returnTo` before the invitation was even shown. Who was here is still forgotten, as
+ * after every 401: no local copy opens without a session.
  */
-const quietApi = createApiClient({ onUnauthorized: () => {} });
+const quietApi = createApiClient({ onUnauthorized: () => clearIdentityHints() });
 
 type Send = typeof quietApi;
 
@@ -94,7 +97,7 @@ export async function acceptInvitation(token: string, send: Send = quietApi): Pr
  */
 export async function whoIsLooking(send: Send = quietApi): Promise<Visitor | undefined> {
   try {
-    const me = await send('get', '/api/auth/me');
+    const me = await askAndForgetOthers(() => send('get', '/api/auth/me'));
     return {
       signedIn: true,
       email: me.user.email,

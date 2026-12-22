@@ -20,7 +20,7 @@ export const SIGN_IN_CODE_KEY = Symbol('SignInCodeKey');
 export const SIGN_IN_CONFIRM_PATH = '/sign-in/confirm';
 
 /** An address in a counter's key: a hash, never the address itself (data model, `rate_limit_counter`). */
-const emailSubject = (email: string) => createHash('sha256').update(email, 'utf8').digest('hex');
+export const emailSubject = (email: string) => createHash('sha256').update(email, 'utf8').digest('hex');
 
 /**
  * Asks for a sign-in email (F1 step 2, D16, D17).

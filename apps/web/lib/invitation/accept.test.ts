@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { InvitationDetails } from '@thrustq/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../api/client';
@@ -91,6 +92,26 @@ describe('acceptInvitation', () => {
   it('turns the other failures into states', async () => {
     expect(await acceptInvitation(token, client(apiError('not_found', 404)).api)).toEqual({ kind: 'unknown-link' });
     expect(await acceptInvitation(token, client(new TypeError('x')).api)).toEqual({ kind: 'offline' });
+  });
+});
+
+describe('whoIsLooking and the copies on this device', () => {
+  const kept = () => Object.keys(localStorage).filter((key) => key.startsWith('thrustq:workspace:'));
+  const remember = () =>
+    localStorage.setItem('thrustq:workspace:acme', JSON.stringify({ userId: 'someone-else', workspaceId: id }));
+  const me = { user: { id, email: 'ana@example.com', name: null }, workspace: null };
+
+  it('forgets who was here when someone is signed in', async () => {
+    remember();
+    await whoIsLooking(client(json(me)).api);
+    expect(kept()).toEqual([]);
+  });
+
+  it('keeps them without an answer', async () => {
+    remember();
+    await whoIsLooking(client(new TypeError('offline')).api);
+    expect(kept()).toHaveLength(1);
+    localStorage.clear();
   });
 });
 

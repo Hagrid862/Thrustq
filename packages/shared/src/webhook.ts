@@ -57,6 +57,9 @@ export type CreateWebhook = z.infer<typeof createWebhookSchema>;
 /**
  * `PATCH /api/webhooks/{webhookId}`: any of the fields, at least one. `enabled: true` turns a webhook back on and
  * clears its `disabledReason`; `enabled: false` is a manual pause with no reason, which keeps what waits to be sent.
+ * Turning on a webhook that someone who is no longer an owner made, or set the address or secret of, stands the
+ * signed-in owner in for them, so it needs `confirmedUrl`: the address they checked. Without it, or with another, it
+ * is a 409.
  */
 export const updateWebhookSchema = z
   .strictObject({
@@ -64,11 +67,20 @@ export const updateWebhookSchema = z
     events: webhookEventsSchema,
     teamId: z.uuid().nullable(),
     enabled: z.boolean(),
+    /** Not a field of the webhook: see above. */
+    confirmedUrl: z.string().max(WEBHOOK_URL_MAX_LENGTH),
   })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, 'Change at least one field');
+  .refine((value) => Object.keys(value).some((key) => key !== 'confirmedUrl'), 'Change at least one field');
 
 export type UpdateWebhook = z.infer<typeof updateWebhookSchema>;
+
+/**
+ * `disabledReason` when an owner who set the address or the secret is no longer one. Shared, because the web app asks
+ * before it turns such a webhook on again.
+ */
+export const WEBHOOK_EDITOR_NOT_OWNER_REASON =
+  "Someone who set this webhook's address or secret is no longer an owner of the workspace. Check the address and rotate the secret before you turn it on.";
 
 /** One webhook as an owner sees it. Never the secret, in any form. */
 export const webhookSchema = z.object({
@@ -82,6 +94,9 @@ export const webhookSchema = z.object({
   disabledReason: z.string().nullable(),
   /** The owner whose visibility the webhook acts with (P12). */
   createdById: z.uuid(),
+  /** Who last set the address and the secret. Like the maker, they answer for them: null when not recorded. */
+  urlSetById: z.uuid().nullable(),
+  signingKeySetById: z.uuid().nullable(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

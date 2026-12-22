@@ -73,6 +73,13 @@ export function clip(value: string, max: number): string {
   return points.length <= max ? value : `${points.slice(0, max - 1).join('')}…`;
 }
 
+/**
+ * Imported text is not meant to mention anyone in Thrustq. A `mention:` scheme in it gets a capital letter, which
+ * `parseMentions` (`packages/shared`) does not read. The text stays readable and keeps its length, and a second pass
+ * changes nothing.
+ */
+export const defuseMentions = (value: string): string => value.replace(/mention:(?=[0-9a-fA-F-]{36})/g, 'Mention:');
+
 /** The first line of a text, without its end. */
 export const firstLine = (value: string): string => value.split('\n', 1)[0] ?? '';
 

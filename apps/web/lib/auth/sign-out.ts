@@ -5,6 +5,7 @@ import { removeShell } from '../offline/register';
 import type { SyncEngine } from '../sync/engine';
 import { clearIdentityHints } from '../sync/start';
 import { endSession } from './end-session';
+import { takeDiscarded } from './forget-others';
 import { signInRoute } from './return-to';
 import { announceSignOut, clearSignOutPending, isSignOutPending, markSignOutPending } from './sign-out-state';
 
@@ -104,6 +105,8 @@ export async function signOut(
   clearIdentityHints();
   clearCommentDrafts();
   clearKeptCreateDrafts();
+  // A count of discarded changes not yet shown is this person's: the next one in this tab is not told it.
+  takeDiscarded();
   announceSignOut();
   if (await end()) clearSignOutPending();
   navigate(signInRoute);

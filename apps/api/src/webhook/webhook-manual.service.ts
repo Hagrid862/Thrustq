@@ -12,6 +12,7 @@ import { type WebhookDeliveryRow, type WebhookRow, webhookDelivery } from '../da
 import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { WebhookService } from './webhook.service.js';
+import { formerOwners } from './webhook-owners.js';
 import { decryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 
 /**
@@ -174,12 +175,13 @@ export class WebhookManual {
   /** 409 for what the delivery job would refuse anyway, so the owner is told now and not by a silent entry later. */
   private async assertSendable(tx: Transaction, hook: WebhookRow): Promise<void> {
     if (!hook.enabled) throw new ConflictException('This webhook is turned off. Turn it on first.');
-    const membership = await this.permissions.findMembership(tx, {
-      userId: hook.createdBy,
-      workspaceId: hook.workspaceId,
-    });
-    if (membership?.role !== 'owner')
+    const former = await formerOwners(this.permissions, tx, hook);
+    if (former.includes(hook.createdBy))
       throw new ConflictException('The person who made this webhook is no longer an owner. Take it over first.');
+    if (former.length > 0)
+      throw new ConflictException(
+        'Someone who set this webhook’s address or secret is no longer an owner. Turn it off and on again to check the address.',
+      );
     if (decryptWebhookSecret(this.key, hook.id, hook.secretEncrypted) === null)
       throw new ConflictException('The signing secret can’t be read any more. Rotate the secret first.');
   }

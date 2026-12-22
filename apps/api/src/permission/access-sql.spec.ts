@@ -96,6 +96,9 @@ const allowed: Record<string, string> = {
     "names the leak suite's people, and removes members through the real mutations to test losing access",
   'sync/handlers/workspace.spec.ts': "names the leak fixture's people (`teamMember`, …) for the role check",
   'sync/handlers/user.spec.ts': 'removes a member to test that they can no longer set their name in that workspace',
+  'invitation/invitation-revocation.spec.ts':
+    'demotes and removes people, directly and through the mutations, to test that their invitations stop working',
+  'sync/sync-user.spec.ts': "names the leak fixture's people (`projectMember`) as the session's person",
 };
 
 const ACCESS =

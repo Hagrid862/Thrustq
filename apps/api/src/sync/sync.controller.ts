@@ -34,6 +34,7 @@ import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
 import { PullBodyWriter } from './pull-body.js';
 import { PushService } from './push.service.js';
+import { SyncUserGuard } from './sync-user.guard.js';
 
 /** A first sync whose reader takes nothing for this long is cut off, so it can't keep its answer in memory for ever. */
 const SEND_STALL_MS = 60_000;
@@ -74,8 +75,8 @@ function cutOf(response: Response, logger: Logger): () => void {
  * isn't JSON or is over 4 MB (`configureApp`), even without a session. Then the checks of "Every request", in order:
  */
 @Controller('sync')
-// 1. a signed-in person, else 401;
-@UseGuards(ActorGuard)
+// 1. a signed-in person, the one the client names, else 401;
+@UseGuards(ActorGuard, SyncUserGuard)
 // 2–3. the protocol version, else 400, `upgrade_required` or 503;
 @UseInterceptors(ProtocolVersionInterceptor)
 // 4. the body schema (the validation pipe), else 400; 5. membership, in the service, else 404.

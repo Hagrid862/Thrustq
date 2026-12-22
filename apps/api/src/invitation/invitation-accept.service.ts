@@ -15,10 +15,12 @@ import {
   workspace,
   workspaceMember,
 } from '../database/schema.js';
+import { madeBeforeRemovalOf, sentByCurrentOwner } from '../permission/invitation-sender.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { changes } from '../sync/change-writer.js';
 import { WORKSPACE_CREATION_LOCK } from '../workspace/workspace.service.js';
+import { lockForInvitationUse } from './invitation-access.js';
 import { hashInvitationToken } from './invitation-token.js';
 
 /**
@@ -29,6 +31,9 @@ export const INVITATION_LOOKUP_LIMIT: RateLimit = { name: 'invitation_lookup:ip'
 
 type Refusal = 'used' | 'revoked' | 'expired';
 type Declined = Refusal | 'wrong_account' | 'blocked';
+
+/** Why a pending invitation is not for this person: `revoked` is a link from before their removal. */
+type DeclinedPerson = 'wrong_account' | 'blocked' | 'revoked';
 
 /** Thrown inside the accept transaction to roll it back, the invitation's use included, with the answer to give. */
 class Declination extends Error {
@@ -45,6 +50,7 @@ async function findByToken(client: Client, token: string) {
     .select({
       row: invitation,
       expired: sql<boolean>`${invitation.expiresAt} <= now()`,
+      ownerSent: sql<boolean>`${sentByCurrentOwner}`,
       workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug },
       teamName: team.name,
       project: { id: project.id, name: project.name, prefix: project.prefix },
@@ -61,10 +67,13 @@ async function findByToken(client: Client, token: string) {
 
 type Found = NonNullable<Awaited<ReturnType<typeof findByToken>>>;
 
-/** Why an invitation can no longer be accepted, or null when it still can. Used wins over revoked, revoked over expired. */
-function refusalOf({ row, expired }: Found): Refusal | null {
+/**
+ * Why an invitation can no longer be accepted, or null when it still can. Used wins over revoked, revoked over expired.
+ * One whose sender is no longer an owner counts as revoked.
+ */
+function refusalOf({ row, expired, ownerSent }: Found): Refusal | null {
   if (row.acceptedAt) return 'used';
-  if (row.revokedAt) return 'revoked';
+  if (row.revokedAt || !ownerSent) return 'revoked';
   return expired ? 'expired' : null;
 }
 
@@ -99,7 +108,8 @@ function detailsOf(found: Found): InvitationDetails {
  * find nothing to update and answer `used`. The update comes first and the checks that may still refuse (D19) after
  * it: a refusal rolls the transaction back, and the invitation stays pending for the person it is meant for.
  *
- * Lock order: the invitation row (the update), the project row, the workspace creation lock, the membership rows,
+ * Lock order: the workspace's invitation lock, shared (`invitation-access.ts`, so no removal or demotion runs
+ * meanwhile), the invitation row (the update), the project row, the workspace creation lock, the membership rows,
  * then the change counter. Creating a workspace takes the same creation lock, so "in no workspace yet" (D13) holds
  * for one of them at a time.
  */
@@ -136,6 +146,7 @@ export class InvitationAcceptService {
       const declined = await this.declinedFor(this.database.db, found, context.userId);
       if (declined === 'wrong_account') return { status: 'wrong_account', invitation: invitationDetails };
       if (declined === 'blocked') return { status: 'blocked', invitation: invitationDetails };
+      if (declined === 'revoked') return { status: 'revoked' };
     }
     return { status: 'pending', invitation: invitationDetails };
   }
@@ -161,11 +172,15 @@ export class InvitationAcceptService {
   }
 
   private async acceptInTransaction(tx: Transaction, userId: string, token: string): Promise<AcceptInvitationResult> {
+    const seen = await findByToken(tx, token);
+    if (!seen) throw new NotFoundException();
+    await lockForInvitationUse(tx, seen.row.workspaceId);
+    // Read again: a removal or a demotion that held the lock before has committed, and none can start now.
     const found = await findByToken(tx, token);
     if (!found) throw new NotFoundException();
     const refusal = refusalOf(found);
     if (refusal) throw new Declination(refusal);
-    // Before the update, so a refusal that is already certain takes no lock. Asked again below, under the lock.
+    // Before the update, so a refusal that is already certain takes no row lock. Asked again below, under the lock.
     const declined = await this.declinedFor(tx, found, userId);
     if (declined) throw new Declination(declined);
 
@@ -204,16 +219,27 @@ export class InvitationAcceptService {
     };
   }
 
-  /** `wrong_account` or `blocked` for this person and a pending invitation, or null. */
-  private async declinedFor(client: Client, found: Found, userId: string): Promise<'wrong_account' | 'blocked' | null> {
+  /** Why this person can't use a pending invitation, or null. */
+  private async declinedFor(client: Client, found: Found, userId: string): Promise<DeclinedPerson | null> {
     const [person] = await client.select({ email: user.email }).from(user).where(eq(user.id, userId));
     // A session belongs to an existing user (the foreign key cascades), so this is only a race with a deletion.
     if (!person) throw new UnauthorizedException('Sign in to continue');
     // D18: an email invitation works only for the address it was sent to.
     if (found.row.kind === 'email' && found.row.email !== person.email) return 'wrong_account';
+    // A link has no address a removal could take back, so one made before the removal is refused here. One made
+    // afterwards invites the person again.
+    if (found.row.kind === 'link' && (await this.madeBeforeRemoval(client, found.row.id, userId))) return 'revoked';
     // D19: one workspace per person (D13); leave it first.
     if (await this.permissions.isInOtherWorkspace(client, found.row.workspaceId, userId)) return 'blocked';
     return null;
+  }
+
+  private async madeBeforeRemoval(client: Client, invitationId: string, userId: string): Promise<boolean> {
+    const [row] = await client
+      .select({ id: invitation.id })
+      .from(invitation)
+      .where(and(eq(invitation.id, invitationId), madeBeforeRemovalOf(userId)));
+    return row !== undefined;
   }
 
   /**

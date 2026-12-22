@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   type CreateWebhook,
   type UpdateWebhook,
@@ -14,6 +14,7 @@ import { type Client, Database, type Transaction } from '../database/database.js
 import { type NewWebhookRow, type WebhookRow, webhook, workspaceCounter } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { WebhookDelivery } from './webhook-delivery.service.js';
+import { formerOwners } from './webhook-owners.js';
 import { createWebhookSecret, encryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 import { webhookUrlProblem } from './webhook-url.js';
 
@@ -27,6 +28,8 @@ export function toWebhook(row: Omit<WebhookRow, 'secretEncrypted' | 'workspaceId
     enabled: row.enabled,
     disabledReason: row.disabledReason,
     createdById: row.createdBy,
+    urlSetById: row.urlSetBy,
+    signingKeySetById: row.secretSetBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -42,7 +45,7 @@ export function toWebhook(row: Omit<WebhookRow, 'secretEncrypted' | 'workspaceId
  * made, changed, rotated or deleted, by id.
  *
  * Delivery, retries and the SSRF guard are `webhook-delivery.service.ts` (#443), which also turns off a webhook whose
- * creator is no longer an owner.
+ * creator, or the owner who last set its address or secret, is no longer an owner (`webhook-owners.ts`).
  */
 @Injectable()
 export class WebhookService {
@@ -75,6 +78,9 @@ export class WebhookService {
         id,
         workspaceId: actor.workspaceId,
         createdBy: userId,
+        // They answer for the address and the secret too, also after another owner takes the webhook over.
+        urlSetBy: userId,
+        secretSetBy: userId,
         url,
         events: input.events,
         teamId,
@@ -103,8 +109,10 @@ export class WebhookService {
   /**
    * `PATCH /api/webhooks/{webhookId}`: the url, the events, the team (`null` for the whole workspace) and `enabled`.
    * Turning it on clears the reason the server turned it off; turning it off by hand leaves no reason. Turning on a
-   * webhook whose creator is no longer an owner makes the signed-in owner its creator (#527). Turning it off by hand keeps
-   * what already waits to be sent, for when it is turned on again (#584).
+   * webhook whose creator is no longer an owner makes the signed-in owner its creator (#527). A new address makes the
+   * signed-in owner answer for it. Turning it off by hand keeps what already waits to be sent, for when it is turned on
+   * again (#584). Standing in for a former owner needs `confirmedUrl`, the address the request leaves: the owner's page
+   * may be older than what that person did, and then asks nothing.
    */
   async update(userId: string, webhookId: string, input: UpdateWebhook): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
@@ -116,26 +124,36 @@ export class WebhookService {
       // A webhook turned back on sends what happens from then on: what happened while it was off is not replayed.
       const resumed = input.enabled === true && !current.enabled;
       // #527: the owner who revives a webhook that lost its creator becomes its creator, so it acts with their
-      // visibility from the first event on. Without that the delivery job would turn it off again within 10 seconds.
-      const adopted = resumed && (await this.lostCreator(tx, current));
-      // What waited when the server turned it off, or for a maker who is no longer an owner, is not sent. Neither is what
-      // was chosen for another team than the one it is given now.
+      // visibility from the first event on. They also stand in for a former owner who had set its address or secret.
+      // Without that the delivery job would turn it off again within 10 seconds.
+      const former = resumed ? await formerOwners(this.permissions, tx, current) : [];
+      if (former.length > 0 && input.confirmedUrl !== (url ?? current.url)) {
+        throw new ConflictException(
+          'Someone who made this webhook or set its address or secret is no longer an owner. Check the address, then confirm to turn it on.',
+        );
+      }
+      const adopted = former.includes(current.createdBy);
+      // The address as it is stored: sending the same one again changes nothing.
+      const moved = url !== undefined && url !== current.url;
+      // What waited when the server turned it off, or for someone who is no longer an owner, is not sent. Neither is
+      // what was chosen for another team than the one it is given now.
       // An id may come in upper case; the database answers in lower case.
       const rescoped = input.teamId != null && input.teamId.toLowerCase() !== current.teamId;
       if (rescoped) await this.delivery.giveUpWaiting(tx, webhookId, 'team_changed');
-      else if (resumed && (adopted || current.disabledReason !== null))
+      else if (resumed && (former.length > 0 || current.disabledReason !== null))
         await this.delivery.giveUpWaiting(tx, webhookId);
       // Another address, or a fresh start: a `429`'s wait and the slowness were about what was there before.
-      const startsAfresh = resumed || (url !== undefined && url !== current.url);
+      const startsAfresh = resumed || moved;
       const [row] = await tx
         .update(webhook)
         .set({
+          ...this.standIn(current, former, userId),
           ...(url !== undefined && { url }),
+          ...(moved && { urlSetBy: userId }),
           ...(input.events !== undefined && { events: input.events }),
           ...(input.teamId !== undefined && { teamId: input.teamId }),
           ...(input.enabled !== undefined && { enabled: input.enabled, disabledReason: null }),
           ...(resumed && { changeSeq: await this.currentSeq(tx, actor.workspaceId), consecutiveFailures: 0 }),
-          ...(adopted && { createdBy: userId }),
           ...(startsAfresh && { heldUntil: null, limitedSince: null, slow: false }),
         })
         .where(eq(webhook.id, webhookId))
@@ -161,14 +179,26 @@ export class WebhookService {
    * `POST /api/webhooks/{webhookId}/take-over` (#446, #527): the signed-in owner becomes the creator, the person whose
    * visibility the webhook acts with (P12). Owners see every project, so the change shows nobody anything new. It does
    * not turn the webhook on: that is its own step (which alone also takes over a webhook that lost its creator).
+   * Whoever set the address and the secret still answers for them, so turning it on still asks when they are no longer
+   * an owner.
    */
   async takeOver(userId: string, webhookId: string): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
       const actor = await this.ownerActor(tx, userId);
       const current = await this.lock(tx, actor, webhookId);
-      // As when it is turned on: what waited for a maker who is no longer an owner is not sent with another's eyes.
-      if (!current.enabled && (await this.lostCreator(tx, current))) await this.delivery.giveUpWaiting(tx, webhookId);
-      const [row] = await tx.update(webhook).set({ createdBy: userId }).where(eq(webhook.id, webhookId)).returning();
+      const former = await formerOwners(this.permissions, tx, current);
+      // As when it is turned on: what waited for someone who is no longer an owner is not sent with another's eyes.
+      if (!current.enabled && former.length > 0) await this.delivery.giveUpWaiting(tx, webhookId);
+      const [row] = await tx
+        .update(webhook)
+        // A null is the maker: an API from before migration 0033 made the webhook.
+        .set({
+          createdBy: userId,
+          urlSetBy: current.urlSetBy ?? current.createdBy,
+          secretSetBy: current.secretSetBy ?? current.createdBy,
+        })
+        .where(eq(webhook.id, webhookId))
+        .returning();
       if (!row) throw new NotFoundException();
       this.logger.log(`webhook ${row.id} taken over`);
       return toWebhook(row);
@@ -186,7 +216,7 @@ export class WebhookService {
       const secret = createWebhookSecret();
       const [row] = await tx
         .update(webhook)
-        .set({ secretEncrypted: encryptWebhookSecret(this.key, webhookId, secret) })
+        .set({ secretEncrypted: encryptWebhookSecret(this.key, webhookId, secret), secretSetBy: userId })
         .where(eq(webhook.id, webhookId))
         .returning();
       if (!row) throw new NotFoundException();
@@ -209,16 +239,14 @@ export class WebhookService {
     return parsed.href;
   }
 
-  /**
-   * Whether the creator is no longer an owner of the workspace, asked now. `disabledReason` is not asked: it says why the
-   * webhook was turned off, and it stays after a take-over or after the creator got the role back.
-   */
-  private async lostCreator(tx: Transaction, hook: WebhookRow): Promise<boolean> {
-    const membership = await this.permissions.findMembership(tx, {
-      userId: hook.createdBy,
-      workspaceId: hook.workspaceId,
-    });
-    return membership?.role !== 'owner';
+  /** `userId` takes the place of every former owner who answered for the webhook. */
+  private standIn(hook: WebhookRow, former: readonly string[], userId: string) {
+    const lost = (who: string | null) => who !== null && former.includes(who);
+    return {
+      ...(lost(hook.createdBy) && { createdBy: userId }),
+      ...(lost(hook.urlSetBy) && { urlSetBy: userId }),
+      ...(lost(hook.secretSetBy) && { secretSetBy: userId }),
+    };
   }
 
   /** The `seq` the workspace's change log has reached: where a webhook starts reading (#443). */

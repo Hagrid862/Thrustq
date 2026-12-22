@@ -48,6 +48,14 @@ export function parseHeader(description: string, repoUrl: string): number | null
   return found && number !== undefined && found.url.toLowerCase() === ours ? Number(number) : null;
 }
 
+/** `owner/name` of a GitHub issue's address, as the address writes it. */
+export const repoOfIssueUrl = (url: string): string | null =>
+  /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/\d+$/i.exec(url)?.[1] ?? null;
+
+/** `owner/name` as the header of a description writes it. */
+export const headerRepo = (description: string): string | null =>
+  repoOfIssueUrl(parseCoreHeader('GitHub', description)?.url ?? '');
+
 export const commentLine = (comment: Pick<GhComment, 'author' | 'createdAt' | 'url'>): string =>
   `**@${comment.author}** commented on ${isoDay(comment.createdAt)} · [GitHub](${comment.url})`;
 
@@ -71,7 +79,7 @@ export interface PlannedIssue {
   readonly labels: readonly string[];
   /** The sub-issue link Thrustq keeps: the issue's number on GitHub, or null for a top-level issue. */
   readonly parentNumber: number | null;
-  /** The GitHub label that picked the project, when an issue is top-level and a label is mapped. */
+  /** The mapped GitHub label that picks the project, or null. A sub-issue without one goes with its parent. */
   readonly projectLabel: string | null;
   /** Comments of this issue, oldest first. */
   readonly comments: readonly GhComment[];
@@ -91,8 +99,11 @@ export function githubParent(issue: GhIssue, known: ReadonlySet<number>): number
   return candidate !== null && candidate !== issue.number && known.has(candidate) ? candidate : null;
 }
 
+// Space within a line: `^` is every line's start here, and space that runs over lines would be read again from each.
+const PART_OF_LINE = /^[^\S\r\n\u2028\u2029]*(?:>[^\S\r\n\u2028\u2029]*)?Part of #(\d+)/im;
+
 function partOfLine(body: string): number | null {
-  const found = /^\s*>?\s*Part of #(\d+)/im.exec(body);
+  const found = PART_OF_LINE.exec(body);
   return found ? Number(found[1]) : null;
 }
 
@@ -121,12 +132,21 @@ export function buildPlan(
   for (const comment of comments)
     byIssue.set(comment.issueNumber, [...(byIssue.get(comment.issueNumber) ?? []), comment]);
 
+  const byId = new Map(byNumber.map((issue) => [issue.number, issue]));
+  /** The mapped label of an issue that picks its project, or null. */
+  const labelOf = (number: number): string | null => {
+    const names = new Set(byId.get(number)?.labels.map((entry) => entry.name.toLowerCase()));
+    return labelOrder.find((label) => names.has(label)) ?? null;
+  };
+
   const planned = new Map<number, PlannedIssue>();
   for (const issue of byNumber) {
     const ref = String(issue.number);
     const parent = structure.parentOf.get(ref) ?? null;
-    const names = new Set(issue.labels.map((entry) => entry.name.toLowerCase()));
-    const projectLabel = parent !== null ? null : (labelOrder.find((label) => names.has(label)) ?? null);
+    // An issue made top-level although GitHub has a parent for it (it has sub-issues of its own) goes where that
+    // parent goes, unless it has a label of its own.
+    const placedBy = parent === null ? [issue.number, ...structure.ancestorsOf(ref).map(Number)] : [issue.number];
+    const projectLabel = placedBy.map(labelOf).find((label) => label !== null) ?? null;
     planned.set(issue.number, {
       number: issue.number,
       title: clip(issue.title.trim() === '' ? `GitHub issue #${issue.number}` : issue.title.trim(), TITLE_MAX),

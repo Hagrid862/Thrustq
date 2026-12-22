@@ -15,7 +15,7 @@ import {
   type Unreadable,
   unreadableLinks,
 } from '../../import-core/src/index.ts';
-import type { LinearComment, LinearIssue, LinearLabel, LinearRelation, RelationType } from './linear.ts';
+import type { LinearComment, LinearIssue, LinearLabel, LinearRelation, PlacedIssue, RelationType } from './linear.ts';
 
 // The pure part of the import: how a Linear issue becomes a Thrustq issue. Nothing here reads or writes anything, so
 // every rule has a test and the dry run prints exactly what the real run would do. What every importer shares (the
@@ -170,8 +170,10 @@ export interface PlannedIssue {
   readonly relations: readonly PlannedRelation[];
   /** The sub-issue link Thrustq keeps: the identifier of the parent, or null for a top-level issue. */
   readonly parentIdentifier: string | null;
-  /** The key of `mapping.projects` that picks the project of a top-level issue, or null for Triage. */
+  /** The key of `mapping.projects` that picks the issue's project, or null: Triage, or the parent's project. */
   readonly projectKey: string | null;
+  /** Set when which project it is cannot be told: the issues above it, nearest first (`placeBy` of the core). */
+  readonly placeBy?: readonly string[];
   /** Oldest first. */
   readonly comments: readonly LinearComment[];
   readonly source: LinearIssue;
@@ -189,14 +191,51 @@ export interface Plan {
  * (by key, then by name), else null for the Triage project of `triageTeam`. Any case. Returns the key as the mapping
  * has it.
  */
-export function projectKeyOf(issue: Pick<LinearIssue, 'project' | 'team'>, mapping: Mapping): string | null {
+export function projectKeyOf(issue: Pick<PlacedIssue, 'project' | 'team'>, mapping: Mapping): string | null {
+  return mappedKey([issue.project, issue.team.key, issue.team.name], mapping);
+}
+
+/** The first of the names the mapping has, in any case, as the mapping has it; else null. */
+function mappedKey(candidates: readonly (string | null)[], mapping: Mapping): string | null {
   const keys = new Map(Object.keys(mapping.projects).map((key) => [key.toLowerCase(), key]));
-  const candidates = [issue.project, issue.team.key, issue.team.name];
   for (const candidate of candidates) {
     const found = candidate === null ? undefined : keys.get(candidate.toLowerCase());
     if (found !== undefined) return found;
   }
   return null;
+}
+
+/**
+ * Whether a sub-issue goes where its parent goes: it is in the parent's team (an identifier starts with the key of its
+ * team) and no mapping names its own Linear project. A mapped team does not take it from its parent: the parent's
+ * project may be one that fewer people see.
+ */
+const goesWithParent = (issue: PlacedIssue, mapping: Mapping): boolean =>
+  issue.parentIdentifier?.startsWith(`${issue.team.key}-`) === true && mappedKey([issue.project], mapping) === null;
+
+/**
+ * The issue whose mapping places `issue`: itself, or the nearest one above it that it does not go with. When one on the
+ * way could not be read, its project cannot be told: then `unknown` has the refs above `issue` up to that one.
+ */
+function placedBy(
+  issue: PlacedIssue,
+  byRef: ReadonlyMap<string, PlacedIssue>,
+  mapping: Mapping,
+): { readonly by: PlacedIssue } | { readonly unknown: readonly string[] } {
+  let current = issue;
+  const above: string[] = [];
+  const seen = new Set([issue.identifier]);
+  for (;;) {
+    // Its own Linear project decides when it is mapped, whatever else of it could not be read.
+    if (current.partlyRead && mappedKey([current.project], mapping) === null) return { unknown: above };
+    const ref = current.parentIdentifier;
+    if (ref === null || seen.has(ref) || !goesWithParent(current, mapping)) return { by: current };
+    above.push(ref);
+    seen.add(ref);
+    const parent = byRef.get(ref);
+    if (parent === undefined) return { unknown: above };
+    current = parent;
+  }
 }
 
 /**
@@ -209,6 +248,7 @@ export function buildPlan(
   issues: readonly LinearIssue[],
   mapping: Mapping,
   unreadable: readonly Unreadable[] = [],
+  trashed: readonly PlacedIssue[] = [],
 ): Plan {
   const left = unreadableLinks(unreadable);
   const known = new Set([...issues.map((issue) => issue.identifier), ...left.map((link) => link.ref)]);
@@ -216,12 +256,15 @@ export function buildPlan(
     ...issues.map((issue) => ({ ref: issue.identifier, parentRef: issue.parentIdentifier })),
     ...left,
   ]);
+  // An issue in the trash is not imported, and still says where its sub-issues go.
+  const byRef = new Map([...trashed, ...issues].map((issue) => [issue.identifier, issue]));
   const planned = new Map<string, PlannedIssue>();
   for (const issue of issues) {
     const ref = issue.identifier;
     const parent = structure.parentOf.get(ref) ?? null;
     const ancestors = structure.ancestorsOf(ref);
     if (issue.parentIdentifier !== null && !known.has(issue.parentIdentifier)) ancestors.push(issue.parentIdentifier);
+    const placed = placedBy(issue, byRef, mapping);
     planned.set(ref, {
       identifier: ref,
       title: clip(issue.title.trim() === '' ? `Linear issue ${ref}` : issue.title.trim(), TITLE_MAX),
@@ -231,7 +274,12 @@ export function buildPlan(
       labels: issue.labels,
       relations: relationsOf(issue),
       parentIdentifier: parent,
-      projectKey: parent !== null ? null : projectKeyOf(issue, mapping),
+      // A sub-issue that stays one follows where its parent is in Thrustq; one made top-level, where its parent would.
+      projectKey:
+        (parent !== null && goesWithParent(issue, mapping)) || 'unknown' in placed
+          ? null
+          : projectKeyOf(placed.by, mapping),
+      ...('unknown' in placed ? { placeBy: placed.unknown } : {}),
       comments: issue.comments,
       source: issue,
     });

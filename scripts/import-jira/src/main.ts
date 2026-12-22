@@ -44,6 +44,9 @@ Options:
                      Default: every project the account can see
   --jql QUERY        Only the issues this JQL query finds (for example 'project = PLAT AND created >= 2026-01-01').
                      Not together with --project. Jira refuses a query with no limit, so it needs a clause like project
+  --include-restricted-comments
+                     Import the comments for a role or a group, and the internal notes of a service project. Without it
+                     they are left out and counted: in Thrustq everyone who sees the project reads them
   --workspace ID     The Thrustq workspace (default: the one of the token's person)
   --mapping FILE     The Jira project to Thrustq project file (default: mapping.json next to this script)
   --sample N         With --verify, how many issues to list by hand (default 20)
@@ -97,6 +100,7 @@ export async function main(
       limit: { type: 'string' },
       project: { type: 'string', multiple: true },
       jql: { type: 'string' },
+      'include-restricted-comments': { type: 'boolean' },
       workspace: { type: 'string' },
       mapping: { type: 'string' },
       sample: { type: 'string' },
@@ -147,7 +151,9 @@ export async function main(
     };
     const data = await readJira(jira, jiraUrl, scope);
     for (const line of mappingWarnings(Object.keys(mapping.projects), data)) write(clean(line));
-    const { source, notes } = jiraSource(data, mapping);
+    const { source, notes } = jiraSource(data, mapping, {
+      restrictedComments: values['include-restricted-comments'] === true,
+    });
     const options: ImportOptions = {
       dryRun: values['dry-run'] === true,
       limit,

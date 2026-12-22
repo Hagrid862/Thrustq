@@ -409,11 +409,12 @@ Saved views (Should, F19): personal, and, from #444, shareable with the team (po
 
 Post-MVP decision P5 ([roadmap](../roadmap-post-mvp.md#decisions)), [#444](https://github.com/Hagrid862/Thrustq/issues/444), [sync decision 53](sync-protocol.md#decisions-made-here).
 
-- **Who.** The creator (`user_id`) shares a view with the team it is a view of, or of whose project it is a view of, with `saved_view.set_sharing`, and takes it back with the same mutation. Only the creator edits, shares or deletes it; everybody else who receives it is `forbidden` on all three. The mutation is offline, like its siblings.
+- **Who.** The creator (`user_id`) shares a view with the team it is a view of, or of whose project it is a view of, with `saved_view.set_sharing`, and takes it back with the same mutation. Only the creator edits, shares or deletes it, a shared view only while they see its project or team (`not_found` otherwise), and sharing needs that access too; everybody else who receives it is `forbidden` on all three. An owner of the workspace may delete a shared view whose creator no longer sees it. The mutation is offline, like its siblings.
 - **Who receives it.** A shared view is a row of the team scope ([sync scopes](#sync-scopes)): every current member of the team and every owner of the workspace; for a view of a project, only those of them who also see the project, so a private project's id and a view's name are not sent to a team member outside it. A person who leaves the team (or loses the project) is told to purge it, the creator too, and gets it back by bootstrap when they return. A personal view stays personal: nobody else receives it.
 - **What it shows.** Issues the reader can see, whatever the creator sees: the view is a set of filters and a scope, evaluated on the reader's own copy. The ids inside `filters` (labels, people, projects) are not checked at all, as before.
 - **Older clients** ignore the new column, and (the user scope being what they know) list only the views whose `user_id` is the person's.
-- **Left open (P5 says nothing).** A creator who loses the team (or the project) no longer receives the view, so their client holds nothing to change, share or delete it with, though the server would still take their mutation; the team keeps it, and nobody else may take it over or remove it. Ids of private projects, labels and people inside the `filters` of a view shared with a team are sent to every reader of the view.
+- **A creator who loses the team (or the project)** no longer receives the view, and the server answers `not_found` to their change, share and delete. The team keeps it. An owner of the workspace may delete it (the web app offers no button for this yet); nobody takes it over.
+- **Left open (P5 says nothing).** Ids of private projects, labels and people inside the `filters` of a view shared with a team are sent to every reader of the view.
 
 ##### Filters v2
 
@@ -531,7 +532,7 @@ One row per sign-in email: the magic link and the sign-in code share it (D16, AD
 | `code_hmac` | `bytea` | HMAC-SHA-256 of the 6-digit sign-in code |
 | `redirect_path` | `text` | Null. Where to go after sign-in, e.g. an invitation. A relative path, checked on write |
 | `invitation_id` | `uuid` | Null. FK `invitation`, `ON DELETE SET NULL`. The pending link invitation whose token came with the request (D18). The confirmation lets an address that is not otherwise invited in only while it is still pending |
-| `attempts` | `smallint` | Default `0`. Wrong codes. At 5 the request is used up |
+| `attempts` | `smallint` | Default `0`. Wrong codes. At 5 the request is used up. A separate counter allows 20 per address and day (`sign_in_code:email:<hash>` in `rate_limit_counter`), after which codes are refused and links are not |
 | `expires_at` | `timestamptz` | `created_at` + 15 minutes |
 | `consumed_at` | `timestamptz` | Null. Set by the one conditional update that uses the link or the code |
 | `created_at` | `timestamptz` | |
@@ -585,6 +586,7 @@ A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roa
 | `id` | `uuid` | PK |
 | `workspace_id` | `uuid` | FK `workspace`, `ON DELETE RESTRICT` |
 | `created_by` | `uuid` | FK `user`, `ON DELETE RESTRICT`. The owner whose visibility the webhook acts with at delivery (P12). Changed by `take-over`, and by the owner who turns on a webhook whose creator is no longer an owner (#527) |
+| `url_set_by`, `secret_set_by` | `uuid` | Null. FK `user`, `ON DELETE RESTRICT` (migration 0033). The owner who last set the address and the secret: the creator from the start, then whoever changes them. They answer for the webhook like its creator: once one of them is no longer an owner it is turned off. An owner who turns it on stands in for them; taking it over changes the creator only. Null is the creator (an API from before the migration made the webhook), and a take-over writes it out |
 | `url` | `text` | 1 to 2,048 characters (check). `https`, or `http://localhost` outside production, and no username or password (#527): checked by the API when it is saved, not by the database |
 | `events` | `text[]` | 1 to 6 of `issue.created`, `issue.updated`, `issue.moved`, `comment.created`, `comment.updated`, `comment.deleted` (check). Not repeated: the API refuses a repeat |
 | `team_id` | `uuid` | Null. Null is the whole workspace. Composite FK `(team_id, workspace_id)` to `team`, so the team is in the webhook's workspace |
@@ -662,6 +664,9 @@ An offer to join a workspace, team or project (D18). Always gives the Member rol
 - Checks: `kind` matches `email`; `project_id` set means `team_id` set.
 - Scope: workspace when `team_id` is null, team when only `team_id` is set, project when `project_id` is set.
 - State: **Pending** when not accepted, not revoked and not expired; then **Expired**, **Revoked** or accepted.
+- **The sender must still be an owner.** An invitation whose `invited_by_id` is not a current owner of the workspace answers `revoked` on lookup and accept, and lets nobody sign in. `workspace_member.remove` and a demotion (`set_role` to member) set `revoked_at` on the pending invitations the person sent, in the same transaction.
+- **A removal takes back what was addressed to the person.** The pending email invitations to their address are revoked in the removal's scope: every one of the workspace (`workspace_member.remove`), those of the team and its projects (`team_member.remove`), or those of the project (`project_member.remove`). A link invitation has no address and is not revoked: it stays for whoever it is given to. A person removed from the workspace can't use a link made before their removal (`revoked` to them); one made afterwards invites them again.
+- Sending and accepting invitations take a per-workspace advisory lock shared, removals and demotions take it exclusively, before any row lock. So none of them runs alongside a removal.
 - U `(workspace_id, email, team_id, project_id) NULLS NOT DISTINCT WHERE kind = 'email' AND accepted_at IS NULL AND revoked_at IS NULL`: one open email invitation per address and scope. Inviting again resends it; an expired one is revoked first.
 - Index `(workspace_id) WHERE accepted_at IS NULL AND revoked_at IS NULL`, for the pending lists.
 - Index `(expires_at)` (the cleanup job's lookup). Checks: a link has a `token_hash`; the unique index treats a null team or project as a value, so the workspace scope is covered too (`NULLS NOT DISTINCT`, written with `coalesce`).
@@ -909,9 +914,9 @@ Everything that changes synced data is a named mutation through `POST /api/sync/
 | Mutation | Arguments | Offline | Notes |
 | --- | --- | --- | --- |
 | `saved_view.create` | `id`, `name`, `scope`, `project_id` / `team_id`, `filters`, `layout` | yes | Should. Always personal |
-| `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should. Creator only: `forbidden` for somebody a view is shared with |
-| `saved_view.delete` | `saved_view_id` | yes | Should. Creator only, like update |
-| `saved_view.set_sharing` | `saved_view_id`, `team_id` or null | yes | Post-MVP (P5). Creator only. Shares the view with its own team (or its project's), or `null` makes it personal again. Another team, or any team for My issues, is `validation_failed`; a team the person can't see is `not_found`. Setting what it is is a no-op |
+| `saved_view.update` | `saved_view_id`, any of `name`, `filters`, `layout` | yes | Should. Creator only: `forbidden` for somebody a view is shared with. A shared view needs access to its project or team, else `not_found` |
+| `saved_view.delete` | `saved_view_id` | yes | Should. The creator (a personal view also after losing its project or team), or an owner of the workspace for a shared view whose creator lost access to it |
+| `saved_view.set_sharing` | `saved_view_id`, `team_id` or null | yes | Post-MVP (P5). Creator only. Shares the view with its own team (or its project's), or `null` makes it personal again. Another team, or any team for My issues, is `validation_failed`; a team the person can't see is `not_found`. Needs access to the view's project or team, else `not_found`. Setting what it is is a no-op |
 
 ### Notifications: the person's own rows
 
@@ -938,12 +943,12 @@ All offline, and all about the person's own rows only: another person's notifica
 | Mutation | Arguments | Notes |
 | --- | --- | --- |
 | `workspace.rename` | `name` | The slug stays |
-| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership. A person never in the workspace is `not_found`, a former member `membership_invalid` |
-| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Applies D9. Removing a former member is a no-op |
+| `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). Owner to member revokes the pending invitations the person sent, and applies D9: a demoted owner no longer sees projects they aren't in through a team or project membership. A person never in the workspace is `not_found`, a former member `membership_invalid` |
+| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Revokes the pending invitations the person sent or was sent. Applies D9. Removing a former member is a no-op |
 | `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids` | Creates the Triage project ("Triage", public) in the same transaction |
 | `team.rename` | `team_id`, `name` | |
 | `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
-| `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Applies D9 |
+| `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Revokes the pending invitations to their address for the team and its projects. Applies D9 |
 | `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 4), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
 | `cycle.rename` | `cycle_id`, `name` (`null` removes it) | The same name is a no-op. A cycle of a team the person can't see is `not_found` |
 | `project.create` | `id`, `team_id`, `name`, `prefix`, `access`, `member_ids` (private only) | |
@@ -951,7 +956,7 @@ All offline, and all about the person's own rows only: another person's notifica
 | `project.set_access` | `project_id`, `access`, `member_ids` (who stays, when going private) | Refused for the Triage project. Going public deletes the `project_member` rows. Applies D9 |
 | `project.archive` | `project_id` | Should. Refused for the Triage project |
 | `project_member.add` | `project_id`, `user_id` | Private projects only. The person must be in the team |
-| `project_member.remove` | `project_id`, `user_id` | Applies D9 |
+| `project_member.remove` | `project_id`, `user_id` | Revokes the pending invitations to their address for the project. Applies D9 |
 
 ### Plain endpoints, not mutations
 

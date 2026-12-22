@@ -1,6 +1,6 @@
 # Sync test vectors
 
-Shared test cases for the [sync protocol](../../../docs/architecture/sync-protocol.md#test-vectors). The server tests run them against the API; the web client and the Swift client run them against their own sync engine. Same files everywhere, so the implementations can't drift apart (ADR 0002, Testing).
+Shared test cases for the [sync protocol](../../../docs/architecture/sync-protocol.md#test-vectors). The server tests run them against the API; the web client runs them against its own sync engine, and the later Swift client will do the same. Same files everywhere, so the implementations can't drift apart (ADR 0002, Testing).
 
 Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.ts`](../src/sync/vectors.ts), and `checkSyncVector` checks that its steps fit together. A unit test runs both on every file here. TypeScript code reads them as `@thrustq/shared/sync-vectors/<name>.json`.
 

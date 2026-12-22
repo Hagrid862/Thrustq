@@ -50,11 +50,10 @@ export function EmptyState(props: Props) {
   return (
     <div
       className={cx(
-        // Fills the content card and centers on both axes; under the filter bar it fills what is left of it.
+        // Fills the content card and centers on both axes; under the filter bar (one line or two) it fills what is left
+        // of the column `ListStateBody` puts them in.
         'mx-auto flex w-full flex-col items-center justify-center gap-16 px-24 py-48 text-center',
-        props.kind === 'no-results'
-          ? 'min-h-[calc(100%-var(--size-filter-bar))] max-md:min-h-[calc(100%-44px)]'
-          : 'min-h-full',
+        props.kind === 'no-results' ? 'flex-1' : 'min-h-full',
         props.className,
       )}
     >

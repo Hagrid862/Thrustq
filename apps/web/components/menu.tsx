@@ -51,6 +51,11 @@ export type MenuSection = {
   /** A small heading over the section (`type/small-medium`, `text/tertiary`) that names its `role="group"`. */
   label?: string;
   items: readonly MenuItem[];
+  /**
+   * A line under the section, `text/tertiary`: why an item of it is disabled, for whoever doesn't hover it. Hidden
+   * from screen readers, which hear the reason as the item's own description (`disabledReason`).
+   */
+  footnote?: string;
 };
 
 /** Items, or sections of items with dividers between them. */
@@ -213,6 +218,11 @@ function MenuGroup({ section, divider }: { section: MenuSection; divider: boolea
         </BaseMenu.Group>
       ) : (
         rows
+      )}
+      {section.footnote && (
+        <div aria-hidden className="px-8 py-4 text-small text-text-tertiary">
+          {section.footnote}
+        </div>
       )}
     </>
   );

@@ -53,7 +53,7 @@ WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcut
 - A visible `<label>` for every input. A placeholder never replaces a label (the search input has no visible label, so it carries `aria-label="Search issues"`).
 - Error: `aria-invalid="true"` and `aria-describedby` pointing at the message under the input. The message says what to do ("Use 2–5 letters"); the red edge alone never signals an error. Validate on blur or submit, not on every keystroke.
 - Focus: the 2 px `focus-ring`, 2 px outside, edge unchanged. Hover only strengthens the edge (`text/tertiary`); the fill never changes, because `surface/hover` under `border/input` drops below 3:1.
-- Disabled uses `disabled` and leaves the tab order. `/` focuses search from anywhere; `Esc` clears the query, a second `Esc` blurs.
+- Disabled uses `disabled` and leaves the tab order. `/` opens the search step of the command menu from outside a text field; `Esc` closes it, or goes back one step when the step was opened from the menu.
 
 ## Pickers
 
@@ -91,7 +91,7 @@ WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcut
 ## Issue view
 
 - **Structure:** the title is the page `h1`; Properties is a description list whose values are buttons that open the pickers (`aria-haspopup="dialog"`: the popover holds the filter combobox and its listbox); description and comments are regions with headings; Activity is a list with the heading "Activity". New comments and changes by others are announced politely.
-- **Editing:** the title, description and comments are editable in place with the same ring as other fields; Esc leaves the field without losing the text. The description has no Save button: it saves when focus leaves the field or on `⌘Enter`, silently (no announcement on success; a conflict keeps the text as a draft and is announced with the conflict notice from ADR 0002). Editing a comment keeps Save comment and Cancel.
+- **Editing:** the title, description and comments are editable in place with the same ring as other fields; Esc leaves the field without losing the text. A key that leaves the title or the description keeps focus there, never on the page (where the next `Tab` would start at "Skip to content"): from the title to its heading, from the description to "Edit description" (#586). The description has no Save button: it saves when focus leaves the field or on `⌘Enter`, silently (no announcement on success; a conflict keeps the text as a draft and is announced with the conflict notice from ADR 0002). Editing a comment keeps Save comment and Cancel.
 - **Header actions:** "Copy prompt" is a labelled button; "⋯" is an icon-only button named "More" with a tooltip, opening the issue menu. Each copy confirms with a polite toast.
 - **Properties:** Created by is plain text in the description list (not a button, not focusable). Due date is a button like the other values.
 - **Sub-issues:** a region with the heading "Sub-issues"; the progress reads "1 of 3 sub-issues done"; rows are links (status name, ID, title) with an inset focus ring; "Add sub-issue" and "Add existing issue…" (#451, which continues in the command menu's step, focus back on it when the menu closes) are buttons. The composer has a visible label ("Add a comment" as `aria-label`), and the disabled Comment button uses `aria-disabled` while the field is empty. `⌘Enter` sends.
@@ -173,7 +173,7 @@ In code, phone web gets the 44 px hit area from the `touch-target` utility (`app
 - **Sync status:** "Offline, changes will sync" is announced politely, once, when the connection drops. "Syncing…" isn't announced on every poll. When everything is synced the indicator disappears and nothing is announced (there is no wording for the synced state, glossary).
 - **Toasts** use `role="status"`; only errors that need action use `role="alert"`.
 
-**Structure (web):** lists use a listbox or grid pattern with `aria-selected`; group headers are headings; the board uses columns with headings and announces moves ("Moved to In Review").
+**Structure (web):** list rows are labelled groups with one roving tab stop, without `aria-selected`; group headers are headings; the board uses columns with headings and announces moves ("Moved to In Review").
 
 ## Native (later)
 

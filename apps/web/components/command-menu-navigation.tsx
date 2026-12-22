@@ -1,18 +1,27 @@
 'use client';
 
-import { IconEdit } from '@tabler/icons-react';
+import { IconEdit, IconLogout, IconPlus, IconUserPlus } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
 import { navigationCommands, selectNavigationTargets } from '../lib/command-menu/navigation';
+import { useInviteScope } from '../lib/invitation/scope';
+import { routes } from '../lib/routes';
 import { useQuery, useWorkspaceRole } from '../lib/store';
-import { useSyncIdentity } from '../lib/sync/provider';
+import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
+import { CreateProjectDialog } from './create-project-dialog';
+import { CreateTeamDialog } from './create-team-dialog';
+import { InviteDialog } from './invite-dialog';
+import { useSignOut } from './use-sign-out';
 
 /**
- * Registers the commands every page has (F12, #193): Create issue and the navigation to My issues, teams, projects,
- * Members and Settings. They read the local copy, so a person is offered what they can see and no more. Renders nothing.
+ * Registers the commands every page has (F12, #193): Create issue, Create project, Create team and Invite people
+ * (owners, like the sidebar's "+" and "Invite people"), Sign out, and the navigation to My issues, teams, projects,
+ * Members and Settings. They read the local copy, so a person is offered what they can see and no more. It renders only
+ * the dialogs its commands open.
  * The commands of the page's own issue (#194) and the jump to an issue (#195) register the same way, each from where
  * they can act.
  */
@@ -25,6 +34,16 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
     userId ? selectNavigationTargets(query, userId) : { teams: [], projects: [] },
   );
   const createIssue = useCreateIssue();
+  const { online } = useConnectionGuard();
+  // Invite people is for the page being shown; Create project starts with that page's team, when it has one.
+  const scope = useInviteScope();
+  const pageTeamId = scope.kind === 'workspace' ? undefined : scope.teamId;
+  const [dialog, setDialog] = useState<'project' | 'team' | 'invite' | null>(null);
+  const { start, dialog: signOutDialog } = useSignOut();
+  // `start` is new on every render: the commands read it from here, so they are not registered again each time.
+  const signOut = useRef(start);
+  signOut.current = start;
+  const hasTeams = targets.teams.length > 0;
 
   const source = useMemo<CommandSource | null>(() => {
     if (!userId) return null;
@@ -41,15 +60,64 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
         menu.afterClose(() => createIssue.open());
       },
     };
+    // What an owner makes needs the server, so offline the row says so and does nothing.
+    const opens = (
+      kind: 'project' | 'team' | 'invite',
+      command: Pick<Command, 'id' | 'title' | 'icon' | 'keywords'>,
+    ): Command => ({
+      ...command,
+      group: 'actions',
+      disabledReason: online ? undefined : NEEDS_CONNECTION_TEXT,
+      run: (menu) => {
+        menu.close();
+        menu.afterClose(() => setDialog(kind));
+      },
+    });
+    const createOf = (kind: 'project' | 'team') =>
+      opens(kind, { id: `create-${kind}`, title: `Create ${kind}`, icon: IconPlus, keywords: ['new', 'add'] });
+    const invite = opens('invite', {
+      id: 'invite-people',
+      title: 'Invite people',
+      icon: IconUserPlus,
+      keywords: ['add member'],
+    });
+    const signOutCommand: Command = {
+      id: 'sign-out',
+      title: 'Sign out',
+      group: 'actions',
+      icon: IconLogout,
+      // It acts on `Enter` without asking: one word (`s` for Settings, `sign` of an issue's title) must not run it.
+      titleStartOnly: true,
+      minQueryWords: 2,
+      run: (menu) => {
+        menu.close();
+        menu.afterClose(() => void signOut.current());
+      },
+    };
+    const owner = role === 'owner';
     return {
       id: 'workspace',
       commands: [
         create,
-        ...navigationCommands({ workspace, owner: role === 'owner', targets, go: (href) => router.push(href) }),
+        ...(owner ? [...(hasTeams ? [createOf('project')] : []), createOf('team'), invite] : []),
+        signOutCommand,
+        ...navigationCommands({ workspace, owner, targets, go: (href) => router.push(href) }),
       ],
     };
-  }, [userId, workspace, role, targets, createIssue, router]);
+  }, [userId, workspace, role, targets, hasTeams, createIssue, router, online]);
 
   useRegisterCommands(source);
-  return null;
+
+  const close = (open: boolean) => {
+    if (!open) setDialog(null);
+  };
+  const created = (prefix: string) => router.push(routes.project(workspace, prefix));
+  return (
+    <>
+      <CreateProjectDialog open={dialog === 'project'} onOpenChange={close} teamId={pageTeamId} onCreated={created} />
+      <CreateTeamDialog open={dialog === 'team'} onOpenChange={close} onCreated={created} />
+      <InviteDialog open={dialog === 'invite'} onOpenChange={close} scope={scope} />
+      {signOutDialog}
+    </>
+  );
 }

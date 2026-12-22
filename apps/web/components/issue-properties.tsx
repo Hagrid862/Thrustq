@@ -8,7 +8,7 @@ import { madeRecentChange } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
 import { assigneeChangeText } from '../lib/issue/change-announcement';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useIssueEditing } from '../lib/issue/use-archived';
 import { routes } from '../lib/routes';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts, useShortcut } from '../lib/shortcuts/hooks';
@@ -46,7 +46,7 @@ type Props = {
  */
 export function IssueProperties({ issue, workspace, className }: Props) {
   const [open, setOpen] = useState<PickerName | null>(null);
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issue.id);
   const myId = useSyncIdentity()?.userId;
   const viewers = useProjectViewers(issue.project_id);
 
@@ -270,7 +270,7 @@ function ProjectRow({ projectId, workspace }: { projectId: string; workspace: st
  * year has four digits (the date schema decides; a fifth digit is not sent either).
  */
 function DueDate({ issueId, value }: { issueId: string; value: string | null }) {
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issueId);
   const [draft, setDraft] = useState(value ?? '');
   const [editing, setEditing] = useState(false);
 

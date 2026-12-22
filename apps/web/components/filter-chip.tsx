@@ -83,6 +83,7 @@ export function FilterChip(props: Props) {
     <span
       className={cx(
         chip,
+        'max-w-full',
         'has-[>[data-chip-body]:active]:bg-surface-selected',
         'has-[>[data-chip-body]:focus-visible]:outline-2 has-[>[data-chip-body]:focus-visible]:outline-accent-focus has-[>[data-chip-body]:focus-visible]:outline-offset-2 has-[>[data-chip-body]:focus-visible]:outline-solid',
         className,
@@ -91,14 +92,17 @@ export function FilterChip(props: Props) {
       <button
         type={type}
         data-chip-body
-        className="touch-target h-full pr-4 pl-8 focus-visible:outline-none max-md:pr-12"
+        className="touch-target h-full min-w-0 pr-4 pl-8 focus-visible:outline-none max-md:pr-12"
         {...rest}
       >
-        <span className="font-normal text-text-secondary">{field}</span>
-        {/* ":" hugs the field; a word needs the spaces, or the name reads "Labelis notBug". */}
-        {operator !== ':' && ' '}
-        <span className="font-normal text-text-tertiary">{operator}</span>{' '}
-        <span className="text-text-primary">{value}</span>
+        {/* The ellipsis is on a box of its own: `overflow` on the button would clip its 44 px hit area. */}
+        <span className="block truncate">
+          <span className="font-normal text-text-secondary">{field}</span>
+          {/* ":" hugs the field; a word needs the spaces, or the name reads "Labelis notBug". */}
+          {operator !== ':' && ' '}
+          <span className="font-normal text-text-tertiary">{operator}</span>{' '}
+          <span className="text-text-primary">{value}</span>
+        </span>
       </button>
       {/* A 24 × 24 segment after a 1 px divider (the chip's `remove`; the negative margin spans the chip's border, so the button itself is 24 px, which axe sees and a `::before` it does not), 44 × 44 to hit on phones. */}
       <button

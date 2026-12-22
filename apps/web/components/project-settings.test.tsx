@@ -339,7 +339,7 @@ describe('ProjectSettings', () => {
       await user.click(archiveButton());
       const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
       expect(dialog.textContent).toContain(
-        'It’s hidden from navigation and becomes read-only. Issues keep their status.',
+        'It’s hidden from navigation and becomes read-only. Issues keep their status. A project can’t be unarchived.',
       );
       expect(mutate).not.toHaveBeenCalled();
       await user.click(within(dialog).getByRole('button', { name: 'Archive project' }));

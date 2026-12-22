@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ApiToken } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -144,6 +144,13 @@ describe('ApiTokensPage', () => {
       expect(rows[1]?.textContent).toContain('Expired');
     });
 
+    it('keeps Revoke at the right edge on a phone, so it is in sight without scrolling (#589)', async () => {
+      setup([token({ name: 'CI' })]);
+      const cell = (await screen.findByRole('button', { name: 'Revoke CI' })).closest('td') as HTMLElement;
+      expect(cell.className).toContain('max-md:sticky');
+      expect(cell.className).toContain('max-md:right-0');
+    });
+
     it('shows no secret anywhere in it', async () => {
       setup([token({})]);
       await table();
@@ -227,6 +234,83 @@ describe('ApiTokensPage', () => {
       expect(screen.getByRole('dialog')).toBe(box);
       expect((within(box).getByRole('textbox', { name: 'Token' }) as HTMLInputElement).value).toBe(SECRET);
       await user.click(within(box).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('ignores Esc while the token is being made, so its secret is not lost', async () => {
+      const { user } = setup();
+      const box = await openDialog(user);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
+      let answer: (value: unknown) => void = () => {};
+      apiMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('dialog')).toBe(box);
+      answer({ token: token({ name: 'CI' }), secret: SECRET });
+      expect(((await within(box).findByRole('textbox', { name: 'Token' })) as HTMLInputElement).value).toBe(SECRET);
+    });
+
+    /** Sends the form to a server that doesn't answer, and waits until the dialog unlocks. */
+    async function stall() {
+      const { user } = setup();
+      const box = await openDialog(user);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
+      let answer: () => void = () => {};
+      const made = token({ id: '0193f300-0000-7000-8000-000000000999', name: 'CI' });
+      apiMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve({ token: made, secret: SECRET });
+          }),
+      );
+      const lists = () => apiMock.mock.calls.filter(([method]) => method === 'get').length;
+      const before = lists();
+      vi.useFakeTimers();
+      try {
+        fireEvent.click(within(box).getByRole('button', { name: 'Create token' }));
+        await act(() => vi.advanceTimersByTimeAsync(30_000));
+      } finally {
+        // A frame still waiting on the fake clock would never run, and Base UI moves focus on frames: every later
+        // dialog of this file would be left without it.
+        act(() => {
+          vi.runOnlyPendingTimers();
+        });
+        vi.useRealTimers();
+      }
+      expect(within(box).getByRole('alert').textContent).toContain('The token may still be made');
+      expect(lists()).toBe(before + 1);
+      return { user, box, made, answer: () => act(async () => answer()) };
+    }
+
+    it('lets the dialog be closed when no answer comes, and lists a token that was made after that', async () => {
+      const { user, answer } = await stall();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await answer();
+      expect(within(await table()).getAllByRole('rowheader')).toHaveLength(1);
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining('“CI” was made after all'));
+      expect(document.body.textContent).not.toContain(SECRET);
+    });
+
+    it('still shows the secret of an answer that comes late to the open dialog', async () => {
+      const { box, answer } = await stall();
+      await answer();
+      expect((within(box).getByRole('textbox', { name: 'Token' }) as HTMLInputElement).value).toBe(SECRET);
+    });
+
+    it('closes on Esc again after the server refused', async () => {
+      const { user } = setup();
+      const box = await openDialog(user);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
+      apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 409, code: 'conflict' }));
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
+      await within(box).findByRole('alert');
+      await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 

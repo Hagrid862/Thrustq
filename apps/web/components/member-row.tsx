@@ -8,7 +8,7 @@ import { type Person, personLabel } from '../lib/store';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { IconButton } from './icon-button';
-import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
+import { DropdownMenu, type MenuItem, type MenuItems, type MenuSection } from './menu';
 
 type Props = {
   person: Person;
@@ -63,8 +63,12 @@ export function MemberRow(props: Props) {
 
   // Offline, Remove still opens its dialog, which says "Needs a connection" (`ConfirmDialog` `unavailable`).
   const removeReason = soleOwner ? LAST_OWNER_TEXT : isYou ? 'Another owner can remove you' : undefined;
+  // The last owner's greyed rows say why in the menu itself, not only in a tooltip (D10).
+  const roles: MenuSection[] = [
+    { id: 'roles', items: roleItems(props, name), footnote: soleOwner ? LAST_OWNER_TEXT : undefined },
+  ];
   const menu: MenuItems = [
-    { id: 'role', items: [{ id: 'change-role', label: 'Change role', submenu: roleItems(props, name) }] },
+    { id: 'role', items: [{ id: 'change-role', label: 'Change role', submenu: roles }] },
     {
       id: 'remove',
       items: [
@@ -93,7 +97,7 @@ export function MemberRow(props: Props) {
         <>
           <DropdownMenu
             label={`Role of ${name}`}
-            items={roleItems(props, name)}
+            items={roles}
             align="end"
             trigger={
               <Button

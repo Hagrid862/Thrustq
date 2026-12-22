@@ -126,8 +126,9 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const items: MenuItems = groups.length > 0 ? [...groups, { id: 'copy', items: copyItems }] : copyItems;
 
   return (
-    <div className="flex h-24 items-center gap-8">
-      <p className="flex-1 text-small text-text-tertiary">{issueKey}</p>
+    // On a narrow screen the buttons wrap under the ID; 20 px between the lines keeps their 44 px hit areas apart.
+    <div className="flex min-h-24 flex-wrap items-center justify-end gap-x-8 gap-y-20">
+      <p className="flex-1 whitespace-nowrap text-small text-text-tertiary">{issueKey}</p>
       {subscription.subscribed !== null && (
         // The label is the action and changes with the state, so the button needs no pressed state of its own. It stays
         // the same element, so focus stays on it after it is pressed. Without a running sync it is `aria-disabled`.

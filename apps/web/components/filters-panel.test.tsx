@@ -96,6 +96,14 @@ describe('the filters panel beside the list', () => {
     }
   });
 
+  // Its radios are `sr-only`, absolute: from outside an unpositioned scroll box they stretch the document (#589).
+  it('scrolls its sections in a positioned box', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    const box = panel().querySelector('.overflow-y-auto') as HTMLElement;
+    expect(box.classList.contains('relative')).toBe(true);
+  });
+
   it('moves focus to the first section header when it opens', async () => {
     const user = open('team');
     await user.click(toggle());

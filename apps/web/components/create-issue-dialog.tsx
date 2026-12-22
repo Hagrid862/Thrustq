@@ -72,7 +72,7 @@ const chipName = (kind: string, value: string) => `${kind}: ${value}`;
  * `Enter`. Expanded: the description and the five properties as chips that open the pickers, "Create issue" `⌘Enter`.
  *
  * `⌘Enter` creates from any field, `Tab` in the collapsed title opens the project picker (type to filter, `Esc`
- * returns to the chip). Create waits for a title. The issue is in the local copy before `mutate` returns, so it
+ * returns to the chip; a pick returns to the title, so `Enter` creates). Create waits for a title. The issue is in the local copy before `mutate` returns, so it
  * is in every matching list at once, online or not; the dialog closes then and a toast names the ID (`WEB-?`
  * offline). `Esc` closes an untouched form; with content it asks "Discard this issue?". Nothing is saved as a draft.
  * Mount a new one (a new `key`) for every opening: the form starts from `initial` each time.
@@ -91,6 +91,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   const titleRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const focusDescription = useRef(false);
+  /** A project was picked, not `Esc`: the collapsed form's focus goes back to the title, where `Enter` creates. */
+  const projectPicked = useRef(false);
   const titleId = useId();
 
   const project = useRow('project', draft.projectId);
@@ -128,6 +130,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   };
   const showPicker = (name: PickerName) => {
     chips.current[name]?.focus();
+    // A key opens the picker without `onOpenChange`: an earlier pick must not decide where `Esc` goes now.
+    if (name === 'project') projectPicked.current = false;
     setOpenPicker(name);
   };
 
@@ -140,6 +144,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   };
 
   const pickProject = (value: string | null) => {
+    projectPicked.current = true;
     const next = targets.flatMap((target) => target.projects).find((p) => p.id === value);
     if (!next || next.id === draft.projectId) return;
     // An assignee who can't see the new project is cleared, and the person is told (F6).
@@ -334,7 +339,12 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
                 value={draft.projectId}
                 onValueChange={pickProject}
                 trigger={projectChip}
-                {...picker('project')}
+                open={openPicker === 'project'}
+                onOpenChange={(next) => {
+                  if (next) projectPicked.current = false;
+                  picker('project').onOpenChange(next);
+                }}
+                returnFocusTo={() => (projectPicked.current && !expanded ? titleRef.current : null)}
               />
               {expanded && (
                 <>

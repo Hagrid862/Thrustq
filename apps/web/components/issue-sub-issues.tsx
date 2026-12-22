@@ -97,7 +97,7 @@ export function IssueSubIssues({ issue, workspace }: Props) {
       aria-labelledby={empty ? undefined : headingId}
       className="flex flex-col gap-4"
     >
-      <div className="flex items-center gap-8">
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-20">
         {!empty && (
           <h2 id={headingId} className="text-header-title text-text-primary">
             Sub-issues
@@ -111,7 +111,11 @@ export function IssueSubIssues({ issue, workspace }: Props) {
             <span className="sr-only">{progressLabel(progress)}</span>
           </>
         )}
-        {mayAdd && !adding && <span className={cx('flex items-center gap-8', !empty && 'ml-auto')}>{add}</span>}
+        {mayAdd && !adding && (
+          <span className={cx('flex flex-wrap items-center gap-x-8 gap-y-20', !empty && 'ml-auto justify-end')}>
+            {add}
+          </span>
+        )}
       </div>
       {ids.length > 0 && (
         <ul className="m-0 flex list-none flex-col p-0">

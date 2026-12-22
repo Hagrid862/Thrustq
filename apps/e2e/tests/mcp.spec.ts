@@ -59,12 +59,21 @@ test('an agent creates, comments, moves and reads back an issue through the MCP 
     const again = dataOf(
       await mcp.call('create_issue', {
         title: 'Fix the login redirect',
+        description: 'Steps to reproduce:\n\n1. Sign in\n2. Look at the address',
         team_id: teams[0].id,
         priority: 'high',
         idempotency_key: 'e2e-create-1',
       }),
     );
     expect(again.key).toBe(key);
+    // The same key for another request makes nothing and says so (#581).
+    const reused = await mcp.call('create_issue', {
+      title: 'Another issue',
+      team_id: teams[0].id,
+      idempotency_key: 'e2e-create-1',
+    });
+    expect(reused.isError).toBe(true);
+    expect(textOf(reused)).toMatch(/Nothing was changed/);
 
     await mcp.call('add_comment', { issue: key, body: 'Fixed in the next release.' });
     await mcp.call('set_issue_status', { issue: key, status: 'in_progress' });

@@ -279,6 +279,13 @@ describe('CommandMenu', () => {
     });
   });
 
+  it('has a Close button for a phone, which has no Esc', async () => {
+    const { user } = setup(source);
+    await open(user);
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('closes on a click on the scrim', async () => {
     const { user } = setup(source);
     await open(user);

@@ -434,7 +434,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             if (!open) setFlow(null);
           }}
         >
-          It’s hidden from navigation and becomes read-only. Issues keep their status.
+          It’s hidden from navigation and becomes read-only. Issues keep their status. A project can’t be unarchived.
         </ConfirmDialog>
       )}
       {removing && (

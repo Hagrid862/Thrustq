@@ -723,6 +723,13 @@ describe('WebhooksPage', () => {
       expect(reads()).toBe(after);
     });
 
+    it('says that a waiting entry waits because the receiver asked to slow down', async () => {
+      const limited = delivery({ state: 'waiting', statusCode: 429, error: 'http_429' });
+      const { user } = setup({ webhooks: [webhook()], deliveries: [limited] });
+      const table = await openLog(user);
+      expect(within(table).getByText('Waiting: the receiver asked to slow down')).toBeDefined();
+    });
+
     it('does not poll for a retry that is due later, and Refresh reads it on demand', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const later = delivery({

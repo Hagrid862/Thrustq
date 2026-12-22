@@ -6,6 +6,7 @@ import { dropChange, isDragData } from '../lib/board/drag';
 import type { Lift } from '../lib/board/keyboard-drag';
 import { cx } from '../lib/cx';
 import type { IssueFilters } from '../lib/filters/model';
+import { useIssueArchived } from '../lib/issue/use-archived';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { type IssueScope, useIssue, useIssueGroups, WORKFLOW_STATUS_ORDER } from '../lib/store';
@@ -90,11 +91,13 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
     enabled: lift === null,
     markedIds: selection.markedIds,
   });
+  // A card of an archived project can't be picked up, like it can't be dragged.
+  const selectedArchived = useIssueArchived(lift?.issueId ?? selection.selectedId);
   const { announcement } = useKeyboardDrag({
     lift,
     setLift,
     selectedId: selection.selectedId,
-    canEdit,
+    canEdit: canEdit && !selectedArchived,
     mutate,
     filters,
   });

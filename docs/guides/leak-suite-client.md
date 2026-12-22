@@ -1,6 +1,6 @@
 # The access leak suite, client half
 
-> Issues: [#135](https://github.com/Hagrid862/Thrustq/issues/135) (umbrella), [#212](https://github.com/Hagrid862/Thrustq/issues/212) (client read paths). Its other half, the server, is [#211](https://github.com/Hagrid862/Thrustq/issues/211) (`apps/api/src/leak-suite`, guide `leak-suite.md` once merged). Proves success criterion 2 of the [MVP scope](../product/mvp-scope.md#success-criteria) on the web client.
+> Issues: [#135](https://github.com/Hagrid862/Thrustq/issues/135) (umbrella), [#212](https://github.com/Hagrid862/Thrustq/issues/212) (client read paths). Its other half, the server, is [#211](https://github.com/Hagrid862/Thrustq/issues/211) (`apps/api/src/leak-suite`, guide [`leak-suite.md`](leak-suite.md)). Proves success criterion 2 of the [MVP scope](../product/mvp-scope.md#success-criteria) on the web client.
 
 A non-member never sees a private project's issues through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity, comments or a copied prompt. A person who loses access, or is removed, keeps nothing.
 
@@ -32,7 +32,7 @@ The world: a team with a public project (`OPEN`), a private project (`SECR`, mem
 
 ## Not shipped
 
-Marked `it.todo` in `leak.test.tsx`, not skipped silently: a search route (there is none; search is local). Saved views (#129, #368) and assignment markers (#357, #358) are shipped and tested; for markers, the count and the dot of My issues, and that "Mark all as seen" can't see the marker of a lost project.
+Marked `it.todo` in `leak.test.tsx`, not skipped silently: search by the server (the API has a search route, but the web client doesn't use it; it searches its local copy). Saved views (#129, #368) and assignment markers (#357, #358) are shipped and tested; for markers, the count and the dot of My issues, and that "Mark all as seen" can't see the marker of a lost project.
 
 ## Release checklist (#145)
 

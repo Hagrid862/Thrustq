@@ -44,7 +44,7 @@ Every request body is one JSON object:
 
 ## What is sent, to whom
 
-A webhook acts with the visibility of **the owner who made it** (P12), checked when each request is made, like an API token: an event about an issue in a project that person can not see is **not sent**, and nothing about it is in any other request. A webhook of a **team** gets the events of the issues that are in that team's projects, and a move out of the team. A webhook is turned off if its creator is no longer an owner of the workspace (a demotion, a removal, a departure): owners see every project, so a member's visibility is never used.
+A webhook acts with the visibility of **the owner who made it** (P12), checked when each request is made, like an API token: an event about an issue in a project that person can not see is **not sent**, and nothing about it is in any other request. A webhook of a **team** gets the events of the issues that are in that team's projects, and a move out of the team. This is checked again when each request is made: an event that waited (a retry, a [pause](#pausing-a-webhook), a `429`) about an issue that has since left the team is **not sent** (`Not sent: the issue has left the webhook’s team` in the log, `skipped:left_team`). The move that took the issue out is still sent, with the issue as it is then. A webhook is turned off if its creator is no longer an owner of the workspace (a demotion, a removal, a departure): owners see every project, so a member's visibility is never used.
 
 Another owner brings such a webhook back by **turning it on**, and becomes its maker: from then on it acts with their visibility. (If an owner is its maker again by then, because one took it over or the maker got the role back, the maker stays.) They see every project, private ones included, so it sends what it did before, to the same address with the same secret. The former owner may control that address and know that secret: **check the address, and rotate the secret, before you turn it on.** The page says so and asks first. What happened while it was off is not sent.
 
@@ -150,7 +150,7 @@ Waiting ends at the next run of the delivery job, so add up to 10 seconds. **Any
 
 ## Pausing a webhook
 
-An owner who turns a webhook off (`{ "enabled": false }`) **pauses** it. What was already waiting to be sent, retries included, is kept, and is sent when it is turned on again, to the address and with the secret the webhook has **then**. **What happens while it is off is not sent.** Giving a webhook another team (not the whole workspace) drops what was waiting, paused or not. A waiting entry is deleted with the rest of the log, 30 days after it was made. It is not kept when another owner [takes over](#what-is-sent-to-whom) a webhook whose maker is no longer an owner.
+An owner who turns a webhook off (`{ "enabled": false }`) **pauses** it. What was already waiting to be sent, retries included, is kept, and is sent when it is turned on again, to the address and with the secret the webhook has **then**. **What happens while it is off is not sent.** Giving a webhook another team (not the whole workspace) drops what was waiting, paused or not (`skipped:team_changed`). A waiting entry is deleted with the rest of the log, 30 days after it was made. It is not kept when another owner [takes over](#what-is-sent-to-whom) a webhook whose maker is no longer an owner.
 
 ## Sending several webhooks
 

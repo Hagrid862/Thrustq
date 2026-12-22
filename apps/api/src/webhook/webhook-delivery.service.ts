@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import type { WebhookDeliveryEvent, WebhookDeliveryOrigin, WebhookEvent } from '@thrustq/shared';
+import type { IssueSummary, WebhookDeliveryEvent, WebhookDeliveryOrigin, WebhookEvent } from '@thrustq/shared';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, min, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CLOCK, type Clock } from '../common/clock.js';
@@ -358,11 +358,15 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     while ((await this.fanOutStep(webhookId, tx)).more);
   }
 
-  /** Closes every row of the webhook that still waits: it is not sent. A `429`'s count ends with them. */
-  async giveUpWaiting(tx: Transaction, webhookId: string): Promise<void> {
+  /**
+   * Closes every row of the webhook that still waits: it is not sent. A `429`'s count ends with them. A row dropped for
+   * another team says so; one dropped because the webhook is off keeps the failure it already had.
+   */
+  async giveUpWaiting(tx: Transaction, webhookId: string, because?: 'team_changed'): Promise<void> {
+    const error = because ? `skipped:${because}` : sql`coalesce(${webhookDelivery.error}, 'skipped:webhook_disabled')`;
     await tx
       .update(webhookDelivery)
-      .set({ nextAttemptAt: null, error: sql`coalesce(${webhookDelivery.error}, 'skipped:webhook_disabled')` })
+      .set({ nextAttemptAt: null, error })
       .where(
         and(
           eq(webhookDelivery.webhookId, webhookId),
@@ -535,17 +539,22 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
    * One attempt of one delivery: the checks, the payload as the creator, the signature, the request, the record. Null
    * when no request was made.
    */
-  private async attempt(delivery: DueDelivery): Promise<SendResult | null> {
-    const [hook] = await this.database.db.select().from(webhook).where(eq(webhook.id, delivery.webhookId));
-    // Deleted: the row went with it.
-    if (!hook) return null;
+  private async attempt(delivery: Claim): Promise<SendResult | null> {
+    // The row still holds this claim's lease. An owner's change since the claim may have dropped it (another team, a
+    // take-over), and what was dropped is neither sent nor put back.
+    const stillClaimed = and(eq(webhookDelivery.id, delivery.id), eq(webhookDelivery.nextAttemptAt, delivery.lease));
+    const [found] = await this.database.db
+      .select({ hook: webhook })
+      .from(webhook)
+      .innerJoin(webhookDelivery, and(eq(webhookDelivery.webhookId, webhook.id), stillClaimed))
+      .where(eq(webhook.id, delivery.webhookId));
+    // Dropped, or the webhook was deleted and the row went with it.
+    if (!found) return null;
+    const { hook } = found;
     if (!hook.enabled) {
       // Paused since the claim: the row waits. Turned off by the server: it is given up.
       if (hook.disabledReason === null) {
-        await this.database.db
-          .update(webhookDelivery)
-          .set({ nextAttemptAt: delivery.dueAt })
-          .where(eq(webhookDelivery.id, delivery.id));
+        await this.database.db.update(webhookDelivery).set({ nextAttemptAt: delivery.dueAt }).where(stillClaimed);
       } else await this.close(delivery, 'skipped:webhook_disabled');
       return null;
     }
@@ -589,7 +598,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     delivery: DueDelivery,
   ): Promise<
     | (Omit<WebhookPayload, 'type' | 'actor'> & { type: WebhookDeliveryEvent; actor?: WebhookPayload['actor'] })
-    | { skipped: 'gone' | 'not_visible' }
+    | { skipped: 'gone' | 'not_visible' | 'left_team' }
   > {
     if (delivery.eventType === 'ping') {
       return {
@@ -603,7 +612,31 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     const source = await this.eventOf(delivery.eventId, delivery.eventType, delivery.eventSeq);
     if (!source) return { skipped: 'gone' };
     const built = await this.payloads.build(hook.createdBy, hook.workspaceId, source);
-    return 'skipped' in built ? built : built.payload;
+    if ('skipped' in built) return built;
+    if (hook.teamId && !(await this.stillForTeam(hook.teamId, source, built.payload))) return { skipped: 'left_team' };
+    return built.payload;
+  }
+
+  /**
+   * Whether a team's webhook may still be sent what was built: the issue it shows is in the team now, or the event is the
+   * move that took it out of the team. An event can wait long (a retry, a pause, a `429`), and the issue move on.
+   */
+  private async stillForTeam(teamId: string, source: WebhookEventSource, payload: WebhookPayload): Promise<boolean> {
+    // The project of the issue as it is about to be sent, so nothing can move between the check and the request.
+    const { issue: sent } = payload.data as { issue: IssueSummary };
+    const [now] = await this.database.db
+      .select({ teamId: project.teamId })
+      .from(project)
+      .where(eq(project.id, sent.project.id));
+    if (now?.teamId === teamId) return true;
+    if (source.type !== 'issue.moved') return false;
+    const ends = await this.database.db
+      .select({ side: activityEventRef.side, teamId: project.teamId })
+      .from(activityEventRef)
+      .innerJoin(project, eq(project.id, activityEventRef.projectId))
+      .where(eq(activityEventRef.activityEventId, source.id));
+    const inTeam = (side: 'from' | 'to') => ends.find((end) => end.side === side)?.teamId === teamId;
+    return inTeam('from') && !inTeam('to');
   }
 
   private async eventOf(eventId: string, type: WebhookEvent, seq: number | null): Promise<WebhookEventSource | null> {

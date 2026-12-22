@@ -120,8 +120,10 @@ export class WebhookService {
       const adopted = resumed && (await this.lostCreator(tx, current));
       // What waited when the server turned it off, or for a maker who is no longer an owner, is not sent. Neither is what
       // was chosen for another team than the one it is given now.
-      const rescoped = input.teamId != null && input.teamId !== current.teamId;
-      if (rescoped || (resumed && (adopted || current.disabledReason !== null)))
+      // An id may come in upper case; the database answers in lower case.
+      const rescoped = input.teamId != null && input.teamId.toLowerCase() !== current.teamId;
+      if (rescoped) await this.delivery.giveUpWaiting(tx, webhookId, 'team_changed');
+      else if (resumed && (adopted || current.disabledReason !== null))
         await this.delivery.giveUpWaiting(tx, webhookId);
       // Another address, or a fresh start: a `429`'s wait and the slowness were about what was there before.
       const startsAfresh = resumed || (url !== undefined && url !== current.url);

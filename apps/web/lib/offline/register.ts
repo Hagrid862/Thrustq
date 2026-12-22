@@ -69,6 +69,38 @@ export async function registerShellWorker({
   }
 }
 
+type PageCaches = {
+  keys(): Promise<string[]>;
+  open(name: string): Promise<Pick<Cache, 'keys' | 'delete'>>;
+};
+
+const withoutHash = (url: string) => url.split('#')[0];
+
+/**
+ * Takes every kept page but this one out of the shell's caches. Call it when the local database was just reset for
+ * another schema or protocol: a page kept before runs the code of before, and opened without a connection (the new
+ * build's worker may not be installed yet) it would reset the database again, leaving nothing to show. The built files
+ * stay. Never rejects, and does nothing where there are no caches.
+ */
+export async function dropOtherPages(
+  url: string | undefined = globalThis.location?.href,
+  storage: PageCaches | undefined = globalThis.caches,
+): Promise<void> {
+  if (!storage || url === undefined) return;
+  try {
+    for (const name of await storage.keys()) {
+      if (!name.startsWith(SHELL_CACHE_PREFIX)) continue;
+      const cache = await storage.open(name);
+      for (const request of await cache.keys()) {
+        if (new URL(request.url).pathname.startsWith('/_next/static/')) continue;
+        if (withoutHash(request.url) !== withoutHash(url)) await cache.delete(request);
+      }
+    }
+  } catch {
+    // Storage blocked: the worker could not have kept anything either.
+  }
+}
+
 type Storage = Pick<CacheStorage, 'keys' | 'delete'>;
 type Registrations = {
   getRegistrations(): Promise<readonly Pick<ServiceWorkerRegistration, 'active' | 'unregister'>[]>;

@@ -37,7 +37,8 @@ type Session = { base: number; saved: string };
  * When the server refuses a save because someone else changed the description meanwhile, the text is kept as a draft
  * (`IssueDescriptionConflict`: Compare, Use mine, Discard). While a draft exists the field edits the draft and nothing
  * is sent, so a later save can never replace the other person's text. Drafts are shared between tabs: a field nobody
- * typed in follows the draft as another tab makes, edits or discards it, and only typed text is written into it.
+ * typed in follows the draft as another tab makes, edits or discards it, and only typed text is written into it. Text
+ * two tabs typed without seeing each other's is kept both in the draft (`mergeDraftText`), never one over the other.
  *
  * A region with its own heading, so the headings inside the Markdown start at `h3`.
  */
@@ -64,16 +65,16 @@ export function IssueDescription({ issue }: Props) {
       if (next === saved) return;
       if (engine?.getDraft(issue.id)) {
         session.current = { base, saved: next };
-        engine.editDraft(issue.id, next).catch(safeReportError);
+        engine.editDraft(issue.id, next, saved).catch(safeReportError);
         return;
       }
       session.current = { base: base + 1, saved: next };
-      void mutate('issue.set_description', { issue_id: issue.id, description: next, base_version: base }).then(
-        (handle) => {
-          // Nothing was sent (no engine, or the queue write failed and said so): the text is not saved yet.
-          if (handle === null && session.current.saved === next) session.current = { base, saved };
-        },
-      );
+      const args = { issue_id: issue.id, description: next, base_version: base };
+      // `saved` goes with it: what this text was typed on top of, in case the save ends in a draft.
+      void mutate('issue.set_description', args, undefined, { over: saved }).then((handle) => {
+        // Nothing was sent (no engine, or the queue write failed and said so): the text is not saved yet.
+        if (handle === null && session.current.saved === next) session.current = { base, saved };
+      });
     },
     [engine, issue.id, mutate],
   );

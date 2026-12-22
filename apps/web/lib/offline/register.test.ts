@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { registerShellWorker, removeShell, SHELL_CACHE_PREFIX, warmMessage } from './register';
+import { dropOtherPages, registerShellWorker, removeShell, SHELL_CACHE_PREFIX, warmMessage } from './register';
 
 const ORIGIN = 'https://thrustq.test';
 
@@ -152,5 +152,38 @@ describe('removeShell', () => {
         null,
       ),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('dropOtherPages', () => {
+  const PAGE = `${ORIGIN}/acme/my-issues`;
+
+  it('leaves this page and the built files, in the shell’s caches only', async () => {
+    const caches = new Map(
+      [`${SHELL_CACHE_PREFIX}build-1`, 'other'].map((name) => [
+        name,
+        new Set([PAGE, `${ORIGIN}/acme/inbox`, `${ORIGIN}/_next/static/chunks/a.js`]),
+      ]),
+    );
+    await dropOtherPages(`${PAGE}#comment-1`, {
+      keys: async () => [...caches.keys()],
+      open: async (name) => ({
+        keys: async () => [...(caches.get(name) ?? [])].map((url) => new Request(url)),
+        delete: async (request) => !!caches.get(name)?.delete((request as Request).url),
+      }),
+    });
+    expect([...(caches.get(`${SHELL_CACHE_PREFIX}build-1`) ?? [])]).toEqual([
+      PAGE,
+      `${ORIGIN}/_next/static/chunks/a.js`,
+    ]);
+    expect(caches.get('other')?.size).toBe(3);
+  });
+
+  it('never throws, with no cache storage or a blocked one', async () => {
+    await expect(dropOtherPages(PAGE, undefined)).resolves.toBeUndefined();
+    const blocked = async () => {
+      throw new Error('blocked');
+    };
+    await expect(dropOtherPages(PAGE, { keys: blocked, open: blocked })).resolves.toBeUndefined();
   });
 });

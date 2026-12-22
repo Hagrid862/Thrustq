@@ -59,6 +59,7 @@ function toQueueEntry(value: unknown): QueueEntry | null {
     mutation_id,
     name,
     args,
+    ...((typeof value.over === 'string' || value.over === null) && { over: value.over }),
     state: applied ? 'applied' : 'pending',
     result: applied && isRecord(value.result) ? value.result : null,
     error_count: typeof value.error_count === 'number' ? value.error_count : 0,
@@ -70,11 +71,12 @@ function toQueueEntry(value: unknown): QueueEntry | null {
 /** A description draft written by another version, in this version's shape; `null` when it isn't one. */
 function toDraft(value: unknown): DescriptionDraft | null {
   if (!isRecord(value)) return null;
-  const { issue_id, text, base_version, server_version, source, updated_at } = value;
+  const { issue_id, text, parts, base_version, server_version, source, updated_at } = value;
   if (typeof issue_id !== 'string' || typeof text !== 'string' || typeof base_version !== 'number') return null;
   return {
     issue_id,
     text,
+    ...(Array.isArray(parts) && parts.every((part) => typeof part === 'string') && { parts }),
     base_version,
     server_version: typeof server_version === 'number' ? server_version : null,
     source: source === 'edited' ? 'edited' : 'rejected',

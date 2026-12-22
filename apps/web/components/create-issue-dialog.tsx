@@ -12,6 +12,7 @@ import {
   createArgs,
   type Draft,
   hasContent,
+  keepCreateDraft,
   NUMBER_WAIT_MS,
   titleProblem,
   writeLastProject,
@@ -32,6 +33,7 @@ import {
 } from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { toast } from '../lib/toast';
 import { mentionPeopleOf } from '../lib/use-mention-people';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
@@ -56,6 +58,8 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** The form as the opener leaves it: the project it goes to and the status a board column set (F7). */
   initial: Draft;
+  /** What the form held when the app reloaded under it (#601): it opens with this, the details showing. */
+  restored?: Draft;
   /**
    * Called when the toast's "Open" is pressed: the issue's ID (`WEB-43`), or `null` while it only has its UUID
    * (created offline), which `issueId` is.
@@ -75,15 +79,15 @@ const chipName = (kind: string, value: string) => `${kind}: ${value}`;
  * returns to the chip; a pick returns to the title, so `Enter` creates). Create waits for a title. The issue is in the local copy before `mutate` returns, so it
  * is in every matching list at once, online or not; the dialog closes then and a toast names the ID (`WEB-?`
  * offline). `Esc` closes an untouched form; with content it asks "Discard this issue?". Nothing is saved as a draft.
- * Mount a new one (a new `key`) for every opening: the form starts from `initial` each time.
+ * Mount a new one (a new `key`) for every opening: the form starts from `initial` each time, or from `restored`.
  */
-export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: Props) {
+export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpenIssue }: Props) {
   const store = useStore();
   const identity = useSyncIdentity();
   const myId = identity?.userId;
   const { canEdit, online, mutate } = useIssueMutation();
-  const [draft, setDraft] = useState<Draft>(initial);
-  const [expanded, setExpanded] = useState(false);
+  const [draft, setDraft] = useState<Draft>(restored ?? initial);
+  const [expanded, setExpanded] = useState(restored !== undefined);
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState('');
   const [openPicker, setOpenPicker] = useState<PickerName | null>(null);
@@ -115,6 +119,21 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
   );
   const chosenCycle = cycleChoices.cycles.find((cycle) => cycle.id === draft.cycleId);
   const chosenLabels = labels.filter((label) => draft.labelIds.includes(label.id));
+
+  /** The newest form, for the listener below. */
+  const live = useRef({ draft, initial });
+  live.current = { draft, initial };
+
+  // The page is about to reload for a newer build: what is in the form waits in this tab and opens again.
+  useEffect(() => {
+    if (!open || !identity) return;
+    const keep = () => {
+      const { draft, initial } = live.current;
+      if (hasContent(draft, initial)) keepCreateDraft(identity, draft);
+    };
+    window.addEventListener(HAND_OVER_EVENT, keep);
+    return () => window.removeEventListener(HAND_OVER_EVENT, keep);
+  }, [open, identity]);
 
   // Expanding with "Add details" puts the caret in the description, where the person goes next.
   useEffect(() => {

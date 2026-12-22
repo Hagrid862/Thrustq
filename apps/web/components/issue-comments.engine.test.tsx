@@ -365,6 +365,11 @@ describe('Comments on the sync engine', () => {
     await refused();
     await both('Try this');
     expect(within(theirs.container).getByText(/wasn’t posted/)).toBeTruthy();
+    // Typing in the other tab's box goes on from the refused text (#601): it does not save over it.
+    await first.user.type(boxIn(theirs), ' more');
+    await both('Try this more');
+    await first.user.type(boxIn(theirs), '{Backspace>5/}');
+    await both('Try this');
     await refused();
     await both('Try this');
 

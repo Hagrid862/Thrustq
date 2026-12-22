@@ -482,6 +482,81 @@ describe('a deploy', () => {
   });
 });
 
+describe('what opened offline before a deploy', () => {
+  const OLD = 'thrustq-shell-build-0';
+  const message = (worker: ReturnType<typeof setup>['worker']) => {
+    const pending: Promise<unknown>[] = [];
+    worker.onMessage({ data: { type: 'warm', url: PAGE, assets: [] }, waitUntil: (p) => pending.push(p) });
+    return Promise.all(pending);
+  };
+
+  /** A new build's worker over a cache of the old one that holds these addresses. */
+  async function takeOver(paths: string[]) {
+    const stores = new Map([[OLD, fakeCache()]]);
+    for (const path of paths) await stores.get(OLD)?.put(`${ORIGIN}${path}`, html('<html>old build</html>'));
+    const next = setup(async () => html('<html>new build</html>'), { buildId: 'build-1', stores });
+    // The page reports while the worker is still activating.
+    const activate: Promise<unknown>[] = [];
+    next.worker.onActivate({ waitUntil: (p) => activate.push(p) });
+    await Promise.all([message(next.worker), ...activate]);
+    const texts = async () =>
+      new Map(
+        await Promise.all(
+          [...(await next.cache()).entries].map(
+            async ([url, kept]) => [url.slice(ORIGIN.length), await kept.clone().text()] as const,
+          ),
+        ),
+      );
+    return { ...next, texts };
+  }
+
+  it('is fetched again from the network once a page reports: the start pages and the newest addresses', async () => {
+    const paths = [
+      '/beta/issue/OPS-1',
+      ...Array.from({ length: 12 }, (_, i) => `/acme/issue/WEB-${i + 1}`),
+      '/_next/static/chunks/old.js',
+    ];
+    const { texts, fetch } = await takeOver(paths);
+    const kept = await texts();
+    expect([...kept.keys()].sort()).toEqual(
+      [
+        '/acme/my-issues',
+        '/beta/my-issues',
+        ...Array.from({ length: 10 }, (_, i) => `/acme/issue/WEB-${i + 3}`),
+      ].sort(),
+    );
+    expect(new Set(kept.values())).toEqual(new Set(['<html>new build</html>']));
+    expect(fetch).toHaveBeenCalledTimes(12);
+  });
+
+  it('is not fetched a second time, and not at all when nothing was kept', async () => {
+    const { worker, fetch } = await takeOver(['/acme/inbox']);
+    const calls = fetch.mock.calls.length;
+    await message(worker);
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    const fresh = await takeOver([]);
+    expect(fresh.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('is left alone after a sign-out deleted the shell', async () => {
+    const stores = new Map([[OLD, fakeCache()]]);
+    await stores.get(OLD)?.put(`${ORIGIN}/acme/inbox`, html());
+    const next = setup(
+      async () => {
+        // Signed out while the first page is on its way.
+        stores.delete('thrustq-shell-build-1');
+        return html();
+      },
+      { buildId: 'build-1', stores },
+    );
+    const activate: Promise<unknown>[] = [];
+    next.worker.onActivate({ waitUntil: (p) => activate.push(p) });
+    await Promise.all(activate);
+    await message(next.worker);
+    expect(next.fetch).toHaveBeenCalledOnce();
+  });
+});
+
 describe('a new build', () => {
   it('takes over at once and drops the caches of earlier builds, and no other cache', async () => {
     const { worker, stores, claim, skipWaiting } = setup(async () => html());

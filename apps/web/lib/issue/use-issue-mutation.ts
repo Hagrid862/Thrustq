@@ -30,6 +30,8 @@ export type IssueMutation = {
     name: N,
     args: MutationArgs<N>,
     announcement?: string,
+    /** `over`: for a description save, the text it was typed on top of (`SyncEngine.mutate`). */
+    options?: { over?: string },
   ) => Promise<MutationHandle | null>;
 };
 
@@ -44,6 +46,7 @@ export function useIssueMutation(): IssueMutation {
       name: N,
       args: MutationArgs<N>,
       announcement?: string,
+      options?: { over?: string },
     ): Promise<MutationHandle | null> => {
       if (!engine) return null;
       if (changesArchived(new Query(store), name, args)) {
@@ -53,7 +56,7 @@ export function useIssueMutation(): IssueMutation {
       try {
         // Before the change reaches the store, so the issue view's pull announcer knows this one is already said.
         if (announcement && 'issue_id' in args && typeof args.issue_id === 'string') noteOwnChange(args.issue_id);
-        const handle = await engine.mutate(name, args);
+        const handle = await (options ? engine.mutate(name, args, options) : engine.mutate(name, args));
         if (announcement && handle) announce(announcement);
         return handle;
       } catch (error) {

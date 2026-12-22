@@ -229,7 +229,7 @@ U `(project_id, user_id)`. Index `(user_id)`. A project member is always also a 
 | `created_at`, `updated_at` | `timestamptz` | |
 
 - U `(project_id, number)`. U `(id, project_id)` for the parent foreign key.
-- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`, `(cycle_id) WHERE cycle_id IS NOT NULL`.
+- Indexes: `(project_id, status)` for lists and boards, `(assignee_id) WHERE assignee_id IS NOT NULL` for My issues, `(parent_id) WHERE parent_id IS NOT NULL`, `(cycle_id) WHERE cycle_id IS NOT NULL`. One per sort of the API's issue list, its page order (#608): `(updated_at, id)`, `(created_at, id)`, `(array_position(<priorities>, priority), id)`, `(coalesce(due_date, 'infinity'), id)` and, for the due date descending, `(coalesce(due_date, '-infinity'), id)`.
 - The issue ID (`WEB-42`) is not stored. It's `project.prefix || '-' || issue.number`.
 - One level of sub-issues: a parent can't have a parent. The mutation checks it.
 - Issues are never deleted in the MVP. Canceled replaces deleting.
@@ -451,7 +451,7 @@ One line of a person's Inbox (post-MVP, decisions P7 to P11 of the [roadmap](../
 | `emailed_at` | `timestamptz` | Null. When the email digest took it in (P11, #445): set in the transaction that decides to send, put back to null when the send fails, never set again for a row that has a value. **Not on the wire**: the server's own record |
 | `created_at` | `timestamptz` | |
 
-Indexes `(user_id, created_at)` (the Inbox), `(issue_id)` (a move, #434's lookups), `(created_at)` (the cleanup, the digest's age window) and `(user_id, emailed_at)` where `emailed_at` is not null (the digest's 15-minute pause, #500). Check: `data` is a JSON object.
+Indexes `(user_id, workspace_id, (read_at is null), created_at, id)` (the Inbox's page order: unread first, newest first, #608), `(user_id, created_at)` (the order before it, kept until a later release drops it), `(issue_id)` (a move, #434's lookups), `(created_at)` (the cleanup, the digest's age window) and `(user_id, emailed_at)` where `emailed_at` is not null (the digest's 15-minute pause, #500). Check: `data` is a JSON object.
 
 - **Visibility (P8)** is checked when a notification is made and when it is read. It is read through the user scope below: the change has `user_id` and the issue's **current** project, so a person who can't see the issue is not sent the row, a pull purges it, and `notification.mark_read` and the others answer `not_found` for it. The row is **not deleted** when the person loses access: it comes back with a bootstrap if they get access again, and the cleanup deletes it after 90 days.
 - **Mark all as read (#491).** `notification.mark_all_read` marks only the rows the Inbox shows: the person's current `in_app` switch for the row's type must be on. A row kept for the email digest alone (in-app off, email on) stays unread, so the digest, which mails what is still unread after 15 minutes, still finds it. Rows named by id (`notification.mark_read`) are always marked.
@@ -710,7 +710,7 @@ Idempotency for push (ADR 0002): a retried mutation gets its stored result.
 | `result` | `jsonb` | What the push answered: e.g. the assigned `number`, or the rejection code |
 | `created_at` | `timestamptz` | |
 
-PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). Rejected mutations are stored too, so a retry is rejected the same way. Rows older than 30 days are deleted by the cleanup job.
+PK `(client_id, mutation_id)`, index `(client_id, user_id)` (the push's check that a client's results are all the caller's, #608) and `(created_at)` (the cleanup job's lookup). Rejected mutations are stored too, so a retry is rejected the same way. Rows older than 30 days are deleted by the cleanup job.
 
 The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one row here per `Idempotency-Key` of a person (#581): `name` `api.request`, `outcome` `applied`, `result` `{ target, body }` (SHA-256 hashes), and a `mutation_id` derived from the person and the key, shaped like a UUID v7. It is what refuses the same key for another request. It is written in the transaction of the mutation, so it exists only if a result of the request is stored.
 

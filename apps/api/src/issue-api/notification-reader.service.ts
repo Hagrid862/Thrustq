@@ -13,6 +13,7 @@ import { type Actor, PermissionService } from '../permission/permission.service.
 import { projectVisibleTo } from '../permission/visibility.js';
 import { isTimestampKey } from './cursor-keys.js';
 import { keyOf, personRefs } from './issue-views.js';
+import { firstRows } from './stretches.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -96,36 +97,41 @@ export class NotificationReader {
     const limit = query.limit === undefined ? ISSUE_API_PAGE_DEFAULT : Number(query.limit);
     return this.database.snapshot(async (tx) => {
       await this.permissions.assertMember(tx, actor);
-      const group = sql<number>`(case when ${notification.readAt} is null then 0 else 1 end)`;
-      const where = inboxWhere(userId, workspaceId);
+      // The order is unread first, then read, each newest first: `notification_inbox_idx` read backwards.
+      const unread = sql`(${notification.readAt} is null)`;
+      // `not (read_at is null)` would be rewritten to `is not null`, which is not the index's expression.
+      const read = sql`${unread} <= false`;
+      let stretches: SQL[][] = [[]];
       if (query.cursor !== undefined) {
         const cursor = decodeCursor(query.cursor);
-        where.push(
-          sql`(${group} > ${cursor.g} or (${group} = ${cursor.g} and (${notification.createdAt}, ${notification.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)))`,
-        );
+        const older = sql`(${notification.createdAt}, ${notification.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`;
+        stretches = cursor.g === 0 ? [[unread, older], [read]] : [[read, older]];
       }
-      const rows = await tx
-        .select({
-          id: notification.id,
-          type: notification.type,
-          issueId: issue.id,
-          number: issue.number,
-          prefix: project.prefix,
-          title: issue.title,
-          status: issue.status,
-          actorId: notification.actorId,
-          commentId: notification.commentId,
-          data: notification.data,
-          readAt: notification.readAt,
-          createdAt: notification.createdAt,
-          createdText: sql<string>`${notification.createdAt}::text`,
-        })
-        .from(notification)
-        .innerJoin(issue, eq(issue.id, notification.issueId))
-        .innerJoin(project, eq(project.id, issue.projectId))
-        .where(and(...where))
-        .orderBy(group, sql`${notification.createdAt} desc`, sql`${notification.id} desc`)
-        .limit(limit + 1);
+      const where = inboxWhere(userId, workspaceId);
+      const rows = await firstRows(stretches, limit + 1, (stretch, take) =>
+        tx
+          .select({
+            id: notification.id,
+            type: notification.type,
+            issueId: issue.id,
+            number: issue.number,
+            prefix: project.prefix,
+            title: issue.title,
+            status: issue.status,
+            actorId: notification.actorId,
+            commentId: notification.commentId,
+            data: notification.data,
+            readAt: notification.readAt,
+            createdAt: notification.createdAt,
+            createdText: sql<string>`${notification.createdAt}::text`,
+          })
+          .from(notification)
+          .innerJoin(issue, eq(issue.id, notification.issueId))
+          .innerJoin(project, eq(project.id, issue.projectId))
+          .where(and(...where, ...stretch))
+          .orderBy(sql`${unread} desc`, sql`${notification.createdAt} desc`, sql`${notification.id} desc`)
+          .limit(take),
+      );
       const page = rows.slice(0, limit);
       const last = page.at(-1);
       const people = await personRefs(

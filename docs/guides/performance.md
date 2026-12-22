@@ -360,6 +360,36 @@ What this does not show: the in-window part still reads every notification made 
 
 The migration is expand only: the old API runs with the index. `create index` blocks writes to `notification` while it builds (migrations run in one transaction, so not `concurrently`); on the million rows above that was under 0.2 s. `notification-digest.spec.ts` reads the plan of the real query and fails when it stops using the index.
 
+## The list and Inbox pages, and the push check
+
+[#608](https://github.com/Hagrid862/Thrustq/issues/608): the API's issue list read and sorted every visible issue for each page, the Inbox every notification of the person, and every push every stored result of its client. Migration `0030` gives each its index.
+
+Measured on 2026-12-22 on PostgreSQL 18 in Docker on the development machine: data sets of 50,000 issues in 1 to 40 projects and 30,000 notifications of one person (read, unread and both), and 100,000 stored results of one client. Shared buffers and `Execution Time` of `explain (analyze, buffers)` on the statements the service sends, warm, with cursors from the first page to the last row (list pages of 100, Inbox pages of 50).
+
+| One page | Before | After |
+| --- | --- | --- |
+| Issue list, each sort and direction, for a person who sees thousands of issues | 860 to 1,830 buffers, 5 to 20 ms | at most 200 buffers, under 0.6 ms |
+| Inbox | 520 to 33,000 buffers, up to 45 ms | at most 390 buffers, under 1 ms |
+| Push, the check that a client's results are the caller's | 2,143 buffers, 4.0 ms | 6 buffers, 0.02 ms |
+
+Pages and their order are the same before and after: the page and the next cursor of every measured cursor were compared.
+
+- **A page after a cursor is read in stretches** ([`stretches.ts`](../../apps/api/src/issue-api/stretches.ts)): the rows left with the cursor's sort key (in the Inbox, its read or unread group), then, if the page is not full, the rows after them. The obvious `(sort key, id) > (cursor)` is a range of the index too, but Postgres estimates it from the sort key alone. Deep among equal keys (issues without a due date or a priority, read notifications) it expected no rows and picked a plan that read all of them: 24,000 to 150,000 buffers a page.
+- **A page-order index holds every issue,** so the planner has to know when a person or a filter reaches only a few of them. The list reads the IDs of the projects first and passes them as values. Without that, a person who sees one small project of old issues cost 50,000 buffers a page (1,800 before #608; 14 with it).
+- **A filter on a column can still walk the index** when its few matches are all at the far end of the order: 8 % of the issues in one status, all of them the oldest, took 46,000 buffers and 11 ms.
+- **The statement for a sort key can walk the primary key** when most issues have that key. If they are also the oldest ones, it reads through the newer issues: 670 buffers at 50,000 issues (1,730 before).
+- **Read notifications that are all older than the unread ones** mislead the estimate deep among them: one cursor read 1,800 buffers at 30,000 notifications (1,400 before), more than the table says.
+- **Writes cost more.** An update that moves `updated_at` writes every index of the issue: 5,000 single updates took 310 to 340 ms, and 235 to 245 ms without the five new ones. Marking a notification read writes its indexes too. The seven new indexes took 16 MB.
+- **A text search** (`q`) is not helped: it folds every visible text.
+
+**Locks.** All pending migrations run in one transaction, so no `concurrently`, and every lock is held until the commit. Writes to `issue`, `notification` and the stored results wait while the indexes build; reads of the two tables go on. The writes lock these tables in different orders, and with plain `create index` statements the migration deadlocked with them. So it first takes all the locks or none: the stored results exclusively (every write by a push reads them before it writes, so new ones wait holding nothing), then the two tables without waiting, again every 50 ms for up to 60 seconds. It took under 1 s on 500,000 issues and 30,000 notifications with writers running. `migrate-locks.spec.ts` covers the three cases.
+
+- **The old Inbox index stays for now.** Dropping it takes an exclusive lock on `notification`, which deadlocks with a transaction that has read the table and then writes it, as `notification.mark_read` does. Drop it in a later release, in a migration that is applied on its own.
+- **Earlier migrations in the same deploy are not covered.** A database at `0025` applies `0026` to `0030` in one transaction and already holds their locks here, so a write under way can still fail with a deadlock. Apply up to `0029` first, or deploy while nothing writes.
+- The migration also analyzes `issue` and `notification`, because an index on an expression has no statistics until then.
+
+`page-order.spec.ts` reads the plans of the real statements and fails when they stop using the indexes or read deep pages by scanning.
+
 ## Bundle budget
 
 The web app is a client for a local database, so the JavaScript people download is most of its start-up cost. CI checks it on every pull request and fails when it grows past the budget, so growth is seen when it happens and not at the end.

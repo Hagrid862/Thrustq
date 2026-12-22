@@ -17,7 +17,6 @@ import {
   type IssueRelationEntry,
   type IssueRelationKey,
   issueFilterClock,
-  issuePrioritySchema,
   issueRelationSide,
   parseIssueFilterParam,
   utcDate,
@@ -30,10 +29,12 @@ import {
   activityEventRef,
   comment,
   cycle,
+  dueDateKey,
   issue,
   issueAlias,
   issueLabel,
   issueRelation,
+  priorityRank,
   project,
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
@@ -43,6 +44,7 @@ import { issueFilterWhere } from './filter-sql.js';
 import { containing, foldedTexts, READ_TIMEOUT_MS } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
+import { firstRows } from './stretches.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `WEB-42`: the project's prefix and a number that fits the column. */
@@ -104,18 +106,15 @@ function decodeCursor(text: string, sorts: readonly (keyof typeof SORTS)[]): Cur
   throw new BadRequestException('The cursor is not valid');
 }
 
-/** The database's own order of the priorities (highest first), so sorting by it doesn't depend on the words. */
-const PRIORITY_ORDER = sql.raw(`array[${issuePrioritySchema.options.map((name) => `'${name}'`).join(',')}]::text[]`);
-
 /** What an issue is sorted by: the SQL of the key, the type its text form is cast back to, and the default order. */
 const SORTS = {
   updated_at: { key: sql`${issue.updatedAt}`, type: 'timestamptz', defaultOrder: 'desc' },
   created_at: { key: sql`${issue.createdAt}`, type: 'timestamptz', defaultOrder: 'desc' },
-  priority: { key: sql`array_position(${PRIORITY_ORDER}, ${issue.priority})`, type: 'integer', defaultOrder: 'asc' },
+  priority: { key: priorityRank(issue.priority), type: 'integer', defaultOrder: 'asc' },
   // An issue without a due date comes last in either direction: `infinity` is after every date, `-infinity` before.
   due_date: {
-    key: sql`coalesce(${issue.dueDate}, 'infinity'::date)`,
-    descKey: sql`coalesce(${issue.dueDate}, '-infinity'::date)`,
+    key: dueDateKey(issue.dueDate, 'infinity'),
+    descKey: dueDateKey(issue.dueDate, '-infinity'),
     type: 'date',
     defaultOrder: 'asc',
   },
@@ -150,29 +149,50 @@ export class IssueReader {
       const order = query.order ?? sort.defaultOrder;
       const limit = pageSize(query.limit);
       const sortKey = order === 'desc' && 'descKey' in sort ? sort.descKey : sort.key;
-      const where = [
+      const inProjects = [
         eq(project.workspaceId, workspaceId),
         projectVisibleTo(userId, project.id),
+        ...projectFilters(query),
+      ];
+      // The same projects again, as ids the planner has statistics for. Without them it can't tell a person or a
+      // filter that reaches a few issues from one that reaches them all, and walks a whole page-order index to find
+      // the few (#608).
+      const projects = await tx
+        .select({ id: project.id })
+        .from(project)
+        .where(and(...inProjects));
+      const where = [
+        ...inProjects,
+        isAnyUuid(
+          issue.projectId,
+          projects.map((row) => row.id),
+        ),
         ...filters(userId, workspaceId, query),
       ];
+      // What follows a cursor: the rest of the issues with its key, then the later keys.
+      let stretches: SQL[][] = [[]];
       if (query.cursor !== undefined) {
         const cursor = decodeCursor(query.cursor, ['updated_at', 'created_at', 'priority', 'due_date']);
         if (cursor.sort !== (query.sort ?? 'updated_at') || cursor.order !== order) {
           throw new BadRequestException('The cursor is for another sort or order');
         }
         const compare = order === 'desc' ? sql`<` : sql`>`;
-        where.push(
-          sql`(${sortKey}, ${issue.id}) ${compare} (${cursor.key}::${sql.raw(sort.type)}, ${cursor.id}::uuid)`,
-        );
+        const key = sql`${cursor.key}::${sql.raw(sort.type)}`;
+        stretches = [
+          [sql`${sortKey} = ${key}`, sql`${issue.id} ${compare} ${cursor.id}::uuid`],
+          [sql`${sortKey} ${compare} ${key}`],
+        ];
       }
       const direction = sql.raw(order);
-      const rows = await tx
-        .select({ id: issue.id, sortKey: sql<string>`(${sortKey})::text` })
-        .from(issue)
-        .innerJoin(project, eq(project.id, issue.projectId))
-        .where(and(...where))
-        .orderBy(sql`${sortKey} ${direction}`, sql`${issue.id} ${direction}`)
-        .limit(limit + 1);
+      const rows = await firstRows(stretches, limit + 1, (stretch, take) =>
+        tx
+          .select({ id: issue.id, sortKey: sql<string>`(${sortKey})::text` })
+          .from(issue)
+          .innerJoin(project, eq(project.id, issue.projectId))
+          .where(and(...where, ...stretch))
+          .orderBy(sql`${sortKey} ${direction}`, sql`${issue.id} ${direction}`)
+          .limit(take),
+      );
       const page = rows.slice(0, limit);
       const last = page.at(-1);
       return {
@@ -595,12 +615,18 @@ function afterCursor(column: SQL | { name: string }, idColumn: SQL | { name: str
   return sql`(${column}, ${idColumn}) > (${cursor.key}::timestamptz, ${cursor.id}::uuid)`;
 }
 
-/** The filters of the list query, besides the workspace and the visible projects. */
+/** The filters of the list query that pick whole projects. */
+function projectFilters(query: IssueListQuery): SQL[] {
+  const where: SQL[] = [];
+  if (query.team_id) where.push(isAnyUuid(project.teamId, query.team_id.split(',')));
+  if (query.project_id) where.push(isAnyUuid(project.id, query.project_id.split(',')));
+  return where;
+}
+
+/** The other filters of the list query, besides the workspace and the visible projects. */
 function filters(userId: string, workspaceId: string, query: IssueListQuery): SQL[] {
   const list = (value: string) => value.split(',');
   const where: SQL[] = [];
-  if (query.team_id) where.push(isAnyUuid(project.teamId, list(query.team_id)));
-  if (query.project_id) where.push(isAnyUuid(project.id, list(query.project_id)));
   if (query.status) where.push(sql`${issue.status} = any(${sql.param(list(query.status))}::text[])`);
   if (query.priority) where.push(sql`${issue.priority} = any(${sql.param(list(query.priority))}::text[])`);
   if (query.assignee_id) {

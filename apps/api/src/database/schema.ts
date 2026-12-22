@@ -51,7 +51,7 @@ import {
   webhookEventSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
-import { type SQL, sql } from 'drizzle-orm';
+import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   bigint,
@@ -391,6 +391,16 @@ JOIN workspace_member wm
   ON wm.workspace_id = t.workspace_id AND wm.user_id = tm.user_id AND wm.removed_at IS NULL
 `);
 
+/** The database's own order of the priorities (highest first), so sorting by it doesn't depend on the words. */
+const PRIORITY_ORDER = sql.raw(`array[${issuePrioritySchema.options.map((name) => `'${name}'`).join(',')}]::text[]`);
+
+// Two keys the API's issue list sorts by. `issue` indexes these same expressions (#608), and an index serves a page
+// only while both are the same SQL. drizzle-kit does not see a changed expression: rename its index with the change.
+export const priorityRank = (priority: SQLWrapper): SQL => sql`array_position(${PRIORITY_ORDER}, ${priority})`;
+/** `none` stands for a missing due date: before or after every date, so it comes last in either direction. */
+export const dueDateKey = (dueDate: SQLWrapper, none: 'infinity' | '-infinity'): SQL =>
+  sql`coalesce(${dueDate}, ${sql.raw(`'${none}'`)}::date)`;
+
 /**
  * The issue ID (`WEB-42`) is the project's prefix and `number`, and is not stored. The writer takes `number` from
  * `project.nextIssueNumber` and inserts the matching `issueAlias` in the same transaction. Issues are never deleted.
@@ -440,6 +450,13 @@ export const issue = pgTable(
     index('issue_project_id_status_idx').on(t.projectId, t.status),
     index('issue_assignee_id_idx').on(t.assigneeId).where(sql`${t.assigneeId} is not null`),
     index('issue_parent_id_idx').on(t.parentId).where(sql`${t.parentId} is not null`),
+    // The page order of the API's issue list, one per sort key, read in either direction (#608). The due date has a
+    // second key, for the descending order.
+    index('issue_updated_at_id_idx').on(t.updatedAt, t.id),
+    index('issue_created_at_id_idx').on(t.createdAt, t.id),
+    index('issue_priority_rank_id_idx').on(priorityRank(t.priority), t.id),
+    index('issue_due_date_id_idx').on(dueDateKey(t.dueDate, 'infinity'), t.id),
+    index('issue_due_date_desc_id_idx').on(dueDateKey(t.dueDate, '-infinity'), t.id),
     check('issue_title_check', hasTrimmedLength(t.title, ISSUE_TITLE_MAX_LENGTH)),
     check('issue_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
     check('issue_status_check', isOneOf(t.status, issueStatusSchema.options)),
@@ -740,7 +757,10 @@ export const notification = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    // The Inbox's page order before #608. Kept for now: dropping it in that migration would deadlock with open writes.
     index('notification_user_id_created_at_idx').on(t.userId, t.createdAt),
+    // The Inbox's page order, read backwards: unread first, each group newest first (#608).
+    index('notification_inbox_idx').on(t.userId, t.workspaceId, sql`(${t.readAt} is null)`, t.createdAt, t.id),
     index('notification_issue_id_idx').on(t.issueId),
     index('notification_created_at_idx').on(t.createdAt),
     // The digest's pause: has this person been emailed in the last 15 minutes (#500, docs/guides/performance.md).
@@ -900,6 +920,8 @@ export const clientMutationResult = pgTable(
   },
   (t) => [
     primaryKey({ name: 'client_mutation_result_pkey', columns: [t.clientId, t.mutationId] }),
+    // Whether a client has results of another person, asked on every push (sync/push.service.ts).
+    index('client_mutation_result_client_id_user_id_idx').on(t.clientId, t.userId),
     // The cleanup job's lookup (jobs/cleanup.ts).
     index('client_mutation_result_created_at_idx').on(t.createdAt),
     check('client_mutation_result_outcome_check', isOneOf(t.outcome, mutationOutcomes)),

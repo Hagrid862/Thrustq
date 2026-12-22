@@ -170,6 +170,7 @@ describe.runIf(hasTestDatabase)('page order and ownership indexes', () => {
     const page = await issues.list(loner, workspaceId, {});
     expect(page.items).toHaveLength(10);
     const plan = await planOf(() => issues.list(loner, workspaceId, {}), listQuery);
+    expect(indexes(plan)).not.toContain('issue_updated_at_id_idx');
     expect(buffers(plan)).toBeLessThan(100);
   });
 

@@ -419,6 +419,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'issue USING btree (assignee_id) WHERE (assignee_id IS NOT NULL)',
         'issue USING btree (created_at, id)',
         'issue USING btree (cycle_id) WHERE (cycle_id IS NOT NULL)',
+        "issue USING btree (COALESCE(due_date, '-infinity'::date), id)",
         "issue USING btree (COALESCE(due_date, 'infinity'::date), id)",
         'issue_label USING btree (label_id)',
         'issue USING btree (parent_id) WHERE (parent_id IS NOT NULL)',

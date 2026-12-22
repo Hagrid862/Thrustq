@@ -360,6 +360,27 @@ What this does not show: the in-window part still reads every notification made 
 
 The migration is expand only: the old API runs with the index. `create index` blocks writes to `notification` while it builds (migrations run in one transaction, so not `concurrently`); on the million rows above that was under 0.2 s. `notification-digest.spec.ts` reads the plan of the real query and fails when it stops using the index.
 
+## The list and Inbox pages, and the push check
+
+[#608](https://github.com/Hagrid862/Thrustq/issues/608): the API's issue list read and sorted every visible issue for each page, the Inbox every notification of the person, and every push every stored result of its client. Migration `0030` gives each its index.
+
+Measured on 2026-12-22 on PostgreSQL 18 in Docker on the development machine: 50,030 issues, 30,000 notifications of one person (and 30,000 of others), 100,000 stored results of one client. Shared buffers and `Execution Time` of `explain (analyze, buffers)` on the statement the service sends, warm, pages of 50. The person is a member who sees part of the workspace.
+
+| Statement | Before | After |
+| --- | --- | --- |
+| Issue list, each sort and direction, first page and after 15,000 rows | 1,800 to 1,990 buffers, 6 to 11 ms | 15 to 127 buffers, under 0.7 ms |
+| Inbox, first page, second page, after 3,000 and after 10,000 rows | 20,000 to 33,000 buffers, 27 to 37 ms | 350 to 450 buffers, under 0.4 ms |
+| Push, the check that a client's results are the caller's | 2,143 buffers, 4.0 ms | 6 buffers, 0.02 ms |
+
+Pages and their order are the same before and after: every page of every sort, of four filters and of two people's Inboxes was compared.
+
+- **A page-order index holds every issue,** so the planner has to know when a person or a filter reaches only a few of them. The list reads the IDs of the projects first and passes them as values. Without that, a person who sees one small project of old issues cost 50,000 buffers a page (1,800 before #608; 14 with it).
+- **A filter on a column can still walk the index** when its few matches are all at the far end of the order: 8 % of the issues in one status, all of them the oldest, took 46,000 buffers and 11 ms.
+- **Writes cost more.** An update that moves `updated_at` writes every index of the issue: 5,000 single updates took 310 to 340 ms, and 235 to 245 ms without the five new ones. Marking a notification read writes its indexes too. The seven new indexes took 16 MB.
+- **A text search** (`q`) is not helped: it folds every visible text.
+
+`create index` blocks writes to the table while it builds (migrations run in one transaction). `page-order.spec.ts` reads the plans of the real statements and fails when they stop using the indexes.
+
 ## Bundle budget
 
 The web app is a client for a local database, so the JavaScript people download is most of its start-up cost. CI checks it on every pull request and fails when it grows past the budget, so growth is seen when it happens and not at the end.

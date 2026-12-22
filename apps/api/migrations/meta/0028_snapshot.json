@@ -1,5 +1,5 @@
 {
-  "id": "daa2b595-d232-42e7-b6e7-449a1d3c2f7d",
+  "id": "0c60ff46-354e-4891-8c15-23b673e8a0aa",
   "prevId": "43fe0ea1-6292-4df6-b8ab-de73b11e0dd2",
   "version": "7",
   "dialect": "postgresql",
@@ -533,7 +533,41 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "change_row_idx": {
+          "name": "change_row_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "change_workspace_id_workspace_id_fk": {
           "name": "change_workspace_id_workspace_id_fk",
@@ -3513,31 +3547,6 @@
           "notNull": true,
           "default": 0
         },
-        "held_until": {
-          "name": "held_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "limited_since": {
-          "name": "limited_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sending_until": {
-          "name": "sending_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "slow": {
-          "name": "slow",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3672,12 +3681,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
-        },
-        "event_seq": {
-          "name": "event_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
         },
         "event_type": {
           "name": "event_type",

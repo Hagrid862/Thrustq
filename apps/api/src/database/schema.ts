@@ -869,6 +869,8 @@ export const change = pgTable(
   },
   (t) => [
     primaryKey({ name: 'change_pkey', columns: [t.workspaceId, t.seq] }),
+    // The pull's look at one row's newest change before the cursor (sync-protocol.md, decision 55).
+    index('change_row_idx').on(t.workspaceId, t.entity, t.entityId, t.seq),
     check('change_seq_check', sql`${t.seq} > 0`),
     check('change_entity_check', isOneOf(t.entity, syncEntities)),
     check('change_op_check', isOneOf(t.op, syncChangeOpSchema.options)),

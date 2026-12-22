@@ -1,4 +1,12 @@
-import { blockSync, expectQueued, expectSynced, goOffline, goOnline, syncState } from '../support/connection';
+import {
+  blockSync,
+  expectQueued,
+  expectSynced,
+  goOffline,
+  goOnline,
+  holdQueueWrites,
+  syncState,
+} from '../support/connection';
 import { expect, test } from '../support/fixtures';
 import { createIssue, issueRow, setIssueStatus, setStatus } from '../support/issue-ui';
 import { ownerAndMember } from '../support/members';
@@ -88,6 +96,35 @@ test('a refresh loses no change: what the server has not got yet is still there,
   await expect(issueRow(ada, 'ACM-1')).toHaveAccessibleName(/Backlog/);
 
   // The server is reachable again, and the change goes out from the new page.
+  await restore();
+  await pull(ben);
+  await expectSynced(ben);
+  await expectAfterPull(ada, async () => {
+    await expect(issueRow(ada, 'ACM-1')).toHaveAccessibleName(/Todo/, { timeout: 1000 });
+  });
+  await member.context.close();
+});
+
+test('a reload right after a change keeps it, also when it is not written to the queue yet', async ({
+  page,
+  browser,
+}) => {
+  const { owner, member } = await ownerAndMember(page, browser);
+  const ada = owner.page;
+  const ben = member.page;
+  await createIssue(ada, 'Fix the login page');
+  await expectAfterPull(ben, async () => {
+    await expect(issueRow(ben, 'ACM-1')).toBeVisible({ timeout: 1000 });
+  });
+  await expectSynced(ben);
+
+  const restore = await blockSync(member.context);
+  await holdQueueWrites(ben);
+  await setStatus(ben, 'ACM-1', 'Backlog', 'Todo');
+  await ben.reload();
+
+  await expect(issueRow(ben, 'ACM-1')).toHaveAccessibleName(/Todo/);
+  await expectQueued(ben, 1);
   await restore();
   await pull(ben);
   await expectSynced(ben);

@@ -26,6 +26,20 @@ export async function deleteDraft(db: LocalDatabase, issueId: string): Promise<v
   await db.drafts.delete(issueId);
 }
 
+/** The draft a save was made from, as the person saw it. */
+export type UsedDraft = Pick<DescriptionDraft, 'issue_id' | 'text' | 'updated_at'>;
+
+/**
+ * Deletes the draft a save was made from, inside the transaction that queues the save. A later text another tab typed
+ * meanwhile stays, and is returned: it is never deleted unsent.
+ */
+export async function spendDraft(db: LocalDatabase, used: UsedDraft): Promise<DescriptionDraft | undefined> {
+  const stored = await db.drafts.get(used.issue_id);
+  if (stored && stored.updated_at > used.updated_at && stored.text !== used.text) return stored;
+  await db.drafts.delete(used.issue_id);
+  return undefined;
+}
+
 /**
  * Deletes the drafts of issues the confirmed copy no longer holds (the person lost access, or the issue was deleted):
  * after any pull the copy holds nothing the person can't see (ADR 0002, Access loss). Returns the issues cleared.

@@ -413,10 +413,10 @@ describe('IssueComments', () => {
   describe('a post left over from an earlier page', () => {
     const owner = { userId: ANA, workspaceId: WORKSPACE, issueId: ISSUE };
 
-    it('brings the text back when the comment is gone and was never confirmed (the server refused it)', () => {
+    it('brings the text back when the comment is gone and was never confirmed (the server refused it)', async () => {
       addPendingPost(owner, id('c7'), 'refused while the page was closed');
       setup();
-      expect(composer().value).toBe('refused while the page was closed');
+      await waitFor(() => expect(composer().value).toBe('refused while the page was closed'));
       expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
       expect(pendingPosts(owner)).toEqual([]);
     });

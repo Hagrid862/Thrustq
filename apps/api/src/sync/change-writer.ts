@@ -1,6 +1,6 @@
 import type { SyncChangeOp, SyncEntity } from '@thrustq/shared';
 import { and, eq, inArray, lte, or, sql } from 'drizzle-orm';
-import type { Transaction } from '../database/database.js';
+import { isAnyUuid, type Transaction } from '../database/database.js';
 import {
   activityEvent,
   activityEventRef,
@@ -13,13 +13,25 @@ import {
   issueRelation,
   issueSubscription,
   notification,
+  project,
   workspaceCounter,
 } from '../database/schema.js';
-import { type ChangeTarget, changeTargetsOfRows, currentChangeTargets, type ScopeRows } from './change-scope.js';
+import {
+  type ChangeTarget,
+  changeTargetsOfRows,
+  currentChangeTargets,
+  type ScopeRows,
+  scopeQuery,
+} from './change-scope.js';
 
 // The change writer (ADR 0002, data-model.md "Sync"): the only code that writes `change` and `workspace_counter`
 // (`change-writer.spec.ts` checks it). Every write to a synced table calls it in the same transaction, after its own
 // writes and locks: the counter is locked last (data-model.md, "Rules that span tables": lock order).
+//
+// The writer locks the counter **before** it reads the scope of an upsert (`reserve`). Another transaction that changes
+// the scope of the same row (a move of its issue) writes its own change of the row under the same lock, so either it
+// committed before the read, or its change gets the higher `seq`. The last change of a row therefore has the scope the
+// row has, also when the two mutations lock no row in common (`notification.mark_all_read` beside `issue.move`).
 //
 // How `seq` stays in order and without gaps for a reader:
 // - The first change of a transaction locks the workspace's `workspace_counter` row (the `update` takes the same row
@@ -44,37 +56,91 @@ interface Entry {
 const list = (ids: string | readonly string[]): readonly string[] => (typeof ids === 'string' ? [ids] : ids);
 
 /**
- * Writes the entries, in order, with consecutive `seq` per workspace. Workspaces are locked in id order, so two
- * transactions that write to the same workspaces (a `user` fan-out) can't deadlock on the counters.
+ * How many rows one statement of the writer names. Postgres takes at most 65,535 bind parameters in a statement, and a
+ * change row is nine of them; a move of a large issue writes tens of thousands of rows.
  */
-async function write(tx: Transaction, entries: readonly Entry[]): Promise<void> {
+const CHUNK = 5000;
+
+function chunks<T>(all: readonly T[]): T[][] {
+  return Array.from({ length: Math.ceil(all.length / CHUNK) }, (_, n) => all.slice(n * CHUNK, (n + 1) * CHUNK));
+}
+
+/** The change rows an upsert of these rows gets now, read in chunks. */
+async function targetsOf(tx: Transaction, entity: SyncEntity, ids: readonly string[]): Promise<ChangeTarget[]> {
+  const targets: ChangeTarget[][] = [];
+  for (const chunk of chunks([...new Set(ids)])) targets.push(await currentChangeTargets(tx, entity, chunk));
+  return targets.flat();
+}
+
+/** `seq` numbers already taken from a workspace's counter: `count` of them, ending at `lastSeq`. */
+interface Reserved {
+  readonly lastSeq: number;
+  readonly count: number;
+}
+
+/**
+ * Advances the counter of each row's workspace by one per row, which locks it until the transaction ends. The statement
+ * takes only the workspaces and the number of rows from the query: the scopes are read after it, under the lock.
+ */
+async function reserve(tx: Transaction, entity: SyncEntity, ids: readonly string[]): Promise<Map<string, Reserved>> {
+  const counted = sql`(select scope.workspace_id, count(*)::int as rows from (${scopeQuery(entity)}) as scope
+    where ${isAnyUuid(sql`scope.id`, ids)} group by scope.workspace_id) as counted`;
+  const counters = await tx
+    .update(workspaceCounter)
+    .set({ lastSeq: sql`${workspaceCounter.lastSeq} + counted.rows` })
+    .from(counted)
+    .where(sql`${workspaceCounter.workspaceId} = counted.workspace_id`)
+    .returning({
+      workspaceId: workspaceCounter.workspaceId,
+      lastSeq: workspaceCounter.lastSeq,
+      count: sql<number>`counted.rows`,
+    });
+  return new Map(counters.map(({ workspaceId, ...reserved }) => [workspaceId, reserved]));
+}
+
+/** Takes the next `count` numbers of a workspace's counter, locking it until the transaction ends. */
+async function advance(tx: Transaction, workspaceId: string, count: number): Promise<Reserved> {
+  const [counter] = await tx
+    .update(workspaceCounter)
+    .set({ lastSeq: sql`${workspaceCounter.lastSeq} + ${count}` })
+    .where(eq(workspaceCounter.workspaceId, workspaceId))
+    .returning({ lastSeq: workspaceCounter.lastSeq });
+  if (!counter) throw new Error(`Change writer: workspace ${workspaceId} has no workspace_counter row`);
+  return { lastSeq: counter.lastSeq, count };
+}
+
+/**
+ * Writes the entries, in order, with consecutive `seq` per workspace, taking the numbers now unless `reserved` has them.
+ * Workspaces are locked in id order, so two transactions that write to the same workspaces (a `user` fan-out) can't
+ * deadlock on the counters.
+ */
+async function write(tx: Transaction, entries: readonly Entry[], reserved?: Map<string, Reserved>): Promise<void> {
   const byWorkspace = new Map<string, Entry[]>();
   for (const entry of entries) {
-    const { workspaceId } = entry.target;
-    byWorkspace.set(workspaceId, [...(byWorkspace.get(workspaceId) ?? []), entry]);
+    const group = byWorkspace.get(entry.target.workspaceId);
+    if (group) group.push(entry);
+    else byWorkspace.set(entry.target.workspaceId, [entry]);
   }
   for (const workspaceId of [...byWorkspace.keys()].sort()) {
     const group = byWorkspace.get(workspaceId) ?? [];
-    const [counter] = await tx
-      .update(workspaceCounter)
-      .set({ lastSeq: sql`${workspaceCounter.lastSeq} + ${group.length}` })
-      .where(eq(workspaceCounter.workspaceId, workspaceId))
-      .returning({ lastSeq: workspaceCounter.lastSeq });
-    if (!counter) throw new Error(`Change writer: workspace ${workspaceId} has no workspace_counter row`);
-    const first = counter.lastSeq - group.length + 1;
-    await tx.insert(change).values(
-      group.map(({ entity, op, target }, index) => ({
-        workspaceId,
-        seq: first + index,
-        entity,
-        entityId: target.entityId,
-        op,
-        projectId: target.projectId,
-        refProjectId: target.refProjectId,
-        teamId: target.teamId,
-        userId: target.userId,
-      })),
-    );
+    const { lastSeq, count } = reserved?.get(workspaceId) ?? (await advance(tx, workspaceId, group.length));
+    // Never a gap or a number used twice, whatever the reservation counted.
+    if (count !== group.length) {
+      throw new Error(`Change writer: reserved ${count} numbers for ${group.length} changes of ${workspaceId}`);
+    }
+    const first = lastSeq - count + 1;
+    const rows = group.map(({ entity, op, target }, index) => ({
+      workspaceId,
+      seq: first + index,
+      entity,
+      entityId: target.entityId,
+      op,
+      projectId: target.projectId,
+      refProjectId: target.refProjectId,
+      teamId: target.teamId,
+      userId: target.userId,
+    }));
+    for (const chunk of chunks(rows)) await tx.insert(change).values(chunk);
   }
 }
 
@@ -87,7 +153,11 @@ const entries = (entity: SyncEntity, op: SyncChangeOp, targets: readonly ChangeT
  * a member of. Throws when a row doesn't exist.
  */
 async function upsert<E extends SyncEntity>(tx: Transaction, entity: E, ids: string | readonly string[]) {
-  await write(tx, entries(entity, 'upsert', await currentChangeTargets(tx, entity, list(ids))));
+  const wanted = list(ids);
+  if (wanted.length === 0) return;
+  // A `user` has one change per workspace and no scope column, so nothing of it can be read too early.
+  const reserved = entity === 'user' ? undefined : await reserve(tx, entity, wanted);
+  await write(tx, entries(entity, 'upsert', await targetsOf(tx, entity, wanted)), reserved);
 }
 
 /**
@@ -111,6 +181,13 @@ async function remove<E extends DeletableEntity>(
  */
 async function issueMoved(tx: Transaction, moved: { issueId: string; fromProjectId: string }) {
   const { issueId, fromProjectId } = moved;
+  // Before anything is read: a relation's scope names the other issue's project, which a move of that issue changes.
+  await tx
+    .select({ workspaceId: workspaceCounter.workspaceId })
+    .from(workspaceCounter)
+    .innerJoin(project, eq(project.workspaceId, workspaceCounter.workspaceId))
+    .where(eq(project.id, fromProjectId))
+    .for('no key update', { of: workspaceCounter });
   const [current] = await tx.select({ projectId: issue.projectId }).from(issue).where(eq(issue.id, issueId));
   if (!current) throw new Error(`Change writer: issue ${issueId} does not exist`);
   if (current.projectId === fromProjectId) throw new Error(`Change writer: issue ${issueId} is still in that project`);
@@ -178,14 +255,15 @@ async function issueMoved(tx: Transaction, moved: { issueId: string; fromProject
     ),
   } satisfies Partial<Record<SyncEntity, string[]>>;
 
-  const all: Entry[] = [
-    ...entries('issue', 'delete', await changeTargetsOfRows(tx, 'issue', [{ id: issueId, projectId: fromProjectId }])),
-    ...entries('issue', 'upsert', await currentChangeTargets(tx, 'issue', [issueId])),
+  const groups: Entry[][] = [
+    entries('issue', 'delete', await changeTargetsOfRows(tx, 'issue', [{ id: issueId, projectId: fromProjectId }])),
+    entries('issue', 'upsert', await targetsOf(tx, 'issue', [issueId])),
   ];
   for (const [entity, entityIds] of Object.entries(under) as [keyof typeof under, string[]][]) {
-    all.push(...entries(entity, 'upsert', await currentChangeTargets(tx, entity, entityIds)));
+    groups.push(entries(entity, 'upsert', await targetsOf(tx, entity, entityIds)));
   }
-  await write(tx, all);
+  // `flat`, not `push(...group)`: a spread of a very large group overflows the stack.
+  await write(tx, groups.flat());
 }
 
 /**
@@ -209,8 +287,9 @@ export async function createWorkspaceCounter(tx: Transaction, workspaceId: strin
 /**
  * Deletes the workspace's changes up to `throughSeq` and raises `expired_seq` to it, in one transaction, so a pull
  * from an older cursor answers `reset` with `cursor_expired` instead of missing them (sync-protocol.md, decision 28).
- * The MVP keeps the whole log, so only the tests call it; a compaction job will. Takes the counter row like a writer,
- * so it waits for writers of the workspace and they for it.
+ * The MVP keeps the whole log, so only the tests call it; a compaction job will. That job must keep each row's newest
+ * change up to the watermark: the pull reads it to know whether a client may hold the row (decision 55). Takes the
+ * counter row like a writer, so it waits for writers of the workspace and they for it.
  */
 export async function pruneChanges(tx: Transaction, workspaceId: string, throughSeq: number): Promise<void> {
   const [counter] = await tx

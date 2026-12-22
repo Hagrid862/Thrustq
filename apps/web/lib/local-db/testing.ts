@@ -6,6 +6,7 @@ import type { SyncChange, SyncRow } from '@thrustq/shared';
 import { Dexie } from 'dexie';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import type { PullChanges } from './confirmed-copy';
+import { clearJournals } from './journal';
 
 /** Points Dexie and the global `indexedDB` at a new, empty fake IndexedDB. */
 export function useFreshIndexedDb(): IDBFactory {
@@ -13,7 +14,24 @@ export function useFreshIndexedDb(): IDBFactory {
   Dexie.dependencies.indexedDB = factory;
   Dexie.dependencies.IDBKeyRange = IDBKeyRange;
   globalThis.indexedDB = factory;
+  // The journal of the databases that are now gone (tests with a DOM share one `localStorage` per file).
+  if (typeof window !== 'undefined') clearJournals();
   return factory;
+}
+
+/** A `localStorage` of its own, for tests without a DOM (Node has none that works). */
+export function memoryStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    key: (index) => [...items.keys()][index] ?? null,
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => void items.set(key, String(value)),
+    removeItem: (key) => void items.delete(key),
+    clear: () => items.clear(),
+  };
 }
 
 /** `01939000-0000-7000-8000-000000000<suffix>`, the cast's IDs. */

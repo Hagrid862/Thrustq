@@ -1,0 +1,80 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '../api/error';
+import { shouldReport } from './should-report';
+import { createTunnel, ingestUrl, MAX_ENVELOPE_BYTES } from './tunnel';
+
+const apiError = (status: number, code: 'unauthorized' | 'not_found' | 'network_error' | 'conflict') =>
+  new ApiRequestError('no', { code, status });
+
+describe('shouldReport', () => {
+  it('reports a fault of the app', () => {
+    expect(shouldReport(new TypeError('x is not a function'))).toBe(true);
+    expect(shouldReport(apiError(409, 'conflict'))).toBe(true);
+  });
+
+  it.each([
+    ['no network', new TypeError('Failed to fetch')],
+    ['a chunk that did not load', Object.assign(new Error('x'), { name: 'ChunkLoadError' })],
+    ['an abort', new DOMException('aborted', 'AbortError')],
+    ['401', apiError(401, 'unauthorized')],
+    ['404', apiError(404, 'not_found')],
+    ['a request without an answer', apiError(0, 'network_error')],
+    ['a server error that the server reports', Object.assign(new Error('x'), { digest: '1' })],
+    ['not an error', 'Script error.'],
+    ['nothing', null],
+  ])('skips %s', (_name, error) => {
+    expect(shouldReport(error)).toBe(false);
+  });
+});
+
+describe('error tunnel', () => {
+  const dsn = 'https://public@o1.ingest.de.sentry.io/2';
+  const envelope = [
+    JSON.stringify({ event_id: 'e1', dsn: 'https://other@evil.example.com/9' }),
+    JSON.stringify({ type: 'event' }),
+    JSON.stringify({
+      event_id: 'e1',
+      request: { headers: { cookie: 'secret' } },
+      exception: { values: [{ type: 'Error', value: 'anna@example.com' }] },
+    }),
+  ].join('\n');
+  const post = (body: string, headers: Record<string, string> = {}) =>
+    new Request('https://app.example.com/error_tunnel', { method: 'POST', body, headers });
+
+  it('sends the scrubbed event to its own project only', async () => {
+    const send = vi.fn<typeof fetch>(async () => new Response());
+    const response = await createTunnel({ dsn, send })(post(envelope, { 'sec-fetch-site': 'same-origin' }));
+
+    expect(response.status).toBe(200);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [url, init] = send.mock.calls[0] ?? [];
+    expect(url).toBe('https://o1.ingest.de.sentry.io/api/2/envelope/?sentry_version=7&sentry_key=public');
+    expect(init?.body).toContain('[email]');
+    expect(init?.body).not.toMatch(/anna|secret|evil/);
+  });
+
+  it('refuses another site, a large body, and what is not an error event', async () => {
+    const send = vi.fn<typeof fetch>(async () => new Response());
+    const tunnel = createTunnel({ dsn, send });
+    expect((await tunnel(post(envelope, { 'sec-fetch-site': 'cross-site' }))).status).toBe(403);
+    expect((await tunnel(post('x'.repeat(MAX_ENVELOPE_BYTES + 1)))).status).toBe(413);
+    expect((await tunnel(post('{}\n{"type":"session"}\n{}'))).status).toBe(400);
+    expect((await tunnel(post('not an envelope'))).status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('forwards a limited number of events', async () => {
+    const send = vi.fn<typeof fetch>(async () => new Response());
+    const tunnel = createTunnel({ dsn, send });
+    const statuses: number[] = [];
+    for (let index = 0; index < 31; index++) statuses.push((await tunnel(post(envelope))).status);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(30);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  it('is off without a DSN', async () => {
+    expect((await createTunnel({ dsn: undefined })(post(envelope))).status).toBe(404);
+    expect(ingestUrl('http://public@host/2')).toBeNull();
+    expect(ingestUrl('nonsense')).toBeNull();
+  });
+});

@@ -11,6 +11,7 @@ import { CLOCK, type Clock } from '../common/clock.js';
 import { errorForLog, toApiIssues } from '../common/errors.js';
 import { Database, type Transaction } from '../database/database.js';
 import { clientMutationResult } from '../database/schema.js';
+import { captureError } from '../monitoring/monitoring.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { mutationHandlers } from './handlers/index.js';
 import { type MutationContext, MutationRejection, toRejection } from './mutation.js';
@@ -81,6 +82,7 @@ export class PushService {
           name: mutation.name,
           error: errorForLog(error),
         });
+        captureError(error, { source: 'sync_push' });
         results.push({
           mutation_id: mutation.mutation_id,
           status: 'error',

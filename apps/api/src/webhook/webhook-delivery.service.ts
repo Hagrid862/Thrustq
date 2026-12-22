@@ -20,6 +20,7 @@ import {
 import { defineJob } from '../jobs/job.js';
 import { Jobs } from '../jobs/jobs.js';
 import { MailService } from '../mail/mail.service.js';
+import { captureError } from '../monitoring/monitoring.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { systemResolver } from './ssrf-guard.js';
 import { eventOfKind } from './webhook-events.js';
@@ -360,6 +361,7 @@ export class WebhookDelivery implements OnModuleInit {
             this.logger.error(
               `webhook ${webhookId}: attempt failed to run: ${error instanceof Error ? error.constructor.name : 'error'}`,
             );
+            captureError(error, { source: 'webhook' });
           }
         }
         if (more) queue.push(webhookId);

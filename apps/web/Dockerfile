@@ -11,6 +11,11 @@ RUN pnpm install --frozen-lockfile --filter '@thrustq/web...'
 # Rewrites are fixed at build time (see next.config.ts).
 ARG API_URL
 ENV API_URL=$API_URL NEXT_TELEMETRY_DISABLED=1
+# Error tracking (docs/guides/monitoring.md): both are inlined into the built JavaScript. Railway passes its variables
+# as build arguments; without SENTRY_DSN nothing is sent.
+ARG SENTRY_DSN
+ARG RAILWAY_GIT_COMMIT_SHA
+ENV NEXT_PUBLIC_SENTRY_DSN=$SENTRY_DSN NEXT_PUBLIC_SENTRY_RELEASE=$RAILWAY_GIT_COMMIT_SHA
 RUN pnpm --filter '@thrustq/web...' run build
 
 FROM node:26-alpine

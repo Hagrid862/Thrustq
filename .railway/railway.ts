@@ -29,6 +29,8 @@ export default defineRailway(() => {
       SIGN_IN_CODE_SECRET: preserve(),
       // Optional: addresses that may sign in without an invitation (D17).
       SIGN_IN_ALLOWLIST: preserve(),
+      // Optional: the error tracker's project (docs/guides/monitoring.md). Set in the dashboard.
+      SENTRY_DSN: preserve(),
       // Railway's edge writes the client's address at the end of X-Forwarded-For and `web` passes the header on
       // unchanged, so one entry is trusted (apps/api/src/common/client-ip.ts). The rate limits keep their defaults.
       TRUSTED_PROXY_HOPS: '1',
@@ -48,6 +50,8 @@ export default defineRailway(() => {
       // Read at build time (see apps/web/next.config.ts). Railway fills in the ${{...}} reference.
       // biome-ignore lint/suspicious/noTemplateCurlyInString: Railway's variable syntax, not a JS template
       API_URL: 'http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001',
+      // Optional, read at build time too: the web app's own project in the error tracker.
+      SENTRY_DSN: preserve(),
     },
   });
 

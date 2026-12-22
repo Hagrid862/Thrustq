@@ -34,7 +34,8 @@ describe('a change queued in another tab', () => {
     const second = await tab();
     await first.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
     await vi.waitFor(() => expect(second.status()).toBe('done'));
-    expect(second.engine.getStatus().pending).toBe(1);
+    // The count comes after the rows: the engine reads it from the queue once the store has them.
+    await vi.waitFor(() => expect(second.engine.getStatus().pending).toBe(1));
 
     // And back: each tab hears the other.
     await second.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'canceled' });

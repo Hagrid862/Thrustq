@@ -114,15 +114,22 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       return;
     }
     const commentId = uuid7();
-    const handle = await mutate('comment.create', { id: commentId, issue_id: issueId, body });
-    // Nothing was queued (a toast said why): the text stays in the box.
-    if (!handle) return;
+    const sent = mutate('comment.create', { id: commentId, issue_id: issueId, body });
+    // The box empties before the queue has the comment: from this moment a reload brings the comment back (#566), so a
+    // text still in the box or the draft could be posted a second time.
     textRef.current = '';
     setText('');
     setNotice(null);
     if (owner) {
       clearCommentDraft(owner);
       addPendingPost(owner, commentId, body);
+    }
+    const handle = await sent;
+    if (!handle) {
+      // Nothing was queued (a toast said why): the text comes back.
+      if (owner) takePendingPost(owner, commentId);
+      restore(body);
+      return;
     }
     void handle.settled.then((outcome) => {
       if (!owner || outcome.status === 'elsewhere') return;

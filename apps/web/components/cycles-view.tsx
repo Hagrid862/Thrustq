@@ -7,10 +7,11 @@ import { useId } from 'react';
 import { type CycleGroups, cycleRange, groupCycles, todayOf } from '../lib/cycle/cycles';
 import { useNow } from '../lib/issue/use-now';
 import { teamViewState } from '../lib/list/view-state';
+import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
 import { useCyclesOf, useStoreStatus, useTeamOfPerson } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { CycleProgress } from './cycle-header';
+import { useViewerCycleProgress } from './cycle-header';
 import { EmptyState } from './empty-state';
 import { Icon } from './icon';
 import { ShellContent } from './shell-content';
@@ -26,7 +27,9 @@ const SECTIONS: readonly { key: keyof CycleGroups; title: string }[] = [
 
 /**
  * One cycle of the list: a link to its page with the name, the dates and the progress, done out of total, of the issues
- * the person can see (#427). The dates and the progress are text in the link, so its name is what is drawn (WCAG 2.5.3).
+ * the person can see (#427). What is drawn is hidden from a screen reader, which reads the name as one string: the same
+ * words in the same order (WCAG 2.5.3), the progress as a sentence. Built from the drawn spans, the name would get a
+ * space before each comma (#506).
  */
 function CycleRow({
   workspace,
@@ -39,6 +42,14 @@ function CycleRow({
   today: string;
   current: boolean;
 }) {
+  const label = cycleLabel(cycle);
+  const number = cycle.name === null ? null : `Cycle ${cycle.number}`;
+  const range = cycleRange(cycle, today);
+  const progress = useViewerCycleProgress(cycle.id);
+  const counted = progress.total > 0;
+  const name = [label, number, range, counted ? projectProgressLabel(progress) : null]
+    .filter((part) => part !== null)
+    .join(', ');
   return (
     <Link
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
@@ -47,18 +58,23 @@ function CycleRow({
       <span className="flex w-16 shrink-0 justify-center text-text-tertiary">
         {current && <Icon as={IconRefresh} aria-hidden />}
       </span>
-      <span className="min-w-0 truncate text-text-primary">{cycleLabel(cycle)}</span>
-      {cycle.name !== null && (
-        <span className="shrink-0 text-small text-text-tertiary">
-          <span className="sr-only">, </span>Cycle {cycle.number}
+      <span className="sr-only">{name}</span>
+      <span aria-hidden className="min-w-0 truncate text-text-primary">
+        {label}
+      </span>
+      {number !== null && (
+        <span aria-hidden className="shrink-0 text-small text-text-tertiary">
+          {number}
         </span>
       )}
-      <span className="sr-only">, </span>
-      <span className="ml-auto shrink-0 text-small text-text-tertiary tabular-nums">{cycleRange(cycle, today)}</span>
-      <CycleProgress
-        cycleId={cycle.id}
-        className="w-40 shrink-0 text-right text-small text-text-tertiary tabular-nums"
-      />
+      <span aria-hidden className="ml-auto shrink-0 text-small text-text-tertiary tabular-nums">
+        {range}
+      </span>
+      {counted && (
+        <span aria-hidden className="w-40 shrink-0 text-right text-small text-text-tertiary tabular-nums">
+          {projectProgressText(progress)}
+        </span>
+      )}
     </Link>
   );
 }

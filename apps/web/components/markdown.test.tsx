@@ -389,7 +389,7 @@ describe('Markdown mentions (P9)', () => {
     const other = mentions(`[x](https://example.com/mention:${ana}) [y](Mention:${ana})`);
     expect(textOf(other)).toBe('x y');
     expect(other.querySelectorAll('a')).toHaveLength(1);
-    expect(other.querySelector('a')?.getAttribute('href')).toBe('https://example.com/mention:' + ana);
+    expect(other.querySelector('a')?.getAttribute('href')).toBe(`https://example.com/mention:${ana}`);
   });
 
   it('shows a reference-style mention as the person too, and not its typed label', () => {

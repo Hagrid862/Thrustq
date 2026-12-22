@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDraft } from '../lib/issue/create-issue';
 import { id, WEB } from '../lib/local-db/testing';
+import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, issueStore } from '../lib/store/issue-fixture';
 import { ANA, BEN, SECURITY } from '../lib/store/sidebar-fixture';
@@ -50,6 +51,7 @@ describe('CreateIssueDialog', () => {
     cleanup();
     clearToasts();
     vi.clearAllMocks();
+    setSingleKeyShortcuts(true);
   });
 
   it('names the Priority, Assignee and Labels chips from their visible label, with the shortcut hint outside the text (Label in Name)', async () => {
@@ -240,6 +242,15 @@ describe('CreateIssueDialog', () => {
     await user.click(screen.getByRole('option', { name: 'Bug' }));
     await user.keyboard('{Escape}');
     expect(chip('Labels: Bug')).toBeTruthy();
+    // With more than one the chip shows the count, and the name starts with what it shows (WCAG 2.5.3).
+    await user.click(chip(/^Labels:/));
+    await user.click(screen.getByRole('option', { name: 'Docs' }));
+    await user.keyboard('{Escape}');
+    expect(chip('2 labels: Bug, Docs')).toBeTruthy();
+    await user.click(chip(/^2 labels:/));
+    await user.click(screen.getByRole('option', { name: 'Docs' }));
+    await user.keyboard('{Escape}');
+    expect(chip('Labels: Bug')).toBeTruthy();
     expect(chip('Status: In Progress')).toBeTruthy();
 
     await user.click(create());
@@ -271,6 +282,17 @@ describe('CreateIssueDialog', () => {
     chip(/^Status:/).focus();
     await user.keyboard('l');
     expect(await screen.findByRole('listbox', { name: 'Add labels' })).toBeTruthy();
+  });
+
+  it('opens no picker with P, A or L from a chip when the single-key shortcuts are off (WCAG 2.1.4)', async () => {
+    setSingleKeyShortcuts(false);
+    const { user } = setup();
+    await user.type(title(), 'Keys');
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    chip(/^Status:/).focus();
+    await user.keyboard('pal');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(chip(/^Priority:/).getAttribute('aria-keyshortcuts')).toBeNull();
   });
 
   it('opens the project picker with Tab from the collapsed title; Esc returns focus to the chip', async () => {

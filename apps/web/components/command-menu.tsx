@@ -147,8 +147,9 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
   const results = useMemo(() => resolveResults({ sources, step, query }), [sources, step, query]);
   // The first row is active until the person moves: after typing, after a step, and when the active row is gone.
   const active = results.flat.find((command) => command.id === activeId) ?? results.flat[0];
-  const positions = useMemo(() => new Map(results.flat.map((command, index) => [command, index])), [results.flat]);
-  const optionId = (command: Command) => `${baseId}-${positions.get(command)}`;
+  // By the command, not by its place: with an id per place, new results keep the old `aria-activedescendant` and a
+  // screen reader says nothing.
+  const optionId = (command: Command) => `${baseId}-${command.id.replace(/\s/g, '_')}`;
   const activeOptionId = active ? optionId(active) : undefined;
 
   useEffect(() => {
@@ -161,7 +162,10 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
     setActiveId(null);
   };
   const back = () => {
-    if (canGoBack) enter(steps.slice(0, -1));
+    if (!canGoBack) return;
+    enter(steps.slice(0, -1));
+    // The step chip leaves with the step: `Esc` on it would leave focus on the dialog.
+    input.current?.focus();
   };
 
   const run = (command: Command) => {
@@ -241,10 +245,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
                 type="button"
                 // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
                 aria-label={`${step.title}, back`}
-                onClick={() => {
-                  back();
-                  input.current?.focus();
-                }}
+                onClick={back}
                 className="flex h-24 shrink-0 items-center gap-4 rounded-4 bg-surface-overlay-hover pr-4 pl-8 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
               >
                 {step.title}
@@ -313,6 +314,12 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             className={cx(results.empty && 'flex h-command-item items-center px-16')}
           >
             {results.empty && <span className="text-body text-text-tertiary">No results</span>}
+            {/* How many there are for what was typed; the list itself shows it to the eye. */}
+            {!results.empty && query.trim() !== '' && (
+              <span className="sr-only">
+                {results.flat.length} {results.flat.length === 1 ? 'result' : 'results'}
+              </span>
+            )}
           </div>
 
           <div

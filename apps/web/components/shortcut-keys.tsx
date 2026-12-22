@@ -13,6 +13,7 @@ type Props = Omit<Parameters<typeof Kbd>[0], 'children' | 'id'> & { shortcut: Sh
  */
 export function ShortcutKeys({ shortcut, ...rest }: Props) {
   const { text, spoken } = useShortcutHint(shortcut);
+  if (!text) return null;
   return (
     <Kbd {...rest} className={cx('max-md:hidden', rest.className)}>
       {rest['aria-hidden'] || text === spoken ? (

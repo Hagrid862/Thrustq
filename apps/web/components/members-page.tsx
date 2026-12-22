@@ -7,6 +7,7 @@ import { personLabel, useStoreStatus, useWorkspaceMembers, useWorkspaceRole } fr
 import type { MutationHandle } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { MemberRow } from './member-row';
 import { PendingInvitations } from './pending-invitations';
 import { RemoveMemberDialog } from './remove-member-dialog';
@@ -43,6 +44,7 @@ export function MembersPage() {
   const offline = !online && sync.stopped === null;
   const unavailable = guard.unavailable ?? null;
   const soleOwner = soleOwnerId(people);
+  const rows = useFocusAfterRemoval(people.map((person) => person.user.id));
 
   // A change shows as made until the server's answer reaches the local copy.
   useEffect(() => {
@@ -131,7 +133,12 @@ export function MembersPage() {
         {storeStatus === 'loading' || !identity ? (
           <SkeletonList />
         ) : (
-          <ul aria-label="Members" className="flex max-w-760 flex-col gap-2 p-16 pb-0">
+          <ul
+            aria-label="Members"
+            onFocus={rows.onFocus}
+            onBlur={rows.onBlur}
+            className="flex max-w-760 flex-col gap-2 p-16 pb-0"
+          >
             {people.map((person) => {
               const userId = person.user.id;
               const name = personLabel(person.user);

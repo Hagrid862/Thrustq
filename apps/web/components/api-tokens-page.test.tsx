@@ -275,6 +275,11 @@ describe('ApiTokensPage', () => {
         fireEvent.click(within(box).getByRole('button', { name: 'Create token' }));
         await act(() => vi.advanceTimersByTimeAsync(30_000));
       } finally {
+        // A frame still waiting on the fake clock would never run, and Base UI moves focus on frames: every later
+        // dialog of this file would be left without it.
+        act(() => {
+          vi.runOnlyPendingTimers();
+        });
         vi.useRealTimers();
       }
       expect(within(box).getByRole('alert').textContent).toContain('The token may still be made');
@@ -381,6 +386,31 @@ describe('ApiTokensPage', () => {
         path: { tokenId: '0193f300-0000-7000-8000-000000000001' },
       });
       expect(await screen.findByText(/No API tokens yet/)).toBeDefined();
+    });
+
+    it('puts focus on the next row once the row is gone, not on the body', async () => {
+      const second = token({ id: '0193f300-0000-7000-8000-000000000002', name: 'CI' });
+      const { user } = setup([token({}), second]);
+      await table();
+      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      const confirm = await screen.findByRole('alertdialog');
+      await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke CI' })));
+    });
+
+    it('still puts focus on the next row when Tab wrapped inside the dialog before confirming', async () => {
+      const second = token({ id: '0193f300-0000-7000-8000-000000000002', name: 'CI' });
+      const { user } = setup([token({}), second]);
+      await table();
+      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      const confirm = await screen.findByRole('alertdialog');
+      const confirmButton = within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' });
+      await waitFor(() => expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Cancel' })));
+      // Back from the first button: past the dialog's focus guard and round to the last.
+      await user.tab({ shift: true });
+      await waitFor(() => expect(document.activeElement).toBe(confirmButton));
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke CI' })));
     });
 
     it('does not remove the row before the server answers', async () => {

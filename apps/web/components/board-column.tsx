@@ -11,7 +11,8 @@ import { issueKey } from '../lib/issue/issue-key';
 import type { OpenRowPicker, RowPicker } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { drawnRuns, listHeight, offsetAt } from '../lib/list/windowing';
-import { personLabel, useIssue, useRow, useStore, useUser } from '../lib/store';
+import { personLabel, useIsBlocked, useIssue, useRow, useStore, useUser } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { BoardCard } from './board-card';
 import { IconButton } from './icon-button';
@@ -74,6 +75,7 @@ function CardSlot({
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
+  const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
   const key = issue && project ? issueKey(project.prefix, issue) : '';
   const status = issue?.status;
   const data = useMemo<DragData | undefined>(
@@ -107,6 +109,7 @@ function CardSlot({
         statusNames[issue.status],
         priorityNames[issue.priority],
         assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
+        ...(blocked ? ['blocked'] : []),
         // Bulk edit (#453): which cards are in the selection, said with the card (`aria-selected` is not a role of a list item).
         ...(item['data-marked'] === undefined ? [] : ['selected']),
       ].join(', ')

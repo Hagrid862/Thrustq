@@ -6,6 +6,7 @@ import { useStoreStatus, useTeams, useUser, useWorkspaceRole } from '../lib/stor
 import { personLabel } from '../lib/store/query';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import {
   deleteWebhook,
   eventsText,
@@ -154,6 +155,7 @@ function WebhookList({
   onEdit: (webhook: Webhook, event: ClickFrom) => void;
   onRotate: (webhook: Webhook, event: ClickFrom) => void;
 }) {
+  const rows = useFocusAfterRemoval(state.status === 'ready' ? state.webhooks.map((webhook) => webhook.id) : null);
   if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
@@ -188,7 +190,7 @@ function WebhookList({
     );
   }
   return (
-    <ul aria-label="Webhooks" className="m-0 flex list-none flex-col p-0">
+    <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
       {state.webhooks.map((webhook) => (
         <WebhookItem
           key={webhook.id}
@@ -301,7 +303,10 @@ function WebhookItem({
 
   const inert = busy || undefined;
   return (
-    <li className="flex flex-col gap-8 border-border-default border-b py-12 first:pt-0 last:border-b-0">
+    <li
+      data-row={webhook.id}
+      className="flex flex-col gap-8 border-border-default border-b py-12 first:pt-0 last:border-b-0"
+    >
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
           {webhook.url}

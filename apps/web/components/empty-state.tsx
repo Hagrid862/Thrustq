@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { Button } from './button';
 
@@ -39,6 +41,12 @@ const sentences: Record<Props['kind'], string> = {
  * exception to "one action": it hints at Create issue and Create project (prototypes.md, #29, point 3).
  */
 export function EmptyState(props: Props) {
+  // A filter that matches nothing replaces the list: said once, as it appears (WCAG 4.1.3). A live region drawn along
+  // with its text is not read, so it goes through the shell's.
+  const noResults = props.kind === 'no-results';
+  useEffect(() => {
+    if (noResults) announce(sentences['no-results']);
+  }, [noResults]);
   return (
     <div
       className={cx(

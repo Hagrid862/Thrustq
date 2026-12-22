@@ -14,6 +14,7 @@ import type { MutationHandle } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { addablePeople, renameTeam, renameTeamMessage, teamFailureText } from '../lib/team/team-settings';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
@@ -158,6 +159,7 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
   }, [offline, stopped, removal, people]);
 
   const removing = removal && people.find((person) => person.user.id === removal.userId);
+  const rows = useFocusAfterRemoval(members.map((person) => person.user.id));
 
   return (
     <>
@@ -173,7 +175,12 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
         />
         <section aria-labelledby="team-members-heading" className="flex flex-col gap-8 px-24 pb-24">
           <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
-            <h2 id="team-members-heading" className="text-section text-text-primary">
+            <h2
+              ref={rows.headingRef}
+              tabIndex={-1}
+              id="team-members-heading"
+              className="text-section text-text-primary"
+            >
               Members
             </h2>
             <AddMemberButton
@@ -185,7 +192,7 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
           {members.length === 0 ? (
             <p className="px-12 text-body text-text-tertiary">No one is in this team yet.</p>
           ) : (
-            <ul aria-label="Team members" className="-mx-12 flex flex-col">
+            <ul aria-label="Team members" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-12 flex flex-col">
               {members.map((person) => (
                 <SettingsMemberRow
                   key={person.user.id}

@@ -1,8 +1,9 @@
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react';
 import { cx } from '../lib/cx';
-import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { Icon } from './icon';
+import { ShortcutButton } from './shortcut-button';
 import { ShortcutHint } from './shortcut-hint';
 
 /** Figma `button` `Type`, without the icon-only types (those are `IconButton`). */
@@ -115,11 +116,14 @@ export function Button({
 }: Props) {
   const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
   const tone = buttonTones[variant];
+  // With a shortcut, the button that leaves it out of `aria-keyshortcuts` when single keys are off.
+  const Element = (shortcut ? ShortcutButton : 'button') as 'button';
 
   return (
-    <button
+    <Element
       {...props}
-      aria-keyshortcuts={keyShortcuts ?? (shortcut && ariaKeyShortcuts(shortcut))}
+      {...(shortcut ? { shortcut } : {})}
+      aria-keyshortcuts={keyShortcuts}
       className={cx(
         'group touch-target',
         buttonBase,
@@ -138,6 +142,6 @@ export function Button({
           className={cx('text-small', inert ? 'text-text-disabled' : shortcutTones[variant])}
         />
       )}
-    </button>
+    </Element>
   );
 }

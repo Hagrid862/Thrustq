@@ -254,6 +254,30 @@ describe('TeamSettings', () => {
       return screen.findByRole('alertdialog', { name: 'Remove Ben from the team?' });
     }
 
+    it('puts focus on the list heading once the last row is gone, not on the body', async () => {
+      const { user, store } = setup();
+      const dialog = await openDialog(user);
+      await within(dialog).findByText(/will lose access to 3 projects/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      const gone = sidebarRows.team_member.find((m) => m.user_id === BEN && m.team_id === TEAM);
+      act(() => store.batch((tx) => tx.deleteConfirmed('team_member', gone?.id as string)));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Members' })),
+      );
+    });
+
+    it('leaves focus on blank space when the person went there before someone else removed the row', async () => {
+      const { user, store } = setup();
+      within(row('Ben')).getByRole('button', { name: 'More for Ben' }).focus();
+      await user.click(document.body);
+      const gone = sidebarRows.team_member.find((m) => m.user_id === BEN && m.team_id === TEAM);
+      act(() => store.batch((tx) => tx.deleteConfirmed('team_member', gone?.id as string)));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+      expect(screen.queryByRole('button', { name: 'More for Ben' })).toBeNull();
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('asks the team endpoint what the person would lose and shows the numbers', async () => {
       const { user } = setup();
       const dialog = await openDialog(user);

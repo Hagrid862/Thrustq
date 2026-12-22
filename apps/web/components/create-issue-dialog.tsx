@@ -432,7 +432,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, onOpenIssue }: 
                         size="small"
                         shortcut="issue.add-labels"
                         aria-label={chipName(
-                          'Labels',
+                          // Several show as "2 labels", so the name says that too (WCAG 2.5.3).
+                          chosenLabels.length > 1 ? `${chosenLabels.length} labels` : 'Labels',
                           chosenLabels.length === 0 ? 'none' : chosenLabels.map((label) => label.name).join(', '),
                         )}
                       >

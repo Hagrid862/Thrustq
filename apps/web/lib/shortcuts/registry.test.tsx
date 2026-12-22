@@ -11,6 +11,7 @@ import { Picker } from '../../components/picker';
 import { Popover } from '../../components/popover';
 import { type ShortcutId, shortcuts } from './definitions';
 import { useEscape, useShortcut } from './hooks';
+import { setSingleKeyShortcuts } from './preference';
 import { registerEscape, registerShortcut } from './registry';
 
 const cleanups: (() => void)[] = [];
@@ -42,6 +43,45 @@ function Step({ name, calls }: { name: string; calls: string[] }) {
   useEscape(() => void calls.push(name));
   return null;
 }
+
+describe('the single-key shortcuts switch (WCAG 2.1.4)', () => {
+  const press = (key: string, code: string, init: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(document.body, { key, code, ...init });
+
+  afterEach(() => setSingleKeyShortcuts(true));
+
+  it('leaves them on by default', () => {
+    window.localStorage.clear();
+    const create = bind('create-issue');
+    press('c', 'KeyC');
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('turns off the keys without a modifier, Shift+letter too, and nothing else', () => {
+    const create = bind('create-issue');
+    const extend = bind('list.extend-down');
+    const next = bind('list.next');
+    const menu = bind('command-menu');
+    setSingleKeyShortcuts(false);
+    press('c', 'KeyC');
+    press('J', 'KeyJ', { shiftKey: true });
+    press('j', 'KeyJ');
+    expect([create, extend, next].map((handler) => handler.mock.calls.length)).toEqual([0, 0, 0]);
+    press('ArrowDown', 'ArrowDown');
+    press('k', 'KeyK', { ctrlKey: true });
+    expect(next).toHaveBeenCalledOnce();
+    expect(menu).toHaveBeenCalledOnce();
+  });
+
+  it('takes effect at once, without binding again', () => {
+    const create = bind('create-issue');
+    setSingleKeyShortcuts(false);
+    press('c', 'KeyC');
+    setSingleKeyShortcuts(true);
+    press('c', 'KeyC');
+    expect(create).toHaveBeenCalledOnce();
+  });
+});
 
 describe('double registration', () => {
   it('fails for the same shortcut twice', () => {

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
+import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { cyclePagesRows, cyclePagesStore, NOW } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
 import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
@@ -82,6 +83,7 @@ describe('Sidebar', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    setSingleKeyShortcuts(true);
   });
 
   it('is the navigation landmark with the frame of the sidebar, named by the workspace', () => {
@@ -567,7 +569,16 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Settings', 'Webhooks', 'Profile', 'Notifications', 'API tokens', 'Sign out']);
+      ).toEqual([
+        'Members',
+        'Settings',
+        'Webhooks',
+        'Profile',
+        'Notifications',
+        'API tokens',
+        'Keyboard shortcuts',
+        'Sign out',
+      ]);
     });
 
     it('opens the webhooks page for an owner', async () => {
@@ -582,7 +593,7 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Profile', 'Notifications', 'API tokens', 'Sign out']);
+      ).toEqual(['Members', 'Profile', 'Notifications', 'API tokens', 'Keyboard shortcuts', 'Sign out']);
     });
 
     it('opens the members page', async () => {
@@ -615,6 +626,29 @@ describe('Sidebar', () => {
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings');
     });
 
+    it('has the switch for the single-key shortcuts, on by default, and gives focus back on close', async () => {
+      window.localStorage.removeItem('thrustq-single-key-shortcuts');
+      const { user } = await open(BEN);
+      const trigger = () => screen.getByRole('button', { name: 'Acme' });
+      const create = () => screen.getByRole('button', { name: 'Create issue' });
+      await user.click(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }));
+      const box = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      const toggle = within(box).getByRole('switch', { name: /Single-key shortcuts/ }) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+
+      await user.click(toggle);
+      expect(toggle.checked).toBe(false);
+      expect(window.localStorage.getItem('thrustq-single-key-shortcuts')).toBe('off');
+      await user.click(within(box).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(trigger()));
+      // No key is offered that does nothing: `C` is gone from the row.
+      expect(create().getAttribute('aria-keyshortcuts')).toBeNull();
+
+      act(() => setSingleKeyShortcuts(true));
+      expect(create().getAttribute('aria-keyshortcuts')).toBe('C');
+    });
+
     it('signs out from the menu, and the sidebar has no separate Sign out entry', async () => {
       expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
       const { user, menu } = await open(BEN);
@@ -633,9 +667,9 @@ describe('Sidebar', () => {
         order.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
         await user.tab();
       }
-      // The workspace button reads "A" (the avatar's initial, hidden from assistive technology) and its name.
+      // The workspace button reads its name alone: CSS draws the avatar's initial.
       expect(order.map((text) => text.replace(/\s*(⌘|\/|C)$/, '').trim())).toEqual([
-        'AAcme',
+        'Acme',
         'Create issue',
         'Search issues…',
         'Inbox',

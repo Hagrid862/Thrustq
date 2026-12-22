@@ -64,7 +64,10 @@ export function Avatar({ name, userId, src, size = 18, color, className, ...rest
       )}
       {...rest}
     >
-      <span aria-hidden>{initials(name)}</span>
+      {/* Drawn from the attribute by a pseudo-element with an empty text alternative, like `ShortcutHint`: the initials
+          are a picture of the person, not words. As text they would be part of a button's visible label, which its name
+          ("Assignee: Ada Lovelace") then doesn't contain (WCAG 2.5.3). */}
+      <span aria-hidden data-initials={initials(name)} className={'after:content-[attr(data-initials)_/_""]'} />
       {/* A background, not an `<img>`: a picture that fails draws nothing, where `<img>` draws a broken icon. */}
       {src && (
         <span aria-hidden className="absolute inset-0 bg-center bg-cover" style={{ backgroundImage: cssUrl(src) }} />

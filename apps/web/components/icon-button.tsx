@@ -1,9 +1,10 @@
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef } from 'react';
 import { cx } from '../lib/cx';
-import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { type ButtonSize, buttonBase, buttonTones, inertProps } from './button';
 import { Icon } from './icon';
+import { ShortcutButton } from './shortcut-button';
 import { Tooltip } from './tooltip';
 
 /** Figma `button` `Type=icon-only` (`default`) or `Type=icon-primary` (`primary`, the sidebar Create issue). */
@@ -44,13 +45,16 @@ export function IconButton({
 }: Props) {
   const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
   const tone = buttonTones[variant === 'primary' ? 'primary' : 'text'];
+  // With a shortcut, the button that leaves it out of `aria-keyshortcuts` when single keys are off.
+  const Trigger = (shortcut ? ShortcutButton : 'button') as 'button';
 
   return (
     <Tooltip label={tooltip ?? label} shortcut={shortcut}>
-      <button
+      <Trigger
         {...props}
+        {...(shortcut ? { shortcut } : {})}
         aria-label={label}
-        aria-keyshortcuts={keyShortcuts ?? (shortcut && ariaKeyShortcuts(shortcut))}
+        aria-keyshortcuts={keyShortcuts}
         className={cx(
           'touch-target',
           buttonBase,
@@ -61,7 +65,7 @@ export function IconButton({
         {...rest}
       >
         <Icon as={icon} />
-      </button>
+      </Trigger>
     </Tooltip>
   );
 }

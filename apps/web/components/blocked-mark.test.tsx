@@ -89,6 +89,13 @@ describe('the blocked icon (P15)', () => {
     },
   );
 
+  it('says so in the name of a board card, which hides what is inside it', () => {
+    withIdentity(storeWith('in_progress'), 'board');
+    const card = (n: number) => screen.getByRole('listitem', { name: new RegExp(`^WEB-${n}: `) });
+    expect(card(1).getAttribute('aria-label')).toContain(', blocked');
+    expect(card(2).getAttribute('aria-label')).not.toContain('blocked');
+  });
+
   it('updates live: closing the blocker removes the icon, reopening it brings it back', () => {
     const store = storeWith('in_progress');
     withIdentity(store, 'list');

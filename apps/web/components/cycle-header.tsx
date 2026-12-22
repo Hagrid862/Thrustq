@@ -2,6 +2,7 @@
 
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
+import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, todayOf } from '../lib/cycle/cycles';
 import { useNow } from '../lib/issue/use-now';
 import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
@@ -50,23 +51,25 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
   const current = cycleStage(cycle, today) === 'current';
   const link =
     'min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
-  const divider = (
-    <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
-      /
-    </span>
-  );
+  const divider = 'shrink-0 px-6 text-text-tertiary';
   return (
     <span className="flex min-w-0 items-baseline">
       {team && (
+        // On a phone the cycle's own name comes first: "Cycles" leaves below `md` and the team below 400 px (both are
+        // links of the drawer too), and in between the team is what shortens.
         <>
-          <Link href={routes.team(workspace, team.id)} className={link}>
+          <Link href={routes.team(workspace, team.id)} className={cx(link, 'max-[25rem]:hidden max-md:shrink-999')}>
             {team.name}
           </Link>
-          {divider}
-          <Link href={routes.cycles(workspace, team.id)} className={link}>
+          <span aria-hidden className={cx(divider, 'max-[25rem]:hidden')}>
+            /
+          </span>
+          <Link href={routes.cycles(workspace, team.id)} className={cx(link, 'max-md:hidden')}>
             Cycles
           </Link>
-          {divider}
+          <span aria-hidden className={cx(divider, 'max-md:hidden')}>
+            /
+          </span>
         </>
       )}
       <span className="min-w-0 truncate">{cycleLabel(cycle)}</span>
@@ -81,7 +84,10 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
           <span className="sr-only">, Current</span>
         </>
       )}
-      <CycleProgress cycleId={cycle.id} />
+      <CycleProgress
+        cycleId={cycle.id}
+        className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden"
+      />
     </span>
   );
 }

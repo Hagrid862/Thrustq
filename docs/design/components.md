@@ -48,6 +48,7 @@ Each section on the page has a Dark card with the real component set, a Light ca
 - Chips are 24 px high (`radius/6`). `Kind=filter`: reads "Status: Todo" (glossary): `Field` (`type/small`, `text/secondary`) + `Operator` (":", `text/tertiary`) + `Value` (`type/small-medium`, `text/primary`), then a 24 px wide × segment (`icon/x`) after a 1 px `border/default` divider. `Kind=add`: the dashed "+ Filter" chip. `Kind=overflow`: the "+n" chip.
 - Hover: `surface/chip-hover` fill + `border/strong` edge. Default: `surface/raised` with a decorative `border/default` edge.
 - `filter/bar`: the 36 px row (`size/filter-bar`) at the top of the list (content) card, above the first group (#19). `filled`: chips, "+n", "+ Filter", a spacer, then "Clear filters" as a small text `button`. `empty`: only "+ Filter". Padding 12, gap 6.
+- `filter/bar` below 768 px (#589): no "+ Filter" (the header's Filter button is enough), and no "Save view" or "Update view" on a touch screen. A chip wider than the line cuts its value with an ellipsis. Where the buttons would leave the chips less than 160 px (a zoomed desktop window), they take a second line.
 
 **`segmented/segment` and `segmented/control`**
 - Selected segment: `surface/segment-selected` fill, `text/primary` label. Selected + pressed uses `surface/selected`. Unselected: no fill, `text/tertiary` label; hover `surface/hover`.
@@ -259,6 +260,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 - **Sidebar:** "Inbox" (`icon/bell`) above My issues, with the `badge/count` of unread notifications ("Inbox, 3 unread" for a screen reader). In the phone drawer like the other items.
 - **Row (`inbox/row`):** the `list/issue-row` frame, 36 px (44 on phones), without the priority, status, labels and assignee cells: avatar 18 and the name of who did it (`text/primary` while unread, `text/secondary` after), what they did (`text/secondary`: "commented", "assigned you", "mentioned you", "Status: In Review"), the issue ID (`text/tertiary`, hidden on phones), the title (the row's link, `text/primary` while unread and `text/tertiary` after) and the time on the right (`type/small`, `text/tertiary`: "now", "5m", "3h", "2d", then "Dec 6"; the full date on hover).
+- **Below 768 px (#589):** two lines in the 44 px row: avatar, name, what they did and the time, then the title under them.
 - **Unread:** the 6 px `accent/text` dot in the left padding, as for a new assignment ("New" marker). Its accessible name is part of the row's: "Ada commented, WEB-42: Fix the login, unread, Dec 10, 2026, 9:00 AM".
 - **Header:** the title "Inbox" and, only while something is unread, the small text button "Mark all as read" (as "Mark all as seen" in My issues). No filter, no view switch.
 - **Empty:** "You're all caught up." (`empty/state`, no action).
@@ -289,6 +291,8 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 ### Cycle pages (#427)
 
 **No Figma frame exists for the cycle pages.** They are built from the project page (header, List | Board switch, filter bar, list and board) and the issue list's group header, and the build is what to accept or redraw.
+
+Below 768 px (#589) the header's breadcrumb drops "Cycles", below 400 px the team too, and below 360 px the progress (still read by a screen reader), so the cycle's own name stays readable.
 
 - **Sidebar:** under a team that has cycles on, "Current cycle" (`icon/refresh`) and "Cycles" (`icon/calendar-event`), indented one step like the projects, between the team row and its projects. "Current cycle" is the running cycle's page and is left out on a day no cycle runs; "Cycles" stays selected on the page of any cycle that is not the running one.
 - **Cycle page header (`h1`):** "Team / Cycles / Cycle 5", the team and "Cycles" as links in `text/tertiary`, then the dates ("Dec 14 – Dec 27", `text-small`, `text/tertiary`, hidden below `md`), "Current" in `accent/text` while the cycle runs and the progress "3/7" (`text-small`, `tabular-nums`) as on a project. A screen reader gets the sentence: "Cycle 5, Dec 14 – Dec 27, Current, 3 of 7 issues done". Right after it the List | Board switch, on the right Filter and Create issue, as a project's.

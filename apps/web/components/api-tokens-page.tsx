@@ -123,14 +123,17 @@ type DialogProps = {
   returnFocus: RefObject<HTMLElement | null>;
 };
 
-/** `Esc` and the scrim are ignored while the secret is shown: only "Done" closes it. */
+/**
+ * `Esc` and the scrim are ignored from the moment the token is being made until "Done": closing while it saves would
+ * leave a token whose secret nobody saw.
+ */
 function CreateTokenDialog({ open, onOpenChange, onCreated, returnFocus }: DialogProps) {
-  const revealing = useRef(false);
+  const locked = useRef(false);
   return (
     <Dialog.Root
       open={open}
       onOpenChange={(next, details) => {
-        if (!next && revealing.current) {
+        if (!next && locked.current) {
           details.cancel();
           return;
         }
@@ -148,9 +151,10 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, returnFocus }: Dialo
             levelThree,
             modalMotion,
             'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
-          <CreateTokenSteps revealing={revealing} onClose={() => onOpenChange(false)} onCreated={onCreated} />
+          <CreateTokenSteps locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -160,25 +164,26 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, returnFocus }: Dialo
 type Fresh = { token: ApiToken; secret: string };
 
 function CreateTokenSteps({
-  revealing,
+  locked,
   onClose,
   onCreated,
 }: {
-  revealing: RefObject<boolean>;
+  locked: RefObject<boolean>;
   onClose: () => void;
   onCreated: (token: ApiToken) => void;
 }) {
   // The only place the secret is kept. Unmounting the dialog drops it.
   const [fresh, setFresh] = useState<Fresh | null>(null);
   useEffect(() => {
-    revealing.current = fresh !== null;
+    locked.current = fresh !== null;
     return () => {
-      revealing.current = false;
+      locked.current = false;
     };
-  }, [fresh, revealing]);
+  }, [fresh, locked]);
   if (fresh) return <Reveal fresh={fresh} onDone={onClose} />;
   return (
     <CreateForm
+      locked={locked}
       onCancel={onClose}
       onCreated={(made) => {
         onCreated(made.token);
@@ -188,7 +193,15 @@ function CreateTokenSteps({
   );
 }
 
-function CreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (made: Fresh) => void }) {
+function CreateForm({
+  locked,
+  onCancel,
+  onCreated,
+}: {
+  locked: RefObject<boolean>;
+  onCancel: () => void;
+  onCreated: (made: Fresh) => void;
+}) {
   const [name, setName] = useState('');
   const [scope, setScope] = useState<ApiTokenScope>('read');
   const [expiry, setExpiry] = useState<ExpiryValue>('30');
@@ -208,6 +221,7 @@ function CreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: 
       return;
     }
     running.current = true;
+    locked.current = true;
     setBusy(true);
     setError(undefined);
     setNote(undefined);
@@ -216,6 +230,7 @@ function CreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: 
     running.current = false;
     setBusy(false);
     if (!answer.ok) {
+      locked.current = false;
       setNote(troubleText(answer.trouble, 'make the token'));
       return;
     }
@@ -382,7 +397,8 @@ function TokenList({
     );
   }
   return (
-    <div className="overflow-x-auto">
+    // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
+    <div className="relative overflow-x-auto">
       <table aria-label="Your tokens" className="w-full border-collapse text-left">
         <thead>
           <tr className="text-small-medium text-text-tertiary">

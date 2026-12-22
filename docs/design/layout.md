@@ -71,6 +71,7 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 | Collapse | Width 0, with a sidebar button (`icon/sidebar`) in the header. Hovering the left 8 px peeks the sidebar as a level-3 overlay. |
 | Shortcut | **`⌘\`** (`Ctrl \` on Windows and Linux) to show or hide. In the README shortcut table as "Toggle sidebar". |
 | Animation | 200 ms, `cubic-bezier(.2, .8, .2, 1)`; opacity only with reduced motion ([tokens](tokens.md#motion)). |
+| Many views, short window | Saved views, Team views and Teams scroll together between My issues and the footer, and Teams keeps at least 160 px. Each list of views is capped at 30 % of the window height (20 % below 768 px). In a window too short for that, the whole sidebar scrolls (#589). |
 
 ## Breakpoints (web)
 

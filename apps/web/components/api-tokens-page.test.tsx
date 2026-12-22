@@ -230,6 +230,35 @@ describe('ApiTokensPage', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
+    it('ignores Esc while the token is being made, so its secret is not lost', async () => {
+      const { user } = setup();
+      const box = await openDialog(user);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
+      let answer: (value: unknown) => void = () => {};
+      apiMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('dialog')).toBe(box);
+      answer({ token: token({ name: 'CI' }), secret: SECRET });
+      expect(((await within(box).findByRole('textbox', { name: 'Token' })) as HTMLInputElement).value).toBe(SECRET);
+    });
+
+    it('closes on Esc again after the server refused', async () => {
+      const { user } = setup();
+      const box = await openDialog(user);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
+      apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 409, code: 'conflict' }));
+      await user.click(within(box).getByRole('button', { name: 'Create token' }));
+      await within(box).findByRole('alert');
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
     it('ignores a click on the backdrop while the secret is shown', async () => {
       const { user } = setup();
       const box = await create(user, 'CI');

@@ -89,7 +89,7 @@ export function IssueSubIssues({ issue, workspace }: Props) {
   // Nothing yet: just the small button under the description (prototype), still a region for the form that opens.
   if (ids.length === 0 && !adding) {
     return (
-      <section aria-label="Sub-issues" className="flex items-center gap-8">
+      <section aria-label="Sub-issues" className="flex flex-wrap items-center gap-x-8 gap-y-20">
         {add}
       </section>
     );
@@ -97,7 +97,7 @@ export function IssueSubIssues({ issue, workspace }: Props) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <div className="flex items-center gap-8">
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-20">
         <h2 id={headingId} className="text-header-title text-text-primary">
           Sub-issues
         </h2>
@@ -109,7 +109,9 @@ export function IssueSubIssues({ issue, workspace }: Props) {
             <span className="sr-only">{progressLabel(progress)}</span>
           </>
         )}
-        {mayAdd && !adding && <span className="ml-auto flex items-center gap-8">{add}</span>}
+        {mayAdd && !adding && (
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-x-8 gap-y-20">{add}</span>
+        )}
       </div>
       {ids.length > 0 && (
         <ul className="m-0 flex list-none flex-col p-0">

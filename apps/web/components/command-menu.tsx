@@ -19,6 +19,7 @@ import { cx } from '../lib/cx';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
+import { IconButton } from './icon-button';
 import { Kbd } from './kbd';
 import { commandItemClass, levelThree, modalMotion, scrimClass } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
@@ -267,6 +268,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
               className="h-full min-w-0 flex-1 bg-transparent text-reading text-text-primary outline-none placeholder:text-text-tertiary"
             />
             <ShortcutKeys shortcut="close" aria-hidden />
+            {/* Phones have no `Esc`, and only a strip of scrim to tap. */}
+            <IconButton icon={IconX} label="Close" onClick={() => onOpenChange(false)} className="md:hidden" />
           </div>
 
           <div

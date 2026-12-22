@@ -11,7 +11,7 @@ export const SHELL_CACHE_PREFIX = 'thrustq-shell-';
 type RegisterOptions = {
   /** For tests. Defaults to `production`: development has hot reloading, which a kept page would fight. */
   enabled?: boolean;
-  container?: Pick<ServiceWorkerContainer, 'register' | 'ready'> | null;
+  container?: Pick<ServiceWorkerContainer, 'register' | 'ready' | 'controller' | 'oncontrollerchange'> | null;
   /** For tests. The page's address and what it loaded so far. */
   page?: () => { url: string; resources: readonly string[] };
 };
@@ -40,7 +40,8 @@ function browserContainer(): ServiceWorkerContainer | null {
 
 /**
  * Registers the worker, and once it is active tells it this page, so the first visit is kept too (a worker does not
- * see the files its own first page loaded). Call it for someone whose session is confirmed: the shell is for the signed-in.
+ * see the files its own first page loaded). A later worker that takes this tab over is told the same: the cache of a
+ * new build starts empty. Call it for someone whose session is confirmed: the shell is for the signed-in.
  * Returns whether it started.
  */
 export async function registerShellWorker({
@@ -49,12 +50,19 @@ export async function registerShellWorker({
   page = browserPage,
 }: RegisterOptions = {}): Promise<boolean> {
   if (!enabled || !container) return false;
+  let told: ServiceWorker | null = null;
+  const tell = (worker: ServiceWorker | null) => {
+    if (!worker || worker === told) return;
+    told = worker;
+    const { url, resources } = page();
+    worker.postMessage(warmMessage(url, resources, new URL(url).origin));
+  };
   try {
+    // Set before registering, which is what may bring a new worker.
+    container.oncontrollerchange = () => tell(container.controller);
     // `updateViaCache: 'none'`: the browser asks the server for the script on every check, so a new deploy is seen.
     await container.register('/sw.js', { scope: '/', updateViaCache: 'none' });
-    const { active } = await container.ready;
-    const { url, resources } = page();
-    active?.postMessage(warmMessage(url, resources, new URL(url).origin));
+    tell((await container.ready).active);
     return true;
   } catch {
     return false;

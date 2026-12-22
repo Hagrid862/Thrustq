@@ -14,11 +14,9 @@ type Board = typeof IssueBoard;
 export const RETRY_AFTER_MS: readonly number[] = [1_000, 5_000, 30_000];
 /** How long, at least, a retry the person asked for shows that it is trying: offline it fails at once. */
 const TRYING_MS = 400;
-/** How long the server has to answer before it counts as out of reach. */
-const SERVER_WAIT_MS = 5_000;
 
 const FAILED = "This couldn't be loaded.";
-const FAILED_AGAIN = "This still couldn't be loaded. Check your connection.";
+const FAILED_AGAIN = "This still couldn't be loaded. Check your connection, or reload the page.";
 
 let loaded: Board | undefined;
 let loading: Promise<void> | undefined;
@@ -75,16 +73,6 @@ export function keepLoadingIssueBoard(
   };
 }
 
-/** Whether the server answers for this address now. The shell worker leaves a `HEAD` alone, so it really asks. */
-async function serverAnswers() {
-  try {
-    const init = { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(SERVER_WAIT_MS) } as const;
-    return (await fetch(window.location.href, init)).ok;
-  } catch {
-    return false;
-  }
-}
-
 /** The board's one tab stop, or the switch that chose the board where it has no card. */
 function focusBoard() {
   const card = document.querySelector<HTMLElement>('[data-selection-item][tabindex="0"]');
@@ -94,8 +82,11 @@ function focusBoard() {
 /**
  * `IssueBoard`, loaded on demand. Once the code is there it renders in the same pass as before, so coming back from an
  * issue finds the selected card at once (F9). While it is on the way the list's skeleton shows. When it can't be fetched
- * the board's place says so, aloud too, and offers a reload; it keeps trying by itself, and the connection coming back
- * loads it. Nothing is lost either way: a board holds no text of its own.
+ * the board's place says so, aloud too, and offers to try again; it also keeps trying by itself, and the connection
+ * coming back loads it.
+ *
+ * It never reloads the page: the person may be typing in a dialog over it by the time an answer comes, and a reload
+ * would take the text. Where only a reload helps (a new build no longer has the old file), the message asks for one.
  */
 export function LazyIssueBoard(props: ComponentProps<Board>) {
   const [Loaded, setLoaded] = useState(() => loaded);
@@ -129,7 +120,7 @@ export function LazyIssueBoard(props: ComponentProps<Board>) {
     });
   }, [Loaded, arrived]);
 
-  // Said as it appears (WCAG 4.1.3). A retry that fails again says so from `reload`, each time it is asked for.
+  // Said as it appears (WCAG 4.1.3). A retry that fails again says so from `tryAgain`, each time it is asked for.
   const failed = failure !== null;
   useEffect(() => {
     if (failed) announce(FAILED);
@@ -141,34 +132,35 @@ export function LazyIssueBoard(props: ComponentProps<Board>) {
     restoreLostFocus(focusBoard);
   }, [Loaded]);
 
-  /**
-   * The code is asked for again first. Only if that fails and the server answers is the page reloaded, which gets past a
-   * file that a new build no longer has; a reload without the server would leave the page for another.
-   */
-  const reload = async () => {
+  /** The person asked: the code is fetched again, and they are told when that fails too. */
+  const tryAgain = async () => {
     if (trying) return;
     setTrying(true);
     const shown = new Promise((resolve) => setTimeout(resolve, TRYING_MS));
     try {
       await loadIssueBoard();
-      if (mounted.current) arrived();
     } catch {
       await shown;
-      const answers = await serverAnswers();
-      // The person may have gone to the list meanwhile: nothing is reloaded under them.
-      if (!mounted.current) return;
-      if (answers) return window.location.reload();
-      setTrying(false);
-      setFailure(FAILED_AGAIN);
-      announce(FAILED_AGAIN);
     }
+    if (!mounted.current) return;
+    // One of the retries of its own may have brought it while this one was failing.
+    if (loaded) return arrived();
+    setTrying(false);
+    setFailure(FAILED_AGAIN);
+    announce(FAILED_AGAIN);
   };
 
   if (Loaded) return <Loaded {...props} />;
   if (failure === null) return <SkeletonList />;
   return (
     <div ref={box} className="contents">
-      <EmptyState kind="load-error" sentence={failure} pending={trying} onReload={() => void reload()} />
+      <EmptyState
+        kind="load-error"
+        sentence={failure}
+        action="Try again"
+        pending={trying}
+        onReload={() => void tryAgain()}
+      />
     </div>
   );
 }

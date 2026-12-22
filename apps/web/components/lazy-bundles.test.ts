@@ -1,11 +1,13 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 // What is kept out of a page's first load (#609, docs/guides/performance.md, "Bundle budget"). A static import chain
 // from any page or layout would put it back, and the route budget has room enough to let that pass. So the chains are
-// followed here, from every file of `app/`, the way the build follows them: static imports, not `import()`.
+// followed here, from every file of `app/`, the way the build follows them: static imports and `require()`, not
+// `import()`.
 
 const root = path.join(import.meta.dirname, '..');
 const ISSUE_PAGE = 'app/(app)/[workspace]/issue/[issue]/page.tsx';
@@ -15,7 +17,17 @@ function staticImports(file: string): string[] {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
   const typesOnly = (elements: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>) =>
     elements.length > 0 && elements.every((element) => element.isTypeOnly);
-  return source.statements.flatMap((statement) => {
+  // `require()` is bundled like a static import, wherever in the file it is.
+  const required: string[] = [];
+  const findRequired = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require') {
+      const [specifier] = node.arguments;
+      if (specifier && ts.isStringLiteralLike(specifier)) required.push(specifier.text);
+    }
+    ts.forEachChild(node, findRequired);
+  };
+  findRequired(source);
+  const imported = source.statements.flatMap((statement) => {
     if (ts.isImportDeclaration(statement)) {
       const clause = statement.importClause;
       const named = clause?.namedBindings;
@@ -30,11 +42,14 @@ function staticImports(file: string): string[] {
     }
     return [];
   });
+  return [...imported, ...required];
 }
 
 const resolve = (from: string, specifier: string) => {
   const base = path.resolve(path.dirname(from), specifier);
-  return [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts'), path.join(base, 'index.tsx')].find(
+  // `./x.js` may be written for `x.ts`.
+  const bare = base.replace(/\.jsx?$/, '');
+  return [base, `${bare}.ts`, `${bare}.tsx`, path.join(base, 'index.ts'), path.join(base, 'index.tsx')].find(
     (candidate) => existsSync(candidate) && statSync(candidate).isFile(),
   );
 };
@@ -72,6 +87,18 @@ const bringing = (heavy: RegExp, except: readonly string[] = []) =>
 
 const renderer = /^(react-markdown|remark-gfm)$/;
 const dragLibrary = /^@dnd-kit\//;
+
+describe('the walk', () => {
+  it('reads `require()` and a `.js` name for a TypeScript file', () => {
+    const fixture = path.join(mkdtempSync(path.join(tmpdir(), 'lazy-bundles-')), 'a.ts');
+    writeFileSync(fixture, "export const b = () => require('./b.js');\nimport type { C } from './c';\n");
+    expect(staticImports(fixture)).toEqual(['./b.js']);
+    expect(resolve(path.join(root, 'components/x.ts'), './markdown.js')).toBe(
+      path.join(root, 'components/markdown.tsx'),
+    );
+    rmSync(path.dirname(fixture), { recursive: true });
+  });
+});
 
 describe('first load', () => {
   it('has the Markdown renderer only on the issue view', () => {

@@ -107,9 +107,9 @@ How that was checked (#142), by reading the code: `clientIp` (`apps/api/src/comm
 
 ### First syncs at once
 
-A first sync (a pull with no cursor) reads the whole workspace into memory and holds a database connection, so the API builds only a few at a time ([decision 57](../architecture/sync-protocol.md#decisions-made-here); figures in the [performance guide](performance.md#first-syncs-at-once)). The counts are per API instance. No variable is needed in production.
+A first sync (a pull with no cursor) reads the whole workspace into memory and holds a database connection, so the API builds only a few at a time ([decision 58](../architecture/sync-protocol.md#decisions-made-here); figures in the [performance guide](performance.md#first-syncs-at-once)). The counts are per API instance. No variable is needed in production.
 
-A `first_sync_cut` warning in the log is an answer cut off because its reader was too slow while others waited for room ([decision 57](../architecture/sync-protocol.md#decisions-made-here)). The client asks again.
+A `first_sync_cut` warning in the log is an answer cut off because its reader was too slow while others waited for room ([decision 58](../architecture/sync-protocol.md#decisions-made-here)). The client asks again.
 
 | Variable | Default | What it does |
 | --- | --- | --- |

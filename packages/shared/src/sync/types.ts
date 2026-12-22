@@ -20,8 +20,8 @@ export const uuid7Schema = z
 /** RFC 3339 in UTC with `Z` and exactly three fractional digits: `2026-12-08T09:00:00.000Z`. */
 export const timestampSchema = z.iso.datetime({ precision: 3 });
 
-/** `YYYY-MM-DD`, no time zone. */
-export const dateSchema = z.iso.date();
+/** `YYYY-MM-DD`, no time zone. From year 1: PostgreSQL's `date` has no year 0000. */
+export const dateSchema = z.iso.date().refine((value) => !value.startsWith('0000'), 'The year must be 0001 or later');
 
 /** Opaque. A client stores it and sends it back unchanged. */
 export const cursorSchema = z.string();

@@ -105,8 +105,70 @@ const errorContent = { 'application/json': { schema: { $ref: '#/components/schem
 const errorResponse = { description: 'Error. Every error has this body.', content: errorContent };
 const isErrorStatus = (status: string) => /^[45]\d\d$/.test(status);
 
+interface ResponseEntry {
+  description: string;
+  content?: unknown;
+  headers?: Record<string, { description: string; schema: { type: string } }>;
+}
+
+interface ContractOperation {
+  security?: Record<string, string[]>[];
+  parameters?: { name: string; in: string }[];
+  requestBody?: unknown;
+}
+
+const retryAfterHeader = { description: 'Seconds to wait before the next try', schema: { type: 'integer' } };
+const replayedHeader = {
+  description: '`true` when this is the stored result of an earlier request with the same `Idempotency-Key`',
+  schema: { type: 'string' },
+};
+
+/** What holds for every route of a kind, so no controller has to say it: who may call it and what the guards answer. */
+function completeResponses(operation: ContractOperation, responses: Record<string, ResponseEntry>) {
+  if (operation.security?.some((requirement) => 'public' in requirement)) {
+    operation.security = [];
+  } else {
+    operation.security ??= [{ session: [] }];
+    responses['401'] ??= { description: 'Not signed in, or the token is unknown, revoked or expired' };
+    responses['429'] ??= { description: 'Too many requests by this person. `Retry-After` says when.' };
+  }
+  const parameters = operation.parameters ?? [];
+  if (operation.requestBody || parameters.some((parameter) => parameter.in !== 'header')) {
+    responses['400'] ??= { description: 'The request is not valid' };
+  }
+  if (responses['429']) responses['429'].headers = { 'Retry-After': retryAfterHeader };
+  if (parameters.some((parameter) => parameter.name === 'Idempotency-Key')) {
+    // A success is replayed, and so is a refusal by a rule of the data.
+    for (const [status, response] of Object.entries(responses)) {
+      if (/^(2\d\d|400|403|404|409)$/.test(status)) response.headers = { 'Idempotent-Replayed': replayedHeader };
+    }
+  }
+}
+
 export function openApiDocument(app: INestApplication): OpenAPIObject {
-  const config = new DocumentBuilder().setTitle('Thrustq API').setVersion('0').build();
+  const config = new DocumentBuilder()
+    .setTitle('Thrustq API')
+    .setVersion('0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        // Swagger's default is JWT, which these are not.
+        bearerFormat: 'personal access token',
+        description: 'A personal access token (`tq_pat_…`). A route that writes needs a "Read and write" one.',
+      },
+      'apiToken',
+    )
+    .addCookieAuth(
+      '__Host-thrustq_session',
+      {
+        type: 'apiKey',
+        in: 'cookie',
+        description: 'The session of the web app (`thrustq_session` over plain http, on your own machine)',
+      },
+      'session',
+    )
+    .build();
   const document = SwaggerModule.createDocument(app, config, { standardSchemaConverter: strictConverter });
   document.components = {
     ...document.components,
@@ -128,7 +190,8 @@ export function openApiDocument(app: INestApplication): OpenAPIObject {
     for (const operation of Object.values(path)) {
       if (operation && typeof operation === 'object' && 'responses' in operation) {
         if ('requestBody' in operation) refNamed((operation.requestBody as { content?: unknown }).content);
-        const responses = operation.responses as Record<string, { content?: unknown }>;
+        const responses = operation.responses as Record<string, ResponseEntry>;
+        completeResponses(operation as ContractOperation, responses);
         for (const response of Object.values(responses)) refNamed(response.content);
         // The error filter answers every error with ApiError, so a declared error status gets that body too.
         for (const [status, response] of Object.entries(responses)) {

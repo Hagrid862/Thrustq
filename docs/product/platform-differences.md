@@ -74,7 +74,7 @@ Display rule (glossary): keys are shown as keycaps, `⌘` on Apple platforms, `C
 | App icon badge with the new-assignment count | — | — | Dock badge | Home Screen badge | Later |
 | Push notification on assignment | — | — | Yes (APNs) | Yes (APNs) | Later |
 | Web push | — | Only for web apps added to the Home Screen (iOS 16.4+) | — | — | Later, optional (not planned) |
-| Email notifications | — | — | — | — | Never in MVP (D7, D25: email only for sign-in and invitations) |
+| Email notifications | Yes | Yes | — | — | Post-MVP (P11): a digest, per type. The MVP had none (D7, D25) |
 | Widgets (My issues, counts) | — | — | Desktop widget | Home and Lock Screen widgets | Later |
 
 ## System integrations
@@ -110,7 +110,7 @@ Same model on every platform (ADR 0002): a full local copy of what you can see, 
 
 | Topic | Web desktop / phone | macOS app | iOS app | When |
 | --- | --- | --- | --- | --- |
-| Local store | IndexedDB (or the spike's engine) | SQLite | SQLite | MVP web, later native |
+| Local store | IndexedDB (Dexie) | SQLite | SQLite | MVP web, later native |
 | Several tabs or windows | Tabs share one store; one tab syncs for all (e.g. Web Locks) | One app process, one sync client for all windows | One sync client | MVP |
 | "Visible" for polling | Tab visible | App active (any window) | App in the foreground | MVP web, later native |
 | Background sync | None | While running, even in the background | **Best effort only.** iOS decides when background refresh runs, and may not run it for rarely used apps. Sync on launch and foreground; later silent push can trigger a pull. | Later |

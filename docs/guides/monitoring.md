@@ -1,6 +1,6 @@
 # Monitoring
 
-> Issue: [#143](https://github.com/Hagrid862/Thrustq/issues/143). Production: [setup](setup.md), [backups](backups.md).
+> Issue: [#143](https://github.com/Hagrid862/Thrustq/issues/143). Production: [setup](setup.md), [backups](backups.md). This page describes the setup; what is still to be turned on in production is in [needs-nikodem](../needs-nikodem.md#143-turn-on-monitoring).
 
 ## Error tracking
 

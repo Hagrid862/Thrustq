@@ -15,6 +15,7 @@ import {
   uniqueList,
   uuidSchema,
 } from './sync/types.js';
+import { isStorableText } from './text.js';
 
 // The HTTP endpoints for issues (#405, epic #403): plain request and response for an API token, an agent or a script,
 // next to the sync protocol that the web app uses. Every write is one mutation of the registry (`sync/mutations.ts`)
@@ -288,6 +289,7 @@ const searchText = z
   .trim()
   .min(1)
   .max(ISSUE_API_QUERY_MAX_LENGTH)
+  .refine(isStorableText, 'Must be Unicode text without U+0000')
   .refine((text) => text.split(/\s+/).length <= ISSUE_API_QUERY_MAX_WORDS, {
     message: `Use at most ${ISSUE_API_QUERY_MAX_WORDS} words`,
   });

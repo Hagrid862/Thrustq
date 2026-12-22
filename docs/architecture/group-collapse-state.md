@@ -26,7 +26,7 @@ A library or a hosted preference service would be more than a table with three c
 | --- | --- | --- |
 | `id` | `uuid` | The primary key. Every synced row has one `id` (the wire and the change log name rows by it) |
 | `workspace_id` | `uuid` | References `workspace`. Every change names a workspace. With one workspace per person (D13) it is the account's setting |
-| `user_id` | `uuid` | References `user`, `ON DELETE RESTRICT` like every other table, not cascade |
+| `user_id` | `uuid` | References `user`, `ON DELETE RESTRICT`, not cascade |
 | `status` | `text` | A value of `issueStatusSchema` |
 | `collapsed` | `boolean` | |
 

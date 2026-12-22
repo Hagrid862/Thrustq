@@ -3,6 +3,7 @@
  * someone else signing in after a `401`. Sending the queue first, when online, is the caller's business.
  */
 import { Dexie } from 'dexie';
+import { clearJournals } from './journal';
 import { isLocalDatabaseName, localDatabaseName, parseLocalDatabaseName } from './schema';
 
 export type LocalDatabaseRef = { name: string; userId: string; workspaceId: string };
@@ -21,7 +22,9 @@ export async function listLocalDatabases(): Promise<LocalDatabaseRef[]> {
  * connections to it close: Dexie closes on another connection's delete.
  */
 export async function deleteLocalDatabase(userId: string, workspaceId: string): Promise<void> {
-  await Dexie.delete(localDatabaseName(userId, workspaceId));
+  const name = localDatabaseName(userId, workspaceId);
+  await Dexie.delete(name);
+  clearJournals((database) => database !== name);
 }
 
 /**
@@ -31,12 +34,11 @@ export async function deleteLocalDatabase(userId: string, workspaceId: string): 
  */
 export async function deleteAllLocalDatabases(keep?: (database: LocalDatabaseRef) => boolean): Promise<void> {
   const names = (await Dexie.getDatabaseNames()).filter(isLocalDatabaseName);
-  await Promise.all(
-    names
-      .filter((name) => {
-        const parsed = parseLocalDatabaseName(name);
-        return !(keep && parsed && keep({ name, ...parsed }));
-      })
-      .map((name) => Dexie.delete(name)),
-  );
+  const kept = (name: string) => {
+    const parsed = parseLocalDatabaseName(name);
+    return Boolean(keep && parsed && keep({ name, ...parsed }));
+  };
+  await Promise.all(names.filter((name) => !kept(name)).map((name) => Dexie.delete(name)));
+  // By the copies' own names: also those of a database the browser no longer has.
+  clearJournals(kept);
 }

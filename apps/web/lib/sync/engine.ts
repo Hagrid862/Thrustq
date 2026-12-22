@@ -15,6 +15,7 @@
 import {
   type MutationArgs,
   type MutationDefinition,
+  type MutationEnvelope,
   type MutationName,
   type MutationResultEntry,
   type MutatorContext,
@@ -39,8 +40,12 @@ import {
   descriptionSaveOf,
   ENTITY_TABLES,
   enqueueMutation,
+  forgetDraft,
+  forgetMutations,
   getResultMark,
   getSyncState,
+  journalDraft,
+  journalMutation,
   type LocalDatabase,
   type PullChanges,
   pendingMutations,
@@ -50,6 +55,7 @@ import {
   readDrafts,
   readQueue,
   recordPushResults,
+  recoverJournal,
   removeMutations,
   resetConfirmedCopy,
   type SyncState,
@@ -284,6 +290,10 @@ export class SyncEngine {
   private readonly abort = new AbortController();
   private readonly localLayers = new Map<string, LocalLayer>();
   private readonly draftStore = new DraftStore();
+  /** Mutations whose queue write this tab is waiting for: their journal copy is not left over. */
+  private readonly writing = new Set<string>();
+  /** Another tab deleted the database (sign-out, removal): nothing of this person is written beside it any more. */
+  private databaseDeleted = false;
   private readonly environment: SyncEnvironment;
   private inFlight: Promise<PushOutcome> | null = null;
   private pushAgain = false;
@@ -324,6 +334,9 @@ export class SyncEngine {
     this.lockName = syncLockName(options.db.name);
     this.environment = options.environment ?? browserEnvironment();
     this.status = new SyncStatusTracker({ online: this.environment.isOnline() });
+    options.db.on('versionchange', (event) => {
+      if (event.newVersion === null) this.databaseDeleted = true;
+    });
   }
 
   /** The sync status the UI shows (`useSyncStatus`). The same object until it changes. */
@@ -347,6 +360,8 @@ export class SyncEngine {
    * first round of `start()`, once the app knows who is signed in.
    */
   async load(): Promise<void> {
+    // What the last page showed but IndexedDB may not have (#566) goes in first, so the first read has it.
+    await this.recoverLeftBehind();
     const readAt = ++this.epoch;
     const state = await loadStore(this.store, this.db, (queue) => this.layersOf(queue, readAt));
     this.storeState = stateKey(state);
@@ -374,11 +389,14 @@ export class SyncEngine {
     // The page sees it at once (a click on Use mine right after leaving the field reads it); the table keeps up in
     // order, since Dexie runs transactions on one table in the order they were made.
     this.draftStore.set(next);
+    if (!this.databaseDeleted) journalDraft(this.db.name, next);
     await this.db.drafts.put(next);
+    forgetDraft(this.db.name, issueId, next);
   }
 
   /** Discard: the person gives their version up. */
   async discardDraft(issueId: string): Promise<void> {
+    forgetDraft(this.db.name, issueId);
     await this.db.drafts.delete(issueId);
     this.draftStore.remove([issueId]);
   }
@@ -456,8 +474,9 @@ export class SyncEngine {
   /**
    * Validates the arguments with the shared schema (a `ZodError` for bad ones: a bug in the caller), applies an
    * offline mutation to the store at once, before the first `await`, then stores it in the queue and schedules a
-   * push. An online mutation is only queued: its effect arrives with the pull after its result. If the queue write
-   * fails, the optimistic change is rolled back and the error rethrown.
+   * push. A synchronous copy covers the time until the queue has it (`journal.ts`). An online mutation is only queued:
+   * its effect arrives with the pull after its result. If the queue write fails, the optimistic change is rolled back
+   * and the error rethrown.
    */
   async mutate<N extends MutationName>(
     name: N,
@@ -482,9 +501,10 @@ export class SyncEngine {
       waiter.resolve = resolve;
     });
     this.waiters.set(mutationId, waiter);
+    const { consumeDraft } = options;
+    this.journal({ mutation_id: mutationId, name, args: parsed }, consumeDraft);
 
     try {
-      const { consumeDraft } = options;
       if (consumeDraft === undefined) {
         await enqueueMutation(this.db, { mutation_id: mutationId, name, args: parsed });
       } else {
@@ -495,12 +515,15 @@ export class SyncEngine {
         });
       }
     } catch (error) {
+      this.writeFailed([mutationId]);
       this.waiters.delete(mutationId);
       this.layerStates.delete(mutationId);
       this.localLayers.delete(mutationId);
       if (layer) this.store.batch((tx) => tx.removeLayers([mutationId]));
       throw error;
     }
+    this.written([mutationId]);
+    if (consumeDraft !== undefined) forgetDraft(this.db.name, consumeDraft);
     const enqueuedAt = ++this.epoch;
     waiter.enqueuedAt = enqueuedAt;
     if (local) local.enqueuedAt = enqueuedAt;
@@ -548,6 +571,9 @@ export class SyncEngine {
       this.waiters.set(mutationId, waiter);
       return { mutationId, settled };
     });
+    for (const { name, parsed, mutationId } of prepared) {
+      this.journal({ mutation_id: mutationId, name, args: parsed });
+    }
 
     try {
       const { db } = this;
@@ -558,6 +584,7 @@ export class SyncEngine {
       });
     } catch (error) {
       const ids = prepared.map(({ mutationId }) => mutationId);
+      this.writeFailed(ids);
       for (const mutationId of ids) {
         this.waiters.delete(mutationId);
         this.layerStates.delete(mutationId);
@@ -566,6 +593,7 @@ export class SyncEngine {
       if (locals.length > 0) this.store.batch((tx) => tx.removeLayers(ids));
       throw error;
     }
+    this.written(prepared.map(({ mutationId }) => mutationId));
     const enqueuedAt = ++this.epoch;
     for (const { mutationId } of prepared) {
       const waiter = this.waiters.get(mutationId);
@@ -576,6 +604,35 @@ export class SyncEngine {
     this.status.update({ pending: this.status.inputsNow.pending + prepared.length });
     this.schedulePush();
     return handles;
+  }
+
+  /** The synchronous copy of a mutation, until the queue has it (#566). Before the first `await` of the caller. */
+  private journal(envelope: MutationEnvelope, consumeDraft?: string): void {
+    this.writing.add(envelope.mutation_id);
+    if (!this.databaseDeleted) journalMutation(this.db.name, envelope, consumeDraft);
+  }
+
+  /** The queue has these: their journal copies go. */
+  private written(mutationIds: readonly string[]): void {
+    for (const mutationId of mutationIds) this.writing.delete(mutationId);
+    forgetMutations(this.db.name, mutationIds);
+  }
+
+  /**
+   * The queue write failed and the caller tells the person, so the copies go too: nothing comes back after that. On a
+   * closed engine nobody is told, so they stay for the next page.
+   */
+  private writeFailed(mutationIds: readonly string[]): void {
+    if (!this.closed) this.written(mutationIds);
+  }
+
+  /** Never fails the caller: what can't be moved stays where it is for the next time. */
+  private async recoverLeftBehind(): Promise<void> {
+    try {
+      await recoverJournal(this.db, this.writing);
+    } catch (error) {
+      safeReportError(error);
+    }
   }
 
   /**
@@ -908,7 +965,9 @@ export class SyncEngine {
   /** A purge took an issue away: its draft goes too, nothing of it stays on this device (ADR 0002, Access loss). */
   private async pruneDraftsOfLostIssues(): Promise<void> {
     try {
-      this.draftStore.remove(await pruneDrafts(this.db));
+      const gone = await pruneDrafts(this.db);
+      for (const issueId of gone) forgetDraft(this.db.name, issueId);
+      this.draftStore.remove(gone);
     } catch (error) {
       safeReportError(error);
     }
@@ -1077,6 +1136,8 @@ export class SyncEngine {
   }
 
   private async pushPending(progress: PushProgress): Promise<PushOutcome> {
+    // A tab closed while this one stayed open may have left a change behind: it goes out with this push.
+    if (!this.closed && !this.stopped && !this.upgradeRequired) await this.recoverLeftBehind();
     for (;;) {
       const { batches } = progress;
       if (this.closed || this.stopped) return { status: 'closed', batches };

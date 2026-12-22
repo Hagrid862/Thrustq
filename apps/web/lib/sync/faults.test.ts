@@ -1,5 +1,5 @@
 // Fault injection on the web sync engine (ADR 0002, Testing; #209): dropped requests, duplicated pushes, out-of-order
-// responses and a tab closed in the middle of a push. Each fault is injected between the engine and a small in-memory
+// responses, a tab closed in the middle of a push and a page gone before IndexedDB has a change (#566). Each fault is injected between the engine and a small in-memory
 // server that keeps the protocol's promises (`model-server.ts`); after it, the engine syncs over a good connection and
 // the local copy must converge to the server: the confirmed copy in IndexedDB, the one in the store and the view the
 // person sees all equal what the server holds and the person may see, the queue is empty, and every mutation ran on
@@ -11,8 +11,16 @@
 // `SYNC_FAULT_TRACE=1` prints every step. CI runs the defaults, so its seeds are fixed.
 import type { PullRequest, PushRequest } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSyncState, type LocalDatabase, openLocalDatabase, readQueue, recordPushResults, uuid7 } from '../local-db';
-import { ANA, id, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
+import {
+  deleteAllLocalDatabases,
+  getSyncState,
+  type LocalDatabase,
+  openLocalDatabase,
+  readQueue,
+  recordPushResults,
+  uuid7,
+} from '../local-db';
+import { ANA, id, memoryStorage, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { readConfirmedRows } from '../store/load';
 import { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
@@ -167,6 +175,17 @@ const closeTabDuringRequest =
     throw dropped();
   };
 
+/**
+ * The page is about to go before IndexedDB has what it writes next: those writes never finish and nothing of them
+ * lands. What was written synchronously (`localStorage`) stays, as it does over a reload or a closed tab.
+ */
+function loseWrites(tab: Tab): void {
+  const never = (() => new Promise<never>(() => {})) as never;
+  vi.spyOn(tab.db.queue, 'add').mockImplementation(never);
+  vi.spyOn(tab.db.drafts, 'put').mockImplementation(never);
+  vi.spyOn(tab.db, 'transaction').mockImplementation(never);
+}
+
 // --- Looking at the result ---
 
 type Rows = Record<string, Record<string, unknown>[]>;
@@ -249,6 +268,7 @@ describe('fault injection on the web sync engine', () => {
 
   beforeEach(() => {
     useFreshIndexedDb();
+    vi.stubGlobal('localStorage', memoryStorage());
     server = seedServer();
     network = new Network(server);
     rollbacks = [];
@@ -531,6 +551,135 @@ describe('fault injection on the web sync engine', () => {
     });
   });
 
+  describe('a page gone before IndexedDB has the write (#566)', () => {
+    it('keeps a change the person saw, and sends it once', async () => {
+      const tab = await syncedTab();
+      loseWrites(tab);
+      void tab.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+      expect(tab.store.row('issue', ISSUE)?.status, 'on screen').toBe('done');
+      closeTab(tab);
+
+      const reopened = await openTab(network);
+      expect(reopened.store.row('issue', ISSUE)?.status, 'still there after the reload').toBe('done');
+      expect(await readQueue(reopened.db)).toMatchObject([{ name: 'issue.set_status', state: 'pending' }]);
+      await settle(reopened, network, server);
+      expect(server.runs.size).toBe(1);
+      expectRunAtMostOnce(server, 'a lost write');
+      await expectConverged(reopened, server, 'after the lost write');
+    });
+
+    it('keeps several changes and a bulk edit in the order they were made', async () => {
+      const tab = await syncedTab();
+      const issueId = uuid7();
+      loseWrites(tab);
+      void tab.engine.mutate('issue.create', { id: issueId, project_id: WEB, title: 'Made as the tab closed' });
+      void tab.engine.mutate('comment.create', { id: id('e6'), issue_id: issueId, body: 'And a comment' });
+      void tab.engine.mutateMany([
+        { name: 'issue.set_priority', args: { issue_id: ISSUE, priority: 'high' } },
+        { name: 'issue.set_priority', args: { issue_id: OTHER, priority: 'high' } },
+      ]);
+      void tab.engine.mutate('issue.set_priority', { issue_id: ISSUE, priority: 'low' });
+      closeTab(tab);
+
+      const reopened = await openTab(network);
+      expect((await readQueue(reopened.db)).map((entry) => entry.name)).toEqual([
+        'issue.create',
+        'comment.create',
+        'issue.set_priority',
+        'issue.set_priority',
+        'issue.set_priority',
+      ]);
+      await settle(reopened, network, server);
+      expect(server.runs.size).toBe(5);
+      expect(reopened.store.row('issue', ISSUE)?.priority).toBe('low');
+      expect(rollbacks).toEqual([]);
+      await expectConverged(reopened, server, 'after the lost writes');
+    });
+
+    it('lets a tab that is already open send it, before what is done there next', async () => {
+      const closing = await syncedTab();
+      const other = await openTab(network);
+      loseWrites(closing);
+      void closing.engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'From the closed tab' });
+      closeTab(closing);
+
+      // The person is back in the other tab: the focus runs a round.
+      await other.engine.push();
+      await other.engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Typed afterwards' });
+      await settle(other, network, server);
+      expect(server.runs.size).toBe(2);
+      expect(other.store.row('issue', ISSUE)?.title).toBe('Typed afterwards');
+      await expectConverged(other, server, 'the tab that stayed');
+    });
+
+    it('does not queue twice what IndexedDB did get before the page went', async () => {
+      const tab = await syncedTab();
+      // The page goes between the commit and the cleanup that follows it.
+      vi.spyOn(localStorage, 'removeItem').mockImplementationOnce(() => {});
+      const { mutationId } = await tab.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+      closeTab(tab);
+
+      const reopened = await openTab(network);
+      expect(await readQueue(reopened.db)).toMatchObject([{ mutation_id: mutationId }]);
+      await settle(reopened, network, server);
+      expect(server.runs.get(mutationId)).toBe(1);
+      expect(localStorage.length, 'nothing left behind').toBe(0);
+    });
+
+    it('brings nothing back that the person was told was not saved', async () => {
+      const tab = await syncedTab();
+      vi.spyOn(tab.db.queue, 'add').mockImplementation((() => Promise.reject(new Error('Quota exceeded'))) as never);
+      await expect(tab.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' })).rejects.toThrow('Quota');
+      closeTab(tab);
+
+      const reopened = await openTab(network);
+      expect(await readQueue(reopened.db)).toEqual([]);
+      expect(reopened.store.row('issue', ISSUE)?.status).not.toBe('done');
+    });
+
+    it('writes nothing outside the database once another tab has deleted it', async () => {
+      const tab = await syncedTab();
+      await deleteAllLocalDatabases();
+      // The sign-in page replaces this one and its description field hands over its text on the way out.
+      loseWrites(tab);
+      void tab.engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Typed before signing out elsewhere' });
+      expect(localStorage.length).toBe(0);
+    });
+
+    /** A description save the server refused: the person's text is a draft. */
+    async function draftedTab(): Promise<Tab> {
+      const tab = await syncedTab();
+      await tab.engine.mutate('issue.set_description', { issue_id: ISSUE, description: 'Mine', base_version: 0 });
+      server.edit('issue.set_description', { issue_id: ISSUE, description: 'Ben was first', base_version: 0 });
+      await settle(tab, network, server);
+      expect(tab.engine.getDraft(ISSUE)?.text).toBe('Mine');
+      return tab;
+    }
+
+    it('keeps what was typed into a description draft', async () => {
+      const tab = await draftedTab();
+      loseWrites(tab);
+      void tab.engine.editDraft(ISSUE, 'Mine, and more');
+      closeTab(tab);
+
+      const reopened = await openTab(network);
+      expect(reopened.engine.getDraft(ISSUE)?.text).toBe('Mine, and more');
+    });
+
+    it('keeps a draft sent with "use mine" as a queued save', async () => {
+      const tab = await draftedTab();
+      loseWrites(tab);
+      void tab.engine.sendDraft(ISSUE, 1);
+      closeTab(tab);
+
+      const reopened = await openTab(network);
+      expect(reopened.engine.getDraft(ISSUE)).toBeUndefined();
+      await settle(reopened, network, server);
+      expect(reopened.store.row('issue', ISSUE)?.description).toBe('Mine');
+      await expectConverged(reopened, server, 'after using mine');
+    });
+  });
+
   describe('faults with other people and access changes', () => {
     it('purges a project lost while the push was in flight and drops what was queued for it', async () => {
       const tab = await syncedTab();
@@ -623,6 +772,7 @@ function random(seed: number) {
 describe('chaos', () => {
   beforeEach(() => {
     useFreshIndexedDb();
+    vi.stubGlobal('localStorage', memoryStorage());
     rollbacks = [];
   });
   afterEach(() => {
@@ -631,6 +781,7 @@ describe('chaos', () => {
       tab.db.close();
     }
     tabs = [];
+    vi.unstubAllGlobals();
   });
 
   it.each(SEEDS)('converges for seed %i', { timeout: 60_000 }, async (seed) => {
@@ -642,8 +793,13 @@ describe('chaos', () => {
     const open: Tab[] = [];
     const note = (line: string) => trace.push(`${String(trace.length + 1).padStart(3)}  ${line}`);
 
+    let newest = '';
+    const newMutationId = () => {
+      newest = rng.uuid7();
+      return newest;
+    };
     const open1 = async () => {
-      const tab = await openTab(network, { lock: noLock, newMutationId: rng.uuid7 });
+      const tab = await openTab(network, { lock: noLock, newMutationId });
       open.push(tab);
       return tab;
     };
@@ -672,7 +828,9 @@ describe('chaos', () => {
       ]);
 
     const issues = (tab: Tab) => [...tab.store.visible.issue.values()];
-    const mutate = async (tab: Tab) => {
+    /** `gone`: the page goes before the queue write, so the change is only what was on screen. */
+    const mutate = async (tab: Tab, gone = false) => {
+      if (gone) loseWrites(tab);
       const issue = rng.pick(issues(tab));
       const comments = [...tab.store.visible.comment.values()].filter((row) => row.author_id === ANA);
       const op = rng.weighted([
@@ -686,7 +844,7 @@ describe('chaos', () => {
         [2, 'delete'],
       ] as const);
       const done = async (name: string, handle: Promise<{ mutationId: string }>, issueId?: string) => {
-        const { mutationId } = await handle;
+        const { mutationId } = gone ? { mutationId: newest } : await handle;
         made.push({ id: mutationId, name, step: trace.length + 1, issueId });
         note(`mutate ${name} ${mutationId.slice(0, 8)}`);
       };
@@ -787,10 +945,15 @@ describe('chaos', () => {
           [3, 'late pull'],
           [3, 'open a second tab'],
           [2, 'reload'],
+          [4, 'a change as the tab closes'],
         ] as const);
         const tab = rng.pick(open) as Tab;
         if (kind === 'mutate') await mutate(tab);
-        else if (kind === 'remote') remote();
+        else if (kind === 'a change as the tab closes') {
+          await mutate(tab, true);
+          close1(tab);
+          note('  the tab closed before the write');
+        } else if (kind === 'remote') remote();
         else if (kind === 'access') {
           const visible = !server.visibleRows().get('project')?.has(SEC);
           server.setVisible(SEC, visible);

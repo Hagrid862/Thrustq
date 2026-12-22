@@ -36,11 +36,34 @@ export async function expectSynced(page: Page): Promise<void> {
 
 /**
  * Waits until `count` changes that the server has not applied are stored in the queue on this device. A change shows on
- * the page at once and is written to IndexedDB after that, so a reload or a closed tab right after the change can
- * cancel the write. Call this before either.
+ * the page at once and is written to IndexedDB after that. A reload or a closed tab in between keeps it (#566, see
+ * `holdQueueWrites`), but call this first where the test is about what is in the queue.
  */
 export async function expectQueued(page: Page, count: number): Promise<void> {
   await expect.poll(() => page.evaluate(countUnsent)).toBe(count);
+}
+
+/**
+ * Keeps the app's queue writes waiting until the page goes, as a long pull does for a while: a transaction of our own
+ * over the queue that never ends. A change made now shows on the page and is not in IndexedDB.
+ */
+export async function holdQueueWrites(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (const { name } of await indexedDB.databases()) {
+      if (!name) continue;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      if (!db.objectStoreNames.contains('queue')) continue;
+      const queue = db.transaction('queue', 'readwrite').objectStore('queue');
+      const spin = () => {
+        queue.count().onsuccess = spin;
+      };
+      spin();
+    }
+  });
 }
 
 async function countUnsent(): Promise<number> {

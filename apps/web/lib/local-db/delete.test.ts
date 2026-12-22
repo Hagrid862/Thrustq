@@ -1,13 +1,24 @@
 import { Dexie } from 'dexie';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyPullChanges } from './confirmed-copy';
 import { deleteAllLocalDatabases, deleteLocalDatabase, listLocalDatabases } from './delete';
+import { journaledMutationIds, journalMutation } from './journal';
 import { openLocalDatabase } from './open';
 import { enqueueMutation } from './queue';
-import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from './testing';
+import { ANA, BEN, id, memoryStorage, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from './testing';
 import { uuid7 } from './uuid7';
 
 const OTHER_WORKSPACE = id('2');
+
+const databaseOf = (userId: string, workspaceId: string) => `thrustq:${userId}:${workspaceId}`;
+
+/** Something a closed page left in `localStorage` for a database (`journal.ts`). */
+function leftBehind(userId: string, workspaceId: string) {
+  journalMutation(databaseOf(userId, workspaceId), { mutation_id: uuid7(), name: 'comment.create', args: {} });
+}
+
+const hasLeftBehind = (userId: string, workspaceId: string) =>
+  journaledMutationIds(databaseOf(userId, workspaceId)).length > 0;
 
 /** Every database name on the origin, straight from IndexedDB. */
 async function databaseNames(): Promise<string[]> {
@@ -23,7 +34,11 @@ async function filledDatabase(userId: string, workspaceId: string) {
 
 describe('deleting local databases', () => {
   beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage());
     useFreshIndexedDb();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('lists the databases by person and workspace', async () => {
@@ -67,6 +82,26 @@ describe('deleting local databases', () => {
     await filledDatabase(BEN, WORKSPACE);
     await deleteAllLocalDatabases((database) => database.userId === BEN);
     expect(await databaseNames()).toEqual([`thrustq:${BEN}:${WORKSPACE}`]);
+  });
+
+  it('deletes what a closed page left in localStorage with the database it belongs to', async () => {
+    await filledDatabase(ANA, WORKSPACE);
+    await filledDatabase(ANA, OTHER_WORKSPACE);
+    leftBehind(ANA, WORKSPACE);
+    leftBehind(ANA, OTHER_WORKSPACE);
+    // Also of a database the browser no longer has.
+    leftBehind(BEN, WORKSPACE);
+
+    await deleteLocalDatabase(ANA, WORKSPACE);
+    expect(hasLeftBehind(ANA, WORKSPACE)).toBe(false);
+    expect(hasLeftBehind(ANA, OTHER_WORKSPACE)).toBe(true);
+
+    await deleteAllLocalDatabases((database) => database.userId === ANA);
+    expect(hasLeftBehind(ANA, OTHER_WORKSPACE)).toBe(true);
+    expect(hasLeftBehind(BEN, WORKSPACE)).toBe(false);
+
+    await deleteAllLocalDatabases();
+    expect(localStorage.length).toBe(0);
   });
 
   it('deletes one workspace of one person, queue included', async () => {

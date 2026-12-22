@@ -725,6 +725,7 @@ Everything a client must do for the guarantees to hold. The web engine (#164–#
 - **Push** sends the `pending` entries, oldest first, at most 100 at a time, and at most one `issue.set_description` per issue ([why](#description-saves-and-drafts)). `applied` entries are never sent.
 - An `applied` entry stays in the queue, still replayed on top of the confirmed copy, until a pull **sent after its result arrived** has been applied. That pull contains its effect, so removing it then causes no flicker and replays nothing twice.
 - Entries are applied to the view in queue order; replaying an entry must be a pure function of the view and the entry, so a client rebuilds the same view every time.
+- **A change that shows before it is stored must survive the app going away in between.** The web client's IndexedDB write is asynchronous and can wait behind a pull's transaction, so in the same step that shows the change it also writes the envelope (and the text of a description draft) synchronously to `localStorage`, removes that copy once the write committed, and moves what a page left behind into the queue on the next start and before a push (`apps/web/lib/local-db/journal.ts`). The copy is deleted with its database. It is best effort: nothing is kept where storage is blocked or full, and a browser or device crash can lose it.
 
 ### Description saves and drafts
 

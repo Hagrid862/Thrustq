@@ -9,6 +9,15 @@ export {
 } from './confirmed-copy';
 export { deleteAllLocalDatabases, deleteLocalDatabase, type LocalDatabaseRef, listLocalDatabases } from './delete';
 export { deleteDraft, descriptionSaveOf, pruneDrafts, putDraft, readDraft, readDrafts } from './drafts';
+export {
+  clearJournals,
+  forgetDraft,
+  forgetMutations,
+  journalDraft,
+  journaledMutationIds,
+  journalMutation,
+  recoverJournal,
+} from './journal';
 export { type LocalDatabaseStatus, type OpenedLocalDatabase, openLocalDatabase } from './open';
 export {
   enqueueMutation,

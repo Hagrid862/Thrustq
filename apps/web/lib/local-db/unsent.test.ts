@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { journalMutation } from './journal';
 import { openLocalDatabase } from './open';
 import { enqueueMutation, markMutationApplied } from './queue';
-import { ANA, BEN, id, useFreshIndexedDb, WORKSPACE } from './testing';
+import { ANA, BEN, id, memoryStorage, useFreshIndexedDb, WORKSPACE } from './testing';
 import { countUnsentChanges } from './unsent';
 import { uuid7 } from './uuid7';
 
@@ -19,7 +20,11 @@ async function queue(userId: string, workspaceId: string, pending: number, appli
 
 describe('countUnsentChanges', () => {
   beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage());
     useFreshIndexedDb();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('counts nothing when there is no local database', async () => {
@@ -31,6 +36,16 @@ describe('countUnsentChanges', () => {
     await queue(ANA, OTHER_WORKSPACE, 1);
     await queue(BEN, WORKSPACE, 0, 4);
     expect(await countUnsentChanges()).toBe(3);
+  });
+
+  it('counts a change a closed page left outside the queue, once', async () => {
+    await queue(ANA, WORKSPACE, 1);
+    const { db } = await openLocalDatabase(ANA, WORKSPACE);
+    const [queued] = await db.queue.toArray();
+    journalMutation(db.name, { mutation_id: queued?.mutation_id as string, name: 'issue.set_title', args: {} });
+    journalMutation(db.name, { mutation_id: uuid7(), name: 'comment.create', args: {} });
+    db.close();
+    expect(await countUnsentChanges()).toBe(2);
   });
 
   it('leaves the databases as they were', async () => {

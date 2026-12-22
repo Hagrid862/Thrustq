@@ -448,6 +448,7 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `db-backup` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. |
 | `db-backup` | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | **you** | The R2 bucket the dumps go to ([backups](backups.md#variables-of-the-db-backup-service)). Required. |
 | `db-backup` | `BACKUP_AGE_RECIPIENT`, `BACKUP_ALLOW_UNENCRYPTED` | **you** | Encrypt the dump, or say plain text is fine. One of them is required. |
+| `db-backup` | `BACKUP_MONITOR_URL` | **you** | Optional: the check-in URL of the cron monitor in Sentry ([Monitoring](monitoring.md#backup-monitor)). Without it a failed or missing backup sends nothing. |
 | `db-backup` | `R2_ENDPOINT`, `BACKUP_PREFIX` | nobody | Optional. The endpoint is made from `R2_ACCOUNT_ID`; the prefix of the dump names is `daily`. |
 
 The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `api` and nothing else.

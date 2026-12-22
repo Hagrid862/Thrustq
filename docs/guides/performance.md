@@ -364,22 +364,26 @@ The migration is expand only: the old API runs with the index. `create index` bl
 
 [#608](https://github.com/Hagrid862/Thrustq/issues/608): the API's issue list read and sorted every visible issue for each page, the Inbox every notification of the person, and every push every stored result of its client. Migration `0030` gives each its index.
 
-Measured on 2026-12-22 on PostgreSQL 18 in Docker on the development machine: 50,030 issues, 30,000 notifications of one person (and 30,000 of others), 100,000 stored results of one client. Shared buffers and `Execution Time` of `explain (analyze, buffers)` on the statement the service sends, warm, pages of 50. The person is a member who sees part of the workspace.
+Measured on 2026-12-22 on PostgreSQL 18 in Docker on the development machine: data sets of 50,000 issues in 1 to 40 projects and 30,000 notifications of one person (read, unread and both), and 100,000 stored results of one client. Shared buffers and `Execution Time` of `explain (analyze, buffers)` on the statements the service sends, warm, with cursors from the first page to the last row (list pages of 100, Inbox pages of 50).
 
-| Statement | Before | After |
+| One page | Before | After |
 | --- | --- | --- |
-| Issue list, each sort and direction, first page and after 15,000 rows | 1,800 to 1,990 buffers, 6 to 11 ms | 15 to 127 buffers, under 0.7 ms |
-| Inbox, first page, second page, after 3,000 and after 10,000 rows | 20,000 to 33,000 buffers, 27 to 37 ms | 350 to 450 buffers, under 0.4 ms |
+| Issue list, each sort and direction, for a person who sees thousands of issues | 860 to 1,830 buffers, 5 to 20 ms | at most 200 buffers, under 0.6 ms |
+| Inbox | 520 to 33,000 buffers, up to 45 ms | at most 390 buffers, under 1 ms |
 | Push, the check that a client's results are the caller's | 2,143 buffers, 4.0 ms | 6 buffers, 0.02 ms |
 
-Pages and their order are the same before and after: every page of every sort, of four filters and of two people's Inboxes was compared.
+Pages and their order are the same before and after: the page and the next cursor of every measured cursor were compared.
 
+- **A page after a cursor is read in stretches** ([`stretches.ts`](../../apps/api/src/issue-api/stretches.ts)): the rows left with the cursor's sort key (in the Inbox, its read or unread group), then, if the page is not full, the rows after them. The obvious `(sort key, id) > (cursor)` is a range of the index too, but Postgres estimates it from the sort key alone. Deep among equal keys (issues without a due date or a priority, read notifications) it expected no rows and picked a plan that read all of them: 24,000 to 150,000 buffers a page.
 - **A page-order index holds every issue,** so the planner has to know when a person or a filter reaches only a few of them. The list reads the IDs of the projects first and passes them as values. Without that, a person who sees one small project of old issues cost 50,000 buffers a page (1,800 before #608; 14 with it).
 - **A filter on a column can still walk the index** when its few matches are all at the far end of the order: 8 % of the issues in one status, all of them the oldest, took 46,000 buffers and 11 ms.
+- **The statement for a sort key can walk the primary key** when most issues have that key. If they are also the oldest ones, it reads through the newer issues: 670 buffers at 50,000 issues (1,730 before).
 - **Writes cost more.** An update that moves `updated_at` writes every index of the issue: 5,000 single updates took 310 to 340 ms, and 235 to 245 ms without the five new ones. Marking a notification read writes its indexes too. The seven new indexes took 16 MB.
 - **A text search** (`q`) is not helped: it folds every visible text.
 
-`create index` blocks writes to the table while it builds (migrations run in one transaction). `page-order.spec.ts` reads the plans of the real statements and fails when they stop using the indexes.
+**Locks.** All pending migrations run in one transaction, so no `concurrently`, and every lock is held until the commit. `create index` blocks writes to its table. Dropping the old Inbox index also blocks **reads** of `notification`, so it is the last statement; the tables are locked in the order a push writes them. With the drop first, an open transaction that had updated an issue and then wrote a notification deadlocked with the migration. The migration also analyzes `issue` and `notification`, because an index on an expression has no statistics until then. It took 0.2 s on 50,000 issues and 30,000 notifications.
+
+`page-order.spec.ts` reads the plans of the real statements and fails when they stop using the indexes or read deep pages by scanning.
 
 ## Bundle budget
 

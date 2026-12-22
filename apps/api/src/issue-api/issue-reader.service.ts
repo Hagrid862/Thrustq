@@ -44,6 +44,7 @@ import { issueFilterWhere } from './filter-sql.js';
 import { containing, foldedTexts, READ_TIMEOUT_MS } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
+import { firstRows } from './stretches.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `WEB-42`: the project's prefix and a number that fits the column. */
@@ -168,24 +169,30 @@ export class IssueReader {
         ),
         ...filters(userId, workspaceId, query),
       ];
+      // What follows a cursor: the rest of the issues with its key, then the later keys.
+      let stretches: SQL[][] = [[]];
       if (query.cursor !== undefined) {
         const cursor = decodeCursor(query.cursor, ['updated_at', 'created_at', 'priority', 'due_date']);
         if (cursor.sort !== (query.sort ?? 'updated_at') || cursor.order !== order) {
           throw new BadRequestException('The cursor is for another sort or order');
         }
         const compare = order === 'desc' ? sql`<` : sql`>`;
-        where.push(
-          sql`(${sortKey}, ${issue.id}) ${compare} (${cursor.key}::${sql.raw(sort.type)}, ${cursor.id}::uuid)`,
-        );
+        const key = sql`${cursor.key}::${sql.raw(sort.type)}`;
+        stretches = [
+          [sql`${sortKey} = ${key}`, sql`${issue.id} ${compare} ${cursor.id}::uuid`],
+          [sql`${sortKey} ${compare} ${key}`],
+        ];
       }
       const direction = sql.raw(order);
-      const rows = await tx
-        .select({ id: issue.id, sortKey: sql<string>`(${sortKey})::text` })
-        .from(issue)
-        .innerJoin(project, eq(project.id, issue.projectId))
-        .where(and(...where))
-        .orderBy(sql`${sortKey} ${direction}`, sql`${issue.id} ${direction}`)
-        .limit(limit + 1);
+      const rows = await firstRows(stretches, limit + 1, (stretch, take) =>
+        tx
+          .select({ id: issue.id, sortKey: sql<string>`(${sortKey})::text` })
+          .from(issue)
+          .innerJoin(project, eq(project.id, issue.projectId))
+          .where(and(...where, ...stretch))
+          .orderBy(sql`${sortKey} ${direction}`, sql`${issue.id} ${direction}`)
+          .limit(take),
+      );
       const page = rows.slice(0, limit);
       const last = page.at(-1);
       return {

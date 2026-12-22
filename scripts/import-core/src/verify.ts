@@ -1,3 +1,4 @@
+import type { IssueDetail } from './client.ts';
 import { planRelations, RELATION_WORDS } from './relations.ts';
 import { type Context, hasRelation, loadExisting } from './run.ts';
 import type { PlannedIssue } from './source.ts';
@@ -38,7 +39,7 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
       continue;
     }
     const { detail } = found;
-    if (detail.title !== planned.title) bad(planned.ref, `title differs (${detail.key})`);
+    if (detail.title !== planned.title.trim()) bad(planned.ref, `title differs (${detail.key})`);
     if (detail.description !== planned.description) bad(planned.ref, `description differs (${detail.key})`);
     if (detail.status !== planned.status)
       bad(planned.ref, `status is ${detail.status}, expected ${planned.status} (${detail.key})`);
@@ -54,10 +55,10 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
         `labels are [${actualLabels.join(', ')}], expected [${expectedLabels.join(', ')}] (${detail.key})`,
       );
     }
+    const parent = planned.parentRef === null ? undefined : existing.get(planned.parentRef)?.detail;
+    // A sub-issue in Thrustq takes none of its own, so the run made this one top-level (`runImport`).
     const expectedParent =
-      planned.parentRef === null
-        ? null
-        : (existing.get(planned.parentRef)?.detail.key ?? `${source.labelOf(planned.parentRef)}?`);
+      planned.parentRef === null || parent?.parent ? null : (parent?.key ?? `${source.labelOf(planned.parentRef)}?`);
     if ((detail.parent?.key ?? null) !== expectedParent) {
       bad(
         planned.ref,
@@ -70,14 +71,7 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
     if (missing.length > 0)
       bad(planned.ref, `${missing.length} of ${planned.comments.length} comments missing (${detail.key})`);
     lines.push({
-      line: describeSample(
-        source.labelOf(planned.ref),
-        planned,
-        detail.key,
-        detail.parent?.key ?? null,
-        expectedParent,
-        found.comments.length,
-      ),
+      line: describeSample(source.labelOf(planned.ref), planned, detail, expectedParent, found.comments.length),
       structural: planned.parentRef !== null || context.source.issues.some((other) => other.parentRef === planned.ref),
     });
   }
@@ -104,17 +98,18 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
   return { source: source.name, checked: context.scope.length, mismatches, sample };
 }
 
+/** One line of the sample: what is in Thrustq, to compare with the source by hand. */
 function describeSample(
   label: string,
   planned: PlannedIssue,
-  key: string,
-  actualParent: string | null,
+  detail: IssueDetail,
   expectedParent: string | null,
   comments: number,
 ): string {
+  const actualParent = detail.parent?.key ?? null;
   const parent =
     actualParent === expectedParent
       ? (actualParent ?? 'top-level')
       : `${actualParent ?? 'none'} (expected ${expectedParent ?? 'none'})`;
-  return `${label} → ${key}: ${planned.status}, ${parent}${planned.sampleNote ?? ''}, ${planned.labels.length} labels, ${comments}/${planned.comments.length} comments`;
+  return `${label} → ${detail.key}: ${detail.status}, ${parent}${planned.sampleNote ?? ''}, ${detail.labels.length} labels, ${comments}/${planned.comments.length} comments`;
 }

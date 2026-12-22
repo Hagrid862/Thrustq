@@ -1,4 +1,4 @@
-import type { ActivityEventKind, SyncRow } from '@thrustq/shared';
+import { type ActivityEventKind, cycleRolloverText, type SyncRow } from '@thrustq/shared';
 import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 
@@ -95,7 +95,7 @@ function cycleChange(data: SyncRow<'activity_event'>['data'], names: ActivityNam
 function cycleRollover(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
   const to = asId(data.to);
   const toName = to ? names.cycle(to) : null;
-  return toName ? `moved to ${toName} (rollover)` : 'moved to the next cycle (rollover)';
+  return cycleRolloverText(toName);
 }
 
 /**

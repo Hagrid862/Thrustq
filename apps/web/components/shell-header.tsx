@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
+import { HeaderSearchButton } from './header-search-button';
 import { ShellSyncIndicator } from './shell-sync-indicator';
 import { SidebarToggle } from './sidebar-toggle';
 
@@ -31,7 +32,7 @@ export const shellCard =
 /**
  * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its
  * actions on the right, and the sync indicator before them while the sidebar is out of sight (`ShellSyncIndicator`).
- * On phones it is the 48 px `mobile/header` with the menu button, divided from the list by a 1 px `border/default`
+ * On phones it is the 48 px `mobile/header` with the menu button and the search button (the command menu), divided from the list by a 1 px `border/default`
  * line.
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
  * it is drawn as a plain card, so screen readers don't meet an empty banner.
@@ -47,7 +48,7 @@ export function ShellHeader({ title, breadcrumb, views, actions, className }: Pr
       )}
     >
       <SidebarToggle />
-      <div className="flex min-w-0 flex-1 items-center gap-12">
+      <div className="flex min-w-0 flex-1 items-center gap-12 max-md:gap-4">
         <div className="min-w-0">
           {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
           {title && (
@@ -59,6 +60,7 @@ export function ShellHeader({ title, breadcrumb, views, actions, className }: Pr
         <span className="flex-1" />
       </div>
       <ShellSyncIndicator />
+      {Root === 'header' && <HeaderSearchButton />}
       {actions && <div className="flex shrink-0 items-center gap-12 max-md:gap-4">{actions}</div>}
     </Root>
   );

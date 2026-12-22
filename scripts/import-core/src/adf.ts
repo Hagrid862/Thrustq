@@ -133,7 +133,7 @@ function escapeLineStarts(value: string): string {
  * characters starts (the look-behind), so a long word with no `@` is read once, not from every position.
  */
 const ADDRESS =
-  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[A-Za-z0-9])[^\s<]+|(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
+  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[^\s<])[^\s<]+|(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
 /** What the renderer does not count into an address when it comes last, and `]`, which would only be misread. */
 const TRAILING = '?!.,:;*_~\'"]>';
 
@@ -172,6 +172,29 @@ function addressLink(found: string): { readonly markdown: string; readonly lengt
   return href === null ? null : { markdown: `[${escapeText(email)}](${href})`, length: email.length };
 }
 
+/** An e-mail address with an underscore, the one kind of address that is looked for inside a run that is no address. */
+const EMAIL = /(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/g;
+
+/** Text the renderer must not link: a backslash before the `.` of each `www.` and the `:` of each `http:`. */
+const unlinked = (value: string): string => escapeText(value).replace(/www(?=\.)|https?(?=:)/gi, '$&\\');
+
+/**
+ * A run that looks like an address and that `safeHref` does not take (`www.x.test[`). The renderer would still link it,
+ * or an address further in it, with the backslashes of the escaping in the text, so no `www.` or `http:` in it is left
+ * to link. It is read once: looking for an address again from each of them is quadratic.
+ */
+function escapeBrokenAddress(run: string): string {
+  let out = '';
+  let from = 0;
+  for (const match of run.matchAll(EMAIL)) {
+    const link = addressLink(match[0]);
+    if (link === null) continue;
+    out += unlinked(run.slice(from, match.index)) + link.markdown;
+    from = match.index + link.length;
+  }
+  return out + unlinked(run.slice(from));
+}
+
 /** Text that is not code and not inside a link: escaped, except for the addresses in it, which are links. */
 function escapeProse(value: string): string {
   const clean = value.replace(CONTROL, '');
@@ -179,11 +202,17 @@ function escapeProse(value: string): string {
   let from = 0;
   for (const match of clean.matchAll(ADDRESS)) {
     const link = addressLink(match[0]);
-    if (link === null) continue;
-    out += escapeText(clean.slice(from, match.index)) + link.markdown;
-    from = match.index + link.length;
+    // An e-mail address that is left as it is has nothing to break.
+    if (link === null && !/^(?:www\.|https?:)/i.test(match[0])) continue;
+    out += escapeText(clean.slice(from, match.index)) + (link?.markdown ?? escapeBrokenAddress(match[0]));
+    from = match.index + (link?.length ?? match[0].length);
   }
-  return out + escapeText(clean.slice(from));
+  return guardImage(out + escapeText(clean.slice(from)));
+}
+
+/** `!` right before a `[` starts an image, so `Done!https://…` would lose its `!`: it gets a backslash. */
+function guardImage(markdown: string): string {
+  return markdown.replace(/!(?=\[)/g, '\\!');
 }
 
 const BREAK = '\\\n';
@@ -233,6 +262,8 @@ interface Piece {
   /** The text with no marks yet, only for a `text` node. */
   readonly raw: string | null;
   readonly marks: readonly Mark[];
+  /** The note of an attachment, `_..._`. */
+  readonly note?: boolean;
 }
 
 interface Mark {
@@ -273,15 +304,17 @@ function marksOf(node: AdfNode, ctx: Context): readonly Mark[] {
 
 /** Emphasis markers must hug the text, so the spaces around the text stay outside them. */
 function wrap(open: string, text: string, close = open): string {
-  const lead = /^\s*/.exec(text)?.[0] ?? '';
-  const trail = text.trim() === '' ? '' : (/\s*$/.exec(text)?.[0] ?? '');
+  // Not `/\s*$/`: it is quadratic on a long run of spaces inside the text.
+  const lead = text.slice(0, text.length - text.trimStart().length);
+  const trail = text.trim() === '' ? '' : text.slice(text.trimEnd().length);
   const body = text.trim();
   return body === '' ? text : `${lead}${open}${body}${close}${trail}`;
 }
 
 const EMPHASIS_DROPPED = 'emphasis dropped next to a letter and a punctuation mark';
 
-const isPunctuation = (char: string): boolean => /[\p{P}\p{S}]/u.test(char);
+/** As the parser sees it: it reads one UTF-16 code unit, so an emoji or another astral symbol counts as a letter. */
+const isPunctuation = (char: string): boolean => char.length === 1 && /[\p{P}\p{S}]/u.test(char);
 const isSpace = (char: string): boolean => char === '' || /\s/u.test(char);
 
 /**
@@ -299,8 +332,10 @@ function emphasis(text: string, open: string, before: string, after: string, ctx
   const last = [...body].at(-1) ?? '';
   const lead = /^\s/.test(text) ? ' ' : before;
   const trail = /\s$/.test(text) ? ' ' : after;
-  const opens = (!isPunctuation(first) && !strict) || isSpace(lead) || isPunctuation(lead);
-  const closes = (!isPunctuation(last) && !strict) || isSpace(trail) || isPunctuation(trail);
+  // Next to the `~` of a strikethrough, or an escaped one, the parser lets `*` and `**` open and close whatever is beside.
+  const star = open === '*' || open === '**';
+  const opens = (!isPunctuation(first) && !strict) || (star && first === '~') || isSpace(lead) || isPunctuation(lead);
+  const closes = (!isPunctuation(last) && !strict) || (star && last === '~') || isSpace(trail) || isPunctuation(trail);
   if (!opens || !closes) {
     ctx.lose(EMPHASIS_DROPPED);
     return text;
@@ -392,8 +427,10 @@ function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
       return [];
     }
     case 'mediaInline':
-    case 'media':
-      return plain(mediaNote(node, ctx));
+    case 'media': {
+      const text = mediaNote(node, ctx);
+      return [{ text, key: '', raw: null, marks: [], note: text.startsWith('_') }];
+    }
     case 'placeholder':
       return plain(escapeText(stringAttr(node, 'text')));
     case 'inlineExtension': {
@@ -449,12 +486,18 @@ const without = (piece: Piece, type: string): Piece => {
  * `outerBefore` and `outerAfter` are the characters around the run.
  */
 function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string, outerAfter: string): string {
-  let pieces = input;
-  let text = '';
+  // Its own copy: the members of a dropped span are written back in place, so a long run is not copied for each one.
+  const pieces = [...input];
+  // Joined at the end: changing the end of one growing string copies all of it each time.
+  const parts: string[] = [];
   let last = outerBefore;
   const add = (part: string) => {
     if (part === '') return;
-    text += part;
+    // Only an unescaped `!` can end the text here: nothing this file writes ends in one.
+    const before = parts.at(-1);
+    if (part.startsWith('[') && last === '!' && before !== undefined)
+      parts[parts.length - 1] = `${before.slice(0, -1)}\\!`;
+    parts.push(part);
     last = [...part].at(-1) ?? last;
   };
   let index = 0;
@@ -487,7 +530,7 @@ function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string
         // left of their marks is judged next to what is really there, and next to the pieces that follow. Each member has
         // one mark less, so this ends.
         ctx.lose(EMPHASIS_DROPPED);
-        pieces = [...pieces.slice(0, index), ...members, ...pieces.slice(end)];
+        for (const [offset, member] of members.entries()) pieces[index + offset] = member;
         continue;
       } else {
         for (const what of inside) ctx.lose(what);
@@ -498,30 +541,164 @@ function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string
     }
     index = end;
   }
-  return text;
+  return parts.join('');
 }
 
-/** One line of text from a run of inline nodes: neighbouring text with the same marks is one piece, so `**a****b**` never happens. */
-function inlineOf(nodes: readonly AdfNode[], depth: number, ctx: Context): string {
-  const pieces: Piece[] = [];
-  for (const node of nodes) {
-    for (const piece of inlinePieces(node, depth, ctx)) {
-      const last = pieces[pieces.length - 1];
-      if (piece.raw !== null && last !== undefined && last.raw !== null && last.key === piece.key) {
-        pieces[pieces.length - 1] = { ...last, raw: `${last.raw}${piece.raw}` };
-      } else pieces.push(piece);
+/** What the parser takes a character to be next to a `*`, `_` or `~`: the start and the end of a line count as a space. */
+function kindOf(char: string): 'space' | 'punctuation' | 'other' {
+  if (isSpace(char)) return 'space';
+  return isPunctuation(char) ? 'punctuation' : 'other';
+}
+
+interface Delimiter {
+  readonly char: string;
+  length: number;
+  readonly opens: boolean;
+  readonly closes: boolean;
+}
+
+/** Whether a run of `char` between `previous` and `next` can open and close, as micromark (the renderer's parser) has it. */
+function delimiter(char: string, length: number, previous: string, next: string): Delimiter {
+  const before = kindOf(previous);
+  const after = kindOf(next);
+  // Next to the `~` of a strikethrough, `*` and `_` may open and close whatever is on the other side.
+  const emphasisChar = char !== '~';
+  const left = after === 'other' || (after === 'punctuation' && before !== 'other') || (emphasisChar && next === '~');
+  const right =
+    before === 'other' || (before === 'punctuation' && after !== 'other') || (emphasisChar && previous === '~');
+  const strict = char === '_';
+  return {
+    char,
+    length,
+    opens: strict ? left && (before !== 'other' || !right) : left,
+    closes: strict ? right && (after !== 'other' || !left) : right,
+  };
+}
+
+const runEnd = (text: string, from: number): number => {
+  let end = from + 1;
+  while (text[end] === text[from]) end += 1;
+  return end;
+};
+
+/** The index after the code span that starts at `from`, or -1 when it has none, or when two code spans run into one. */
+function codeSpanEnd(text: string, from: number): number {
+  const open = runEnd(text, from);
+  const fence = open - from;
+  let at = text.indexOf('`', open);
+  while (at !== -1) {
+    const end = runEnd(text, at);
+    if (end - at === fence) return end;
+    // `codeSpan` makes a fence longer than every run inside, so a longer one is the end of one span and the next.
+    if (end - at > fence) return -1;
+    at = text.indexOf('`', end);
+  }
+  return -1;
+}
+
+/**
+ * Whether the parser reads every `*`, `_`, `~` and backtick this file wrote as a mark, so that none shows as text. The
+ * words are escaped by then, so whatever is not behind a backslash, in a code span or in a link target is a mark. It
+ * reads the line once, with a stack of what is open: a mark that does not pair with the one on top is a failure.
+ */
+function marksPair(markdown: string): boolean {
+  const open: (Delimiter | '[')[] = [];
+  let at = 0;
+  while (at < markdown.length) {
+    const char = markdown[at] as string;
+    if (char === '\\') {
+      at += 2;
+    } else if (char === '`') {
+      at = codeSpanEnd(markdown, at);
+      if (at === -1) return false;
+    } else if (char === '[') {
+      open.push('[');
+      at += 1;
+    } else if (char === ']' && markdown[at + 1] === '(') {
+      if (open.pop() !== '[') return false;
+      for (at += 2; at < markdown.length && markdown[at] !== ')'; at += 1) if (markdown[at] === '\\') at += 1;
+      at += 1;
+    } else if (char === '*' || char === '_' || char === '~') {
+      const start = at;
+      const end = runEnd(markdown, start);
+      const run = delimiter(char, end - start, markdown[start - 1] ?? '', markdown[end] ?? '');
+      at = end;
+      if (char === '~' && run.length !== 2) return false;
+      while (run.closes && run.length > 0) {
+        const top = open.at(-1);
+        if (top === undefined || top === '[' || top.char !== char || !top.opens) break;
+        // The "rule of three" of CommonMark.
+        if ((top.closes || run.opens) && run.length % 3 !== 0 && (top.length + run.length) % 3 === 0) break;
+        const used = char === '~' || (top.length > 1 && run.length > 1) ? 2 : 1;
+        top.length -= used;
+        run.length -= used;
+        if (top.length === 0) open.pop();
+      }
+      if (run.length > 0) {
+        // A run that closed something and still opens: this file never means that, so it is read as a failure.
+        if (!run.opens || run.length < end - start) return false;
+        open.push(run);
+      }
+    } else {
+      at += 1;
     }
   }
-  const text = renderPieces(pieces, ctx, '', '');
+  return open.length === 0;
+}
+
+/** Neighbouring text with the same marks is one piece, so `**a****b**` never happens. */
+function mergePieces(input: Iterable<Piece>): Piece[] {
+  const pieces: Piece[] = [];
+  for (const piece of input) {
+    const last = pieces[pieces.length - 1];
+    if (piece.raw !== null && last !== undefined && last.raw !== null && last.key === piece.key) {
+      pieces[pieces.length - 1] = { ...last, raw: `${last.raw}${piece.raw}` };
+    } else pieces.push(piece);
+  }
+  return pieces;
+}
+
+/** A `_` does not open or close next to a letter or a digit, so a note that would touch one gets a space. */
+function spaceNotes(pieces: readonly Piece[]): Piece[] {
+  const touches = (neighbour: Piece | undefined, at: 0 | -1): boolean => {
+    if (neighbour === undefined) return false;
+    // The note next to it starts and ends with `_`, and two of them would run together.
+    return neighbour.note === true || kindOf((neighbour.raw ?? neighbour.text).slice(at).charAt(0)) === 'other';
+  };
+  return pieces.map((piece, index) => {
+    if (piece.note !== true) return piece;
+    const previous = pieces[index - 1];
+    // Of two notes, the second one adds the space between them.
+    const lead = touches(previous, -1) ? ' ' : '';
+    const next = pieces[index + 1];
+    const trail = next?.note !== true && touches(next, 0) ? ' ' : '';
+    return { ...piece, text: `${lead}${piece.text}${trail}` };
+  });
+}
+
+/** One line of text from a run of inline nodes. */
+function inlineOf(nodes: readonly AdfNode[], depth: number, ctx: Context): string {
+  const pieces = mergePieces(spaceNotes(nodes.flatMap((node) => inlinePieces(node, depth, ctx))));
+  let text = renderPieces(pieces, ctx, '', '');
+  if (!marksPair(text)) {
+    // A mix of marks `emphasis` does not foresee (the next piece loses its mark, two code spans meet): the line is made
+    // again with no bold, italic or strike, so that no mark of ours shows as text.
+    ctx.lose(EMPHASIS_DROPPED);
+    const plain = pieces.map((piece) => ['em', 'strong', 'strike'].reduce(without, piece));
+    text = renderPieces(mergePieces(plain), ctx, '', '');
+  }
   // A break at the start or the end of a block says nothing, and a line may not start with spaces (four make code).
   const lines = text
     .split('\n')
     .map((line) => line.replace(/^[ \t]+/, ''))
     .join('\n');
-  return lines
-    .replace(/(\\\n)+$/, '')
-    .replace(/^(\\\n)+/, '')
-    .trim();
+  return (
+    lines
+      // The look-behind: without it a long run of breaks inside the text is read again from each of them.
+      .replace(/(?<!\\\n)(\\\n)+$/, '')
+      .replace(/^(\\\n)+/, '')
+      .trim()
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -699,9 +876,13 @@ function itemBody(item: AdfNode, depth: number, ctx: Context): string {
 /** One line from the blocks of a table cell: a cell holds a line of text in Markdown. */
 function cellText(cell: AdfNode, depth: number, ctx: Context): string {
   const blocks = blocksOf(cell.content, depth, { ...ctx, flat: true });
+  // Not `/\s*\n\s*/`: it is quadratic on a long run of spaces.
   return blocks
     .join(' ')
-    .replace(/\s*\n\s*/g, ' ')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ')
     .replace(/\|/g, '\\|')
     .trim();
 }
@@ -726,6 +907,6 @@ function tableOf(node: AdfNode, depth: number, ctx: Context): string[] {
   const firstIsHeader = (rows[0] ?? []).length > 0 && (rows[0] ?? []).every((cell) => cell.type === 'tableHeader');
   const header = firstIsHeader ? (full[0] ?? []) : Array.from({ length: width }, () => '');
   const body = firstIsHeader ? full.slice(1) : full;
-  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`.replace(/ {2,}\|/g, ' |');
+  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`.replace(/(?<! ) {2,}\|/g, ' |');
   return [[line(header), line(Array.from({ length: width }, () => '---')), ...body.map(line)].join('\n')];
 }

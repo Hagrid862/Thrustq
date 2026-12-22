@@ -18,6 +18,7 @@ import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { showRollbackNotices } from '../lib/sync/rollbacks';
 import { fakeServer } from '../lib/sync/testing';
+import { findPicker } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts, getToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
@@ -192,7 +193,7 @@ describe('the issue list by keyboard', () => {
   it('picks with the keyboard alone, and acts on the selected row only', async () => {
     const { user, store } = await open([issue(1), issue(2)]);
     await user.keyboard('jjp');
-    await screen.findByRole('listbox', { name: /change priority/i });
+    await findPicker(/change priority/i);
     await user.keyboard('urg{Enter}');
     expect(store.row('issue', issueId(2))?.priority).toBe<IssuePriority>('urgent');
     expect(store.row('issue', issueId(1))?.priority).toBe<IssuePriority>('none');
@@ -201,7 +202,7 @@ describe('the issue list by keyboard', () => {
   it('toggles labels with Enter, which stays open, and closes with Esc', async () => {
     const { user } = await open([issue(1), issue(2)]);
     await user.keyboard('jl');
-    const list = await screen.findByRole('listbox', { name: /labels/i });
+    const list = await findPicker(/labels/i);
     await user.keyboard('feat{Enter}');
     expect(
       within(list)
@@ -239,7 +240,7 @@ describe('the issue list by keyboard', () => {
   it('leaves the keys alone while a field has focus or a picker is open', async () => {
     const { user } = await open([issue(1), issue(2)]);
     await user.keyboard('js');
-    await screen.findByRole('listbox', { name: /change status/i });
+    await findPicker(/change status/i);
     await user.keyboard('jk');
     expect(selectedTitle()).toBe('Task 1');
   });
@@ -386,7 +387,7 @@ describe('a list longer than the slice that is drawn', () => {
     const { user } = await open(many);
     await user.keyboard('k');
     await user.keyboard('p');
-    await screen.findByRole('listbox', { name: /change priority/i });
+    await findPicker(/change priority/i);
     await user.keyboard('low{Enter}');
     expect(
       within(screen.getByRole('group', { name: /^WEB-300: / })).getByRole('button', { name: 'Priority: Low' }),

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { NotificationType } from '@thrustq/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
@@ -499,5 +499,23 @@ describe.runIf(hasTestDatabase)('the notification email digest', { timeout: 30_0
     await digest.run(noon);
     expect(emailsTo(a.person)[0]?.text).not.toContain('For B');
     expect(emailsTo(b.person)[0]?.text).not.toContain('For A');
+  });
+
+  // #500: without the index, each candidate person costs a read of all their notifications, every five minutes.
+  it("looks up a person's last email through the index, not through all their notifications", async () => {
+    const w = await world();
+    const { id } = await notify(w, { minutes: 20 });
+    // A long history of one person: in-app only, never read, never emailed, plus a few old emails.
+    await database.db.execute(sql`
+      insert into notification (workspace_id, user_id, issue_id, type, actor_id, created_at, emailed_at)
+      select workspace_id, user_id, issue_id, 'commented', actor_id, created_at - g * interval '1 minute',
+        case when g % 100 = 0 then created_at - g * interval '1 minute' end
+      from notification cross join generate_series(1, 20000) as g
+      where id = ${id}::uuid`);
+    await database.db.execute(sql`analyze notification`);
+
+    const { rows } = await database.db.execute(sql`explain (format json) ${digest.candidates(noon)}`);
+
+    expect(JSON.stringify(rows)).toContain('notification_user_id_emailed_at_idx');
   });
 });

@@ -159,13 +159,20 @@ function CycleListRow({ cycle, today, online }: { cycle: SyncRow<'cycle'>; today
   const engine = useSyncEngine();
   const [editing, setEditing] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
   const stage = cycleStage(cycle, today) === 'current' ? 'Current' : 'Upcoming';
 
   const close = () => {
+    returnFocus.current = true;
     setEditing(false);
-    // The button is back in the next render.
-    requestAnimationFrame(() => renameButton.current?.focus());
   };
+
+  // The button is back only once the row is drawn again, and no timer or frame is sure to come after that.
+  useEffect(() => {
+    if (editing || !returnFocus.current) return;
+    returnFocus.current = false;
+    renameButton.current?.focus();
+  }, [editing]);
 
   return (
     <li className="flex min-h-44 items-center gap-12 rounded-6 px-12 py-4 hover:bg-surface-hover">

@@ -155,7 +155,9 @@ describe('Sub-issues on the sync engine', () => {
       release = resolve;
     });
     await user.click(screen.getByRole('button', { name: 'Add existing issue…' }));
-    await screen.findByRole('dialog', { name: 'Command menu' });
+    const menu = await screen.findByRole('dialog', { name: 'Command menu' });
+    // The search field takes the focus a frame after the menu appears.
+    await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('combobox')));
     await user.keyboard('plan{Enter}');
     // In the block before the server has answered, with the parent set in the local copy.
     await waitFor(() => expect(titles()).toHaveLength(1));

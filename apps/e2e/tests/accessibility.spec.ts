@@ -10,12 +10,21 @@ import { mailbox } from '../support/mailbox';
 // person sees it in; `expectNoSeriousAxeViolations` fails on any serious or critical finding.
 
 /**
+ * Closes the open picker with Escape and waits until it is gone and focus is back on the page. A click on the next
+ * trigger before that can leave the next picker closed: the closing one is still taking the focus back.
+ */
+async function closePicker(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator(':focus')).toHaveCount(1);
+}
+
+/**
  * Closes the open dialog with Escape and waits until it, and its scrim, are gone. Focus returns to the button that
  * opened it, whose tooltip would cover the next one, so the focus is dropped too.
  */
 async function closeDialog(page: Page): Promise<void> {
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await closePicker(page);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
@@ -112,14 +121,14 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
     .click();
   await expect(page.getByRole('dialog', { name: /status/i })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Picker: status');
-  await page.keyboard.press('Escape');
+  await closePicker(page);
   await page
     .getByRole('button', { name: /^Assignee: / })
     .first()
     .click();
   await expect(page.getByRole('dialog', { name: /assign/i })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Picker: assignee');
-  await page.keyboard.press('Escape');
+  await closePicker(page);
 
   await page.getByRole('button', { name: 'Filter', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Filters' })).toBeVisible();

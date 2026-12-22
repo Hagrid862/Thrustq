@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { RESERVED_WORKSPACE_SLUGS, WORKSPACE_SLUG_PATTERN } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import {
   firstRunPath,
@@ -105,12 +106,35 @@ describe('isWorkspaceSlug', () => {
       'a b',
       'api',
       'dev',
+      'invite',
       'sign-in',
       'unsubscribe',
       '_next',
     ]) {
       expect(isWorkspaceSlug(value), value).toBe(false);
     }
+  });
+});
+
+/**
+ * The first path segments that `app/` answers with a page or a route of its own. A route group `(name)` adds no
+ * segment, so its folders count too. A name no slug can match (`[workspace]`, `sw.js`, `_private`, `@slot`) can't
+ * clash with a workspace.
+ */
+function topLevelSegments(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      if (entry.name.startsWith('(')) return topLevelSegments(path.join(dir, entry.name));
+      return WORKSPACE_SLUG_PATTERN.test(entry.name) ? [entry.name] : [];
+    });
+}
+
+describe('the top-level pages of app/', () => {
+  it('are all reserved, so no workspace can take their address (#499)', () => {
+    const segments = topLevelSegments(path.join(import.meta.dirname, '../app'));
+    expect(segments).toContain('invite');
+    expect(segments.filter((segment) => !RESERVED_WORKSPACE_SLUGS.includes(segment))).toEqual([]);
   });
 });
 

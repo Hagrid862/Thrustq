@@ -424,6 +424,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'notification USING btree (created_at)',
         'notification USING btree (issue_id)',
         'notification USING btree (user_id, created_at)',
+        'notification USING btree (user_id, emailed_at) WHERE (emailed_at IS NOT NULL)',
         'project_member USING btree (user_id)',
         'project USING btree (team_id)',
         'saved_view USING btree (shared_with_team_id) WHERE (shared_with_team_id IS NOT NULL)',

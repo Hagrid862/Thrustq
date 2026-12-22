@@ -374,7 +374,8 @@ export const teamMemberRemove = defineMutation({
 /**
  * Turns cycles on or off for a team and sets their length and start day. A key left out keeps its value. Turning on
  * creates the current cycle and the next two; a new length or start day applies from the next cycle that has not
- * started; turning off removes upcoming cycles that have no issues.
+ * started, except on a day between two cycles, where the planned ones keep their dates and only missing upcoming ones
+ * are added; turning off removes upcoming cycles that have no issues.
  */
 export const teamSetCycleSettings = defineMutation({
   name: 'team.set_cycle_settings',

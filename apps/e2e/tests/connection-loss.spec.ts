@@ -1,4 +1,4 @@
-import { blockSync, expectSynced, goOffline, goOnline, syncState } from '../support/connection';
+import { blockSync, expectQueued, expectSynced, goOffline, goOnline, syncState } from '../support/connection';
 import { expect, test } from '../support/fixtures';
 import { createIssue, issueRow, setIssueStatus, setStatus } from '../support/issue-ui';
 import { ownerAndMember } from '../support/members';
@@ -79,6 +79,7 @@ test('a refresh loses no change: what the server has not got yet is still there,
   const restore = await blockSync(member.context);
   await setStatus(ben, 'ACM-1', 'Backlog', 'Todo');
   await expect(syncState(ben)).toContainText('Offline, changes will sync');
+  await expectQueued(ben, 1);
 
   // A refresh while it waits: the change is still on the page, from the copy on this device.
   await ben.reload();
@@ -108,6 +109,8 @@ test('a closed tab loses no change: the queue is there when the app is opened ag
   await setStatus(member.page, 'ACM-1', 'Backlog', 'In Review');
   expect(await createIssue(member.page, 'Write the release notes')).toBe('ACM-?');
   await expect(syncState(member.page)).toContainText('Offline, changes will sync');
+
+  await expectQueued(member.page, 2);
 
   // Ben closes the tab with both changes unsent, and opens the app again in a new one.
   await member.page.close();

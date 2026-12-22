@@ -43,10 +43,11 @@ const BENCHMARK_ROWS = 16_020;
 const BYTES_PER_ROW = FIRST_SYNC_BYTES / BENCHMARK_ROWS;
 const BYTES_HEADROOM = 1.1;
 /**
- * Statements of one pull, whatever the size of the workspace: the transaction, the checks, one read per entity. It
- * grows with the synced entities, not with the data: 25 for the 18 of the MVP, 28 with the notifications' three (#431), 29 with the collapsed groups (#449).
+ * Statements of one pull, whatever the size of the workspace: the transaction, the checks, one read per synced entity
+ * outside the user scope and **one for the whole user scope** (#484). So it grows neither with the data nor with a new
+ * user-scope entity, only with a new entity of another scope. `pull-user-scope.spec.ts` holds the one read.
  */
-const MAX_STATEMENTS = 29;
+const MAX_STATEMENTS = 25;
 /** Bind parameters of the largest statement of a pull, whatever the size of the workspace or of the held lists. */
 const MAX_PARAMETERS = 12;
 
@@ -96,6 +97,9 @@ describe.runIf(hasTestDatabase)('pull budget: 5,000 issues', () => {
       .update(project)
       .set({ nextIssueNumber: ISSUES / PROJECTS + 1 })
       .where(sql`${project.id} = any(${sql.param(projectIds)}::uuid[])`);
+    // The first request of an app instance also sweeps the old rate limit counters (`RateLimiter`), one statement that
+    // is not the pull's. It goes here, so no measured run has it.
+    await timedPull({ cursor: null, held: { teams: [], projects: [] } });
   }, 60_000);
 
   afterAll(() => app?.close());

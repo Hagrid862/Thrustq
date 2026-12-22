@@ -1,4 +1,4 @@
-import type { SyncEntity } from '@thrustq/shared';
+import { type SyncEntity, syncEntities } from '@thrustq/shared';
 import { eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { alias, type PgTable } from 'drizzle-orm/pg-core';
 import { type Client, isAnyUuid } from '../database/database.js';
@@ -102,6 +102,12 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   notification_preference: 'user',
   group_collapse: 'user',
 };
+
+/**
+ * The entities of the user scope. The pull reads all of them with one statement, so a new one costs it none: registering
+ * it above is enough.
+ */
+export const userScopeEntities: readonly SyncEntity[] = syncEntities.filter((entity) => syncScopeOf[entity] === 'user');
 
 /** The columns of `scope` that `entity`'s scope doesn't allow: set where it is `never`, or unset where `always`. */
 export function scopeViolations(entity: SyncEntity, scope: ChangeScope): (keyof ChangeScope)[] {
@@ -726,6 +732,17 @@ export function scopeQuery(entity: SyncEntity): SQL {
   return scopeQueries[entity]();
 }
 
+/** `scopeQuery` of several entities as one, with the entity's name in the column `entity`. */
+export function scopeQueryOfAll(entities: readonly SyncEntity[]): SQL {
+  return sql.join(
+    // The names are the constants of the shared list, so they are written into the text, not bound.
+    entities.map(
+      (entity) => sql`select ${sql.raw(`'${entity}'`)} as entity, of_entity.* from (${scopeQuery(entity)}) as of_entity`,
+    ),
+    sql` union all `,
+  );
+}
+
 /**
  * The scope an upsert of each existing row would get **now**, in `workspaceId` (a `user` is fanned out to several
  * workspaces; this is its entry for that one). An id without a row, or without an entry in that workspace, is not in
@@ -737,19 +754,43 @@ export async function currentScopesIn(
   workspaceId: string,
   ids: readonly string[],
 ): Promise<Map<string, ChangeScope>> {
-  if (ids.length === 0) return new Map();
+  const scopesOf = await currentScopesOfAll(client, [entity], workspaceId, ids);
+  return scopesOf.get(entity) ?? new Map();
+}
+
+/**
+ * `currentScopesIn` for several entities in one statement. `ids` is one list for all of them: each entity finds its own
+ * rows in it.
+ */
+export async function currentScopesOfAll(
+  client: Client,
+  entities: readonly SyncEntity[],
+  workspaceId: string,
+  ids: readonly string[],
+): Promise<Map<SyncEntity, Map<string, ChangeScope>>> {
+  const result = new Map<SyncEntity, Map<string, ChangeScope>>();
+  if (ids.length === 0 || entities.length === 0) return result;
   const { rows } = await client.execute<{
+    entity: SyncEntity;
     id: string;
     project_id: string | null;
     ref_project_id: string | null;
     team_id: string | null;
     user_id: string | null;
-  }>(sql`select id, project_id, ref_project_id, team_id, user_id from (${scopeQuery(entity)}) as scope
+  }>(sql`select entity, id, project_id, ref_project_id, team_id, user_id from (${scopeQueryOfAll(entities)}) as scope
     where workspace_id = ${workspaceId} and ${isAnyUuid(sql`id`, ids)}`);
-  return new Map(
-    rows.map((row) => [
-      row.id,
-      { projectId: row.project_id, refProjectId: row.ref_project_id, teamId: row.team_id, userId: row.user_id },
-    ]),
-  );
+  for (const row of rows) {
+    let scopesOfEntity = result.get(row.entity);
+    if (!scopesOfEntity) {
+      scopesOfEntity = new Map();
+      result.set(row.entity, scopesOfEntity);
+    }
+    scopesOfEntity.set(row.id, {
+      projectId: row.project_id,
+      refProjectId: row.ref_project_id,
+      teamId: row.team_id,
+      userId: row.user_id,
+    });
+  }
+  return result;
 }

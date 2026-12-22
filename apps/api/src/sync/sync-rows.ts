@@ -116,3 +116,51 @@ export async function readWireRowsIn<E extends SyncEntity>(client: Client, entit
     (row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, toWire(value)])) as SyncRow<E>,
   );
 }
+
+/**
+ * `readWireRowsIn` for several entities in **one** statement: the rows of each, in wire form, ascending by id. For the
+ * user scope (`userScopeEntities`), where every entity would otherwise cost the pull a statement of its own. `idsOf`
+ * gives the subquery that selects the ids of one entity; an entity without rows is not in the map.
+ *
+ * Each row travels as JSON (`to_jsonb`), which gives every type the way the driver does, except a timestamp: that
+ * comes as text with PostgreSQL's offset and microseconds, and is turned into the wire form here.
+ */
+export async function readWireRowsGrouped(
+  client: Client,
+  entities: readonly SyncEntity[],
+  idsOf: (entity: SyncEntity) => SQL,
+  prefix: SQL = sql``,
+): Promise<Map<SyncEntity, SyncRow<SyncEntity>[]>> {
+  const result = new Map<SyncEntity, SyncRow<SyncEntity>[]>();
+  if (entities.length === 0) return result;
+  const timestamps = new Map<SyncEntity, string[]>();
+  const selects = entities.map((entity) => {
+    const columns = wireColumns(entity);
+    const idColumn = columns.id;
+    if (!idColumn) throw new Error(`Sync: ${entity} has no id column`);
+    timestamps.set(
+      entity,
+      Object.keys(columns).filter((key) => columns[key]?.dataType === 'date'),
+    );
+    const list = sql.join(
+      Object.entries(columns).map(([key, column]) => sql`${column} as ${sql.identifier(key)}`),
+      sql`, `,
+    );
+    // The entity names are the constants of the shared list, so they are written into the text, not bound.
+    return sql`select ${sql.raw(`'${entity}'`)} as entity, wire.id, to_jsonb(wire) as row
+      from (select ${list} from ${syncTableOf(entity)} where ${idColumn} in (${idsOf(entity)})) as wire`;
+  });
+  const { rows } = await client.execute<{ entity: SyncEntity; row: Record<string, unknown> }>(
+    sql`${prefix} select entity, row from (${sql.join(selects, sql` union all `)}) as grouped order by id`,
+  );
+  for (const { entity, row } of rows) {
+    for (const key of timestamps.get(entity) ?? []) {
+      const value = row[key];
+      if (typeof value === 'string') row[key] = new Date(value).toISOString();
+    }
+    const list = result.get(entity);
+    if (list) list.push(row as SyncRow<SyncEntity>);
+    else result.set(entity, [row as SyncRow<SyncEntity>]);
+  }
+  return result;
+}

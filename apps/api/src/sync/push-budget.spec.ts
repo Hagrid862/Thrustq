@@ -19,12 +19,12 @@ import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 // issues (`../seed`), by its owner. The method and the numbers are in docs/guides/performance.md ("Push budget").
 //
 // Two things are held, per kind of mutation:
-// - the number of statements, which doesn't depend on the machine and so is exact;
-// - p50 and p95 of the request's time. A limit in ms alone would fail on a slow or busy runner, so every push is
-//   followed by a baseline: a transaction of as many statements as a push, straight to the same database, with no code
-//   of the app in it. When the baseline of a round is slower than on the reference machine, or the CPU calibration is
-//   (`../test/budget.ts`), the round's budget is stretched by that factor. Each budget is held by the best of several
-//   rounds, the one load disturbed least. Slower app code doesn't slow the baseline or the calibration, so it fails.
+// - the number of statements, which doesn't depend on the machine: no more than the budget's;
+// - p50 and p95 of the request's time. A limit in ms alone would fail on a slow or busy runner, so every round also
+//   times a baseline, in a block before its pushes: a transaction of about as many statements as a push, straight to
+//   the same database, with no code of the app in it. A budget is held by the fastest of several rounds, the one load
+//   disturbed least, and stretched when the fastest round of the baseline, or the CPU calibration
+//   (`../test/budget.ts`), is slower than on the reference machine, at most `MAX_FACTOR` times.
 
 const ROUNDS = 5;
 const SAMPLES = 20;
@@ -33,12 +33,14 @@ const WARM_UP = 5;
 const BASELINE_READS = 26;
 /** The baseline's p50 and p95 in ms where the budgets were set (the guide says which machine and how loaded). */
 const BASELINE_REFERENCE = { p50: 4, p95: 6 };
+/** The most a budget is stretched: a time over this many budgets fails, however slow the baseline is. */
+const MAX_FACTOR = 3;
 
 /** The budget of each kind: ms on the reference machine, and the statements of one push, whatever the machine. */
 const BUDGETS = {
   'issue.set_status': { p50: 35, p95: 50, statements: 29 },
   'comment.create': { p50: 30, p95: 50, statements: 31 },
-  'issue.create': { p50: 30, p95: 50, statements: 31 },
+  'issue.create': { p50: 30, p95: 50, statements: 43 },
 } as const;
 
 type Kind = keyof typeof BUDGETS;
@@ -57,7 +59,10 @@ describe.runIf(hasTestDatabase)('push budget: a seeded workspace', () => {
   let app: INestApplication;
   let data: SeedData;
   let ownerId: string;
-  /** Issues somebody else created: a change to one tells somebody, the longer path. Each sample takes its own. */
+  /**
+   * Issues somebody else created, so there is somebody to tell, the longer path: a change to one notifies them, and
+   * `issue.create` assigns its new issue to them. Each sample takes its own.
+   */
   let targets: SeedData['issues'][number][];
 
   beforeAll(async () => {
@@ -84,7 +89,15 @@ describe.runIf(hasTestDatabase)('push budget: a seeded workspace', () => {
       return { issue_id: target.id, status: target.status === 'done' ? 'todo' : 'done' };
     },
     'comment.create': () => ({ id: uuid7(), issue_id: takeTarget().id, body: 'A comment of the push budget.' }),
-    'issue.create': () => ({ id: uuid7(), project_id: takeTarget().projectId, title: 'An issue of the push budget' }),
+    'issue.create': () => {
+      const target = takeTarget();
+      return {
+        id: uuid7(),
+        project_id: target.projectId,
+        title: 'An issue of the push budget',
+        assignee_id: target.creatorId,
+      };
+    },
   };
 
   function takeTarget() {
@@ -118,7 +131,7 @@ describe.runIf(hasTestDatabase)('push budget: a seeded workspace', () => {
     return { ms, statements: recorder.queries.length };
   }
 
-  /** What the database and the driver cost on this machine right now, in ms, for as many round trips as a push. */
+  /** What the database and the driver cost on this machine right now, in ms, for about as many round trips as a push. */
   async function timeBaseline(): Promise<number> {
     const id = data.issues[0]?.id as string;
     const start = performance.now();
@@ -167,7 +180,7 @@ describe.runIf(hasTestDatabase)('push budget: a seeded workspace', () => {
       const held = (share: number, reference: number) => {
         const raw = Math.min(...rounds.map((r) => percentile(r.times, share)));
         const base = Math.min(...rounds.map((r) => percentile(r.baseline, share)));
-        const factor = Math.max(slowdown(calibration), base / reference);
+        const factor = Math.min(MAX_FACTOR, Math.max(slowdown(calibration), base / reference));
         return { raw, base, factor, normalized: raw / factor };
       };
       const p50 = held(0.5, BASELINE_REFERENCE.p50);

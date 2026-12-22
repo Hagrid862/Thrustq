@@ -207,23 +207,23 @@ Options (environment variables): `PROFILES=desktop` or `slow`; `ONLY=optimistic,
 | --- | --- | --- | --- |
 | `issue.set_status` | 35 ms | 50 ms | 29 |
 | `comment.create` | 30 ms | 50 ms | 31 |
-| `issue.create` | 30 ms | 50 ms | 31 |
+| `issue.create` | 30 ms | 50 ms | 43 |
 
-The times are for the reference machine below; a slower machine gets them stretched. The statements are the same on every machine.
+The times are for the reference machine below; a slower machine gets them stretched, at most 3 times. So a push over 90 ms at p50 (105 ms for `issue.set_status`) or 150 ms at p95 fails on every machine. A push may send no more statements than the table says, whatever the machine.
 
-**How it is measured.** The test writes the [seed](setup.md#seed-data) (1,000 issues in 11 projects) into its own database and pushes as the owner to `POST /api/sync/push`, in process (supertest, not the production build), each sample on another issue that somebody else created, so there is somebody to tell. The time is the whole request: HTTP, validation, permissions, the handler, notifications, the change log and the commit. After 5 warm-up pushes, each kind gets 5 rounds: 20 baselines, then 20 pushes. A round's p50 is its 10th time and its p95 its 19th (nearest rank), and the **fastest round** is compared with the budget.
+**How it is measured.** The test writes the [seed](setup.md#seed-data) (1,000 issues in 11 projects) into its own database and pushes as the owner to `POST /api/sync/push`, in process (supertest, not the production build), each sample on another issue that somebody else created, so there is somebody to tell: a status change and a comment notify them, and `issue.create` assigns its new issue to them (assignment marker and notification). The time is the whole request: HTTP, validation, permissions, the handler, notifications, the change log and the commit. After 5 warm-up pushes, each kind gets 5 rounds: 20 baselines, then 20 pushes. A round's p50 is its 10th time and its p95 its 19th (nearest rank), and the **fastest round** is compared with the budget.
 
-**The baseline.** A limit in ms alone fails on a slow or busy runner (see [#383](https://github.com/Hagrid862/Thrustq/pull/383), the same problem in the web app's `filters-budget`). The baseline is a transaction of 26 indexed reads and one insert, sent to the same database with no code of the app in it. The budget is multiplied by `max(1, fastest baseline p50 / 4 ms, CPU calibration)` for p50 and the same with `p95 / 6 ms` for p95 (the calibration is the one of `pull-budget.spec.ts`, `apps/api/src/test/budget.ts`). Code that got slower slows neither. The baselines run in a block of their own: alternated with the pushes, the garbage of a push that allocates a lot was collected during the baseline and stretched that push's own budget.
+**The baseline.** A limit in ms alone fails on a slow or busy runner (see [#383](https://github.com/Hagrid862/Thrustq/pull/383), the same problem in the web app's `filters-budget`). The baseline is a transaction of 26 indexed reads and one insert, sent to the same database with no code of the app in it. The budget is multiplied by `min(3, max(1, fastest baseline p50 / 4 ms, CPU calibration))` for p50 and the same with `p95 / 6 ms` for p95 (the calibration is the one of `pull-budget.spec.ts`, `apps/api/src/test/budget.ts`). Code that got slower should slow neither. The limit of 3 keeps a slow moment of the baseline from hiding any delay at all; a runner more than 3 times slower than the reference machine would fail the test without a change in the code. The baselines run in a block of their own: alternated with the pushes, the garbage of a push that allocates a lot was collected during the baseline and stretched that push's own budget.
 
-**Measured** on 2026-12-22 on the machine of the `desktop` profile (Apple M3 Ultra, PostgreSQL 18 in Docker), **which was busy with other work the whole time** (load average 4 to 15 on 28 cores), so read the numbers as an upper estimate for this machine. 20 runs of the test, all passed; per run the fastest round, then the median and the slowest of the 20 runs:
+**Measured** on 2026-12-22 on the machine of the `desktop` profile (Apple M3 Ultra, PostgreSQL 18 in Docker), **which was busy with other work the whole time** (load average 10 to 16 on 28 cores), so read the numbers as an upper estimate for this machine. 20 runs of the test, all passed; per run the fastest round, then the median and the slowest of the 20 runs:
 
 | Mutation | p50, median (slowest) | p95, median (slowest) |
 | --- | --- | --- |
-| `issue.set_status` | 7.6 ms (10.6) | 8.2 ms (11.6) |
-| `comment.create` | 7.7 ms (8.7) | 8.3 ms (9.4) |
-| `issue.create` | 6.6 ms (7.2) | 7.0 ms (8.1) |
+| `issue.set_status` | 10.9 ms (13.3) | 12.4 ms (14.9) |
+| `comment.create` | 11.2 ms (13.8) | 12.4 ms (15.4) |
+| `issue.create` | 14.7 ms (16.8) | 16.1 ms (18.9) |
 
-The baseline was 3.0 ms p50 (2.7 to 5.4) and about 3.7 ms p95 (3.2 to 6.1). The budgets are three to seven times the time measured here: the test is there to catch a push that got several times slower (a scan that grows with the data, work done per person or per row), not a drift of a few milliseconds. The statement limits catch a new round trip, which the times would not.
+The baseline was about 5.5 ms p50 (5.0 to 7.6) and 6.4 ms p95 (5.7 to 8.9). The budgets are two to four times these medians: the test is there to catch a push that got several times slower, not a drift of a few milliseconds. New round trips (a query per person or per row, where the sample has them) are caught by the statement limits, which the times would not catch. **It does not catch a missing index**: with 1,000 issues a sequential scan costs too little to reach a budget (tried in the review of [#562](https://github.com/Hagrid862/Thrustq/pull/562)).
 
 **On CI** (GitHub's `ubuntu-latest`, [#562](https://github.com/Hagrid862/Thrustq/pull/562), same day), 20 runs of the spec on its own, the last 10 with every core kept busy, and one run inside the whole `pnpm test`. All passed. "Held" is the time divided by the factor, which is what meets the budget:
 
@@ -235,7 +235,7 @@ The baseline was 3.0 ms p50 (2.7 to 5.4) and about 3.7 ms p95 (3.2 to 6.1). The 
 
 The last row is why the baseline is there: measured, `comment.create` was over its 30 ms inside the full test run.
 
-**Slow machine and regression, tried by hand.** The test passed with the database limited to half a CPU (`docker run --cpus=0.5`) and also with the test process on macOS's background priority (`taskpolicy -b`), where a round's raw p95 reached 80 ms. About 50 ms of CPU work added to every mutation failed all three kinds in each of the three conditions.
+**Slow machine and regression, tried by hand on the development machine, not on CI.** The test passed with the database limited to half a CPU (`docker run --cpus=0.5`) and also with the test process on macOS's background priority (`taskpolicy -b`). About 50 ms of CPU work added to every mutation failed the test in each of the three conditions (as is, half a CPU, background priority), but **not every kind each time**: with the machine busy and the factor between 2 and 3, `issue.create` passed as is, and `issue.set_status` and `comment.create` passed with half a CPU. A delay of that size is caught for sure only while the factor stays low.
 
 **When it fails.** The log line `[push budget]` has the measured time, the baseline and the factor of each kind. More statements: see what the change added and raise the number in `BUDGETS` and in the table if the round trips are worth it. Too slow: profile the handler; a budget is raised only with the new measurement here and the reason in the pull request. `notify.spec.ts` holds what notifications add (one statement to a mutation that tells nobody, five to one that tells someone, however many people).
 

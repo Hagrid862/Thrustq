@@ -39,7 +39,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 | `pnpm check` | Everything CI runs on the code: lint, types, tests, build, bundle budget |
 | `pnpm smoke` | The post-deploy smoke test of a running deployment: needs `SMOKE_BASE_URL` ([Smoke test](#smoke-test)). Not part of `pnpm check` |
 | `pnpm bundle-size` | Compare the built JavaScript with `apps/web/bundle-budget.json` (run after `pnpm build`; see [Performance](performance.md#bundle-budget)) |
-| `pnpm lint` / `pnpm format` | Biome, check / fix |
+| `pnpm run lint` / `pnpm format` | Biome, check / fix |
 | `pnpm typecheck` | TypeScript, all packages and the Railway file |
 | `pnpm test` | Vitest, all packages. The API tests need `DATABASE_URL` (see [Database](#database)) |
 | `pnpm --filter @thrustq/api migrate` | Apply the pending migrations to `DATABASE_URL` |
@@ -182,6 +182,8 @@ describe.runIf(hasTestDatabase)('issues', () => {
 ```
 
 Factories in `apps/api/src/test/factories.ts` create valid rows with unique defaults. Tests in one file share its database, so don't count on an empty table. Without `DATABASE_URL`, the database tests are skipped locally and fail in CI.
+
+A run uses at most 4 Vitest workers (`apps/api/vitest.config.ts`), because every test file holds several connection pools and the Compose database accepts 100 connections. One run peaks at about 40 connections, so two runs at once (two worktrees, say) still fit.
 
 ### Seed data
 

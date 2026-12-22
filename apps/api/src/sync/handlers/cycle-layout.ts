@@ -89,12 +89,29 @@ export async function layoutCycles(
 }
 
 /**
- * Adds cycles after the last one until two have not started, and changes nothing that exists. For the scheduler on a day
- * that belongs to no cycle (a start day was changed and left days between two cycles, open point 1 of cycles.md):
- * `layoutCycles` would make that day's own cycle out of the next planned one and move its dates, and with it the days
- * people planned its issues by. Returns the ids it made. Under the team row's lock, like `layoutCycles`.
+ * The layout for a team that already has cycles on: the job, and a change of its settings. On a day that belongs to no
+ * cycle, with cycles planned after it (a start day was changed and left days between two cycles, open point 1 of
+ * cycles.md), `layoutCycles` would make that day's own cycle out of the next planned one and move its dates, and with it
+ * the days people planned its issues by. So on such a day only the missing cycles are added, at the end. Returns the ids
+ * it wrote. Under the team row's lock, like `layoutCycles`.
  */
-export async function addUpcomingCycles(
+export async function keepCyclesLaidOut(
+  tx: Transaction,
+  team: CycleTeam,
+  settings: CycleSettings,
+  today: string,
+): Promise<string[]> {
+  const rows = await tx
+    .select({ startsOn: cycle.startsOn, endsOn: cycle.endsOn })
+    .from(cycle)
+    .where(eq(cycle.teamId, team.teamId));
+  const running = rows.some((row) => row.startsOn <= today && row.endsOn >= today);
+  const planned = rows.some((row) => row.startsOn > today);
+  return !running && planned ? addUpcomingCycles(tx, team, settings, today) : layoutCycles(tx, team, settings, today);
+}
+
+/** Adds cycles after the last one until two have not started, and changes nothing that exists. */
+async function addUpcomingCycles(
   tx: Transaction,
   { workspaceId, teamId }: CycleTeam,
   settings: CycleSettings,

@@ -115,7 +115,7 @@ A fresh browser profile (nothing on the device), the owner opens a project: the 
 
 The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements; [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure).
 
-**Push has no budget of its own in this guide.** The server's cost of a push is what its handlers do: a `comment.create` is 27 statements with the checks, the stored result and the transaction when nobody is told (26 before #434) and 31 when someone is. Notifications (#434) add one statement to a mutation that tells nobody and five to one that tells someone, however many people (`apps/api/src/sync/handlers/notify.spec.ts` holds the numbers). Measured in process (supertest against the test database on the machine above, not `perf/measure.ts` against the production build), 40 comments each on an issue with no subscriber and on one with four took 8 to 10 ms (p50) and 11 to 14 ms (p95) either way: the difference is inside the noise.
+A push has a budget of its own: [Push budget](#push-budget).
 
 ### Moving around
 
@@ -199,6 +199,38 @@ APP_URL=http://localhost:3319 OUT=/tmp/perf.md node measure.ts
 
 Options (environment variables): `PROFILES=desktop` or `slow`; `ONLY=optimistic,search` runs some scenarios (`first-sync`, `optimistic`, `quick-create`, `search`, `navigation`, `list-scroll`, `board-scroll`, and for the [screens after the MVP](#the-screens-after-the-mvp) `filter`, `inbox`, `cycle-relations`); `RUNS=0.5` or `2` scales the number of samples; `SCROLL_HEADLESS=1` scrolls without opening a window; `OUT` writes the Markdown and a `.json` next to it. The script signs in by writing a session row for `ada@seed.example.test` into the database (`DATABASE_URL`), so it needs no email: **point it only at a local database.** Every run changes the data (quick create adds issues, the optimistic samples change statuses): run `node apps/api/dist/seed/main.js --reset` again before a run you want to compare. `pnpm typecheck` in `perf/` checks the script.
 
+## Push budget
+
+[#487](https://github.com/Hagrid862/Thrustq/issues/487). `apps/api/src/sync/push-budget.spec.ts` holds the server's time and statements for one push of **one mutation**, and runs with the other API tests (`pnpm test`, so CI too).
+
+| Mutation | p50 | p95 | Statements |
+| --- | --- | --- | --- |
+| `issue.set_status` | 35 ms | 50 ms | 29 |
+| `comment.create` | 30 ms | 50 ms | 31 |
+| `issue.create` | 30 ms | 50 ms | 31 |
+
+The times are for the reference machine below; a slower machine gets them stretched. The statements are the same on every machine.
+
+**How it is measured.** The test writes the [seed](setup.md#seed-data) (1,000 issues in 11 projects) into its own database and pushes as the owner to `POST /api/sync/push`, in process (supertest, not the production build), each sample on another issue that somebody else created, so there is somebody to tell. The time is the whole request: HTTP, validation, permissions, the handler, notifications, the change log and the commit. After 5 warm-up pushes, each kind gets 5 rounds: 20 baselines, then 20 pushes. A round's p50 is its 10th time and its p95 its 19th (nearest rank), and the **fastest round** is compared with the budget.
+
+**The baseline.** A limit in ms alone fails on a slow or busy runner (see [#383](https://github.com/Hagrid862/Thrustq/pull/383), the same problem in the web app's `filters-budget`). The baseline is a transaction of 26 indexed reads and one insert, sent to the same database with no code of the app in it. The budget is multiplied by `max(1, fastest baseline p50 / 4 ms, CPU calibration)` for p50 and the same with `p95 / 6 ms` for p95 (the calibration is the one of `pull-budget.spec.ts`, `apps/api/src/test/budget.ts`). Code that got slower slows neither. The baselines run in a block of their own: alternated with the pushes, the garbage of a push that allocates a lot was collected during the baseline and stretched that push's own budget.
+
+**Measured** on 2026-12-22 on the machine of the `desktop` profile (Apple M3 Ultra, PostgreSQL 18 in Docker), **which was busy with other work the whole time** (load average 4 to 15 on 28 cores), so read the numbers as an upper estimate for this machine. 20 runs of the test, all passed; per run the fastest round, then the median and the slowest of the 20 runs:
+
+| Mutation | p50, median (slowest) | p95, median (slowest) |
+| --- | --- | --- |
+| `issue.set_status` | 7.6 ms (10.6) | 8.2 ms (11.6) |
+| `comment.create` | 7.7 ms (8.7) | 8.3 ms (9.4) |
+| `issue.create` | 6.6 ms (7.2) | 7.0 ms (8.1) |
+
+The baseline was 3.0 ms p50 (2.7 to 5.4) and about 3.7 ms p95 (3.2 to 6.1). The budgets are three to seven times the measured time: the test is there to catch a push that got several times slower (a scan that grows with the data, work done per person or per row), not a drift of a few milliseconds. The statement limits catch a new round trip, which the times would not.
+
+**Slow machine and regression, tried by hand.** The test passed with the database limited to half a CPU (`docker run --cpus=0.5`) and also with the test process on macOS's background priority (`taskpolicy -b`), where a round's raw p95 reached 80 ms. About 50 ms of CPU work added to every mutation failed all three kinds in each of the three conditions.
+
+**When it fails.** The log line `[push budget]` has the measured time, the baseline and the factor of each kind. More statements: see what the change added and raise the number in `BUDGETS` and in the table if the round trips are worth it. Too slow: profile the handler; a budget is raised only with the new measurement here and the reason in the pull request. `notify.spec.ts` holds what notifications add (one statement to a mutation that tells nobody, five to one that tells someone, however many people).
+
+Not covered: a push of many mutations (bulk edit sends up to 100, [above](#bulk-edit)), other mutation kinds, concurrent pushes to one workspace, and the network.
+
 ## The screens after the MVP
 
 The post-MVP work added three things that a person uses all day and that grow with the data: the **filters** ([#422](https://github.com/Hagrid862/Thrustq/issues/422), [#433](https://github.com/Hagrid862/Thrustq/issues/433): any or all, "is not", and the cycle, due date, created, updated and creator fields), the **Inbox** ([#436](https://github.com/Hagrid862/Thrustq/issues/436)) and the **cycle pages** with **relations** ([#427](https://github.com/Hagrid862/Thrustq/issues/427), [#429](https://github.com/Hagrid862/Thrustq/issues/429)). [#459](https://github.com/Hagrid862/Thrustq/issues/459) measures them the way the criteria above were measured, records what it found, and sets budgets from it.
@@ -263,7 +295,7 @@ What CI can check without a browser, because it does not depend on the machine, 
 - The same limits as [above](#what-this-does-not-show): one machine, loopback, one workspace shape, warm and signed in.
 - **The cycles are all past** and the team has cycles off. The job that rolls issues over, the running cycle's progress as the day changes and the sidebar's "Current cycle" are not in the numbers.
 - **Relations** are measured on the click of a link to an issue that has them, not on a list: the "blocked" mark on the rows was not measured on its own, and the seed has only 80 relations on 1,000 issues, so few rows in a window have one.
-- **Notifications that arrive** while the Inbox is open, the email digest and the webhooks were not measured; the push side of the notifications is in [Push has no budget](#first-sync).
+- **Notifications that arrive** while the Inbox is open, the email digest and the webhooks were not measured; what the notifications cost a push is in [Push budget](#push-budget).
 - **Shared views, webhooks and bulk edit** ([#444](https://github.com/Hagrid862/Thrustq/issues/444), [#446](https://github.com/Hagrid862/Thrustq/issues/446), [#453](https://github.com/Hagrid862/Thrustq/issues/453)) were not in `dev` when this was measured.
 
 ## The notification digest scan

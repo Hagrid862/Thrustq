@@ -31,6 +31,15 @@ type Props = {
   onOpenChange: (open: boolean) => void;
 };
 
+/**
+ * Phone web (#447): the menu is a bottom sheet, like a picker (components.md, "Mobile navigation"): 8 px from the
+ * edges and from the keyboard (`interactiveWidget` in the layout resizes the page), sliding up instead of scaling.
+ */
+const commandSheet = cx(
+  'max-md:inset-x-8 max-md:top-auto max-md:bottom-8 max-md:max-h-[calc(100dvh-16px)] max-md:w-auto max-md:max-w-none max-md:translate-x-0',
+  'max-md:transition-[translate,opacity] max-md:data-ending-style:scale-100 max-md:data-ending-style:translate-y-full max-md:data-starting-style:scale-100 max-md:data-starting-style:translate-y-full',
+);
+
 /** One row (`picker/item` at 36 px): icon, title, a quieter line, then the chevron of a step or the shortcut. */
 function Item({
   command,
@@ -108,7 +117,7 @@ function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
 
 /**
  * The command menu (F12, `command menu` in components.md, #193): 640 wide on the scrim, an input row with the step chip,
- * the list in groups and a footer with the keys. Lists what screens registered (`useRegisterCommands`), filtered by
+ * the list in groups and a footer with the keys (a bottom sheet with no footer on phones). Lists what screens registered (`useRegisterCommands`), filtered by
  * the query; a command that returns a step continues in the same menu.
  *
  * Keyboard and ARIA (accessibility.md, "Menus and command menu"): a modal `dialog` named "Command menu"; the input is
@@ -215,7 +224,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-[18%] left-1/2 z-50 flex max-h-[min(480px,70dvh)] w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-12 max-md:top-16',
+            'fixed top-[18%] left-1/2 z-50 flex max-h-[min(480px,70dvh)] w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-12',
+            commandSheet,
           )}
         >
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>

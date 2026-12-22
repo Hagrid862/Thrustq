@@ -552,7 +552,9 @@ describe('ProjectSettings', () => {
         const { user, mutate } = setup({ prefix: 'SEC' });
         const dialog = await openDialog(user);
         await waitFor(() => expect(dialog.textContent).toContain('2 issues'));
-        expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() =>
+          expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })),
+        );
         await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
         expect(mutate).toHaveBeenCalledExactlyOnceWith('project_member.remove', { project_id: SECURITY, user_id: BEN });
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());

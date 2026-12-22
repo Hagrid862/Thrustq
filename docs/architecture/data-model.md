@@ -139,7 +139,7 @@ Who is in a workspace, and their role (D3).
 | `name` | `text` | Not unique |
 | `default_project_id` | `uuid` | U. The team's Triage project (D8, D21, glossary code name). FK `(default_project_id, id)` → `project (id, team_id)`, `DEFERRABLE INITIALLY DEFERRED`, so team and project are inserted in one transaction and the project must belong to this team |
 | `cycles_enabled` | `boolean` | Default `false`. Cycles are on for this team ([cycles](../product/cycles.md), P1). Set by `team.set_cycle_settings` |
-| `cycle_length_weeks` | `smallint` | Default `2`. 1 to 4 (check). Applies from the next cycle that has not started |
+| `cycle_length_weeks` | `smallint` | Default `2`. 1 to 4 (check). Applies from the next cycle that has not started; a change made on a day between two cycles leaves the planned ones as they are ([cycles](../product/cycles.md)) |
 | `cycle_start_weekday` | `smallint` | Default `1` (Monday). 0 (Sunday) to 6 (Saturday) (check), as `extract(dow …)` |
 | `cycle_settings_by` | `uuid` | Null until the settings are first changed. FK `user`. The owner who last changed the cycle settings: the person named by the Activity entry of a rollover (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)) |
 | `created_at`, `updated_at` | `timestamptz` | |
@@ -918,7 +918,7 @@ All offline, and all about the person's own rows only: another person's notifica
 | `team.rename` | `team_id`, `name` | |
 | `team_member.add` | `team_id`, `user_id` | The person must be a current workspace member |
 | `team_member.remove` | `team_id`, `user_id` | Also removes their project memberships in the team. Applies D9 |
-| `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 4), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started; turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
+| `team.set_cycle_settings` | `team_id`, and at least one of `cycles_enabled`, `cycle_length_weeks` (1 to 4), `cycle_start_weekday` (0 to 6) | A key left out keeps its value; no change, no write. Records the actor in `team.cycle_settings_by`. Turning on creates the current cycle and the next two; a new length or start day applies from the next cycle that has not started (except on a day between two cycles: the planned cycles keep their dates and only missing upcoming ones are added); turning off deletes the cycles that have not started and have no issue ([cycles](../product/cycles.md)). Takes the team row's lock |
 | `cycle.rename` | `cycle_id`, `name` (`null` removes it) | The same name is a no-op. A cycle of a team the person can't see is `not_found` |
 | `project.create` | `id`, `team_id`, `name`, `prefix`, `access`, `member_ids` (private only) | |
 | `project.rename` | `project_id`, `name` | The Triage project too |

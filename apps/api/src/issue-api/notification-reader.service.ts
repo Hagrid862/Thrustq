@@ -96,12 +96,14 @@ export class NotificationReader {
     const limit = query.limit === undefined ? ISSUE_API_PAGE_DEFAULT : Number(query.limit);
     return this.database.snapshot(async (tx) => {
       await this.permissions.assertMember(tx, actor);
-      const group = sql<number>`(case when ${notification.readAt} is null then 0 else 1 end)`;
+      // All three keys descend, so a cursor is one row comparison and `notification_inbox_idx` starts the page at it
+      // (#608). `true` sorts above `false`: the unread come first.
+      const unread = sql`(${notification.readAt} is null)`;
       const where = inboxWhere(userId, workspaceId);
       if (query.cursor !== undefined) {
         const cursor = decodeCursor(query.cursor);
         where.push(
-          sql`(${group} > ${cursor.g} or (${group} = ${cursor.g} and (${notification.createdAt}, ${notification.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)))`,
+          sql`(${unread}, ${notification.createdAt}, ${notification.id}) < (${cursor.g === 0}::boolean, ${cursor.t}::timestamptz, ${cursor.id}::uuid)`,
         );
       }
       const rows = await tx
@@ -124,7 +126,7 @@ export class NotificationReader {
         .innerJoin(issue, eq(issue.id, notification.issueId))
         .innerJoin(project, eq(project.id, issue.projectId))
         .where(and(...where))
-        .orderBy(group, sql`${notification.createdAt} desc`, sql`${notification.id} desc`)
+        .orderBy(sql`${unread} desc`, sql`${notification.createdAt} desc`, sql`${notification.id} desc`)
         .limit(limit + 1);
       const page = rows.slice(0, limit);
       const last = page.at(-1);

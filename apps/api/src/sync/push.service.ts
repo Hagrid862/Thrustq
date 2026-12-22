@@ -6,7 +6,8 @@ import {
   mutationResultSchema,
   type PushRequest,
 } from '@thrustq/shared';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, type SQL, sql } from 'drizzle-orm';
+import { unionAll } from 'drizzle-orm/pg-core';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { errorForLog, IdempotencyKeyReusedException, toApiIssues } from '../common/errors.js';
 import { Database, type Transaction } from '../database/database.js';
@@ -70,11 +71,19 @@ export class PushService {
   ): Promise<MutationResultEntry[]> {
     const actor: Actor = { userId, workspaceId: request.workspace_id };
     await this.permissions.assertMember(this.database.db, actor);
-    const [foreign] = await this.database.db
-      .select({ userId: clientMutationResult.userId })
-      .from(clientMutationResult)
-      .where(and(eq(clientMutationResult.clientId, request.client_id), ne(clientMutationResult.userId, userId)))
-      .limit(1);
+    // Anyone else's result: the owners below the caller and above, each one a step into the index of
+    // (client_id, user_id). A `<>` would read every result the client has stored (#608).
+    const owned = (other: SQL) =>
+      this.database.db
+        .select({ userId: clientMutationResult.userId })
+        .from(clientMutationResult)
+        .where(and(eq(clientMutationResult.clientId, request.client_id), other))
+        .orderBy(clientMutationResult.userId)
+        .limit(1);
+    const [foreign] = await unionAll(
+      owned(lt(clientMutationResult.userId, userId)),
+      owned(gt(clientMutationResult.userId, userId)),
+    ).limit(1);
     if (foreign) throw new ConflictException(CONFLICT_MESSAGE);
 
     // One instant for the whole push, so a batch that crosses UTC midnight lays out its cycles on one day.

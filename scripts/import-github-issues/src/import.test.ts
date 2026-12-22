@@ -144,8 +144,8 @@ describe('the import', () => {
     const { fake, deps } = setup();
     fake.failWhen = (method, path, body) =>
       method === 'POST' && path.endsWith('/issues') && (body as { title: string }).title === 'Issue 1'
-        ? new Response(JSON.stringify({ code: 'bad_request', message: 'No' }), {
-            status: 400,
+        ? new Response(JSON.stringify({ code: 'internal_error', message: 'No' }), {
+            status: 500,
             headers: { 'content-type': 'application/json' },
           })
         : null;

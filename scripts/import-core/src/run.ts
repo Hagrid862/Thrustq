@@ -92,6 +92,12 @@ export interface Context {
   readonly workspaceId: string;
   readonly workspaceName: string;
   readonly scope: readonly PlannedIssue[];
+  /**
+   * The scope of every `Idempotency-Key`: the source's, and the workspace when it is not the person's current one. The
+   * API keeps a key for the person, so without it an import into a second workspace would be answered with what the
+   * first one made, a 404 there. The current workspace's keys name no workspace: earlier runs made them so.
+   */
+  readonly keyScope: string;
   /** New in every run: part of the keys of the writes that are safe to send again (`runKey`). */
   readonly runId: string;
 }
@@ -104,7 +110,7 @@ export interface Context {
  * it is a guard against making them twice.
  */
 const runKey = (context: Context, item: string): string =>
-  idempotencyKey(context.source.keyPrefix, context.source.scope, `${item}-${context.runId}`);
+  idempotencyKey(context.source.keyPrefix, context.keyScope, `${item}-${context.runId}`);
 
 export function scopeOf(source: ImportSource, limit: number | null): readonly PlannedIssue[] {
   return limit === null ? source.issues : source.issues.slice(0, limit);
@@ -135,6 +141,10 @@ export async function prepare(source: ImportSource, options: ImportOptions, deps
     workspaceId,
     workspaceName: me.workspace?.id === workspaceId ? me.workspace.name : workspaceId,
     scope: scopeOf(source, options.limit),
+    keyScope:
+      workspaceId.toLowerCase() === me.workspace?.id.toLowerCase()
+        ? source.scope
+        : `${source.scope}\n${workspaceId.toLowerCase()}`,
     runId: randomBytes(6).toString('hex'),
   };
 }
@@ -251,9 +261,15 @@ class Tracker {
     }
     this.report[kind].failed++;
     this.report.failures.push({ what, message: error instanceof Error ? error.message : String(error) });
-    // A rule of the data that refuses one relation (409: an archived project; 404: an issue the person can't see) says
-    // nothing about the next one. One such issue can have many, and they must not keep the rest from being made.
-    if (kind === 'relations' && error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+    // A rule of the data that refuses one relation or comment (409: an archived project; 404: an issue the person can't
+    // see, a comment deleted after an earlier run made it) says nothing about the next one. One issue can have many,
+    // and a comment keeps its key, so the API repeats its answer in every run: they must not keep the rest from being
+    // made.
+    if (
+      (kind === 'relations' || kind === 'comments') &&
+      error instanceof ApiError &&
+      (error.status === 409 || error.status === 404)
+    ) {
       this.streak = 0;
       return;
     }
@@ -341,7 +357,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         const created = await client.post<IssueDetail>(
           `${ws}/issues`,
           body,
-          idempotencyKey(source.keyPrefix, source.scope, `i${planned.ref}`),
+          idempotencyKey(source.keyPrefix, context.keyScope, `i${planned.ref}`),
         );
         made.set(planned.ref, created.id);
         report.issues.created++;
@@ -544,7 +560,7 @@ async function importComments(
       await context.deps.client.post(
         `/api/issues/${issueId}/comments`,
         { body: comment.body },
-        idempotencyKey(context.source.keyPrefix, context.source.scope, `c${comment.id}`),
+        idempotencyKey(context.source.keyPrefix, context.keyScope, `c${comment.id}`),
       );
       report.comments.created++;
       tracker.ok();

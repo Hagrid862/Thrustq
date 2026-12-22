@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ThrustqClient } from './client.ts';
+import { idempotencyKey, ThrustqClient } from './client.ts';
 import { formatReport, formatVerify, hasFailed } from './report.ts';
 import { type ImportOptions, PreflightError, prepare, runImport } from './run.ts';
 import type { ImportSource, PlannedIssue } from './source.ts';
@@ -65,8 +65,7 @@ function source(issues: readonly PlannedIssue[] = ISSUES, droppedLinks: readonly
   };
 }
 
-function setup() {
-  const fake = new FakeThrustq();
+function setup(fake = new FakeThrustq()) {
   const lines: string[] = [];
   const client = new ThrustqClient({
     baseUrl: 'http://localhost:3000',
@@ -369,6 +368,105 @@ describe('the run, with a source that is not GitHub', () => {
     expect(rest.issues).toEqual({ created: 0, skipped: 12, failed: 0 });
     expect(rest.relations).toEqual({ created: 8, skipped: 4, failed: 0, missing: 0 });
     expect(fake.relations).toHaveLength(12);
+  });
+
+  // One issue with more comments than the failures in a row that stop a run, and one relation between two others.
+  const TALKATIVE: PlannedIssue[] = [
+    issue('ENG-1', { comments: Array.from({ length: 11 }, (_, index) => comment(`c${index + 1}`)) }),
+    issue('ENG-2', { relations: [{ type: 'blocks', ref: 'ENG-3' }] }),
+    issue('ENG-3'),
+  ];
+  const commentsOf = (fake: FakeThrustq) => fake.issues.flatMap((entry) => entry.comments);
+
+  it.each([409, 404])('makes the relations in a later run though the comments keep their %i', async (status) => {
+    const { fake, deps } = setup();
+    fake.failWhen = (method, path) =>
+      method === 'POST' && /\/(comments|relations)$/.test(path)
+        ? new Response(JSON.stringify({ code: 'refused', message: 'The project is archived' }), { status })
+        : null;
+    const first = await runImport(source(TALKATIVE), OPTIONS, deps);
+    expect(first.aborted).toBeNull();
+    expect(first.comments).toEqual({ created: 0, skipped: 0, failed: 11 });
+
+    // The project is restored. The comments keep their keys, so the API repeats the refusals it stored under them.
+    fake.failWhen = () => null;
+    const later = await runImport(source(TALKATIVE), OPTIONS, deps);
+    expect(later.aborted).toBeNull();
+    expect(later.comments).toEqual({ created: 0, skipped: 0, failed: 11 });
+    expect(later.relations).toEqual({ created: 1, skipped: 0, failed: 0, missing: 0 });
+    expect(fake.relations).toHaveLength(1);
+
+    // The API forgets a key after 30 days: then the comments are made, each once.
+    fake.refusals.clear();
+    expect((await runImport(source(TALKATIVE), OPTIONS, deps)).comments.created).toBe(11);
+    expect(commentsOf(fake)).toHaveLength(11);
+  });
+
+  it('goes on past comments deleted in Thrustq, and does not bring them back', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(TALKATIVE), OPTIONS, deps);
+    for (const entry of fake.issues) entry.comments = [];
+    fake.relations = [];
+    const again = await runImport(source(TALKATIVE), OPTIONS, deps);
+    expect(again.aborted).toBeNull();
+    expect(again.comments).toEqual({ created: 0, skipped: 0, failed: 11 });
+    expect(again.relations).toMatchObject({ created: 1, failed: 0 });
+    expect(commentsOf(fake)).toEqual([]);
+  });
+
+  it('still stops after ten comment failures in a row that are not refusals of the data', async () => {
+    const { fake, deps } = setup();
+    fake.failWhen = (method, path) =>
+      method === 'POST' && path.endsWith('/comments')
+        ? new Response(JSON.stringify({ code: 'validation_failed', message: 'No' }), { status: 400 })
+        : null;
+    const report = await runImport(source(TALKATIVE), OPTIONS, deps);
+    expect(report.aborted).toMatch(/10 failures in a row/);
+    expect(report.comments).toMatchObject({ created: 0, failed: 10 });
+  });
+
+  it('posts no comment twice when a run can no longer tell that it made it', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    // Someone rewrote the first line, which is what a run looks for. Only the key, the same in every run, is left.
+    for (const entry of commentsOf(fake)) entry.body = 'Rewritten';
+    await runImport(source(), OPTIONS, deps);
+    await runImport(source(), OPTIONS, deps);
+    expect(commentsOf(fake)).toHaveLength(2);
+  });
+
+  it('imports into a second workspace of the same person, with no comment twice there either', async () => {
+    const first = setup();
+    await runImport(source(), OPTIONS, first.deps);
+    const { fake, deps } = setup(new FakeThrustq(first.fake));
+    const there = { ...OPTIONS, workspaceId: fake.workspaceId };
+    const report = await runImport(source(), there, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    expect(report.comments).toEqual({ created: 2, skipped: 0, failed: 0 });
+
+    for (const entry of commentsOf(fake)) entry.body = 'Rewritten';
+    await runImport(source(), there, deps);
+    expect(commentsOf(fake)).toHaveLength(2);
+  });
+
+  it('keeps the keys of the person’s current workspace, named with --workspace or not', async () => {
+    const made = (fake: FakeThrustq) =>
+      writes(fake)
+        .filter((request) => /\/(issues|comments)$/.test(request.path))
+        .map((request) => request.key);
+    const expected = ['iENG-1', 'iENG-2', 'cc1', 'cc2', 'iENG-3'].map((item) =>
+      idempotencyKey('trk-import', SCOPE, item),
+    );
+    const unnamed = setup();
+    await runImport(source(), OPTIONS, unnamed.deps);
+    expect(made(unnamed.fake)).toEqual(expected);
+    const named = setup();
+    await runImport(source(), { ...OPTIONS, workspaceId: named.fake.workspaceId }, named.deps);
+    expect(made(named.fake)).toEqual(expected);
+    // An id typed in capitals is the same workspace.
+    const capitals = { ...OPTIONS, workspaceId: named.fake.workspaceId.toUpperCase() };
+    expect((await prepare(source(), capitals, named.deps)).keyScope).toBe(SCOPE);
   });
 
   it('checks the result against the plan, and lists what differs', async () => {

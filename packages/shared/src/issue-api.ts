@@ -171,8 +171,8 @@ export const activityEntrySchema = z.object({
   comment_id: z.uuid().nullable(),
   /** Only for `moved`. */
   moved: activityMovedSchema.nullable(),
-  /** Only for `cycle_rollover`. */
-  rollover: activityRolloverSchema.nullable(),
+  /** Only for `cycle_rollover`. A missing key reads as `null`, so a newer MCP server still reads an older API. */
+  rollover: activityRolloverSchema.nullable().default(null),
   created_at: timestampSchema,
 });
 export type ActivityEntry = z.infer<typeof activityEntrySchema>;

@@ -4224,6 +4224,7 @@ export interface operations {
                                     from: string | null;
                                     to: string | null;
                                 } | null;
+                                /** @default null */
                                 rollover: {
                                     from: {
                                         number: number;
@@ -4739,6 +4740,7 @@ export interface operations {
                                 from: string | null;
                                 to: string | null;
                             } | null;
+                            /** @default null */
                             rollover: {
                                 from: {
                                     number: number;

@@ -4498,6 +4498,7 @@
                                 "additionalProperties": false
                               },
                               "rollover": {
+                                "default": null,
                                 "nullable": true,
                                 "type": "object",
                                 "properties": {
@@ -5888,6 +5889,7 @@
                             "additionalProperties": false
                           },
                           "rollover": {
+                            "default": null,
                             "nullable": true,
                             "type": "object",
                             "properties": {

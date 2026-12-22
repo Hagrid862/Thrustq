@@ -1,8 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  activityEntrySchema,
   commentPageSchema,
   cycleLabel,
   cycleListSchema,
+  ISSUE_API_PAGE_MAX,
   issueDetailSchema,
   issueFilterSchema,
   issuePageSchema,
@@ -21,6 +23,7 @@ import {
   uuidSchema,
 } from '@thrustq/shared';
 import { z } from 'zod';
+import { ThrustqError } from '../api.js';
 import type { Context } from '../context.js';
 import { describeComment, describeIssue, summarizeIssue } from '../shape.js';
 import { DEFAULT_LIMIT, defineTool, MAX_LIMIT, pageOf, READ_ONLY, type ToolSetup } from './helpers.js';
@@ -47,6 +50,46 @@ const csv = (values: readonly string[] | undefined) => (values?.length ? values.
 function machineTimeZone(): string | undefined {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return zone && isTimeZone(zone) ? zone : undefined;
+}
+
+/**
+ * What `get_issue` reads of the Activity. `kind` is left out on purpose: only a `cycle_rollover` entry has a `rollover`,
+ * and a kind this build does not know yet must not fail the whole read.
+ */
+const rolloverPageSchema = z.object({
+  items: z.array(activityEntrySchema.pick({ rollover: true, created_at: true })),
+  next_cursor: z.string().nullable(),
+});
+const issueWithRolloversSchema = issueDetailSchema.extend({ activity: rolloverPageSchema });
+
+/** The most pages of Activity one `get_issue` reads. */
+const ACTIVITY_PAGES_MAX = 10;
+
+/**
+ * The cycle rollovers of an issue, oldest first. The API pages the Activity oldest first and cannot filter it by kind,
+ * so every page is read: a rollover is usually among the newest entries. A later page that fails does not fail
+ * `get_issue`: the issue is already read, so it answers the rollovers it has and says they are incomplete.
+ */
+async function readRollovers(ctx: Context, ref: string, first: z.infer<typeof rolloverPageSchema>) {
+  const items = [...first.items];
+  let cursor = first.next_cursor;
+  for (let pages = 1; cursor !== null && pages < ACTIVITY_PAGES_MAX; pages++) {
+    const route = await ctx.issueRoute(ref, '/activity');
+    let page: z.infer<typeof rolloverPageSchema>;
+    try {
+      page = await ctx.api.get(route.path, rolloverPageSchema, { ...route.query, limit: ISSUE_API_PAGE_MAX, cursor });
+    } catch (error) {
+      if (!(error instanceof ThrustqError)) throw error;
+      break;
+    }
+    items.push(...page.items);
+    cursor = page.next_cursor;
+  }
+  return {
+    rollovers: items.flatMap(({ rollover, created_at }) => (rollover ? [{ at: created_at, text: rollover.text }] : [])),
+    // Said only when true: a cursor is left, at the cap or after a failed page, so the newest rollovers may be missing.
+    ...(cursor === null ? {} : { rollovers_incomplete: true }),
+  };
 }
 
 export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSetup): void {
@@ -138,6 +181,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       title: 'Get an issue',
       description:
         'Read one issue: its fields, full description (Markdown), sub-issues and the first comments (oldest first). ' +
+        'rollovers says when the cycle job moved it to another cycle, oldest first. ' +
         'description_version is what update_issue needs to change the description. For more comments use list_comments.',
       inputSchema: {
         issue: issueRef,
@@ -148,13 +192,14 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     async (args) => {
       const links = await ctx.links();
       const route = await ctx.issueRoute(args.issue);
-      const detail = await ctx.api.get(route.path, issueDetailSchema, {
+      const detail = await ctx.api.get(route.path, issueWithRolloversSchema, {
         ...route.query,
         comments_limit: args.comments_limit ?? 20,
-        activity_limit: 1,
+        activity_limit: ISSUE_API_PAGE_MAX,
       });
       return {
         ...describeIssue(detail, links),
+        ...(await readRollovers(ctx, args.issue, detail.activity)),
         comments: { items: detail.comments.items.map(describeComment), next_cursor: detail.comments.next_cursor },
       };
     },

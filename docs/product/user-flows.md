@@ -130,7 +130,7 @@ flowchart TD
 
 ### F4. Create a team
 
-**Actor:** owner. **Trigger:** "+" next to Teams in the sidebar. (`⌘K` → "Create team" is not built.)
+**Actor:** owner. **Trigger:** "+" next to Teams in the sidebar. (`⌘K` → "Create team" is not built yet, #586.)
 
 1. `[TEAM-CREATE]` asks for a name and the prefix of its Triage project (D21), proposed from the name (e.g. "Web" → `WEB`).
 2. Optionally add members from the workspace, or invite new ones (F2).
@@ -147,7 +147,7 @@ flowchart TD
 
 ### F5. Create a project
 
-**Actor:** owner. **Trigger:** "+" next to a team's projects in the sidebar, or "Create project" in the first-run empty state. (`⌘K` → "Create project" is not built.)
+**Actor:** owner. **Trigger:** "+" next to a team's projects in the sidebar, or "Create project" in the first-run empty state. (`⌘K` → "Create project" is not built yet, #586.)
 
 1. `[PROJECT-CREATE]` asks for:
    - **Team** (prefilled with the current team, D1).

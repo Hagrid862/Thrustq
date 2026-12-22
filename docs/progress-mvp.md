@@ -249,16 +249,18 @@ Merged pull requests into `dev` after the MVP table above, by number. Details ar
 | #551 | feat(api): health reports the migration state and the smoke test checks it (#509) |
 | #554 | fix(import): keep a code block linear and within the stack in the adf converter (#552, #553) |
 | #555 | fix(web): read a cycle's link name as one string (#506) |
+| #556 | feat(mcp): show cycle rollovers as readable lines in get_issue (#505) |
 | #557 | docs: add the release checklist and guide (#145) |
 | #558 | fix(web): start the step chip's name with its visible step title (#477) |
 | #560 | feat(import): make real relations once both issues exist (#526) |
+| #562 | test(api): hold a push latency budget per mutation kind (#487) |
 | #564 | docs: keep the app's sign-in words over figma's (#373) |
 | #568 | fix(import): keep the adf converter linear and within the stack on very large input (#565) |
 | #569 | feat: keep webhook deliveries 30 days, revive a webhook by turning it on (#527) |
 
 ## In progress
 
-Open pull requests into `dev` on 2026-12-22, **none merged**: #556 (#505, rollover lines in the MCP), #562 (#487, push budget; on top of #556), #570 (#566, change lost on reload), #571 (#567, lint warnings), #574 (#573, ADF converter) and #575 (#572, refused comments in an import).
+Open pull requests into `dev` on 2026-12-22, **none merged**: #570 (#566, change lost on reload), #571 (#567, lint warnings), #574 (#573, ADF converter) and #575 (#572, refused comments in an import).
 
 ## Not released yet
 
@@ -267,10 +269,10 @@ Production is live since 2026-12-14 (#141, the first release was #401). The last
 - Error tracking with Sentry, the backup's cron monitor ping and the [monitoring runbook](guides/monitoring.md) (#538, #539). Two new optional variables, `SENTRY_DSN` and `BACKUP_MONITOR_URL`.
 - `/api/health` says whether the migrations are current, and the smoke test checks it (#509).
 - The Filter command in `⌘K` and a Search button in the phone header (#447).
-- Fixes and tidy-ups: the `invite` workspace slug is reserved (#499), cycle settings on a day between two cycles (#504), a readable rollover line in the issue API (#505, first half), the ADF converter (#525, #552, #553, #565), two web names (#506, #477).
+- Fixes and tidy-ups: the `invite` workspace slug is reserved (#499), cycle settings on a day between two cycles (#504), readable rollover lines in the issue API and the MCP (#505), the ADF converter (#525, #552, #553, #565), two web names (#506, #477).
 - The Linear and Jira importers make real relations once both issues exist (#526).
 - Webhook deliveries are kept for 30 days, and turning on a webhook whose creator is no longer an owner makes you its creator (#527).
-- Speed and tests: #484, #500, #485, #492, #507. Two new migrations, `0026_add-notification-emailed-index` and `0027_add-webhook-delivery-created-index`.
+- Speed and tests: #484, #500, #485, #492, #507, and a push latency budget (#487). Two new migrations, `0026_add-notification-emailed-index` and `0027_add-webhook-delivery-created-index`.
 - Docs: the [release guide](guides/release.md) (#145) and the sign-in words (#373).
 
 ## Left
@@ -286,7 +288,7 @@ Waiting for Nikodem:
 
 Already done: #142 (the smoke test passed against production on 2026-12-22), #144 (nightly backups to Cloudflare R2, first restore drill on 2026-12-15, [backups](guides/backups.md)) and #145 (release guide).
 
-Open for agents: the follow-ups with a pull request above, and four with none yet: #577 (sync API), #578 (sync engine), #579 (web forms) and #580 (offline). The post-MVP epic #416 is closed.
+Open for agents: the follow-ups with a pull request above, and these with none yet: #577 (sync API), #578 (sync engine), #579 (web forms), #580 (offline), #581 (issue API and MCP), #582 and #583 (importers), #584 (webhooks), #585 (display name) and #586 (UX fixes from the acceptance dry run). The post-MVP epic #416 is closed.
 
 Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push). The issue and pull request rules are in [How work is tracked](#how-work-is-tracked).
 

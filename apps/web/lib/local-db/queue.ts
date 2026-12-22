@@ -2,17 +2,18 @@
  * The persistent mutation queue (sync-protocol.md, The queue): named mutations not yet confirmed, in the order the
  * person made them. Storage only; when to push, roll back or drop is the sync engine's (#166–#168).
  */
-import { type MutationEnvelope, type MutationResultEntry, SYNC_LIMITS } from '@thrustq/shared';
+import { type MutationResultEntry, SYNC_LIMITS } from '@thrustq/shared';
 import { descriptionSaveOf, refusedDraft } from './drafts';
-import type { DescriptionDraft, LocalDatabase, QueueEntry } from './schema';
+import type { DescriptionDraft, LocalDatabase, QueuedMutation, QueueEntry } from './schema';
 import { readSyncMeta } from './sync-state';
 
 /** Appends a mutation at the end of the queue, `pending`. A `mutation_id` already queued throws. */
-export async function enqueueMutation(db: LocalDatabase, envelope: MutationEnvelope): Promise<QueueEntry> {
+export async function enqueueMutation(db: LocalDatabase, envelope: QueuedMutation): Promise<QueueEntry> {
   const entry: Omit<QueueEntry, 'seq'> = {
     mutation_id: envelope.mutation_id,
     name: envelope.name,
     args: envelope.args,
+    ...(envelope.over !== undefined && { over: envelope.over }),
     state: 'pending',
     result: null,
     error_count: 0,

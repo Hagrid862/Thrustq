@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import type { IssueStatus, SyncRow } from '@thrustq/shared';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { issueRows } from '../lib/store/issue-fixture';
@@ -10,6 +10,7 @@ import { Store } from '../lib/store/store';
 import { SyncIdentityProvider } from '../lib/sync/provider';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { BLOCKED_TEXT } from './blocked-mark';
+import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBoard } from './project-board';
 import { ProjectIssueList } from './project-issue-list';
 
@@ -68,6 +69,9 @@ const blockedTitles = () =>
   screen
     .queryAllByRole('img', { name: BLOCKED_TEXT })
     .map((icon) => icon.closest('[data-issue-id]')?.querySelector('a')?.textContent);
+
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 describe('the blocked icon (P15)', () => {
   beforeEach(() => setViewportWidth(1440));

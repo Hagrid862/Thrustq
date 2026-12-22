@@ -20,10 +20,83 @@ export const migrationsFolder = fileURLToPath(new URL('../../migrations', import
 const JOB_SCHEMA = 'pgboss';
 
 /**
+ * The folded texts of the search (#615) for the rows that were there before their triggers: the issues, then the
+ * comments. `from` is the source table, locked a batch at a time.
+ */
+const SEARCH_TEXTS = [
+  {
+    from: 'issue',
+    into: 'issue_search',
+    key: 'issue_id',
+    columns: 'title, description',
+    values: 'public.thrustq_fold(batch.title), public.thrustq_fold(left(batch.description, 50000))',
+  },
+  {
+    from: 'comment',
+    into: 'comment_search',
+    key: 'comment_id',
+    columns: 'issue_id, body',
+    values: 'batch.issue_id, public.thrustq_fold(batch.body)',
+  },
+] as const;
+
+/** How many rows one backfill transaction holds locked: a write of one of them waits at most that long. */
+const BACKFILL_BATCH = 200;
+/** How long the backfill goes back for rows that open writes hold before it gives up. */
+const BACKFILL_DEADLINE_MS = 5 * 60_000;
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * Writes the missing rows of the search's folded texts, in transactions of one batch each, so the running API keeps
+ * writing. A batch locks its source rows and skips those a write holds: it never waits for a row, so it can't be part
+ * of a deadlock, and no write can change a row between its read and its insert. A skipped row is taken on a later
+ * pass, after everything else. With nothing missing (every run but the first) it is one anti-join per table.
+ */
+async function backfillSearchText(pool: pg.Pool): Promise<void> {
+  const deadline = Date.now() + BACKFILL_DEADLINE_MS;
+  const written = new Set<string>();
+  let left = true;
+  while (left) {
+    left = false;
+    for (const { from, into, key, columns, values } of SEARCH_TEXTS) {
+      const missing = `not exists (select 1 from public.${into} done where done.${key} = source.id)`;
+      let after: string = NIL_UUID;
+      for (;;) {
+        const { rows } = await pool.query<{ id: string }>(
+          `with batch as (
+             select source.* from public."${from}" source
+             where source.id > $1 and ${missing}
+             order by source.id limit ${BACKFILL_BATCH}
+             for no key update of source skip locked
+           ), added as (
+             insert into public.${into} (${key}, ${columns}) select batch.id, ${values} from batch
+             on conflict (${key}) do nothing
+           )
+           select id from batch order by id desc`,
+          [after],
+        );
+        const [last] = rows;
+        if (!last) break;
+        after = last.id;
+        written.add(into);
+      }
+      const skipped = await pool.query(`select 1 from public."${from}" source where ${missing} limit 1`);
+      if (skipped.rows.length > 0) left = true;
+    }
+    if (!left) break;
+    if (Date.now() > deadline) throw new Error('Open writes kept rows from the search backfill');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  // Now, not when autovacuum gets to it: the statistics the search's plan depends on, and the entries the trigram
+  // indexes still keep aside, which every search would read through.
+  for (const table of written) await pool.query(`vacuum analyze public.${table}`);
+}
+
+/**
  * Applies every migration not applied yet, all in one transaction (recorded in `drizzle.__drizzle_migrations`).
- * Then creates pg-boss's schema, or upgrades it to the installed pg-boss version, by starting pg-boss once without
- * workers or schedules. pg-boss does this under an advisory lock, so two at once are safe; the API does it again
- * when it starts, so a database that skipped this step still works.
+ * Then fills in the search's folded texts (`backfillSearchText`), and creates pg-boss's schema, or upgrades it to the
+ * installed pg-boss version, by starting pg-boss once without workers or schedules. pg-boss does this under an advisory
+ * lock, so two at once are safe; the API does it again when it starts, so a database that skipped this step still works.
  */
 export async function applyMigrations(databaseUrl: string): Promise<void> {
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 2, connectionTimeoutMillis: 5000 });
@@ -35,6 +108,7 @@ export async function applyMigrations(databaseUrl: string): Promise<void> {
   pool.on('connect', (client) => closed.push(new Promise((resolve) => client.once('end', resolve))));
   try {
     await migrate(drizzle({ client: pool }), { migrationsFolder });
+    await backfillSearchText(pool);
     await installJobSchema(pool);
   } finally {
     await pool.end();

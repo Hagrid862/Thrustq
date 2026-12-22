@@ -323,7 +323,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
   });
 
   describe('catalog', () => {
-    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook and the invitation of a sign-in request, and defers only the Triage key', async () => {
+    it('restricts every delete except the memberships, issue labels, saved views, mutation results, sessions, API tokens, the deliveries of a webhook, the search texts and the invitation of a sign-in request, and defers only the Triage key', async () => {
       const { rows } = await database.db.execute<{ name: string; onDelete: string; deferred: boolean }>(sql`
         select conname as name, confdeltype as "onDelete", condeferred as deferred
         from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace order by conname`);
@@ -340,6 +340,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('client_mutation_result_user_id_user_id_fk', 'c'),
         key('comment_author_id_user_id_fk', 'r'),
         key('comment_issue_id_issue_id_fk', 'r'),
+        key('comment_search_comment_id_comment_id_fk', 'c'),
         key('cycle_team_fk', 'r'),
         key('cycle_workspace_id_workspace_id_fk', 'r'),
         key('group_collapse_user_id_user_id_fk', 'r'),
@@ -362,6 +363,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         key('issue_relation_issue_id_issue_id_fk', 'r'),
         key('issue_relation_related_issue_id_issue_id_fk', 'r'),
         key('issue_relation_workspace_id_workspace_id_fk', 'r'),
+        key('issue_search_issue_id_issue_id_fk', 'c'),
         key('issue_subscription_issue_id_issue_id_fk', 'r'),
         key('issue_subscription_user_id_user_id_fk', 'r'),
         key('label_workspace_id_workspace_id_fk', 'r'),
@@ -412,6 +414,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'client_mutation_result USING btree (client_id, user_id)',
         'client_mutation_result USING btree (created_at)',
         'comment USING btree (issue_id, created_at)',
+        'comment_search USING gin (body gin_trgm_ops)',
+        'comment_search USING btree (issue_id)',
         'cycle USING btree (team_id, starts_on)',
         'invitation USING btree (expires_at)',
         'invitation USING btree (workspace_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL))',
@@ -426,6 +430,8 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         "issue USING btree (array_position(ARRAY['urgent'::text, 'high'::text, 'medium'::text, 'low'::text, 'none'::text], priority), id)",
         'issue USING btree (project_id, status)',
         'issue_relation USING btree (related_issue_id)',
+        'issue_search USING gin (description gin_trgm_ops)',
+        'issue_search USING gin (title gin_trgm_ops)',
         'issue_subscription USING btree (issue_id)',
         'issue USING btree (updated_at, id)',
         'notification USING btree (created_at)',

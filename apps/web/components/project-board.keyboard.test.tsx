@@ -8,7 +8,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { IssuePriority, SyncRow } from '@thrustq/shared';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filtersFromFields, type IssueFilters } from '../lib/filters/model';
 import { openLocalDatabase } from '../lib/local-db';
 import { ANA, id, rows, useFreshIndexedDb, WEB, WORKSPACE } from '../lib/local-db/testing';
@@ -24,6 +24,7 @@ import { findPicker } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts, getToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
+import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBoard } from './project-board';
 
 const navigate = vi.hoisted(() => ({ push: vi.fn() }));
@@ -141,6 +142,9 @@ function teardown() {
   cleanup();
   clearToasts();
 }
+
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 describe('the board by keyboard', () => {
   beforeEach(reset);

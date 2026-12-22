@@ -5,13 +5,19 @@
  *
  * In every case the connection closes for good. Dexie would otherwise reopen it, writing this build's rows into a
  * newer database, or creating the deleted one anew.
+ *
+ * One change IndexedDB never announces: a newer build taking over a database this one reset after a rollback. A pull
+ * finds it (`CopyTakenError`) and reports it with the function `watchLocalDatabase` returns.
  */
 import type { LocalDatabase } from './schema';
 
 export type LocalDatabaseLoss = 'upgraded' | 'deleted';
 
-/** Calls `onLost` once, right before `db` closes. Call it with the database just opened. */
-export function watchLocalDatabase(db: LocalDatabase, onLost: (loss: LocalDatabaseLoss) => void): void {
+/**
+ * Calls `onLost` once, right before `db` closes. Call it with the database just opened. Returns a function that says
+ * a newer build has taken the copy over, for what no event tells.
+ */
+export function watchLocalDatabase(db: LocalDatabase, onLost: (loss: LocalDatabaseLoss) => void): () => void {
   let lost = false;
   const lose = (loss: LocalDatabaseLoss) => {
     if (lost) return;
@@ -41,4 +47,5 @@ export function watchLocalDatabase(db: LocalDatabase, onLost: (loss: LocalDataba
     },
     true,
   );
+  return () => lose('upgraded');
 }

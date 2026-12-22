@@ -7,15 +7,14 @@
  *
  * Best effort: with storage blocked or full nothing is kept and the write is as safe as IndexedDB alone.
  */
-import type { MutationEnvelope } from '@thrustq/shared';
 import { spendDraft, type UsedDraft } from './drafts';
 import { enqueueMutation } from './queue';
-import type { DescriptionDraft, LocalDatabase } from './schema';
+import type { DescriptionDraft, LocalDatabase, QueuedMutation } from './schema';
 
 const PREFIX = 'thrustq-journal/';
 
 /** A queued mutation the database may not have. `at` and `order` keep the order the person made them in. */
-type MutationRecord = { at: number; order: number; envelope: MutationEnvelope; consumeDraft?: UsedDraft };
+type MutationRecord = { at: number; order: number; envelope: QueuedMutation; consumeDraft?: UsedDraft };
 
 let order = 0;
 
@@ -78,7 +77,7 @@ function toDraft(value: string): DescriptionDraft | null {
 }
 
 /** Keeps a mutation until `forgetMutations`. `consumeDraft`: the draft the same write uses up (`spendDraft`). */
-export function journalMutation(database: string, envelope: MutationEnvelope, consumeDraft?: UsedDraft): void {
+export function journalMutation(database: string, envelope: QueuedMutation, consumeDraft?: UsedDraft): void {
   const record: MutationRecord = { at: Date.now(), order: order++, envelope, consumeDraft };
   write(mutationKey(database, envelope.mutation_id), record);
 }
@@ -119,7 +118,7 @@ export function journaledDraft(database: string, issueId: string): DescriptionDr
 }
 
 /** The mutations kept for a database: its queue may not have them yet. */
-export function journaledMutations(database: string): MutationEnvelope[] {
+export function journaledMutations(database: string): QueuedMutation[] {
   return entries(`${PREFIX}${database}/mutation/`).flatMap(({ value }) => toMutationRecord(value)?.envelope ?? []);
 }
 

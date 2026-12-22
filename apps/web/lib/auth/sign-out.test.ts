@@ -2,6 +2,7 @@
 import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
+import { emptyDraft, keepCreateDraft, readKeptCreateDraft } from '../issue/create-issue';
 import { applyPullChanges, enqueueMutation, openLocalDatabase, uuid7 } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { readIdentityHint, writeIdentityHint } from '../sync/start';
@@ -67,6 +68,13 @@ describe('signing out', () => {
       writeCommentDraft(owner, 'half a thought');
       await signOut(null, { end: async () => true, navigate: vi.fn() });
       expect(readCommentDraft(owner)).toBe('');
+    });
+
+    it('forgets a create form kept across a reload', async () => {
+      const owner = { userId: ANA, workspaceId: WORKSPACE };
+      keepCreateDraft(owner, { ...emptyDraft(WEB), title: 'half a thought' });
+      await signOut(null, { end: async () => true, navigate: vi.fn() });
+      expect(readKeptCreateDraft(owner)).toBeNull();
     });
 
     it('deletes the copy before it ends the session, and tells the other tabs in between', async () => {

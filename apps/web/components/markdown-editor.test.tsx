@@ -8,6 +8,7 @@ import { registerShortcut } from '../lib/shortcuts/registry';
 import { Field } from './field';
 import { Markdown } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { MentionMarkdown } from './mention-markdown';
 
 const markdownRenders = vi.hoisted(() => ({ count: 0 }));
 
@@ -401,7 +402,7 @@ describe('MarkdownEditor', () => {
       const user = userEvent.setup();
       render(
         <Host
-          previewToggle
+          preview={MentionMarkdown}
           initial={'**Bold** <script>alert(1)</script> <img src=x onerror=alert(1)> [x](javascript:alert(1))'}
         />,
       );
@@ -425,7 +426,7 @@ describe('MarkdownEditor', () => {
     it('can be controlled by the host', async () => {
       const user = userEvent.setup();
       const onModeChange = vi.fn();
-      render(<Host previewToggle mode="preview" onModeChange={onModeChange} initial="Hi" />);
+      render(<Host preview={MentionMarkdown} mode="preview" onModeChange={onModeChange} initial="Hi" />);
       expect(screen.getByRole('region', { name: 'Preview' }).textContent).toBe('Hi');
       await user.click(screen.getByRole('radio', { name: 'Write' }));
       expect(onModeChange).toHaveBeenCalledWith('write');
@@ -436,7 +437,7 @@ describe('MarkdownEditor', () => {
   it('never renders Markdown while writing, even in a 20,000-character description', () => {
     const long = `${'Lorem ipsum **dolor** sit amet. '.repeat(625)}`;
     expect(long.length).toBe(20_000);
-    render(<Host previewToggle initial={long} />);
+    render(<Host preview={MentionMarkdown} initial={long} />);
     for (let i = 0; i < 50; i++) {
       fireEvent.change(field(), { target: { value: `${long}${'x'.repeat(i + 1)}` } });
     }
@@ -606,7 +607,7 @@ describe('MarkdownEditor', () => {
       expect(list()).toBeNull();
       unmount();
 
-      render(<Host mentionPeople={mentionPeople} previewToggle />);
+      render(<Host mentionPeople={mentionPeople} preview={MentionMarkdown} />);
       await user.type(area(), '@');
       expect(list()).toBeTruthy();
       await user.click(screen.getByRole('radio', { name: 'Preview' }));

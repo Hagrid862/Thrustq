@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
@@ -12,6 +12,7 @@ import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBody, ProjectView } from './project-view';
 import { SidebarProvider } from './sidebar-provider';
 
@@ -61,6 +62,9 @@ function open(prefix: string, { store = issueStore(), status = pulled, firstRun 
   );
   return Object.assign(userEvent.setup(), { engine });
 }
+
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 describe('ProjectView', () => {
   beforeEach(() => {

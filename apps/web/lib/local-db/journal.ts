@@ -118,11 +118,14 @@ export function journaledDraft(database: string, issueId: string): DescriptionDr
   return (kept && toDraft(kept.value)) ?? undefined;
 }
 
+/** The mutations kept for a database: its queue may not have them yet. */
+export function journaledMutations(database: string): MutationEnvelope[] {
+  return entries(`${PREFIX}${database}/mutation/`).flatMap(({ value }) => toMutationRecord(value)?.envelope ?? []);
+}
+
 /** The `mutation_id`s kept for a database: what `countUnsentChanges` adds to the queue. */
 export function journaledMutationIds(database: string): string[] {
-  return entries(`${PREFIX}${database}/mutation/`).flatMap(
-    ({ value }) => toMutationRecord(value)?.envelope.mutation_id ?? [],
-  );
+  return journaledMutations(database).map((envelope) => envelope.mutation_id);
 }
 
 /** Deletes the copies of every database `keep` doesn't return `true` for: they go when the database does. */

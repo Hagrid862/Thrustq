@@ -250,6 +250,14 @@ function retryAfterMs(error: unknown): number {
   return error instanceof ApiRequestError && error.retryAfterSeconds !== undefined ? error.retryAfterSeconds * 1000 : 0;
 }
 
+/**
+ * A `503` with `Retry-After` from the API itself: it is at its limit of first syncs (sync-protocol.md, Request errors).
+ * The person waits their turn; nothing failed.
+ */
+function isBusy(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === 'service_unavailable' && retryAfterMs(error) > 0;
+}
+
 const DEFAULT_PUSH_DELAY = 25;
 
 /** Every 30 seconds while the tab is visible (ADR 0002, Seeing other people's changes). */
@@ -931,7 +939,8 @@ export class SyncEngine {
   /**
    * A failed push or pull: a `401` stops sync and hands over to sign-in; a `404` (removed from the workspace) stops it
    * and hands over to the caller, which deletes the copy; so does a push's `409`, after which the caller starts again;
-   * a `400` stops it (a client bug); anything else retries with backoff, unless the browser is offline (the `online`
+   * a `400` stops it (a client bug); a pull the API is too busy for waits its `Retry-After` without counting as a
+   * failure; anything else retries with backoff, unless the browser is offline (the `online`
    * wake-up runs the next round) or the connection changed while the request was out (the round after the change
    * decides).
    */
@@ -958,6 +967,15 @@ export class SyncEngine {
       return;
     }
     if (!this.environment.isOnline() || epoch !== this.connectionEpoch) return;
+    if (kind === 'pull' && isBusy(error)) {
+      // The server answered, so what failed before is over and the backoff starts again. The status stays `syncing`:
+      // on a new device the lists keep loading instead of saying they couldn't be loaded.
+      this.pullFailing = false;
+      this.pullFailures = 0;
+      this.status.update({ failing: this.pushFailing, catchingUp: this.needCatchUp() });
+      this.scheduleRetry(kind, error);
+      return;
+    }
     if (kind === 'push') this.pushFailing = true;
     else this.pullFailing = true;
     this.status.update({ failing: true, catchingUp: this.needCatchUp() });

@@ -64,8 +64,8 @@ test('every Must issue action works from the keyboard, and the second person see
   await expectAfterPull(ben, async () => {
     await expect(listRow(ben, 'ACM-1')).toHaveAccessibleName(/Todo, High, assigned to ben-/, { timeout: 1000 });
     await expect(listRow(ben, 'ACM-2')).toHaveAccessibleName(/assigned to ada-/, { timeout: 1000 });
+    await expect(listRow(ben, 'ACM-1').getByRole('button', { name: 'Labels: bug' })).toBeVisible({ timeout: 1000 });
   });
-  await expect(listRow(ben, 'ACM-1').getByRole('button', { name: 'Labels: bug' })).toBeVisible();
 
   // F13, comment: open the issue (`Enter`), `⌘K` → Comment, write, `⌘Enter`.
   await selectIssue(ada, 'ACM-1');

@@ -48,7 +48,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: pnpm exec commitlint --from "$BASE" --to "$HEAD"
-      - run: pnpm lint
+      - run: pnpm run lint
       - run: pnpm typecheck
       - name: Migrations apply to an empty PostgreSQL
         run: pnpm --filter @thrustq/api migrate

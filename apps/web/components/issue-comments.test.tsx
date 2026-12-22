@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addPendingPost, pendingPosts } from '../lib/issue/comment-drafts';
 import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
@@ -444,18 +444,23 @@ describe('IssueComments', () => {
       expect(pendingPosts(owner)).toEqual([[id('c6'), 'queued']]);
     });
 
-    it('leaves another tab’s record alone: only records from before this page opened are judged', async () => {
-      const { store } = setup();
-      // Another tab posts now; a pull brings an unrelated comment into this page.
+    it('leaves another tab’s record alone while its comment waits, also one posted after this page opened', async () => {
+      const fake = fakeEngine();
+      vi.mocked(fake.engine.watchComment).mockImplementation((_commentId, change) => {
+        change('queued');
+        return () => {};
+      });
+      setup({ engine: fake.engine });
       addPendingPost(owner, id('c5'), 'posted in the other tab');
       await act(async () => {
-        store.batch((tx) =>
-          tx.replaceConfirmed({
-            ...issueRows,
-            comment: [BEN_COMMENT, ANA_COMMENT, DEE_COMMENT, comment('c4', BEN, 'unrelated')],
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: `thrustq:comment-pending:${ANA}:${WORKSPACE}:${ISSUE}:${id('c5')}`,
+            newValue: 'posted in the other tab',
           }),
         );
       });
+      expect(fake.engine.watchComment).toHaveBeenCalledWith(id('c5'), expect.any(Function));
       expect(composer().value).toBe('');
       expect(pendingPosts(owner)).toEqual([[id('c5'), 'posted in the other tab']]);
     });

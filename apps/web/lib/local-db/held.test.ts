@@ -3,7 +3,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commentHold, watchComment } from './held';
-import { journalMutation } from './journal';
+import { forgetMutations, journalMutation } from './journal';
 import { openLocalDatabase } from './open';
 import { enqueueMutation, removeMutations } from './queue';
 import { ANA, id, memoryStorage, useFreshIndexedDb, WORKSPACE } from './testing';
@@ -60,6 +60,36 @@ describe('commentHold', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await Dexie.getDatabaseNames()).not.toContain(db.name);
     expect(change).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('keeps watching after the journal has answered', async () => {
+    const db = await open();
+    const entry = create();
+    journalMutation(db.name, entry);
+    const change = vi.fn();
+    const stop = watchComment(db, COMMENT, change, vi.fn());
+    await vi.waitFor(() => expect(change).toHaveBeenLastCalledWith('queued'));
+    // The queue gets it and the copy goes; then the server refuses it.
+    await enqueueMutation(db, entry);
+    forgetMutations(db.name, [entry.mutation_id]);
+    await removeMutations(db, [entry.mutation_id]);
+    await vi.waitFor(() => expect(change).toHaveBeenLastCalledWith('gone'));
+    stop();
+    db.close();
+  });
+
+  it('does not report the error of a database that closed under the query', async () => {
+    const db = await open();
+    const count = vi.spyOn(db.queue, 'count').mockImplementation(() => {
+      db.close();
+      return Dexie.Promise.reject(new Error('The database is closed'));
+    });
+    const failed = vi.fn();
+    const stop = watchComment(db, COMMENT, vi.fn(), failed);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(count).toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
     stop();
   });
 

@@ -68,8 +68,8 @@ async function open() {
   const show = () => inTab(<IssueView workspace="acme" issueRef="WEB-42" />);
   /** Only the comment box, for a second one in the same document: two issue views would bind the same shortcuts. */
   const showComposer = () => inTab(<CommentComposer issueId={ISSUE} />);
-  show();
-  return { store, user, server, pulls, engine, db, show, showComposer };
+  const view = show();
+  return { store, user, server, pulls, engine, db, view, show, showComposer };
 }
 
 const composer = () => screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
@@ -80,6 +80,29 @@ const post = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
 /** The box empties once the comment is queued and on the page. */
 const posted = (user: ReturnType<typeof userEvent.setup>, text: string) =>
   post(user, text).then(() => waitFor(() => expect(composer().value).toBe('')));
+/** The box and the button of one rendered tab, for when two are in the document. */
+type View = ReturnType<typeof render>;
+const boxIn = (view: View) =>
+  within(view.container).getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
+const sendIn = (view: View) => within(view.container).getByRole('button', { name: 'Comment' });
+
+/**
+ * What a browser does between tabs: each write to `localStorage` is told to the others, a moment later. jsdom has one
+ * window, so every box hears it, the writer's too, which changes nothing there.
+ */
+function linkTabs() {
+  const tell = (key: string, newValue: string | null) =>
+    setTimeout(() => act(() => void window.dispatchEvent(new StorageEvent('storage', { key, newValue }))));
+  const { setItem, removeItem } = Storage.prototype;
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    setItem.call(this, key, value);
+    tell(key, value);
+  });
+  vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (this: Storage, key) {
+    removeItem.call(this, key);
+    tell(key, null);
+  });
+}
 const mine = () => screen.getByRole('article', { name: 'Comment by Ana' });
 
 describe('Comments on the sync engine', () => {
@@ -92,6 +115,7 @@ describe('Comments on the sync engine', () => {
     engines = [];
     cleanup();
     clearToasts();
+    vi.restoreAllMocks();
   });
 
   it('shows a comment at once, before the server has answered, and empties the box', async () => {
@@ -288,35 +312,77 @@ describe('Comments on the sync engine', () => {
     expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
   });
 
-  it('gives the refused text to every open box, so typing in one cannot save over it', async () => {
+  it('gives a refused comment to a box open in another tab when the tab that posted is gone', async () => {
+    linkTabs();
+    const second = await open();
+    cleanup();
+    // Open before the post, so nothing was waiting when it opened.
+    const theirs = second.showComposer();
+    const first = await open();
+    first.server.failWith = new Error('Offline');
+    await first.user.type(boxIn(first.view), 'Posted, then closed');
+    await first.user.click(sendIn(first.view));
+    await expect.poll(() => first.db.queue.count()).toBe(1);
+    first.view.unmount();
+    first.engine.close();
+
+    const [queued] = await first.db.queue.toArray();
+    second.server.rejectWith.set(queued?.mutation_id as string, 'not_found');
+    await second.engine.push();
+    await waitFor(() => expect(boxIn(theirs).value).toBe('Posted, then closed'));
+    expect(within(theirs.container).getByText(/wasn’t posted/)).toBeTruthy();
+  });
+
+  it('shows one draft in every open box: a refused text is there once, and a sent one is gone', async () => {
+    linkTabs();
     const second = await open();
     cleanup();
     const first = await open();
-    first.server.failWith = new Error('Offline');
-    await posted(first.user, 'From the tab that stays');
-    await expect.poll(() => first.db.queue.count()).toBe(1);
-    const box = composer();
-    // The second tab opens the same issue, sends the shared queue and gets the refusal.
-    const other = second.showComposer();
-    const [queued] = await first.db.queue.toArray();
-    second.server.rejectWith.set(queued?.mutation_id as string, 'not_found');
-    const stored = vi.spyOn(Storage.prototype, 'setItem');
-    await second.engine.push();
-    const theirs = within(other.container).getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
-    await waitFor(() => expect(theirs.value).toBe('From the tab that stays'));
-    other.unmount();
-    // What a browser does for the other tabs; jsdom has only the one window.
-    act(() => {
-      for (const [key, newValue] of stored.mock.calls)
-        window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
-    });
-    stored.mockRestore();
+    const theirs = second.showComposer();
+    const both = (text: string) =>
+      waitFor(() => expect([boxIn(first.view).value, boxIn(theirs).value]).toEqual([text, text]));
+    /** Posts from the first tab while offline, then lets the server refuse it. */
+    const refused = async () => {
+      first.server.failWith = new Error('Offline');
+      await first.user.click(sendIn(first.view));
+      await both('');
+      await expect.poll(() => first.db.queue.count()).toBe(1);
+      const [queued] = await first.db.queue.toArray();
+      first.server.rejectWith.set(queued?.mutation_id as string, 'not_found');
+      first.server.failWith = null;
+      await first.engine.push();
+    };
 
-    expect(box.value).toBe('From the tab that stays');
-    await first.user.type(box, '!');
-    expect(window.localStorage.getItem(`thrustq:comment-draft:${ANA}:${WORKSPACE}:${ISSUE}`)).toBe(
-      'From the tab that stays!',
+    await first.user.type(boxIn(first.view), 'Try this');
+    await both('Try this');
+    await refused();
+    await both('Try this');
+    expect(within(theirs.container).getByText(/wasn’t posted/)).toBeTruthy();
+    await refused();
+    await both('Try this');
+
+    // Accepted this time: no box keeps a copy that could be posted a second time.
+    await first.user.click(sendIn(first.view));
+    await both('');
+    await expect.poll(async () => (await first.db.queue.toArray()).map((entry) => entry.state)).toEqual(['applied']);
+    await both('');
+    expect(window.localStorage.getItem(`thrustq:comment-draft:${ANA}:${WORKSPACE}:${ISSUE}`)).toBeNull();
+  });
+
+  it('leaves a comment that could not be queued to the box that is open', async () => {
+    const { user, db, show } = await open();
+    let fail = () => {};
+    vi.spyOn(db.queue, 'add').mockImplementationOnce(
+      () =>
+        new Dexie.Promise((_, reject) => {
+          fail = () => reject(new Error('Quota exceeded'));
+        }),
     );
+    await posted(user, 'Not saved yet');
+    cleanup();
+    show();
+    fail();
+    await waitFor(() => expect(composer().value).toBe('Not saved yet'));
   });
 
   it('posts one comment on two clicks and keeps what is typed while the write waits (#579)', async () => {

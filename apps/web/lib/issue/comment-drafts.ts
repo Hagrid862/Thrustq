@@ -8,6 +8,9 @@
  * by comment ID). The box clears at post time, so a page reloaded while the comment waits in the offline queue would
  * lose the text if the server then refused it: the record lets the next page bring it back (`takePendingPost`).
  *
+ * There is one draft per person and issue, and every open box shows it (`followOtherTabs`): a box with its own text
+ * would save it over the others', or post a copy of a comment another tab already sent.
+ *
  * Storage can be blocked or full (private mode): then there is no draft, and typing still works.
  */
 
@@ -83,24 +86,36 @@ const returnedKey = ({ userId, workspaceId, issueId }: DraftOwner) =>
   `${RETURNED_PREFIX}${userId}:${workspaceId}:${issueId}`;
 
 /**
- * Tells the other tabs that a refused text came back into a box of this one. Their open boxes of the issue share its
- * draft, so typing in one that doesn't have the text would save over it. Nothing stays stored: the `storage` event
- * carries the text.
+ * Tells the other tabs that a refused text is back in the draft, so their boxes can say why it reappeared. Nothing
+ * stays stored: the `storage` event is the message.
  */
-export function announceReturnedText(owner: DraftOwner, body: string): void {
+export function announceReturnedText(owner: DraftOwner): void {
   try {
-    window.localStorage.setItem(returnedKey(owner), body);
+    window.localStorage.setItem(returnedKey(owner), '1');
     window.localStorage.removeItem(returnedKey(owner));
   } catch {
-    // Blocked or full: there is no shared draft to save over either.
+    // Blocked or full: there is no shared draft either.
   }
 }
 
-/** Calls `take` with each text another tab announces. Returns a function that stops it. */
-export function onReturnedText(owner: DraftOwner, take: (body: string) => void): () => void {
-  const key = returnedKey(owner);
-  const heard = (event: StorageEvent) => {
-    if (event.key === key && event.newValue) take(event.newValue);
+/** What other tabs do with the issue's comment box. */
+type OtherTabs = {
+  /** The draft changed: typed, posted (`''`) or taken back there. */
+  draft: (text: string) => void;
+  /** A comment was posted there, and may still be refused. */
+  posted: () => void;
+  /** A refused text came back into the draft there. */
+  returned: () => void;
+};
+
+/** Calls `tabs` as other tabs change what is stored for this issue. Returns a function that stops it. */
+export function followOtherTabs(owner: DraftOwner, tabs: OtherTabs): () => void {
+  const heard = ({ key, newValue }: StorageEvent) => {
+    // Read again rather than take the event's value: a later write may have passed it.
+    if (key === keyOf(owner)) tabs.draft(readCommentDraft(owner));
+    else if (newValue === null) return;
+    else if (key === returnedKey(owner)) tabs.returned();
+    else if (key?.startsWith(pendingKey(owner, ''))) tabs.posted();
   };
   window.addEventListener('storage', heard);
   return () => window.removeEventListener('storage', heard);

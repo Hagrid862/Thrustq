@@ -8,7 +8,7 @@ import {
 } from '@thrustq/shared';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { CLOCK, type Clock } from '../common/clock.js';
-import { errorForLog, toApiIssues } from '../common/errors.js';
+import { errorForLog, IdempotencyKeyReusedException, toApiIssues } from '../common/errors.js';
 import { Database, type Transaction } from '../database/database.js';
 import { clientMutationResult } from '../database/schema.js';
 import { captureError } from '../monitoring/monitoring.js';
@@ -57,8 +57,17 @@ export class PushService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  /** Throws `NotFoundException` (not a member) or `ConflictException` (the client is another person's). */
-  async push(userId: string, request: PushRequest): Promise<MutationResultEntry[]> {
+  /**
+   * Throws `NotFoundException` (not a member) or `ConflictException` (the client is another person's).
+   *
+   * `guard` (the issue API's claim of an `Idempotency-Key`) runs first in the transaction of each mutation, so what it
+   * writes is kept only if the mutation's result is. Its `IdempotencyKeyReusedException` refuses the push.
+   */
+  async push(
+    userId: string,
+    request: PushRequest,
+    guard?: (tx: Transaction) => Promise<void>,
+  ): Promise<MutationResultEntry[]> {
     const actor: Actor = { userId, workspaceId: request.workspace_id };
     await this.permissions.assertMember(this.database.db, actor);
     const [foreign] = await this.database.db
@@ -73,9 +82,14 @@ export class PushService {
     const results: MutationResultEntry[] = [];
     for (const mutation of request.mutations) {
       try {
-        results.push(await this.database.transaction((tx) => this.once(tx, actor, request.client_id, mutation, now)));
+        results.push(
+          await this.database.transaction(async (tx) => {
+            await guard?.(tx);
+            return this.once(tx, actor, request.client_id, mutation, now);
+          }),
+        );
       } catch (error) {
-        if (error instanceof ConflictException) throw error;
+        if (error instanceof ConflictException || error instanceof IdempotencyKeyReusedException) throw error;
         // Rolled back and not stored: the client sends it again. Later mutations are not run.
         this.logger.error({
           mutationId: mutation.mutation_id,

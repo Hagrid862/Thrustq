@@ -725,6 +725,7 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'issue.unsubscribe',
       'notification_preference.set',
       'preference.set_group_collapsed',
+      'user.set_name',
     ];
 
     it('lists every implemented mutation as owner-only or open to members', async () => {

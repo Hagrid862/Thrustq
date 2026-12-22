@@ -56,7 +56,7 @@ export type CreateWebhook = z.infer<typeof createWebhookSchema>;
 
 /**
  * `PATCH /api/webhooks/{webhookId}`: any of the fields, at least one. `enabled: true` turns a webhook back on and
- * clears its `disabledReason`; `enabled: false` is a manual pause with no reason.
+ * clears its `disabledReason`; `enabled: false` is a manual pause with no reason, which keeps what waits to be sent.
  */
 export const updateWebhookSchema = z
   .strictObject({

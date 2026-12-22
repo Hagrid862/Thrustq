@@ -256,6 +256,9 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.goto('/acme-rockets/settings');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Workspace settings');
+  await page.goto('/acme-rockets/settings/profile');
+  await expect(page.getByRole('textbox', { name: 'Display name' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Profile');
   // API tokens (#404): empty, the form, the secret that is shown once, and the list with a token in it.
   await page.goto('/acme-rockets/settings/tokens');
   await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();

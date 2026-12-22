@@ -67,12 +67,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId: string | null;
-  constructor(status: number, code: string, message: string, requestId: string | null) {
+  /** On `422 idempotency_key_reused`: what the first request with the key made, when the API names it. */
+  readonly resourceId: string | null;
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    requestId: string | null,
+    resourceId: string | null = null,
+  ) {
     super(`${status} ${code}: ${message}${requestId ? ` (request ${requestId})` : ''}`);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.resourceId = resourceId;
   }
 }
 
@@ -265,6 +274,7 @@ async function readError(response: Response): Promise<ApiError> {
   let code = 'error';
   let message = response.statusText || 'request failed';
   let requestId: string | null = null;
+  let resourceId: string | null = null;
   try {
     const body: unknown = await response.json();
     if (typeof body === 'object' && body !== null) {
@@ -274,9 +284,10 @@ async function readError(response: Response): Promise<ApiError> {
       if (typeof fields.requestId === 'string') requestId = fields.requestId;
       // A 400 says which fields it is about.
       if (Array.isArray(fields.issues) && fields.issues.length > 0) message += ` (${describeIssues(fields.issues)})`;
+      if (typeof fields.resource_id === 'string') resourceId = fields.resource_id;
     }
   } catch {
     // An answer that is not JSON (a proxy's page): the status says enough.
   }
-  return new ApiError(response.status, code, message, requestId);
+  return new ApiError(response.status, code, message, requestId, resourceId);
 }

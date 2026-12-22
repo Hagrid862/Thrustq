@@ -12,7 +12,7 @@ Page "Prototype: Issue list" (`16:10846`). Spec in [components.md](components.md
 
 ## Issue view (#20)
 
-Page "Prototype: Issue view" (`18:21338`), flow "Issue view". Spec and the ten applied defaults in [components.md](components.md#issue-view-prototype-20-ready-for-approval).
+Page "Prototype: Issue view" (`18:21338`), flow "Issue view". Spec and the ten applied defaults in [components.md](components.md#issue-view-prototype-20-approved).
 
 ## Board (#21)
 

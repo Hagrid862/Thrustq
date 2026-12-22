@@ -71,7 +71,7 @@ The counts to check the dry run against: in Jira, the issue count of each projec
 
 ### The header
 
-Every description starts with the line the importer finds its own issues by, then the facts Thrustq has no field for:
+Every description starts with the line the importer finds its own issues by, then the facts kept as text:
 
 ```markdown
 Imported from Jira PLAT-2 · https://acme.atlassian.net/browse/PLAT-2
@@ -156,10 +156,11 @@ It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to
 
 - **The header is the identity.** Before it writes, the script reads the issues of the workspace whose description starts with `Imported from Jira PLAT-12 · https://acme.atlassian.net/browse/PLAT-12` for this site, and skips those. It adds only the comments that are missing, found by their first line, and the labels an imported issue lacks (it never removes one). An issue renamed in Jira is not imported twice (the title is not part of the identity). An issue **moved to another project** gets a new key in Jira (`PLAT-12` becomes `OPS-3`), and the next run would import it again: do not move issues between projects while you import. The address in the header is the one Jira gives for itself (`baseUrl` of `serverInfo`), so **renaming the site** would also make an earlier import invisible to a new run; import in one go.
 - **Every write has an `Idempotency-Key`** (`jira-import-<hash of the site's host>-<item>`) made from the site, the Thrustq workspace and the key or comment id, so a retry of a write that the server did run answers with the first result. Keys of issues and comments are the same in every run, so **one the API refused** (a `409`) **stays refused for 30 days**, without stopping the rest of a run; nothing is sent into an archived project, so restoring one is enough. Keys of labels and relations are new in every run ([why](import-github.md#how-it-stays-safe-to-repeat)). **Never change the key prefix after a real run.**
-- **Pacing:** at most 50 writes a minute. A `429` waits for `Retry-After`; a network error or a `5xx` is retried up to 5 times. It stops at a `401` or `403`, and after 10 writes in a row that failed with a network error, a `5xx` or a `429`; what the API refuses (`400`, `404`, `409`) does not count. An imported issue is not updated by a later run ([the core's rules](import-github.md#how-it-stays-safe-to-repeat)).
+- **Pacing:** at most 50 writes a minute. A `429` waits for `Retry-After`; a network error or a `5xx` is retried up to 5 times. It stops at a `401` or `403`, and after 10 writes in a row that failed with a network error, a `5xx` or a `429`; what the API refuses (`400`, `404`, `409`, `422`) does not count. An imported issue is not updated by a later run ([the core's rules](import-github.md#how-it-stays-safe-to-repeat)).
 - **Reading Jira** is paced by Jira: a rate limit (`429`) waits for `Retry-After`, or for the time of `X-RateLimit-Reset`, up to 5 times; a `5xx` or a network error is retried with a growing wait. The search is read 50 issues at a time (`nextPageToken`), the projects and the comments that did not come with the search by `startAt`.
 - **Order:** a parent is made before its sub-tasks, so `--limit N` never leaves a sub-task without its parent.
 - **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
+- **A key names one request** ([why](import-github.md#how-it-stays-safe-to-repeat)): a comment whose first line changed in the source is found by its id, so it is not sent with its old key and another text, which the API would refuse (`422`).
 
 ## Check the result
 

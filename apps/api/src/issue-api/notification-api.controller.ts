@@ -72,7 +72,9 @@ export class NotificationApiController {
   @ApiBadRequestResponse({ description: 'The body is not valid' })
   @ApiForbiddenResponse({ description: 'The API token can only read' })
   @ApiNotFoundResponse({ description: 'With `all`: no such workspace, or the caller is not a current member of it' })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   markRead(
     @SignedIn() user: RequestUser,
     @Body({ schema: markNotificationsReadBodySchema }) body: MarkNotificationsReadBody,

@@ -160,6 +160,14 @@ export interface Existing {
   readonly comments: readonly CommentItem[];
 }
 
+/**
+ * What an earlier run made under the key of this write, when that run sent another text than this one: the API answers
+ * `422 idempotency_key_reused` and names it (#581). The key is the source's item, so it is that item, already there.
+ * Null for any other error.
+ */
+const madeBefore = (error: unknown): string | null =>
+  error instanceof ApiError && error.code === 'idempotency_key_reused' ? error.resourceId : null;
+
 /** An issue with all its comments, the first page of which came with it. */
 async function withComments(client: ThrustqClient, detail: IssueDetail): Promise<Existing> {
   const comments = [...detail.comments.items];
@@ -172,11 +180,17 @@ async function withComments(client: ThrustqClient, detail: IssueDetail): Promise
   return { detail, comments };
 }
 
+const readImported = async (client: ThrustqClient, id: string): Promise<Existing> =>
+  withComments(client, await client.get<IssueDetail>(`/api/issues/${id}?comments_limit=100&activity_limit=1`));
+
 /** The key of an issue or a comment: the same in every run. */
 const lastingKey = (context: Context, item: string): string =>
   idempotencyKey(context.source.keyPrefix, context.keyScope, item);
 
-/** That key as runs before #572 sent it, without the workspace. */
+/**
+ * That key as runs before #572 sent it, without the workspace. A new key is not answered with what such a run made, so
+ * the run looks for it by its id (`createdId`): that holds when its header or first line was rewritten in Thrustq.
+ */
 const earlierKey = (context: Context, item: string): string =>
   idempotencyKey(context.source.keyPrefix, context.source.scope, item);
 
@@ -210,16 +224,14 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
   const { client } = context.deps;
   const { source } = context;
   const found = new Map<string, Existing>();
-  const keep = async (ref: string, detail: IssueDetail): Promise<void> => {
-    found.set(ref, await withComments(client, detail));
-  };
   let cursor: string | null = null;
   do {
     const page: Page<IssueSummary> = await client.get(
       `/api/workspaces/${context.workspaceId}/issues?q=${q(existingQuery(source.name))}&sort=created_at&order=asc&limit=100${cursor ? `&cursor=${q(cursor)}` : ''}`,
     );
     for (const item of page.items) {
-      const detail = await client.get<IssueDetail>(`/api/issues/${item.id}?comments_limit=100&activity_limit=1`);
+      const imported = await readImported(client, item.id);
+      const { detail } = imported;
       const ref = source.refOfHeader(detail.description);
       if (ref === null) continue;
       if (found.has(ref)) {
@@ -228,7 +240,7 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
         );
         continue;
       }
-      await keep(ref, detail);
+      found.set(ref, imported);
     }
     cursor = page.next_cursor;
   } while (cursor);
@@ -240,7 +252,7 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
     for (const id of ids) {
       const detail = await issueById(context, id);
       if (!detail) continue;
-      await keep(planned.ref, detail);
+      found.set(planned.ref, await withComments(client, detail));
       break;
     }
   }
@@ -332,7 +344,9 @@ class Tracker {
     }
     this.report[kind].failed++;
     this.report.failures.push({ what, message: error instanceof Error ? error.message : String(error) });
-    // Neither counts nor is a success, so the failures before it stay in the row.
+    // A refusal is a rule about this one write (409: an archived project; 404: an issue the person can't see; 422: a key
+    // an earlier run used for a refused one), and says nothing about the next one. It neither counts nor is a success,
+    // so the failures before it stay in the row.
     if (isRefusal(error)) return;
     this.streak++;
     if (this.streak >= MAX_FAILURES_IN_A_ROW) {
@@ -374,7 +388,6 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     const projectNames = projectNamesOf(context.scope, deps.mapping, targets);
     // The issues a real run would have made by the time it comes to the relations: only a dry run fills this.
     const wouldMake = new Set<string>();
-
     /** An issue that is in Thrustq: say how it differs, and add what it lacks. */
     const complete = async (planned: PlannedIssue, already: Existing): Promise<void> => {
       report.issues.skipped++;
@@ -468,7 +481,23 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         await importComments(context, planned, created.id, [], null, report, tracker);
       } catch (error) {
         if (error instanceof FatalError) throw error;
-        tracker.fail('issues', source.labelOf(planned.ref), error);
+        const id = madeBefore(error);
+        if (id === null) {
+          tracker.fail('issues', source.labelOf(planned.ref), error);
+          continue;
+        }
+        // Made by an earlier run whose header is gone (edited in Thrustq), and the source changed since.
+        let imported: Existing;
+        try {
+          imported = await readImported(client, id);
+        } catch (readError) {
+          tracker.fail('issues', source.labelOf(planned.ref), readError);
+          continue;
+        }
+        existing.set(planned.ref, imported);
+        made.set(planned.ref, id);
+        tracker.ok();
+        await complete(planned, imported);
       }
     }
     // Last, when every issue of the run exists: a relation may point at one made after the issue that lists it.
@@ -684,6 +713,12 @@ async function importComments(
       else report.comments.created++;
       tracker.ok();
     } catch (error) {
+      // Made by an earlier run with another first line (a renamed issue changes the link in it), so it was not found.
+      if (madeBefore(error) !== null) {
+        report.comments.skipped++;
+        tracker.ok();
+        continue;
+      }
       tracker.fail('comments', `comment ${comment.label}`, error);
     }
   }

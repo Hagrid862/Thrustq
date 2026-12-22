@@ -326,7 +326,8 @@ function PanelContent({
           className="w-full"
         />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+      {/* `relative`: the radios are `sr-only`, absolute, and would stretch the document from outside this box. */}
+      <div className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {sections.map(({ field, options }, index) => (
           <FilterSection
             key={field}

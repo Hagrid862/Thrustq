@@ -71,7 +71,7 @@ The counts to check the dry run against: in Jira, the issue count of each projec
 
 ### The header
 
-Every description starts with the line the importer finds its own issues by, then the facts Thrustq has no field for:
+Every description starts with the line the importer finds its own issues by, then the facts kept as text:
 
 ```markdown
 Imported from Jira PLAT-2 · https://acme.atlassian.net/browse/PLAT-2
@@ -161,6 +161,7 @@ It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to
 - **What cannot be read.** An issue whose comments cannot be read (deleted or closed to you meanwhile, a `404` or `403`, or an error that stays after the retries) is **left out, not imported half**. It still counts in the one level rule: on a site whose sub-tasks have sub-tasks of their own, its parent is top-level as it would be in a full import. Its sub-tasks are made only if it is in Thrustq already, from an earlier run; else they are left out with it. So is a result of the search with no key. The rest is imported, the left-out ones are listed at the end with what Jira said, by a run and by `--verify`, and the exit code is `1`; run it again to get them. A refused token, a rate limit that does not end, or a failed page of the search stops the read before anything is written.
 - **Order:** a parent is made before its sub-tasks, so `--limit N` never leaves a sub-task without its parent.
 - **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
+- **A key names one request** ([why](import-github.md#how-it-stays-safe-to-repeat)): a comment whose first line changed in the source is answered `422` and counted as skipped, not made twice.
 
 ## Check the result
 

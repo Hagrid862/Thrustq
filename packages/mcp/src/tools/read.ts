@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   activityEntrySchema,
+  type Comment,
   commentPageSchema,
   cycleLabel,
   cycleListSchema,
@@ -25,7 +26,7 @@ import {
 import { z } from 'zod';
 import { ThrustqError } from '../api.js';
 import type { Context } from '../context.js';
-import { describeComment, describeIssue, summarizeIssue } from '../shape.js';
+import { describeComment, describeIssue, partToken, summarizeIssue, TEXT_MAX, textPart } from '../shape.js';
 import { DEFAULT_LIMIT, defineTool, MAX_LIMIT, pageOf, READ_ONLY, type ToolSetup } from './helpers.js';
 
 const issueRef = issueRefSchema.describe('The issue key such as WEB-42 (any key it ever had works), or its id');
@@ -50,6 +51,28 @@ const csv = (values: readonly string[] | undefined) => (values?.length ? values.
 function machineTimeZone(): string | undefined {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return zone && isTimeZone(zone) ? zone : undefined;
+}
+
+/** How many of the comments, from the first, hold no more than `TEXT_MAX` characters together. At least one. */
+function commentsThatFit(comments: readonly Comment[]): number {
+  let total = 0;
+  const over = comments.findIndex((comment) => {
+    total += comment.body.length;
+    return total > TEXT_MAX;
+  });
+  return over === -1 ? comments.length : Math.max(1, over);
+}
+
+/** A comment of `get_issue`: one that alone is too long is cut, and says so. */
+function describeBounded(comment: Comment) {
+  const described = describeComment(comment);
+  const part = textPart(comment.body, 0);
+  if (part.next_offset === null) return described;
+  return {
+    ...described,
+    body: part.text,
+    body_cut: { total_length: comment.body.length, note: 'list_comments gives the whole text of this comment.' },
+  };
 }
 
 /**
@@ -180,16 +203,33 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     {
       title: 'Get an issue',
       description:
-        'Read one issue: its fields, full description (Markdown), sub-issues and the first comments (oldest first). ' +
+        'Read one issue: its fields, description (Markdown), sub-issues and the first comments (oldest first). ' +
         'rollovers says when the cycle job moved it to another cycle, oldest first. ' +
-        'description_version is what update_issue needs to change the description. For more comments use list_comments.',
+        'description_version is what update_issue needs to change the description. For more comments use list_comments. ' +
+        'A long description comes in parts (description_part): for the next one pass its next_offset as description_offset and its next_token as description_token. If the description changed in between, the call is refused and you read it again from the start. The description_version for update_issue comes with the last part.',
       inputSchema: {
         issue: issueRef,
         comments_limit: limit.describe(`How many comments to include, 1 to ${MAX_LIMIT} (default 20)`),
+        description_offset: z
+          .int()
+          .nonnegative()
+          .optional()
+          .describe('Where the part of a long description starts: description_part.next_offset of the last answer'),
+        description_token: z
+          .string()
+          .max(64)
+          .optional()
+          .describe('Needed with description_offset: description_part.next_token of the last answer'),
       },
       annotations: READ_ONLY,
     },
     async (args) => {
+      const offset = args.description_offset ?? 0;
+      if (offset > 0 && args.description_token === undefined) {
+        throw new ThrustqError(
+          'description_offset needs description_token: pass description_part.next_token of the part before.',
+        );
+      }
       const links = await ctx.links();
       const route = await ctx.issueRoute(args.issue);
       const detail = await ctx.api.get(route.path, issueWithRolloversSchema, {
@@ -197,10 +237,23 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
         comments_limit: args.comments_limit ?? 20,
         activity_limit: ISSUE_API_PAGE_MAX,
       });
+      if (offset > 0 && args.description_token !== partToken(detail.description, offset)) {
+        // No version and no new token here: either would let the parts read so far be joined to another text.
+        throw new ThrustqError(
+          'This part cannot be read: the description changed while you were reading it, or description_offset and description_token are not the ones of the last answer. Drop the parts you have and call get_issue again without description_offset.',
+        );
+      }
+      let comments = detail.comments;
+      const fit = commentsThatFit(comments.items);
+      if (fit < comments.items.length) {
+        // Too much text: take a shorter page, so that next_cursor goes on right after what is answered.
+        const page = await ctx.issueRoute(args.issue, '/comments');
+        comments = await ctx.api.get(page.path, commentPageSchema, { ...page.query, limit: fit });
+      }
       return {
-        ...describeIssue(detail, links),
+        ...describeIssue(detail, links, offset),
         ...(await readRollovers(ctx, args.issue, detail.activity)),
-        comments: { items: detail.comments.items.map(describeComment), next_cursor: detail.comments.next_cursor },
+        comments: { items: comments.items.map(describeBounded), next_cursor: comments.next_cursor },
       };
     },
   );

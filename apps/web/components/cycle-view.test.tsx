@@ -74,6 +74,11 @@ describe('CycleView header', () => {
     );
   });
 
+  it('leaves the "Cycles" link to the drawer on a phone, where the sidebar has it (#589)', () => {
+    open(2);
+    expect(within(title()).getByRole('link', { name: 'Cycles' }).className).toContain('max-md:hidden');
+  });
+
   it('counts for an owner what the member can’t see: the same cycle is 2 of 5', () => {
     open(2, { userId: ANA });
     expect(within(title()).getByText('2/5')).toBeTruthy();
@@ -263,5 +268,7 @@ describe('a cycle the person can’t open', () => {
     open(2, { store: cyclePagesStore({ team }) });
     expect(title().textContent).toContain('Cycle 2');
     expect(rowTitles()).toContain('Fix the login');
+    // The sidebar has no "Cycles" then, so the header's link to the past ones stays at every width (#589).
+    expect(within(title()).getByRole('link', { name: 'Cycles' }).className).not.toContain('hidden');
   });
 });

@@ -48,6 +48,8 @@ export class FakeThrustq {
   readonly replays: Map<string, unknown>;
   /** A refusal is stored under its key like a success is, and answered again (apps/api/src/sync/push.service.ts). */
   readonly refusals: Map<string, { status: number; body: unknown }>;
+  /** Which request each key is for, and what it made (apps/api/src/issue-api/issue-writer.service.ts, `claim`). */
+  private readonly claims: Map<string, { path: string; body: string; id: unknown }>;
   readonly requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
   /** What `GET /api/tokens/self` says the token may do. */
   tokenScope: 'read' | 'read_write' = 'read_write';
@@ -64,6 +66,7 @@ export class FakeThrustq {
     this.workspaceId = left ? '33333333-3333-4333-8333-333333333333' : 'aaaaaaaa-1111-4111-8111-111111111111';
     this.replays = left?.replays ?? new Map();
     this.refusals = left?.refusals ?? new Map();
+    this.claims = left?.claims ?? new Map();
   }
 
   readonly fetch: typeof fetch = async (input, init) => {
@@ -79,6 +82,17 @@ export class FakeThrustq {
     // The real rule (apps/api/src/issue-api/idempotency.ts): 1 to 128 printable ASCII characters, no space.
     if (requestKey !== null && !/^[\x21-\x7e]{1,128}$/.test(requestKey))
       return json(400, { code: 'validation_failed', message: 'Must be 1 to 128 printable characters' });
+    // The same key for another target or body is refused, as long as the API remembers the key.
+    const claim = requestKey === null ? undefined : this.claims.get(requestKey);
+    if (claim && requestKey !== null && (this.replays.has(requestKey) || this.refusals.has(requestKey))) {
+      if (claim.path !== path || claim.body !== JSON.stringify(body)) {
+        return json(422, {
+          code: 'idempotency_key_reused',
+          message: 'This Idempotency-Key was already used for a different request',
+          resource_id: claim.path === path ? claim.id : undefined,
+        });
+      }
+    }
     const refused = requestKey === null ? undefined : this.refusals.get(requestKey);
     if (refused) return json(refused.status, refused.body);
     const response = this.failWhen(method, path, body) ?? this.route(method, url, requestKey, body);
@@ -87,6 +101,10 @@ export class FakeThrustq {
     // nor is a 429 or a 5xx.
     if (requestKey !== null && response.status === 409) {
       this.refusals.set(requestKey, { status: 409, body: await response.clone().json() });
+    }
+    if (requestKey !== null && method === 'POST' && (response.ok || response.status === 409)) {
+      const answer = response.ok ? ((await response.clone().json()) as { id?: unknown }) : {};
+      this.claims.set(requestKey, { path, body: JSON.stringify(body), id: answer.id });
     }
     return response;
   };

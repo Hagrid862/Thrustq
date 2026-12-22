@@ -72,7 +72,7 @@ Imported from GitHub #42 · https://github.com/Hagrid862/Thrustq/issues/42
 
 ### Open work moves with it
 
-Planning moves to Thrustq on a date Nikodem sets ([#408](https://github.com/Hagrid862/Thrustq/issues/408), [how work is tracked](setup.md#how-work-is-tracked)). The work that is still open on GitHub, the deploy follow-ups #142 to #146, the pixel comparison left in #373 and the follow-up #391, is **imported by this script like every other issue**, as Todo (the dry run prints `would    #142 todo (sub-issue of #55)`, `would    #373 todo`, and so on). No separate step moves it, and nothing is closed or edited on GitHub by the import. After the run, find an issue by its GitHub number with `search_issues` (MCP) or the search of the web app: `Imported from GitHub #373` (look at the number in the header of the hit: the search matches words, so check it is the one you want). The header link goes back to the GitHub issue, which stays readable.
+Planning moves to Thrustq on a date Nikodem sets ([#408](https://github.com/Hagrid862/Thrustq/issues/408), [how work is tracked](setup.md#how-work-is-tracked)). The work that is still open on GitHub, for example #143, #146 and the pixel comparison left in #373, is **imported by this script like every other issue**, as Todo (the dry run prints `would    #143 todo (sub-issue of #55)`, `would    #373 todo`, and so on). No separate step moves it, and nothing is closed or edited on GitHub by the import. After the run, find an issue by its GitHub number with `search_issues` (MCP) or the search of the web app: `Imported from GitHub #373` (look at the number in the header of the hit: the search matches words, so check it is the one you want). The header link goes back to the GitHub issue, which stays readable.
 
 ### One level of sub-issues
 
@@ -105,6 +105,7 @@ GitHub nests issues as deep as it likes. Thrustq has one level: an issue is top-
 - **Order:** a parent is made before its sub-issues, so `--limit N` never leaves a sub-issue without its parent.
 - **Keys are safe for any text:** a label name with a space or an accent (`good first issue`) is hashed into its `Idempotency-Key`, since the API accepts only printable ASCII without spaces.
 - **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
+- **A key names one request.** A later run that sends the key of an issue or comment with another text (the source changed, and the run did not recognise what it made: a rewritten header or first line) is answered `422 idempotency_key_reused` ([api.md](api.md#retrying-safely-idempotency-key)). The script takes what the API says the first request made as there already (skipped, not created). A `422` that names nothing (the first try was refused, and the text has changed since) is listed as a failure and can be made once the API forgets the key, 30 days after the first try. Such a comment does not stop the run either.
 
 ## Check the result
 

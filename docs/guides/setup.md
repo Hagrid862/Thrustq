@@ -11,7 +11,9 @@
 | `packages/shared` | zod schemas used by both. |
 | `packages/mcp` | The MCP server (stdio) for agents, a layer over the issue API ([MCP](mcp.md)). |
 | `.railway/railway.ts` | The Railway project as code. |
-| `spikes/` | Throwaway experiments, outside the workspace and the linter. |
+| `apps/e2e` | The Playwright end-to-end tests ([End-to-end tests](#end-to-end-tests)). |
+| `scripts/` | The importers and their shared core, the database backup, the smoke test and the pull request check. |
+| `perf/` | The performance measurements ([Performance](performance.md)), outside the workspace. |
 
 pnpm workspaces, with no extra build orchestrator.
 
@@ -78,7 +80,7 @@ Everyone else gets the invite-only answer and no email.
 
 A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour), but never past 90 days after the session was created (`session.created_at`, P19): then it answers 401 like an expired one, the web app sends the person to sign in, and the cleanup deletes it. Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
 
-Every API route needs a session unless it is public (the health check, sign-in, its confirmation and sign-out); without a valid one it answers 401, whatever the reason. An [API token](api-tokens.md) reaches only `GET /api/auth/me` and `GET /api/tokens/self`; every other route answers a token 403. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
+Every API route needs a session unless it is public (the health check, sign-in, its confirmation, sign-out, the invitation lookup and the one-click unsubscribe); without a valid one it answers 401, whatever the reason. An [API token](api-tokens.md) reaches only `GET /api/auth/me`, `GET /api/tokens/self` and the [issue API](api.md), notifications included; every other route answers a token 403. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
 
 Requests that may change data (anything but GET, HEAD and OPTIONS) must come from `PUBLIC_APP_URL`: an `Origin` header that differs from it in scheme, host or port, or is `null`, is refused with 403. So open the app at exactly that origin locally too (`http://localhost:3000`, not `http://127.0.0.1:3000`). A request without `Origin` (not a browser) passes unless its `Referer` or `Sec-Fetch-Site` names another origin.
 
@@ -412,7 +414,7 @@ GitHub holds the code, the pull requests and CI. The issues move from GitHub Iss
 
 - **Until the date:** a GitHub issue is read with `gh issue view`, a pull request says `Closes #N`, the orchestrator closes the issue on GitHub. Nothing about Thrustq is needed.
 - **From the date:** an issue is a Thrustq issue with a key (`WEB-42`: the prefix of its project and a number). A worker is started with the key, reads the issue with the [MCP server](mcp.md) (`get_issue`, the read-only server `thrustq`), and puts the key in the pull request title and body. The orchestrator, through a second server with a **Read and write** token (`thrustq-write`), closes the issue after the merge (`set_issue_status` `done`, then `add_comment` with the pull request link) and creates the issues the workers report (`create_issue`). Agents no longer use `gh issue` for planning.
-- **The old work:** the [import](import-github.md) copies every GitHub issue, open or closed, with its comments into Thrustq. Each starts with `Imported from GitHub #N · <link>`, so the GitHub issue stays one click away and `search_issues` finds the Thrustq issue of a GitHub number. The open work (#142 to #146, #373, #391) comes as Todo with the import; it is not moved by hand. The GitHub issues and the [roadmap](../roadmap-mvp.md) stay readable; on the date Nikodem locks new GitHub issues and leaves a note ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)). Nothing is deleted.
+- **The old work:** the [import](import-github.md) copies every GitHub issue, open or closed, with its comments into Thrustq. Each starts with `Imported from GitHub #N · <link>`, so the GitHub issue stays one click away and `search_issues` finds the Thrustq issue of a GitHub number. Open issues come as Todo with the import; they are not moved by hand. The GitHub issues and the [roadmap](../roadmap-mvp.md) stay readable; on the date Nikodem locks new GitHub issues and leaves a note ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)). Nothing is deleted.
 - **The MCP and tokens:** set up as in [the MCP guide](mcp.md); tokens as in [API tokens](api-tokens.md). A token is a secret: never in the repository, a prompt, a pull request or a log.
 
 ### Pull request check
@@ -463,7 +465,7 @@ The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `a
 - **The url rule at save time:** `https`, at most 2,048 characters, and `http://localhost` when `NODE_ENV` is not `production`.
 - **Delivery runs inside the API** (#443): the scheduled job `webhook.dispatch` (pg-boss, every 10 seconds, one run at a time across every API instance) reads the change log after each webhook's cursor, queues `webhook_delivery` rows, sends the due ones (8 requests in flight at most across webhooks, one per webhook, 10 seconds each) and records the result. It needs the job runner (`JOBS_RUNNER` is on by default outside tests) and **no new variable**. A deploy or a restart loses nothing: a request that was in flight keeps its lease (2 minutes) and is sent again after it, so a receiver may see an event twice (it deduplicates on the `id` of the body, [the guide](webhooks.md#the-events)). Several instances are fine: the job is a singleton and every row is claimed with a lease.
 - **The network.** The API must be able to reach the public internet on any port of the receivers' addresses over `https`. It refuses private, loopback, link-local, CGNAT, metadata and Railway-internal addresses itself, at every attempt ([the rules](webhooks.md#which-addresses-thrustq-will-call-the-ssrf-guard)), so no firewall rule is needed for that, but an egress filter on the platform is a second line. **Outside production** (`NODE_ENV` is not `production`) loopback is allowed for `http://localhost` receivers, which is a request to the API's own machine: every deployed environment, a preview or a staging copy included, must run the image's `NODE_ENV=production`, which never allows it. The request ignores `HTTP_PROXY` and similar variables.
-- **Email.** When the server turns a webhook off, the owners are emailed through the same transport as every other email (`MAIL_TRANSPORT`, [Email](#email)); the email names the host, never the whole address.
+- **Email.** When the server turns a webhook off, the owners are emailed through the same transport as every other email (`MAIL_TRANSPORT`, [Email](#email-resend)); the email names the host, never the whole address.
 - **Looking at it.** `webhook_delivery` has one row per attempt: `status_code`, a fixed `error` (`http_500`, `timeout`, `connection_refused`, `tls_error`, `blocked:address_not_allowed`, or `skipped:…` when nothing was sent because the owner can't see the issue, the comment is gone or the webhook is off), `duration_ms`, `next_attempt_at` (null once delivered or given up). The log of the API says that a webhook was turned off, by id. It never holds a secret, a signature, a body or an answer. The cleanup job deletes a row 30 days after it was made.
 
 ## Secrets
@@ -474,9 +476,9 @@ The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `a
 
 ## Deploy to Railway (one-time, by the owner)
 
-Nothing is deployed yet, because creating the project starts billing.
+Production is deployed: <https://thrustq.hagrido.com>, live since 2026-12-14 ([#141](https://github.com/Hagrid862/Thrustq/issues/141)), Railway project `successful-stillness`. Later releases follow [the release guide](release.md). The steps below are for a new environment; creating a project starts billing.
 
-1. Merge the setup into `main`. Production builds from `main`.
+1. Production builds from `main`, so what you want to run must be there.
 2. Have a Railway account on the Hobby plan. Set the workspace's default region to EU West (Amsterdam), so the database lands there too.
 3. In Railway, give the GitHub app access to `Hagrid862/Thrustq`.
 4. Install the Railway CLI, then in the repository run `railway login`.
@@ -487,7 +489,7 @@ Nothing is deployed yet, because creating the project starts billing.
 9. Back up `postgres` before real data goes in: the `db-backup` cron service dumps it to Cloudflare R2 every night (Hobby has no volume backups). Setup and the restore drill: [database backups](backups.md).
 10. Optional: turn on pull request environments (project settings). They are billed like production.
 
-The Railway file type-checks but has not been applied to a real project. If `plan` rejects the region name or the `API_URL` reference, fix it there.
+If `plan` rejects the region name or the `API_URL` reference, fix it in `.railway/railway.ts`.
 
 Railway's older `railway.json` files are deprecated and new services can't use them ([Railway docs](https://docs.railway.com/config-as-code)), hence the TypeScript file.
 

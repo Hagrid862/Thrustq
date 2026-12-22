@@ -242,6 +242,30 @@ describe('Sidebar', () => {
       expect(screen.queryByRole('link', { name: 'Ana only' })).toBeNull();
     });
 
+    // jsdom lays nothing out, so this holds the structure that keeps Teams in sight however many views there are.
+    it('scrolls the views in a capped box of their own, with Teams outside it (#589)', () => {
+      renderSidebar(BEN, sidebarStore({ saved_view: [view(id('f1'), 'Mine')] }));
+      const box = screen.getByRole('region', { name: 'Saved views' }).parentElement as HTMLElement;
+      expect(box.className).toContain('max-h-[max(96px,30%)]');
+      expect(box.className).toContain('overflow-y-auto');
+      const teams = screen.getByRole('region', { name: 'Teams' });
+      expect(box.contains(teams)).toBe(false);
+      expect(teams.parentElement).toBe(box.parentElement);
+    });
+
+    // An `sr-only` text is absolutely positioned: a scroll box that isn't positioned doesn't clip it, and it stretches
+    // the whole document, which then scrolls the app off the screen. jsdom lays nothing out, so this holds the classes.
+    it('positions every scroll box, so no screen-reader text leaves it and stretches the page (#589)', () => {
+      const { nav } = renderSidebar(
+        BEN,
+        sidebarStore({ saved_view: [{ ...view(id('f1'), 'Shared'), shared_with_team_id: TEAM, user_id: ANA }] }),
+      );
+      expect(nav.querySelector('.sr-only')).not.toBeNull();
+      const boxes = [nav, ...nav.querySelectorAll('.overflow-y-auto')];
+      expect(boxes).toHaveLength(3);
+      for (const box of boxes) expect(box.classList.contains('relative'), box.outerHTML.slice(0, 120)).toBe(true);
+    });
+
     it('keeps a view shared with a team out of "Saved views": it is under "Team views"', () => {
       const store = sidebarStore({
         saved_view: [view(id('f1'), 'Mine'), { ...view(id('f2'), 'Shared by me'), shared_with_team_id: TEAM }],
@@ -543,7 +567,7 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Settings', 'Webhooks', 'Notifications', 'API tokens', 'Sign out']);
+      ).toEqual(['Members', 'Settings', 'Webhooks', 'Profile', 'Notifications', 'API tokens', 'Sign out']);
     });
 
     it('opens the webhooks page for an owner', async () => {
@@ -558,13 +582,19 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Notifications', 'API tokens', 'Sign out']);
+      ).toEqual(['Members', 'Profile', 'Notifications', 'API tokens', 'Sign out']);
     });
 
     it('opens the members page', async () => {
       const { user, menu } = await open(BEN);
       await user.click(within(menu).getByRole('menuitem', { name: 'Members' }));
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/members');
+    });
+
+    it('opens the profile page for a member', async () => {
+      const { user, menu } = await open(BEN);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Profile' }));
+      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/profile');
     });
 
     it('opens the API tokens page for a member, who has no Settings', async () => {

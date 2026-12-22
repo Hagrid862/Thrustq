@@ -12,7 +12,7 @@ Page "Prototype: Issue list" (`16:10846`). Spec in [components.md](components.md
 
 ## Issue view (#20)
 
-Page "Prototype: Issue view" (`18:21338`), flow "Issue view". Spec and the ten applied defaults in [components.md](components.md#issue-view-prototype-20-ready-for-approval).
+Page "Prototype: Issue view" (`18:21338`), flow "Issue view". Spec and the ten applied defaults in [components.md](components.md#issue-view-prototype-20-approved).
 
 ## Board (#21)
 
@@ -42,7 +42,7 @@ Page "Prototype: Navigation" (`23:44105`), flows "Navigation", "Navigation · iP
 Open:
 1. At 768–1023 px the overlay sidebar has no scrim and closes on outside click or `Esc`.
 2. Phone rows show priority, ID, status, title and the new dot; labels, assignee and date are hidden.
-3. The iPhone Settings tab holds the workspace and Sign out. "Invite people" is only at the bottom of the sidebar (approved by Nikodem), so iPhone has no invite entry.
+3. The iPhone Settings tab holds the workspace and Sign out. "Invite people" is at the bottom of the sidebar (approved by Nikodem) and in `⌘K` (#586), so iPhone, which has neither, has no invite entry.
 4. The iPhone Projects tab is one list of teams with their projects, with no separate team screen.
 
 ## Filters and saved views (#24)
@@ -107,4 +107,4 @@ Approved by Nikodem:
 
 **Sign-in words (2026-12-22, #373).** The build's words stay where the sign-in frames draw other ones: [components.md](components.md#onboarding-members-and-settings-29).
 
-**Invite people (after review).** The only entry is at the bottom of the sidebar. Members, team and project settings have no invite button, the command menu no longer lists it, and iPhone has no entry. Open: the invitation is scoped to the page you are on.
+**Invite people (after review).** The entry is at the bottom of the sidebar, and owners also find it in `⌘K` (#586; the review had removed it from the command menu). Members, team and project settings have no invite button, and iPhone has no entry. Open: the invitation is scoped to the page you are on.

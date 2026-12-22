@@ -23,7 +23,7 @@ Everything is in the one file; there is no per-issue Markdown export. The descri
 
 Everything of the workspace, private projects and archived projects included (an owner sees all of them). The contents are one moment: the file is read in a single repeatable-read transaction, so it never mixes the state before and after a change made while it is being written.
 
-Not in the file: webhooks (#440; their secrets, even encrypted, never leave the server) and their deliveries, invitations, the "new" markers of assigned issues, notifications, subscriptions, notification switches and the collapsed groups of the issue list (personal to each person), sign-in and session data, and the sync change log. They are not workspace content.
+Not in the file: webhooks (#440; their secrets, even encrypted, never leave the server) and their deliveries, invitations, the "new" markers of assigned issues, saved views (shared ones too), API tokens, notifications, subscriptions, notification switches and the collapsed groups of the issue list (personal to each person), sign-in and session data, and the sync change log. They are not workspace content.
 
 Cycles are in the file ([#473](https://github.com/Hagrid862/Thrustq/issues/473), [cycles](../product/cycles.md)): each team's cycle settings, the `cycles` list and each issue's `cycleId`. This made the file `version` `2`; see [`format`, `version`](#format-version).
 

@@ -159,6 +159,29 @@ export interface Existing {
 }
 
 /**
+ * What an earlier run made under the key of this write, when that run sent another text than this one: the API answers
+ * `422 idempotency_key_reused` and names it (#581). The key is the source's item, so it is that item, already there.
+ * Null for any other error.
+ */
+const madeBefore = (error: unknown): string | null =>
+  error instanceof ApiError && error.code === 'idempotency_key_reused' ? error.resourceId : null;
+
+/** An issue with all its comments, the first page of which came with it. */
+async function withComments(client: ThrustqClient, detail: IssueDetail): Promise<Existing> {
+  const comments = [...detail.comments.items];
+  let more = detail.comments.next_cursor;
+  while (more) {
+    const next: Page<CommentItem> = await client.get(`/api/issues/${detail.id}/comments?limit=100&cursor=${q(more)}`);
+    comments.push(...next.items);
+    more = next.next_cursor;
+  }
+  return { detail, comments };
+}
+
+const readImported = async (client: ThrustqClient, id: string): Promise<Existing> =>
+  withComments(client, await client.get<IssueDetail>(`/api/issues/${id}?comments_limit=100&activity_limit=1`));
+
+/**
  * The key of an issue or a comment as runs before #572 sent it, without the workspace. A new key is not answered with
  * what such a run made, so the run looks for it by its id (`createdId`): that holds when its header or first line was
  * rewritten in Thrustq.
@@ -183,23 +206,14 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
   const { client } = context.deps;
   const { source } = context;
   const found = new Map<string, Existing>();
-  const keep = async (ref: string, detail: IssueDetail): Promise<void> => {
-    const comments = [...detail.comments.items];
-    let more = detail.comments.next_cursor;
-    while (more) {
-      const next: Page<CommentItem> = await client.get(`/api/issues/${detail.id}/comments?limit=100&cursor=${q(more)}`);
-      comments.push(...next.items);
-      more = next.next_cursor;
-    }
-    found.set(ref, { detail, comments });
-  };
   let cursor: string | null = null;
   do {
     const page: Page<IssueSummary> = await client.get(
       `/api/workspaces/${context.workspaceId}/issues?q=${q(existingQuery(source.name))}&sort=created_at&order=asc&limit=100${cursor ? `&cursor=${q(cursor)}` : ''}`,
     );
     for (const item of page.items) {
-      const detail = await client.get<IssueDetail>(`/api/issues/${item.id}?comments_limit=100&activity_limit=1`);
+      const imported = await readImported(client, item.id);
+      const { detail } = imported;
       const ref = source.refOfHeader(detail.description);
       if (ref === null) continue;
       if (found.has(ref)) {
@@ -208,14 +222,14 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
         );
         continue;
       }
-      await keep(ref, detail);
+      found.set(ref, imported);
     }
     cursor = page.next_cursor;
   } while (cursor);
   for (const planned of context.scope) {
     if (found.has(planned.ref)) continue;
     const detail = await issueById(context, createdId(context.userId, earlierKey(context, `i${planned.ref}`), 'issue'));
-    if (detail) await keep(planned.ref, detail);
+    if (detail) found.set(planned.ref, await withComments(client, detail));
   }
   return found;
 }
@@ -295,11 +309,11 @@ class Tracker {
     // A rule of the data that refuses one relation or comment (409: an archived project; 404: an issue the person can't
     // see, a comment deleted after an earlier run made it) says nothing about the next one. One issue can have many,
     // and a comment keeps its key, so the API repeats its answer in every run: they must not keep the rest from being
-    // made.
+    // made. Nor does a comment whose key an earlier run used for a refused one (422) say anything about the next.
     if (
-      (kind === 'relations' || kind === 'comments') &&
       error instanceof ApiError &&
-      (error.status === 409 || error.status === 404)
+      (((kind === 'relations' || kind === 'comments') && (error.status === 409 || error.status === 404)) ||
+        (kind === 'comments' && error.status === 422))
     ) {
       this.streak = 0;
       return;
@@ -335,6 +349,13 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     const projectNames = projectNamesOf(context.scope, deps.mapping, targets);
     // The issues a real run would have made by the time it comes to the relations: only a dry run fills this.
     const wouldMake = new Set<string>();
+    /** An issue that is in Thrustq: add what it lacks. */
+    const complete = async (planned: PlannedIssue, already: Existing): Promise<void> => {
+      report.issues.skipped++;
+      out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}`);
+      await attachLabels(context, planned, already.detail, labelIds, report, tracker);
+      await importComments(context, planned, already.detail.id, already.comments, report, tracker);
+    };
 
     for (const planned of context.scope) {
       const already = existing.get(planned.ref);
@@ -345,10 +366,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         continue;
       }
       if (already) {
-        report.issues.skipped++;
-        out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}`);
-        await attachLabels(context, planned, already.detail, labelIds, report, tracker);
-        await importComments(context, planned, already.detail.id, already.comments, report, tracker);
+        await complete(planned, already);
         continue;
       }
       if (options.dryRun) {
@@ -407,7 +425,23 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         await importComments(context, planned, created.id, [], report, tracker);
       } catch (error) {
         if (error instanceof FatalError) throw error;
-        tracker.fail('issues', source.labelOf(planned.ref), error);
+        const id = madeBefore(error);
+        if (id === null) {
+          tracker.fail('issues', source.labelOf(planned.ref), error);
+          continue;
+        }
+        // Made by an earlier run whose header is gone (edited in Thrustq), and the source changed since.
+        let imported: Existing;
+        try {
+          imported = await readImported(client, id);
+        } catch (readError) {
+          tracker.fail('issues', source.labelOf(planned.ref), readError);
+          continue;
+        }
+        existing.set(planned.ref, imported);
+        made.set(planned.ref, id);
+        tracker.ok();
+        await complete(planned, imported);
       }
     }
     // Last, when every issue of the run exists: a relation may point at one made after the issue that lists it.
@@ -617,6 +651,12 @@ async function importComments(
       report.comments.created++;
       tracker.ok();
     } catch (error) {
+      // Made by an earlier run with another first line (a renamed issue changes the link in it), so it was not found.
+      if (madeBefore(error) !== null) {
+        report.comments.skipped++;
+        tracker.ok();
+        continue;
+      }
       tracker.fail('comments', `comment ${comment.label}`, error);
     }
   }

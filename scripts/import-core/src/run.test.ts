@@ -370,6 +370,60 @@ describe('the run, with a source that is not GitHub', () => {
     expect(fake.relations).toHaveLength(12);
   });
 
+  // What the source has after it changed: other titles, and another first line of every comment (in Linear and Jira the
+  // link in it names the title). The same keys go out with other bodies, which the API refuses (422).
+  const renamed = (issues: readonly PlannedIssue[]): PlannedIssue[] =>
+    issues.map((planned) => ({
+      ...planned,
+      title: `${planned.title}, renamed`,
+      comments: planned.comments.map((entry) => comment(entry.id, 'grace')),
+    }));
+
+  it('takes what an earlier run made under a key as there, when it is not recognised and the source changed', async () => {
+    const { fake, lines, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    // Someone rewrote every description in Thrustq, so no header says where an issue came from.
+    for (const entry of fake.issues) entry.description = 'Tracker: rewritten';
+    const again = await runImport(source(renamed(ISSUES)), OPTIONS, deps);
+    expect(again.failures).toEqual([]);
+    expect(again.issues).toEqual({ created: 0, skipped: 3, failed: 0 });
+    expect(again.comments).toEqual({ created: 0, skipped: 2, failed: 0 });
+    expect(lines).toContain('skip     ENG-2 is API-2');
+    expect(fake.issues).toHaveLength(3);
+    expect(fake.issues.flatMap((entry) => entry.comments)).toHaveLength(2);
+  });
+
+  it('does not make a comment twice, nor count it as made, when the source changed its first line', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const again = await runImport(source(renamed(ISSUES)), OPTIONS, deps);
+    expect(again.failures).toEqual([]);
+    expect(again.comments).toEqual({ created: 0, skipped: 2, failed: 0 });
+    expect(fake.issues.flatMap((entry) => entry.comments)).toHaveLength(2);
+  });
+
+  it('lists a comment that was refused and then changed, and goes on to the relations', async () => {
+    // Two issues with six comments each: a new issue between them keeps the first run from stopping at ten refusals.
+    const six = (prefix: string) => Array.from({ length: 6 }, (_, index) => comment(`${prefix}${index + 1}`));
+    const talkative = [issue('ENG-1', { comments: six('a') }), issue('ENG-2', { comments: six('b') })];
+    const related = [
+      ...talkative,
+      issue('ENG-3', { relations: [{ type: 'blocks', ref: 'ENG-1' }] }),
+    ] satisfies PlannedIssue[];
+    const { fake, deps } = setup();
+    fake.failWhen = (method, path) =>
+      method === 'POST' && path.endsWith('/comments')
+        ? new Response(JSON.stringify({ code: 'conflict', message: 'The project is archived' }), { status: 409 })
+        : null;
+    expect((await runImport(source(talkative), OPTIONS, deps)).comments.failed).toBe(12);
+    fake.failWhen = () => null;
+    const again = await runImport(source(renamed(related)), OPTIONS, deps);
+    expect(again.aborted).toBeNull();
+    expect(again.comments).toEqual({ created: 0, skipped: 0, failed: 12 });
+    expect(again.failures[0]?.message).toContain('idempotency_key_reused');
+    expect(again.relations).toMatchObject({ created: 1, failed: 0 });
+  });
+
   // One issue with more comments than the failures in a row that stop a run, and one relation between two others.
   const TALKATIVE: PlannedIssue[] = [
     issue('ENG-1', { comments: Array.from({ length: 11 }, (_, index) => comment(`c${index + 1}`)) }),

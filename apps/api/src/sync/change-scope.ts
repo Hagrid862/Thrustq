@@ -737,7 +737,8 @@ export function scopeQueryOfAll(entities: readonly SyncEntity[]): SQL {
   return sql.join(
     // The names are the constants of the shared list, so they are written into the text, not bound.
     entities.map(
-      (entity) => sql`select ${sql.raw(`'${entity}'`)} as entity, of_entity.* from (${scopeQuery(entity)}) as of_entity`,
+      (entity) =>
+        sql`select ${sql.raw(`'${entity}'`)} as entity, of_entity.* from (${scopeQuery(entity)}) as of_entity`,
     ),
     sql` union all `,
   );

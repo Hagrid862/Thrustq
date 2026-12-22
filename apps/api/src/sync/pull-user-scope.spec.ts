@@ -62,7 +62,9 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
         // Microseconds and a whole second: what the database keeps is finer than the wire.
         .values({ ...own, workspaceId, actorId: ben, type: 'assigned', data: { from: 'todo', n: [1, null] } })
         .returning({ id: notification.id });
-      await tx.execute(sql`update notification set created_at = '2026-01-02 03:04:05.999999+00' where id = ${note?.id}`);
+      await tx.execute(
+        sql`update notification set created_at = '2026-01-02 03:04:05.999999+00' where id = ${note?.id}`,
+      );
       const [subscription] = await tx
         .insert(issueSubscription)
         .values({ ...own, subscribed: true })

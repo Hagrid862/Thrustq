@@ -208,11 +208,7 @@ export class PullService {
       if (!syncTables[entity]) continue;
       const rows = grouped.includes(entity)
         ? (userRows.get(entity) ?? [])
-        : await readWireRowsIn(
-            tx,
-            entity,
-            sql`select scope.id from (${scopeQuery(entity)}) as scope where ${inScope}`,
-          );
+        : await readWireRowsIn(tx, entity, sql`select scope.id from (${scopeQuery(entity)}) as scope where ${inScope}`);
       for (const row of rows) snapshot.push({ entity, id: row.id, op: 'upsert', row } as SyncChange);
     }
     return snapshot;

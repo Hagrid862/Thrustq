@@ -31,6 +31,11 @@ export function formatReport(report: Report): string[] {
       `Labels ${would ? 'that would be added' : 'added'} to issues of an earlier run: ${report.labelsAttached}`,
     );
   }
+  if (report.differing > 0) {
+    lines.push(
+      `Already imported, but different from ${report.source}: ${report.differing}. A run does not update them; --verify lists the differences`,
+    );
+  }
   if (report.droppedLinks.length > 0) {
     lines.push(
       `Parent links ${report.source} has that Thrustq's one level cannot keep (the parent is in the description header): ${report.droppedLinks.length}`,

@@ -19,7 +19,7 @@ export {
   type UsedDraft,
   watchDrafts,
 } from './drafts';
-export { holdsComment } from './held';
+export { type CommentHold, commentHold, watchComment } from './held';
 export {
   clearJournals,
   forgetDraft,
@@ -58,5 +58,5 @@ export {
   type SyncMeta,
 } from './schema';
 export { getSyncState, readSyncMeta, type SyncState, writePushHold } from './sync-state';
-export { countUnsentChanges } from './unsent';
+export { countUnsentChanges, countUnsentDrafts } from './unsent';
 export { uuid7 } from './uuid7';

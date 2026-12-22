@@ -27,7 +27,11 @@ export function fakeEngine(answer: Answer = { status: 'applied', result: {} }, s
     mutate,
     subscribeStatus: () => () => {},
     getStatus: () => status,
-    holdsComment: vi.fn(async () => false),
+    // Nothing waits anywhere: a comment that is not in the thread is gone.
+    watchComment: vi.fn((_commentId: string, change: (hold: string) => void) => {
+      queueMicrotask(() => change('gone'));
+      return () => {};
+    }),
     getDraft: () => undefined,
     subscribeDrafts: () => () => {},
     editDraft: vi.fn(async () => {}),

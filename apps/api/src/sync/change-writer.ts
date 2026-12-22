@@ -80,11 +80,17 @@ interface Reserved {
 
 /**
  * Advances the counter of each row's workspace by one per row, which locks it until the transaction ends. The statement
- * takes only the workspaces and the number of rows from the query: the scopes are read after it, under the lock.
+ * takes only the workspaces and the number of rows from the query: the scopes are read after it, under the lock. It
+ * locks the counters in id order, as `write` does: an `update` alone takes them in whatever order its plan reads them.
  */
 async function reserve(tx: Transaction, entity: SyncEntity, ids: readonly string[]): Promise<Map<string, Reserved>> {
-  const counted = sql`(select scope.workspace_id, count(*)::int as rows from (${scopeQuery(entity)}) as scope
-    where ${isAnyUuid(sql`scope.id`, ids)} group by scope.workspace_id) as counted`;
+  const counted = sql`(
+    select counter.workspace_id, tally.rows from ${workspaceCounter} as counter
+    join (select scope.workspace_id, count(*)::int as rows from (${scopeQuery(entity)}) as scope
+      where ${isAnyUuid(sql`scope.id`, ids)} group by scope.workspace_id) as tally using (workspace_id)
+    order by counter.workspace_id
+    for no key update of counter
+  ) as counted`;
   const counters = await tx
     .update(workspaceCounter)
     .set({ lastSeq: sql`${workspaceCounter.lastSeq} + counted.rows` })

@@ -4,7 +4,9 @@ import { bodySchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addPendingPost,
+  announceReturnedText,
   clearCommentDraft,
+  followOtherTabs,
   pendingPosts,
   readCommentDraft,
   takePendingPost,
@@ -12,13 +14,14 @@ import {
 } from '../lib/issue/comment-drafts';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { safeReportError } from '../lib/report-error';
 import { useCommentIds, useStore } from '../lib/store';
 import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Button } from './button';
 import { MarkdownEditor } from './markdown-editor';
+
+const NOT_POSTED = 'Your comment wasn’t posted. The text is still here.';
 
 type Props = {
   issueId: string;
@@ -30,7 +33,8 @@ type Props = {
  * The comment box (components.md `issue/composer`, F13): "Add a comment…" and a primary "Comment" button, disabled while
  * the text is empty. `⌘Enter` posts. The comment is in the thread before the server answers and, offline, waits in the
  * queue (`comment.create`). The text is kept in a draft per person and issue, so a reload, or a post the server refused
- * (lost access, archived), doesn't lose it: a refused text comes back into the box, with a notice.
+ * (lost access, archived), doesn't lose it: a refused text comes back into the box, with a notice. Boxes of the issue
+ * open in other tabs show the same draft.
  */
 export function CommentComposer({ issueId, archived = false }: Props) {
   const identity = useSyncIdentity();
@@ -44,6 +48,8 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   const [text, setText] = useState(() => (owner ? readCommentDraft(owner) : ''));
   const [notice, setNotice] = useState<string | null>(null);
   const textRef = useRef(text);
+  /** Counts the comments other tabs posted while this box was open, so that their records are judged too. */
+  const [postedElsewhere, setPostedElsewhere] = useState(0);
   const mounted = useRef(true);
   const loadedFor = useRef(owner ? issueId : null);
 
@@ -74,44 +80,68 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   const writable = canEdit && !archived;
   const empty = text.trim() === '';
 
-  /** A refused text goes back into the box, ahead of what was typed since, and stays a draft (F13). */
+  /**
+   * A refused text goes back into the box, ahead of what was typed since, and stays a draft (F13). Only for a box that
+   * is on screen: the boxes of other tabs follow the draft.
+   */
   const restore = useCallback(
     (body: string) => {
-      const current = mounted.current ? textRef.current : owner ? readCommentDraft(owner) : '';
+      const current = textRef.current;
       const restored = current === '' ? body : `${body}\n\n${current}`;
-      if (owner) writeCommentDraft(owner, restored);
-      if (!mounted.current) return;
       textRef.current = restored;
       setText(restored);
-      setNotice('Your comment wasn’t posted. The text is still here.');
+      setNotice(NOT_POSTED);
+      if (!owner) return;
+      writeCommentDraft(owner, restored);
+      announceReturnedText(owner);
     },
     [owner],
   );
 
-  // Posts of an earlier page (reloaded while the comment waited in the queue): once the comment is confirmed the
-  // record is dropped; once it is gone from the thread without being confirmed, the server refused it. Only the records
-  // that were there when this page opened are judged: this page's own posts are settled by `handle.settled`, and
-  // another tab's record is that tab's. (A comment the person deleted on another device before this page opened looks
-  // refused too, and its text comes back: rare, and the person can clear it.)
-  const store = useStore();
-  const ids = useCommentIds(issueId);
-  const inherited = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!owner) return;
-    inherited.current ??= new Set(pendingPosts(owner).map(([commentId]) => commentId));
-    for (const commentId of inherited.current) {
+    return followOtherTabs(owner, {
+      draft: (draft) => {
+        if (draft === textRef.current) return;
+        textRef.current = draft;
+        setText(draft);
+        setNotice(null);
+      },
+      posted: () => setPostedElsewhere((count) => count + 1),
+      returned: () => setNotice(NOT_POSTED),
+    });
+  }, [owner]);
+
+  // A posted comment leaves a record until it is accepted: once confirmed it is dropped; once it is gone from the
+  // thread without being confirmed, the server refused it, and the text comes back. Every open box judges every record
+  // of the issue, whichever tab or page posted it, since that one may be gone by now. The first takes the text. (A
+  // comment the person deleted on another device while no box was open looks refused too, and its text comes back:
+  // rare, and the person can clear it.)
+  const store = useStore();
+  const ids = useCommentIds(issueId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `postedElsewhere` says that there are new records.
+  useEffect(() => {
+    if (!owner) return;
+    const stops: (() => void)[] = [];
+    for (const [commentId] of pendingPosts(owner)) {
       if (store.confirmed.comment.has(commentId)) takePendingPost(owner, commentId);
       // Not in the thread may only mean this tab has not read it: another tab's comment waits in the shared queue
-      // (#579). Without an engine the queue can't be asked, so the record waits.
-      else if (!ids.includes(commentId)) {
-        void engine?.holdsComment(commentId).then((held) => {
-          if (held) return;
-          const body = takePendingPost(owner, commentId);
-          if (body !== null) restore(body);
-        }, safeReportError);
+      // (#579), and may be refused later, so it is watched. Without an engine the queue can't be asked, so the record
+      // waits.
+      else if (engine && !ids.includes(commentId)) {
+        stops.push(
+          engine.watchComment(commentId, (hold) => {
+            if (hold === 'queued') return;
+            const body = takePendingPost(owner, commentId);
+            if (hold === 'gone' && body !== null) restore(body);
+          }),
+        );
       }
     }
-  }, [owner, ids, store, restore, engine]);
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [owner, ids, store, restore, engine, postedElsewhere]);
 
   const post = useCallback(async () => {
     const body = textRef.current;
@@ -132,14 +162,19 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       addPendingPost(owner, commentId, body);
     }
     const handle = await sent;
+    // A box the person has left takes nothing back: the record waits in storage for the box on screen, or the next
+    // one. Taken here, the text would reach only the draft, and a box opened since would save over it.
     if (!handle) {
+      if (!mounted.current) return;
       // Nothing was queued (a toast said why): the text comes back.
       if (owner) takePendingPost(owner, commentId);
       restore(body);
       return;
     }
     void handle.settled.then((outcome) => {
+      // Another tab got the answer: the record is judged by what the queue says, as any other.
       if (!owner || outcome.status === 'elsewhere') return;
+      if (!mounted.current && outcome.status !== 'applied') return;
       const pending = takePendingPost(owner, commentId);
       // Refused (lost access, archived) or given up: the engine rolled the comment back, so the text comes back.
       if (pending !== null && outcome.status !== 'applied') restore(pending);

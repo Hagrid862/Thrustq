@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asc, eq, sql } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createDb, type Db } from '../database/database.js';
+import { createDb, type Db, type Transaction } from '../database/database.js';
 import { change, workspaceCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createLabel, createWorkspace } from '../test/factories.js';
@@ -134,6 +134,40 @@ describe.runIf(hasTestDatabase)('change writer: seq', () => {
     });
     expect((await read(one.id)).rows).toEqual([{ seq: 1, entityId: a }]);
     expect((await read(two.id)).rows).toEqual([{ seq: 1, entityId: b }]);
+  });
+
+  it('locks the counters of several workspaces in id order, so two such writers cannot deadlock', async () => {
+    const lower = '01939000-0000-7000-8000-00000000000a';
+    const higher = '01939000-0000-7000-8000-00000000000b';
+    // The higher one first, so it lies first in the table and a scan of the counters meets it first.
+    for (const id of [higher, lower]) await createWorkspace(database.db, { id });
+    const both = [...(await labels(lower, 1)), ...(await labels(higher, 1))];
+    const locked = signal();
+    const release = signal();
+    const lock = (tx: Transaction, workspaceId: string, config?: { noWait: true }) =>
+      tx.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, workspaceId)).for('update', config);
+
+    const holder = db.transaction(async (tx) => {
+      await lock(tx, lower);
+      locked.resolve();
+      await release.promise;
+    });
+    await locked.promise;
+    const writer = db.transaction(async (tx) => {
+      // The order must not depend on the plan: without these joins the planner scans the counters, as it may anyway.
+      await tx.execute(sql`set local enable_nestloop = off`);
+      await tx.execute(sql`set local enable_mergejoin = off`);
+      await changes.upsert(tx, 'label', both);
+    });
+    try {
+      await untilSomeoneWaits();
+      // It waits for the lower one, so it must not hold the higher one yet.
+      await expect(db.transaction((tx) => lock(tx, higher, { noWait: true }))).resolves.toHaveLength(1);
+    } finally {
+      release.resolve();
+    }
+    await Promise.all([holder, writer]);
+    expect([(await read(lower)).lastSeq, (await read(higher)).lastSeq]).toEqual([1, 1]);
   });
 
   it('refuses a workspace without a counter', async () => {

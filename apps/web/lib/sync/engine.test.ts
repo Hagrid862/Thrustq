@@ -7,6 +7,7 @@ import {
   openLocalDatabase,
   readQueue,
   recordPushResults,
+  removeMutations,
   uuid7,
 } from '../local-db';
 import { ANA, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
@@ -400,6 +401,27 @@ describe('the sync engine', () => {
       expect(await failing.settled).toEqual({ status: 'dropped' });
       expect(store.row('issue', ISSUE)).toMatchObject({ status: 'todo', priority: 'high' });
       expect(await queued(db)).toEqual([{ name: 'issue.set_priority', state: 'applied', error_count: 0 }]);
+    });
+  });
+
+  describe('a watched comment', () => {
+    it('is not reported by a closed engine, so nothing is taken for refused', async () => {
+      const { db, engine } = await openTab(server);
+      const { mutationId } = await engine.mutate('comment.create', { id: id('c9'), issue_id: ISSUE, body: 'Hello' });
+      const early = vi.fn();
+      const stop = engine.watchComment(id('c9'), early);
+      await vi.waitFor(() => expect(early).toHaveBeenCalledWith('queued'));
+
+      engine.close();
+      const late = vi.fn();
+      const stopLate = engine.watchComment(id('c9'), late);
+      await removeMutations(db, [mutationId]);
+      // Time for a watcher to hear of the change.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(early).not.toHaveBeenCalledWith('gone');
+      expect(late).not.toHaveBeenCalled();
+      stop();
+      stopLate();
     });
   });
 

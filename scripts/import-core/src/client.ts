@@ -95,6 +95,12 @@ export interface ClientOptions {
   readonly now?: () => number;
 }
 
+/** What a request answered, and whether it is the stored answer of an earlier write (`Idempotent-Replayed`). */
+export interface Answer<T> {
+  readonly value: T;
+  readonly replayed: boolean;
+}
+
 const WINDOW_MS = 60_000;
 const MAX_ATTEMPTS = 6;
 
@@ -170,12 +176,17 @@ export class ThrustqClient {
     return text.split(this.token).join('tq_pat_…');
   }
 
-  get<T>(path: string): Promise<T> {
-    return this.request<T>('GET', path, undefined, undefined);
+  async get<T>(path: string): Promise<T> {
+    return (await this.request<T>('GET', path, undefined, undefined)).value;
   }
 
   /** A write: paced under the token's limit, and retried with the same key, so a retry never writes twice. */
-  post<T>(path: string, body: unknown, key: string): Promise<T> {
+  async post<T>(path: string, body: unknown, key: string): Promise<T> {
+    return (await this.create<T>(path, body, key)).value;
+  }
+
+  /** `post` that also says whether the answer is the stored one of an earlier write, which made nothing now. */
+  create<T>(path: string, body: unknown, key: string): Promise<Answer<T>> {
     return this.request<T>('POST', path, body, key);
   }
 
@@ -192,7 +203,14 @@ export class ThrustqClient {
     }
   }
 
-  private async request<T>(method: 'GET' | 'POST', path: string, body: unknown, key: string | undefined): Promise<T> {
+  private async request<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    body: unknown,
+    key: string | undefined,
+  ): Promise<Answer<T>> {
+    // Whether an earlier attempt of this request may have run the write: its retry is answered as a replay too.
+    let mayHaveRun = false;
     for (let attempt = 1; ; attempt++) {
       if (method === 'POST') await this.pace();
       let response: Response;
@@ -210,13 +228,19 @@ export class ThrustqClient {
         });
       } catch (error) {
         if (attempt >= MAX_ATTEMPTS) throw new Error(this.scrub(`${method} ${path}: ${describeFailure(error)}`));
+        mayHaveRun = true;
         await this.sleep(backoff(attempt));
         continue;
       }
-      if (response.ok) return (await response.json()) as T;
+      if (response.ok) {
+        const replayed = !mayHaveRun && response.headers.get('idempotent-replayed') === 'true';
+        return { value: (await response.json()) as T, replayed };
+      }
       const failure = await readError(response);
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt >= MAX_ATTEMPTS) throw failure;
+      // A 429 ran nothing.
+      if (response.status !== 429) mayHaveRun = true;
       const wait = response.status === 429 ? retryAfter(response) : backoff(attempt);
       await this.sleep(wait);
     }
@@ -236,6 +260,16 @@ function retryAfter(response: Response): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 120) * 1000 + 250 : 5000;
 }
 
+/** The first few `issues` of an error body: `title: Too big; label_ids.0: Invalid UUID`. */
+function describeIssues(issues: readonly unknown[]): string {
+  const shown = issues.slice(0, 5).map((issue) => {
+    const { path, message } = (typeof issue === 'object' && issue !== null ? issue : {}) as Record<string, unknown>;
+    const at = Array.isArray(path) && path.length > 0 ? `${path.join('.')}: ` : '';
+    return `${at}${typeof message === 'string' ? message : 'not valid'}`;
+  });
+  return `${shown.join('; ')}${issues.length > shown.length ? '; …' : ''}`;
+}
+
 async function readError(response: Response): Promise<ApiError> {
   let code = 'error';
   let message = response.statusText || 'request failed';
@@ -248,6 +282,8 @@ async function readError(response: Response): Promise<ApiError> {
       if (typeof fields.code === 'string') code = fields.code;
       if (typeof fields.message === 'string') message = fields.message;
       if (typeof fields.requestId === 'string') requestId = fields.requestId;
+      // A 400 says which fields it is about.
+      if (Array.isArray(fields.issues) && fields.issues.length > 0) message += ` (${describeIssues(fields.issues)})`;
       if (typeof fields.resource_id === 'string') resourceId = fields.resource_id;
     }
   } catch {

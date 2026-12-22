@@ -4,7 +4,7 @@ import { journalMutation } from './journal';
 import { openLocalDatabase } from './open';
 import { enqueueMutation, markMutationApplied } from './queue';
 import { ANA, BEN, id, memoryStorage, useFreshIndexedDb, WORKSPACE } from './testing';
-import { countUnsentChanges } from './unsent';
+import { countUnsentChanges, countUnsentDrafts } from './unsent';
 import { uuid7 } from './uuid7';
 
 const OTHER_WORKSPACE = id('2');
@@ -61,6 +61,12 @@ describe('countUnsentChanges', () => {
     });
     db.close();
     expect(await countUnsentChanges()).toBe(1);
+    expect(await countUnsentDrafts()).toBe(1);
+  });
+
+  it('counts no draft among queued changes', async () => {
+    await queue(ANA, WORKSPACE, 2);
+    expect(await countUnsentDrafts()).toBe(0);
   });
 
   it('leaves the databases as they were', async () => {

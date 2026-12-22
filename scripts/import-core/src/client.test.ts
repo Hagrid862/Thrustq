@@ -116,6 +116,44 @@ describe('the client', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('says which field a 400 is about', async () => {
+    const { made } = client([
+      () =>
+        answer(400, {
+          code: 'validation_failed',
+          message: 'The request is not valid',
+          requestId: 'r-2',
+          issues: [
+            { path: ['title'], message: 'Too big' },
+            { path: ['label_ids', 0], message: 'Invalid UUID' },
+          ],
+        }),
+    ]);
+    await expect(made.post('/api/x', {}, 'k')).rejects.toThrow(
+      '400 validation_failed: The request is not valid (title: Too big; label_ids.0: Invalid UUID) (request r-2)',
+    );
+  });
+
+  it.each([
+    ['says a create was replayed when the first answer says so', [], true],
+    ['says it too after a 429, which ran nothing', [429], true],
+    ['cannot say it after a 500, which may have run the write', [500], false],
+  ])('%s', async (_, before, replayed) => {
+    const { made } = client([
+      ...before.map((status) => () => answer(status, {})),
+      () => answer(201, { id: 1 }, { 'idempotent-replayed': 'true' }),
+    ]);
+    await expect(made.create('/api/x', {}, 'k')).resolves.toEqual({ value: { id: 1 }, replayed });
+  });
+
+  it('cannot say a create was replayed after a network error, which may have run the write', async () => {
+    const { made } = client([
+      () => Promise.reject(new TypeError('fetch failed')),
+      () => answer(201, { id: 1 }, { 'idempotent-replayed': 'true' }),
+    ]);
+    await expect(made.create('/api/x', {}, 'k')).resolves.toEqual({ value: { id: 1 }, replayed: false });
+  });
+
   it('keeps under the writes of a minute: the 3rd write waits until the first two are a minute old', async () => {
     const { made, sleeps } = client(
       Array.from({ length: 4 }, () => () => answer(201, {})),

@@ -2,24 +2,34 @@ import { Dexie } from 'dexie';
 import { listLocalDatabases } from './delete';
 import { journaledMutationIds } from './journal';
 
-/**
- * What one database has and the server doesn't, read without this code's schema: whatever is on disk counts. That is
- * the pending queue entries and the description drafts (a text the server refused, kept nowhere else).
- */
-async function unsentIn(name: string): Promise<number> {
+/** Reads one database without this code's schema: whatever is on disk counts. */
+async function readOnDisk<T>(
+  name: string,
+  read: (db: Dexie, has: (table: string) => boolean) => Promise<T>,
+): Promise<T> {
   const db = new Dexie(name);
   try {
     await db.open();
-    const has = (table: string) => db.tables.some((existing) => existing.name === table);
+    return await read(db, (table) => db.tables.some((existing) => existing.name === table));
+  } finally {
+    db.close();
+  }
+}
+
+/** The description drafts of one database: a text the server refused, kept nowhere else. */
+const draftsIn = (name: string) =>
+  readOnDisk(name, async (db, has) => (has('drafts') ? db.table('drafts').count() : 0));
+
+/** What one database has and the server doesn't: the pending queue entries and the description drafts. */
+async function unsentIn(name: string): Promise<number> {
+  const pending = await readOnDisk(name, async (db, has) => {
     const queue: { mutation_id?: unknown; state?: unknown }[] = has('queue') ? await db.table('queue').toArray() : [];
     const queued = new Set(queue.map((entry) => entry.mutation_id));
     // Also what a closed page left behind and no page has moved into the queue yet (`journal.ts`).
     const left = journaledMutationIds(name).filter((mutationId) => !queued.has(mutationId));
-    const drafts = has('drafts') ? await db.table('drafts').count() : 0;
-    return queue.filter((entry) => entry.state !== 'applied').length + left.length + drafts;
-  } finally {
-    db.close();
-  }
+    return queue.filter((entry) => entry.state !== 'applied').length + left.length;
+  });
+  return pending + (await draftsIn(name));
 }
 
 /**
@@ -30,5 +40,12 @@ async function unsentIn(name: string): Promise<number> {
 export async function countUnsentChanges(): Promise<number> {
   const databases = await listLocalDatabases();
   const counts = await Promise.all(databases.map(({ name }) => unsentIn(name).catch(() => 0)));
+  return counts.reduce((sum, count) => sum + count, 0);
+}
+
+/** How many description drafts are among `countUnsentChanges`: the sign-out dialog names them apart. */
+export async function countUnsentDrafts(): Promise<number> {
+  const databases = await listLocalDatabases();
+  const counts = await Promise.all(databases.map(({ name }) => draftsIn(name).catch(() => 0)));
   return counts.reduce((sum, count) => sum + count, 0);
 }

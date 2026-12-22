@@ -405,7 +405,7 @@ pnpm bundle-size    # measures .next and compares it with apps/web/bundle-budget
 Client JavaScript, gzip (budget in bundle-budget.json)
   shared by every page     168.6 kB   budget   185.0 kB
   largest chunk             72.1 kB   budget    80.0 kB
-  all client JavaScript    903.5 kB   budget   950.0 kB
+  all client JavaScript    752.3 kB   budget   860.0 kB
   first load of a route, budget 540.0 kB each:
     /[workspace]/issue/[issue]                   479.8 kB
     …
@@ -419,20 +419,22 @@ All sizes are **gzip level 9 bytes** of the files the browser downloads, read fr
 | --- | --- | --- |
 | `shared` | The polyfill and main chunks in `build-manifest.json`: loaded by every page | A growing runtime hurts every screen |
 | `route` | For each route, the shared files plus the chunks of the root layout and of the page (its `page_client-reference-manifest.js`), each file once. The limit is for **every** route, so the largest is the one that counts | The first visit to a screen |
-| `total` | Every `.js` file in `.next/static/chunks` | The whole app, including lazy chunks nobody loads at once |
+| `total` | Every `.js` file in `.next/static/chunks`, less those only the `/dev/*` pages can load | The whole app, including lazy chunks nobody loads at once |
 | `chunk` | The largest single file | A big dependency landing in one chunk |
 
-The `/dev/*` pages (design catalogue, test boards) and the error pages are left out: nobody loads them. Source maps are not JavaScript the browser downloads, so they are not counted.
+The `/dev/*` pages (design catalogue, test boards) and the error pages are left out of `route`: nobody loads them. Source maps are not JavaScript the browser downloads, so they are not counted.
+
+The build gives the `/dev/*` pages their own copies of code that is split off, so `total` leaves out a chunk only when a `/dev/*` page can load it **and** no other page can: not in its first load, not as one of its client components and not through a lazy `import()`, however deep (the script follows the file names a chunk lists). A chunk a `/dev/*` page shares with a real one is counted, and so is a chunk no page names. `scripts/bundle-size.test.ts` holds this.
 
 ### The budget
 
-`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured). On 2026-12-22 `total` was raised to 950 kB ([#609](https://github.com/Hagrid862/Thrustq/issues/609)): splitting the board into its own chunk took the total from 854.1 kB to 903.5 kB, all of it in the copies the `/dev/*` pages get (102.5 kB before, 151.2 kB after). The files people can download add up to 751.6 kB before and 752.3 kB after. The margin is about 5 %.
+`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured). Since 2026-12-22 ([#609](https://github.com/Hagrid862/Thrustq/issues/609)) `total` leaves out what only the `/dev/*` pages load, and the limit stayed at 860 kB. Splitting the board into its own chunk had taken the whole build from 854.1 kB to 903.5 kB, all of it in the copies the `/dev/*` pages get; what people can download went from 751.6 kB to 752.3 kB.
 
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.6 kB | 185 kB (189,440 B) |
 | `route` | 479.8 kB, `/[workspace]/issue/[issue]` | 540 kB (552,960 B) |
-| `total` | 903.5 kB | 950 kB (972,800 B) |
+| `total` | 752.3 kB | 860 kB (880,640 B) |
 | `chunk` | 72.1 kB | 80 kB (81,920 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

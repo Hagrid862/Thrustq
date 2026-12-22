@@ -45,7 +45,9 @@ describe('with only SMOKE_BASE_URL', () => {
   });
 
   it('fails when the database is not ok, and says so', async () => {
-    fake.routes['GET /api/health'] = () => ({ body: { status: 'ok', database: 'not-configured', migrations: 'unknown' } });
+    fake.routes['GET /api/health'] = () => ({
+      body: { status: 'ok', database: 'not-configured', migrations: 'unknown' },
+    });
     const { code, text } = await smoke({});
     expect(code).toBe(1);
     expect(text).toContain('FAIL  health');

@@ -35,7 +35,8 @@ $$;--> statement-breakpoint
 -- pending migrations share it, and writes lock these tables in more than one order, so the locks are taken as in 0030:
 -- the stored results first and exclusively (a push reads them before it writes anything, so new writes wait at their
 -- first statement, holding nothing), then both tables without waiting, all or none. Reads of `issue` and `comment` go
--- on. After 60 seconds of tries the migration fails.
+-- on. After 60 seconds of tries the migration fails. A failed try releases only what it took itself: when 0030 is
+-- pending too, its locks stay held while this waits, and writes can wait with it for those 60 seconds.
 DO $$
 DECLARE
   deadline timestamptz := clock_timestamp() + interval '60 seconds';

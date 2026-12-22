@@ -66,6 +66,8 @@ describe('the header', () => {
     const description = describeIssue(URL_OF, issue(12), []);
     expect(description.split('\n')[0]).toBe(headerLine(`${URL_OF}/issues/12`, 12));
     expect(parseHeader(description, URL_OF)).toBe(12);
+    // GitHub takes the repository in any letter case, so an earlier run may have written it another way.
+    expect(parseHeader(description, URL_OF.toUpperCase())).toBe(12);
     expect(parseHeader(description, 'https://github.com/other/repo')).toBeNull();
     expect(parseHeader('Imported from GitHub #12 · https://github.com/acme/widgets/issues/13', URL_OF)).toBeNull();
     expect(parseHeader('Just text', URL_OF)).toBeNull();

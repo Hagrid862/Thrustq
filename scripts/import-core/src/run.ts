@@ -62,8 +62,10 @@ export interface Report {
   labelsAttached: number;
   /** Issues made as the sub-issue of another. */
   subIssues: number;
-  /** Links of the source that Thrustq has no place for: the refs (see `planStructure`). */
-  droppedLinks: readonly string[];
+  /** Already imported issues whose title, description, status or priority is not what the source has now. */
+  differing: number;
+  /** Links of the source that Thrustq has no place for, of the issues in scope: the refs. */
+  droppedLinks: string[];
   byProject: Map<string, number>;
   failures: Failure[];
   /** Sub-issues not made because their parent could not be read and is not in Thrustq (`leftWithParent`). */
@@ -74,6 +76,9 @@ export interface Report {
 
 /** Something that makes going on pointless: a bad token, or many failures in a row. */
 export class FatalError extends Error {}
+
+/** Why the run does not send a write it knows would fail. */
+class NotSent extends Error {}
 
 export class PreflightError extends Error {
   readonly problems: readonly string[];
@@ -181,13 +186,29 @@ async function withComments(client: ThrustqClient, detail: IssueDetail): Promise
 const readImported = async (client: ThrustqClient, id: string): Promise<Existing> =>
   withComments(client, await client.get<IssueDetail>(`/api/issues/${id}?comments_limit=100&activity_limit=1`));
 
+/** The key of an issue or a comment: the same in every run. */
+const lastingKey = (context: Context, item: string): string =>
+  idempotencyKey(context.source.keyPrefix, context.keyScope, item);
+
 /**
- * The key of an issue or a comment as runs before #572 sent it, without the workspace. A new key is not answered with
- * what such a run made, so the run looks for it by its id (`createdId`): that holds when its header or first line was
- * rewritten in Thrustq.
+ * That key as runs before #572 sent it, without the workspace. A new key is not answered with what such a run made, so
+ * the run looks for it by its id (`createdId`): that holds when its header or first line was rewritten in Thrustq.
  */
 const earlierKey = (context: Context, item: string): string =>
   idempotencyKey(context.source.keyPrefix, context.source.scope, item);
+
+/**
+ * The item of a sub-issue of the source made top-level (its parent is a sub-issue in Thrustq). Its own, since the API may
+ * still hold a refusal of it as a sub-issue under the other one.
+ */
+const topLevelItem = (ref: string): string => `i${ref}-top`;
+
+/**
+ * The ids an earlier run can have made this issue or comment with, from either key (`createdId`). A run looks for them
+ * as well as for the header or the first line, which may have been rewritten in Thrustq.
+ */
+const madeIds = (context: Context, item: string, row: 'issue' | 'comment'): string[] =>
+  [earlierKey(context, item), lastingKey(context, item)].map((key) => createdId(context.userId, key, row));
 
 /** An issue by the id of what made it, or null when the workspace has none. */
 async function issueById(context: Context, id: string): Promise<IssueDetail | null> {
@@ -228,8 +249,15 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
   } while (cursor);
   for (const planned of context.scope) {
     if (found.has(planned.ref)) continue;
-    const detail = await issueById(context, createdId(context.userId, earlierKey(context, `i${planned.ref}`), 'issue'));
-    if (detail) found.set(planned.ref, await withComments(client, detail));
+    const ids = madeIds(context, `i${planned.ref}`, 'issue');
+    // Also when the plan gives it no parent now: the source may have changed since a run made it top-level.
+    ids.push(createdId(context.userId, lastingKey(context, topLevelItem(planned.ref)), 'issue'));
+    for (const id of ids) {
+      const detail = await issueById(context, id);
+      if (!detail) continue;
+      found.set(planned.ref, await withComments(client, detail));
+      break;
+    }
   }
   return found;
 }
@@ -265,6 +293,7 @@ export function resolveTargets(mapping: Mapping, teams: readonly Team[], project
 
 function newReport(context: Context): Report {
   const { source } = context;
+  const inScope = new Set(context.scope.map((planned) => planned.ref));
   return {
     dryRun: context.options.dryRun,
     source: source.name,
@@ -278,7 +307,8 @@ function newReport(context: Context): Report {
     relations: { created: 0, skipped: 0, failed: 0, missing: 0 },
     labelsAttached: 0,
     subIssues: 0,
-    droppedLinks: source.droppedLinks,
+    differing: 0,
+    droppedLinks: source.droppedLinks.filter((ref) => inScope.has(ref)),
     byProject: new Map(),
     failures: [],
     leftOut: [],
@@ -286,7 +316,19 @@ function newReport(context: Context): Report {
   };
 }
 
-/** Keeps count of failures in a row, and stops at the ones that can't get better. */
+/**
+ * A failure of one write alone: the API refused it (400: text it won't take; 404: something the person can't see; 409: a
+ * rule of the data), or the run did not send it. The same write fails in every run and says nothing about the next one,
+ * so it must not stop the rest. A 429 or a 408 is not one: the next write meets it too.
+ */
+const isRefusal = (error: unknown): boolean =>
+  error instanceof NotSent ||
+  (error instanceof ApiError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status));
+
+/**
+ * Keeps count of the failures in a row that may be of the server or the network, and stops the run when going on is
+ * pointless.
+ */
 class Tracker {
   private streak = 0;
   private readonly report: Report;
@@ -306,18 +348,10 @@ class Tracker {
     }
     this.report[kind].failed++;
     this.report.failures.push({ what, message: error instanceof Error ? error.message : String(error) });
-    // A rule of the data that refuses one relation or comment (409: an archived project; 404: an issue the person can't
-    // see, a comment deleted after an earlier run made it) says nothing about the next one. One issue can have many,
-    // and a comment keeps its key, so the API repeats its answer in every run: they must not keep the rest from being
-    // made. Nor does a comment whose key an earlier run used for a refused one (422) say anything about the next.
-    if (
-      error instanceof ApiError &&
-      (((kind === 'relations' || kind === 'comments') && (error.status === 409 || error.status === 404)) ||
-        (kind === 'comments' && error.status === 422))
-    ) {
-      this.streak = 0;
-      return;
-    }
+    // A refusal is a rule about this one write (409: an archived project; 404: an issue the person can't see; 422: a key
+    // an earlier run used for a refused one), and says nothing about the next one. It neither counts nor is a success,
+    // so the failures before it stay in the row.
+    if (isRefusal(error)) return;
     this.streak++;
     if (this.streak >= MAX_FAILURES_IN_A_ROW) {
       throw new FatalError(
@@ -338,6 +372,16 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     client.get<{ labels: LabelRef[] }>(`${ws}/labels`),
   ]);
   const targets = resolveTargets(deps.mapping, teams.teams, projects.projects);
+  // The API stores a refusal under the write's key and repeats it for 30 days, and the key of an issue or a comment
+  // stays the same: so no issue or comment is sent into an archived project, and restoring it is enough for the next run.
+  // Labels and relations are sent: their keys are new in every run.
+  const archived = new Map(
+    projects.projects.filter((entry) => entry.archived).map((entry) => [entry.id, entry.name] as const),
+  );
+  const closed = (projectId: string): NotSent | null => {
+    const name = archived.get(projectId);
+    return name === undefined ? null : new NotSent(`not sent: the project "${name}" is archived`);
+  };
   const existing = await loadExisting(context);
   const report = newReport(context);
   const tracker = new Tracker(report);
@@ -349,12 +393,16 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     const projectNames = projectNamesOf(context.scope, deps.mapping, targets);
     // The issues a real run would have made by the time it comes to the relations: only a dry run fills this.
     const wouldMake = new Set<string>();
-    /** An issue that is in Thrustq: add what it lacks. */
+    /** An issue that is in Thrustq: say how it differs, and add what it lacks. */
     const complete = async (planned: PlannedIssue, already: Existing): Promise<void> => {
       report.issues.skipped++;
-      out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}`);
+      const changed = differences(planned, already.detail);
+      if (changed.length > 0) report.differing++;
+      const note = changed.length > 0 ? ` (differs from ${source.name}: ${changed.join(', ')})` : '';
+      out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}${note}`);
       await attachLabels(context, planned, already.detail, labelIds, report, tracker);
-      await importComments(context, planned, already.detail.id, already.comments, report, tracker);
+      const blocked = closed(already.detail.project.id);
+      await importComments(context, planned, already.detail.id, already.comments, blocked, report, tracker);
     };
 
     for (const planned of context.scope) {
@@ -365,27 +413,41 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         out(`leave    ${without.ref}: ${without.message}`);
         continue;
       }
+      const parent = planned.parentRef === null ? undefined : existing.get(planned.parentRef)?.detail;
+      // Thrustq has one level: a sub-issue there takes none of its own. The source's plan may have changed since it was
+      // made (it got a sub-issue, so the plan now keeps that link and not its own). The new one is made top-level.
+      const nested = parent?.parent ? parent : undefined;
+      if (nested && !already?.detail.parent) report.droppedLinks.push(planned.ref);
       if (already) {
         await complete(planned, already);
         continue;
       }
+      const blocked = parent ? closed(parent.project.id) : null;
+      if (blocked) {
+        tracker.fail('issues', source.labelOf(planned.ref), blocked);
+        continue;
+      }
+      const parentRef = nested ? null : planned.parentRef;
+      const flattened =
+        nested && planned.parentRef !== null
+          ? `(top-level: ${source.labelOf(planned.parentRef)} is a sub-issue in Thrustq)`
+          : '';
       if (options.dryRun) {
         report.issues.created++;
         wouldMake.add(planned.ref);
-        if (planned.parentRef !== null) report.subIssues++;
-        bump(report.byProject, projectNames.get(planned.ref) ?? 'Triage');
-        out(
-          `would    ${source.labelOf(planned.ref)} ${planned.status} ${planned.parentRef !== null ? `(sub-issue of ${source.labelOf(planned.parentRef)})` : ''}`.trimEnd(),
-        );
-        await importComments(context, planned, null, [], report, tracker);
+        if (parentRef !== null) report.subIssues++;
+        bump(report.byProject, nested?.project.name ?? projectNames.get(planned.ref) ?? 'Triage');
+        const place = parentRef !== null ? `(sub-issue of ${source.labelOf(parentRef)})` : flattened;
+        out(`would    ${source.labelOf(planned.ref)} ${planned.status} ${place}`.trimEnd());
+        await importComments(context, planned, null, [], null, report, tracker);
         continue;
       }
-      const parentId = planned.parentRef === null ? null : (made.get(planned.parentRef) ?? null);
-      if (planned.parentRef !== null && parentId === null) {
+      const parentId = parentRef === null ? null : (made.get(parentRef) ?? null);
+      if (parentRef !== null && parentId === null) {
         tracker.fail(
           'issues',
           source.labelOf(planned.ref),
-          new Error(`its parent ${source.labelOf(planned.parentRef)} is not in Thrustq (it failed above)`),
+          new NotSent(`its parent ${source.labelOf(parentRef)} is not in Thrustq (it failed above)`),
         );
         continue;
       }
@@ -403,26 +465,31 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         // A source with no priority leaves the key out, so the API's default stands.
         if (planned.priority !== undefined) body.priority = planned.priority;
         if (parentId !== null) body.parent_id = parentId;
+        else if (nested) body.project_id = nested.project.id;
         else {
           const project =
             planned.projectKey === null ? undefined : targets.projectIds.get(planned.projectKey.toLowerCase());
           if (project) body.project_id = project.id;
           else body.team_id = targets.triageTeamId;
         }
-        const created = await client.post<IssueDetail>(
-          `${ws}/issues`,
-          body,
-          idempotencyKey(source.keyPrefix, context.keyScope, `i${planned.ref}`),
-        );
+        const item = nested ? topLevelItem(planned.ref) : `i${planned.ref}`;
+        const answer = await client.create<IssueDetail>(`${ws}/issues`, body, lastingKey(context, item));
+        const created = answer.value;
         made.set(planned.ref, created.id);
+        tracker.ok();
+        // Made since this run read the workspace (a run alongside it): nothing was made now.
+        if (answer.replayed) {
+          const imported = await withComments(client, created);
+          existing.set(planned.ref, imported);
+          await complete(planned, imported);
+          continue;
+        }
         report.issues.created++;
         if (parentId !== null) report.subIssues++;
         bump(report.byProject, created.project.name);
-        tracker.ok();
-        out(
-          `created  ${source.labelOf(planned.ref)} → ${created.key}${planned.comments.length > 0 ? ` (${planned.comments.length} comments)` : ''}`,
-        );
-        await importComments(context, planned, created.id, [], report, tracker);
+        const count = planned.comments.length > 0 ? `(${planned.comments.length} comments)` : '';
+        out(`${`created  ${source.labelOf(planned.ref)} → ${created.key} ${flattened}`.trimEnd()} ${count}`.trimEnd());
+        await importComments(context, planned, created.id, [], null, report, tracker);
       } catch (error) {
         if (error instanceof FatalError) throw error;
         const id = madeBefore(error);
@@ -451,6 +518,20 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     report.aborted = error.message;
   }
   return report;
+}
+
+/**
+ * What of an imported issue is not as the source has it now. A run does not change it, since it cannot tell a change at
+ * the source from one made in Thrustq; `verify` lists it.
+ */
+function differences(planned: PlannedIssue, detail: IssueDetail): string[] {
+  const found: string[] = [];
+  // The API stores a title trimmed.
+  if (detail.title !== planned.title.trim()) found.push('title');
+  if (detail.description !== planned.description) found.push('description');
+  if (detail.status !== planned.status) found.push('status');
+  if (planned.priority !== undefined && detail.priority !== planned.priority) found.push('priority');
+  return found;
 }
 
 /**
@@ -629,13 +710,18 @@ async function importComments(
   planned: PlannedIssue,
   issueId: string | null,
   existing: readonly CommentItem[],
+  blocked: NotSent | null,
   report: Report,
   tracker: Tracker,
 ): Promise<void> {
   for (const comment of planned.comments) {
-    const earlier = createdId(context.userId, earlierKey(context, `c${comment.id}`), 'comment');
-    if (existing.some((entry) => entry.id === earlier || isCommentOf(comment, entry.body))) {
+    const ids = madeIds(context, `c${comment.id}`, 'comment');
+    if (existing.some((entry) => ids.includes(entry.id) || isCommentOf(comment, entry.body))) {
       report.comments.skipped++;
+      continue;
+    }
+    if (blocked) {
+      tracker.fail('comments', `comment ${comment.label}`, blocked);
       continue;
     }
     if (context.options.dryRun || issueId === null) {
@@ -643,12 +729,13 @@ async function importComments(
       continue;
     }
     try {
-      await context.deps.client.post(
+      const answer = await context.deps.client.create(
         `/api/issues/${issueId}/comments`,
         { body: comment.body },
-        idempotencyKey(context.source.keyPrefix, context.keyScope, `c${comment.id}`),
+        lastingKey(context, `c${comment.id}`),
       );
-      report.comments.created++;
+      if (answer.replayed) report.comments.skipped++;
+      else report.comments.created++;
       tracker.ok();
     } catch (error) {
       // Made by an earlier run with another first line (a renamed issue changes the link in it), so it was not found.

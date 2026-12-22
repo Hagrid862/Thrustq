@@ -43,7 +43,9 @@ export const headerLine = (url: string, number: number): string => coreHeaderLin
 export function parseHeader(description: string, repoUrl: string): number | null {
   const found = parseCoreHeader('GitHub', description);
   const number = found ? /^#(\d+)$/.exec(found.id)?.[1] : undefined;
-  return found && number !== undefined && found.url === `${repoUrl}/issues/${Number(number)}` ? Number(number) : null;
+  // In any letter case: an earlier run may have written the repository as it was typed.
+  const ours = `${repoUrl}/issues/${Number(number)}`.toLowerCase();
+  return found && number !== undefined && found.url.toLowerCase() === ours ? Number(number) : null;
 }
 
 export const commentLine = (comment: Pick<GhComment, 'author' | 'createdAt' | 'url'>): string =>

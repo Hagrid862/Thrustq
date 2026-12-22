@@ -44,7 +44,14 @@ A lost private key makes every encrypted dump unreadable. Never put the private 
 
 ## Run a backup now
 
-In Railway, open the `db-backup` service, Deployments, and use the redeploy action on the latest deployment (a cron service runs once per start). Then check the log for `backup: done …` and the bucket for the new object.
+With the Railway CLI, linked to the project (`railway link`):
+
+```bash
+railway cron run --service db-backup
+railway cron list --service db-backup    # the run shows after a few minutes
+```
+
+`cron run` starts a run outside the schedule ([Railway docs](https://docs.railway.com/cli/cron)). Do not count on a redeploy for this: the docs do not say that it starts one. Then check the log for `backup: done …` and the bucket for the new object.
 
 ## Restore drill
 

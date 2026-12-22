@@ -20,7 +20,7 @@ Two facts make the rule matter:
 - [ ] What ships is listed: `git fetch && git log --first-parent --oneline origin/main..origin/dev`.
 - [ ] The new migrations are read ([migrations](#migrations)).
 - [ ] New variables are known. `git diff origin/main...origin/dev -- .env.example .railway/railway.ts` shows them. Set the values in Railway **before** the merge ([production variables](setup.md#production-variables)).
-- [ ] If `.railway/railway.ts` changed: merging does **not** apply it. The owner runs `railway config plan`, then `railway config apply`, and the pull request says whether that happens before or after the merge.
+- [ ] If `.railway/railway.ts` changed: merging does **not** apply it. The owner runs `railway config plan`, then `railway config apply`, from a checkout of the commit being released (`dev`): both read the local `.railway/railway.ts`, not the one on GitHub ([Railway docs](https://docs.railway.com/infrastructure-as-code)). The pull request says whether that happens before or after the merge.
 - [ ] With a migration in the release, a fresh backup exists ([run a backup now](backups.md#run-a-backup-now)).
 - [ ] If lists, search, filters or the sync engine changed, the [performance script](performance.md#measure-again) was run. CI does not run it.
 - [ ] The commit production runs now is written down (`git rev-parse origin/main`), for a [rollback](#rollback).
@@ -46,9 +46,15 @@ The `Pull request body` check is skipped for `dev` into `main`. Do not merge on 
 
 1. Open the pull request from `dev` into `main`, titled `chore(release): …`. The body says what goes to production, which migrations run, what changes in the configuration, and what to check after the merge (#535 is an example).
 2. Wait for CI on it.
-3. The owner merges it, or asks for it to be merged, **with a merge commit**, not squash or rebase, so the history of `dev` stays on `main`.
-4. In Railway, check that the deployments of `api`, `web` and `db-backup` for the merge commit succeeded. The services deploy independently: until `api` is done, the new web app talks to the old API. If `api` fails and `web` succeeds, [roll `web` back](#rollback).
-5. Run the [smoke test](#smoke-test).
+3. `dev` can move while the pull request is open, and the pull request takes every new commit. Before the merge, check that its head is still the commit that was reviewed and passed CI, or hold merges into `dev` until the release is merged.
+4. The owner merges it, or asks for it to be merged, **with a merge commit**, not squash or rebase, so the history of `dev` stays on `main`. This refuses when the head has moved:
+
+   ```bash
+   gh pr merge <number> --merge --match-head-commit <reviewed sha>
+   ```
+
+5. In Railway, check that the deployments of `api`, `web` and `db-backup` for the merge commit succeeded. The services deploy independently: until `api` is done, the new web app talks to the old API. If `api` fails and `web` succeeds, [roll `web` back](#rollback).
+6. Run the [smoke test](#smoke-test).
 
 ## Migrations
 
@@ -66,15 +72,31 @@ Stop and ask the owner when it drops or renames anything, adds a `NOT NULL` colu
 
 Roll back the **code**, not the database. Nothing here rolls a migration back.
 
-1. In Railway, open the service, then Deployments, and use **Rollback** in the menu of the last good deployment. It restores that deployment's image and variables ([Railway docs](https://docs.railway.com/deployments/deployment-actions)). Roll back `web` first, then `api`: the new web app may need routes only the new API has.
-2. On the Hobby plan Railway keeps a replaced deployment's image for **72 hours** ([plans](https://docs.railway.com/pricing/plans)). After that there is no Rollback button: fix on `dev` and release again.
+**First check what the release wrote**, because it can rule a rollback out. `<previous>` is the commit written down before the release:
+
+```bash
+git diff <previous>..origin/main -- packages/shared/src
+```
+
+- **A new value in a closed list of a synced row**, such as an Activity `kind` or ref `side` (decisions 48 and 52 of the [sync protocol](../architecture/sync-protocol.md#decisions-made-here)): the previous `web` reads such a row as invalid and its **whole pull fails**. Once such rows can exist, do not roll `web` back. Fix forward, or keep `web` on the new version and roll back only `api`.
+- **A new synced entity:** the previous `web` skips it, but the previous `api` has no table for it, so a pull fails when it has to send such a row as a change. Do not roll `api` back once such rows exist: fix forward.
+
+Then:
+
+1. In Railway, open the service, then Deployments, and use **Rollback** in the menu of the last good deployment. It restores that deployment's image and variables ([Railway docs](https://docs.railway.com/deployments/deployment-actions)). When both go back, roll back `web` first, then `api`: the new web app may need routes only the new API has.
+2. On the Hobby plan Railway keeps a replaced deployment's image for **72 hours** ([plans](https://docs.railway.com/pricing/plans)). After that there is no Rollback button, but **Redeploy** on the older deployment rebuilds it from its source, with its original variables.
 3. Run the [smoke test](#smoke-test).
-4. Revert or fix on `dev`, and release that. Do not revert the merge commit on `main`: a later release would not bring the reverted work back. Until then merge nothing into `main`, because any new commit there deploys again.
+4. Fix or revert on `dev`, and release that. Do not revert the merge commit on `main`: a later release would not bring the reverted work back. Until then merge nothing into `main`, because any new commit there deploys again.
 
-What a rollback does not undo, and no test covers:
+**Reverting a change that brought a migration:** revert only the code. A plain `git revert` of the squashed commit also deletes the SQL file and its entry in `migrations/meta`, while production keeps the tables. Keep the migrations, `schema.ts`, and any new values in `packages/shared` (`schema.ts` builds `CHECK` constraints from them, and production may hold rows with them):
 
-- Rows the new version wrote stay. Check that the old API can read them, especially after a new kind of Activity or synced entity.
-- An open tab, or the app kept by the service worker, can still run the new web app. A change it sends that the old API does not know is rejected (`unknown_mutation`) and not saved.
+```bash
+git revert --no-commit <sha>
+git restore --source=HEAD --staged --worktree -- apps/api/migrations apps/api/src/database/schema.ts
+# then put back the new values in packages/shared, run pnpm check, and commit
+```
+
+A rollback also leaves this, which no test covers: an open tab, or the app kept by the service worker, can still run the new web app. A change it sends that the old API does not know is rejected (`unknown_mutation`) and not saved.
 
 **Restoring a backup is the last resort**, only for damaged data, and the owner's decision: it loses everything written since the dump (up to 24 hours). The [restore drill](backups.md#restore-drill) restores into a local database. A restore into production has never been tried.
 
@@ -92,6 +114,7 @@ Then by hand:
 
 - [ ] Sign in, create an issue with `C`, reload, and see it still there.
 - [ ] The `api` log has `Job runner started` and no new errors.
+- [ ] Without a session nothing is served: `curl -s -o /dev/null -w '%{http_code}\n' https://thrustq.hagrido.com/api/auth/me` prints `401`.
 - [ ] Whatever the release pull request listed to check.
 - [ ] After the next 03:00 UTC, the new [backup](backups.md) is in the bucket.
 
@@ -112,7 +135,7 @@ The [MVP success criteria](../product/mvp-scope.md#success-criteria) and what pr
 | 7 | Core actions under 100 ms, search as you type, 1,000 issues | `perf/measure.ts`, results in [performance](performance.md#measured-success-criteria-6-and-7). CI only guards how the work grows (the budget tests [above](#what-must-be-green)) | **Manual** |
 | 8 | IDs are stable | `apps/api/src/sync/handlers/issue-move.spec.ts` ("keeps every old ID…"), `apps/web/components/issue-view.test.tsx` ("replaces an old ID by the current one…"), `apps/web/lib/issue/search.test.ts` ("old IDs (D4)"), `apps/e2e/tests/issue-keyboard.spec.ts` | CI |
 | 9 | No data loss, every change in Activity with its author | `apps/e2e/tests/connection-loss.spec.ts` and `offline-reload.spec.ts`, `apps/web/lib/sync/faults.test.ts`, `apps/api/src/sync/sync-properties.spec.ts` | CI |
-| 10 | Deployed at a stable URL, behind sign-in | The [smoke test](#smoke-test) against production, and signing in in a browser | **Manual** |
+| 10 | Deployed at a stable URL, behind sign-in | The [smoke test](#smoke-test) against production, signing in in a browser, and `/api/auth/me` without a cookie answering 401 (the [checklist](#smoke-test)); `apps/api/src/actor/actor.spec.ts` holds the 401 in CI | **Manual** |
 | 11 | Everything Must is shipped | The Must rows of the [scope](../product/mvp-scope.md#scope) against what is closed (`gh issue list --label mvp --state open`, after the switch date in Thrustq). Each dropped Should item has a post-MVP issue | **Manual** |
 
 A test named here that is renamed or removed takes its row with it: update the table in the same pull request.

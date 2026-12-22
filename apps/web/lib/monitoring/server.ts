@@ -1,11 +1,17 @@
 // Errors of the web server itself (rendering a page, a route handler). Same rules as the API's monitoring.
 import * as Sentry from '@sentry/node';
-import { createThrottle, scrubEvent } from '@thrustq/shared/monitoring';
+import { createEventFilter } from '@thrustq/shared/monitoring';
 
-const allow = createThrottle({ limit: 20, windowMs: 60 * 60 * 1000 });
+const filter = createEventFilter({ hourly: 10, daily: 20 });
 
-export function captureServerError(dsn: string, error: unknown, route: string): void {
-  if (!(error instanceof Error) || !allow(`${error.name}:${error.message}:${route}`)) return;
+export function captureServerError(
+  dsn: string,
+  error: unknown,
+  route: string,
+  // Tests pass their own.
+  transport?: Sentry.NodeOptions['transport'],
+): void {
+  if (!(error instanceof Error)) return;
   if (!Sentry.getClient()) {
     Sentry.initWithoutDefaultIntegrations({
       dsn,
@@ -15,7 +21,8 @@ export function captureServerError(dsn: string, error: unknown, route: string): 
       maxBreadcrumbs: 0,
       sendClientReports: false,
       includeServerName: false,
-      beforeSend: (event) => scrubEvent(event),
+      beforeSend: (event) => filter(event),
+      ...(transport ? { transport } : {}),
     });
   }
   Sentry.captureException(error, { tags: { source: 'web', route } });

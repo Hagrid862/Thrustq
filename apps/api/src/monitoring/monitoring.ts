@@ -1,18 +1,29 @@
 // Error tracking of the API (#143, docs/guides/monitoring.md). Without SENTRY_DSN everything here does nothing.
 // Only errors are sent: no tracing, no breadcrumbs, no request data. `scrubEvent` cleans every event.
 import * as Sentry from '@sentry/node';
-import { createThrottle, scrubEvent } from '@thrustq/shared/monitoring';
-import { DrizzleQueryError } from 'drizzle-orm';
-import { errorForLog } from '../common/error-for-log.js';
+import { createEventFilter } from '@thrustq/shared/monitoring';
+import { errorForLog, isQueryError } from '../common/error-for-log.js';
 import type { Config } from '../config/config.js';
 
 type Tags = Partial<
   Record<'route' | 'method' | 'status' | 'request_id' | 'job' | 'source', string | number | undefined>
 >;
 
-/** The free plan's quota is shared by the organization: one kind of error once an hour, 20 kinds an hour. */
-const throttleOptions = { limit: 20, windowMs: 60 * 60 * 1000 };
-let allow = createThrottle(throttleOptions);
+/** The free plan's quota is shared by the organization: what one process may send. */
+const LIMITS = { hourly: 20, daily: 50 };
+
+/**
+ * A failed query's message has its parameters (an address, a hash), so what is sent has the text the log gets
+ * instead. `captureError` passes such an error through here; a crash (`uncaughtException`, `unhandledRejection`)
+ * reaches the SDK directly, so `beforeSend` does the same.
+ */
+function cleanQueryError(error: unknown): Error {
+  const text = errorForLog(error);
+  const clean = new Error(text.split('\n', 1)[0]);
+  clean.name = 'DrizzleQueryError';
+  clean.stack = `${clean.name}: ${text}`;
+  return clean;
+}
 
 export function initMonitoring(
   config: Pick<Config, 'SENTRY_DSN' | 'RAILWAY_GIT_COMMIT_SHA' | 'RAILWAY_ENVIRONMENT_NAME' | 'NODE_ENV'>,
@@ -20,7 +31,7 @@ export function initMonitoring(
   transport?: Sentry.NodeOptions['transport'],
 ): void {
   if (!config.SENTRY_DSN) return;
-  allow = createThrottle(throttleOptions);
+  const filter = createEventFilter(LIMITS);
   Sentry.initWithoutDefaultIntegrations({
     dsn: config.SENTRY_DSN,
     release: config.RAILWAY_GIT_COMMIT_SHA,
@@ -30,29 +41,46 @@ export function initMonitoring(
     maxBreadcrumbs: 0,
     sendClientReports: false,
     includeServerName: false,
-    beforeSend: (event) => scrubEvent(event),
+    beforeSend: (event, hint) => {
+      const original = hint.originalException;
+      if (isQueryError(original)) {
+        const clean = cleanQueryError(original);
+        const parse = Sentry.getClient()?.getOptions().stackParser;
+        event.exception = {
+          values: [
+            {
+              type: clean.name,
+              value: clean.message,
+              mechanism: event.exception?.values?.at(-1)?.mechanism,
+              stacktrace: { frames: parse?.(clean.stack ?? '', 1) },
+            },
+          ],
+        };
+      }
+      return filter(event);
+    },
     ...(transport ? { transport } : {}),
   });
 }
 
 /**
- * What is sent in place of an error. A failed query's message has its parameters (an address, a hash), so it gets the
- * text the log gets. Something thrown that is not an `Error` is only named by its type.
+ * What is sent in place of an error. pg-boss emits plain objects with a message and a stack; anything else that is not
+ * an `Error` is only named by its type.
  */
 function reportable(error: unknown): Error {
-  if (error instanceof DrizzleQueryError) {
-    const text = errorForLog(error);
-    const clean = new Error(text.split('\n', 1)[0]);
-    clean.name = 'DrizzleQueryError';
-    clean.stack = `${clean.name}: ${text}`;
-    return clean;
-  }
-  return error instanceof Error ? error : new Error(`A ${typeof error} was thrown`);
+  if (isQueryError(error)) return cleanQueryError(error);
+  if (error instanceof Error) return error;
+  const { name, message, stack } = (typeof error === 'object' && error !== null ? error : {}) as Record<
+    string,
+    unknown
+  >;
+  if (typeof message !== 'string') return new Error(`A ${typeof error} was thrown`);
+  const copy = new Error(message);
+  if (typeof name === 'string') copy.name = name;
+  copy.stack = typeof stack === 'string' ? stack : `${copy.name}: ${message}`;
+  return copy;
 }
 
 export function captureError(error: unknown, tags: Tags = {}): void {
-  if (!Sentry.getClient()) return;
-  const clean = reportable(error);
-  if (!allow(`${clean.name}:${clean.message}:${clean.stack?.split('\n')[1] ?? ''}`)) return;
-  Sentry.captureException(clean, { tags });
+  if (Sentry.getClient()) Sentry.captureException(reportable(error), { tags });
 }

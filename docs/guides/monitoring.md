@@ -25,17 +25,21 @@ A message the code builds from a name or a title, without quotes, would get thro
 
 ### The quota
 
-The free plan has 5,000 errors a month for the whole organization, so:
+The free plan has 5,000 errors a month for the whole organization. What one running process sends at most:
 
-- The API sends each kind of error once an hour, and at most 20 kinds an hour.
-- The browser sends each error once per session and at most 5 per page load. It skips requests with no answer, chunks that did not load, aborts, 401, 404, and 5xx answers (the API reports those itself).
-- The web server's tunnel forwards at most 30 browser events an hour.
+| Sender | An hour | A day |
+| --- | --- | --- |
+| API | 20, each kind of error once | 50 |
+| Web server | 10, each kind of error once | 20 |
+| Browser tunnel | 30 requests, 10 from one address | 60 |
 
-A limit is per process and starts again after a deploy.
+The browser also sends each error once per session and at most 5 per page load, and skips requests with no answer, chunks that did not load, aborts, errors thrown on the server, 401, 404 and 5xx answers from the API. Two errors are the same kind when the type, the message after cleaning and the line that threw match.
+
+The limits are counted in memory, so they start again after every restart and deploy: a process that keeps crashing can send more. Sentry's own rate limit per key needs a Business plan, so the plan's monthly quota is the last limit.
 
 ### The browser's tunnel
 
-The browser posts to `/error_tunnel` on the app's own origin, so the Content Security Policy stays `connect-src 'self'`. The web server takes the error event out, scrubs it again and sends it to its own project only. The Sentry SDK is loaded on the first error, not with the page. Stack traces from the browser name the built (minified) files: source maps are not uploaded.
+The browser posts to `/error_tunnel` on the app's own origin, so the Content Security Policy stays `connect-src 'self'`. The web server counts the request against the limits, then takes the error event out, scrubs it again and sends it to its own project only. The Sentry SDK is loaded on the first error, not with the page. Stack traces from the browser name the built (minified) files: source maps are not uploaded.
 
 ### Test error
 

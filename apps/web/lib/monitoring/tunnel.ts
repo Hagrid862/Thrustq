@@ -1,6 +1,6 @@
 // The server side of the browser's error tunnel. It is not a relay: it reads the error event out of the envelope,
 // scrubs it again, and sends it to this app's own project, whatever the envelope names.
-import { createThrottle, scrubEvent } from '@thrustq/shared/monitoring';
+import { createCounter, DAY, HOUR, scrubEvent } from '@thrustq/shared/monitoring';
 
 export const MAX_ENVELOPE_BYTES = 64 * 1024;
 
@@ -31,11 +31,31 @@ export function scrubEnvelope(envelope: string): string | null {
   return null;
 }
 
+/** What one server forwards: for one address an hour, then for everyone an hour and a day. */
+export const TUNNEL_LIMITS = { perAddress: 10, hourly: 30, daily: 60 };
+
+/** The client's address: Railway's edge writes it at the end of X-Forwarded-For. */
+const addressOf = (request: Request) => request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'unknown';
+
+/** The body as text, or null past `MAX_ENVELOPE_BYTES`. A body need not say its length, so it is counted as read. */
+async function readLimited(request: Request): Promise<string | null> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_ENVELOPE_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(await new Blob(chunks as BlobPart[]).arrayBuffer());
+}
+
 export function createTunnel({ dsn, send = fetch }: { dsn: string | undefined; send?: typeof fetch }) {
   const target = dsn ? ingestUrl(dsn) : null;
-  // Anyone can post here, so the server forwards a bounded number of events whatever arrives.
-  const allow = createThrottle({ limit: 30, windowMs: 60 * 60 * 1000 });
-  let count = 0;
+  // Anyone can post here. The limits count requests and come before the body is read, so a flood costs no parsing
+  // and the server forwards a bounded number of events.
+  const address = createCounter({ limit: TUNNEL_LIMITS.perAddress, windowMs: HOUR });
+  const hour = createCounter({ limit: TUNNEL_LIMITS.hourly, windowMs: HOUR });
+  const day = createCounter({ limit: TUNNEL_LIMITS.daily, windowMs: DAY });
 
   return async (request: Request): Promise<Response> => {
     const answer = (status: number) => new Response(null, { status });
@@ -43,12 +63,11 @@ export function createTunnel({ dsn, send = fetch }: { dsn: string | undefined; s
     const site = request.headers.get('sec-fetch-site');
     if (site && site !== 'same-origin') return answer(403);
     if (Number(request.headers.get('content-length') ?? 0) > MAX_ENVELOPE_BYTES) return answer(413);
-    const body = await request.text();
-    if (body.length > MAX_ENVELOPE_BYTES) return answer(413);
+    if (!address(addressOf(request)) || !hour() || !day()) return answer(429);
+    const body = await readLimited(request);
+    if (body === null) return answer(413);
     const envelope = scrubEnvelope(body);
     if (!envelope) return answer(400);
-    // A new key each time: the limit is on the number of events, and the browser drops repeats itself.
-    if (!allow(String(count++))) return answer(429);
     try {
       await send(target, {
         method: 'POST',

@@ -112,7 +112,8 @@ describe('the board, loaded on demand (#609)', () => {
   it('says the failure aloud', async () => {
     setOnline(false);
     const { said } = await failedBoard();
-    expect(said()).toEqual([failure]);
+    // Announced from an effect, which may run after the message is already found on screen.
+    await vi.waitFor(() => expect(said()).toEqual([failure]));
     // Offline is expected: nothing to report.
     expect(reportError).not.toHaveBeenCalled();
   });

@@ -292,6 +292,32 @@ The others keep one read each on purpose. Their tables are the large ones (issue
 
 **The first request of an API instance costs one statement more:** `RateLimiter` deletes the rows of ended windows then, and once an hour. It was the reason for the budget test failing now and then with one statement over, when the first run happened to be the fastest one; the test now sends a pull before it measures.
 
+## The notification digest scan
+
+The [email digest](setup.md#background-jobs) looks every 5 minutes for the people with a notification that is unread, not yet emailed and 15 minutes to 24 hours old ([#445](https://github.com/Hagrid862/Thrustq/issues/445)). [#500](https://github.com/Hagrid862/Thrustq/issues/500) asked whether that query needs a partial index once unread rows that nobody is emailed about pile up.
+
+**Decision: one partial index, `notification (user_id, emailed_at) where emailed_at is not null` (migration `0026`). No index on the unread rows.**
+
+Measured on 2026-12-22 on PostgreSQL 18 in Docker on the development machine, with 1,000,000 notifications over 90 days (the age at which the cleanup deletes them) for 200 people, 5,000 each: 90 % unread, 90 % `commented` or `status_changed` (in-app only by default), the older `assigned` and `mentioned` ones already emailed. Times are the median `Execution Time` of 5 warm runs of `explain (analyze, buffers)` on the candidate query.
+
+| Index added | 4 candidate rows | 82 candidate rows | Shared buffers, 82 rows |
+| --- | --- | --- | --- |
+| none | 10.3 ms | 108 ms | 80,665 |
+| `(created_at) where read_at is null and emailed_at is null` | 9.1 ms | 107 ms | 80,527 |
+| `(user_id, created_at) where read_at is null and emailed_at is null` | 9.7 ms | 104 ms | 80,665 |
+| **`(user_id, emailed_at) where emailed_at is not null`** | **4.4 ms** | **4.6 ms** | **2,515** |
+| the chosen one and the `(created_at)` one | 4.1 ms | 4.4 ms | 2,377 |
+
+What the plans show:
+
+- **The unread rows do not pile up in the scan.** The 24-hour limit on the age is a range on `notification_created_at_idx`, so the query reads one day of rows (11,000 of the million), however many older ones are unread. The planner does not use the `(user_id, created_at)` index the issue proposed at all. The `(created_at)` one reads 8,800 rows in place of 11,000, saves about 1 ms, takes 17 MB and would be written on every "mark read", so it was not added.
+- **The cost was the pause**, "was this person emailed in the last 15 minutes". Without an index on `emailed_at` it read all 5,000 rows of each candidate person, so it grew with the number of people waiting for an email times their history. With the chosen index it is an index-only lookup (about 0.002 ms a person), and the index is 4 MB.
+- The first run after a restart, from a cold cache, took about 200 ms without the index.
+
+What this does not show: the in-window part still reads every notification made in the last day, which is right until a day holds far more than the 11,000 measured. No notification preference rows were seeded.
+
+The migration is expand only: the old API runs with the index. `create index` blocks writes to `notification` while it builds (migrations run in one transaction, so not `concurrently`); on the million rows above that was under 0.2 s. `notification-digest.spec.ts` reads the plan of the real query and fails when it stops using the index.
+
 ## Bundle budget
 
 The web app is a client for a local database, so the JavaScript people download is most of its start-up cost. CI checks it on every pull request and fails when it grows past the budget, so growth is seen when it happens and not at the end.

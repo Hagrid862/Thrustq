@@ -30,6 +30,7 @@ import {
   assignmentMarker,
   change,
   clientMutationResult,
+  cycle,
   notification,
   project,
   rateLimitCounter,
@@ -814,6 +815,33 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(rest.items.map((entry) => entry.kind)).toEqual(['priority_changed']);
       const listCursor = (await get(`${base()}/issues?limit=1&sort=due_date`)).body.next_cursor;
       expect((await get(`/api/issues/${issue.id}/activity?cursor=${listCursor}`)).status).toBe(400);
+    });
+
+    it('reads a cycle_rollover entry as a line with the cycle, and names no cycle of a team the caller can’t see', async () => {
+      const issue = await create({ title: 'Rolled over' });
+      const rollover = (from: string, to: string) =>
+        database.db
+          .insert(activityEvent)
+          .values({ issueId: issue.id, actorId: owner, kind: 'cycle_rollover', data: { from, to } });
+      await rollover(cycles.current, cycles.next);
+      await rollover(cycles.next, cycles.current);
+      await rollover(cycles.next, cycles.hidden);
+
+      const numbers = new Map(
+        (await database.db.select({ id: cycle.id, number: cycle.number }).from(cycle)).map((row) => [
+          row.id,
+          row.number,
+        ]),
+      );
+      const current = { number: numbers.get(cycles.current) as number, name: 'Launch' };
+      const next = { number: numbers.get(cycles.next) as number, name: null };
+      const page = activityPageSchema.parse((await get(`/api/issues/${issue.id}/activity`)).body);
+      expect(page.items.filter((entry) => entry.kind === 'cycle_rollover').map((entry) => entry.rollover)).toEqual([
+        { from: current, to: next, text: `Moved to Cycle ${next.number} (rollover)` },
+        { from: next, to: current, text: 'Moved to Launch (rollover)' },
+        { from: next, to: null, text: 'Moved to the next cycle (rollover)' },
+      ]);
+      expect(page.items[0]?.rollover).toBeNull();
     });
   });
 

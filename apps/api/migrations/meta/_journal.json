@@ -183,6 +183,13 @@
       "when": 1797424339144,
       "tag": "0025_webhook-manual-sends",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797939467059,
+      "tag": "0026_add-notification-emailed-index",
+      "breakpoints": true
     }
   ]
 }

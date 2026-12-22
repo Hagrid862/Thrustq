@@ -18,7 +18,13 @@ import {
 } from '../database/schema.js';
 import { recordQueries, type SentQuery } from '../test/budget.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
-import { createIssue, createTeam, createTeamMember, createWorkspace } from '../test/factories.js';
+import {
+  createIssue,
+  createTeam,
+  createTeamMember,
+  createWorkspace,
+  createWorkspaceMember,
+} from '../test/factories.js';
 import { userScopeEntities } from './change-scope.js';
 import { changes } from './change-writer.js';
 import { readWireRows, syncTableOf } from './sync-rows.js';
@@ -32,6 +38,10 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
   let workspaceId: string;
   let ben: string;
   const ids = new Map<SyncEntity, string>();
+  /** Ben's rows in another workspace of theirs: visible to them, but not part of this workspace's pull. */
+  const elsewhere = new Map<SyncEntity, string>();
+  // Inserted the larger id first, so only the `order by` of the read puts them in ascending order.
+  const collapses = ['ffffffff-ffff-7fff-bfff-ffffffffffff', '00000000-0000-7000-8000-000000000001'] as const;
 
   beforeAll(async () => {
     // A session that isn't in UTC: a timestamp in the JSON then has another offset, and must still arrive in UTC.
@@ -49,9 +59,24 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
     workspaceId = (await createWorkspace(db)).id;
     const team = await createTeam(db, { workspaceId });
     ben = (await createTeamMember(db, { teamId: team.id })).userId;
-    const issueId = (await createIssue(db, { projectId: team.defaultProjectId })).id;
+    await seedUserScope(workspaceId, team.defaultProjectId, ids);
+    await db
+      .insert(groupCollapse)
+      .values({ id: collapses[1], workspaceId, userId: ben, status: 'todo', collapsed: true });
 
-    await db.transaction(async (tx) => {
+    const other = (await createWorkspace(db)).id;
+    const otherTeam = await createTeam(db, { workspaceId: other });
+    await createWorkspaceMember(db, { workspaceId: other, userId: ben });
+    await createTeamMember(db, { teamId: otherTeam.id, userId: ben });
+    await seedUserScope(other, otherTeam.defaultProjectId, elsewhere);
+  }, 60_000);
+
+  afterAll(() => app?.close());
+
+  /** One row of Ben's of every user-scope entity in `workspace`, their ids put into `into`. */
+  async function seedUserScope(workspace: string, projectId: string, into: Map<SyncEntity, string>) {
+    const issueId = (await createIssue(database.db, { projectId })).id;
+    await database.db.transaction(async (tx) => {
       const own = { userId: ben, issueId };
       const [marker] = await tx
         .insert(assignmentMarker)
@@ -60,7 +85,13 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
       const [note] = await tx
         .insert(notification)
         // Microseconds and a whole second: what the database keeps is finer than the wire.
-        .values({ ...own, workspaceId, actorId: ben, type: 'assigned', data: { from: 'todo', n: [1, null] } })
+        .values({
+          ...own,
+          workspaceId: workspace,
+          actorId: ben,
+          type: 'assigned',
+          data: { from: 'todo', n: [1, null] },
+        })
         .returning({ id: notification.id });
       await tx.execute(
         sql`update notification set created_at = '2026-01-02 03:04:05.999999+00' where id = ${note?.id}`,
@@ -71,21 +102,26 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
         .returning({ id: issueSubscription.id });
       const [preference] = await tx
         .insert(notificationPreference)
-        .values({ workspaceId, userId: ben, type: 'assigned', inApp: true, email: false })
+        .values({ workspaceId: workspace, userId: ben, type: 'assigned', inApp: true, email: false })
         .returning({ id: notificationPreference.id });
+      // Only this workspace gets the larger of the two fixed ids, see `collapses`.
       const [collapse] = await tx
         .insert(groupCollapse)
-        .values({ workspaceId, userId: ben, status: 'done', collapsed: true })
+        .values({
+          ...(into === ids ? { id: collapses[0] } : {}),
+          workspaceId: workspace,
+          userId: ben,
+          status: 'done',
+          collapsed: true,
+        })
         .returning({ id: groupCollapse.id });
-      ids.set('assignment_marker', marker?.id as string);
-      ids.set('notification', note?.id as string);
-      ids.set('issue_subscription', subscription?.id as string);
-      ids.set('notification_preference', preference?.id as string);
-      ids.set('group_collapse', collapse?.id as string);
+      into.set('assignment_marker', marker?.id as string);
+      into.set('notification', note?.id as string);
+      into.set('issue_subscription', subscription?.id as string);
+      into.set('notification_preference', preference?.id as string);
+      into.set('group_collapse', collapse?.id as string);
     });
-  }, 60_000);
-
-  afterAll(() => app?.close());
+  }
 
   async function pull(body: Record<string, unknown>) {
     const recorder = recordQueries();
@@ -132,6 +168,20 @@ describe.runIf(hasTestDatabase)('pull: the user scope in one read', () => {
 
     await expectSameRows(answer);
     expect(readingUserScope(queries)).toHaveLength(1);
+  });
+
+  it('leaves out their rows of another workspace', async () => {
+    const { answer } = await pull({ cursor: null, held: { teams: [], projects: [] } });
+
+    const sent = new Set(answer.changes.map((change) => change.id));
+    for (const [entity, id] of elsewhere) expect(sent.has(id), entity).toBe(false);
+  });
+
+  it('sends the rows of one entity ascending by id', async () => {
+    const { answer } = await pull({ cursor: null, held: { teams: [], projects: [] } });
+
+    const sent = answer.changes.filter((change) => change.entity === 'group_collapse').map((change) => change.id);
+    expect(sent).toEqual([collapses[1], collapses[0]]);
   });
 
   it('reads their changes with one statement for the rows and one for the scopes', async () => {

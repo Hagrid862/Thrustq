@@ -10,6 +10,7 @@ import { Store } from '../lib/store/store';
 import type { MutationOutcome, SyncEngine } from '../lib/sync/engine';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
+import { findPicker } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { AppShell } from './app-shell';
@@ -167,7 +168,7 @@ describe('TeamSettings', () => {
   describe('adding a member', () => {
     const open = async (user: ReturnType<typeof userEvent.setup>) => {
       await user.click(screen.getByRole('button', { name: 'Add member' }));
-      return screen.findByRole('listbox', { name: 'Add member' });
+      return findPicker('Add member');
     };
 
     it('offers the current workspace members who are not in the team', async () => {
@@ -268,7 +269,7 @@ describe('TeamSettings', () => {
     it('starts on Cancel, then removes with team_member.remove once the numbers are in', async () => {
       const { user, mutate } = setup();
       const dialog = await openDialog(user);
-      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
       await within(dialog).findByText(/will lose access to 3 projects/);
       await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
       expect(mutate).toHaveBeenCalledExactlyOnceWith('team_member.remove', { team_id: TEAM, user_id: BEN });
@@ -328,7 +329,7 @@ describe('TeamSettings', () => {
       await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 3000 });
-      expect(document.activeElement).toBe(more);
+      await waitFor(() => expect(document.activeElement).toBe(more));
       expect(mutate).not.toHaveBeenCalled();
     });
   });

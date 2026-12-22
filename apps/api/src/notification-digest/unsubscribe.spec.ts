@@ -3,14 +3,14 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { apiErrorSchema, type NotificationType, notificationUnsubscribeResultSchema } from '@thrustq/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, like, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CLOCK } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
-import { change, notificationPreference } from '../database/schema.js';
+import { change, notificationPreference, rateLimitCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createIssue,
@@ -25,6 +25,7 @@ import {
 } from '../test/factories.js';
 import { sentEmails } from '../test/mail.js';
 import { NotificationDigest } from './notification-digest.js';
+import { UNSUBSCRIBE_LIMIT } from './unsubscribe.service.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from './unsubscribe-token.js';
 
 // The one-click unsubscribe (#445, P11, RFC 8058), through the real route: what a mail provider sends, what the page
@@ -304,12 +305,33 @@ describe.runIf(hasTestDatabase)('one-click unsubscribe', { timeout: 30_000 }, ()
 
   it('limits how often one address may try, generously enough for a mail provider', async () => {
     const forged = `v1.${randomUUID()}.all.all.${'A'.repeat(43)}`;
-    let limited = 0;
-    for (let i = 0; i < 305; i++) {
-      const response = await request(app.getHttpServer()).post(`${PATH}?token=${forged}`);
-      if (response.status === 429) limited += 1;
-    }
-    expect(limited).toBeGreaterThan(0);
-    expect(limited).toBeLessThan(305);
+    const attempt = () => request(app.getHttpServer()).post(`${PATH}?token=${forged}`);
+    expect(UNSUBSCRIBE_LIMIT.limit).toBeGreaterThanOrEqual(300);
+
+    expect((await attempt()).status).toBe(404);
+    const [counter] = await database.db
+      .select({ key: rateLimitCounter.key })
+      .from(rateLimitCounter)
+      .where(like(rateLimitCounter.key, `${UNSUBSCRIBE_LIMIT.name}:%`));
+    if (!counter) throw new Error('The request was not counted');
+
+    // The windows are fixed and follow the database's clock, so sending the whole limit can straddle two of them and
+    // reach it in neither. The count is written instead, for the running window and the next: whichever the request
+    // after it lands in, it finds that many hits there.
+    const window = sql`make_interval(secs => ${UNSUBSCRIBE_LIMIT.windowSeconds})`;
+    const alreadyUsed = (count: number) =>
+      database.db.execute(sql`
+        insert into ${rateLimitCounter} (key, window_start, count)
+        select ${counter.key}, date_bin(${window}, now(), timestamptz '2000-01-01 00:00:00+00') + n * ${window}, ${count}
+        from generate_series(0, 1) as n
+        on conflict (key, window_start) do update set count = excluded.count`);
+
+    await alreadyUsed(UNSUBSCRIBE_LIMIT.limit - 1);
+    expect((await attempt()).status).toBe(404);
+
+    await alreadyUsed(UNSUBSCRIBE_LIMIT.limit);
+    const limited = await attempt();
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
   });
 });

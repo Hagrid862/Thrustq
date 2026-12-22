@@ -8,6 +8,7 @@ import { StoreProvider } from '../lib/store/hooks';
 import { BUG, issueStore } from '../lib/store/issue-fixture';
 import { ANA, BEN, SECURITY } from '../lib/store/sidebar-fixture';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { findPicker } from '../lib/testing/overlay';
 import { clearToasts, getToasts } from '../lib/toast';
 import { CreateIssueDialog } from './create-issue-dialog';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
@@ -245,8 +246,7 @@ describe('CreateIssueDialog', () => {
     const { user, mutate } = setup();
     await user.type(title(), 'Move me');
     await user.keyboard('{Tab}');
-    const list = await screen.findByRole('listbox', { name: 'Project' });
-    expect(list).toBeTruthy();
+    const list = await findPicker('Project');
     await user.keyboard('secu');
     expect(
       within(list)
@@ -262,7 +262,7 @@ describe('CreateIssueDialog', () => {
   it('returns focus to the project chip on Esc', async () => {
     const { user } = setup();
     await user.keyboard('{Tab}');
-    await screen.findByRole('listbox', { name: 'Project' });
+    await findPicker('Project');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(document.activeElement).toBe(chip('Project: Triage')));
   });

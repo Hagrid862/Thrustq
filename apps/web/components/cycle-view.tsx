@@ -106,6 +106,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
             matchCount={matchingCount}
             open={panel.open}
             onClose={panel.close}
+            onOpen={panel.show}
           />
         )
       }

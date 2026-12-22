@@ -10,6 +10,7 @@ import type { Store } from '../lib/store/store';
 import type { MutationOutcome, SyncEngine } from '../lib/sync/engine';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
+import { findPicker } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { AppShell } from './app-shell';
@@ -144,6 +145,7 @@ describe('TeamCycleSettings', () => {
     );
 
     await user.click(within(section()).getByRole('button', { name: 'Start day: Monday' }));
+    await findPicker('Start day');
     await user.keyboard('fri{Enter}');
     await waitFor(() =>
       expect(mutate).toHaveBeenLastCalledWith('team.set_cycle_settings', { team_id: TEAM, cycle_start_weekday: 5 }),
@@ -193,6 +195,28 @@ describe('TeamCycleSettings', () => {
     await user.type(screen.getByRole('textbox', { name: 'Name of Cycle 2' }), 'x{Escape}');
     expect(screen.queryByRole('textbox', { name: 'Name of Cycle 2' })).toBeNull();
     expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives focus back to "Rename" after Enter and Esc even when a frame runs before the row is drawn again', async () => {
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 0;
+    });
+    try {
+      const { user } = setup();
+      const rename = () => screen.getByRole('button', { name: 'Rename Cycle 3' });
+
+      await user.click(rename());
+      await user.type(screen.getByRole('textbox', { name: 'Name of Cycle 3' }), 'Spring push{Enter}');
+      await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name of Cycle 3' })).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(rename()));
+
+      await user.click(rename());
+      await user.type(screen.getByRole('textbox', { name: 'Name of Cycle 3' }), 'x{Escape}');
+      await waitFor(() => expect(document.activeElement).toBe(rename()));
+    } finally {
+      frame.mockRestore();
+    }
   });
 
   it('sends null for an empty name of a cycle that has one', async () => {

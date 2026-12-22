@@ -183,6 +183,44 @@ describe.runIf(hasTestDatabase)('cycle mutations', () => {
       ]);
     });
 
+    describe('on a day between two cycles', () => {
+      // Turned on, then moved to Wednesdays: 12-28 and 12-29 belong to no cycle.
+      async function inTheGap(run: (w: World) => Promise<void>) {
+        const w = await world();
+        await settings(w, { cycles_enabled: true });
+        await settings(w, { cycle_start_weekday: 3 });
+        clock.pin('2026-12-28');
+        try {
+          await run(w);
+        } finally {
+          clock.pin(TODAY);
+        }
+      }
+
+      it('stores a new length and start day without moving the planned cycles or making one for the day', () =>
+        inTheGap(async (w) => {
+          const planned = await dates(w.teamId);
+          const seq = await lastSeq(w);
+          expect(await settings(w, { cycle_length_weeks: 1, cycle_start_weekday: 1 })).toMatchObject({
+            status: 'applied',
+          });
+          expect(await dates(w.teamId)).toEqual(planned);
+          expect((await changesAfter(w, seq)).map((row) => row.entity)).toEqual(['team']);
+          expect(await teamRow(w.teamId)).toMatchObject({ cycleLengthWeeks: 1, cycleStartWeekday: 1 });
+        }));
+
+      it('adds a missing upcoming cycle at the end, with the new settings', () =>
+        inTheGap(async (w) => {
+          await database.db.delete(cycle).where(and(eq(cycle.teamId, w.teamId), eq(cycle.number, 3)));
+          await settings(w, { cycle_length_weeks: 1 });
+          expect(await dates(w.teamId)).toEqual([
+            [1, '2026-12-14', '2026-12-27'],
+            [2, '2026-12-30', '2027-01-12'],
+            [3, '2027-01-13', '2027-01-19'],
+          ]);
+        }));
+    });
+
     it('is a no-op when nothing changes: no change, no new owner', async () => {
       const w = await world();
       await settings(w, { cycles_enabled: true });

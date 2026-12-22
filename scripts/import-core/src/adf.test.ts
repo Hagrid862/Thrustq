@@ -240,6 +240,39 @@ describe('Markdown that has to be valid whatever the text', () => {
     expect(paragraph(text('x', strong), text('y', strong, em), text('z'))).toBe('x*y*z');
   });
 
+  it('writes a paragraph of many dropped spans in about the time of as many short ones', () => {
+    const strong = { type: 'strong' };
+    // Each group is a span that does not work (a letter follows its closing mark), so each one is dropped.
+    const group = [text('a.', strong), text('b.', strong, { type: 'em' }), text('c')];
+    const content = Array.from({ length: 12_000 }, () => group).flat();
+    const started = performance.now();
+    expect(paragraph(...content)).toBe('a.b.c'.repeat(12_000));
+    // 36,000 pieces took 2.6 s while each dropped span copied the run.
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
+  it('drops the emphasis of a line, and says so, when a mark would show as text', () => {
+    const paragraphOf = (...content: unknown[]) => adfToMarkdown(doc({ type: 'paragraph', content }));
+    // The bold mark counted on the italic one after it, which is dropped: `**?**x.` would show the asterisks.
+    const lost = paragraphOf(text('?', { type: 'strong' }), text('x.', { type: 'em' }), text('1'));
+    expect(lost).toEqual({ markdown: '?x.1', losses: ['emphasis dropped next to a letter and a punctuation mark'] });
+    // Two code spans that meet would run their backticks into one; with the italic gone they are one span.
+    expect(paragraph(text('a', { type: 'code' }), text(':', { type: 'code' }, { type: 'em' }), text('b'))).toBe(
+      '`a:`b',
+    );
+  });
+
+  it('keeps the `!` before a link, which would otherwise make it an image', () => {
+    expect(paragraph(text('Done!https://x.test/a'))).toBe('Done\\![https://x.test/a](https://x.test/a)');
+    expect(paragraph(text('Done!'), text('here', { type: 'link', attrs: { href: 'https://x.test/' } }))).toBe(
+      'Done\\![here](https://x.test/)',
+    );
+  });
+
+  it('keeps the renderer from linking an address it cannot write as a link', () => {
+    expect(paragraph(text('www.x.test[:'))).toBe('www\\.x.test\\[:');
+  });
+
   it('reads a long run of address characters in about the time of a short one', () => {
     const started = performance.now();
     for (const unit of ['a', 'a.', 'a-', 'a_', 'a+', 'a.a-_', '0.']) {

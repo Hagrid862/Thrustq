@@ -243,3 +243,11 @@ describe('the plan', () => {
     expect(plan.issues.map((entry) => entry.projectKey)).toEqual(['Platform', null]);
   });
 });
+
+describe('an issue that cannot be read', () => {
+  it('is not counted as a dropped link, which is in no header', () => {
+    const issues = [issue('ENG-1'), issue('ENG-3', { parentIdentifier: 'ENG-2' })];
+    const unreadable = [{ ref: 'ENG-2', message: 'no', parentRef: 'ENG-1' }];
+    expect(buildPlan(issues, mapping, unreadable).droppedLinks).toEqual([]);
+  });
+});

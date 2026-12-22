@@ -250,6 +250,25 @@ describe('what cannot be read', () => {
     await expect(readLinear(reader, null)).rejects.toThrow(new RegExp(String(status)));
   });
 
+  it('stops when an issue asked for by itself is refused', async () => {
+    const { client: reader } = altered('IssueOne', () => new Response('{}', { status: 401 }));
+    fake.fail('ENG-6', 'state');
+    try {
+      await expect(readLinear(reader, null)).rejects.toThrow(/401/);
+    } finally {
+      fake.heal();
+    }
+  });
+
+  it('stops when a later read says the key is not accepted, whatever the status', async () => {
+    const errors = [{ message: 'Authentication required', extensions: { code: 'AUTHENTICATION_ERROR' } }];
+    const { client: reader } = altered(
+      'IssueMore_comments',
+      () => new Response(JSON.stringify({ errors }), { status: 400 }),
+    );
+    await expect(readLinear(reader, null)).rejects.toThrow(/Authentication required/);
+  });
+
   it('does not take a later read that has an error for a whole one', async () => {
     const { client: reader } = altered('IssueMore_comments', (answer) => ({
       ...answer,

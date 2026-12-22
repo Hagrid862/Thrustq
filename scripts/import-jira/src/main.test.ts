@@ -175,6 +175,17 @@ describe('a bad token or mapping', () => {
   });
 });
 
+describe('what the preflight asks of the token', () => {
+  it.each(['--dry-run', '--verify'])('lets a token that can only read %s', async (flag) => {
+    const thrustq = new FakeThrustq();
+    thrustq.tokenScope = 'read';
+    jira.requests.length = 0;
+    const { text } = await run([flag, '--mapping', mapping], thrustq);
+    expect(text).not.toContain('can only read');
+    expect(jira.requests).not.toEqual([]);
+  });
+});
+
 describe('an issue that cannot be read', () => {
   it('is listed at the end of a run and of a verify, which then fail', async () => {
     const jiraFetch: typeof fetch = async (input, init) =>

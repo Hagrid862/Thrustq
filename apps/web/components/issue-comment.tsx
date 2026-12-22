@@ -32,7 +32,13 @@ function CommentEditor({
 }: { issueId: string } & Pick<ComponentProps<typeof MarkdownEditor>, 'ref' | 'value' | 'onChange' | 'onSubmit'>) {
   const mentionPeople = useIssueMentionPeople(issueId);
   return (
-    <MarkdownEditor aria-label="Edit comment" mentionPeople={mentionPeople} previewToggle headingLevel={3} {...props} />
+    <MarkdownEditor
+      aria-label="Edit comment"
+      mentionPeople={mentionPeople}
+      preview={MentionMarkdown}
+      headingLevel={3}
+      {...props}
+    />
   );
 }
 

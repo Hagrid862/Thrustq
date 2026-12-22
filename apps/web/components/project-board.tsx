@@ -2,7 +2,7 @@
 
 import type { IssueFilters } from '../lib/filters/model';
 import { useRow } from '../lib/store';
-import { IssueBoard } from './issue-board';
+import { LazyIssueBoard } from './lazy-issue-board';
 
 type Props = {
   /** The project whose issues the board shows. */
@@ -13,9 +13,9 @@ type Props = {
   filters?: IssueFilters;
 };
 
-/** A project's board (F9, #111): `IssueBoard` for one project. Nothing shows until the project is in the local copy. */
+/** A project's board (F9, #111): `IssueBoard` for one project, loaded on demand. Nothing shows until the project is in the local copy. */
 export function ProjectBoard({ projectId, workspace, filters }: Props) {
   const project = useRow('project', projectId);
   if (!project) return null;
-  return <IssueBoard scope={{ projectId }} workspace={workspace} filters={filters} create={{ projectId }} />;
+  return <LazyIssueBoard scope={{ projectId }} workspace={workspace} filters={filters} create={{ projectId }} />;
 }

@@ -18,7 +18,7 @@ The worker keeps at most 60 pages (the oldest go first) and the built files it h
 
 ## The first visit
 
-A worker does not see the files its own first page loaded. So after the session is confirmed, `SessionGate` calls `registerShellWorker` (`lib/offline/register.ts`), which registers the worker and, once it is active, posts the page's address and the `/_next/static/` files it loaded (from the resource timing entries) to it. The worker fetches the page and keeps the lot. After that, every online load of a page of a workspace refreshes its kept copy by itself. Signed-out visitors, people in no workspace and development builds (`next dev`: hot reloading and a kept page fight) register nothing.
+A worker does not see the files its own first page loaded. So after the session is confirmed, `SessionGate` calls `registerShellWorker` (`lib/offline/register.ts`), which registers the worker and, once it is active, posts the page's address and the `/_next/static/` files it loaded (from the resource timing entries) to it. The worker fetches the page and keeps the lot. A file still on its way at that moment (the board's code, which is [loaded on demand](performance.md#kept-out-of-a-first-load)) is in neither list, so the page tells the worker about it when it arrives (a `PerformanceObserver`, for files no worker answered). After that, every online load of a page of a workspace refreshes its kept copy by itself. Signed-out visitors, people in no workspace and development builds (`next dev`: hot reloading and a kept page fight) register nothing.
 
 ## The nonce and the kept page
 

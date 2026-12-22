@@ -14,7 +14,11 @@ type Props = { className?: string } & (
   | { kind: 'no-results'; onClearFilters: () => void }
   /** A page whose data isn't on this device and can't be fetched now (#189): offline, or sync failed. Not in Figma. */
   | { kind: 'offline' }
-  | { kind: 'load-error'; onReload: () => void }
+  /**
+   * `onReload` reloads the page, or does what `action` names instead. `sentence` says more than the default one;
+   * `pending` while the action is being tried.
+   */
+  | { kind: 'load-error'; onReload: () => void; action?: string; sentence?: string; pending?: boolean }
   /** A saved view with no issue in it: its project was lost, or nothing matches yet (F19). No action. */
   | { kind: 'view-empty' }
   /** The Inbox with nothing in it (#436): "You're all caught up.", no action. Not in Figma. */
@@ -57,7 +61,9 @@ export function EmptyState(props: Props) {
         props.className,
       )}
     >
-      <p className="text-reading text-text-secondary">{sentences[props.kind]}</p>
+      <p className="text-reading text-text-secondary">
+        {(props.kind === 'load-error' && props.sentence) || sentences[props.kind]}
+      </p>
       {(props.kind === 'project' || props.kind === 'cycle') && (
         <Button shortcut="create-issue" onClick={props.onCreateIssue}>
           Create issue
@@ -72,7 +78,12 @@ export function EmptyState(props: Props) {
         </div>
       )}
       {props.kind === 'no-results' && <Button onClick={props.onClearFilters}>Clear filters</Button>}
-      {props.kind === 'load-error' && <Button onClick={props.onReload}>Reload</Button>}
+      {props.kind === 'load-error' && (
+        // Not `disabled` while trying: focus stays on it.
+        <Button aria-disabled={props.pending || undefined} onClick={props.onReload}>
+          {props.pending ? 'Trying…' : (props.action ?? 'Reload')}
+        </Button>
+      )}
     </div>
   );
 }

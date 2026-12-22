@@ -10,6 +10,9 @@ export function scrubText(text: string): string {
   return (
     text
       .slice(0, 4 * MAX_TEXT)
+      // PostgreSQL names the values of a row: `Key (name)=(…)` and `Failing row contains (…)`.
+      .replace(/\bKey \(([^)\n]*)\)=\(.*\)/g, 'Key ($1)=([text])')
+      .replace(/\bFailing row contains \(.*\)/g, 'Failing row contains ([text])')
       // A query or a fragment of a URL or a path: sign-in and invitation tokens travel there.
       .replace(/((?:https?:\/\/|\/)[^\s"'`?#)]*)[?#][^\s"'`)]*/g, '$1')
       .replace(/[^\s"'`<>()/=:,;]+(?:@|%40)[^\s"'`<>()/=:,;]+/gi, '[email]')
@@ -36,6 +39,10 @@ function scrubFile(file: string): string {
 
 type Fields = Record<string, unknown>;
 
+/** A real event has a few of each. The limits bound the work one event costs, the browser's tunnel included. */
+const MAX_EXCEPTIONS = 5;
+const MAX_FRAMES = 50;
+
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
 
 /** `source[key]` for each key that holds a value of the type `check` accepts, passed through `clean`. */
@@ -54,7 +61,7 @@ function scrubFrame(frame: unknown): Fields {
   return {
     ...pick(frame, ['lineno', 'colno', 'in_app', 'platform']),
     ...pick(frame, ['filename', 'abs_path', 'module'], scrubFile),
-    ...pick(frame, ['function'], (name) => scrubText(name)),
+    ...pick(frame, ['function'], (name) => scrubText(name.slice(0, 200))),
   };
 }
 
@@ -65,7 +72,8 @@ function scrubException(value: unknown): Fields {
     ...pick(value, ['type', 'value'], scrubText),
     ...(isObject(mechanism) ? { mechanism: pick(mechanism, ['type', 'handled']) } : {}),
     ...(isObject(stacktrace) && Array.isArray(stacktrace.frames)
-      ? { stacktrace: { frames: stacktrace.frames.map(scrubFrame) } }
+      ? // The last frames are the ones nearest the throw.
+        { stacktrace: { frames: stacktrace.frames.slice(-MAX_FRAMES).map(scrubFrame) } }
       : {}),
   };
 }
@@ -82,27 +90,56 @@ export function scrubEvent<Event extends object>(event: Event): Event {
     ...pick(source, ['message'], scrubText),
   };
   if (isObject(exception) && Array.isArray(exception.values)) {
-    result.exception = { values: exception.values.map(scrubException) };
+    result.exception = { values: exception.values.slice(-MAX_EXCEPTIONS).map(scrubException) };
   }
   if (isObject(tags)) result.tags = pick(tags, TAGS, (tag) => tag.slice(0, 200));
   if (isObject(sdk)) result.sdk = pick(sdk, ['name', 'version']);
   return result as Event;
 }
 
-/**
- * Protects the monthly quota: `true` for the first `key` in each `windowMs`, and at most `limit` times in all per
- * window.
- */
-export function createThrottle({ limit, windowMs }: { limit: number; windowMs: number }) {
+export const HOUR = 60 * 60 * 1000;
+export const DAY = 24 * HOUR;
+
+/** Past this many keys in one window a counter refuses new ones, so it can't grow without end. */
+const MAX_KEYS = 10_000;
+
+/** `true` at most `limit` times for each `key` in each window of `windowMs`. */
+export function createCounter({ limit, windowMs }: { limit: number; windowMs: number }) {
   let start = 0;
-  const seen = new Set<string>();
-  return (key: string, now: number = Date.now()): boolean => {
+  const counts = new Map<string, number>();
+  return (key = '', now: number = Date.now()): boolean => {
     if (now - start >= windowMs) {
       start = now;
-      seen.clear();
+      counts.clear();
     }
-    if (seen.has(key) || seen.size >= limit) return false;
-    seen.add(key);
+    const count = counts.get(key) ?? 0;
+    if (count >= limit || (count === 0 && counts.size >= MAX_KEYS)) return false;
+    counts.set(key, count + 1);
     return true;
+  };
+}
+
+/** What makes two events the same error: the type, the scrubbed message and the frame nearest the throw. */
+function eventKey(event: object): string {
+  const values = (event as { exception?: { values?: unknown } }).exception?.values;
+  const last: unknown = Array.isArray(values) ? values.at(-1) : undefined;
+  if (!isObject(last)) return String((event as Fields).message ?? '');
+  const frames = isObject(last.stacktrace) ? last.stacktrace.frames : undefined;
+  const top: unknown = Array.isArray(frames) ? frames.at(-1) : undefined;
+  const where = isObject(top) ? `${String(top.filename)}:${String(top.lineno)}:${String(top.colno)}` : '';
+  return `${String(last.type)}:${String(last.value)}:${where}`;
+}
+
+/**
+ * The SDK's `beforeSend` of a server: scrubs the event, then drops it (`null`) when the same error already went out
+ * in this hour, or the hour's or the day's number is used up. Protects the monthly quota; a restart starts again.
+ */
+export function createEventFilter({ hourly, daily }: { hourly: number; daily: number }) {
+  const repeat = createCounter({ limit: 1, windowMs: HOUR });
+  const hour = createCounter({ limit: hourly, windowMs: HOUR });
+  const day = createCounter({ limit: daily, windowMs: DAY });
+  return <Event extends object>(event: Event, now: number = Date.now()): Event | null => {
+    const clean = scrubEvent(event);
+    return repeat(eventKey(clean), now) && hour('', now) && day('', now) ? clean : null;
   };
 }

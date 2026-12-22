@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
 import { shouldReport } from './should-report';
-import { createTunnel, ingestUrl, MAX_ENVELOPE_BYTES } from './tunnel';
+import { createTunnel, ingestUrl, MAX_ENVELOPE_BYTES, TUNNEL_LIMITS } from './tunnel';
 
 const apiError = (status: number, code: 'unauthorized' | 'not_found' | 'network_error' | 'conflict') =>
   new ApiRequestError('no', { code, status });
@@ -63,13 +63,43 @@ describe('error tunnel', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('forwards a limited number of events', async () => {
-    const send = vi.fn<typeof fetch>(async () => new Response());
-    const tunnel = createTunnel({ dsn, send });
-    const statuses: number[] = [];
-    for (let index = 0; index < 31; index++) statuses.push((await tunnel(post(envelope))).status);
-    expect(statuses.filter((status) => status === 200)).toHaveLength(30);
-    expect(statuses.at(-1)).toBe(429);
+  const from = (address: string, body = envelope) => post(body, { 'x-forwarded-for': `9.9.9.9, ${address}` });
+
+  it('limits one address, then everyone in an hour, then in a day', async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn<typeof fetch>(async () => new Response());
+      const tunnel = createTunnel({ dsn, send });
+      const status = async (address: string) => (await tunnel(from(address))).status;
+      for (let index = 0; index < TUNNEL_LIMITS.perAddress; index++) expect(await status('a')).toBe(200);
+      expect(await status('a')).toBe(429);
+      expect(await status('b')).toBe(200);
+      for (let index = 0; index < 19; index++) expect(await status(`c${index}`)).toBe(200);
+      expect(await status('d')).toBe(429);
+      vi.advanceTimersByTime(60 * 60 * 1000);
+      for (let index = 0; index < 30; index++) expect(await status(`e${index}`)).toBe(200);
+      vi.advanceTimersByTime(60 * 60 * 1000);
+      expect(await status('f')).toBe(429);
+      expect(send).toHaveBeenCalledTimes(TUNNEL_LIMITS.daily);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses over the limit without reading the body, and counts a body that has no length', async () => {
+    const tunnel = createTunnel({ dsn, send: vi.fn<typeof fetch>(async () => new Response()) });
+    for (let index = 0; index < TUNNEL_LIMITS.perAddress; index++) await tunnel(from('a', 'junk'));
+    const flood = from('a');
+    expect((await tunnel(flood)).status).toBe(429);
+    expect(flood.bodyUsed).toBe(false);
+
+    const chunked = new Request('https://app.example.com/error_tunnel', {
+      method: 'POST',
+      headers: { 'x-forwarded-for': 'b' },
+      body: new Blob(['x'.repeat(MAX_ENVELOPE_BYTES + 1)]).stream(),
+      duplex: 'half',
+    } as RequestInit);
+    expect((await tunnel(chunked)).status).toBe(413);
   });
 
   it('is off without a DSN', async () => {

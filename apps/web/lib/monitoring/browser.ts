@@ -32,7 +32,7 @@ function createScope(dsn: string): Scope {
     dsn,
     tunnel: ERROR_TUNNEL_PATH,
     release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
-    environment: 'production',
+    environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || 'production',
     transport: makeFetchTransport,
     stackParser: defaultStackParser,
     integrations: [],

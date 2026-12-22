@@ -1,8 +1,11 @@
 import { type ArgumentsHost, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { close, flush } from '@sentry/node';
+import { captureException, close, flush } from '@sentry/node';
 import { DrizzleQueryError } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { ApiExceptionFilter } from '../common/errors.js';
+import { defineJob } from '../jobs/job.js';
+import { JobRunner } from '../jobs/job-runner.js';
 import { captureError, initMonitoring } from './monitoring.js';
 
 const sent: string[] = [];
@@ -89,5 +92,66 @@ describe('API error reporting', () => {
     captureError(error);
     await flush(1000);
     expect(sent).toHaveLength(1);
+  });
+
+  /** A query error whose parameter looks like stack frames, as a value a person typed could. */
+  const queryError = () =>
+    new DrizzleQueryError(
+      'insert into "user" values ($1)',
+      ['Anna Nowak\n    at annaNowak (/anna.js:1:1)'],
+      Object.assign(new Error('value too long'), { code: '22001' }),
+    );
+
+  // How the SDK's `uncaughtException` and `unhandledRejection` handlers report: the error itself, not through
+  // `captureError`.
+  it('cleans a failed query that crashes the process', async () => {
+    captureException(queryError());
+    await flush(1000);
+
+    expect(sent[0]).toContain('Query failed (22001): value too long');
+    expect(sent[0]).not.toMatch(/anna|insert into/i);
+  });
+
+  it('reads the plain objects pg-boss emits, and cleans a query among them', async () => {
+    const error = queryError();
+    captureError({ message: 'Lock timeout', stack: 'Error: Lock timeout\n    at poll (/app/boss.js:1:1)' });
+    captureError({ ...error, message: error.message, stack: error.stack, queue: 'maintenance' });
+    await flush(1000);
+
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toContain('Lock timeout');
+    expect(sent[0]).toContain('poll');
+    expect(sent[1]).toContain('Query failed (22001): value too long');
+    expect(sent[1]).not.toMatch(/anna|insert into/i);
+  });
+
+  it('counts errors that differ only in what is removed as one', async () => {
+    const at = (address: string) =>
+      Object.assign(new Error(`No row for ${address}`), { stack: 'Error\n    at x (a:1:1)' });
+    captureError(at('anna@example.com'));
+    captureError(at('jan@example.com'));
+    await flush(1000);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('reports what the job runner itself raises', async () => {
+    const runner = new JobRunner({} as never, {
+      logger: { log: () => {}, warn: () => {}, error: () => {} },
+      stopTimeoutSeconds: 1,
+    });
+    runner.register(
+      defineJob({
+        name: 'test.none',
+        payload: z.strictObject({}),
+        retry: { limit: 0, delaySeconds: 0, backoff: false },
+        timeoutSeconds: 1,
+        concurrency: 'standard',
+      }),
+      async () => {},
+    );
+    runner.queue.emit('error', { message: 'Polling failed', stack: 'Error: Polling failed' } as never);
+    await flush(1000);
+    expect(sent[0]).toContain('Polling failed');
+    expect(sent[0]).toContain('"source":"job_runner"');
   });
 });

@@ -9,7 +9,13 @@ import type { Store } from '../store/store';
 import { type ManualEnvironment, manualEnvironment } from './environment';
 import type { SyncLock } from './lock';
 import { SyncProvider, useCanEdit, useSyncEngine, useSyncIdentity, useSyncStatus } from './provider';
-import { openWorkspaceSync, type StartOptions, type SyncIdentity, writeIdentityHint } from './start';
+import {
+  discardConflictedCopy,
+  openWorkspaceSync,
+  type StartOptions,
+  type SyncIdentity,
+  writeIdentityHint,
+} from './start';
 
 const ISSUE = id('d1');
 const ana = { userId: ANA, workspaceId: WORKSPACE };
@@ -306,6 +312,56 @@ describe('SyncProvider', () => {
     expect(localStorage.getItem('thrustq:workspace:acme')).toBeNull();
     expect(screen.getByText('loading no issue no engine')).toBeDefined();
   }, 20_000);
+
+  const conflict = () => new ApiRequestError('Another person', { code: 'conflict', status: 409 });
+
+  /** The `client_id` of Ana's database, and how much it has queued. */
+  async function anasCopy() {
+    const { db } = await openLocalDatabase(ANA, WORKSPACE);
+    const meta = await db.meta.get('sync');
+    const queued = await db.queue.count();
+    db.close();
+    return { clientId: meta?.client_id, queued };
+  }
+
+  it('starts a new database with a new client_id when a push answers 409 and the session names its owner', async () => {
+    await seedLocalCopy();
+    const before = await anasCopy();
+    writeIdentityHint('acme', ana);
+    pushFailure = conflict();
+    const identify = vi.fn(async () => ana);
+    renderProvider(identify);
+    await waitFor(() => expect(opened).toEqual([ana, ana]), slow);
+    await waitFor(() => expect(screen.getByText(/syncing$/)).toBeDefined(), slow);
+    expect(identify).toHaveBeenCalledTimes(2);
+    expect(stopped).toEqual([ana]);
+    const after = await anasCopy();
+    expect(after.clientId).not.toBe(before.clientId);
+    expect(after.queued).toBe(0);
+  }, 20_000);
+
+  it('keeps the database at a 409 when the session no longer names its owner', async () => {
+    await seedLocalCopy();
+    const before = await anasCopy();
+    writeIdentityHint('acme', ana);
+    pushFailure = conflict();
+    let answers = 0;
+    renderProvider(async () => (answers++ === 0 ? ana : ben));
+    await waitFor(() => expect(screen.getByText('loading no issue no engine')).toBeDefined(), slow);
+    await waitFor(() => expect(stopped).toEqual([ana]), slow);
+    await sleep(50);
+    expect(opened).toEqual([ana]);
+    expect(await anasCopy()).toEqual(before);
+  }, 20_000);
+
+  it('leaves a database another tab already replaced', async () => {
+    await seedLocalCopy();
+    const before = await anasCopy();
+    expect(await discardConflictedCopy(ana, uuid7())).toBe(false);
+    expect(await anasCopy()).toEqual(before);
+    expect(await discardConflictedCopy(ana, before.clientId as string)).toBe(true);
+    expect(await listLocalDatabases()).toEqual([]);
+  });
 
   it("keeps other people's and other workspaces' copies when one is removed", async () => {
     await seedLocalCopy();

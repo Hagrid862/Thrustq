@@ -108,6 +108,22 @@ export type SyncMeta = {
   protocol_version: number;
   /** Counts stored `applied` results; see `getResultMark`. */
   result_mark: number;
+  /** Set after a failed push, gone after one that got through. Not indexed: no schema version of its own. */
+  push_hold?: PushHold;
+};
+
+/**
+ * Nothing is pushed before `until` (sync-protocol.md, Retries). It is in the database so that every tab, and a
+ * reloaded page, keeps to it. Times are milliseconds since the epoch.
+ */
+export type PushHold = {
+  /** When it was written: one from the future (the clock was set back since) doesn't count. */
+  at: number;
+  until: number;
+  /** Failed pushes in a row: the backoff's attempt. */
+  failures: number;
+  /** The end of the server's `Retry-After`, or `0`. Coming back online cuts the backoff short, never this. */
+  server_until: number;
 };
 
 type EntityTables = { [E in SyncEntity]: Table<SyncRow<E>, string> };

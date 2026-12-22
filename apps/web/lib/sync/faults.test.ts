@@ -19,6 +19,7 @@ import {
   type LocalDatabase,
   openLocalDatabase,
   readQueue,
+  readSyncMeta,
   recordPushResults,
   recoverJournal,
   uuid7,
@@ -31,6 +32,7 @@ import { manualEnvironment } from './environment';
 import { processLock } from './lock';
 import { BEN, ModelServer, SEC } from './model-server';
 import type { Rollback } from './rollbacks';
+import { hurriedClock } from './testing';
 
 // --- The network between the engine and the server ---
 
@@ -153,6 +155,7 @@ async function openTab(network: Network, options: Partial<SyncEngineOptions> = {
     lock: processLock,
     pushDelay: null,
     environment: manualEnvironment(),
+    now: hurriedClock(),
     onRollback: (more) => rollbacks.push(...more),
     ...options,
   });
@@ -212,9 +215,10 @@ function nonEmpty(tables: Record<string, Iterable<Record<string, unknown>>>): Ro
 }
 
 /** Pushes and pulls over a good connection until the queue is empty and the copy is at the server's cursor. */
-async function settle(tab: Tab, network: Network, server: ModelServer): Promise<void> {
+async function settle(tab: Tab, network: Network, server: ModelServer, wait = () => {}): Promise<void> {
   network.heal();
   for (let round = 0; round < 8; round++) {
+    wait();
     await tab.engine.push();
     await tab.engine.pull();
     const state = await getSyncState(tab.db);
@@ -977,7 +981,7 @@ describe('chaos', () => {
     const trace: string[] = [];
     const server = seedServer();
     const network = new Network(server);
-    const made: { id: string; name: string; step: number; issueId?: string }[] = [];
+    const made: { id: string; name: string; step: number; issueId?: string; projectId?: string }[] = [];
     const open: Tab[] = [];
     const note = (line: string) => trace.push(`${String(trace.length + 1).padStart(3)}  ${line}`);
 
@@ -986,8 +990,14 @@ describe('chaos', () => {
       newest = rng.uuid7();
       return newest;
     };
+    // The clock of the retry times: some seconds pass with every step, so a push right after a failed one waits.
+    let time = Date.now();
+    const now = () => time;
+    const later = () => {
+      time += 120_000;
+    };
     const open1 = async () => {
-      const tab = await openTab(network, { lock: noLock, newMutationId });
+      const tab = await openTab(network, { lock: noLock, newMutationId, now });
       open.push(tab);
       return tab;
     };
@@ -1011,6 +1021,7 @@ describe('chaos', () => {
         [14, dropRequest],
         [14, loseResponse],
         [8, duplicate],
+        [kind === 'pull' ? 3 : 0, () => ({ type: 'reset', reason: 'cursor_ahead' })],
         [7, (deliver) => closeTabDuringRequest(tab, 'before')(deliver)],
         [7, (deliver) => closeTabDuringRequest(tab, 'after')(deliver)],
       ]);
@@ -1031,9 +1042,13 @@ describe('chaos', () => {
         [2, 'edit'],
         [2, 'delete'],
       ] as const);
-      const done = async (name: string, handle: Promise<{ mutationId: string }>, issueId?: string) => {
+      const done = async (
+        name: string,
+        handle: Promise<{ mutationId: string }>,
+        of?: { id: string; project_id: string },
+      ) => {
         const { mutationId } = gone ? { mutationId: newest } : await handle;
-        made.push({ id: mutationId, name, step: trace.length + 1, issueId });
+        made.push({ id: mutationId, name, step: trace.length + 1, issueId: of?.id, projectId: of?.project_id });
         note(`mutate ${name} ${mutationId.slice(0, 8)}`);
       };
       const engine = tab.engine;
@@ -1066,7 +1081,7 @@ describe('chaos', () => {
             description: `Text ${rng.int(1000)}`,
             base_version: issue.description_version,
           }),
-          issue.id,
+          issue,
         );
       }
       if (op === 'comment')
@@ -1133,9 +1148,11 @@ describe('chaos', () => {
           [3, 'late pull'],
           [3, 'open a second tab'],
           [2, 'reload'],
+          [2, 'app update'],
           [4, 'a change as the tab closes'],
         ] as const);
         const tab = rng.pick(open) as Tab;
+        time += rng.int(3_000);
         if (kind === 'mutate') await mutate(tab);
         else if (kind === 'a change as the tab closes') {
           await mutate(tab, true);
@@ -1169,6 +1186,13 @@ describe('chaos', () => {
         } else if (kind === 'open a second tab' && open.length < 2) {
           await open1();
           note('opened a second tab');
+        } else if (kind === 'app update') {
+          // A new local schema: the copy goes, the queue and the drafts stay, and pushes run before the next pull.
+          const meta = await readSyncMeta(tab.db);
+          await tab.db.meta.put({ ...meta, schema_version: meta.schema_version - 1 });
+          for (const other of [...open]) close1(other);
+          await open1();
+          note('app updated');
         } else if (kind === 'reload') {
           close1(tab);
           await open1();
@@ -1190,8 +1214,8 @@ describe('chaos', () => {
 
       network.heal();
       server.failNext = 0;
-      for (const tab of open) await settle(tab, network, server);
-      for (const tab of open) await settle(tab, network, server);
+      for (const tab of open) await settle(tab, network, server, later);
+      for (const tab of open) await settle(tab, network, server, later);
       for (const [index, tab] of open.entries()) await expectConverged(tab, server, `tab ${index}`);
       if (process.env.SYNC_FAULT_TRACE)
         console.log(
@@ -1202,11 +1226,17 @@ describe('chaos', () => {
       // Where a mutation ended: run on the server, dropped with a notice (its target is gone), or, for a description
       // save queued behind a refused one, folded into the draft that keeps the person's text.
       const drafts = new Set((await (open[0] as Tab).db.drafts.toArray()).map((draft) => draft.issue_id));
-      for (const { id: mutationId, name, step, issueId } of made) {
+      // A draft goes with its issue when the access does, and what was folded into it goes too.
+      const refused = new Set(
+        rollbacks
+          .filter((rollback) => rollback.name === 'issue.set_description')
+          .map((rollback) => rollback.args.issue_id),
+      );
+      for (const { id: mutationId, name, step, issueId, projectId } of made) {
         const accounted =
           server.runs.get(mutationId) === 1 ||
           dropped.has(mutationId) ||
-          (issueId !== undefined && drafts.has(issueId));
+          (issueId !== undefined && (drafts.has(issueId) || (projectId === SEC && refused.has(issueId))));
         expect(accounted, `${name} ${mutationId} (step ${step}) was lost: not run, not dropped, not in a draft`).toBe(
           true,
         );

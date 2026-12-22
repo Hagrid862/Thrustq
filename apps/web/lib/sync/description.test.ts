@@ -7,7 +7,7 @@ import { SyncEngine } from './engine';
 import { manualEnvironment } from './environment';
 import { processLock } from './lock';
 import { type Rollback, rollbackNotices } from './rollbacks';
-import { fakePulls } from './testing';
+import { fakePulls, hurriedClock } from './testing';
 
 const ISSUE = id('d1');
 
@@ -79,6 +79,7 @@ async function openClient(
   const engine = new SyncEngine({
     db,
     store,
+    now: hurriedClock(),
     userId,
     workspaceId: WORKSPACE,
     send: async (request) => {

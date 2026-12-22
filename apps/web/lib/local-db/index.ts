@@ -17,6 +17,7 @@ export {
   readDrafts,
   spendDraft,
   type UsedDraft,
+  watchDrafts,
 } from './drafts';
 export {
   clearJournals,
@@ -50,10 +51,11 @@ export {
   LOCAL_SCHEMA_VERSION,
   type LocalDatabase,
   localDatabaseName,
+  type PushHold,
   type QueueEntry,
   type QueueEntryState,
   type SyncMeta,
 } from './schema';
-export { getSyncState, type SyncState } from './sync-state';
+export { getSyncState, readSyncMeta, type SyncState, writePushHold } from './sync-state';
 export { countUnsentChanges } from './unsent';
 export { uuid7 } from './uuid7';

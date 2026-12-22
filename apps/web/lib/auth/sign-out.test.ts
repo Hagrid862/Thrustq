@@ -201,6 +201,27 @@ describe('signing out', () => {
       expect(await prepareSignOut({ push }, { online: () => true })).toBe(1);
     });
 
+    it('waits out a retry time that fits in the flush, then sends', async () => {
+      const db = await fill(ANA, WORKSPACE);
+      const push = vi
+        .fn()
+        .mockImplementationOnce(async () => ({ status: 'waiting' as const, batches: 0, retryAt: Date.now() + 20 }))
+        .mockImplementation(async () => {
+          await db.queue.clear();
+          return { status: 'pushed' as const, batches: 1 };
+        });
+      expect(await prepareSignOut({ push }, { online: () => true })).toBe(0);
+      expect(push).toHaveBeenCalledTimes(2);
+      db.close();
+    });
+
+    it('does not wait for a retry time beyond the flush', async () => {
+      (await fill(ANA, WORKSPACE)).close();
+      const push = vi.fn(async () => ({ status: 'waiting' as const, batches: 0, retryAt: Date.now() + 60_000 }));
+      expect(await prepareSignOut({ push }, { online: () => true, timeoutMs: 1_000 })).toBe(1);
+      expect(push).toHaveBeenCalledOnce();
+    });
+
     it('does not try to send offline, and counts every unsent change', async () => {
       (await fill(ANA, WORKSPACE)).close();
       (await fill(ANA, OTHER_WORKSPACE)).close();

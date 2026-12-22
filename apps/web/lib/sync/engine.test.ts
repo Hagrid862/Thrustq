@@ -13,7 +13,7 @@ import { ANA, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '
 import { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
 import { processLock } from './lock';
-import { type FakeServer, fakeServer } from './testing';
+import { type FakeServer, fakeServer, hurriedClock } from './testing';
 
 const ISSUE = id('d1');
 const OTHER = id('d2');
@@ -28,6 +28,7 @@ async function openTab(server: FakeServer, options: Partial<SyncEngineOptions> =
   const engine = new SyncEngine({
     db,
     store,
+    now: hurriedClock(),
     userId: ANA,
     workspaceId: WORKSPACE,
     send: (request, signal) => server.send(request, signal),

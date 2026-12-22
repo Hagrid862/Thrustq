@@ -4,7 +4,14 @@
  * `start()` then starts the loop, whose first round pushes what is pending and pulls: only once `GET /api/auth/me` has
  * confirmed that this person is the one signed in. Framework-free; `SyncProvider` calls it at app start.
  */
-import { deleteAllLocalDatabases, listLocalDatabases, localDatabaseName, openLocalDatabase } from '../local-db';
+import {
+  deleteAllLocalDatabases,
+  deleteLocalDatabase,
+  getSyncState,
+  listLocalDatabases,
+  localDatabaseName,
+  openLocalDatabase,
+} from '../local-db';
 import type { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
 import { showRollbackNotices } from './rollbacks';
@@ -84,6 +91,23 @@ export async function startWorkspaceSync(
  */
 export async function forgetOtherPeople(identity: SyncIdentity): Promise<void> {
   await deleteAllLocalDatabases((database) => database.userId === identity.userId);
+}
+
+/**
+ * Deletes a person's database after a push's `409`, unless another tab already did and made a new one: that one has
+ * another `client_id` and stays. Returns whether it deleted.
+ */
+export async function discardConflictedCopy(identity: SyncIdentity, clientId: string): Promise<boolean> {
+  const { db } = await openLocalDatabase(identity.userId, identity.workspaceId);
+  let current: string;
+  try {
+    ({ clientId: current } = await getSyncState(db));
+  } finally {
+    db.close();
+  }
+  if (current !== clientId) return false;
+  await deleteLocalDatabase(identity.userId, identity.workspaceId);
+  return true;
 }
 
 /** Whether this browser holds a local database of this person and workspace: a copy to open without the network. */

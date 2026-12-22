@@ -11,7 +11,9 @@
  * (sync-protocol.md, `401` in Request errors) and the confirmed person's own copy opens and syncs. A `401` (the API client
  * sends the person to sign-in) or a person signed in to another workspace hides the copy and keeps it on disk.
  * A `404` from a push or pull (removed from the workspace) deletes the whole local database, queue included, and opens
- * the start page. While a sign-out runs (F21, `lib/auth/sign-out.ts`) nothing opens and nothing syncs.
+ * the start page. A push answered `409` (the database's `client_id` belongs to someone else there) asks who is signed
+ * in again, and only when it is still the copy's owner deletes the database and starts a new one.
+ * While a sign-out runs (F21, `lib/auth/sign-out.ts`) nothing opens and nothing syncs.
  * Offline, the remembered copy stays on screen, read-only, and `/api/auth/me` is asked again on the next wake-up
  * (focus, the tab showing, the connection back).
  */
@@ -23,11 +25,13 @@ import { deleteLocalDatabase } from '../local-db';
 import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
 import { Store } from '../store/store';
+import { toast } from '../toast';
 import { type ConnectionGuard, connectionGuard } from './connection-guard';
 import type { SyncEngine } from './engine';
 import { browserEnvironment, type SyncEnvironment } from './environment';
 import {
   clearIdentityHint,
+  discardConflictedCopy,
   forgetOtherPeople,
   hasLocalDatabase,
   type OpenedSync,
@@ -167,6 +171,8 @@ export function SyncProvider({
     /** `/api/auth/me` has answered: the hint no longer opens anything. */
     let settled = false;
     let asking = false;
+    /** The copy a push's `409` condemned, until the session is checked again and it is deleted. */
+    let conflicted: { key: string; clientId: string } | null = null;
     /** The local copy read into `store`: the remembered person's (read-only) or the confirmed person's (syncing). */
     let current: { key: string; store: Store; opened: Promise<OpenedSync | null> } | null = null;
 
@@ -183,7 +189,13 @@ export function SyncProvider({
         if (disposed || current?.store !== store) return;
         void remove(identity);
       };
-      const opened = open(identity, store, { onUnauthorized, onRemoved })
+      const onConflict = (clientId: string) => {
+        if (disposed || current?.store !== store) return;
+        conflicted = { key: keyOf(identity), clientId };
+        settled = false;
+        ask();
+      };
+      const opened = open(identity, store, { onUnauthorized, onRemoved, onConflict })
         .then((copy) => {
           if (!disposed) return copy;
           copy.stop();
@@ -247,6 +259,25 @@ export function SyncProvider({
       setSession({ store, engine: copy.engine, identity });
     };
 
+    /** `409` (spec, Request errors): the database goes, queue included, and one with a new `client_id` starts. */
+    const startOver = async (identity: SyncIdentity, clientId: string) => {
+      await hide();
+      try {
+        if (await discardConflictedCopy(identity, clientId)) {
+          toast('Changes not yet saved on this device were removed.', { kind: 'rollback' });
+        }
+      } catch (error) {
+        safeReportError(error);
+        return;
+      }
+      if (disposed) return;
+      const store = new Store();
+      const copy = await openCopy(identity, store);
+      if (!copy || disposed) return;
+      copy.start();
+      setSession({ store, engine: copy.engine, identity });
+    };
+
     // A sign-out is deleting everything: nothing opens, nothing syncs, nothing is remembered again.
     if (isSignOutPending()) return;
 
@@ -275,7 +306,12 @@ export function SyncProvider({
           settled = true;
           // Signed in, but not to this workspace: show nothing of it.
           if (!identity) return hide();
-          return confirm(identity, hint);
+          const condemned = conflicted;
+          if (!condemned) return confirm(identity, hint);
+          // Someone else: the copy stays on disk, unseen, as after a `401`.
+          if (condemned.key !== keyOf(identity)) return hide();
+          conflicted = null;
+          return startOver(identity, condemned.clientId);
         })
         .catch((error: unknown) => {
           if (disposed) return;

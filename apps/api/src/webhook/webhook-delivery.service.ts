@@ -4,7 +4,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, min, ne, or, sql } f
 import { z } from 'zod';
 import { CLOCK, type Clock } from '../common/clock.js';
 import type { Config } from '../config/config.js';
-import { Database, type Transaction } from '../database/database.js';
+import { type Client, Database, type Transaction } from '../database/database.js';
 import {
   activityEvent,
   activityEventRef,
@@ -358,7 +358,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     while ((await this.fanOutStep(webhookId, tx)).more);
   }
 
-  /** Closes every row of the webhook that still waits: it is not sent. */
+  /** Closes every row of the webhook that still waits: it is not sent. A `429`'s count ends with them. */
   async giveUpWaiting(tx: Transaction, webhookId: string): Promise<void> {
     await tx
       .update(webhookDelivery)
@@ -368,6 +368,26 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
           eq(webhookDelivery.webhookId, webhookId),
           isNotNull(webhookDelivery.nextAttemptAt),
           isNull(webhookDelivery.deliveredAt),
+        ),
+      );
+    await this.endLimitIfNothingWaits(tx, webhookId);
+  }
+
+  /**
+   * The 24 hours of a `429` are counted while something the receiver refused is still to be sent. With nothing waiting,
+   * the next `429` starts them again. `held_until` stays: it is what the receiver asked for.
+   */
+  private async endLimitIfNothingWaits(client: Client, webhookId: string): Promise<void> {
+    await client
+      .update(webhook)
+      .set({ limitedSince: null, updatedAt: keepUpdatedAt })
+      .where(
+        and(
+          eq(webhook.id, webhookId),
+          isNotNull(webhook.limitedSince),
+          sql`not exists (select 1 from ${webhookDelivery} where ${webhookDelivery.webhookId} = ${webhookId}
+            and ${webhookDelivery.origin} = 'schedule' and ${webhookDelivery.nextAttemptAt} is not null
+            and ${webhookDelivery.deliveredAt} is null)`,
         ),
       );
   }
@@ -526,7 +546,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
           .update(webhookDelivery)
           .set({ nextAttemptAt: delivery.dueAt })
           .where(eq(webhookDelivery.id, delivery.id));
-      } else await this.close(delivery.id, 'skipped:webhook_disabled');
+      } else await this.close(delivery, 'skipped:webhook_disabled');
       return null;
     }
     if (!(await this.isOwner(hook))) {
@@ -540,7 +560,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     }
     const payload = await this.payloadOf(hook, delivery);
     if ('skipped' in payload) {
-      await this.close(delivery.id, `skipped:${payload.skipped}`);
+      await this.close(delivery, `skipped:${payload.skipped}`);
       return null;
     }
 
@@ -603,16 +623,17 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The row has no further attempt: it was not sent, for a reason that is not a failure of the receiver. */
-  private async close(deliveryId: string, reason: string): Promise<void> {
+  private async close(delivery: DueDelivery, reason: string): Promise<void> {
     await this.database.db
       .update(webhookDelivery)
       .set({ nextAttemptAt: null, error: reason })
-      .where(eq(webhookDelivery.id, deliveryId));
+      .where(eq(webhookDelivery.id, delivery.id));
+    await this.endLimitIfNothingWaits(this.database.db, delivery.webhookId);
   }
 
   /**
    * Writes what the attempt did, and what follows: delivered, the next attempt, given up, or, after a `429`, the same row
-   * again once the webhook's wait is over.
+   * again once the webhook's wait is over. That row keeps the time it was due, so it is still the first to go.
    */
   private async record(hook: WebhookRow, delivery: DueDelivery, result: SendResult, attemptedAt: Date): Promise<void> {
     const now = this.clock.now();
@@ -630,12 +651,16 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
       const limited = scheduled && sameReceiver && result.statusCode === 429;
       const limitedSince = current.limitedSince ?? now;
       const limitedFor = (now.getTime() - limitedSince.getTime()) / 1000;
-      const heldUntil =
-        limited && limitedFor < WEBHOOK_RATE_LIMIT_PATIENCE_SECONDS
-          ? new Date(now.getTime() + holdSeconds(result.retryAfterSeconds, limitedFor) * 1000)
-          : null;
-      const next = delivered || !scheduled || heldUntil ? null : nextAttemptAt(delivery.attempt, now);
-      givenUp = scheduled && !delivered && !heldUntil && next === null && delivery.attempt >= WEBHOOK_MAX_ATTEMPTS;
+      // The receiver's wait is honoured however long it has been limiting; only for 24 hours is the attempt kept.
+      const heldUntil = limited
+        ? new Date(now.getTime() + holdSeconds(result.retryAfterSeconds, limitedFor) * 1000)
+        : null;
+      const spared = limited && limitedFor < WEBHOOK_RATE_LIMIT_PATIENCE_SECONDS;
+      // Given another team during the request: what was chosen for the old one is not tried again.
+      const rescoped = current.teamId !== null && current.teamId !== hook.teamId;
+      const over = delivered || !scheduled || rescoped;
+      const next = over || spared ? null : nextAttemptAt(delivery.attempt, now);
+      givenUp = !over && !spared && next === null && delivery.attempt >= WEBHOOK_MAX_ATTEMPTS;
       failures = scheduled && delivered ? 0 : current.consecutiveFailures + (givenUp ? 1 : 0);
       await tx
         .update(webhook)
@@ -653,7 +678,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
           error: result.error,
           durationMs: result.durationMs,
           attemptedAt,
-          nextAttemptAt: heldUntil,
+          nextAttemptAt: spared && !rescoped ? delivery.dueAt : null,
           deliveredAt: delivered ? now : null,
         })
         .where(eq(webhookDelivery.id, delivery.id));
@@ -670,6 +695,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
           })
           .onConflictDoNothing();
       }
+      if (limited) await this.endLimitIfNothingWaits(tx, hook.id);
     });
     if (givenUp && failures >= WEBHOOK_FAILURE_LIMIT) {
       await this.disable(hook.id, reasonTooManyFailures(WEBHOOK_FAILURE_LIMIT));

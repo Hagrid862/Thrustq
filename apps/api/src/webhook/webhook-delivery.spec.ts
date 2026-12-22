@@ -9,6 +9,7 @@ import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
+import { Database } from '../database/database.js';
 import {
   activityEvent,
   change,
@@ -18,7 +19,9 @@ import {
   workspaceCounter,
   workspaceMember,
 } from '../database/schema.js';
+import { Jobs } from '../jobs/jobs.js';
 import { as, push, uuid7 } from '../leak-suite/world.js';
+import { MailService } from '../mail/mail.service.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
@@ -1016,7 +1019,8 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
         attempt: 1,
         error: 'http_429',
         deliveredAt: null,
-        nextAttemptAt: new Date(now.getTime() + 60_000),
+        // Still due when it first was: the webhook's wait is what keeps it back.
+        nextAttemptAt: START,
       });
       expect(await hookRow(id)).toMatchObject({ heldUntil: new Date(now.getTime() + 60_000), consecutiveFailures: 0 });
       later(59);
@@ -1057,7 +1061,71 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
         [1, 'http_429'],
         [2, null],
       ]);
-      expect((await hookRow(id))?.heldUntil).toBeNull();
+      expect((await hookRow(id))?.heldUntil).toEqual(new Date(now.getTime() + 3600_000));
+    });
+
+    it('sends the refused event first when the wait is over, and at once to a new address', async () => {
+      const w = await world();
+      const { id } = await hook(w, { events: ['issue.created'] });
+      let limited = true;
+      answer = (_, response) => {
+        response.writeHead(limited ? 429 : 204, { 'Retry-After': '3600' }).end();
+      };
+      const titles = () => hits.map((_, index) => payloadOf(index).data.issue.title);
+      for (const title of ['one', 'two', 'three', 'four']) await newIssue(w, w.open.id, title);
+      await delivery.run();
+      expect(titles()).toEqual(['one']);
+      limited = false;
+      later(3600);
+      await delivery.run();
+      expect(titles()).toEqual(['one', 'one', 'two', 'three', 'four']);
+
+      limited = true;
+      hits.length = 0;
+      await newIssue(w, w.open.id, 'five');
+      await delivery.run();
+      limited = false;
+      await app.get(WebhookService).update(w.owner, id, { url: receiver('/new') });
+      await delivery.run();
+      expect(hits.map((hit) => hit.url)).toEqual(['/hook', '/new']);
+    });
+
+    it('keeps to Retry-After after the 24 hours too: one request, not the whole backlog', async () => {
+      const w = await world();
+      const { id } = await hook(w, {
+        events: ['issue.created'],
+        limitedSince: new Date(START.getTime() - 25 * 3600_000),
+      });
+      answer = (_, response) => {
+        response.writeHead(429, { 'Retry-After': '3600' }).end();
+      };
+      for (let index = 0; index < 4; index++) await newIssue(w);
+      await delivery.run();
+      expect(hits).toHaveLength(1);
+      expect(await hookRow(id)).toMatchObject({ heldUntil: new Date(now.getTime() + 3600_000) });
+      expect((await rows(id)).filter((row) => row.attempt === 2)).toHaveLength(1);
+    });
+
+    it('starts the 24 hours again when the refused event is not sent after all', async () => {
+      const w = await world();
+      const { id } = await hook(w, { events: ['comment.created'] });
+      const issueId = await newIssue(w);
+      answer = (_, response) => {
+        response.writeHead(429, { 'Retry-After': '60' }).end();
+      };
+      const commentId = uuid7();
+      await pushAs(w, w.owner, 'comment.create', { id: commentId, issue_id: issueId, body: 'Gone soon' });
+      await delivery.run();
+      expect((await hookRow(id))?.limitedSince).toEqual(START);
+      await pushAs(w, w.owner, 'comment.delete', { comment_id: commentId });
+      later(60);
+      await delivery.run();
+      expect((await hookRow(id))?.limitedSince).toBeNull();
+
+      later(3 * 24 * 3600);
+      await pushAs(w, w.owner, 'comment.create', { id: uuid7(), issue_id: issueId, body: 'Days later' });
+      await delivery.run();
+      expect((await rows(id)).at(-1)).toMatchObject({ attempt: 1, statusCode: 429, nextAttemptAt: now });
     });
 
     it('still gets a test event while the others wait, and forgets the wait when its address changes', async () => {
@@ -1130,6 +1198,106 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
     });
   });
 
+  describe('another team (#584)', () => {
+    it('drops what waited for the old one, paused or not, and keeps it for the whole workspace', async () => {
+      const w = await world();
+      const other = await createTeam(database.db, { workspaceId: w.workspaceId });
+      const service = app.get(WebhookService);
+      const { id } = await hook(w, { teamId: w.team.id, events: ['issue.created'] });
+      await newIssue(w);
+      await service.update(w.owner, id, { enabled: false });
+      await service.update(w.owner, id, { teamId: other.id, url: receiver('/other') });
+      await service.update(w.owner, id, { enabled: true });
+      await delivery.run();
+      expect(hits).toHaveLength(0);
+      expect(await rows(id)).toMatchObject([{ nextAttemptAt: null, error: 'skipped:webhook_disabled' }]);
+
+      const wider = await hook(w, { teamId: w.team.id, events: ['issue.created'] });
+      await newIssue(w);
+      await service.update(w.owner, wider.id, { enabled: false });
+      await service.update(w.owner, wider.id, { teamId: null });
+      await service.update(w.owner, wider.id, { enabled: true });
+      await delivery.run();
+      expect(hits).toHaveLength(1);
+    });
+
+    it('does not retry an event whose webhook was given another team during the request', async () => {
+      const w = await world();
+      const other = await createTeam(database.db, { workspaceId: w.workspaceId });
+      const { id } = await hook(w, { teamId: w.team.id });
+      answer = async (_, response) => {
+        await app.get(WebhookService).update(w.owner, id, { teamId: other.id });
+        response.statusCode = 500;
+        response.end();
+      };
+      await newIssue(w);
+      await delivery.run();
+      expect(await rows(id)).toMatchObject([{ attempt: 1, nextAttemptAt: null }]);
+    });
+  });
+
+  describe('giving up what waited (#584)', () => {
+    /** A webhook with one event waiting, turned off with `reason` (null: paused by an owner). */
+    async function waitingAndOff(w: World, reason: string | null) {
+      const { id } = await hook(w, { events: ['issue.created'] });
+      await newIssue(w);
+      await app.get(WebhookService).update(w.owner, id, { enabled: false });
+      await database.db.update(webhook).set({ disabledReason: reason }).where(eq(webhook.id, id));
+      return id;
+    }
+
+    it('happens at a take-over, before the webhook is turned on', async () => {
+      const w = await world();
+      const { userId: second } = await createWorkspaceMember(database.db, {
+        workspaceId: w.workspaceId,
+        role: 'owner',
+      });
+      const id = await waitingAndOff(w, null);
+      await database.db
+        .update(workspaceMember)
+        .set({ role: 'member' })
+        .where(and(eq(workspaceMember.workspaceId, w.workspaceId), eq(workspaceMember.userId, w.owner)));
+      await app.get(WebhookService).takeOver(second, id);
+      expect(await rows(id)).toMatchObject([{ nextAttemptAt: null, error: 'skipped:webhook_disabled' }]);
+    });
+
+    it('happens when a webhook the server turned off is turned on, for a row that was left waiting', async () => {
+      const w = await world();
+      const id = await waitingAndOff(w, reasonTooManyFailures(WEBHOOK_FAILURE_LIMIT));
+      await app.get(WebhookService).update(w.owner, id, { enabled: true });
+      await delivery.run();
+      expect(hits).toHaveLength(0);
+      expect(await rows(id)).toMatchObject([{ nextAttemptAt: null, error: 'skipped:webhook_disabled' }]);
+    });
+  });
+
+  /** A second API instance on the same database: its own lanes, and the same job. */
+  const instance = () =>
+    new WebhookDelivery(
+      app.get(Database),
+      app.get(PermissionService),
+      app.get(WebhookPayloads),
+      app.get(MailService),
+      app.get(Jobs),
+      clock,
+      KEY,
+      app.get(WEBHOOK_SENDER),
+    );
+
+  /** A receiver that answers only when the test says so. */
+  function holdAnswers() {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    answer = async (_, response) => {
+      await released;
+      response.statusCode = 200;
+      response.end();
+    };
+    return release;
+  }
+
   describe('lanes (#584)', () => {
     it('keeps sending a backlog after the run has ended', async () => {
       const w = await world();
@@ -1179,6 +1347,87 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       }
       await delivery.idle();
       expect(hits).toHaveLength((WEBHOOK_SLOW_LANES + 4) * 2);
+    });
+
+    it('keeps another instance away from a webhook it is sending for', async () => {
+      const w = await world();
+      await hook(w, { events: ['issue.created'] });
+      const release = holdAnswers();
+      await newIssue(w);
+      delivery.runBudgetMs = 200;
+      const second = instance();
+      second.runBudgetMs = 200;
+      try {
+        await delivery.run();
+        await newIssue(w);
+        await second.run();
+        expect(hits).toHaveLength(1);
+      } finally {
+        release();
+      }
+      await Promise.all([delivery.idle(), second.idle()]);
+      expect(hits).toHaveLength(2);
+      expect(maxInFlight).toBe(1);
+    });
+
+    it('finishes the request in flight when the API stops, and starts no other', async () => {
+      const w = await world();
+      await hook(w, { events: ['issue.created'] });
+      const release = holdAnswers();
+      for (let index = 0; index < 3; index++) await newIssue(w);
+      const stopping = instance();
+      stopping.runBudgetMs = 200;
+      let stopped = false;
+      let done: Promise<void> = Promise.resolve();
+      try {
+        await stopping.run();
+        done = stopping.onModuleDestroy().then(() => {
+          stopped = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(stopped).toBe(false);
+      } finally {
+        release();
+      }
+      await done;
+      await stopping.idle();
+      expect(hits).toHaveLength(1);
+    });
+
+    it('gives a slow webhook one request a turn, and every slow one its turn', async () => {
+      const w = await world();
+      for (let index = 0; index <= WEBHOOK_SLOW_LANES; index++) {
+        await hook(w, { url: receiver(`/slow-${index}`), slow: true, events: ['issue.created'] });
+      }
+      delivery.slowMs = 10;
+      answer = async (hit, response) => {
+        // Apart, so that the lanes come free one at a time.
+        const index = Number(hit.url.split('-')[1]);
+        await new Promise((resolve) => setTimeout(resolve, 100 + index * 40));
+        response.statusCode = 200;
+        response.end();
+      };
+      for (let index = 0; index < 2; index++) await newIssue(w);
+      await delivery.run();
+      await delivery.idle();
+      expect(hits).toHaveLength((WEBHOOK_SLOW_LANES + 1) * 2);
+      // Every webhook had its first request before any had its second.
+      expect(new Set(hits.slice(0, WEBHOOK_SLOW_LANES + 1).map((hit) => hit.url)).size).toBe(WEBHOOK_SLOW_LANES + 1);
+    });
+
+    it('sends a test event before the events that wait', async () => {
+      const w = await world();
+      const { id } = await hook(w, {
+        events: ['issue.created'],
+        sendingUntil: new Date(now.getTime() + WEBHOOK_LEASE_SECONDS * 1000),
+      });
+      for (let index = 0; index < 2; index++) await newIssue(w);
+      await delivery.run();
+      later(1);
+      await app.get(WebhookManual).ping(w.owner, id);
+      later(WEBHOOK_LEASE_SECONDS);
+      await delivery.run();
+      expect(types()).toEqual(['ping', 'issue.created', 'issue.created']);
     });
 
     it('learns which webhook is slow from its requests, and gives it one request a turn', async () => {

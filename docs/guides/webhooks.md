@@ -146,11 +146,11 @@ Answer `429 Too Many Requests` when you get more than you can take. It is not a 
 - what `Retry-After` says (seconds, or an HTTP date), from 1 second to 1 hour;
 - without it, 30 seconds, and about twice as long each time while you keep answering `429`, up to 1 hour.
 
-Waiting ends at the next run of the delivery job, so add up to 10 seconds. **Any other answer ends the count.** A receiver that answers nothing but `429` for **24 hours** is treated as failing: from then on each `429` is a failed attempt of the schedule above, so it ends in the webhook being turned off. `Retry-After` on any other status is ignored. A test event or a redelivery that gets a `429` is simply failed (it is one attempt), and either is sent even while the webhook waits.
+Waiting ends at the next run of the delivery job, so add up to 10 seconds. **Any other answer ends the count.** A receiver that answers nothing but `429` for **24 hours** is treated as failing: from then on each `429` is a failed attempt of the schedule above, and **the waits still apply**. Events are then given up, and after 20 in a row the webhook is turned off; with long waits and a long queue that takes days, and an entry is deleted 30 days after it was made. The 24 hours start again when nothing is waiting to be sent. `Retry-After` on any other status is ignored. A test event or a redelivery that gets a `429` is simply failed (it is one attempt), and either is sent even while the webhook waits.
 
 ## Pausing a webhook
 
-An owner who turns a webhook off (`{ "enabled": false }`) **pauses** it. What was already waiting to be sent, retries included, is kept, and is sent when it is turned on again, to the address and with the secret the webhook has **then**. **What happens while it is off is not sent.** A waiting entry is deleted with the rest of the log, 30 days after it was made. It is not kept when another owner [takes over](#what-is-sent-to-whom) a webhook whose maker is no longer an owner.
+An owner who turns a webhook off (`{ "enabled": false }`) **pauses** it. What was already waiting to be sent, retries included, is kept, and is sent when it is turned on again, to the address and with the secret the webhook has **then**. **What happens while it is off is not sent.** Giving a webhook another team (not the whole workspace) drops what was waiting, paused or not. A waiting entry is deleted with the rest of the log, 30 days after it was made. It is not kept when another owner [takes over](#what-is-sent-to-whom) a webhook whose maker is no longer an owner.
 
 ## Sending several webhooks
 

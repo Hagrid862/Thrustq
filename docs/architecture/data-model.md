@@ -583,7 +583,7 @@ A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roa
 | `change_seq` | `bigint` | Null. The delivery's cursor (#443, migration 0023): the `seq` of the last `change` of the workspace it has read, so it reads what is after it. Set to the workspace's current `seq` when the webhook is made and when it is turned back on, so it never replays history. Null only on a row from before delivery existed: the first run starts it at the current `seq`. At least 0 (check) |
 | `consecutive_failures` | `integer` | Default 0. Events in a row that failed every attempt (#443). An event that is delivered sets it to 0; at 20 the server turns the webhook off. At least 0 (check) |
 | `held_until` | `timestamptz` | Null. The receiver answered `429` (#584, migration 0028): no scheduled attempt is made before it |
-| `limited_since` | `timestamptz` | Null. The first `429` since the last other answer. After 24 hours of it a `429` is a failed attempt |
+| `limited_since` | `timestamptz` | Null. The first `429` since the last other answer. After 24 hours of it a `429` is a failed attempt. Cleared too when nothing scheduled waits |
 | `sending_until` | `timestamptz` | Null. A request is being made until then, so no other API instance sends for this webhook. Cleared after the request; runs out by itself if the process dies |
 | `slow` | `boolean` | Default `false`. The last request took 2 seconds or more, so the webhook takes one of the lanes of the slow ones |
 | `created_at`, `updated_at` | `timestamptz` | |
@@ -595,7 +595,7 @@ Index `(workspace_id, created_at)`.
 
 #### `webhook_delivery`
 
-One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)) and listed by the settings page of #446 ([the log](../guides/api.md#the-delivery-log-the-test-event-and-redelivery)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A `429` keeps the same row, due again when the webhook's wait is over (#584). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
+One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)) and listed by the settings page of #446 ([the log](../guides/api.md#the-delivery-log-the-test-event-and-redelivery)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A `429` keeps the same row and its `next_attempt_at`; the webhook's `held_until` keeps it back (#584). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
 
 | Column | Type | Notes |
 | --- | --- | --- |

@@ -68,6 +68,17 @@ Bulk edit ([#453](https://github.com/Hagrid862/Thrustq/issues/453), P16): 50 iss
 
 **Within the budget of criterion 7 (under 100 ms): the worst sample is 26 ms on this machine and 62 ms with the CPU 4 times slower.** Like one issue, the change is applied to the local copy first, so the network adds nothing. What keeps it that cheap is [`SyncEngine.mutateMany`](../../apps/web/lib/sync/engine.ts): the 50 optimistic changes reach the store in one batch (one re-render of the list, not 50) and the queue in one transaction. The push is also one request: the script counted every push request of the run, 24 of them for 24 steps, each with exactly 50 mutations (a request holds at most 100, `SYNC_LIMITS.mutationsPerPush`: more go out as several requests of the same push). The server takes about 0.4 s to answer 50 mutations of one project on this machine (p50 437 ms, longest 565 ms; 429 and 590 ms with the slow CPU), which the person doesn't wait for. In jsdom, `components/bulk-budget.test.tsx` runs the same three steps through the real list and engine with 1,000 issues and holds what doesn't depend on the machine (one update of the store and one push of 50 mutations per step, a small window of rows in the DOM); it prints about 15 to 50 ms for `Enter` to the rows and the queue, which is not the number to quote.
 
+**A label on thousands of issues** ([#606](https://github.com/Hagrid862/Thrustq/issues/606)). The store replays one mutation per issue, and each label mutation read every `issue_label` row of the copy and of the changes before it, so the time grew with the square of the selection. `SyncView.issueLabels` now answers from an index by issue, built once per replay. Measured on 2026-12-22 in Node with the test runner (not a browser), on a machine with other work (load average about 15 on 28 cores), 5,000 of 50,000 issues selected; `Enter` is the real project list, picker and engine in jsdom, the other rows call the engine alone:
+
+| What blocks the tab | Before | After |
+| --- | --- | --- |
+| Add the label: `Enter` in the picker | 13.3 s | 0.30 s |
+| Remove it: `Enter` in the picker | 15.3 s | 0.28 s |
+| `mutateMany`, add / remove | 12.8 / 14.7 s | 0.09 / 0.06 s |
+| Replaying the queue after a pull, 5,000 / 10,000 queued | 12.8 / 28.6 s | 0.02 / 0.03 s |
+
+`lib/store/view-budget.test.ts` holds that the time grows with the number of issues and no faster (16 times the issues: about 20 times the time, 250 before).
+
 ### Quick create (criterion 6)
 
 `C` from the project list, a 27-character title typed at 25 ms a key (0.7 s of typing, a brisk typist), `Enter`. Half of the 30 samples time the issue appearing in the project header's counter ("57/181"): the issue is in the local copy and the list. The other half time the toast "APP-201 created", which carries the number the server gave the issue and so waits for its answer.

@@ -133,7 +133,7 @@ function escapeLineStarts(value: string): string {
  * characters starts (the look-behind), so a long word with no `@` is read once, not from every position.
  */
 const ADDRESS =
-  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[A-Za-z0-9])[^\s<]+|(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
+  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[^\s<])[^\s<]+|(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
 /** What the renderer does not count into an address when it comes last, and `]`, which would only be misread. */
 const TRAILING = '?!.,:;*_~\'"]>';
 
@@ -172,27 +172,40 @@ function addressLink(found: string): { readonly markdown: string; readonly lengt
   return href === null ? null : { markdown: `[${escapeText(email)}](${href})`, length: email.length };
 }
 
+/** An e-mail address with an underscore, the one kind of address that is looked for inside a run that is no address. */
+const EMAIL = /(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/g;
+
+/** Text the renderer must not link: a backslash before the `.` of each `www.` and the `:` of each `http:`. */
+const unlinked = (value: string): string => escapeText(value).replace(/www(?=\.)|https?(?=:)/gi, '$&\\');
+
+/**
+ * A run that looks like an address and that `safeHref` does not take (`www.x.test[`). The renderer would still link it,
+ * or an address further in it, with the backslashes of the escaping in the text, so no `www.` or `http:` in it is left
+ * to link. It is read once: looking for an address again from each of them is quadratic.
+ */
+function escapeBrokenAddress(run: string): string {
+  let out = '';
+  let from = 0;
+  for (const match of run.matchAll(EMAIL)) {
+    const link = addressLink(match[0]);
+    if (link === null) continue;
+    out += unlinked(run.slice(from, match.index)) + link.markdown;
+    from = match.index + link.length;
+  }
+  return out + unlinked(run.slice(from));
+}
+
 /** Text that is not code and not inside a link: escaped, except for the addresses in it, which are links. */
 function escapeProse(value: string): string {
   const clean = value.replace(CONTROL, '');
   let out = '';
   let from = 0;
-  const addresses = new RegExp(ADDRESS);
-  for (let match = addresses.exec(clean); match !== null; match = addresses.exec(clean)) {
+  for (const match of clean.matchAll(ADDRESS)) {
     const link = addressLink(match[0]);
-    if (link === null) {
-      // Not an address `safeHref` takes (`www.x.test[`). The renderer would still link it as typed, with the backslashes
-      // of the escaping in the text: a backslash before its `.` or `:` keeps the parser from reading it as one.
-      const head = /^(?:www(?=\.)|https?(?=:))/i.exec(match[0])?.[0];
-      if (head === undefined) continue;
-      out += `${escapeText(clean.slice(from, match.index))}${head}\\${match[0][head.length]}`;
-      from = match.index + head.length + 1;
-      // What follows in the same run can hold another address, which the renderer would now link.
-      addresses.lastIndex = from;
-      continue;
-    }
-    out += escapeText(clean.slice(from, match.index)) + link.markdown;
-    from = match.index + link.length;
+    // An e-mail address that is left as it is has nothing to break.
+    if (link === null && !/^(?:www\.|https?:)/i.test(match[0])) continue;
+    out += escapeText(clean.slice(from, match.index)) + (link?.markdown ?? escapeBrokenAddress(match[0]));
+    from = match.index + (link?.length ?? match[0].length);
   }
   return guardImage(out + escapeText(clean.slice(from)));
 }
@@ -249,6 +262,8 @@ interface Piece {
   /** The text with no marks yet, only for a `text` node. */
   readonly raw: string | null;
   readonly marks: readonly Mark[];
+  /** The note of an attachment, `_..._`. */
+  readonly note?: boolean;
 }
 
 interface Mark {
@@ -317,8 +332,10 @@ function emphasis(text: string, open: string, before: string, after: string, ctx
   const last = [...body].at(-1) ?? '';
   const lead = /^\s/.test(text) ? ' ' : before;
   const trail = /\s$/.test(text) ? ' ' : after;
-  const opens = (!isPunctuation(first) && !strict) || isSpace(lead) || isPunctuation(lead);
-  const closes = (!isPunctuation(last) && !strict) || isSpace(trail) || isPunctuation(trail);
+  // Next to the `~` of a strikethrough, or an escaped one, the parser lets `*` and `**` open and close whatever is beside.
+  const star = open === '*' || open === '**';
+  const opens = (!isPunctuation(first) && !strict) || (star && first === '~') || isSpace(lead) || isPunctuation(lead);
+  const closes = (!isPunctuation(last) && !strict) || (star && last === '~') || isSpace(trail) || isPunctuation(trail);
   if (!opens || !closes) {
     ctx.lose(EMPHASIS_DROPPED);
     return text;
@@ -410,8 +427,10 @@ function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
       return [];
     }
     case 'mediaInline':
-    case 'media':
-      return plain(mediaNote(node, ctx));
+    case 'media': {
+      const text = mediaNote(node, ctx);
+      return [{ text, key: '', raw: null, marks: [], note: text.startsWith('_') }];
+    }
     case 'placeholder':
       return plain(escapeText(stringAttr(node, 'text')));
     case 'inlineExtension': {
@@ -469,13 +488,16 @@ const without = (piece: Piece, type: string): Piece => {
 function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string, outerAfter: string): string {
   // Its own copy: the members of a dropped span are written back in place, so a long run is not copied for each one.
   const pieces = [...input];
-  let text = '';
+  // Joined at the end: changing the end of one growing string copies all of it each time.
+  const parts: string[] = [];
   let last = outerBefore;
   const add = (part: string) => {
     if (part === '') return;
     // Only an unescaped `!` can end the text here: nothing this file writes ends in one.
-    if (part.startsWith('[') && last === '!') text = `${text.slice(0, -1)}\\!`;
-    text += part;
+    const before = parts.at(-1);
+    if (part.startsWith('[') && last === '!' && before !== undefined)
+      parts[parts.length - 1] = `${before.slice(0, -1)}\\!`;
+    parts.push(part);
     last = [...part].at(-1) ?? last;
   };
   let index = 0;
@@ -519,7 +541,7 @@ function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string
     }
     index = end;
   }
-  return text;
+  return parts.join('');
 }
 
 /** What the parser takes a character to be next to a `*`, `_` or `~`: the start and the end of a line count as a space. */
@@ -636,9 +658,27 @@ function mergePieces(input: Iterable<Piece>): Piece[] {
   return pieces;
 }
 
+/** A `_` does not open or close next to a letter or a digit, so a note that would touch one gets a space. */
+function spaceNotes(pieces: readonly Piece[]): Piece[] {
+  const touches = (neighbour: Piece | undefined, at: 0 | -1): boolean => {
+    if (neighbour === undefined) return false;
+    // The note next to it starts and ends with `_`, and two of them would run together.
+    return neighbour.note === true || kindOf((neighbour.raw ?? neighbour.text).slice(at).charAt(0)) === 'other';
+  };
+  return pieces.map((piece, index) => {
+    if (piece.note !== true) return piece;
+    const previous = pieces[index - 1];
+    // Of two notes, the second one adds the space between them.
+    const lead = touches(previous, -1) ? ' ' : '';
+    const next = pieces[index + 1];
+    const trail = next?.note !== true && touches(next, 0) ? ' ' : '';
+    return { ...piece, text: `${lead}${piece.text}${trail}` };
+  });
+}
+
 /** One line of text from a run of inline nodes. */
 function inlineOf(nodes: readonly AdfNode[], depth: number, ctx: Context): string {
-  const pieces = mergePieces(nodes.flatMap((node) => inlinePieces(node, depth, ctx)));
+  const pieces = mergePieces(spaceNotes(nodes.flatMap((node) => inlinePieces(node, depth, ctx))));
   let text = renderPieces(pieces, ctx, '', '');
   if (!marksPair(text)) {
     // A mix of marks `emphasis` does not foresee (the next piece loses its mark, two code spans meet): the line is made
@@ -836,9 +876,13 @@ function itemBody(item: AdfNode, depth: number, ctx: Context): string {
 /** One line from the blocks of a table cell: a cell holds a line of text in Markdown. */
 function cellText(cell: AdfNode, depth: number, ctx: Context): string {
   const blocks = blocksOf(cell.content, depth, { ...ctx, flat: true });
+  // Not `/\s*\n\s*/`: it is quadratic on a long run of spaces.
   return blocks
     .join(' ')
-    .replace(/\s*\n\s*/g, ' ')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ')
     .replace(/\|/g, '\\|')
     .trim();
 }
@@ -863,6 +907,6 @@ function tableOf(node: AdfNode, depth: number, ctx: Context): string[] {
   const firstIsHeader = (rows[0] ?? []).length > 0 && (rows[0] ?? []).every((cell) => cell.type === 'tableHeader');
   const header = firstIsHeader ? (full[0] ?? []) : Array.from({ length: width }, () => '');
   const body = firstIsHeader ? full.slice(1) : full;
-  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`.replace(/ {2,}\|/g, ' |');
+  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`.replace(/(?<! ) {2,}\|/g, ' |');
   return [[line(header), line(Array.from({ length: width }, () => '---')), ...body.map(line)].join('\n')];
 }

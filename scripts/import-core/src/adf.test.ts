@@ -244,11 +244,11 @@ describe('Markdown that has to be valid whatever the text', () => {
     const strong = { type: 'strong' };
     // Each group is a span that does not work (a letter follows its closing mark), so each one is dropped.
     const group = [text('a.', strong), text('b.', strong, { type: 'em' }), text('c')];
-    const content = Array.from({ length: 12_000 }, () => group).flat();
+    const content = Array.from({ length: 24_000 }, () => group).flat();
     const started = performance.now();
-    expect(paragraph(...content)).toBe('a.b.c'.repeat(12_000));
-    // 36,000 pieces took 2.6 s while each dropped span copied the run.
-    expect(performance.now() - started).toBeLessThan(1500);
+    expect(paragraph(...content)).toBe('a.b.c'.repeat(24_000));
+    // 72,000 pieces take about 10 s when each dropped span copies the run.
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 
   it('drops the emphasis of a line, and says so, when a mark would show as text', () => {
@@ -267,6 +267,48 @@ describe('Markdown that has to be valid whatever the text', () => {
     expect(paragraph(text('Done!'), text('here', { type: 'link', attrs: { href: 'https://x.test/' } }))).toBe(
       'Done\\![here](https://x.test/)',
     );
+  });
+
+  it('reads a long run of broken addresses, of `!` before links and of spaces in a cell once', () => {
+    const timed = (make: () => void, limit: number) => {
+      const started = performance.now();
+      make();
+      expect(performance.now() - started).toBeLessThan(limit);
+    };
+    // 9 s while the run was scanned again from each address.
+    timed(() => paragraph(text('www.a['.repeat(16_000))), 1000);
+    // 9 s while each `!` copied the line.
+    const link = text('b', { type: 'link', attrs: { href: 'https://x.test/' } });
+    timed(() => paragraph(...Array.from({ length: 64_000 }, () => [text('a!'), link]).flat()), 2500);
+    // 9 s while the spaces were read again from each of them.
+    const cell = { type: 'tableCell', content: [{ type: 'paragraph', content: [text(`a${' '.repeat(96_000)}b`)] }] };
+    timed(() => adfToMarkdown(doc({ type: 'table', content: [{ type: 'tableRow', content: [cell] }] })), 1000);
+  });
+
+  it('breaks every address of a run that is none, and still links an e-mail address in it', () => {
+    expect(paragraph(text('www.a[www.b[https://c[j_d@x.test'))).toBe(
+      'www\\.a\\[www\\.b\\[https\\://c\\[[j\\_d@x.test](mailto:j_d@x.test)',
+    );
+  });
+
+  it('writes a `www.` address whose host starts with a letter that is not ASCII as a link', () => {
+    expect(paragraph(text('www.łódź.pl/a_b'))).toBe('[www.łódź.pl/a\\_b](https://www.xn--d-uga0v4h.pl/a_b)');
+  });
+
+  it('keeps an attachment note apart from the words, so the emphasis of the line stays', () => {
+    const note = { type: 'mediaInline', attrs: { type: 'file' } };
+    const result = adfToMarkdown(
+      doc({ type: 'paragraph', content: [text('bold', { type: 'strong' }), text(' a'), note, note, text('b')] }),
+    );
+    expect(result).toEqual({
+      markdown: '**bold** a _Attachment not imported_ _Attachment not imported_ b',
+      losses: ['attachment not imported'],
+    });
+  });
+
+  it('keeps bold and italic that end or start with a tilde next to a letter or an emoji', () => {
+    expect(paragraph(text('about ~', { type: 'strong' }), text('🎉'))).toBe('**about \\~**🎉');
+    expect(paragraph(text('about ~', { type: 'em' }), text('x'))).toBe('*about \\~*x');
   });
 
   it('keeps the renderer from linking an address it cannot write as a link', () => {

@@ -52,16 +52,23 @@ function paragraphOf(random: () => number): Text[] {
   });
 }
 
+const EMPHASIS = [
+  ['strong', 'strong'],
+  ['em', 'em'],
+  ['strike', 'del'],
+] as const;
+/** The characters that are not spaces: the converter leaves the spaces around a mark outside it. */
+const solid = (text: string) => text.replace(/\s/g, '');
 const collapsed = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 describe('the Jira ADF converter against the renderer, on random paragraphs', () => {
-  it('shows the words of every paragraph, with nothing of the Markdown left over', () => {
+  it('shows the words of every paragraph, with the marks and nothing of the Markdown left over', () => {
     const random = seeded(525);
     const host = document.createElement('div');
     const wrong: unknown[] = [];
     for (let index = 0; index < 4000; index += 1) {
       const content = paragraphOf(random);
-      const { markdown } = adfToMarkdown({
+      const { markdown, losses } = adfToMarkdown({
         type: 'doc',
         version: 1,
         content: [{ type: 'paragraph', content }],
@@ -70,6 +77,14 @@ describe('the Jira ADF converter against the renderer, on random paragraphs', ()
       const shown = collapsed(host.textContent ?? '');
       const written = collapsed(content.map((piece) => piece.text).join(''));
       if (shown !== written) wrong.push({ written, markdown, shown, content: JSON.stringify(content) });
+      // With no emphasis reported as lost, the same characters are bold, italic and struck through as in the ADF.
+      if (losses.length > 0) continue;
+      for (const [mark, tag] of EMPHASIS) {
+        const marked = content.filter((piece) => piece.marks.some((found) => found.type === mark));
+        const expected = solid(marked.map((piece) => piece.text).join(''));
+        const actual = solid([...host.querySelectorAll(tag)].map((element) => element.textContent).join(''));
+        if (actual !== expected) wrong.push({ mark, expected, actual, markdown, content: JSON.stringify(content) });
+      }
     }
     expect({ count: wrong.length, first: wrong.slice(0, 8) }).toEqual({ count: 0, first: [] });
   }, 60_000);

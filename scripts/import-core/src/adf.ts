@@ -221,7 +221,8 @@ const BREAK = '\\\n';
 function codeSpan(value: string): string {
   const text = value.replace(CONTROL, '').replace(/\n/g, ' ');
   if (text.trim() === '') return text;
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  // Not `Math.max(...)`, here and for the width of a table: one argument for each run of the input overflows the stack.
+  const longest = (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
   const fence = '`'.repeat(longest + 1);
   const pad = text.startsWith('`') || text.endsWith('`') || (text.startsWith(' ') && text.endsWith(' ')) ? ' ' : '';
   return `${fence}${pad}${text}${pad}${fence}`;
@@ -722,7 +723,8 @@ function blocksOf(nodes: readonly Json[] | undefined, depth: number, ctx: Contex
       continue;
     }
     flush();
-    out.push(...blockOf(node, depth + 1, ctx));
+    // Not `push(...)`: a node that holds many blocks would give one argument for each.
+    for (const block of blockOf(node, depth + 1, ctx)) out.push(block);
   }
   flush();
   return out.filter((block) => block !== '');
@@ -903,7 +905,7 @@ function tableOf(node: AdfNode, depth: number, ctx: Context): string[] {
       return [cellText(cell, depth + 1, ctx), ...Array.from({ length: span - 1 }, () => '')];
     }),
   );
-  const width = Math.max(1, ...grid.map((row) => row.length));
+  const width = grid.reduce((most, row) => Math.max(most, row.length), 1);
   const full = grid.map((row) => [...row, ...Array.from({ length: width - row.length }, () => '')]);
   // GFM wants a header row. A first row of header cells is it; otherwise the header is empty and every row is a body row.
   const firstIsHeader = (rows[0] ?? []).length > 0 && (rows[0] ?? []).every((cell) => cell.type === 'tableHeader');

@@ -349,6 +349,30 @@ describe('Markdown that has to be valid whatever the text', () => {
     expect(markdown).toBe(`\`\`\`\`\`\`\n${code}\n\`\`\`\`\`\``);
   });
 
+  // The next three are each 200,000 of something: passed to a function as arguments, that many overflow the stack.
+  it('writes inline code with 200,000 runs of backticks, with a fence longer than the longest of them', () => {
+    const code = `${'`a'.repeat(100_000)}\`\`${'a`'.repeat(100_000)}`;
+    expect(paragraph(text(code, { type: 'code' }))).toBe(`\`\`\` ${code} \`\`\``);
+  });
+
+  it('writes a table of 200,000 rows, as wide as its widest row', () => {
+    const cell = (value: string) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [text(value)] }] });
+    const row = (...content: unknown[]) => ({ type: 'tableRow', content });
+    const rows = Array.from({ length: 200_000 }, () => row(cell('a')));
+    rows[100_000] = row(cell('b'), cell('c'));
+    const lines = adfToMarkdown(doc({ type: 'table', content: rows })).markdown.split('\n');
+    expect(lines).toHaveLength(200_002);
+    expect([lines[0], lines[1], lines[2], lines[100_002]]).toEqual(['| | |', '| --- | --- |', '| a | |', '| b | c |']);
+  });
+
+  it('reads a node it does not know that holds 200,000 paragraphs', () => {
+    const content = Array.from({ length: 200_000 }, () => ({ type: 'paragraph', content: [text('a')] }));
+    expect(adfToMarkdown(doc({ type: 'mystery', content }))).toEqual({
+      markdown: Array.from({ length: 200_000 }, () => 'a').join('\n\n'),
+      losses: ['node "mystery" read as text'],
+    });
+  });
+
   it('does not start a code block with leading spaces, and does not start a list or heading by itself', () => {
     expect(paragraph(text('      indented'))).toBe('indented');
     expect(paragraph(text('first'), { type: 'hardBreak' }, text('- second'))).toBe('first\\\n\\- second');

@@ -143,9 +143,7 @@ export class NotificationDigest implements OnModuleInit {
   /** One run, as of `asOf` (the clock by default; a test passes the moment it wants). Throws when a send failed. */
   async run(asOf: Date = this.clock.now(), signal?: AbortSignal): Promise<DigestRunResult> {
     const result: DigestRunResult = { emailed: 0, notifications: 0, failed: 0 };
-    const { rows } = await this.database.db.execute<{ user_id: string }>(sql`
-      select n.user_id ${this.eligible(asOf)}
-      group by n.user_id order by min(n.created_at), n.user_id limit ${DIGEST_MAX_PEOPLE}`);
+    const { rows } = await this.database.db.execute<{ user_id: string }>(this.candidates(asOf));
     for (const { user_id: userId } of rows) {
       if (signal?.aborted) break;
       try {
@@ -161,6 +159,13 @@ export class NotificationDigest implements OnModuleInit {
     }
     if (result.failed > 0) throw new Error(`${result.failed} notification digests were not sent`);
     return result;
+  }
+
+  /** The people one run looks at, oldest waiting notification first. A test reads its plan (#500). */
+  candidates(asOf: Date): SQL {
+    return sql`
+      select n.user_id ${this.eligible(asOf)}
+      group by n.user_id order by min(n.created_at), n.user_id limit ${DIGEST_MAX_PEOPLE}`;
   }
 
   /**

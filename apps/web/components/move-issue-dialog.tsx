@@ -19,6 +19,8 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from './confirm-dialog';
 
+const NO_TARGETS: MoveTargets[] = [];
+
 type Target = { id: string; name: string; prefix: string; assigneeLoses: boolean };
 
 export type MoveIssue = {
@@ -47,7 +49,9 @@ export function useMoveIssue(issueId: string, returnFocus?: RefObject<HTMLElemen
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
   const myId = useSyncIdentity()?.userId;
-  const targets = useMoveTargets(myId, issue?.project_id ?? '');
+  const reachable = useMoveTargets(myId, issue?.project_id ?? '');
+  // An issue of an archived project can't leave it: nothing offers the move.
+  const targets = project?.archived_at ? NO_TARGETS : reachable;
   const { canEdit, online, mutate } = useIssueMutation();
   const [target, setTarget] = useState<Target | null>(null);
   const moving = useRef<string | null>(null);

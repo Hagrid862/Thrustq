@@ -8,7 +8,7 @@ import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
 import { notificationTypeSchema } from '../notification.js';
-import { projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
+import { personNameSchema, projectPrefixSchema, workspaceRoleSchema } from '../organization.js';
 import { createMutationRegistry, defineMutation } from './registry.js';
 import { savedViewFiltersSchema } from './rows.js';
 import {
@@ -256,6 +256,17 @@ export const preferenceSetGroupCollapsed = defineMutation({
   online: false,
 });
 
+/**
+ * The person's own display name. The person is the push's, never an argument. Online, like the other renames. The new
+ * name reaches everyone who shares a workspace with them, and those of a workspace they left.
+ */
+export const userSetName = defineMutation({
+  name: 'user.set_name',
+  args: z.strictObject({ name: personNameSchema }),
+  result: empty,
+  online: true,
+});
+
 // Saved views: the person who owns them.
 
 const savedViewBase = {
@@ -490,6 +501,7 @@ export const mutationRegistry = createMutationRegistry([
   issueUnsubscribe,
   notificationPreferenceSet,
   preferenceSetGroupCollapsed,
+  userSetName,
   workspaceRename,
   workspaceMemberSetRole,
   workspaceMemberRemove,

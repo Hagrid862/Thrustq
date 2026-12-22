@@ -332,6 +332,8 @@ export class SyncEngine {
   private inFlight: Promise<PushOutcome> | null = null;
   private pushAgain = false;
   private pullInFlight: Promise<PullOutcome> | null = null;
+  /** A `refreshQueue` waiting for the lock. */
+  private queueRefresh: Promise<void> | null = null;
   private pullAgain = false;
   /**
    * Counts the moments the copy starts needing a pull (a connection change, a push that sent something, a failure).
@@ -1530,5 +1532,40 @@ export class SyncEngine {
     if (!waiter) return;
     this.waiters.delete(mutationId);
     waiter.resolve(outcome);
+  }
+
+  /**
+   * Another tab queued a change (#580): shows the queue as stored now, without a request. Reads the confirmed copy
+   * again too when another tab pulled since, or what that pull covered would flicker back. Waits for the sync lock, so
+   * no push or pull of this tab is between storing its results and showing them.
+   */
+  refreshQueue(): Promise<void> {
+    this.queueRefresh ??= this.withSyncLock(async () => {
+      // What is queued from here on needs another read.
+      this.queueRefresh = null;
+      if (this.closed) return;
+      const { db } = this;
+      const readAt = ++this.epoch;
+      const tables = [...ENTITY_TABLES.map((entity) => db[entity]), db.queue, db.meta];
+      const { state, queue, rows } = await db.transaction('r', tables, async () => {
+        const state = await getSyncState(db);
+        return {
+          state,
+          queue: await readQueue(db),
+          rows: stateKey(state) === this.storeState ? null : await readConfirmedRows(db),
+        };
+      });
+      if (this.closed) return;
+      const layers = this.layersOf(queue, readAt);
+      this.store.batch((tx) => {
+        if (rows) tx.replaceConfirmed(rows);
+        tx.replaceLayers(layers);
+      });
+      this.storeState = stateKey(state);
+      await this.refreshPending();
+    }).catch((error: unknown) => {
+      if (!this.closed) safeReportError(error);
+    });
+    return this.queueRefresh;
   }
 }

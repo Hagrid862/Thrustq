@@ -141,8 +141,15 @@ export function newMentions(before: string, after: string): string[] {
   return added.filter((id) => !already.has(id));
 }
 
-/** The Markdown of a mention (P9): `[@Name](mention:<user id>)`, with the brackets and backslashes of the name escaped. */
+/**
+ * The Markdown of a mention (P9): `[@Name](mention:<user id>)`, with the brackets and backslashes of the name escaped.
+ * A backtick of the name is written as its character reference: it binds tighter than a link, so it could pair with a
+ * backtick elsewhere in the text and turn the mention into code, and a backslash does not stop it closing a code span.
+ */
 export function formatMention(name: string, userId: string): string {
-  const label = name.replace(/\s+/g, ' ').replace(/[\\[\]]/g, '\\$&');
+  const label = name
+    .replace(/\s+/g, ' ')
+    .replace(/[\\[\]]/g, '\\$&')
+    .replaceAll('`', '&#96;');
   return `[@${label}](${MENTION_SCHEME}${userId})`;
 }

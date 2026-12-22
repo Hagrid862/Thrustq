@@ -684,6 +684,137 @@ describe('read tools', () => {
   });
 });
 
+describe('get_issue with long texts', () => {
+  const long = `${'a'.repeat(29_999)}😀${'b'.repeat(40_000)}`;
+
+  /** `GET /api/issues/WEB-42` with the description and version `current` answers now. */
+  const longIssue = (current: () => { description: string; description_version: number }) =>
+    api('read', (request) =>
+      path(request) === '/api/issues/WEB-42'
+        ? {
+            body: {
+              ...issueFull(current()),
+              comments: { items: [], next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          }
+        : undefined,
+    );
+
+  it('reads a long description in parts, and gives the version to update with the last one only', async () => {
+    const { client } = await start(longIssue(() => ({ description: long, description_version: 3 })));
+    const parts: string[] = [];
+    let offset: number | null = 0;
+    let token: string | undefined;
+    while (offset !== null) {
+      const data: ReturnType<typeof dataOf> = dataOf(
+        await client.callTool({
+          name: 'get_issue',
+          arguments: { issue: 'WEB-42', description_offset: offset, description_token: token },
+        }),
+      );
+      expect(data.description.length).toBeLessThanOrEqual(30_000);
+      expect(data.description_part.total_length).toBe(long.length);
+      parts.push(data.description);
+      offset = data.description_part.next_offset;
+      token = data.description_part.next_token;
+      expect(data.description_version).toBe(offset === null ? 3 : undefined);
+      // Nothing in an earlier part can be sent to update_issue as the version.
+      if (offset !== null) expect(Number(token)).toBeNaN();
+      else expect(token).toBeUndefined();
+    }
+    expect(parts.join('')).toBe(long);
+    expect(parts.length).toBe(3);
+  });
+
+  it('does not take the token of a part for the version of an update', async () => {
+    const { client, fake } = await start(
+      api('read_write', (request) =>
+        path(request) === '/api/issues/WEB-42'
+          ? {
+              body: {
+                ...issueFull({ description: long }),
+                comments: { items: [], next_cursor: null },
+                activity: { items: [], next_cursor: null },
+              },
+            }
+          : undefined,
+      ),
+    );
+    const first = dataOf(await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } }));
+    const result = await client.callTool({
+      name: 'update_issue',
+      arguments: {
+        issue: 'WEB-42',
+        description: first.description,
+        description_version: first.description_part.next_token,
+      },
+    });
+    expect(result.isError).toBe(true);
+    expect(fake.seen.filter((request) => request.method === 'PATCH')).toEqual([]);
+  });
+
+  it('refuses to join parts of a description that changed in between, and to skip one', async () => {
+    let current = { description: long, description_version: 3 };
+    const { client } = await start(longIssue(() => current));
+    const read = async (args: Record<string, unknown>) =>
+      client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42', ...args } });
+    const first = dataOf(await read({})).description_part;
+    const next = { description_offset: first.next_offset, description_token: first.next_token };
+
+    const tokenless = await read({ description_offset: first.next_offset });
+    expect(tokenless.isError).toBe(true);
+    expect(textOf(tokenless)).toContain('needs description_token');
+    for (const description_offset of [first.next_offset + 30_000, long.length + 1]) {
+      const skipped = await read({ ...next, description_offset });
+      expect(skipped.isError, String(description_offset)).toBe(true);
+    }
+
+    current = { description: `edited ${long}`, description_version: 4 };
+    // The same call again is refused again: the refusal gives nothing to go on with.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const stale = await read(next);
+      expect(stale.isError).toBe(true);
+      expect(textOf(stale)).toMatch(/without description_offset/);
+      expect(textOf(stale)).not.toMatch(/version|part-|edited|\d/);
+    }
+  });
+
+  it('takes a shorter page of comments that are too long together, and cuts one that is too long alone', async () => {
+    const big = (length: number) => comment({ body: 'c'.repeat(length) });
+    let first = [big(20_000), big(20_000), big(10)];
+    const { client, fake } = await start(
+      api('read', (request) => {
+        if (path(request) === '/api/issues/WEB-42') {
+          return {
+            body: {
+              ...issueFull(),
+              comments: { items: first, next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          };
+        }
+        if (path(request) === '/api/issues/WEB-42/comments') {
+          return { body: { items: first.slice(0, Number(query(request).limit)), next_cursor: 'after-1' } };
+        }
+        return undefined;
+      }),
+    );
+    const read = async () => dataOf(await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } }));
+    const paged = await read();
+    expect(paged.comments.items).toHaveLength(1);
+    expect(paged.comments.next_cursor).toBe('after-1');
+    expect(paged.description_version).toBe(3);
+    expect(paged.description_part).toBeUndefined();
+    expect(query(fake.seen.at(-1) as Seen).limit).toBe('1');
+
+    first = [big(100_000)];
+    const cut = await read();
+    expect(cut.comments.items[0].body).toHaveLength(30_000);
+    expect(cut.comments.items[0].body_cut.total_length).toBe(100_000);
+  });
+});
+
 describe('write tools', () => {
   const written = (fake: { seen: Seen[] }) => fake.seen.filter((request) => request.method !== 'GET');
 
@@ -987,6 +1118,102 @@ describe('write tools', () => {
     expect(textOf(wrong)).toMatch(/another team/);
     const listed = await client.listTools();
     expect(listed.tools.find((tool) => tool.name === 'update_issue')?.description).toMatch(/cycle_id/);
+  });
+
+  it('names what the first call made when a create comes back with other text', async () => {
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST'
+          ? {
+              status: 422,
+              body: {
+                code: 'idempotency_key_reused',
+                message: 'Used already',
+                resource_id: ids.comment,
+                requestId: 'r7',
+              },
+            }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({
+      name: 'add_comment',
+      arguments: { issue: 'WEB-42', body: 'Hi again', idempotency_key: 'k' },
+    });
+    expect(textOf(result)).toContain(`made the item with id ${ids.comment}`);
+    expect(textOf(result)).toMatch(/a new key makes a second one/);
+    expect(textOf(result)).not.toContain('Make a new key');
+  });
+
+  it('says which fields were changed when an update failed with a server error', async () => {
+    let failedField: string | undefined = 'priority';
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'PATCH'
+          ? {
+              status: 500,
+              body: {
+                code: 'internal_error',
+                message: 'Internal server error',
+                applied_fields: ['title'],
+                ...(failedField ? { failed_field: failedField } : {}),
+                requestId: 'r9',
+              },
+            }
+          : undefined,
+      ),
+    );
+    const call = { name: 'update_issue', arguments: { issue: 'WEB-42', title: 'New', priority: 'low' } };
+    expect(textOf(await client.callTool(call))).toMatch(/Changed before this: title\. priority failed/);
+    failedField = undefined;
+    const atTheEnd = textOf(await client.callTool(call));
+    expect(atTheEnd).toMatch(/HTTP 500.*Changed before this: title\.$/);
+  });
+
+  it('says nothing was changed when an idempotency key was used for a different call', async () => {
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST'
+          ? {
+              status: 422,
+              body: { code: 'idempotency_key_reused', message: 'Used already', requestId: 'r7' },
+            }
+          : undefined,
+      ),
+    );
+    for (const call of [
+      { name: 'create_issue', arguments: { title: 'x', team_id: ids.team, idempotency_key: 'k' } },
+      { name: 'add_comment', arguments: { issue: 'WEB-42', body: 'Hi', idempotency_key: 'k' } },
+      { name: 'create_label', arguments: { name: 'x', color: 'red', idempotency_key: 'k' } },
+    ]) {
+      const result = await client.callTool(call);
+      expect(result.isError, call.name).toBe(true);
+      expect(textOf(result), call.name).toMatch(/Nothing was changed.*new key/);
+    }
+  });
+
+  it('says which fields an update changed before the one that was refused', async () => {
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'PATCH'
+          ? {
+              status: 409,
+              body: {
+                code: 'conflict',
+                message: 'The parent is not valid',
+                applied_fields: ['title', 'priority'],
+                failed_field: 'parent_id',
+                requestId: 'r8',
+              },
+            }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({
+      name: 'update_issue',
+      arguments: { issue: 'WEB-42', title: 'New', priority: 'low', cycle_id: ids.cycle },
+    });
+    expect(textOf(result)).toMatch(/Changed before this: title, priority\. parent_id was refused/);
   });
 
   it('wants the description version with a description, and gives the current one on a conflict', async () => {

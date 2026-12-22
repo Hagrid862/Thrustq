@@ -9,6 +9,8 @@ import { IDEMPOTENCY_KEY_MAX_LENGTH } from '@thrustq/shared';
 //                  the push service's "this client belongs to another person" check never fires.
 //   mutation_id  = a hash of the person, the key and which mutation of the request it is (a `PATCH` is several).
 //   new row ids  = the same, so a retried create finds the issue or comment it made.
+//   claim id     = a hash of the person and the key: the row that says which request the key is for (#581). The same
+//                  key with another target or body is refused, not answered with the first request's result.
 //
 // Both ids look like a UUID v7 (the registry's schema wants that shape). They carry no time: nothing orders by them.
 
@@ -30,6 +32,28 @@ function derive(...parts: readonly string[]): string {
   return uuid7Shaped(createHash('sha256').update(parts.join('\u0000'), 'utf8').digest());
 }
 
+/** What tells one request from another: what it writes to, and what it writes. Stored as hashes, not as text. */
+export interface Fingerprint {
+  readonly target: string;
+  readonly body: string;
+}
+
+/** JSON with the keys of every object in order, so the order a client wrote them in does not matter. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value ?? null, (_, entry: unknown) =>
+    entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+      ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : entry,
+  );
+
+const hashOf = (value: unknown): string => createHash('sha256').update(canonical(value), 'utf8').digest('hex');
+
+/** `target` is the operation and the resolved ids it names, `body` the parsed request body (nothing for a `DELETE`). */
+export const fingerprint = (target: readonly string[], body?: unknown): Fingerprint => ({
+  target: hashOf(target),
+  body: hashOf(body),
+});
+
 /** The client id of every API write of a person. */
 export const apiClientId = (userId: string): string => derive('thrustq-api-client', userId);
 
@@ -48,6 +72,11 @@ export class RequestIds {
   /** The id of the `part`-th mutation of the request (`'issue.create'`, `'issue.set_title'`, …). */
   mutation(part: string): string {
     return derive('thrustq-api-mutation', this.userId, this.key ?? this.random, part);
+  }
+
+  /** The id of the row that says which request the key is for. */
+  claim(): string {
+    return derive('thrustq-api-request', this.userId, this.key ?? this.random);
   }
 
   /** The id of a row the request creates (the issue, the comment). */

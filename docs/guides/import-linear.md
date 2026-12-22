@@ -70,7 +70,7 @@ The counts to check the dry run against: in Linear, the issue count of each team
 
 ### The header
 
-Every description starts with the line the importer finds its own issues by, then the facts Thrustq has no field for:
+Every description starts with the line the importer finds its own issues by, then the facts kept as text:
 
 ```markdown
 Imported from Linear ENG-12 · https://linear.app/acme/issue/ENG-12/set-up-the-pipeline
@@ -153,6 +153,7 @@ It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to
 - **Reading Linear** is paced by Linear: a rate limit (`429`, or the `RATELIMITED` error) waits for `Retry-After` or the reset time Linear sends, up to 5 times. Pages are small (20 issues, 25 comments) because Linear limits the cost of one query; a comment list or a label list that is longer is read to the end in follow-up queries.
 - **Order:** a parent is made before its sub-issues, so `--limit N` never leaves a sub-issue without its parent.
 - **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
+- **A key names one request** ([why](import-github.md#how-it-stays-safe-to-repeat)): a comment whose first line changed in the source (a renamed issue changes the link) is answered `422` and counted as skipped, not made twice.
 
 ## Check the result
 

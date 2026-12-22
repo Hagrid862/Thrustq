@@ -15,17 +15,32 @@
  * in again, and only when it is still the copy's owner deletes the database and starts a new one.
  * While a sign-out runs (F21, `lib/auth/sign-out.ts`) nothing opens and nothing syncs.
  * Offline, the remembered copy stays on screen, read-only, and `/api/auth/me` is asked again on the next wake-up
- * (focus, the tab showing, the connection back).
+ * (focus, the tab showing, the connection back), and with backoff while the server can't be reached; the indicator
+ * shows the offline line meanwhile.
+ *
+ * A copy that can't be opened, or that is upgraded or deleted under this tab (#580), is reported by
+ * `useLocalCopyProblem`; `LocalCopyGate` shows it in place of the pages. An upgrade also reloads the page.
  */
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { isSignOutPending, onSignedOutElsewhere } from '../auth/sign-out-state';
 import { deleteLocalDatabase } from '../local-db';
+import type { LocalDatabaseLoss } from '../local-db/watch';
 import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
 import { Store } from '../store/store';
 import { toast } from '../toast';
+import { backoffDelay } from './backoff';
 import { type ConnectionGuard, connectionGuard } from './connection-guard';
 import type { SyncEngine } from './engine';
 import { browserEnvironment, type SyncEnvironment } from './environment';
@@ -42,6 +57,7 @@ import {
   writeIdentityHint,
 } from './start';
 import type { SyncStatus } from './status';
+import { reloadForNewerCopy } from './upgrade';
 
 const SyncEngineContext = createContext<SyncEngine | null>(null);
 
@@ -61,6 +77,27 @@ export const SyncIdentityProvider = SyncIdentityContext.Provider;
 export function useSyncIdentity(): SyncIdentity | null {
   return useContext(SyncIdentityContext);
 }
+
+/**
+ * Why there is no local copy to show (#580): it can't be opened (`unavailable`), another tab deleted it (`deleted`),
+ * or a newer build upgraded it (`updated`).
+ */
+export type LocalCopyProblem = 'unavailable' | 'deleted' | 'updated';
+
+type LocalCopyState = {
+  problem: LocalCopyProblem | null;
+  /** Opens the copy again. */
+  retry: () => void;
+};
+
+const LocalCopyContext = createContext<LocalCopyState>({ problem: null, retry: () => {} });
+
+export function useLocalCopyProblem(): LocalCopyState {
+  return useContext(LocalCopyContext);
+}
+
+/** `GET /api/auth/me` failed without saying who is signed in: the indicator shows the offline line. */
+const UnreachableContext = createContext(false);
 
 /** The running sync engine, for `mutate`; `null` until `/api/auth/me` confirmed the person and their copy is loaded. */
 export function useSyncEngine(): SyncEngine | null {
@@ -87,19 +124,25 @@ const noEngine = {
   get: () => (browserOnline() ? readOnlyOnline : readOnlyOffline),
 };
 
+const serverUnreachable = { subscribe: subscribeToConnection, get: () => readOnlyOffline };
+
 /**
  * The sync status for the indicator and pages (#168): `idle`, `syncing`, `offline` (with the pending count) or
  * `error`. Without an engine (the copy is read-only until `/api/auth/me` confirms the person, or there is no copy) it
- * follows only the browser's connection: `offline` or `idle`, nothing pending.
+ * follows only the browser's connection: `offline` or `idle`, nothing pending, and `offline` also while the server
+ * can't be reached.
  */
 export function useSyncStatus(): SyncStatus {
   const engine = useSyncEngine();
+  const unreachable = useContext(UnreachableContext);
   const source = useMemo(
     () =>
       engine
         ? { subscribe: (listener: () => void) => engine.subscribeStatus(listener), get: () => engine.getStatus() }
-        : noEngine,
-    [engine],
+        : unreachable
+          ? serverUnreachable
+          : noEngine,
+    [engine, unreachable],
   );
   return useSyncExternalStore(source.subscribe, source.get, () => readOnlyOnline);
 }
@@ -144,6 +187,8 @@ type Props = {
   environment?: SyncEnvironment;
   /** For tests: a full page load, to the start page after the person was removed from the workspace. */
   navigate?: (path: string) => void;
+  /** For tests: the one reload after a newer build upgraded the local database. */
+  reload?: () => void;
 };
 
 const replace = (path: string) => window.location.replace(path);
@@ -159,20 +204,42 @@ export function SyncProvider({
   open = openWorkspaceSync,
   environment,
   navigate = replace,
+  reload = reloadForNewerCopy,
 }: Props) {
-  // The store of the first local copy; any later one (another person, or the copy hidden) gets a fresh store.
-  const [initialStore] = useState(() => new Store());
-  const [session, setSession] = useState<Session>({ store: initialStore, engine: null, identity: null });
+  // The store of the first local copy of an attempt; any later one (another person, or the copy hidden) gets a fresh
+  // store. A new attempt (`retry`) runs the whole effect again.
+  const [attempt, setAttempt] = useState(() => ({ store: new Store() }));
+  const [session, setSession] = useState<Session>({ store: attempt.store, engine: null, identity: null });
+  const [problem, setProblem] = useState<LocalCopyProblem | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
+  const retry = useCallback(() => {
+    const store = new Store();
+    setSession({ store, engine: null, identity: null });
+    setAttempt({ store });
+  }, []);
+  const localCopy = useMemo(() => ({ problem, retry }), [problem, retry]);
 
   useEffect(() => {
-    // No IndexedDB (server rendering, a test, a browser that blocks it): nothing to sync into.
-    if (typeof indexedDB === 'undefined') return;
+    // No IndexedDB (a browser that blocks it): nothing to sync into.
+    if (typeof indexedDB === 'undefined') {
+      setProblem('unavailable');
+      return;
+    }
+    const initialStore = attempt.store;
+    const tab = environment ?? browserEnvironment();
     let disposed = false;
     /** `/api/auth/me` has answered: the hint no longer opens anything. */
     let settled = false;
     let asking = false;
     /** The copy a push's `409` condemned, until the session is checked again and it is deleted. */
     let conflicted: { key: string; clientId: string } | null = null;
+    /** Opening the copy failed: the next wake-up tries again. */
+    let failed = false;
+    /** The database was upgraded or deleted under this tab: nothing opens in this page again. */
+    let lost: LocalDatabaseLoss | null = null;
+    let reloaded = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
     /** The local copy read into `store`: the remembered person's (read-only) or the confirmed person's (syncing). */
     let current: { key: string; store: Store; opened: Promise<OpenedSync | null> } | null = null;
 
@@ -202,18 +269,45 @@ export function SyncProvider({
         settled = false;
         ask();
       };
-      const opened = open(identity, store, { onUnauthorized, onRemoved, onConflict })
+      const onCopyLost = (loss: LocalDatabaseLoss) => {
+        if (disposed || current?.store !== store) return;
+        lost = loss;
+        settled = true;
+        void hide();
+        // A sign-out in another tab: the copy goes without a word, and `SessionGate` takes this tab to sign-in.
+        if (signingOut()) return;
+        setProblem(loss === 'upgraded' ? 'updated' : 'deleted');
+        loadNewerCode();
+      };
+      const opened = open(identity, store, { onUnauthorized, onRemoved, onConflict, onCopyLost })
         .then((copy) => {
-          if (!disposed) return copy;
-          copy.stop();
-          return null;
+          if (disposed) {
+            copy.stop();
+            return null;
+          }
+          failed = false;
+          if (!lost) setProblem(null);
+          return copy;
         })
         .catch((error: unknown) => {
           safeReportError(error);
+          if (!disposed && current?.store === store) cannotOpen();
           return null;
         });
       current = { key: keyOf(identity), store, opened };
       return opened;
+    };
+
+    /** After an upgrade, once. Offline there is no newer code to load; the `online` wake-up tries again. */
+    const loadNewerCode = () => {
+      if (reloaded || lost !== 'upgraded' || !tab.isOnline()) return;
+      reloaded = true;
+      reload();
+    };
+
+    const cannotOpen = () => {
+      failed = true;
+      setProblem('unavailable');
     };
 
     /** Takes the copy on screen away and closes it, without a request. Its database stays on disk. */
@@ -241,13 +335,13 @@ export function SyncProvider({
     };
 
     const confirm = async (identity: SyncIdentity, hint: SyncIdentity | null) => {
-      if (signingOut()) return;
+      if (signingOut() || lost) return;
       writeIdentityHint(workspace, identity);
       const key = keyOf(identity);
       const remembered = current;
       if (remembered?.key === key) {
         const copy = await remembered.opened;
-        if (disposed) return;
+        if (disposed || lost) return;
         if (copy) {
           copy.start();
           setSession({ store: remembered.store, engine: copy.engine, identity });
@@ -258,10 +352,10 @@ export function SyncProvider({
       await hide();
       // Someone else signed in where the hint's person was: their copy goes before anything of the new person shows.
       if (hint && hint.userId !== identity.userId) await forgetOtherPeople(identity).catch(safeReportError);
-      if (disposed) return;
+      if (disposed || lost) return;
       const store = fresh ? new Store() : initialStore;
       const copy = await openCopy(identity, store);
-      if (!copy || disposed) return;
+      if (!copy || disposed || lost) return;
       copy.start();
       setSession({ store, engine: copy.engine, identity });
     };
@@ -269,8 +363,9 @@ export function SyncProvider({
     /** `409` (spec, Request errors): the database goes, queue included, and one with a new `client_id` starts. */
     const startOver = async (identity: SyncIdentity, clientId: string) => {
       await hide();
-      // A sign-out deletes every database: none may be made after it. Asked again after each wait.
-      if (disposed || signingOut()) return;
+      // A sign-out deletes every database: none may be made after it. And a copy lost meanwhile (another tab got the
+      // same `409` first and deleted it) opens nothing in this page again. Asked again after each wait.
+      if (disposed || lost || signingOut()) return;
       try {
         if (await discardConflictedCopy(identity, clientId)) {
           toast('Changes not yet saved on this device were removed.', { kind: 'rollback' });
@@ -279,16 +374,16 @@ export function SyncProvider({
         safeReportError(error);
         return;
       }
-      if (disposed || signingOut()) return;
+      if (disposed || lost || signingOut()) return;
       const store = new Store();
       const copy = await openCopy(identity, store);
-      if (!copy || disposed || signingOut()) return;
+      if (!copy || disposed || lost || signingOut()) return;
       copy.start();
       setSession({ store, engine: copy.engine, identity });
     };
 
     // A sign-out is deleting everything: nothing opens, nothing syncs, nothing is remembered again.
-    if (isSignOutPending()) return;
+    if (signingOut()) return;
 
     const hint = readIdentityHint(workspace);
     // The local copy of the person signed in last time, if this browser has it: read-only, no network needed.
@@ -303,54 +398,91 @@ export function SyncProvider({
             }
           });
         })
-        .catch(safeReportError);
+        .catch((error: unknown) => {
+          safeReportError(error);
+          if (!disposed && !settled) cannotOpen();
+        });
     }
 
+    /** Nothing to show of this person any more: no problem to report about their copy either. */
+    const nothingToShow = () => {
+      failed = false;
+      setProblem(null);
+      return hide();
+    };
+
+    /** Asks again after a backoff: a server that comes back sends no wake-up. A hidden tab waits for its own. */
+    const askLater = (error: unknown) => {
+      clearTimeout(retryTimer);
+      const after = error instanceof ApiRequestError ? (error.retryAfterSeconds ?? 0) * 1000 : 0;
+      retryTimer = setTimeout(
+        () => {
+          if (tab.isVisible() && tab.isOnline()) ask();
+        },
+        backoffDelay(++failures, Math.random, after),
+      );
+    };
+
     const ask = () => {
-      if (settled || asking || disposed || isSignOutPending()) return;
+      if (settled || asking || disposed || signingOut()) return;
       asking = true;
       identify(workspace)
         .then((identity) => {
           if (disposed) return;
           settled = true;
+          setUnreachable(false);
           // Signed in, but not to this workspace: show nothing of it.
-          if (!identity) return hide();
+          if (!identity) return nothingToShow();
           const condemned = conflicted;
           if (!condemned) return confirm(identity, hint);
           // Someone else: the copy stays on disk, unseen, as after a `401`.
-          if (condemned.key !== keyOf(identity)) return hide();
+          if (condemned.key !== keyOf(identity)) return nothingToShow();
           conflicted = null;
           return startOver(identity, condemned.clientId);
         })
         .catch((error: unknown) => {
           if (disposed) return;
+          // Past the answer it is opening the copy that failed, and that reports itself.
+          if (settled) return safeReportError(error);
           if (error instanceof ApiRequestError && error.status === 401) {
             // Signed out: the API client sends the person to sign-in. The copy and its queue stay on disk, unseen.
             settled = true;
-            return hide();
+            setUnreachable(false);
+            return nothingToShow();
           }
-          // Offline, or the API is unwell: the remembered copy stays, read-only; ask again on the next wake-up.
+          // Offline, or the API is unwell: the remembered copy stays, read-only; ask again on a wake-up or a backoff.
           if (!(error instanceof ApiRequestError)) safeReportError(error);
+          setUnreachable(true);
+          askLater(error);
         })
         .finally(() => {
           asking = false;
         });
     };
-    const stopWaking = (environment ?? browserEnvironment()).onWake(ask);
+    const stopWaking = tab.onWake(() => {
+      if (lost) loadNewerCode();
+      else if (failed) retry();
+      else ask();
+    });
     ask();
 
     return () => {
       disposed = true;
+      clearTimeout(retryTimer);
       stopWaking();
       stopListening();
       void current?.opened.then((copy) => copy?.stop());
     };
-  }, [workspace, identify, open, environment, navigate, initialStore]);
+  }, [workspace, identify, open, environment, navigate, reload, retry, attempt]);
 
   return (
     <StoreProvider store={session.store}>
       <SyncIdentityContext.Provider value={session.identity}>
-        <SyncEngineContext.Provider value={session.engine}>{children}</SyncEngineContext.Provider>
+        <SyncEngineContext.Provider value={session.engine}>
+          <UnreachableContext.Provider value={unreachable}>
+            <LocalCopyContext.Provider value={localCopy}>{children}</LocalCopyContext.Provider>
+          </UnreachableContext.Provider>
+        </SyncEngineContext.Provider>
       </SyncIdentityContext.Provider>
     </StoreProvider>
   );

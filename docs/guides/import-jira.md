@@ -71,7 +71,7 @@ The counts to check the dry run against: in Jira, the issue count of each projec
 
 ### The header
 
-Every description starts with the line the importer finds its own issues by, then the facts Thrustq has no field for:
+Every description starts with the line the importer finds its own issues by, then the facts kept as text:
 
 ```markdown
 Imported from Jira PLAT-2 · https://acme.atlassian.net/browse/PLAT-2
@@ -160,6 +160,7 @@ It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to
 - **Reading Jira** is paced by Jira: a rate limit (`429`) waits for `Retry-After`, or for the time of `X-RateLimit-Reset`, up to 5 times; a `5xx` or a network error is retried with a growing wait. The search is read 50 issues at a time (`nextPageToken`), the projects and the comments that did not come with the search by `startAt`.
 - **Order:** a parent is made before its sub-tasks, so `--limit N` never leaves a sub-task without its parent.
 - **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
+- **A key names one request** ([why](import-github.md#how-it-stays-safe-to-repeat)): a comment whose first line changed in the source is answered `422` and counted as skipped, not made twice.
 
 ## Check the result
 

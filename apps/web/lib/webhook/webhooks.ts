@@ -167,7 +167,7 @@ export function outcomeText(
     case 'delivered':
       return `Delivered${delivery.statusCode ? ` (${delivery.statusCode})` : ''}`;
     case 'waiting':
-      return 'Waiting';
+      return delivery.statusCode === 429 ? 'Waiting: the receiver asked to slow down' : 'Waiting';
     case 'skipped':
       return `Not sent: ${skipText(delivery.error)}`;
     case 'failed':
@@ -177,6 +177,8 @@ export function outcomeText(
 
 const SKIPPED: Record<string, string> = {
   webhook_disabled: 'the webhook was off',
+  team_changed: 'the webhook was given another team',
+  left_team: 'the issue has left the webhook’s team',
   gone: 'the event no longer exists',
   not_visible: 'the person who made the webhook can’t see it',
 };

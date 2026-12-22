@@ -82,6 +82,37 @@ describe('CreateIssueDialog', () => {
     expect(within(dialog()).queryByRole('button', { name: /^Status/ })).toBeNull();
   });
 
+  it('returns to the title after a project is picked, so the next Enter creates the issue there', async () => {
+    const { user, mutate } = setup();
+    await user.type(title(), 'Dark mode{Tab}');
+    await findPicker('Project');
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('combobox'));
+    await user.keyboard('security{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+    await user.keyboard('{Enter}');
+    expect(mutate).toHaveBeenCalledExactlyOnceWith(
+      'issue.create',
+      expect.objectContaining({ project_id: SECURITY, title: 'Dark mode' }),
+    );
+  });
+
+  it('returns to the chip on Esc after an earlier pick, so Tab goes on past the picker', async () => {
+    const { user } = setup();
+    await user.type(title(), 'Dark mode{Tab}');
+    await findPicker('Project');
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('combobox'));
+    await user.keyboard('security{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+    await user.keyboard('{Tab}');
+    await findPicker('Project');
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('combobox'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(chip(/^Project:/)));
+    await user.keyboard('{Tab}');
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.activeElement).not.toBe(title());
+  });
+
   it('creates with Enter from the title: sends issue.create, closes and toasts the ID with Open', async () => {
     const { user, mutate, onOpenChange, onOpenIssue } = setup();
     await user.type(title(), '  Dark mode {Enter}');

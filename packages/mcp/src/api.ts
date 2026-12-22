@@ -1,4 +1,4 @@
-import { apiErrorSchema } from '@thrustq/shared';
+import { type ApiError, apiErrorSchema } from '@thrustq/shared';
 import type { z } from 'zod';
 
 /**
@@ -46,6 +46,19 @@ function clip(text: string): string {
 export function failureFor(status: number, body: unknown, retryAfter: string | null): ThrustqError {
   const parsed = apiErrorSchema.safeParse(body);
   const error = parsed.success ? parsed.data : undefined;
+  const failure = refusalFor(status, error, retryAfter);
+  // An update of several fields that was refused or failed half way: say what is changed already.
+  if (!error?.applied_fields?.length) return failure;
+  const stopped = error.failed_field
+    ? ` ${clip(error.failed_field)} ${status < 500 ? 'was refused' : 'failed'}, and the fields after it were not tried.`
+    : '';
+  return new ThrustqError(
+    `${failure.message} Changed before this: ${clip(error.applied_fields.join(', '))}.${stopped}`,
+    status,
+  );
+}
+
+function refusalFor(status: number, error: ApiError | undefined, retryAfter: string | null): ThrustqError {
   const problems = (error?.issues ?? []).map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`);
   const said = clip([error?.message ?? '', ...problems].filter(Boolean).join('; '));
   const requestId = error ? ` (request ${error.requestId.slice(0, 64)})` : '';
@@ -76,6 +89,18 @@ export function failureFor(status: number, body: unknown, retryAfter: string | n
           : ` The description is now at version ${version}: read the issue again with get_issue, merge your change into its text and send description_version ${version}.`;
       return new ThrustqError(`Thrustq said no: ${said || 'conflict'}.${merge}${requestId}`, status);
     }
+    case 422:
+      if (error?.code === 'idempotency_key_reused') {
+        // A create names what the first call made: a retry with another text must not make it a second time unseen.
+        const next = error.resource_id
+          ? ` The first call with it made the item with id ${error.resource_id}. Look at it (get_issue for an issue, list_comments for a comment, list_labels for a label) before you do anything else: a new key makes a second one.`
+          : ' Make a new key for this one.';
+        return new ThrustqError(
+          `Nothing was changed: this idempotency_key was already used for a different call.${next}${requestId}`,
+          status,
+        );
+      }
+      return new ThrustqError(`Thrustq did not accept this request: ${said || 'unprocessable'}${requestId}`, status);
     case 429: {
       const wait =
         retryAfter && /^\d{1,5}$/.test(retryAfter)

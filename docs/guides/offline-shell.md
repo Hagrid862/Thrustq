@@ -14,7 +14,7 @@ The local copy keeps the app working through a connection drop. A **service work
 
 Nothing the API says is ever in a cache: the worker does not see `/api/*` at all (no `respondWith`), so a sync request fails offline exactly as before, and the sync indicator shows the offline state.
 
-The worker keeps at most 60 pages (the oldest go first) and the built files of the builds it has seen, in one cache named `thrustq-shell-<build>`.
+The worker keeps at most 60 pages (the oldest go first) and the built files it has seen, in a cache named `thrustq-shell-<build>`. A page is replaced only once the new one is stored, so a full disk leaves the old one. The cache is only a help: when CacheStorage fails, requests go to the network as without a worker.
 
 ## The first visit
 
@@ -34,8 +34,9 @@ What a kept page holds: the rendered shell of the address (the workspace slug, t
 
 - `/sw.js` is a route (`app/sw.js/route.ts`), not a file in `public/`: its text carries the build's ID (`.next/BUILD_ID`), so the browser, which compares the script byte for byte, sees a new worker with each build. It is sent `Cache-Control: no-cache` and registered with `updateViaCache: 'none'`.
 - The new worker calls `skipWaiting()` at install and, at activation, **deletes every `thrustq-shell-*` cache but its own** (no other cache) and claims the open pages. The cache of a build holds that build's pages and files together.
+- The new cache starts empty, and the first load after a deploy went through the old worker. So a page whose worker is replaced (`controllerchange`) **tells the new one what it told the old one** (`lib/offline/register.ts`), and the worker keeps the page together with the files its HTML names, also when the tab still runs the old build. No page of the old build is ever served offline after the new worker took over: its code must not meet a local database the new build may have upgraded. A connection that drops before the page is kept leaves no offline page until the next online load.
 - An online load always reaches the server (network first), so after a deploy **the next online load uses the new build**; the kept pages are replaced as they are visited.
-- Offline, the old build is what is shown. When the connection returns, the first sync with the old code gets the answer of ADR 0002: the server supports the current and the previous protocol version, and an older client gets `upgrade_required`, on which the web **reloads once** (`lib/sync/upgrade.ts`). That reload is a navigation, the network answers it, and it brings the new build. It cannot be answered from the cache, because the cache is used only when the network fails. So an old shell never keeps syncing with a newer API than ADR 0002 allows.
+- Offline, the old build is what is shown until the new worker takes over. When the connection returns, the first sync with the old code gets the answer of ADR 0002: the server supports the current and the previous protocol version, and an older client gets `upgrade_required`, on which the web **reloads once** (`lib/sync/upgrade.ts`). That reload is a navigation, the network answers it, and it brings the new build. It cannot be answered from the cache, because the cache is used only when the network fails. So an old shell never keeps syncing with a newer API than ADR 0002 allows.
 
 ## Sign-out
 
@@ -45,7 +46,7 @@ What a kept page holds: the rendered shell of the address (the workspace slug, t
 
 - **Unit** (`lib/offline/*.test.ts`): which addresses are kept (and that the worker gets the reserved slugs as the addresses that are not a workspace; `lib/routes.test.ts` fails when a top-level page of `app/` is not reserved), network first and the fallback, headers of a kept page unchanged, no redirect, error or non-HTML page kept, the API and RSC requests not answered, the 60-page limit, the warm message, install and activation (old caches dropped, others kept), the script run alone in an empty scope (it must stay self-contained). `sign-out.test.ts` and `session-gate.test.tsx` cover the two call sites, `security-headers.test.ts` the matcher and the policy.
 - **E2E** (`apps/e2e/tests/offline-reload.spec.ts`, on the production images): a person on a loaded page goes offline, changes an issue, reloads and sees the list with the change, comes back online and the other person has it; a new tab opens a kept page offline, and an address never opened ends on the start page with its address and heading (the redirect, checked in Chromium); no answer of the API is in the cache; sign-out deletes the shell, and offline the address no longer opens; no Content Security Policy violation in any of them.
-- **Not tested end to end: a new deploy.** It needs two builds of the web image. The unit tests cover the parts (a new build has a new cache name, activation drops the old one, a page is never served from the cache while the network answers).
+- **Not tested end to end: a new deploy.** It needs two builds of the web image. The unit tests cover the parts (a new build has a new cache name, activation drops the old one, the replaced worker's pages tell the new one, a page is never served from the cache while the network answers).
 
 ## Adding to it
 

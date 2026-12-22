@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
 import {
@@ -10,12 +11,20 @@ import {
   openLocalDatabase,
   uuid7,
 } from '../local-db';
+import { LOCAL_SCHEMA_VERSION, storeDefinitions } from '../local-db/schema';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { useIssue, useStoreStatus } from '../store/hooks';
 import type { Store } from '../store/store';
 import { type ManualEnvironment, manualEnvironment } from './environment';
 import type { SyncLock } from './lock';
-import { SyncProvider, useCanEdit, useSyncEngine, useSyncIdentity, useSyncStatus } from './provider';
+import {
+  SyncProvider,
+  useCanEdit,
+  useLocalCopyProblem,
+  useSyncEngine,
+  useSyncIdentity,
+  useSyncStatus,
+} from './provider';
 import {
   discardConflictedCopy,
   openWorkspaceSync,
@@ -23,6 +32,7 @@ import {
   type SyncIdentity,
   writeIdentityHint,
 } from './start';
+import { HAND_OVER_EVENT } from './upgrade';
 
 const ISSUE = id('d1');
 const ana = { userId: ANA, workspaceId: WORKSPACE };
@@ -35,8 +45,10 @@ function Probe() {
   const sync = useSyncStatus();
   const canEdit = useCanEdit();
   const identity = useSyncIdentity();
+  const { problem } = useLocalCopyProblem();
   return (
     <>
+      <p data-testid="problem">{problem ?? 'none'}</p>
       <p data-testid="who">{identity ? identity.userId : 'nobody'}</p>
       <p>
         {status} {issue?.title ?? 'no issue'} {engine ? 'syncing' : 'no engine'}
@@ -142,6 +154,7 @@ function pendingIdentify() {
 }
 
 const navigate = vi.fn();
+const reload = vi.fn();
 const offline = () => new ApiRequestError('Network error', { code: 'network_error', status: 0 });
 const removed = () => new ApiRequestError('Not found', { code: 'not_found', status: 404 });
 const signedOut = () => new ApiRequestError('Sign in', { code: 'unauthorized', status: 401 });
@@ -157,6 +170,7 @@ describe('SyncProvider', () => {
     pushFailure = null;
     lock = freshLock();
     navigate.mockClear();
+    reload.mockClear();
   });
   afterEach(() => {
     cleanup();
@@ -165,11 +179,149 @@ describe('SyncProvider', () => {
 
   function renderProvider(identify: (slug: string) => Promise<SyncIdentity | null>) {
     return render(
-      <SyncProvider workspace="acme" identify={identify} open={open} environment={loop} navigate={navigate}>
+      <SyncProvider
+        workspace="acme"
+        identify={identify}
+        open={opening}
+        environment={loop}
+        navigate={navigate}
+        reload={reload}
+      >
         <Probe />
       </SyncProvider>,
     );
   }
+  let opening = open;
+  beforeEach(() => {
+    opening = open;
+  });
+  const problem = () => screen.getByTestId('problem').textContent;
+  const otherTab = () => `thrustq:${ANA}:${WORKSPACE}`;
+
+  it('says when the local copy cannot be opened, and tries again on a wake-up', async () => {
+    vi.stubGlobal('reportError', vi.fn());
+    let broken = true;
+    opening = async (identity, store, options) => {
+      if (broken) throw new DOMException('full', 'QuotaExceededError');
+      return open(identity, store, options);
+    };
+    renderProvider(async () => ana);
+    await waitFor(() => expect(problem()).toBe('unavailable'), slow);
+    expect(screen.getByText('loading no issue no engine')).toBeDefined();
+
+    loop.wake();
+    await sleep(50);
+    expect(problem()).toBe('unavailable');
+
+    broken = false;
+    loop.wake();
+    await waitFor(() => expect(screen.getByText('ready no issue syncing')).toBeDefined(), slow);
+    expect(problem()).toBe('none');
+  });
+
+  it('drops the copy from the screen when another tab deletes the database', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
+
+    await Dexie.delete(otherTab());
+    await waitFor(() => expect(problem()).toBe('deleted'), slow);
+    expect(screen.getByText('loading no issue no engine')).toBeDefined();
+    loop.wake();
+    await sleep(50);
+    expect(await listLocalDatabases()).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the delete is a sign-out in another tab', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
+
+    localStorage.setItem('thrustq:sign-out-pending', '1');
+    await Dexie.delete(otherTab());
+    await waitFor(() => expect(screen.getByText('loading no issue no engine')).toBeDefined(), slow);
+    expect(problem()).toBe('none');
+  });
+
+  it('stops and reloads when a newer build upgrades the database', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
+
+    const newer = new Dexie(otherTab());
+    newer.version(LOCAL_SCHEMA_VERSION + 1).stores({ newer: 'id' });
+    await newer.open();
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce(), slow);
+    expect(problem()).toBe('updated');
+    expect(screen.getByText('loading no issue no engine')).toBeDefined();
+    expect(stopped).toEqual([ana]);
+    newer.close();
+  });
+
+  it('works with a database a rolled back build left newer than the code', async () => {
+    const newer = new Dexie(otherTab());
+    newer.version(LOCAL_SCHEMA_VERSION + 1).stores(storeDefinitions());
+    await newer.open();
+    newer.close();
+    writeIdentityHint('acme', ana);
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready no issue syncing')).toBeDefined(), slow);
+    await sleep(50);
+    expect(problem()).toBe('none');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('asks for typed text while the queue still takes it, before an upgrade closes the database', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedLocalCopy();
+    let engine: ReturnType<typeof useSyncEngine> = null;
+    opening = async (identity, store, options) => {
+      const copy = await open(identity, store, options);
+      engine = copy.engine;
+      return copy;
+    };
+    renderProvider(async () => ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
+    const handOver = () => {
+      void engine
+        ?.mutate('issue.set_description', { issue_id: ISSUE, description: 'the last words', base_version: 0 })
+        .catch(() => {});
+    };
+    window.addEventListener(HAND_OVER_EVENT, handOver, { once: true });
+
+    const newer = new Dexie(otherTab());
+    newer.version(LOCAL_SCHEMA_VERSION + 1).stores(storeDefinitions());
+    await newer.open();
+    await waitFor(() => expect(problem()).toBe('updated'), slow);
+    // In the queue, or in its copy that the next page puts there (#566).
+    await waitFor(async () => {
+      const queued = JSON.stringify(await newer.table('queue').toArray()) + JSON.stringify({ ...localStorage });
+      expect(queued).toContain('the last words');
+    });
+    newer.close();
+  });
+
+  it('says it is offline while the server cannot be reached, and asks again by itself', async () => {
+    await seedLocalCopy();
+    writeIdentityHint('acme', ana);
+    const me = pendingIdentify();
+    renderProvider(me.identify);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 no engine')).toBeDefined());
+    me.fail(offline());
+    await waitFor(() => expect(screen.getByTestId('sync').textContent).toBe('offline 0 read-only'));
+
+    // No wake-up: the backoff's first delay is one second.
+    await waitFor(() => expect(me.calls).toBe(2), slow);
+    me.answer(ana);
+    await waitFor(() => expect(screen.getByText('ready Issue 1 syncing')).toBeDefined(), slow);
+  });
 
   it("shows the last person's local copy without waiting for the network, read-only and sending nothing", async () => {
     await seedLocalCopy();
@@ -390,6 +542,36 @@ describe('SyncProvider', () => {
     20_000,
   );
 
+  it('opens nothing more in a tab whose copy another tab deleted while both checked the session after a 409', async () => {
+    await seedLocalCopy();
+    const before = await anasCopy();
+    writeIdentityHint('acme', ana);
+    pushFailure = conflict();
+    // The second tab gets its 409 first, and its session check is still out when the first tab gets one.
+    const me = pendingIdentify();
+    const second = renderProvider(me.identify);
+    await waitFor(() => expect(me.calls).toBe(1));
+    me.answer(ana);
+    await waitFor(() => expect(me.calls).toBe(2), slow);
+
+    const first = renderProvider(async () => ana);
+    const inSecond = () => within(second.container).getByTestId('problem').textContent;
+    await waitFor(() => expect(inSecond()).toBe('deleted'), slow);
+    pushFailure = null;
+    await waitFor(() => expect(within(first.container).getByText(/\ssyncing$/)).toBeDefined(), slow);
+    const after = await anasCopy();
+    expect(after.clientId).not.toBe(before.clientId);
+    const opens = opened.length;
+
+    me.answer(ana);
+    await sleep(200);
+    expect(opened).toHaveLength(opens);
+    expect(inSecond()).toBe('deleted');
+    expect(within(second.container).getByText('loading no issue no engine')).toBeDefined();
+    expect(within(first.container).getByTestId('problem').textContent).toBe('none');
+    expect(await anasCopy()).toEqual(after);
+  }, 20_000);
+
   it('leaves a database another tab already replaced', async () => {
     await seedLocalCopy();
     const before = await anasCopy();
@@ -462,5 +644,6 @@ describe('SyncProvider', () => {
     renderProvider(identify);
     expect(screen.getByText('loading no issue no engine')).toBeDefined();
     expect(identify).not.toHaveBeenCalled();
+    expect(problem()).toBe('unavailable');
   });
 });

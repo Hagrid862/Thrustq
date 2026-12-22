@@ -23,6 +23,7 @@ import { PermissionService } from '../permission/permission.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createTeam, createWorkspace, createWorkspaceMember } from '../test/factories.js';
 import { WebhookService } from './webhook.service.js';
+import { WebhookDelivery } from './webhook-delivery.service.js';
 import { decryptWebhookSecret, deriveWebhookSecretKey } from './webhook-secret.js';
 
 // #440 through the real endpoints: owners only, the secret shown once, the url rules, the team, the stored form.
@@ -216,10 +217,13 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
 
     it('takes https only in production, http://localhost included', async () => {
       const w = await setup();
-      const production = new WebhookService(app.get(Database), app.get(PermissionService), key, {
-        ...config,
-        NODE_ENV: 'production',
-      });
+      const production = new WebhookService(
+        app.get(Database),
+        app.get(PermissionService),
+        app.get(WebhookDelivery),
+        key,
+        { ...config, NODE_ENV: 'production' },
+      );
       await expect(
         production.create(w.owner, { url: 'http://localhost:4000/hook', events: ['issue.created'] }),
       ).rejects.toMatchObject({

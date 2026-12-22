@@ -3,10 +3,11 @@
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { useIssueEditing } from '../lib/issue/use-archived';
 import { useDescriptionDraft } from '../lib/issue/use-description-draft';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { safeReportError } from '../lib/report-error';
 import { useSyncEngine } from '../lib/sync/provider';
+import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { IssueDescriptionConflict } from './issue-description-conflict';
 import { MarkdownEditor } from './markdown-editor';
@@ -41,13 +42,16 @@ type Session = { base: number; saved: string };
  * A region with its own heading, so the headings inside the Markdown start at `h3`.
  */
 export function IssueDescription({ issue }: Props) {
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issue.id);
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(issue.id);
   const mentionPeople = useIssueMentionPeople(issue.id);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
+  /** A key left the field: focus goes to the button that opens it again, not to the page. */
+  const refocus = useRef(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const session = useRef<Session>({ base: issue.description_version, saved: issue.description });
   /** The newest state the handlers below read: they run from timers and listeners that outlive a render. */
   const live = useRef({ editing, text });
@@ -76,6 +80,7 @@ export function IssueDescription({ issue }: Props) {
 
   const start = () => {
     if (!canEdit) return;
+    refocus.current = false;
     const shown = engine?.getDraft(issue.id)?.text ?? issue.description;
     session.current = { base: issue.description_version, saved: shown };
     setText(shown);
@@ -102,8 +107,15 @@ export function IssueDescription({ issue }: Props) {
     element.setSelectionRange(element.value.length, element.value.length);
   }, [editing]);
 
+  // Out of the field by `⌘Enter` or `Esc`: without this the next `Tab` would start at "Skip to content".
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    refocus.current = false;
+    opener.current?.focus();
+  }, [editing]);
+
   // The page hides or goes while the person is in the field: what they typed is handed over now, not lost with the
-  // timer. The same when the description leaves the page (navigation).
+  // timer. The same when the description leaves the page (navigation), and before an upgrade closes the engine (#580).
   useEffect(() => {
     const flush = () => {
       if (live.current.editing) persist(live.current.text);
@@ -113,9 +125,11 @@ export function IssueDescription({ issue }: Props) {
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', flush);
+    window.addEventListener(HAND_OVER_EVENT, flush);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', flush);
+      window.removeEventListener(HAND_OVER_EVENT, flush);
       flush();
     };
   }, [persist]);
@@ -160,6 +174,11 @@ export function IssueDescription({ issue }: Props) {
           idleDelay={1000}
           onSubmit={() => {
             persist(live.current.text);
+            refocus.current = true;
+            field.current?.blur();
+          }}
+          onEscape={() => {
+            refocus.current = true;
             field.current?.blur();
           }}
           onBlur={leave}
@@ -171,6 +190,7 @@ export function IssueDescription({ issue }: Props) {
       ) : empty ? (
         canEdit ? (
           <button
+            ref={opener}
             type="button"
             onClick={start}
             className="block w-full rounded-6 px-8 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
@@ -189,6 +209,7 @@ export function IssueDescription({ issue }: Props) {
           </MentionMarkdown>
           {canEdit && (
             <button
+              ref={opener}
               type="button"
               onClick={start}
               className="sr-only focus-visible:not-sr-only focus-visible:mt-8 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-4 focus-visible:text-body focus-visible:text-text-secondary"

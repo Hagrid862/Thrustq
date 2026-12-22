@@ -12,6 +12,7 @@ import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { DraftStore } from '../lib/sync/drafts';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { IssueDescription } from './issue-description';
 import { fakeEngine } from './issue-picker-testing';
 
@@ -193,6 +194,23 @@ describe('IssueDescription', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
     });
 
+    it.each(['{Control>}{Enter}{/Control}', '{Escape}'])(
+      'moves focus to "Edit description" after %s, not to the page',
+      async (key) => {
+        const { user } = setup();
+        await open(user);
+        await user.type(field(), `Done${key}`);
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit description' }));
+      },
+    );
+
+    it('moves focus back to the placeholder when the field is left empty', async () => {
+      const { user } = setup();
+      await open(user);
+      await user.keyboard('{Escape}');
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add a description…' }));
+    });
+
     it('keeps the text and saves it on Esc', async () => {
       const { user, mutate } = setup();
       await open(user);
@@ -262,6 +280,20 @@ describe('IssueDescription', () => {
         base_version: 3,
       });
       expect(store.row('issue', ISSUE)).toBeDefined();
+    });
+
+    it('hands the text over before an upgrade closes the engine', async () => {
+      const { user, mutate } = setup();
+      await open(user);
+      await user.type(field(), 'Last words');
+      act(() => {
+        window.dispatchEvent(new Event(HAND_OVER_EVENT));
+      });
+      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
+        issue_id: ISSUE,
+        description: 'Last words',
+        base_version: 3,
+      });
     });
 
     it('hands the text over when the description leaves the page', async () => {

@@ -1,6 +1,6 @@
 # Sync test vectors
 
-Shared test cases for the [sync protocol](../../../docs/architecture/sync-protocol.md#test-vectors). The server tests run them against the API; the web client and the Swift client run them against their own sync engine. Same files everywhere, so the implementations can't drift apart (ADR 0002, Testing).
+Shared test cases for the [sync protocol](../../../docs/architecture/sync-protocol.md#test-vectors). The server tests run them against the API; the web client runs them against its own sync engine, and the later Swift client will do the same. Same files everywhere, so the implementations can't drift apart (ADR 0002, Testing).
 
 Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.ts`](../src/sync/vectors.ts), and `checkSyncVector` checks that its steps fit together. A unit test runs both on every file here. TypeScript code reads them as `@thrustq/shared/sync-vectors/<name>.json`.
 
@@ -30,6 +30,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `22-notification-mark-all-read.json` | Mark all as read leaves the rows the Inbox hides (in-app off) unread, on the client and the server, until the switch is on (#491)                   |
 | `23-shared-views.json`               | A saved view shared with its team: share, unshare, leaving the team purges, a person outside the team or the project never receives it (#444)       |
 | `24-group-collapse.json`             | Collapsed list groups: only the person's own rows, two browsers keep both groups, the same value is a no-op, the person is never an argument (#449) |
+| `25-display-name.json`               | A person sets and changes their own display name and everyone in the workspace receives it; the same name is a no-op, nobody sets another's (#585)  |
 
 ## Format
 

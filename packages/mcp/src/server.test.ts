@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ThrustqError } from './api.js';
 import { createThrustqServer } from './server.js';
 import {
-  CANARY,
   at,
+  CANARY,
   comment,
   connect,
   dataOf,

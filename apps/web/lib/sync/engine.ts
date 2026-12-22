@@ -45,6 +45,7 @@ import {
   forgetUsedDraft,
   getResultMark,
   getSyncState,
+  holdsComment,
   journalDraft,
   journaledDraft,
   journalMutation,
@@ -414,6 +415,14 @@ export class SyncEngine {
     if (!this.closed) this.stopWatchingDrafts = watchDrafts(this.db, (drafts) => this.draftStore.merge(drafts));
     this.status.update({ hasCopy: state.cursor !== null });
     await this.refreshPending();
+  }
+
+  /**
+   * Whether this device still holds a comment, whichever tab posted it: the store has only what this tab has read. A
+   * closed engine can't ask, and answers that it does, so nothing is taken for refused.
+   */
+  holdsComment(commentId: string): Promise<boolean> {
+    return this.closed ? Promise.resolve(true) : holdsComment(this.db, commentId);
   }
 
   /** The description draft of an issue (a save the server refused, ADR 0002), or `undefined`. */

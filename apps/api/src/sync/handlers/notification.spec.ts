@@ -1,8 +1,13 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { type MutationEnvelope, type MutationResultEntry, pushResponseSchema } from '@thrustq/shared';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import {
+  type MutationEnvelope,
+  type MutationResultEntry,
+  pullResponseSchema,
+  pushResponseSchema,
+} from '@thrustq/shared';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
@@ -18,6 +23,7 @@ import {
   notification,
   notificationPreference,
   project,
+  workspaceCounter,
 } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
@@ -91,6 +97,45 @@ describe.runIf(hasTestDatabase)('notification mutations', () => {
     (await database.db.select().from(notification).where(eq(notification.id, id)))[0];
   const note = (issueId: string, userId: string) =>
     createNotification(database.db, { issueId, userId, actorId: owner(), type: 'commented' });
+
+  /** A pull that must answer `changes`. */
+  const pullAs = async (userId: string, cursor: string | null, held: { teams: string[]; projects: string[] }) => {
+    const response = await request(app.getHttpServer())
+      .post('/api/sync/pull')
+      .set(TEST_USER_HEADER, userId)
+      .send({ protocol_version: 1, workspace_id: fixture.workspace.id, cursor, held })
+      .expect(200);
+    const answer = pullResponseSchema.parse(response.body);
+    if (answer.type !== 'changes') throw new Error(`expected changes, got ${JSON.stringify(answer)}`);
+    return answer;
+  };
+
+  /**
+   * Holds the change counter while the pushes start one by one, each stopping at it with its writes made and nothing
+   * committed. They then commit in that order.
+   */
+  const inTurn = async (...pushes: (() => Promise<MutationResultEntry>)[]) => {
+    const running: Promise<MutationResultEntry>[] = [];
+    await database.db.transaction(async (tx) => {
+      await tx
+        .select()
+        .from(workspaceCounter)
+        .where(eq(workspaceCounter.workspaceId, fixture.workspace.id))
+        .for('update');
+      for (const push of pushes) {
+        running.push(push());
+        await expect
+          .poll(async () => {
+            const { rows } = await database.db.execute(
+              sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+            );
+            return rows.length;
+          })
+          .toBe(running.length);
+      }
+    });
+    for (const result of await Promise.all(running)) expect(result).toMatchObject({ status: 'applied' });
+  };
 
   describe('notification.mark_read and notification.mark_unread', () => {
     it('set and clear read_at on the person’s own notification, one upsert each, for that person’s devices only', async () => {
@@ -233,6 +278,24 @@ describe.runIf(hasTestDatabase)('notification mutations', () => {
         .where(and(eq(change.workspaceId, workspaceId), eq(change.entity, 'notification'), eq(change.userId, person)));
       expect(logged).toHaveLength(COUNT);
     }, 60_000);
+
+    it('writes the new scope when the issue moves while it runs, so the next pull is not a reset', async () => {
+      const moving = await createIssue(database.db, { projectId: fixture.public.project.id });
+      const row = await note(moving.id, ben());
+      const first = await pullAs(ben(), null, { teams: [], projects: [] });
+      const held = { teams: first.bootstrap.teams, projects: first.bootstrap.projects };
+
+      // The move stops before it can write its changes, and "mark all read" runs while it is not committed.
+      await inTurn(
+        () => run(owner(), 'issue.move', { issue_id: moving.id, project_id: fixture.private.project.id }),
+        () => run(ben(), 'notification.mark_all_read', {}),
+      );
+
+      expect((await noteOf(row.id))?.readAt).toBeInstanceOf(Date);
+      expect((await changesOf(row.id)).at(-1)).toMatchObject({ projectId: fixture.private.project.id });
+      const answer = await pullAs(ben(), first.cursor, held);
+      expect(answer.changes).toContainEqual(expect.objectContaining({ entity: 'notification', id: row.id }));
+    });
 
     it('leaves unread the rows of a type whose in-app switch is off (the Inbox hides them; the email digest needs them unread), #491', async () => {
       const person = (await createTeamMember(database.db, { teamId: fixture.team.id })).userId;

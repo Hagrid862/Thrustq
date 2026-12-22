@@ -19,6 +19,7 @@ export {
   type UsedDraft,
   watchDrafts,
 } from './drafts';
+export { holdsComment } from './held';
 export {
   clearJournals,
   forgetDraft,

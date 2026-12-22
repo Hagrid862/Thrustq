@@ -1,4 +1,7 @@
+import { syncEntities } from '@thrustq/shared';
 import type { Db } from '../database/database.js';
+import { changes } from '../sync/change-writer.js';
+import { syncTableOf } from '../sync/sync-rows.js';
 import {
   createComment,
   createIssue,
@@ -39,9 +42,26 @@ export interface Cast {
 }
 
 /**
+ * The change of every row the factories made, as the mutations that make rows in the running app write it: the pull
+ * reads the log to know whether a client may hold a row that is gone (sync-protocol.md, decision 55).
+ */
+async function logEverything(db: Db): Promise<void> {
+  await db.transaction(async (tx) => {
+    for (const entity of syncEntities) {
+      const rows = (await tx.select().from(syncTableOf(entity))) as { id: string }[];
+      await changes.upsert(
+        tx,
+        entity,
+        rows.map((row) => row.id),
+      );
+    }
+  });
+}
+
+/**
  * A workspace of 2 owners and 5 members, 2 or 3 teams of random members, each with its Triage project and one or two
  * more (public or private, with random project members), a few issues, comments and labels, and the decoy workspace.
- * Made with the factories, so there are no changes in the log yet: every first pull is a snapshot.
+ * Made with the factories and then logged (`logEverything`). A first pull is a snapshot, so it reads none of the log.
  */
 export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   const workspace = await createWorkspace(db);
@@ -110,6 +130,7 @@ export async function buildWorkspace(db: Db, rng: Random): Promise<Cast> {
   });
   const otherComment = await createComment(db, { issueId: otherIssue.id, authorId: otherOwner.userId });
   const otherLabel = await createLabel(db, { workspaceId: other.id });
+  await logEverything(db);
   return {
     workspaceId,
     decoy: {
@@ -647,7 +668,7 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
       return userId ? { name: 'workspace_member.remove', args: { user_id: userId } } : null;
     },
   ],
-  [1, (p) => ({ name: 'workspace.rename', args: { name: `Workspace ${p.rng.hex(4)}` } })],
+  [2, (p) => ({ name: 'workspace.rename', args: { name: `Workspace ${p.rng.hex(4)}` } })],
 ];
 
 /** Things that name rows of another workspace, or are not valid at all. None may ever be applied. */
@@ -722,6 +743,60 @@ const mustReject = (entries: typeof hostileMakers): typeof hostileMakers =>
       return made ? { ...made, mustReject: true } : null;
     },
   ]);
+
+/** The plans of one "out and back" sequence (#577). */
+export interface Away {
+  /** The person whose copy holds the rows before they are removed. */
+  readonly viewer: string;
+  /** Adds rows under the issue: a comment, a label, a relation, the person as assignee. */
+  readonly setUp: readonly Planned[];
+  readonly leave: Planned;
+  /** Removes rows while the issue is out of the person's sight. The move itself removes the assignment. */
+  readonly strip: readonly Planned[];
+  readonly back: Planned;
+}
+
+/**
+ * An issue goes to a project a person can't see, loses rows there and comes back: a sequence single random plans
+ * almost never make. An owner does all of it. Null when the workspace has no such person, issue and pair of projects.
+ */
+export function planAway(rng: Random, world: World, workspaceId: string, decoy: Decoy): Away | null {
+  const p = new Planner(rng, world, workspaceId, decoy);
+  const owner = rng.maybePick(p.owners);
+  const viewer = rng.maybePick(p.members.filter((userId) => !p.owners.includes(userId)));
+  if (!owner || !viewer) return null;
+  const open = p.projects().filter((row) => row.archived_at === null);
+  const hidden = rng.maybePick(open.filter((row) => !p.sees(viewer).has(row.id)));
+  const own = p.issues().filter((row) => p.sees(viewer).has(row.project_id));
+  const issue = rng.maybePick(own.filter((row) => open.some((project) => project.id === row.project_id)));
+  if (!hidden || !issue) return null;
+
+  const by = (name: string, args: Record<string, unknown>): Planned => ({ userId: owner, name, args });
+  const ofIssue = { issue_id: issue.id };
+  const comment = rng.uuid7();
+  const label = rng.pick(p.labels()).id;
+  const other = rng.maybePick(own.filter((row) => row.id !== issue.id));
+  const relation = other && { ...ofIssue, related_issue_id: other.id, type: rng.pick(RELATION_TYPES) };
+  return {
+    viewer,
+    setUp: [
+      by('comment.create', { ...ofIssue, id: comment, body: `Comment ${rng.hex(6)}` }),
+      by('issue.add_label', { ...ofIssue, label_id: label }),
+      ...(relation ? [by('issue_relation.add', relation)] : []),
+      by('issue.set_assignee', { ...ofIssue, assignee_id: viewer }),
+    ],
+    leave: by('issue.move', { ...ofIssue, project_id: hidden.id }),
+    strip: rng.subset(
+      [
+        by('comment.delete', { comment_id: comment }),
+        by('issue.remove_label', { ...ofIssue, label_id: label }),
+        ...(relation ? [by('issue_relation.remove', relation)] : []),
+      ],
+      0.8,
+    ),
+    back: by('issue.move', { ...ofIssue, project_id: issue.project_id }),
+  };
+}
 
 /**
  * The next mutation, or null when nothing fits (an empty workspace). `pinned` makes it the same person's, for a batch

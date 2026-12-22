@@ -408,6 +408,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'api_token USING btree (expires_at)',
         'api_token USING btree (user_id)',
         'assignment_marker USING btree (user_id) WHERE (assignment_seen_at IS NULL)',
+        'change USING btree (workspace_id, entity, entity_id, seq)',
         'client_mutation_result USING btree (created_at)',
         'comment USING btree (issue_id, created_at)',
         'cycle USING btree (team_id, starts_on)',

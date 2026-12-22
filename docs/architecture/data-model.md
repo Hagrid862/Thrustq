@@ -2,7 +2,7 @@
 
 > Issue: [#59 Write the data model and permission rule](https://github.com/Hagrid862/Thrustq/issues/59) · Parent: [#47 Build foundations](https://github.com/Hagrid862/Thrustq/issues/47) · Builds on: [MVP scope](../product/mvp-scope.md) (D1–D26), [glossary](../product/glossary.md), [ADR 0001](decisions/0001-native-apps-approach.md), [ADR 0002](decisions/0002-offline-and-sync-model.md), [ADR 0003](decisions/0003-backend-and-database.md)
 >
-> **Status:** proposed, for review. The basis for the Drizzle schema ([#62](https://github.com/Hagrid862/Thrustq/issues/62), [#63](https://github.com/Hagrid862/Thrustq/issues/63)), the visibility query and permission service ([#64](https://github.com/Hagrid862/Thrustq/issues/64)) and the sync protocol spec ([#150](https://github.com/Hagrid862/Thrustq/issues/150)).
+> **Status:** implemented. The basis for the Drizzle schema ([#62](https://github.com/Hagrid862/Thrustq/issues/62), [#63](https://github.com/Hagrid862/Thrustq/issues/63)), the visibility query and permission service ([#64](https://github.com/Hagrid862/Thrustq/issues/64)) and the sync protocol spec ([#150](https://github.com/Hagrid862/Thrustq/issues/150)).
 
 Every table of the MVP, the one permission rule as SQL, the read paths that must use it, the sync scopes and the named mutations. Words follow the [glossary](../product/glossary.md). Where the earlier documents left something open, this document decides it, and lists it under [Decisions made here](#decisions-made-here).
 
@@ -97,7 +97,7 @@ A person's account (glossary: person). Not tied to a workspace, so one person ca
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `email` | `text` | U. Lowercased |
-| `name` | `text` | Null. Display name. The UI falls back to the email when it's null |
+| `name` | `text` | Null. Display name. The UI falls back to the email when it's null. The person sets it with `user.set_name` (#585) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Created at the first successful sign-in of an email that may sign in (allowlisted, first user, or holding a valid invitation). Never deleted in the MVP. At sign-in, "first user" means no `user` row exists yet; new users are created one at a time (an advisory lock in the confirmation), so only one person can be it. Creating a workspace (D17) then checks that no workspace exists.
@@ -307,7 +307,7 @@ Index `(issue_id, created_at)`. Only the author edits or deletes. **Delete remov
 
 #### `activity_event`
 
-The issue's Activity: one row per change, never edited (glossary N4). Recorded from day one, shown later (Should).
+The issue's Activity: one row per change, never edited (glossary N4). Recorded from day one and shown on the issue page.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -498,7 +498,7 @@ Whether one person closed (`true`) or opened (`false`) the group of one issue st
 | --- | --- | --- |
 | `id` | `uuid` | PK. Made by the server |
 | `workspace_id` | `uuid` | FK `workspace`. Every change names a workspace, so the row is per workspace; with one workspace per person (D13) it is the account's setting |
-| `user_id` | `uuid` | FK `user`, `ON DELETE RESTRICT` like every other table (the design note said cascade) |
+| `user_id` | `uuid` | FK `user`, `ON DELETE RESTRICT` (the design note said cascade) |
 | `status` | `text` | A value of `issueStatusSchema`. Check |
 | `collapsed` | `boolean` | |
 
@@ -582,6 +582,10 @@ A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roa
 | `disabled_reason` | `text` | Null. At most 500 characters; only on a disabled webhook (check). Written by the server when it turns a webhook off (P12, P13: #443): the creator is no longer an owner, the secret can't be read, or 20 events in a row failed every attempt. Turning a webhook on clears it, and a pause by an owner leaves it null |
 | `change_seq` | `bigint` | Null. The delivery's cursor (#443, migration 0023): the `seq` of the last `change` of the workspace it has read, so it reads what is after it. Set to the workspace's current `seq` when the webhook is made and when it is turned back on, so it never replays history. Null only on a row from before delivery existed: the first run starts it at the current `seq`. At least 0 (check) |
 | `consecutive_failures` | `integer` | Default 0. Events in a row that failed every attempt (#443). An event that is delivered sets it to 0; at 20 the server turns the webhook off. At least 0 (check) |
+| `held_until` | `timestamptz` | Null. The receiver answered `429` (#584, migration 0029): no scheduled attempt is made before it |
+| `limited_since` | `timestamptz` | Null. The first `429` since the last other answer. After 24 hours of it a `429` is a failed attempt. Cleared too when nothing scheduled waits |
+| `sending_until` | `timestamptz` | Null. A request is being made until then, so no other API instance sends for this webhook. Cleared after the request; runs out by itself if the process dies |
+| `slow` | `boolean` | Default `false`. The last request took 2 seconds or more, so the webhook takes one of the lanes of the slow ones |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Index `(workspace_id, created_at)`.
@@ -591,13 +595,14 @@ Index `(workspace_id, created_at)`.
 
 #### `webhook_delivery`
 
-One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)) and listed by the settings page of #446 ([the log](../guides/api.md#the-delivery-log-the-test-event-and-redelivery)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
+One attempt to deliver one event to one webhook. Made by #440, written and read by the delivery of #443 ([the guide](../guides/webhooks.md#retries)) and listed by the settings page of #446 ([the log](../guides/api.md#the-delivery-log-the-test-event-and-redelivery)). Not synced. A row is made for each attempt when it is **scheduled** (`next_attempt_at` set), and filled in when the attempt is made (then `next_attempt_at` is null). A `429` keeps the same row and its `next_attempt_at`; the webhook's `held_until` keeps it back (#584). A failed attempt schedules the next one as a new row; an attempt that sends nothing (the creator can't see the issue, the comment is gone, the webhook is off) ends with `error` `skipped:…` and no next row. The `event_id` is the id of the Activity entry the event comes from.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `webhook_id` | `uuid` | FK `webhook`, `ON DELETE CASCADE` |
 | `event_id` | `uuid` | The id of the event, the same for every attempt of it (what the receiver deduplicates on) |
+| `event_seq` | `bigint` | Null. The event's `seq` in the workspace's change log, sent as `seq` (#584, migration 0029). Null for `ping` and on a row from before the column |
 | `event_type` | `text` | One of the six events, or `ping`, the test event of #446 (check, migration 0025) |
 | `origin` | `text` | Default `schedule`. `schedule` (the change log, with its retries), `redeliver` or `ping` (an owner asked, #446): only `schedule` is retried and counts toward the failures in a row (check, migration 0025) |
 | `attempt` | `integer` | 1 for the first try (check `>= 1`). U `(webhook_id, event_id, attempt)` |
@@ -707,6 +712,8 @@ Idempotency for push (ADR 0002): a retried mutation gets its stored result.
 
 PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). Rejected mutations are stored too, so a retry is rejected the same way. Rows older than 30 days are deleted by the cleanup job.
 
+The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one row here per `Idempotency-Key` of a person (#581): `name` `api.request`, `outcome` `applied`, `result` `{ target, body }` (SHA-256 hashes), and a `mutation_id` derived from the person and the key, shaped like a UUID v7. It is what refuses the same key for another request. It is written in the transaction of the mutation, so it exists only if a result of the request is stored.
+
 ### Deletion
 
 | What | How |
@@ -812,7 +819,7 @@ Every path below filters with `visible_project` (and `visible_team` for team row
 | Sync bootstrap and purge | Bootstrap sends visible projects and teams in full. Purge lists those the client holds that are no longer visible |
 | Issue by URL (`/{workspace}/issue/WEB-42` and the UUID URL) | The issue's current project |
 | Old-ID redirect (alias resolution) | The issue's **current** project, not the alias's project |
-| Search API, if the server searches | Issues and aliases by the issue's current project |
+| Search API (`GET /api/workspaces/{workspaceId}/search`) | Issues and aliases by the issue's current project |
 | Comments and Activity | The parent issue's project. `activity_event_ref` also by its own `project_id` |
 | My issues and the "new" marker count | The issue's project, besides `assignee_id` / `user_id` = the person |
 | Assignee candidates | People for whom `visible_project` has the project |
@@ -909,6 +916,12 @@ All offline, and all about the person's own rows only: another person's notifica
 | `notification_preference.set` | `type`, `in_app` and/or `email` (at least one) | yes | A switch left out keeps its value, which with no row is the default of P11 |
 | `preference.set_group_collapsed` | `status`, `collapsed` | yes | One group of the person's lists, for every list. The same value again is a no-op. The person is never an argument (strict) |
 
+### Your own account: any member, online
+
+| Mutation | Arguments | Notes |
+| --- | --- | --- |
+| `user.set_name` | `name` | The person's own display name: 1 to 80 characters on one line, with at least one visible character (no control or direction characters). The person is the one who pushes, never an argument (strict). Written to every workspace the person is or was a member of ([sync scopes](#sync-scopes)). The same name is a no-op. The name can be changed, not removed |
+
 ### Workspace, teams, projects, members: owners only, all online
 
 | Mutation | Arguments | Notes |
@@ -943,6 +956,9 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Accept invitation | The invitee | `invitation`, memberships |
 | Impact of a team removal (F15 confirm, dry run of `team_member.remove`) | Owners | Nothing: the removal runs in a transaction that is rolled back, and the same D9 rule counts what it would unassign |
 | Impact of an access change (F5 confirm, dry run of `project.set_access`) | Owners | Nothing: the change runs in a transaction that is rolled back, and the same D9 rule counts who would lose access and what it would unassign. `POST` with the mutation's arguments, because the "who stays" list can hold 500 ids |
+| Make, list, revoke API tokens (#404) | Signed in, browser session only | `api_token` |
+| Manage webhooks (#440, #446) | Owners, browser session only | `webhook`, `webhook_delivery` |
+| One-click unsubscribe (#445) | Anyone with a signed link | `notification_preference` |
 
 ## Rules that span tables
 
@@ -991,7 +1007,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
 ## Decisions made here
 
-Open points the earlier documents left, decided for the MVP. Each is cheap to change before #62 lands.
+Open points the earlier documents left, decided for the MVP.
 
 1. **Every synced table has a UUID `id`**, also join tables, so the change log and the client store name rows the same way. Natural keys are unique constraints.
 2. **Enums are `text` with a check**, not PostgreSQL enum types, so migrations stay expand, then contract.

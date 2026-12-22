@@ -9,17 +9,19 @@ import {
   issueRelationKeyFromSide,
   type LabelRef,
   type MutationName,
+  type PushRequest,
   SYNC_PROTOCOL_VERSION,
   type UpdateIssueBody,
 } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import type { RequestUser } from '../actor/actor-resolver.js';
-import { Database } from '../database/database.js';
+import { IdempotencyKeyReusedException, noteRefusedWrite } from '../common/errors.js';
+import { Database, type Transaction } from '../database/database.js';
 import { clientMutationResult, label } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { PushService } from '../sync/push.service.js';
-import { apiClientId, RequestIds } from './idempotency.js';
+import { apiClientId, type Fingerprint, fingerprint, RequestIds } from './idempotency.js';
 import { IssueReader } from './issue-reader.service.js';
 import { rejectionToError } from './rejections.js';
 
@@ -28,6 +30,9 @@ export interface Written<T> {
   readonly value: T;
   readonly replayed: boolean;
 }
+
+/** Takes the request's `Idempotency-Key` in the transaction of a mutation, or refuses it (`claim`). */
+type Claim = ((tx: Transaction) => Promise<void>) | undefined;
 
 /** Writes one API token may make: per token, over every write route (#405: "per-token rate limit for writes"). */
 export const API_WRITE_LIMIT: RateLimit = {
@@ -67,7 +72,11 @@ const FIELDS: readonly {
  *
  * One mutation per transaction and per call, never several handlers in one transaction (the change log's counter lock
  * and the handlers' lock order are written for one). So a `PATCH` of several fields is applied field by field and stops
- * at the first rejection: the fields before it stay changed, and the answer says which one failed.
+ * at the first rejection: the fields before it stay changed, and the answer says which were changed and which failed.
+ *
+ * A request with an `Idempotency-Key` claims the key for its target and body in the transaction of its mutations
+ * (`claim`): the same key for another request is a 422 and writes nothing, and a request that failed before anything
+ * was stored leaves the key free.
  */
 @Injectable()
 export class IssueWriter {
@@ -105,7 +114,13 @@ export class IssueWriter {
       parent_id: body.parent_id,
       cycle_id: body.cycle_id,
     };
-    const replayed = await this.run(user, workspaceId, ids, 'issue.create', 'issue.create', args);
+    // A label list is a set: its order does not make another request.
+    const print = fingerprint(['issue.create', workspaceId], {
+      ...body,
+      label_ids: body.label_ids && [...body.label_ids].sort(),
+    });
+    const claim = this.claim(user, ids, print, { part: 'issue.create', id });
+    const replayed = await this.run(user, workspaceId, ids, 'issue.create', 'issue.create', args, claim);
     return { value: await this.reader.issueNow(user.userId, id, workspaceId), replayed };
   }
 
@@ -120,7 +135,8 @@ export class IssueWriter {
     await this.permissions.assertMember(this.database.db, { userId: user.userId, workspaceId });
     const ids = new RequestIds(user.userId, key);
     const id = ids.row('label');
-    const replayed = await this.run(user, workspaceId, ids, 'label.create', 'label.create', { id, ...body });
+    const claim = this.claim(user, ids, fingerprint(['label.create', workspaceId], body), { part: 'label.create', id });
+    const replayed = await this.run(user, workspaceId, ids, 'label.create', 'label.create', { id, ...body }, claim);
     const [row] = await this.database.db
       .select({ id: label.id, name: label.name, color: label.color })
       .from(label)
@@ -140,13 +156,31 @@ export class IssueWriter {
     await this.limit(user);
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
+    const claim = this.claim(user, ids, fingerprint(['issue.update', found.id], body));
     let replayed = true;
+    const applied: string[] = [];
     for (const { field, name, args } of FIELDS) {
       if (body[field] === undefined) continue;
-      const again = await this.run(user, found.workspaceId, ids, name, name, { issue_id: found.id, ...args(body) });
-      replayed = replayed && again;
+      try {
+        const mutation = { issue_id: found.id, ...args(body) };
+        const again = await this.run(user, found.workspaceId, ids, name, name, mutation, claim);
+        replayed = replayed && again;
+      } catch (error) {
+        // A reused key refuses the request as a whole, before any field.
+        if (error instanceof Error && !(error instanceof IdempotencyKeyReusedException)) {
+          noteRefusedWrite(error, { applied_fields: applied, failed_field: field });
+        }
+        throw error;
+      }
+      applied.push(field);
     }
-    return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
+    try {
+      return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
+    } catch (error) {
+      // Every field is changed, only reading the answer failed: the error still says so.
+      if (error instanceof Error) noteRefusedWrite(error, { applied_fields: applied });
+      throw error;
+    }
   }
 
   /** `POST /api/issues/{idOrKey}/labels`: `issue.add_label`. */
@@ -183,11 +217,10 @@ export class IssueWriter {
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
     const id = ids.row('comment');
-    const replayed = await this.run(user, found.workspaceId, ids, 'comment.create', 'comment.create', {
-      id,
-      issue_id: found.id,
-      body: text,
-    });
+    const print = fingerprint(['comment.create', found.id], { body: text });
+    const claim = this.claim(user, ids, print, { part: 'comment.create', id });
+    const args = { id, issue_id: found.id, body: text };
+    const replayed = await this.run(user, found.workspaceId, ids, 'comment.create', 'comment.create', args, claim);
     return { value: await this.reader.commentNow(user.userId, found.workspaceId, id), replayed };
   }
 
@@ -206,9 +239,11 @@ export class IssueWriter {
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const other = await this.reader.locate(user.userId, body.related_issue, found.workspaceId);
     const ids = new RequestIds(user.userId, key);
-    const replayed = await this.run(user, found.workspaceId, ids, 'issue_relation.add', 'issue_relation.add', {
-      ...issueRelationKeyFromSide(body.type, found.id, other.id),
-    });
+    const print = fingerprint(['issue_relation.add', found.id], { type: body.type, related_issue: other.id });
+    const claim = this.claim(user, ids, print);
+    const args = { ...issueRelationKeyFromSide(body.type, found.id, other.id) };
+    const part = 'issue_relation.add';
+    const replayed = await this.run(user, found.workspaceId, ids, part, part, args, claim);
     return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
   }
 
@@ -228,13 +263,14 @@ export class IssueWriter {
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
     const part = 'issue_relation.remove';
+    const claim = this.claim(user, ids, fingerprint([part, found.id, relationId.toLowerCase()]));
     let args: Record<string, unknown> = {};
     if (!(await this.wasRun(user, ids, part))) {
       const relation = await this.reader.relationOf(user.userId, found, relationId);
       if (!relation) throw new NotFoundException();
       args = { ...relation };
     }
-    const replayed = await this.run(user, found.workspaceId, ids, part, 'issue_relation.remove', args);
+    const replayed = await this.run(user, found.workspaceId, ids, part, 'issue_relation.remove', args, claim);
     return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
   }
 
@@ -249,10 +285,9 @@ export class IssueWriter {
     await this.limit(user);
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
-    const replayed = await this.run(user, found.workspaceId, ids, name, name, {
-      issue_id: found.id,
-      label_id: labelId,
-    });
+    const claim = this.claim(user, ids, fingerprint([name, found.id, labelId.toLowerCase()]));
+    const args = { issue_id: found.id, label_id: labelId };
+    const replayed = await this.run(user, found.workspaceId, ids, name, name, args, claim);
     return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
   }
 
@@ -279,9 +314,59 @@ export class IssueWriter {
   }
 
   /**
+   * Keeps one `Idempotency-Key` for one request (#581). The first request with a key stores its fingerprint, next to
+   * the mutation results and for as long as them; the same key with another target or body is a 422, before anything is
+   * written. The row is written in the mutation's own transaction: a mutation that fails and stores nothing (a 5xx)
+   * takes the claim back with it. The insert is atomic and waits for an uncommitted row with the same key, so two
+   * different requests racing on one key can't both run.
+   *
+   * `made` is what a create makes: a 422 names it when the first request had the same target and was applied, so a
+   * client that sends a create again with a changed text (an importer on a later run) finds what it made.
+   */
+  private claim(
+    user: RequestUser,
+    ids: RequestIds,
+    print: Fingerprint,
+    made?: { part: MutationName; id: string },
+  ): Claim {
+    if (ids.key === undefined) return undefined;
+    const clientId = apiClientId(user.userId);
+    const row = (mutationId: string) =>
+      and(eq(clientMutationResult.clientId, clientId), eq(clientMutationResult.mutationId, mutationId));
+    return async (tx) => {
+      await tx
+        .insert(clientMutationResult)
+        .values({
+          clientId,
+          mutationId: ids.claim(),
+          userId: user.userId,
+          name: 'api.request',
+          outcome: 'applied',
+          result: { ...print },
+        })
+        .onConflictDoNothing();
+      const [claimed] = await tx
+        .select({ result: clientMutationResult.result })
+        .from(clientMutationResult)
+        .where(row(ids.claim()));
+      const first = claimed?.result;
+      if (first?.target === print.target && first.body === print.body) return;
+      let resourceId: string | undefined;
+      if (made && first?.target === print.target) {
+        const [result] = await tx
+          .select({ outcome: clientMutationResult.outcome })
+          .from(clientMutationResult)
+          .where(row(ids.mutation(made.part)));
+        if (result?.outcome === 'applied') resourceId = made.id;
+      }
+      throw new IdempotencyKeyReusedException(resourceId);
+    };
+  }
+
+  /**
    * Runs one mutation through the push service and answers whether its result was already stored (a retry). The ids
-   * come from the key and the mutation's name, not from its arguments: a key names one request, and sending it again
-   * with other arguments gets the first request's answer, not a second change.
+   * come from the key and the mutation's name, not from its arguments, so `claim` is what refuses a key sent again
+   * with other arguments.
    */
   private async run(
     user: RequestUser,
@@ -290,18 +375,20 @@ export class IssueWriter {
     part: string,
     name: MutationName,
     args: Record<string, unknown>,
+    claim: Claim,
   ): Promise<boolean> {
     const clientId = apiClientId(user.userId);
     const mutationId = ids.mutation(part);
     const stored = await this.wasRun(user, ids, part);
-    const [entry] = await this.pushes.push(user.userId, {
+    const request: PushRequest = {
       protocol_version: SYNC_PROTOCOL_VERSION,
       workspace_id: workspaceId,
       client_id: clientId,
       mutations: [{ mutation_id: mutationId, name, args }],
-    });
+    };
+    const [entry] = await this.pushes.push(user.userId, request, claim);
     if (!entry || entry.status === 'error') throw new InternalServerErrorException('Something went wrong');
-    if (entry.status === 'rejected') throw rejectionToError(entry);
+    if (entry.status === 'rejected') throw noteRefusedWrite(rejectionToError(entry), { replayed: stored });
     return stored;
   }
 

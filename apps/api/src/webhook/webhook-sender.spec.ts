@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Resolver } from './ssrf-guard.js';
-import { failureOf, MAX_RESPONSE_BYTES, type SenderOptions, send } from './webhook-sender.js';
+import { failureOf, MAX_RESPONSE_BYTES, retryAfterSeconds, type SenderOptions, send } from './webhook-sender.js';
 
 // The request of a delivery against a real local receiver (#443): what it sends, what it refuses to send to, that it
 // connects to the checked address and never resolves again, that it follows no redirect, and that a slow or huge answer
@@ -81,6 +81,20 @@ describe('the webhook sender', () => {
       'thrustq-delivery': 'd1',
       connection: 'close',
     });
+  });
+
+  it('reads Retry-After of a 429, as seconds or as a date, and of nothing else', async () => {
+    respond = (_, response) => response.writeHead(429, { 'Retry-After': '120' }).end();
+    const limited = await send(request(`http://localhost:${port}/`), development(localhost));
+    expect(limited).toMatchObject({ statusCode: 429, error: 'http_429', retryAfterSeconds: 120 });
+    respond = (_, response) => response.writeHead(503, { 'Retry-After': '120' }).end();
+    const down = await send(request(`http://localhost:${port}/`), development(localhost));
+    expect(down).not.toHaveProperty('retryAfterSeconds');
+
+    const now = Date.parse('2026-12-16T12:00:00.000Z');
+    expect(retryAfterSeconds('Wed, 16 Dec 2026 12:01:30 GMT', now)).toBe(90);
+    expect(retryAfterSeconds('Wed, 16 Dec 2026 11:00:00 GMT', now)).toBe(0);
+    for (const header of [undefined, '', 'soon', '1.5', '-1']) expect(retryAfterSeconds(header, now)).toBeUndefined();
   });
 
   it('sends the length of the bytes, not of the characters', async () => {

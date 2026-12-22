@@ -45,7 +45,7 @@ const idempotencyKey = z
   .regex(/^[\x21-\x7e]+$/, 'Printable characters without spaces')
   .optional()
   .describe(
-    'Send the same key again to retry this call safely after a timeout: nothing is done twice. Make a new key for a different call',
+    'Send the same key again to retry this call safely after a timeout: nothing is done twice. Make a new key for a different call: a used key with other arguments is refused',
   );
 
 /** Checks a body with the shared schema, so a mistake is told to the agent before any request goes out. */

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+// Without IndexedDB the shell gives way to the notice that the local copy can't be opened (#580).
+import 'fake-indexeddb/auto';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { act, cleanup, render, screen } from '@testing-library/react';

@@ -1166,6 +1166,14 @@ export const webhook = pgTable(
     changeSeq: bigint({ mode: 'number' }),
     /** Events in a row that failed every attempt (#443). Reset by one that is delivered; 20 turn the webhook off. */
     consecutiveFailures: integer().notNull().default(0),
+    /** The receiver answered 429: no scheduled attempt is made before this time (#584). */
+    heldUntil: timestamp({ withTimezone: true }),
+    /** The first 429 since the last other answer (#584). After 24 hours of it, a 429 is an ordinary failure. */
+    limitedSince: timestamp({ withTimezone: true }),
+    /** A request of this webhook is being made, by any API instance, until then (#584). */
+    sendingUntil: timestamp({ withTimezone: true }),
+    /** The last request took long, so the webhook shares lanes with the other slow ones (#584). */
+    slow: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1205,6 +1213,8 @@ export const webhookDelivery = pgTable(
       .notNull()
       .references(() => webhook.id, { onDelete: 'cascade' }),
     eventId: uuid().notNull(),
+    /** The event's `seq` in the workspace's change log, sent as `seq` (#584). Null for a ping and on older rows. */
+    eventSeq: bigint({ mode: 'number' }),
     /** The event, or `ping` for a test event (#446). */
     eventType: text().$type<WebhookDeliveryEvent>().notNull(),
     /**

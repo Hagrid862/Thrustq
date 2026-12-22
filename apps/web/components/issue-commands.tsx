@@ -40,6 +40,7 @@ import {
   statusChangeText,
 } from '../lib/issue/change-announcement';
 import { issueKey } from '../lib/issue/issue-key';
+import { useIssueArchived } from '../lib/issue/use-archived';
 import { type IssueCopy, useIssueCopy } from '../lib/issue/use-issue-copy';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { subscriptionText, useIsSubscribed } from '../lib/notification/use-subscription';
@@ -106,6 +107,8 @@ type Options = {
 
 const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
   items.flatMap((entry) => ('items' in entry ? [...entry.items] : [entry]));
+
+const SUBSCRIBE_COMMAND_ID = 'issue-actions:subscribe';
 
 /**
  * The commands of one issue (F12, #194): set status, set priority, assign to… and add labels as nested steps, and
@@ -405,7 +408,7 @@ export function issueCommands({
   // title finds it: `subscribe` is a word an issue's title can hold.
   if (subscribed !== null) {
     result.push({
-      id: 'issue-actions:subscribe',
+      id: SUBSCRIBE_COMMAND_ID,
       title: subscribed ? 'Unsubscribe' : 'Subscribe',
       group: 'issue',
       icon: subscribed ? IconBellOff : IconBell,
@@ -466,6 +469,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
   const myId = useSyncIdentity()?.userId;
   const subscribed = useIsSubscribed(myId, issue?.id);
   const { canEdit, mutate } = useIssueMutation();
+  const archived = useIssueArchived(issueId);
   const moving = useMoveIssue(issueId ?? '');
   const choices = useCycleChoices(issue?.project_id, issue?.cycle_id ?? null);
 
@@ -480,7 +484,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
     const move = !hasIssueNumber(issue)
       ? undefined
       : { targets: moving.targets, online: moving.online, request: moving.request };
-    const edits = canEdit
+    const all = canEdit
       ? [
           ...issueCommands({
             issue,
@@ -498,11 +502,14 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
           ...(parentSteps ? parentCommands({ displayId, steps: parentSteps }) : []),
         ]
       : [];
+    // An archived project is read-only; following an issue changes nothing in it, so that stays.
+    const edits = archived ? all.filter((command) => command.id === SUBSCRIBE_COMMAND_ID) : all;
     return { id: 'issue-actions', commands: [...edits, ...(copy ? copyCommands({ copy, displayId }) : [])] };
   }, [
     issue,
     project,
     canEdit,
+    archived,
     mutate,
     myId,
     viewers,

@@ -13,5 +13,7 @@ describe('ShellContent', () => {
     expect(main.id).toBe(contentId);
     expect(main.textContent).toBe('Rows');
     expect(main.className).toContain('overflow-auto');
+    // Positioned, or its screen-reader texts stretch the document past the window (#589).
+    expect(main.classList.contains('relative')).toBe(true);
   });
 });

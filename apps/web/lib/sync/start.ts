@@ -5,11 +5,13 @@
  * confirmed that this person is the one signed in. Framework-free; `SyncProvider` calls it at app start.
  */
 import { deleteAllLocalDatabases, listLocalDatabases, localDatabaseName, openLocalDatabase } from '../local-db';
+import { type LocalDatabaseLoss, watchLocalDatabase } from '../local-db/watch';
 import type { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
+import { shareQueue } from './queue-channel';
 import { showRollbackNotices } from './rollbacks';
 import { sendPull, sendPush } from './transport';
-import { clearUpgradeReload, reloadForUpgrade } from './upgrade';
+import { askForUnsavedText, clearUpgradeReload, reloadForUpgrade } from './upgrade';
 
 export type SyncIdentity = { userId: string; workspaceId: string };
 
@@ -23,7 +25,10 @@ export type OpenedSync = {
 };
 
 /** Extra engine options: other senders in tests, the outcome callbacks, `onUnauthorized`. */
-export type StartOptions = Partial<Omit<SyncEngineOptions, 'db' | 'store' | 'userId' | 'workspaceId'>>;
+export type StartOptions = Partial<Omit<SyncEngineOptions, 'db' | 'store' | 'userId' | 'workspaceId'>> & {
+  /** The local database was upgraded or deleted under this tab (#580). The engine and the database are closed. */
+  onCopyLost?: (loss: LocalDatabaseLoss) => void;
+};
 
 /** Opens the person's local database and reads it into `store`. Sends no request. */
 export async function openWorkspaceSync(
@@ -32,13 +37,22 @@ export async function openWorkspaceSync(
   options: StartOptions = {},
 ): Promise<OpenedSync> {
   const { db } = await openLocalDatabase(identity.userId, identity.workspaceId);
-  const { onPull, onUpgradeRequired } = options;
-  const engine = new SyncEngine({
+  const { onPull, onUpgradeRequired, onCopyLost, ...engineOptions } = options;
+  let stopSharing = () => {};
+  // Before the engine subscribes to the database: Dexie calls the later subscribers first, and this one ends the chain.
+  watchLocalDatabase(db, (loss) => {
+    stopSharing();
+    // Before the engine closes. Not after a delete: nothing of the person may be written then.
+    if (loss === 'upgraded') askForUnsavedText();
+    engine.close();
+    onCopyLost?.(loss);
+  });
+  const engine: SyncEngine = new SyncEngine({
     send: sendPush,
     sendPull,
     // One rollback toast per issue and batch, announced by the toast viewport's live region.
     onRollback: showRollbackNotices,
-    ...options,
+    ...engineOptions,
     db,
     store,
     ...identity,
@@ -49,9 +63,11 @@ export async function openWorkspaceSync(
     },
     onUpgradeRequired: onUpgradeRequired ?? ((version) => reloadForUpgrade(version)),
   });
+  stopSharing = shareQueue(db, () => void engine.refreshQueue());
   try {
     await engine.load();
   } catch (error) {
+    stopSharing();
     engine.close();
     db.close();
     throw error;
@@ -60,6 +76,7 @@ export async function openWorkspaceSync(
     engine,
     start: () => engine.start(),
     stop() {
+      stopSharing();
       engine.close();
       db.close();
     },

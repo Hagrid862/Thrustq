@@ -35,6 +35,8 @@ describe('registerShellWorker', () => {
     const container = {
       register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
       ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
     };
     expect(await registerShellWorker({ enabled: true, container, page })).toBe(true);
     expect(container.register).toHaveBeenCalledWith('/sw.js', { scope: '/', updateViaCache: 'none' });
@@ -45,9 +47,30 @@ describe('registerShellWorker', () => {
     });
   });
 
+  it('tells a worker that takes the tab over too, each worker once', async () => {
+    const first = { postMessage: vi.fn() } as unknown as ServiceWorker;
+    const next = { postMessage: vi.fn() } as unknown as ServiceWorker;
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: first } as ServiceWorkerRegistration),
+      controller: null as ServiceWorker | null,
+      oncontrollerchange: null as ((event: Event) => void) | null,
+    };
+    await registerShellWorker({ enabled: true, container, page });
+    // The first worker claiming the page it was already told about.
+    container.controller = first;
+    container.oncontrollerchange?.(new Event('controllerchange'));
+    expect(first.postMessage).toHaveBeenCalledOnce();
+
+    // A deploy: its worker takes over, with an empty cache.
+    container.controller = next;
+    container.oncontrollerchange?.(new Event('controllerchange'));
+    expect(next.postMessage).toHaveBeenCalledExactlyOnceWith(warmMessage(page().url, page().resources, ORIGIN));
+  });
+
   it('does nothing outside production, or where the browser has no service workers', async () => {
     const register = vi.fn();
-    const container = { register, ready: new Promise<never>(() => {}) };
+    const container = { register, ready: new Promise<never>(() => {}), controller: null, oncontrollerchange: null };
     expect(await registerShellWorker({ enabled: false, container, page })).toBe(false);
     expect(await registerShellWorker({ enabled: true, container: null, page })).toBe(false);
     expect(register).not.toHaveBeenCalled();
@@ -61,6 +84,8 @@ describe('registerShellWorker', () => {
         throw new Error('blocked');
       }),
       ready: new Promise<never>(() => {}),
+      controller: null,
+      oncontrollerchange: null,
     };
     expect(await registerShellWorker({ enabled: true, container, page })).toBe(false);
   });

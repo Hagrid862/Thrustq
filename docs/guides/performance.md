@@ -113,7 +113,7 @@ A fresh browser profile (nothing on the device), the owner opens a project: the 
 | Of it, the pull request | slow | 8 | 549 | 565 | 565 |
 | Reload with the local copy: to the first row | slow | 8 | 719 | 747 | 747 |
 
-The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements; [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure).
+The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements, see [below](#the-pulls-statements); [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure).
 
 **Push has no budget of its own in this guide.** The server's cost of a push is what its handlers do: a `comment.create` is 27 statements with the checks, the stored result and the transaction when nobody is told (26 before #434) and 31 when someone is. Notifications (#434) add one statement to a mutation that tells nobody and five to one that tells someone, however many people (`apps/api/src/sync/handlers/notify.spec.ts` holds the numbers). Measured in process (supertest against the test database on the machine above, not `perf/measure.ts` against the production build), 40 comments each on an issue with no subscriber and on one with four took 8 to 10 ms (p50) and 11 to 14 ms (p95) either way: the difference is inside the noise.
 
@@ -265,6 +265,32 @@ What CI can check without a browser, because it does not depend on the machine, 
 - **Relations** are measured on the click of a link to an issue that has them, not on a list: the "blocked" mark on the rows was not measured on its own, and the seed has only 80 relations on 1,000 issues, so few rows in a window have one.
 - **Notifications that arrive** while the Inbox is open, the email digest and the webhooks were not measured; the push side of the notifications is in [Push has no budget](#first-sync).
 - **Shared views, webhooks and bulk edit** ([#444](https://github.com/Hagrid862/Thrustq/issues/444), [#446](https://github.com/Hagrid862/Thrustq/issues/446), [#453](https://github.com/Hagrid862/Thrustq/issues/453)) were not in `dev` when this was measured.
+
+## The pull's statements
+
+`pull-budget.spec.ts` holds a pull to **25 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484).
+
+**When the budget still has to change.**
+
+| A new synced entity of | Budget |
+| --- | --- |
+| the user scope (`assignment_marker`, `notification`, `issue_subscription`, `notification_preference`, `group_collapse`) | unchanged: registering it in `syncScopeOf` puts it into the shared read |
+| any other scope (workspace, team, project, shared) | one more statement in the first sync |
+
+The others keep one read each on purpose. Their tables are the large ones (issues, aliases, comments, Activity), and the shared read sends every row as JSON built by the database (`to_jsonb`), which was not measured at that size. An incremental pull reads only the entities that changed: two statements (rows and scopes) for each, and two for all of the user scope together. `pull-user-scope.spec.ts` holds both user-scope counts and compares the rows with a column-by-column read.
+
+**Re-measured on 2026-12-22** (server only, in process against the test database, on the machine of the `desktop` profile; the browser numbers above were not re-measured):
+
+| First sync, 5,000 issues | Statements | Time, fastest run |
+| --- | --- | --- |
+| 16,020 rows, 6.99 MB, before | 29 | 148 and 171 ms |
+| the same, after | 25 | 130, 142 and 147 ms |
+| with 5,000 notifications, subscriptions and markers more (31,020 rows, 12.0 MB), before | 29 | 206 and 211 ms |
+| the same, after | 25 | 199 ms |
+
+10 changes afterwards take 10 statements and 13 to 18 ms, before and after. The row with the extra user-scope rows came from a temporary copy of the spec that is not in the repository.
+
+**The first request of an API instance costs one statement more:** `RateLimiter` deletes the rows of ended windows then, and once an hour. It was the reason for the budget test failing now and then with one statement over, when the first run happened to be the fastest one; the test now sends a pull before it measures.
 
 ## The notification digest scan
 

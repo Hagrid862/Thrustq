@@ -14,8 +14,15 @@ import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import { change, project, team, workspaceCounter } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, scopeVisibleTo, teamVisibleTo } from '../permission/visibility.js';
-import { type ChangeScope, currentScopesIn, scopeQuery } from './change-scope.js';
-import { readWireRows, readWireRowsIn, syncTables } from './sync-rows.js';
+import {
+  type ChangeScope,
+  currentScopesIn,
+  currentScopesOfAll,
+  scopeQuery,
+  scopeQueryOfAll,
+  userScopeEntities,
+} from './change-scope.js';
+import { readWireRows, readWireRowsGrouped, readWireRowsIn, syncTables } from './sync-rows.js';
 
 type ResetReason = z.infer<typeof syncResetReasonSchema>;
 type Bootstrap = Extract<PullResponse, { type: 'changes' }>['bootstrap'];
@@ -183,14 +190,26 @@ export class PullService {
       userId: sql`scope.user_id`,
     });
 
+    const inScope = sql`scope.workspace_id = ${actor.workspaceId} and ${passes} and ${inBootstrap}`;
+
+    // The user scope in one statement: its ids pass the same filter, once for all of them.
+    const grouped = userScopeEntities.filter((entity) => syncTables[entity]);
+    const userRows = await readWireRowsGrouped(
+      tx,
+      grouped,
+      (entity) => sql`select id from passing where entity = ${sql.raw(`'${entity}'`)}`,
+      sql`with passing as materialized (
+        select scope.entity, scope.id from (${scopeQueryOfAll(grouped)}) as scope where ${inScope}
+      )`,
+    );
+
     const snapshot: SyncChange[] = [];
     for (const entity of syncEntities) {
       if (!syncTables[entity]) continue;
-      const ids = sql`select scope.id from (${scopeQuery(entity)}) as scope
-        where scope.workspace_id = ${actor.workspaceId} and ${passes} and ${inBootstrap}`;
-      for (const row of await readWireRowsIn(tx, entity, ids)) {
-        snapshot.push({ entity, id: row.id, op: 'upsert', row } as SyncChange);
-      }
+      const rows = grouped.includes(entity)
+        ? (userRows.get(entity) ?? [])
+        : await readWireRowsIn(tx, entity, sql`select scope.id from (${scopeQuery(entity)}) as scope where ${inScope}`);
+      for (const row of rows) snapshot.push({ entity, id: row.id, op: 'upsert', row } as SyncChange);
     }
     return snapshot;
   }
@@ -271,13 +290,7 @@ export class PullService {
         upserts.set(entry.entity, [...(upserts.get(entry.entity) ?? []), entry.entityId]);
       }
     }
-    const current = new Map<SyncEntity, { rows: Map<string, unknown>; scopes: Map<string, ChangeScope> }>();
-    for (const [entity, ids] of upserts) {
-      current.set(entity, {
-        rows: await readWireRows(tx, entity, ids),
-        scopes: await currentScopesIn(tx, entity, actor.workspaceId, ids),
-      });
-    }
+    const current = await this.currentRows(tx, actor, upserts);
 
     return last.map((entry): SyncChange => {
       const { entity, entityId: id } = entry;
@@ -293,5 +306,43 @@ export class PullService {
       }
       return { entity, id, op: 'upsert', row } as SyncChange;
     });
+  }
+
+  /**
+   * The current rows and scopes of the changed rows. The entities of the user scope share one statement for the rows
+   * and one for the scopes; every other entity has its own two.
+   */
+  private async currentRows(
+    tx: Transaction,
+    actor: Actor,
+    upserts: ReadonlyMap<SyncEntity, readonly string[]>,
+  ): Promise<Map<SyncEntity, { rows: Map<string, unknown>; scopes: Map<string, ChangeScope> }>> {
+    const current = new Map<SyncEntity, { rows: Map<string, unknown>; scopes: Map<string, ChangeScope> }>();
+    for (const [entity, ids] of upserts) {
+      if (userScopeEntities.includes(entity)) continue;
+      current.set(entity, {
+        rows: await readWireRows(tx, entity, ids),
+        scopes: await currentScopesIn(tx, entity, actor.workspaceId, ids),
+      });
+    }
+
+    const grouped = userScopeEntities.filter((entity) => upserts.has(entity));
+    if (grouped.length === 0) return current;
+    // One list of ids for all of them, so the number of parameters doesn't grow with the entities.
+    const ids = grouped.flatMap((entity) => upserts.get(entity) ?? []);
+    const rows = await readWireRowsGrouped(
+      tx,
+      grouped,
+      () => sql`select id from changed`,
+      sql`with changed as materialized (select unnest(${sql.param(ids)}::uuid[]) as id)`,
+    );
+    const scopes = await currentScopesOfAll(tx, grouped, actor.workspaceId, ids);
+    for (const entity of grouped) {
+      current.set(entity, {
+        rows: new Map((rows.get(entity) ?? []).map((row) => [row.id, row])),
+        scopes: scopes.get(entity) ?? new Map(),
+      });
+    }
+    return current;
   }
 }

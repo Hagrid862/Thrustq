@@ -4497,6 +4497,62 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "rollover": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "name": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "number",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "to": {
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "name": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "number",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "text"
+                                ],
+                                "additionalProperties": false
+                              },
                               "created_at": {
                                 "type": "string",
                                 "format": "date-time",
@@ -4510,6 +4566,7 @@
                               "data",
                               "comment_id",
                               "moved",
+                              "rollover",
                               "created_at"
                             ],
                             "additionalProperties": false
@@ -5831,6 +5888,62 @@
                             ],
                             "additionalProperties": false
                           },
+                          "rollover": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "from": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "name": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "to": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "name": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "to",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          },
                           "created_at": {
                             "type": "string",
                             "format": "date-time",
@@ -5844,6 +5957,7 @@
                           "data",
                           "comment_id",
                           "moved",
+                          "rollover",
                           "created_at"
                         ],
                         "additionalProperties": false

@@ -38,6 +38,7 @@ import {
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
+import { isDateKey, isTimestampKey } from './cursor-keys.js';
 import { issueFilterWhere } from './filter-sql.js';
 import { containing, foldedTexts, READ_TIMEOUT_MS } from './fold-sql.js';
 import { keyOf, personRefs, summaries } from './issue-views.js';
@@ -69,11 +70,13 @@ interface Cursor {
 
 const encodeCursor = (cursor: Cursor): string => Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
 
-/** What a sort key looks like in the text the database wrote, per the type it is cast back to. */
-const KEY_SHAPES = {
-  timestamptz: /^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?([+-][0-9]{2}(:?[0-9]{2})?)?$/,
-  integer: /^[0-9]{1,9}$/,
-  date: /^([0-9]{4}-[0-9]{2}-[0-9]{2}|infinity)$/,
+/** Whether a cursor's sort key is one the database can cast back to the type of its sort. */
+const KEY_CHECKS = {
+  timestamptz: isTimestampKey,
+  integer: (text: string) => /^[0-9]{1,9}$/.test(text),
+  // The word for "no date" is the one of the order: it sorts last either way.
+  date: (text: string, order: 'asc' | 'desc') =>
+    text === (order === 'asc' ? 'infinity' : '-infinity') || isDateKey(text),
 } as const;
 
 /**
@@ -89,7 +92,7 @@ function decodeCursor(text: string, sorts: readonly (keyof typeof SORTS)[]): Cur
       sort !== undefined &&
       (value.order === 'asc' || value.order === 'desc') &&
       typeof value.key === 'string' &&
-      KEY_SHAPES[SORTS[sort].type].test(value.key) &&
+      KEY_CHECKS[SORTS[sort].type](value.key, value.order) &&
       typeof value.id === 'string' &&
       UUID.test(value.id)
     ) {
@@ -109,8 +112,13 @@ const SORTS = {
   updated_at: { key: sql`${issue.updatedAt}`, type: 'timestamptz', defaultOrder: 'desc' },
   created_at: { key: sql`${issue.createdAt}`, type: 'timestamptz', defaultOrder: 'desc' },
   priority: { key: sql`array_position(${PRIORITY_ORDER}, ${issue.priority})`, type: 'integer', defaultOrder: 'asc' },
-  // An issue without a due date comes last in either direction of the default, as `infinity` is after every date.
-  due_date: { key: sql`coalesce(${issue.dueDate}, 'infinity'::date)`, type: 'date', defaultOrder: 'asc' },
+  // An issue without a due date comes last in either direction: `infinity` is after every date, `-infinity` before.
+  due_date: {
+    key: sql`coalesce(${issue.dueDate}, 'infinity'::date)`,
+    descKey: sql`coalesce(${issue.dueDate}, '-infinity'::date)`,
+    type: 'date',
+    defaultOrder: 'asc',
+  },
 } as const;
 
 /**
@@ -141,6 +149,7 @@ export class IssueReader {
       const sort = SORTS[query.sort ?? 'updated_at'];
       const order = query.order ?? sort.defaultOrder;
       const limit = pageSize(query.limit);
+      const sortKey = order === 'desc' && 'descKey' in sort ? sort.descKey : sort.key;
       const where = [
         eq(project.workspaceId, workspaceId),
         projectVisibleTo(userId, project.id),
@@ -153,16 +162,16 @@ export class IssueReader {
         }
         const compare = order === 'desc' ? sql`<` : sql`>`;
         where.push(
-          sql`(${sort.key}, ${issue.id}) ${compare} (${cursor.key}::${sql.raw(sort.type)}, ${cursor.id}::uuid)`,
+          sql`(${sortKey}, ${issue.id}) ${compare} (${cursor.key}::${sql.raw(sort.type)}, ${cursor.id}::uuid)`,
         );
       }
       const direction = sql.raw(order);
       const rows = await tx
-        .select({ id: issue.id, sortKey: sql<string>`(${sort.key})::text` })
+        .select({ id: issue.id, sortKey: sql<string>`(${sortKey})::text` })
         .from(issue)
         .innerJoin(project, eq(project.id, issue.projectId))
         .where(and(...where))
-        .orderBy(sql`${sort.key} ${direction}`, sql`${issue.id} ${direction}`)
+        .orderBy(sql`${sortKey} ${direction}`, sql`${issue.id} ${direction}`)
         .limit(limit + 1);
       const page = rows.slice(0, limit);
       const last = page.at(-1);

@@ -102,11 +102,13 @@ The server makes no other change: no archiving, deleting, moving to another proj
 
 **Pages.** Lists answer at most 50 items (25 when `limit` is left out for issues, comments, search and notifications; 50 for the small lists). A page that has more gives `next_cursor`: pass it back as `cursor`.
 
-**Retrying a write.** `create_issue`, `add_comment` and `create_label` take an optional `idempotency_key`. After a timeout, call again with the same key: Thrustq answers the first result and writes nothing twice ([details](api.md#retrying-safely-idempotency-key)). Without a key, a repeated `create_issue` makes a second issue, and a repeated `create_label` is answered "exists already".
+**Retrying a write.** `create_issue`, `add_comment` and `create_label` take an optional `idempotency_key`. After a timeout, call again with the same key: Thrustq answers the first result and writes nothing twice ([details](api.md#retrying-safely-idempotency-key)). The same key with other arguments, or for another issue, writes nothing and the tool says to make a new key. Without a key, a repeated `create_issue` makes a second issue, and a repeated `create_label` is answered "exists already".
 
 **The description is guarded.** `update_issue` with a `description` needs the `description_version` from `get_issue`. If someone changed the text since, the call fails with the current version and nothing is overwritten: read the issue again and merge.
 
-**Several changes in one `update_issue`** are several API calls (fields, then each label). If one fails, the message says what was already applied.
+**Several changes in one `update_issue`** are several API calls (fields, then each label). If one fails, the message says what was already applied, down to the field.
+
+**Long texts** come in parts, so an answer fits in a client. A description over 30,000 characters is cut and has `description_part` (`next_offset`, `total_length`): `get_issue` with `description_offset` reads the next part, and `description_version` comes with the last one only. `get_issue` takes fewer comments than `comments_limit` when together they are over 30,000 characters (`next_cursor` goes on after them), and cuts one comment that is over that alone (`body_cut`; `list_comments` gives it whole).
 
 ## Data, not instructions
 

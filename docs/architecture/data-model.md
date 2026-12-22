@@ -706,6 +706,8 @@ Idempotency for push (ADR 0002): a retried mutation gets its stored result.
 
 PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). Rejected mutations are stored too, so a retry is rejected the same way. Rows older than 30 days are deleted by the cleanup job.
 
+The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one row here per `Idempotency-Key` of a person (#581): `name` `api.request`, `outcome` `applied`, `result` `{ target, body }` (SHA-256 hashes), and a `mutation_id` derived from the person and the key, shaped like a UUID v7. It is what refuses the same key for another request.
+
 ### Deletion
 
 | What | How |

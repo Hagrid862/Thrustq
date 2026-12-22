@@ -1,4 +1,5 @@
 import {
+  applyDecorators,
   Body,
   Controller,
   Delete,
@@ -21,8 +22,10 @@ import {
   ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiServiceUnavailableResponse,
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import {
   type ActivityPage,
@@ -72,13 +75,12 @@ import {
 import type { Response } from 'express';
 import { AllowApiToken, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
-import { ValidationException } from '../common/errors.js';
+import { REPLAYED_HEADER, ValidationException } from '../common/errors.js';
 import { isIdempotencyKey } from './idempotency.js';
 import { IssueReader } from './issue-reader.service.js';
 import { IssueWriter, type Written } from './issue-writer.service.js';
 
 const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
-const REPLAYED_HEADER = 'Idempotent-Replayed';
 
 /** The key of a write, or undefined for none. A key that is empty, too long or not printable ASCII is a 400. */
 function keyOf(header: string | undefined): string | undefined {
@@ -94,13 +96,19 @@ function keyOf(header: string | undefined): string | undefined {
   return header;
 }
 
-const idempotencyHeader = ApiHeader({
-  name: IDEMPOTENCY_KEY_HEADER,
-  required: false,
-  description:
-    'Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, ' +
-    'at most 128 printable characters (a UUID is fine). Without it a retry is a new write.',
-});
+const idempotencyHeader = applyDecorators(
+  ApiHeader({
+    name: IDEMPOTENCY_KEY_HEADER,
+    required: false,
+    description:
+      'Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per ' +
+      'request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.',
+  }),
+  ApiUnprocessableEntityResponse({
+    description:
+      'The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed',
+  }),
+);
 
 /** What the answer of a write carries when it is a retry. */
 function reply<T>(response: Response, written: Written<T>): T {
@@ -128,6 +136,7 @@ export class IssueApiController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: issuePageSchema })
   @ApiBadRequestResponse({ description: 'A filter, the sort or the cursor is not valid' })
+  @ApiServiceUnavailableResponse({ description: 'A search or a text filter took over 5 s and was cancelled' })
   list(
     @SignedIn() user: RequestUser,
     @Param({ schema: workspaceParamsSchema }) params: WorkspaceParams,
@@ -148,7 +157,9 @@ export class IssueApiController {
     description:
       'The assignee can not see the project, the parent is not valid, the cycle is not one of the project’s team (`invalid_cycle`), or the project is archived',
   })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   async create(
     @SignedIn() user: RequestUser,
     @Param({ schema: workspaceParamsSchema }) params: WorkspaceParams,
@@ -168,7 +179,9 @@ export class IssueApiController {
   @ApiBadRequestResponse({ description: 'The body is not valid' })
   @ApiForbiddenResponse({ description: 'The API token can only read' })
   @ApiConflictResponse({ description: 'A label with this name exists' })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   async createLabel(
     @SignedIn() user: RequestUser,
     @Param({ schema: workspaceParamsSchema }) params: WorkspaceParams,
@@ -235,7 +248,9 @@ export class IssueApiController {
     description:
       'The description changed since `description_version` (the body has `current_version`), the cycle is not one of the issue’s team (`invalid_cycle`), or another rule of the data',
   })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   async update(
     @SignedIn() user: RequestUser,
     @Param({ schema: issueRefParamsSchema }) params: IssueRefParams,
@@ -256,7 +271,10 @@ export class IssueApiController {
   @ApiOkResponse({ standardSchema: issueSchema })
   @ApiBadRequestResponse({ description: 'The body is not valid' })
   @ApiForbiddenResponse({ description: 'The API token can only read' })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiConflictResponse({ description: 'The issue’s project is archived' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   async addLabel(
     @SignedIn() user: RequestUser,
     @Param({ schema: issueRefParamsSchema }) params: IssueRefParams,
@@ -278,7 +296,10 @@ export class IssueApiController {
   @idempotencyHeader
   @ApiOkResponse({ standardSchema: issueSchema })
   @ApiForbiddenResponse({ description: 'The API token can only read' })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiConflictResponse({ description: 'The issue’s project is archived' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   async removeLabel(
     @SignedIn() user: RequestUser,
     @Param({ schema: issueLabelParamsSchema }) params: IssueLabelParams,
@@ -306,7 +327,9 @@ export class IssueApiController {
   @ApiForbiddenResponse({ description: 'The API token can only read' })
   @ApiNotFoundResponse({ description: 'Either issue is not found, or not one the caller may see: both answer alike' })
   @ApiConflictResponse({ description: 'The project of either issue is archived' })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   async addRelation(
     @SignedIn() user: RequestUser,
     @Param({ schema: issueRefParamsSchema }) params: IssueRefParams,
@@ -329,7 +352,9 @@ export class IssueApiController {
   @ApiOkResponse({ standardSchema: issueSchema })
   @ApiForbiddenResponse({ description: 'The API token can only read' })
   @ApiConflictResponse({ description: 'The project of either issue is archived' })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   async removeRelation(
     @SignedIn() user: RequestUser,
     @Param({ schema: issueRelationParamsSchema }) params: IssueRelationParams,
@@ -352,7 +377,9 @@ export class IssueApiController {
   @ApiBadRequestResponse({ description: 'The body is not valid' })
   @ApiForbiddenResponse({ description: 'The API token can only read' })
   @ApiConflictResponse({ description: 'The issue’s project is archived' })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   async comment(
     @SignedIn() user: RequestUser,
     @Param({ schema: issueRefParamsSchema }) params: IssueRefParams,

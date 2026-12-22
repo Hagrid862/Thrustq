@@ -576,6 +576,74 @@ describe('read tools', () => {
   });
 });
 
+describe('get_issue with long texts', () => {
+  const long = `${'a'.repeat(29_999)}😀${'b'.repeat(40_000)}`;
+
+  it('reads a long description in parts, and gives its version with the last one only', async () => {
+    const { client } = await start(
+      api('read', (request) =>
+        path(request) === '/api/issues/WEB-42'
+          ? {
+              body: {
+                ...issueFull({ description: long }),
+                comments: { items: [], next_cursor: null },
+                activity: { items: [], next_cursor: null },
+              },
+            }
+          : undefined,
+      ),
+    );
+    const parts: string[] = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const data: ReturnType<typeof dataOf> = dataOf(
+        await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42', description_offset: offset } }),
+      );
+      expect(data.description.length).toBeLessThanOrEqual(30_000);
+      expect(data.description_part.total_length).toBe(long.length);
+      parts.push(data.description);
+      offset = data.description_part.next_offset;
+      expect(data.description_version).toBe(offset === null ? 3 : undefined);
+    }
+    expect(parts.join('')).toBe(long);
+    expect(parts.length).toBe(3);
+  });
+
+  it('takes a shorter page of comments that are too long together, and cuts one that is too long alone', async () => {
+    const big = (length: number) => comment({ body: 'c'.repeat(length) });
+    let first = [big(20_000), big(20_000), big(10)];
+    const { client, fake } = await start(
+      api('read', (request) => {
+        if (path(request) === '/api/issues/WEB-42') {
+          return {
+            body: {
+              ...issueFull(),
+              comments: { items: first, next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          };
+        }
+        if (path(request) === '/api/issues/WEB-42/comments') {
+          return { body: { items: first.slice(0, Number(query(request).limit)), next_cursor: 'after-1' } };
+        }
+        return undefined;
+      }),
+    );
+    const read = async () => dataOf(await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } }));
+    const paged = await read();
+    expect(paged.comments.items).toHaveLength(1);
+    expect(paged.comments.next_cursor).toBe('after-1');
+    expect(paged.description_version).toBe(3);
+    expect(paged.description_part).toBeUndefined();
+    expect(query(fake.seen.at(-1) as Seen).limit).toBe('1');
+
+    first = [big(100_000)];
+    const cut = await read();
+    expect(cut.comments.items[0].body).toHaveLength(30_000);
+    expect(cut.comments.items[0].body_cut.total_length).toBe(100_000);
+  });
+});
+
 describe('write tools', () => {
   const written = (fake: { seen: Seen[] }) => fake.seen.filter((request) => request.method !== 'GET');
 
@@ -879,6 +947,52 @@ describe('write tools', () => {
     expect(textOf(wrong)).toMatch(/another team/);
     const listed = await client.listTools();
     expect(listed.tools.find((tool) => tool.name === 'update_issue')?.description).toMatch(/cycle_id/);
+  });
+
+  it('says nothing was changed when an idempotency key was used for a different call', async () => {
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST'
+          ? {
+              status: 422,
+              body: { code: 'idempotency_key_reused', message: 'Used already', requestId: 'r7' },
+            }
+          : undefined,
+      ),
+    );
+    for (const call of [
+      { name: 'create_issue', arguments: { title: 'x', team_id: ids.team, idempotency_key: 'k' } },
+      { name: 'add_comment', arguments: { issue: 'WEB-42', body: 'Hi', idempotency_key: 'k' } },
+      { name: 'create_label', arguments: { name: 'x', color: 'red', idempotency_key: 'k' } },
+    ]) {
+      const result = await client.callTool(call);
+      expect(result.isError, call.name).toBe(true);
+      expect(textOf(result), call.name).toMatch(/Nothing was changed.*new key/);
+    }
+  });
+
+  it('says which fields an update changed before the one that was refused', async () => {
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'PATCH'
+          ? {
+              status: 409,
+              body: {
+                code: 'conflict',
+                message: 'The parent is not valid',
+                applied_fields: ['title', 'priority'],
+                failed_field: 'parent_id',
+                requestId: 'r8',
+              },
+            }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({
+      name: 'update_issue',
+      arguments: { issue: 'WEB-42', title: 'New', priority: 'low', cycle_id: ids.cycle },
+    });
+    expect(textOf(result)).toMatch(/Changed before this: title, priority\. parent_id was refused/);
   });
 
   it('wants the description version with a description, and gives the current one on a conflict', async () => {

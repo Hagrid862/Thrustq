@@ -10,7 +10,7 @@ export function codePointLength(value: string): number {
 }
 
 /** PostgreSQL's `text` can't hold U+0000, and a lone surrogate has no UTF-8 form. */
-function isStorableText(value: string): boolean {
+export function isStorableText(value: string): boolean {
   return value.isWellFormed() && !value.includes('\u0000');
 }
 

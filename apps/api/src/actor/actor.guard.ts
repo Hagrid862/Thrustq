@@ -1,4 +1,5 @@
 import {
+  applyDecorators,
   type CanActivate,
   createParamDecorator,
   type ExecutionContext,
@@ -8,6 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { ApiSecurity } from '@nestjs/swagger';
 import type { ApiTokenScope } from '@thrustq/shared';
 import type { Request, Response } from 'express';
 import { ActorResolver, type RequestUser } from './actor-resolver.js';
@@ -22,7 +24,9 @@ const PUBLIC = Symbol('public');
  * Marks a route, or every route of a controller, as open without a session. Everything else needs one: `ActorGuard`
  * runs for every route (`AppModule`). The `Origin` check (`OriginGuard`) still applies to a public route.
  */
-export const Public = () => SetMetadata(PUBLIC, true);
+export const Public = () =>
+  // `public` is not a scheme: `openApiDocument` turns it into "no security".
+  applyDecorators(SetMetadata(PUBLIC, true), ApiSecurity('public'));
 
 const ALLOW_API_TOKEN = Symbol('allow-api-token');
 
@@ -35,7 +39,9 @@ const ALLOW_API_TOKEN = Symbol('allow-api-token');
  * that has one open route is not opened by accident. `src/leak-suite/paths.ts` lists every route's reach and
  * `token-reach.spec.ts` fails when a route has a decorator the list doesn't know, or the other way round.
  */
-export const AllowApiToken = (scope: ApiTokenScope) => SetMetadata(ALLOW_API_TOKEN, scope);
+export const AllowApiToken = (scope: ApiTokenScope) =>
+  // Either of the two in the OpenAPI contract. A route without this decorator takes the session alone.
+  applyDecorators(SetMetadata(ALLOW_API_TOKEN, scope), ApiSecurity('apiToken'), ApiSecurity('session'));
 
 /**
  * For the leak suite's reach test (`token-reach.spec.ts`): the markers of a route found from its classes, without a

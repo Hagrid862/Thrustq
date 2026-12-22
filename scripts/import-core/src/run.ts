@@ -144,6 +144,27 @@ export interface Existing {
   readonly comments: readonly CommentItem[];
 }
 
+/**
+ * What an earlier run made under the key of this write, when that run sent another text than this one: the API answers
+ * `422 idempotency_key_reused` and names it (#581). The key is the source's item, so it is that item, already there.
+ * Null for any other error.
+ */
+const madeBefore = (error: unknown): string | null =>
+  error instanceof ApiError && error.code === 'idempotency_key_reused' ? error.resourceId : null;
+
+/** An issue with all its comments. */
+async function readImported(client: ThrustqClient, id: string): Promise<Existing> {
+  const detail = await client.get<IssueDetail>(`/api/issues/${id}?comments_limit=100&activity_limit=1`);
+  const comments = [...detail.comments.items];
+  let more = detail.comments.next_cursor;
+  while (more) {
+    const next: Page<CommentItem> = await client.get(`/api/issues/${detail.id}/comments?limit=100&cursor=${q(more)}`);
+    comments.push(...next.items);
+    more = next.next_cursor;
+  }
+  return { detail, comments };
+}
+
 /** The issues of the workspace that an earlier run made from this source and scope, by ref. */
 export async function loadExisting(context: Context): Promise<Map<string, Existing>> {
   const { client } = context.deps;
@@ -155,7 +176,8 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
       `/api/workspaces/${context.workspaceId}/issues?q=${q(existingQuery(source.name))}&sort=created_at&order=asc&limit=100${cursor ? `&cursor=${q(cursor)}` : ''}`,
     );
     for (const item of page.items) {
-      const detail = await client.get<IssueDetail>(`/api/issues/${item.id}?comments_limit=100&activity_limit=1`);
+      const imported = await readImported(client, item.id);
+      const { detail } = imported;
       const ref = source.refOfHeader(detail.description);
       if (ref === null) continue;
       if (found.has(ref)) {
@@ -164,16 +186,7 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
         );
         continue;
       }
-      const comments = [...detail.comments.items];
-      let more = detail.comments.next_cursor;
-      while (more) {
-        const next: Page<CommentItem> = await client.get(
-          `/api/issues/${detail.id}/comments?limit=100&cursor=${q(more)}`,
-        );
-        comments.push(...next.items);
-        more = next.next_cursor;
-      }
-      found.set(ref, { detail, comments });
+      found.set(ref, imported);
     }
     cursor = page.next_cursor;
   } while (cursor);
@@ -253,7 +266,12 @@ class Tracker {
     this.report.failures.push({ what, message: error instanceof Error ? error.message : String(error) });
     // A rule of the data that refuses one relation (409: an archived project; 404: an issue the person can't see) says
     // nothing about the next one. One such issue can have many, and they must not keep the rest from being made.
-    if (kind === 'relations' && error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+    // Nor does a comment whose key an earlier run used for a refused one (422) say anything about the next.
+    if (
+      error instanceof ApiError &&
+      ((kind === 'relations' && (error.status === 409 || error.status === 404)) ||
+        (kind === 'comments' && error.status === 422))
+    ) {
       this.streak = 0;
       return;
     }
@@ -288,14 +306,18 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     const projectNames = projectNamesOf(context.scope, deps.mapping, targets);
     // The issues a real run would have made by the time it comes to the relations: only a dry run fills this.
     const wouldMake = new Set<string>();
+    /** An issue that is in Thrustq: add what it lacks. */
+    const complete = async (planned: PlannedIssue, already: Existing): Promise<void> => {
+      report.issues.skipped++;
+      out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}`);
+      await attachLabels(context, planned, already.detail, labelIds, report, tracker);
+      await importComments(context, planned, already.detail.id, already.comments, report, tracker);
+    };
 
     for (const planned of context.scope) {
       const already = existing.get(planned.ref);
       if (already) {
-        report.issues.skipped++;
-        out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}`);
-        await attachLabels(context, planned, already.detail, labelIds, report, tracker);
-        await importComments(context, planned, already.detail.id, already.comments, report, tracker);
+        await complete(planned, already);
         continue;
       }
       if (options.dryRun) {
@@ -354,7 +376,23 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         await importComments(context, planned, created.id, [], report, tracker);
       } catch (error) {
         if (error instanceof FatalError) throw error;
-        tracker.fail('issues', source.labelOf(planned.ref), error);
+        const id = madeBefore(error);
+        if (id === null) {
+          tracker.fail('issues', source.labelOf(planned.ref), error);
+          continue;
+        }
+        // Made by an earlier run whose header is gone (edited in Thrustq), and the source changed since.
+        let imported: Existing;
+        try {
+          imported = await readImported(client, id);
+        } catch (readError) {
+          tracker.fail('issues', source.labelOf(planned.ref), readError);
+          continue;
+        }
+        existing.set(planned.ref, imported);
+        made.set(planned.ref, id);
+        tracker.ok();
+        await complete(planned, imported);
       }
     }
     // Last, when every issue of the run exists: a relation may point at one made after the issue that lists it.
@@ -549,6 +587,12 @@ async function importComments(
       report.comments.created++;
       tracker.ok();
     } catch (error) {
+      // Made by an earlier run with another first line (a renamed issue changes the link in it), so it was not found.
+      if (madeBefore(error) !== null) {
+        report.comments.skipped++;
+        tracker.ok();
+        continue;
+      }
       tracker.fail('comments', `comment ${comment.label}`, error);
     }
   }

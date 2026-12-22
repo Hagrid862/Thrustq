@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  type Comment,
   commentPageSchema,
   cycleLabel,
   cycleListSchema,
@@ -22,7 +23,7 @@ import {
 } from '@thrustq/shared';
 import { z } from 'zod';
 import type { Context } from '../context.js';
-import { describeComment, describeIssue, summarizeIssue } from '../shape.js';
+import { describeComment, describeIssue, summarizeIssue, TEXT_MAX, textPart } from '../shape.js';
 import { DEFAULT_LIMIT, defineTool, MAX_LIMIT, pageOf, READ_ONLY, type ToolSetup } from './helpers.js';
 
 const issueRef = issueRefSchema.describe('The issue key such as WEB-42 (any key it ever had works), or its id');
@@ -47,6 +48,28 @@ const csv = (values: readonly string[] | undefined) => (values?.length ? values.
 function machineTimeZone(): string | undefined {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return zone && isTimeZone(zone) ? zone : undefined;
+}
+
+/** How many of the comments, from the first, hold no more than `TEXT_MAX` characters together. At least one. */
+function commentsThatFit(comments: readonly Comment[]): number {
+  let total = 0;
+  const over = comments.findIndex((comment) => {
+    total += comment.body.length;
+    return total > TEXT_MAX;
+  });
+  return over === -1 ? comments.length : Math.max(1, over);
+}
+
+/** A comment of `get_issue`: one that alone is too long is cut, and says so. */
+function describeBounded(comment: Comment) {
+  const described = describeComment(comment);
+  const part = textPart(comment.body, 0);
+  if (part.next_offset === null) return described;
+  return {
+    ...described,
+    body: part.text,
+    body_cut: { total_length: comment.body.length, note: 'list_comments gives the whole text of this comment.' },
+  };
 }
 
 export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSetup): void {
@@ -137,11 +160,17 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     {
       title: 'Get an issue',
       description:
-        'Read one issue: its fields, full description (Markdown), sub-issues and the first comments (oldest first). ' +
-        'description_version is what update_issue needs to change the description. For more comments use list_comments.',
+        'Read one issue: its fields, description (Markdown), sub-issues and the first comments (oldest first). ' +
+        'description_version is what update_issue needs to change the description. For more comments use list_comments. ' +
+        'A long description comes in parts (description_part): pass its next_offset as description_offset for the next one; description_version comes with the last part.',
       inputSchema: {
         issue: issueRef,
         comments_limit: limit.describe(`How many comments to include, 1 to ${MAX_LIMIT} (default 20)`),
+        description_offset: z
+          .int()
+          .nonnegative()
+          .optional()
+          .describe('Where the part of a long description starts: description_part.next_offset of the last answer'),
       },
       annotations: READ_ONLY,
     },
@@ -153,9 +182,16 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
         comments_limit: args.comments_limit ?? 20,
         activity_limit: 1,
       });
+      let comments = detail.comments;
+      const fit = commentsThatFit(comments.items);
+      if (fit < comments.items.length) {
+        // Too much text: take a shorter page, so that next_cursor goes on right after what is answered.
+        const page = await ctx.issueRoute(args.issue, '/comments');
+        comments = await ctx.api.get(page.path, commentPageSchema, { ...page.query, limit: fit });
+      }
       return {
-        ...describeIssue(detail, links),
-        comments: { items: detail.comments.items.map(describeComment), next_cursor: detail.comments.next_cursor },
+        ...describeIssue(detail, links, args.description_offset),
+        comments: { items: comments.items.map(describeBounded), next_cursor: comments.next_cursor },
       };
     },
   );

@@ -42,6 +42,8 @@ export class FakeThrustq {
   readonly replays = new Map<string, unknown>();
   /** A refusal is stored under its key like a success is, and answered again (apps/api/src/sync/push.service.ts). */
   readonly refusals = new Map<string, { status: number; body: unknown }>();
+  /** Which request each key is for, and what it made (apps/api/src/issue-api/issue-writer.service.ts, `claim`). */
+  private readonly claims = new Map<string, { path: string; body: string; id: unknown }>();
   readonly requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
   /** Throws or answers a failure for a request, to test failure handling. */
   failWhen: (method: string, path: string, body: unknown) => Response | null = () => null;
@@ -61,12 +63,27 @@ export class FakeThrustq {
     // The real rule (apps/api/src/issue-api/idempotency.ts): 1 to 128 printable ASCII characters, no space.
     if (requestKey !== null && !/^[\x21-\x7e]{1,128}$/.test(requestKey))
       return json(400, { code: 'validation_failed', message: 'Must be 1 to 128 printable characters' });
+    // The same key for another target or body is refused, as long as the API remembers the key.
+    const claim = requestKey === null ? undefined : this.claims.get(requestKey);
+    if (claim && requestKey !== null && (this.replays.has(requestKey) || this.refusals.has(requestKey))) {
+      if (claim.path !== path || claim.body !== JSON.stringify(body)) {
+        return json(422, {
+          code: 'idempotency_key_reused',
+          message: 'This Idempotency-Key was already used for a different request',
+          resource_id: claim.path === path ? claim.id : undefined,
+        });
+      }
+    }
     const refused = requestKey === null ? undefined : this.refusals.get(requestKey);
     if (refused) return json(refused.status, refused.body);
     const response = this.failWhen(method, path, body) ?? this.route(method, url, requestKey, body);
     // A 409 is a mutation's own refusal. A 401, 403, 429 or 5xx is answered before or instead of one, and not stored.
     if (requestKey !== null && response.status === 409) {
       this.refusals.set(requestKey, { status: 409, body: await response.clone().json() });
+    }
+    if (requestKey !== null && method === 'POST' && (response.ok || response.status === 409)) {
+      const answer = response.ok ? ((await response.clone().json()) as { id?: unknown }) : {};
+      this.claims.set(requestKey, { path, body: JSON.stringify(body), id: answer.id });
     }
     return response;
   };

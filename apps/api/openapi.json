@@ -77,6 +77,14 @@
           },
           "429": {
             "description": "Too many from this IP. `Retry-After` says when to try again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -96,6 +104,7 @@
             }
           }
         },
+        "security": [],
         "tags": [
           "Unsubscribe"
         ]
@@ -166,6 +175,7 @@
             }
           }
         },
+        "security": [],
         "tags": [
           "Health"
         ]
@@ -227,8 +237,26 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too many sign-in requests for the address or from this IP. `Retry-After` says when to ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -258,6 +286,7 @@
             }
           }
         },
+        "security": [],
         "tags": [
           "Auth"
         ]
@@ -387,8 +416,26 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too many confirmations from this IP. `Retry-After` says when to try again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -408,6 +455,7 @@
             }
           }
         },
+        "security": [],
         "tags": [
           "Auth"
         ]
@@ -503,6 +551,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -514,6 +580,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "Auth"
         ]
@@ -567,6 +641,7 @@
             }
           }
         },
+        "security": [],
         "tags": [
           "Auth"
         ]
@@ -659,6 +734,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -670,6 +763,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "ApiToken"
         ]
@@ -781,6 +882,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -813,6 +924,14 @@
           },
           "429": {
             "description": "Too many tokens made by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -834,6 +953,11 @@
         },
         "tags": [
           "ApiToken"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       },
       "get": {
@@ -924,6 +1048,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -937,6 +1079,11 @@
         },
         "tags": [
           "ApiToken"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -1008,6 +1155,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -1038,6 +1195,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -1051,6 +1226,11 @@
         },
         "tags": [
           "ApiToken"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -1243,6 +1423,14 @@
           },
           "429": {
             "description": "Too many invitations from this workspace. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1264,6 +1452,11 @@
         },
         "tags": [
           "Invitation"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       },
       "get": {
@@ -1409,6 +1602,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -1422,6 +1633,11 @@
         },
         "tags": [
           "Invitation"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -1575,6 +1791,14 @@
           },
           "429": {
             "description": "Too many invitations from this workspace. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1596,6 +1820,11 @@
         },
         "tags": [
           "Invitation"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -1681,6 +1910,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -1721,6 +1960,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -1734,6 +1991,11 @@
         },
         "tags": [
           "Invitation"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -1859,6 +2121,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -1889,6 +2161,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -1902,6 +2192,11 @@
         },
         "tags": [
           "Workspace"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -1928,6 +2223,16 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1964,6 +2269,14 @@
           },
           "429": {
             "description": "This workspace is already being exported, or too many exports are running. See `Retry-After`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1985,6 +2298,11 @@
         },
         "tags": [
           "Workspace"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -2047,6 +2365,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -2077,6 +2405,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -2090,6 +2436,11 @@
         },
         "tags": [
           "WorkspaceMember"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -2148,6 +2499,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "503": {
             "description": "The protocol version is newer than the server",
             "content": {
@@ -2171,6 +2540,11 @@
         },
         "tags": [
           "Sync"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -2239,6 +2613,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "503": {
             "description": "The protocol version is newer than the server",
             "content": {
@@ -2262,6 +2654,11 @@
         },
         "tags": [
           "Sync"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -2744,6 +3141,34 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A search or a text filter took over 5 s and was cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -2755,6 +3180,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -2775,7 +3208,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3426,10 +3859,26 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "The body is not valid",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3450,6 +3899,14 @@
           },
           "403": {
             "description": "The API token can only read",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3460,6 +3917,14 @@
           },
           "404": {
             "description": "Not found, or not something the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3470,6 +3935,24 @@
           },
           "409": {
             "description": "The assignee can not see the project, the parent is not valid, the cycle is not one of the project’s team (`invalid_cycle`), or the project is archived",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3479,7 +3962,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3499,6 +3990,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -3521,7 +4020,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3595,10 +4094,26 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "The body is not valid",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3619,6 +4134,14 @@
           },
           "403": {
             "description": "The API token can only read",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3629,6 +4152,14 @@
           },
           "404": {
             "description": "Not found, or not something the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3639,6 +4170,24 @@
           },
           "409": {
             "description": "A label with this name exists",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3648,7 +4197,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3668,6 +4225,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -3735,6 +4300,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in, or the token is unknown, revoked or expired",
             "content": {
@@ -3755,6 +4330,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -3766,6 +4359,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "WorkspaceCatalog"
         ]
@@ -4652,6 +5253,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -4663,6 +5282,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -4693,7 +5320,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
             "required": false,
             "schema": {
               "type": "string"
@@ -5330,10 +5957,26 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "The body is not valid",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5354,6 +5997,14 @@
           },
           "403": {
             "description": "The API token can only read",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5364,6 +6015,14 @@
           },
           "404": {
             "description": "Not found, or not something the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5374,6 +6033,24 @@
           },
           "409": {
             "description": "The description changed since `description_version` (the body has `current_version`), the cycle is not one of the issue’s team (`invalid_cycle`), or another rule of the data",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -5383,7 +6060,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5403,6 +6088,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -5534,6 +6227,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in, or the token is unknown, revoked or expired",
             "content": {
@@ -5554,6 +6257,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -5565,6 +6286,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -5595,7 +6324,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
             "required": false,
             "schema": {
               "type": "string"
@@ -5686,10 +6415,26 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "The body is not valid",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5710,6 +6455,14 @@
           },
           "403": {
             "description": "The API token can only read",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5720,6 +6473,14 @@
           },
           "404": {
             "description": "Not found, or not something the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5730,6 +6491,24 @@
           },
           "409": {
             "description": "The issue’s project is archived",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -5739,7 +6518,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5759,6 +6546,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -5986,6 +6781,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in, or the token is unknown, revoked or expired",
             "content": {
@@ -6006,6 +6811,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -6017,6 +6840,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -6049,7 +6880,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
             "required": false,
             "schema": {
               "type": "string"
@@ -6636,10 +7467,26 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "The body is not valid",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6660,6 +7507,14 @@
           },
           "403": {
             "description": "The API token can only read",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6670,6 +7525,42 @@
           },
           "404": {
             "description": "Not found, or not something the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The issue’s project is archived",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -6679,7 +7570,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6699,6 +7598,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -6741,7 +7648,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
             "required": false,
             "schema": {
               "type": "string"
@@ -7308,6 +8215,32 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
             }
           },
           "401": {
@@ -7322,6 +8255,14 @@
           },
           "403": {
             "description": "The API token can only read",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7332,6 +8273,42 @@
           },
           "404": {
             "description": "Not found, or not something the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The issue’s project is archived",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7341,7 +8318,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7361,6 +8346,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -7393,7 +8386,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
             "required": false,
             "schema": {
               "type": "string"
@@ -7992,10 +8985,26 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
             "description": "The body is not valid, or an issue is related to itself",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8016,6 +9025,14 @@
           },
           "403": {
             "description": "The API token can only read",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8026,6 +9043,14 @@
           },
           "404": {
             "description": "Either issue is not found, or not one the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8036,6 +9061,24 @@
           },
           "409": {
             "description": "The project of either issue is archived",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -8045,7 +9088,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8065,6 +9116,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -8107,7 +9166,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Makes a retry safe: the same key sent again gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
             "required": false,
             "schema": {
               "type": "string"
@@ -8674,6 +9733,32 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
             }
           },
           "401": {
@@ -8688,6 +9773,14 @@
           },
           "403": {
             "description": "The API token can only read",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8698,6 +9791,14 @@
           },
           "404": {
             "description": "Not found, or not something the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8708,6 +9809,24 @@
           },
           "409": {
             "description": "The project of either issue is archived",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -8717,7 +9836,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8737,6 +9864,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "IssueApi"
         ]
@@ -8807,6 +9942,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in, or the token is unknown, revoked or expired",
             "content": {
@@ -8827,6 +9972,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -8838,6 +10001,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "WorkspaceCatalog"
         ]
@@ -8934,6 +10105,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in, or the token is unknown, revoked or expired",
             "content": {
@@ -8954,6 +10135,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -8965,6 +10164,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "WorkspaceCatalog"
         ]
@@ -9111,6 +10318,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -9122,6 +10347,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "WorkspaceCatalog"
         ]
@@ -9193,6 +10426,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in, or the token is unknown, revoked or expired",
             "content": {
@@ -9213,6 +10456,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -9224,6 +10485,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "WorkspaceCatalog"
         ]
@@ -9315,6 +10584,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in, or the token is unknown, revoked or expired",
             "content": {
@@ -9335,6 +10614,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -9346,6 +10643,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "WorkspaceCatalog"
         ]
@@ -9722,6 +11027,34 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The search took over 5 s and was cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -9733,6 +11066,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "WorkspaceCatalog"
         ]
@@ -9931,6 +11272,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -9942,6 +11301,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "NotificationApi"
         ]
@@ -10046,7 +11413,15 @@
             }
           },
           "429": {
-            "description": "Too many writes by this token. `Retry-After` says when.",
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -10066,6 +11441,14 @@
             }
           }
         },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "NotificationApi"
         ]
@@ -10563,6 +11946,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No invitation has this token",
             "content": {
@@ -10575,6 +11968,14 @@
           },
           "429": {
             "description": "Too many lookups from this IP. `Retry-After` says when to try again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -10594,6 +11995,7 @@
             }
           }
         },
+        "security": [],
         "tags": [
           "InvitationAccept"
         ]
@@ -10762,6 +12164,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -10774,6 +12186,24 @@
           },
           "404": {
             "description": "No invitation has this token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -10795,6 +12225,11 @@
         },
         "tags": [
           "InvitationAccept"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -10944,6 +12379,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -10957,6 +12410,11 @@
         },
         "tags": [
           "Project"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -11007,6 +12465,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -11047,6 +12515,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -11060,6 +12546,11 @@
         },
         "tags": [
           "Project"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -11116,6 +12607,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -11146,6 +12647,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -11159,6 +12678,11 @@
         },
         "tags": [
           "Team"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -11338,6 +12862,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -11351,6 +12893,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       },
       "get": {
@@ -11473,6 +13020,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -11486,6 +13051,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -11661,6 +13231,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -11674,6 +13262,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       },
       "delete": {
@@ -11765,6 +13358,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -11795,6 +13398,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -11808,6 +13429,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -11915,6 +13541,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -11945,6 +13581,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -11958,6 +13612,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -12051,6 +13710,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -12081,6 +13750,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -12094,6 +13781,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -12229,6 +13921,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -12259,6 +13961,24 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -12272,6 +13992,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -12395,6 +14120,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -12437,6 +14172,14 @@
           },
           "429": {
             "description": "More than 10 test events and redeliveries in a minute for this webhook",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12458,6 +14201,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -12591,6 +14339,16 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in",
             "content": {
@@ -12633,6 +14391,14 @@
           },
           "429": {
             "description": "More than 10 test events and redeliveries in a minute for this webhook",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12654,6 +14420,11 @@
         },
         "tags": [
           "Webhook"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -12712,6 +14483,44 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is unknown, revoked or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -12725,6 +14534,11 @@
         },
         "tags": [
           "Example"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     },
@@ -12804,6 +14618,44 @@
               }
             }
           },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is unknown, revoked or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {
@@ -12817,6 +14669,11 @@
         },
         "tags": [
           "Example"
+        ],
+        "security": [
+          {
+            "session": []
+          }
         ]
       }
     }
@@ -12830,6 +14687,20 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "apiToken": {
+        "scheme": "bearer",
+        "bearerFormat": "personal access token",
+        "type": "http",
+        "description": "A personal access token (`tq_pat_…`). A route that writes needs a \"Read and write\" one."
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-thrustq_session",
+        "description": "The session of the web app (`thrustq_session` over plain http, on your own machine)"
+      }
+    },
     "schemas": {
       "ApiError": {
         "type": "object",
@@ -12844,6 +14715,7 @@
               "not_found",
               "conflict",
               "rate_limited",
+              "idempotency_key_reused",
               "internal_error",
               "service_unavailable"
             ]
@@ -12884,6 +14756,20 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "resource_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "applied_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failed_field": {
+            "type": "string"
           },
           "requestId": {
             "type": "string"

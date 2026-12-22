@@ -1,4 +1,4 @@
-import { apiErrorSchema } from '@thrustq/shared';
+import { type ApiError, apiErrorSchema } from '@thrustq/shared';
 import type { z } from 'zod';
 
 /**
@@ -46,6 +46,16 @@ function clip(text: string): string {
 export function failureFor(status: number, body: unknown, retryAfter: string | null): ThrustqError {
   const parsed = apiErrorSchema.safeParse(body);
   const error = parsed.success ? parsed.data : undefined;
+  const failure = refusalFor(status, error, retryAfter);
+  // An update of several fields that was refused half way: say what is changed already.
+  if (!error?.failed_field || !error.applied_fields?.length) return failure;
+  return new ThrustqError(
+    `${failure.message} Changed before this: ${clip(error.applied_fields.join(', '))}. ${clip(error.failed_field)} was refused, and the fields after it were not tried.`,
+    status,
+  );
+}
+
+function refusalFor(status: number, error: ApiError | undefined, retryAfter: string | null): ThrustqError {
   const problems = (error?.issues ?? []).map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`);
   const said = clip([error?.message ?? '', ...problems].filter(Boolean).join('; '));
   const requestId = error ? ` (request ${error.requestId.slice(0, 64)})` : '';
@@ -76,6 +86,14 @@ export function failureFor(status: number, body: unknown, retryAfter: string | n
           : ` The description is now at version ${version}: read the issue again with get_issue, merge your change into its text and send description_version ${version}.`;
       return new ThrustqError(`Thrustq said no: ${said || 'conflict'}.${merge}${requestId}`, status);
     }
+    case 422:
+      if (error?.code === 'idempotency_key_reused') {
+        return new ThrustqError(
+          `Nothing was changed: this idempotency_key was already used for a different call. Make a new key for this one.${requestId}`,
+          status,
+        );
+      }
+      return new ThrustqError(`Thrustq did not accept this request: ${said || 'unprocessable'}${requestId}`, status);
     case 429: {
       const wait =
         retryAfter && /^\d{1,5}$/.test(retryAfter)

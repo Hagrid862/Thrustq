@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { HttpException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import {
   type AddIssueRelationBody,
   type Comment,
@@ -14,12 +14,13 @@ import {
 } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import type { RequestUser } from '../actor/actor-resolver.js';
+import { IdempotencyKeyReusedException, noteRefusedWrite } from '../common/errors.js';
 import { Database } from '../database/database.js';
 import { clientMutationResult, label } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { PushService } from '../sync/push.service.js';
-import { apiClientId, RequestIds } from './idempotency.js';
+import { apiClientId, type Fingerprint, fingerprint, RequestIds } from './idempotency.js';
 import { IssueReader } from './issue-reader.service.js';
 import { rejectionToError } from './rejections.js';
 
@@ -67,7 +68,10 @@ const FIELDS: readonly {
  *
  * One mutation per transaction and per call, never several handlers in one transaction (the change log's counter lock
  * and the handlers' lock order are written for one). So a `PATCH` of several fields is applied field by field and stops
- * at the first rejection: the fields before it stay changed, and the answer says which one failed.
+ * at the first rejection: the fields before it stay changed, and the answer says which were changed and which failed.
+ *
+ * A request with an `Idempotency-Key` first claims the key for its target and body (`claim`): the same key for another
+ * request is a 422 and writes nothing.
  */
 @Injectable()
 export class IssueWriter {
@@ -105,6 +109,12 @@ export class IssueWriter {
       parent_id: body.parent_id,
       cycle_id: body.cycle_id,
     };
+    // A label list is a set: its order does not make another request.
+    const print = fingerprint(['issue.create', workspaceId], {
+      ...body,
+      label_ids: body.label_ids && [...body.label_ids].sort(),
+    });
+    await this.claim(user, ids, print, { part: 'issue.create', id });
     const replayed = await this.run(user, workspaceId, ids, 'issue.create', 'issue.create', args);
     return { value: await this.reader.issueNow(user.userId, id, workspaceId), replayed };
   }
@@ -120,6 +130,7 @@ export class IssueWriter {
     await this.permissions.assertMember(this.database.db, { userId: user.userId, workspaceId });
     const ids = new RequestIds(user.userId, key);
     const id = ids.row('label');
+    await this.claim(user, ids, fingerprint(['label.create', workspaceId], body), { part: 'label.create', id });
     const replayed = await this.run(user, workspaceId, ids, 'label.create', 'label.create', { id, ...body });
     const [row] = await this.database.db
       .select({ id: label.id, name: label.name, color: label.color })
@@ -140,11 +151,21 @@ export class IssueWriter {
     await this.limit(user);
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
+    await this.claim(user, ids, fingerprint(['issue.update', found.id], body));
     let replayed = true;
+    const applied: string[] = [];
     for (const { field, name, args } of FIELDS) {
       if (body[field] === undefined) continue;
-      const again = await this.run(user, found.workspaceId, ids, name, name, { issue_id: found.id, ...args(body) });
-      replayed = replayed && again;
+      try {
+        const again = await this.run(user, found.workspaceId, ids, name, name, { issue_id: found.id, ...args(body) });
+        replayed = replayed && again;
+      } catch (error) {
+        if (error instanceof HttpException) {
+          noteRefusedWrite(error, { applied_fields: applied, failed_field: field });
+        }
+        throw error;
+      }
+      applied.push(field);
     }
     return { value: await this.reader.issueNow(user.userId, found.id, found.workspaceId), replayed };
   }
@@ -183,6 +204,8 @@ export class IssueWriter {
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
     const id = ids.row('comment');
+    const print = fingerprint(['comment.create', found.id], { body: text });
+    await this.claim(user, ids, print, { part: 'comment.create', id });
     const replayed = await this.run(user, found.workspaceId, ids, 'comment.create', 'comment.create', {
       id,
       issue_id: found.id,
@@ -206,6 +229,8 @@ export class IssueWriter {
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const other = await this.reader.locate(user.userId, body.related_issue, found.workspaceId);
     const ids = new RequestIds(user.userId, key);
+    const print = fingerprint(['issue_relation.add', found.id], { type: body.type, related_issue: other.id });
+    await this.claim(user, ids, print);
     const replayed = await this.run(user, found.workspaceId, ids, 'issue_relation.add', 'issue_relation.add', {
       ...issueRelationKeyFromSide(body.type, found.id, other.id),
     });
@@ -228,6 +253,7 @@ export class IssueWriter {
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
     const part = 'issue_relation.remove';
+    await this.claim(user, ids, fingerprint([part, found.id, relationId.toLowerCase()]));
     let args: Record<string, unknown> = {};
     if (!(await this.wasRun(user, ids, part))) {
       const relation = await this.reader.relationOf(user.userId, found, relationId);
@@ -249,6 +275,7 @@ export class IssueWriter {
     await this.limit(user);
     const found = await this.reader.locate(user.userId, reference, workspaceId);
     const ids = new RequestIds(user.userId, key);
+    await this.claim(user, ids, fingerprint([name, found.id, labelId.toLowerCase()]));
     const replayed = await this.run(user, found.workspaceId, ids, name, name, {
       issue_id: found.id,
       label_id: labelId,
@@ -279,9 +306,59 @@ export class IssueWriter {
   }
 
   /**
+   * Keeps one `Idempotency-Key` for one request (#581). The first request with a key stores its fingerprint, next to
+   * the mutation results and for as long as them; the same key with another target or body is a 422, before anything is
+   * written. The insert is atomic, so two different requests racing on one key can't both run.
+   *
+   * `made` is what a create makes: a 422 names it when the first request had the same target and was applied, so a
+   * client that sends a create again with a changed text (an importer on a later run) finds what it made.
+   */
+  private async claim(
+    user: RequestUser,
+    ids: RequestIds,
+    print: Fingerprint,
+    made?: { part: MutationName; id: string },
+  ): Promise<void> {
+    if (ids.key === undefined) return;
+    const clientId = apiClientId(user.userId);
+    const mine = and(eq(clientMutationResult.clientId, clientId), eq(clientMutationResult.mutationId, ids.claim()));
+    await this.database.db
+      .insert(clientMutationResult)
+      .values({
+        clientId,
+        mutationId: ids.claim(),
+        userId: user.userId,
+        name: 'api.request',
+        outcome: 'applied',
+        result: { ...print },
+      })
+      .onConflictDoNothing();
+    const [claimed] = await this.database.db
+      .select({ result: clientMutationResult.result })
+      .from(clientMutationResult)
+      .where(mine);
+    const first = claimed?.result;
+    if (first?.target === print.target && first.body === print.body) return;
+    let resourceId: string | undefined;
+    if (made && first?.target === print.target) {
+      const [result] = await this.database.db
+        .select({ outcome: clientMutationResult.outcome })
+        .from(clientMutationResult)
+        .where(
+          and(
+            eq(clientMutationResult.clientId, clientId),
+            eq(clientMutationResult.mutationId, ids.mutation(made.part)),
+          ),
+        );
+      if (result?.outcome === 'applied') resourceId = made.id;
+    }
+    throw new IdempotencyKeyReusedException(resourceId);
+  }
+
+  /**
    * Runs one mutation through the push service and answers whether its result was already stored (a retry). The ids
-   * come from the key and the mutation's name, not from its arguments: a key names one request, and sending it again
-   * with other arguments gets the first request's answer, not a second change.
+   * come from the key and the mutation's name, not from its arguments, so `claim` is what refuses a key sent again
+   * with other arguments.
    */
   private async run(
     user: RequestUser,
@@ -301,7 +378,7 @@ export class IssueWriter {
       mutations: [{ mutation_id: mutationId, name, args }],
     });
     if (!entry || entry.status === 'error') throw new InternalServerErrorException('Something went wrong');
-    if (entry.status === 'rejected') throw rejectionToError(entry);
+    if (entry.status === 'rejected') throw noteRefusedWrite(rejectionToError(entry), { replayed: stored });
     return stored;
   }
 

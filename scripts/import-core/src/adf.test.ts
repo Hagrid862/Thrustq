@@ -334,6 +334,21 @@ describe('Markdown that has to be valid whatever the text', () => {
     expect(paragraph(text('(mail_me@x.test)'))).toBe('([mail\\_me@x.test](mailto:mail_me@x.test))');
   });
 
+  it('drops the line breaks at the end of a code block, and reads a long run of empty lines once', () => {
+    const empty = '\n'.repeat(100_000);
+    const started = performance.now();
+    const { markdown } = adfToMarkdown(doc({ type: 'codeBlock', content: [text(`${empty}x\n\n`)] }));
+    // 5 s while the run was read again from each of its line breaks.
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(markdown).toBe(`\`\`\`\n${empty}x\n\`\`\``);
+  });
+
+  it('writes a code block of 200,000 fence lines, with a fence longer than the longest of them', () => {
+    const code = `${'```\n'.repeat(100_000)}  \`\`\`\`\`\n${'```\n'.repeat(100_000)}x`;
+    const { markdown } = adfToMarkdown(doc({ type: 'codeBlock', content: [text(code)] }));
+    expect(markdown).toBe(`\`\`\`\`\`\`\n${code}\n\`\`\`\`\`\``);
+  });
+
   it('does not start a code block with leading spaces, and does not start a list or heading by itself', () => {
     expect(paragraph(text('      indented'))).toBe('indented');
     expect(paragraph(text('first'), { type: 'hardBreak' }, text('- second'))).toBe('first\\\n\\- second');

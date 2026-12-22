@@ -766,10 +766,12 @@ function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
         .map((child) => (typeof child.text === 'string' ? child.text : plainText(child)))
         .join('')
         .replace(CONTROL, '')
-        .replace(/\n+$/, '');
+        // The look-behind: without it a long run of empty lines inside the code is read again from each of them.
+        .replace(/(?<!\n)\n+$/, '');
       const language = stringAttr(node, 'language').toLowerCase();
       const info = /^[a-z0-9_+-]{1,30}$/.test(language) ? language : '';
-      const longest = Math.max(2, ...(text.match(/^ {0,3}`{3,}/gm) ?? []).map((run) => run.trim().length));
+      // Not `Math.max(...)`: one argument for each fence line of the code overflows the stack.
+      const longest = (text.match(/^ {0,3}`{3,}/gm) ?? []).reduce((most, run) => Math.max(most, run.trim().length), 2);
       const fence = '`'.repeat(longest + 1);
       return [`${fence}${info}\n${text}\n${fence}`];
     }

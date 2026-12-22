@@ -9,7 +9,7 @@ import type { IssueFilters } from '../lib/filters/model';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { type IssueScope, useIssue, useIssueGroups, WORKFLOW_STATUS_ORDER } from '../lib/store';
-import { usePhone } from '../lib/use-phone';
+import { useNoBoard } from '../lib/use-phone';
 import { useSelection } from '../lib/use-selection';
 import { BoardCard } from './board-card';
 import { BoardColumn } from './board-column';
@@ -68,7 +68,7 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
   const board = useRef<HTMLDivElement>(null);
   const [lift, setLift] = useState<Lift | null>(null);
   const lifted = useIssue(lift?.issueId ?? null);
-  const phone = usePhone();
+  const touchPhone = useNoBoard();
 
   // The selection moves over the cards of the columns, one array per status in workflow order.
   const columns = useMemo(() => groups.map((group) => group.issueIds), [groups]);
@@ -82,7 +82,7 @@ export function IssueBoard({ scope, workspace, filters, create }: Props) {
     memoryKey: memoryKeyOf(scope),
     // A card that is picked up takes the arrows, and nothing else acts on the selection meanwhile.
     enabled: lift === null,
-    multi: !phone,
+    multi: !touchPhone,
   });
   const pickers = useRowShortcuts({
     selectedId: selection.selectedId,

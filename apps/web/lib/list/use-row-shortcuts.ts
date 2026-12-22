@@ -19,7 +19,7 @@ type Options = {
   selectedId: string | null;
   /** Puts focus on the selected row first, so the browser scrolls it into view before a picker opens beside it. */
   reveal: () => void;
-  /** The assignee and labels cells are hidden (phones): their pickers would anchor to nothing, so `A` and `L` decline. */
+  /** Phone web (narrow and touch): the assignee and labels cells are hidden and there are no row keys for them. */
   cellsHidden?: boolean;
   /** The list has no assignee cell (My issues, F10): the picker would anchor to nothing, so `A` declines. */
   assigneeHidden?: boolean;

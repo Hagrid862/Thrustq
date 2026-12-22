@@ -319,7 +319,7 @@ describe('on a phone', () => {
   beforeEach(() => {
     useFreshIndexedDb();
     window.localStorage.clear();
-    setViewportWidth(400);
+    setViewportWidth(400, 'coarse');
   });
   afterEach(() => {
     for (const engine of engines) engine.close();
@@ -335,6 +335,16 @@ describe('on a phone', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
     await user.keyboard('s');
     expect(await screen.findByRole('listbox', { name: /change status/i })).toBeDefined();
+  });
+
+  it.each([
+    ['a', /assign/i],
+    ['l', /label/i],
+  ])('keeps %s in a narrow window with a mouse and a keyboard', async (key, name) => {
+    setViewportWidth(400);
+    const { user } = await open([issue(1)]);
+    await user.keyboard(`j${key}`);
+    expect(await screen.findByRole('listbox', { name })).toBeDefined();
   });
 });
 

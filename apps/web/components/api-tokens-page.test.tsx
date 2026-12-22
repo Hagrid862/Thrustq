@@ -304,6 +304,16 @@ describe('ApiTokensPage', () => {
       expect(await screen.findByText(/No API tokens yet/)).toBeDefined();
     });
 
+    it('puts focus on the next row once the row is gone, not on the body', async () => {
+      const second = token({ id: '0193f300-0000-7000-8000-000000000002', name: 'CI' });
+      const { user } = setup([token({}), second]);
+      await table();
+      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      const confirm = await screen.findByRole('alertdialog');
+      await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke CI' })));
+    });
+
     it('does not remove the row before the server answers', async () => {
       const { user } = setup([token({})]);
       await table();

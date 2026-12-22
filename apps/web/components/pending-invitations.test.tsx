@@ -189,6 +189,25 @@ describe('PendingInvitations', () => {
       await waitFor(() => expect(screen.queryByRole('region')).toBeNull());
     });
 
+    it('puts focus on the next invitation once the revoked one is gone, not on the body', async () => {
+      let revoked = false;
+      api.mockImplementation(async (method: string) => {
+        if (method === 'delete') {
+          revoked = true;
+          return pending('ben');
+        }
+        return { invitations: revoked ? [pending('cal')] : [pending('ben'), pending('cal')] };
+      });
+      const { user } = setup();
+      await user.click(await screen.findByRole('button', { name: 'More for ben@example.test' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Revoke ben@example.test' }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('button', { name: 'Resend the invitation to cal@example.test' }),
+        ),
+      );
+    });
+
     it('names a link as "the invitation link"', async () => {
       answer([pending('link', { kind: 'link', email: null })]);
       const { user } = setup();

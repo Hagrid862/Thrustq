@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expectNoSeriousAxeViolations, seriousAxeFindings } from '../support/axe';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun, requestSignInEmail } from '../support/flows';
-import { runCommand } from '../support/issue-flows';
+import { choose, runCommand } from '../support/issue-flows';
 import { signInFrom } from '../support/mail-parse';
 import { mailbox } from '../support/mailbox';
 
@@ -112,6 +112,14 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.getByRole('textbox', { name: 'Issue title' }).press('Control+Enter');
   await expect(page.getByRole('link', { name: 'Order more fuel' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // A row with two labels and an assignee (#590): the names of its cells have the most to get wrong there.
+  await page.getByRole('link', { name: 'Order more fuel' }).focus();
+  await choose(page, 'l', 'labels', 'bug');
+  await choose(page, 'l', 'labels', 'ui');
+  await page.keyboard.press('i');
+  await expect(page.getByRole('button', { name: 'Labels: bug, ui' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Assignee: ada/ })).toBeVisible();
 
   // The list, with rows, and what opens from it.
   await expectNoSeriousAxeViolations(page, 'Issue list');
@@ -249,7 +257,7 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   // My issues, the settings pages and the dialogs that open from the sidebar.
   await page.goto('/acme-rockets/my-issues');
   await expect(page.getByRole('heading', { level: 1, name: 'My issues' })).toBeVisible();
-  await expectNoSeriousAxeViolations(page, 'My issues: nothing assigned');
+  await expectNoSeriousAxeViolations(page, 'My issues');
   await page.goto('/acme-rockets/settings/members');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Workspace members');

@@ -3,15 +3,15 @@
 import { IconCalendar, IconRefresh, IconUser } from '@tabler/icons-react';
 import { cycleLabel, dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { madeRecentChange } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
 import { assigneeChangeText } from '../lib/issue/change-announcement';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
-import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
-import { useShortcut } from '../lib/shortcuts/hooks';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
+import { useAriaKeyShortcuts, useShortcut } from '../lib/shortcuts/hooks';
 import { personLabel, useIssueLabels, useProjectViewers, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
@@ -161,12 +161,13 @@ type ValueButtonProps = {
  * carries the property too, because the visible text is only the value.
  */
 function ValueButton({ name, text, muted, shortcut, children, ...rest }: ValueButtonProps) {
+  const keyShortcuts = useAriaKeyShortcuts(shortcut);
   return (
     <button
       type="button"
       aria-label={`${name}: ${text}`}
       aria-haspopup="dialog"
-      aria-keyshortcuts={shortcut ? ariaKeyShortcuts(shortcut) : undefined}
+      aria-keyshortcuts={keyShortcuts}
       className={cx(valueClass, muted ? 'text-text-tertiary' : 'text-text-primary')}
       {...rest}
     >
@@ -195,10 +196,11 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
         'No labels'
       ) : (
         <span className="flex flex-wrap gap-4 py-4">
+          {/* The space keeps the names apart in the text: "Bug UI", not "BugUI", which the button's name has (WCAG 2.5.3). */}
           {labels.map((label) => (
-            <LabelChip key={label.id} color={label.color}>
-              {label.name}
-            </LabelChip>
+            <Fragment key={label.id}>
+              <LabelChip color={label.color}>{label.name}</LabelChip>{' '}
+            </Fragment>
           ))}
         </span>
       )}

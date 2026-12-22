@@ -209,6 +209,15 @@ describe('CreateIssueDialog', () => {
     await user.click(screen.getByRole('option', { name: 'Bug' }));
     await user.keyboard('{Escape}');
     expect(chip('Labels: Bug')).toBeTruthy();
+    // With more than one the chip shows the count, and the name starts with what it shows (WCAG 2.5.3).
+    await user.click(chip(/^Labels:/));
+    await user.click(screen.getByRole('option', { name: 'Docs' }));
+    await user.keyboard('{Escape}');
+    expect(chip('2 labels: Bug, Docs')).toBeTruthy();
+    await user.click(chip(/^2 labels:/));
+    await user.click(screen.getByRole('option', { name: 'Docs' }));
+    await user.keyboard('{Escape}');
+    expect(chip('Labels: Bug')).toBeTruthy();
     expect(chip('Status: In Progress')).toBeTruthy();
 
     await user.click(create());

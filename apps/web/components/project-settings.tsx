@@ -28,6 +28,7 @@ import {
 import type { MutationOutcome } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
@@ -245,6 +246,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
 
   const removing = flow?.kind === 'remove' ? flow : null;
   const removingName = removing ? nameOf(removing.userId) : '';
+  const rows = useFocusAfterRemoval(members.map((user) => user.id));
 
   return (
     <>
@@ -308,7 +310,12 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         {isPrivate && !triage && (
           <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-24 pb-24">
             <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
-              <h2 id="project-members-heading" className="text-section text-text-primary">
+              <h2
+                ref={rows.headingRef}
+                tabIndex={-1}
+                id="project-members-heading"
+                className="text-section text-text-primary"
+              >
                 Members
               </h2>
               <AddMemberButton people={addable} unavailable={unavailable} onAdd={(userId) => void add(userId)} />
@@ -317,7 +324,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             {members.length === 0 ? (
               <p className="px-12 text-body text-text-tertiary">No one is listed. Only owners see this project.</p>
             ) : (
-              <ul aria-label="Project members" className="-mx-12 flex flex-col">
+              <ul aria-label="Project members" onFocus={rows.onFocus} className="-mx-12 flex flex-col">
                 {members.map((user) => (
                   <SettingsMemberRow
                     key={user.id}

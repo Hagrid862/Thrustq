@@ -530,6 +530,16 @@ describe('WebhooksPage', () => {
       expect(toast).toHaveBeenCalledWith('Webhook deleted');
     });
 
+    it('puts focus on the next webhook once the deleted one is gone, not on the body', async () => {
+      const second = webhook({ id: '0193f300-0000-7000-8000-000000000002', url: URL_B });
+      const { user } = setup({ webhooks: [webhook(), second] });
+      await user.click(await screen.findByRole('button', { name: `Delete ${URL_A}` }));
+      const box = await screen.findByRole('alertdialog');
+      await user.click(within(box).getByRole('button', { name: 'Delete webhook' }));
+      await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+      await waitFor(() => expect(document.activeElement?.closest('li')?.getAttribute('data-row')).toBe(second.id));
+    });
+
     it('keeps the webhook and the dialog when the server fails', async () => {
       const { user } = setup({ webhooks: [webhook()] });
       await user.click(await screen.findByRole('button', { name: `Delete ${URL_A}` }));

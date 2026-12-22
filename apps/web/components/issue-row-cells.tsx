@@ -2,10 +2,11 @@
 
 import { IconUser } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import type { RowPicker } from '../lib/list/use-row-shortcuts';
-import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
+import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
 import { personLabel, useIssueLabels, useUser } from '../lib/store';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
@@ -44,13 +45,14 @@ type CellButtonProps = {
  * `ref`, `aria-expanded` and the click through `rest`.
  */
 function CellButton({ name, action, shortcut, children, className, ...rest }: CellButtonProps) {
+  const keyShortcuts = useAriaKeyShortcuts(shortcut);
   return (
     <Tooltip label={action} shortcut={shortcut}>
       <button
         type="button"
         aria-label={name}
         aria-haspopup="dialog"
-        aria-keyshortcuts={ariaKeyShortcuts(shortcut)}
+        aria-keyshortcuts={keyShortcuts}
         className={cx(
           'relative z-10 flex shrink-0 items-center rounded-6 border border-transparent p-4 -m-5 touch-target',
           'outline-none transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing)',
@@ -136,10 +138,11 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
   return (
     <CellButton name={`Labels: ${name}`} action="Add labels" shortcut="issue.add-labels" {...rest}>
       <span className="hidden min-h-18 min-w-16 items-center gap-6 @2xl:flex">
+        {/* The space keeps the names apart in the text: "Bug UI", not "BugUI", which the button's name has (WCAG 2.5.3). */}
         {labels.slice(0, SHOWN_LABELS).map((label) => (
-          <LabelChip key={label.id} color={label.color}>
-            {label.name}
-          </LabelChip>
+          <Fragment key={label.id}>
+            <LabelChip color={label.color}>{label.name}</LabelChip>{' '}
+          </Fragment>
         ))}
         {hidden > 0 && <MoreChip count={hidden} />}
         {labels.length === 0 && <span className="sr-only">No labels</span>}

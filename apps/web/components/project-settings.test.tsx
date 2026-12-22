@@ -494,6 +494,20 @@ describe('ProjectSettings', () => {
         return screen.findByRole('alertdialog', { name: 'Remove Ben from the project?' });
       }
 
+      it('puts focus on the list heading once the last row is gone, not on the body', async () => {
+        vi.mocked(api).mockResolvedValue({ unassignedIssues: 7 } as never);
+        const { user, store } = setup({ prefix: 'SEC' });
+        const dialog = await openDialog(user);
+        await waitFor(() => expect(dialog.textContent).toContain('7 issues assigned to Ben'));
+        await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        const gone = sidebarRows.project_member.find((m) => m.user_id === BEN && m.project_id === SECURITY);
+        act(() => store.batch((tx) => tx.deleteConfirmed('project_member', gone?.id as string)));
+        await waitFor(() =>
+          expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Members' })),
+        );
+      });
+
       it('says what the person loses, with the issues the server counts', async () => {
         // The local copy holds two of Ben's issues, the server counts seven: the server wins.
         vi.mocked(api).mockResolvedValue({ unassignedIssues: 7 } as never);

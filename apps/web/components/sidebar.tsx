@@ -9,6 +9,7 @@ import {
   IconFilter2,
   IconInbox,
   IconKey,
+  IconKeyboard,
   IconLock,
   IconLogout,
   IconPlus,
@@ -52,6 +53,7 @@ import { CreateTeamDialog } from './create-team-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { InviteDialog } from './invite-dialog';
+import { KeyboardSettingsDialog } from './keyboard-settings-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
@@ -70,7 +72,7 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, Notifications and API tokens (the person's own, #442 and #404, in a group of their own), then Sign out last behind
+ * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, Notifications, API tokens and Keyboard shortcuts (the person's own, #442, #404 and #590, in a group of their own), then Sign out last behind
  * a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
  * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
  */
@@ -78,6 +80,8 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
   const router = useRouter();
   const sidebar = useSidebar();
   const { start, dialog } = useSignOut();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   const open = (href: string) => () => {
     sidebar?.setDrawerOpen(false);
@@ -107,6 +111,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
           onSelect: open(routes.notifications(workspace)),
         },
         { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
+        { id: 'keyboard', label: 'Keyboard shortcuts', icon: IconKeyboard, onSelect: () => setKeyboardOpen(true) },
       ],
     },
     {
@@ -121,7 +126,11 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
         label="Workspace menu"
         items={items}
         trigger={
-          <button type="button" className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}>
+          <button
+            ref={trigger}
+            type="button"
+            className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}
+          >
             <Avatar name={name} userId={workspace} size={20} aria-hidden />
             <span className="min-w-0 truncate text-body-medium">{name}</span>
             <Icon as={IconChevronDown} className="shrink-0 text-text-secondary" />
@@ -129,6 +138,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
         }
       />
       {dialog}
+      <KeyboardSettingsDialog open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
     </>
   );
 }

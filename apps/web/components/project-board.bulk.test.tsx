@@ -63,6 +63,22 @@ afterEach(() => {
   clearToasts();
 });
 
+describe('focus after the command menu', () => {
+  it('stays on the card that a status change moved to another column', async () => {
+    const { user } = await openBulk([issue(1), issue(2)], board);
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{Control>}k{/Control}');
+    await screen.findByRole('dialog', { name: 'Command menu' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+    await user.keyboard('status{Enter}progress{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => {
+      expect(selected()).toBe('Task 1');
+      expect(document.activeElement).toBe(document.querySelector('[data-selected]'));
+    });
+  });
+});
+
 describe('selecting cards', () => {
   it('marks with X, extends down a column with Shift+J, and goes across columns with the arrows', async () => {
     const { user } = await openBulk(issues(), board);

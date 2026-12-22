@@ -35,6 +35,7 @@ import {
 import { useFilterOptions } from '../lib/filters/options';
 import { useCollapsedSections } from '../lib/filters/panel-sections';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
+import { restoreLostFocus } from '../lib/focus';
 import { useEscape } from '../lib/shortcuts/hooks';
 import { type IssueScope, useQuery, WORKFLOW_STATUS_ORDER } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
@@ -390,6 +391,12 @@ function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { first
  * in and is trapped, `Esc` or a click on the scrim closes it, and focus returns to what opened it.
  */
 function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeader: FirstHeader }) {
+  // It gives focus back to what opened it. A chip whose filter was unchecked in here is gone: the Filter button then.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) restoreLostFocus(focusFiltersToggle);
+    wasOpen.current = open;
+  }, [open]);
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && props.onClose()}>
       <Dialog.Portal>

@@ -3,7 +3,16 @@
  * keycaps, tooltips, menus and `aria-keyshortcuts` all read this table; nothing writes a key as a string.
  * No customization (Later) and no key sequences: the docs define neither.
  */
-import { ariaChord, type Chord, chordId, formatChord, isTypedCharacter, matchesChord, speakChord } from './keys';
+import {
+  ariaChord,
+  type Chord,
+  chordId,
+  formatChord,
+  isCharacterKey,
+  isTypedCharacter,
+  matchesChord,
+  speakChord,
+} from './keys';
 import { isApplePlatform } from './platform';
 
 /**
@@ -161,10 +170,13 @@ export function shortcutSpokenText(id: ShortcutId, apple: boolean) {
 
 /**
  * The `aria-keyshortcuts` value, every key of the shortcut. Without `apple` (a server render, where the
- * platform is unknown) a `⌘` / `Ctrl` shortcut lists both.
+ * platform is unknown) a `⌘` / `Ctrl` shortcut lists both. Without `characterKeys` (the person turned single-key
+ * shortcuts off) the keys that no longer work are left out; `undefined` when none is left.
  */
-export function ariaKeyShortcuts(id: ShortcutId, apple?: boolean) {
+export function ariaKeyShortcuts(id: ShortcutId, apple?: boolean, characterKeys = true) {
   const platforms = apple === undefined ? [true, false] : [apple];
-  const values = shortcutDefinition(id).keys.flatMap((chord) => platforms.map((value) => ariaChord(chord, value)));
-  return [...new Set(values)].join(' ');
+  const values = shortcutDefinition(id)
+    .keys.filter((chord) => characterKeys || !isCharacterKey(chord))
+    .flatMap((chord) => platforms.map((value) => ariaChord(chord, value)));
+  return values.length === 0 ? undefined : [...new Set(values)].join(' ');
 }

@@ -23,6 +23,7 @@ import {
   uuidSchema,
 } from '@thrustq/shared';
 import { z } from 'zod';
+import { ThrustqError } from '../api.js';
 import type { Context } from '../context.js';
 import { describeComment, describeIssue, summarizeIssue } from '../shape.js';
 import { DEFAULT_LIMIT, defineTool, MAX_LIMIT, pageOf, READ_ONLY, type ToolSetup } from './helpers.js';
@@ -66,24 +67,27 @@ const ACTIVITY_PAGES_MAX = 10;
 
 /**
  * The cycle rollovers of an issue, oldest first. The API pages the Activity oldest first and cannot filter it by kind,
- * so every page is read: a rollover is usually among the newest entries.
+ * so every page is read: a rollover is usually among the newest entries. A later page that fails does not fail
+ * `get_issue`: the issue is already read, so it answers the rollovers it has and says they are incomplete.
  */
 async function readRollovers(ctx: Context, ref: string, first: z.infer<typeof rolloverPageSchema>) {
   const items = [...first.items];
   let cursor = first.next_cursor;
   for (let pages = 1; cursor !== null && pages < ACTIVITY_PAGES_MAX; pages++) {
     const route = await ctx.issueRoute(ref, '/activity');
-    const page = await ctx.api.get(route.path, rolloverPageSchema, {
-      ...route.query,
-      limit: ISSUE_API_PAGE_MAX,
-      cursor,
-    });
+    let page: z.infer<typeof rolloverPageSchema>;
+    try {
+      page = await ctx.api.get(route.path, rolloverPageSchema, { ...route.query, limit: ISSUE_API_PAGE_MAX, cursor });
+    } catch (error) {
+      if (!(error instanceof ThrustqError)) throw error;
+      break;
+    }
     items.push(...page.items);
     cursor = page.next_cursor;
   }
   return {
     rollovers: items.flatMap(({ rollover, created_at }) => (rollover ? [{ at: created_at, text: rollover.text }] : [])),
-    // Said only when true: entries past the cap were not read, so the newest rollovers may be missing.
+    // Said only when true: a cursor is left, at the cap or after a failed page, so the newest rollovers may be missing.
     ...(cursor === null ? {} : { rollovers_incomplete: true }),
   };
 }

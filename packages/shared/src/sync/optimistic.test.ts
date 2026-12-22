@@ -41,6 +41,10 @@ function mapView(initial: { [E in SyncEntity]?: SyncRow<E>[] } = {}) {
   const view: SyncView & { all: <E extends SyncEntity>(entity: E) => SyncRow<E>[] } = {
     get: (entity, rowId) => table(entity).get(rowId) as never,
     rows: (entity) => table(entity).values() as never,
+    issueLabels: (issueId) =>
+      [...(table('issue_label').values() as Iterable<SyncRow<'issue_label'>>)].filter(
+        (row) => row.issue_id === issueId,
+      ),
     put: (entity, row) => void table(entity).set(row.id, row),
     delete: (entity, rowId) => void table(entity).delete(rowId),
     all: (entity) => [...table(entity).values()] as never,

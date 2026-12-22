@@ -14,6 +14,11 @@ export interface SyncView {
   get<E extends SyncEntity>(entity: E, id: string): SyncRow<E> | undefined;
   /** Every row of an entity, e.g. the labels of an issue or the person's markers. */
   rows<E extends SyncEntity>(entity: E): Iterable<SyncRow<E>>;
+  /**
+   * The `issue_label` rows of one issue, in no particular order. Its own method and not a filter over `rows`, which
+   * would read every label of the workspace once per mutation: a bulk change replays one mutation per issue (#606).
+   */
+  issueLabels(issueId: string): Iterable<SyncRow<'issue_label'>>;
   /** Writes a whole new row object. A mutator never changes a row it read. */
   put<E extends SyncEntity>(entity: E, row: SyncRow<E>): void;
   /** Removes one row. Unlike a pull's delete of an issue, it takes nothing else along. */
@@ -147,8 +152,8 @@ function canBeInCycle(view: SyncView, projectId: string, cycleId: string): boole
 
 function labelRows(view: SyncView, issueId: string, labelId: string): SyncRow<'issue_label'>[] {
   const found: SyncRow<'issue_label'>[] = [];
-  for (const row of view.rows('issue_label')) {
-    if (row.issue_id === issueId && row.label_id === labelId) found.push(row);
+  for (const row of view.issueLabels(issueId)) {
+    if (row.label_id === labelId) found.push(row);
   }
   return found;
 }

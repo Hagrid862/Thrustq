@@ -117,7 +117,7 @@ Blocks: nothing in development (the server is tested against the real API and ha
 
 Blocks: nothing in development. Until you set the switch date, GitHub Issues stay the source and the old rules (`gh issue`, `Closes #N`) apply. This is the last step of the epic #403 and needs #141 (deploy), #407 (import) and #406 (MCP). The rules for agents are written already ([How work is tracked](progress-mvp.md#how-work-is-tracked)); nothing on GitHub is frozen, locked or changed until you run the commands below. Nothing is deleted at any step.
 
-1. **Run the production import** ([#407 above](#407-run-the-github-import-against-production)). Open issues are imported as Todo, so the open work moves with it: the deploy follow-ups #142 to #146, the decisions in #373 and the accessibility follow-up #391 (the dry run lists each of them as `would #142 todo`, and so on). Nothing else is needed to move them. Closed issues come as Done or Canceled.
+1. **Run the production import** ([#407 above](#407-run-the-github-import-against-production)). Open issues are imported as Todo, so the open work moves with it: the deploy follow-ups #142 to #146, the pixel comparison left in #373 and the accessibility follow-up #391 (the dry run lists each of them as `would #142 todo`, and so on). Nothing else is needed to move them. Closed issues come as Done or Canceled.
 2. **Check the open work is there.** In Thrustq open the team and look for the seven issues (search `Imported from GitHub #142`, and so on for #143 to #146, #373, #391). Check that the header link of one of them opens its GitHub issue.
 3. **Make the tokens and add two servers** ([#406 above](#406-connect-claude-to-thrustq-through-the-mcp-server)). Keep the tokens out of the repository. The server for everyone, workers included, is read only and in the user scope; the one that can write is added only for the orchestrator's own directory (the `local` scope of `claude mcp add` is per directory):
 
@@ -164,7 +164,6 @@ If the switch goes wrong (the MCP does not work, a token leaks), set the date li
 Blocks: nothing. The [post-MVP roadmap](roadmap-post-mvp.md) is planned so that every issue can be built by an agent. These are the parts only you can do, whenever you like:
 
 1. **Decide** and tell an agent, referencing the issue:
-   - The sign-in wording: Figma's or the build's ([#373](https://github.com/Hagrid862/Thrustq/issues/373)). The other #373 items are decided (roadmap decision P18).
    - Archived projects: should their issues leave My issues and search, and should archived projects be listed and unarchived (#204)?
    - The first-user rule (D17, finding 1 of the [security review](guides/security-review-mvp.md)).
    - Whether deleting issues is wanted (today Canceled covers it).

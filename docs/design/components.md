@@ -359,6 +359,7 @@ Section "15 mobile" (`23:44027`) on the Components page.
 
 - `member/row` (`23:62147`, section "16 member row" `23:64622` on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member"; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
 - Sign-in and invitation screens (auth redesign, approved): split layout. Form side on the left (`brand/lockup` top left, the 360 px column centred, one `type/small` `text/tertiary` footer line), `auth/brand-panel` on the right (720 px). Phones stack `auth/brand-hero` above the form; inputs and buttons are 44 px there. Titles use `type/issue-title`.
+- **Sign-in words come from the app, not from Figma** (Nikodem, 2026-12-22, #373). The `[SIGNIN]` frames draw other words (among them a "Send sign-in link ↵" button); do not copy them into the build, and do not report the difference again. Layout, type and colour still follow Figma. The first screen reads: title "Sign in to Thrustq"; description "Enter your email address. We'll send you a link and a code to sign in."; button "Continue" ("Sending…" while the request runs); footer "No password needed. The link and code work for N minutes." (N is `SIGN_IN_EXPIRES_IN_MINUTES`).
 
 #### Auth components (new, section "Auth components" `23:64751` on the #29 page)
 

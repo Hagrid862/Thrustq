@@ -105,4 +105,6 @@ Approved by Nikodem:
 
 **Auth redesign (2026-12-07).** Desktop: sign in (Dark, Light, email not valid `25:69536`), check your email (Dark, Light `25:69372`), wrong code, link expired, invite-only, accept invitation (Dark, Light `25:69451`), invalid, wrong account, blocked. Phones (390 × 844, row at y 6600): sign in `25:69105` (flow "Sign in · iPhone"), check your email `25:69139`, link expired `25:69170`, invite-only `25:69201`, accept invitation `25:69232`, and Light sign in `25:69295` and accept invitation `25:69326`. Existing flows and their links are unchanged. Components: [components.md](components.md#auth-components-new-section-auth-components-2364751-on-the-29-page).
 
+**Sign-in words (2026-12-22, #373).** The build's words stay where the sign-in frames draw other ones: [components.md](components.md#onboarding-members-and-settings-29).
+
 **Invite people (after review).** The only entry is at the bottom of the sidebar. Members, team and project settings have no invite button, the command menu no longer lists it, and iPhone has no entry. Open: the invitation is scoped to the page you are on.

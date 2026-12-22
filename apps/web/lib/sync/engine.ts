@@ -382,7 +382,6 @@ export class SyncEngine {
    * stops it.
    */
   watchComment(commentId: string, change: (hold: CommentHold) => void): () => void {
-    if (this.closed) return () => {};
     return watchComment(
       this.db,
       commentId,

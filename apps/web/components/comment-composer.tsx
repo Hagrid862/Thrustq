@@ -4,7 +4,9 @@ import { bodySchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addPendingPost,
+  announceReturnedText,
   clearCommentDraft,
+  onReturnedText,
   pendingPosts,
   readCommentDraft,
   takePendingPost,
@@ -75,18 +77,29 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   const writable = canEdit && !archived;
   const empty = text.trim() === '';
 
-  /** A refused text goes back into the box, ahead of what was typed since, and stays a draft (F13). */
-  const restore = useCallback(
+  /** A refused text goes into the box, ahead of what was typed since, and stays a draft (F13). */
+  const takeBack = useCallback(
     (body: string) => {
-      const current = mounted.current ? textRef.current : owner ? readCommentDraft(owner) : '';
+      const current = textRef.current;
       const restored = current === '' ? body : `${body}\n\n${current}`;
       if (owner) writeCommentDraft(owner, restored);
-      if (!mounted.current) return;
       textRef.current = restored;
       setText(restored);
       setNotice('Your comment wasn’t posted. The text is still here.');
     },
     [owner],
+  );
+
+  // A text another tab got back belongs in this box too: typing here would save a draft without it.
+  useEffect(() => (owner ? onReturnedText(owner, takeBack) : undefined), [owner, takeBack]);
+
+  /** Takes a refused text back, here and in the open boxes of other tabs. Only for a box that is on screen. */
+  const restore = useCallback(
+    (body: string) => {
+      takeBack(body);
+      if (owner) announceReturnedText(owner, body);
+    },
+    [owner, takeBack],
   );
 
   // Posts of an earlier page (reloaded while the comment waited in the queue): once the comment is confirmed the
@@ -142,7 +155,10 @@ export function CommentComposer({ issueId, archived = false }: Props) {
       addPendingPost(owner, commentId, body);
     }
     const handle = await sent;
+    // A box the person has left takes nothing back: the record waits in storage for the box on screen, or the next
+    // one. Taken here, the text would reach only the draft, and the open box would save over it.
     if (!handle) {
+      if (!mounted.current) return;
       // Nothing was queued (a toast said why): the text comes back.
       if (owner) takePendingPost(owner, commentId);
       restore(body);
@@ -155,6 +171,7 @@ export function CommentComposer({ issueId, archived = false }: Props) {
         setHandedOver((count) => count + 1);
         return;
       }
+      if (!mounted.current && outcome.status !== 'applied') return;
       const pending = takePendingPost(owner, commentId);
       // Refused (lost access, archived) or given up: the engine rolled the comment back, so the text comes back.
       if (pending !== null && outcome.status !== 'applied') restore(pending);

@@ -13,6 +13,7 @@
 
 const PREFIX = 'thrustq:comment-draft:';
 const PENDING_PREFIX = 'thrustq:comment-pending:';
+const RETURNED_PREFIX = 'thrustq:comment-returned:';
 
 export type DraftOwner = { userId: string; workspaceId: string; issueId: string };
 
@@ -78,11 +79,39 @@ export function takePendingPost(owner: DraftOwner, commentId: string): string | 
   }
 }
 
+const returnedKey = ({ userId, workspaceId, issueId }: DraftOwner) =>
+  `${RETURNED_PREFIX}${userId}:${workspaceId}:${issueId}`;
+
+/**
+ * Tells the other tabs that a refused text came back into a box of this one. Their open boxes of the issue share its
+ * draft, so typing in one that doesn't have the text would save over it. Nothing stays stored: the `storage` event
+ * carries the text.
+ */
+export function announceReturnedText(owner: DraftOwner, body: string): void {
+  try {
+    window.localStorage.setItem(returnedKey(owner), body);
+    window.localStorage.removeItem(returnedKey(owner));
+  } catch {
+    // Blocked or full: there is no shared draft to save over either.
+  }
+}
+
+/** Calls `take` with each text another tab announces. Returns a function that stops it. */
+export function onReturnedText(owner: DraftOwner, take: (body: string) => void): () => void {
+  const key = returnedKey(owner);
+  const heard = (event: StorageEvent) => {
+    if (event.key === key && event.newValue) take(event.newValue);
+  };
+  window.addEventListener('storage', heard);
+  return () => window.removeEventListener('storage', heard);
+}
+
 /** Removes every draft and pending post of every person (sign-out). */
 export function clearCommentDrafts(): void {
   try {
     for (const key of Object.keys(window.localStorage)) {
-      if (key.startsWith(PREFIX) || key.startsWith(PENDING_PREFIX)) window.localStorage.removeItem(key);
+      if ([PREFIX, PENDING_PREFIX, RETURNED_PREFIX].some((prefix) => key.startsWith(prefix)))
+        window.localStorage.removeItem(key);
     }
   } catch {
     // Storage blocked: there is no draft to forget.

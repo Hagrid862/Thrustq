@@ -3,9 +3,10 @@
  * The comments of the issue view on the real sync engine (#120): a comment is on the page before the server has
  * answered, works with no connection and goes out when it comes back, and a refused one returns to the box.
  */
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Dexie } from 'dexie';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocalDatabase } from '../lib/local-db';
 import { ANA, pull, useFreshIndexedDb, WORKSPACE } from '../lib/local-db/testing';
@@ -18,6 +19,7 @@ import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { fakePulls, fakeServer } from '../lib/sync/testing';
 import { clearToasts } from '../lib/toast';
+import { CommentComposer } from './comment-composer';
 import { IssueView } from './issue-view';
 
 vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
@@ -55,18 +57,19 @@ async function open() {
   engines.push(engine);
   const user = userEvent.setup();
   /** The issue page of this tab: opened now, and again after `cleanup()` took it off screen. */
-  const show = () =>
+  const inTab = (page: ReactNode) =>
     render(
       <StoreProvider store={store}>
         <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
-          <SyncEngineProvider value={engine}>
-            <IssueView workspace="acme" issueRef="WEB-42" />
-          </SyncEngineProvider>
+          <SyncEngineProvider value={engine}>{page}</SyncEngineProvider>
         </SyncIdentityProvider>
       </StoreProvider>,
     );
+  const show = () => inTab(<IssueView workspace="acme" issueRef="WEB-42" />);
+  /** Only the comment box, for a second one in the same document: two issue views would bind the same shortcuts. */
+  const showComposer = () => inTab(<CommentComposer issueId={ISSUE} />);
   show();
-  return { store, user, server, pulls, engine, db, show };
+  return { store, user, server, pulls, engine, db, show, showComposer };
 }
 
 const composer = () => screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
@@ -266,6 +269,54 @@ describe('Comments on the sync engine', () => {
     await page.engine.pull();
     await waitFor(() => expect(composer().value).toBe('Refused over there'));
     expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
+  });
+
+  it('gives the refused text to the box that is open, not to the one the person left', async () => {
+    const { user, server, engine, db, show } = await open();
+    server.failWith = new Error('Offline');
+    await posted(user, 'Left and came back');
+    await expect.poll(() => db.queue.count()).toBe(1);
+    // Another issue, and back: the box that posted is gone, a new one is on screen.
+    cleanup();
+    show();
+
+    const [queued] = await db.queue.toArray();
+    server.failWith = null;
+    server.rejectWith.set(queued?.mutation_id as string, 'not_found');
+    await engine.push();
+    await waitFor(() => expect(composer().value).toBe('Left and came back'));
+    expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
+  });
+
+  it('gives the refused text to every open box, so typing in one cannot save over it', async () => {
+    const second = await open();
+    cleanup();
+    const first = await open();
+    first.server.failWith = new Error('Offline');
+    await posted(first.user, 'From the tab that stays');
+    await expect.poll(() => first.db.queue.count()).toBe(1);
+    const box = composer();
+    // The second tab opens the same issue, sends the shared queue and gets the refusal.
+    const other = second.showComposer();
+    const [queued] = await first.db.queue.toArray();
+    second.server.rejectWith.set(queued?.mutation_id as string, 'not_found');
+    const stored = vi.spyOn(Storage.prototype, 'setItem');
+    await second.engine.push();
+    const theirs = within(other.container).getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
+    await waitFor(() => expect(theirs.value).toBe('From the tab that stays'));
+    other.unmount();
+    // What a browser does for the other tabs; jsdom has only the one window.
+    act(() => {
+      for (const [key, newValue] of stored.mock.calls)
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    });
+    stored.mockRestore();
+
+    expect(box.value).toBe('From the tab that stays');
+    await first.user.type(box, '!');
+    expect(window.localStorage.getItem(`thrustq:comment-draft:${ANA}:${WORKSPACE}:${ISSUE}`)).toBe(
+      'From the tab that stays!',
+    );
   });
 
   it('posts one comment on two clicks and keeps what is typed while the write waits (#579)', async () => {

@@ -1,5 +1,6 @@
 /** Where this device still has a comment, whichever tab posted it (`held.ts`). */
 import type { SyncRow } from '@thrustq/shared';
+import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commentHold, watchComment } from './held';
 import { journalMutation } from './journal';
@@ -48,6 +49,18 @@ describe('commentHold', () => {
     await db.comment.put({ id: COMMENT } as SyncRow<'comment'>);
     expect(await commentHold(db, COMMENT)).toBe('confirmed');
     db.close();
+  });
+
+  it('does not query a closed database, which would bring a deleted one back', async () => {
+    const db = await open();
+    // Sign-out in another tab: the connection closes, and a query would open it again.
+    await Dexie.delete(db.name);
+    const change = vi.fn();
+    const stop = watchComment(db, COMMENT, change, vi.fn());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await Dexie.getDatabaseNames()).not.toContain(db.name);
+    expect(change).not.toHaveBeenCalled();
+    stop();
   });
 
   it('reports each change to a watcher until it stops', async () => {

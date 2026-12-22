@@ -71,7 +71,7 @@ The counts to check the dry run against: in Jira, the issue count of each projec
 
 ### The header
 
-Every description starts with the line the importer finds its own issues by, then the facts Thrustq has no field for:
+Every description starts with the line the importer finds its own issues by, then the facts kept as text:
 
 ```markdown
 Imported from Jira PLAT-2 · https://acme.atlassian.net/browse/PLAT-2

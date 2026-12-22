@@ -187,9 +187,9 @@ The MVP is done when all of these hold:
 
 | Issue | Why it blocks or shapes this scope |
 | --- | --- |
-| [#10 Initial user model](https://github.com/Hagrid862/Thrustq/issues/10) | **Decided** (D1–D3). Still needs a written data model (workspace, team, membership, project, project membership, issue, ID aliases) and the permission rule in `docs/architecture/`, before building starts. |
-| [#12 Offline and sync model](https://github.com/Hagrid862/Thrustq/issues/12) | Instant updates are Must, and now several people edit the same issues. Sync must also handle losing access (a removed member's local copy). Must be decided before the data layer. |
-| [#11 Native app approach](https://github.com/Hagrid862/Thrustq/issues/11) | Natives are Later, but the choice picks the web stack, so it must be settled before building starts. |
+| [#10 Initial user model](https://github.com/Hagrid862/Thrustq/issues/10) | **Decided** (D1–D3). Still needs a written data model (workspace, team, membership, project, project membership, issue, ID aliases) and the permission rule in `docs/architecture/`, before building starts. Done: [data model](../architecture/data-model.md). |
+| [#12 Offline and sync model](https://github.com/Hagrid862/Thrustq/issues/12) | Instant updates are Must, and now several people edit the same issues. Sync must also handle losing access (a removed member's local copy). Must be decided before the data layer. Done: [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md). |
+| [#11 Native app approach](https://github.com/Hagrid862/Thrustq/issues/11) | Natives are Later, but the choice picks the web stack, so it must be settled before building starts. Done: [ADR 0001](../architecture/decisions/0001-native-apps-approach.md). |
 | [#9 Glossary](https://github.com/Hagrid862/Thrustq/issues/9) | Now blocking: workspace, team, project, member, owner, prefix and public / private must be defined before UI copy and code names are written. Cycle can wait. Done: the [glossary](glossary.md) is the naming authority. |
 | [#8 User flows](https://github.com/Hagrid862/Thrustq/issues/8) | Documented in [user flows](user-flows.md). Its open questions became D16–D25. |
 

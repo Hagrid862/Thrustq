@@ -28,7 +28,7 @@ Columns: **Keys** = every action reachable with the keyboard alone, no trap; **F
 | `[BOARD]` | ✓ | ✓ | ✓ | ✓ | ✓ | F4 | F4 | Columns are groups with a heading and a list; `Space`, `→`, `Space` moves a card and says "Picked up ACM-1…", "Over Todo.", "Moved ACM-1 to Todo." |
 | `[ISSUE]` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Title `h1`, Properties, Description, Sub-issues, Activity as regions. Tab order: header actions, title, properties column, description, sub-issues, comment. F2 |
 | `[CREATE]` collapsed and expanded | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Focus starts in Title and the dialog loops (`Tab` ×14 never leaves it). `Tab` in the title opens the project picker (a shortcut by design); `Esc` closes it onto the chip, and `Tab` goes on to Add details, Create issue. F1 |
-| `[CMDK]` root, no results | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | Combobox plus listbox, groups named. Focus stays in the dialog with `Tab` and `Shift+Tab`; the rest of the page is `aria-hidden`. Does not open on phone web (known, progress doc) |
+| `[CMDK]` root, no results | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | Combobox plus listbox, groups named. Focus stays in the dialog with `Tab` and `Shift+Tab`; the rest of the page is `aria-hidden`. Did not open on phone web in this run; the header's Search button opens it since #447 |
 | `[MOVE]` | ○ 2 | ○ | ○ | ○ | ○ | ○ | — | |
 | `[SEARCH]` | ○ 3 | ○ | ○ | ○ | ○ | ○ | — | |
 | `[FILTERS]` panel and chips | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `complementary` "Filters", header buttons with `aria-expanded`, checkboxes. The chip's × was 16 px: fixed, F5 |
@@ -53,7 +53,7 @@ Columns: **Keys** = every action reachable with the keyboard alone, no trap; **F
 
 **Not walked, and why**
 
-1. The "new" marker needs a second person to assign an issue to the first. The `[MYISSUES]` row in [accessibility.md](accessibility.md) states the name ("New assignment"); no test checks it.
+1. The "new" marker needs a second person to assign an issue to the first. The `[MYISSUES]` row in [accessibility.md](accessibility.md) states the name ("New assignment"); `my-issues-view.test.tsx` checks it.
 2. to 4. Move to project, Search and Saved views are reached from menus and the command menu that need more data than the run had (two projects, a saved view). They share the pickers, the command menu and the dialogs walked above.
 5. An invitation link needs a second account.
 6. The confirm dialog (remove a member, delete a comment, make private) needs a second member or a comment on a second user's issue.
@@ -79,7 +79,7 @@ Columns: **Keys** = every action reachable with the keyboard alone, no trap; **F
 | API tokens page (create, the secret shown once, the list) | `accessibility.spec.ts` | none yet, the form, the secret, the list | — |
 | `@` mention picker, mention chips | `mention-picker.spec.ts` | the picker in the issue and in the create dialog, a comment with a chip | the picker with the keyboard |
 
-**Not covered, because they are not built yet:** shared views ([#444](https://github.com/Hagrid862/Thrustq/issues/444)), the webhooks settings page ([#446](https://github.com/Hagrid862/Thrustq/issues/446)) and bulk edit with its keyboard flow ([#453](https://github.com/Hagrid862/Thrustq/issues/453)). Add their rows, and their tests, in the pull requests that build them, or in a follow-up of #459.
+**Built after this list was written:** shared views ([#444](https://github.com/Hagrid862/Thrustq/issues/444)), the webhooks settings page ([#446](https://github.com/Hagrid862/Thrustq/issues/446)) and bulk edit with its keyboard flow ([#453](https://github.com/Hagrid862/Thrustq/issues/453)). Their specs run axe (`shared-views.spec.ts`, `webhooks.spec.ts`, `bulk-edit.spec.ts`); none of them was walked by hand.
 
 ## What was checked, and how
 
@@ -107,13 +107,10 @@ Columns: **Keys** = every action reachable with the keyboard alone, no trap; **F
 | F3 | Row pickers | `Esc` in a row's picker returned focus to the row, not to the "Status" button as the Pickers section said. The row announces its whole name, which is the better landing in a list | The sentence now says so |
 | F1 | Group header, create dialog chips | Label in name (WCAG 2.5.3): the group header's count and the create dialog's shortcut hints were visible text outside the accessible name | The header's name is "In Progress 0 issues", and the shortcut hint is drawn by a pseudo-element with an empty text alternative, so it is not text content. Axe's rule `label-content-name-mismatch` is on again ([#391](https://github.com/Hagrid862/Thrustq/issues/391)) |
 | F7 | Not found inside the shell | The document title stayed the address ("NOPE · Thrustq"), not "Not found" as [accessibility.md](accessibility.md#empty-error-and-sync-states) says | `useDocumentTitle('Not found')` (shared with the app error page) |
+| F2 | Row pickers, keys | A change of status, priority, assignee or labels was not announced. WCAG 4.1.3 | Announced since [#389](https://github.com/Hagrid862/Thrustq/issues/389) |
+| F4 | List / Board switch | Hidden below 768 px, so a zoomed laptop could not reach the Board. WCAG 1.4.4, 1.4.10 | [#390](https://github.com/Hagrid862/Thrustq/issues/390): a narrow window with a mouse keeps the switch; phone web (touch) stays list only by design |
 
-**Open**
-
-| # | Severity | Finding | Issue |
-| --- | --- | --- | --- |
-| F2 | Moderate | A change of status, priority, assignee or labels is not announced ("Status set to Done"). Focus stays on the row; only the board and the rollbacks speak. WCAG 4.1.3 | [#389](https://github.com/Hagrid862/Thrustq/issues/389) |
-| F4 | Moderate | Below 768 px (a phone, or a laptop at 200 % zoom) the List / Board switch was hidden, so the Board could not be reached. Fixed in #390: phone web (touch) stays list only by design; a narrow window with a mouse keeps the switch (icons only). `⌘K` still does not open on phone web. WCAG 1.4.4, 1.4.10 | [#390](https://github.com/Hagrid862/Thrustq/issues/390) |
+**Open:** none from this run.
 
 ## Run it again
 

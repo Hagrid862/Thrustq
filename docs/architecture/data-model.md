@@ -2,7 +2,7 @@
 
 > Issue: [#59 Write the data model and permission rule](https://github.com/Hagrid862/Thrustq/issues/59) · Parent: [#47 Build foundations](https://github.com/Hagrid862/Thrustq/issues/47) · Builds on: [MVP scope](../product/mvp-scope.md) (D1–D26), [glossary](../product/glossary.md), [ADR 0001](decisions/0001-native-apps-approach.md), [ADR 0002](decisions/0002-offline-and-sync-model.md), [ADR 0003](decisions/0003-backend-and-database.md)
 >
-> **Status:** proposed, for review. The basis for the Drizzle schema ([#62](https://github.com/Hagrid862/Thrustq/issues/62), [#63](https://github.com/Hagrid862/Thrustq/issues/63)), the visibility query and permission service ([#64](https://github.com/Hagrid862/Thrustq/issues/64)) and the sync protocol spec ([#150](https://github.com/Hagrid862/Thrustq/issues/150)).
+> **Status:** implemented. The basis for the Drizzle schema ([#62](https://github.com/Hagrid862/Thrustq/issues/62), [#63](https://github.com/Hagrid862/Thrustq/issues/63)), the visibility query and permission service ([#64](https://github.com/Hagrid862/Thrustq/issues/64)) and the sync protocol spec ([#150](https://github.com/Hagrid862/Thrustq/issues/150)).
 
 Every table of the MVP, the one permission rule as SQL, the read paths that must use it, the sync scopes and the named mutations. Words follow the [glossary](../product/glossary.md). Where the earlier documents left something open, this document decides it, and lists it under [Decisions made here](#decisions-made-here).
 
@@ -307,7 +307,7 @@ Index `(issue_id, created_at)`. Only the author edits or deletes. **Delete remov
 
 #### `activity_event`
 
-The issue's Activity: one row per change, never edited (glossary N4). Recorded from day one, shown later (Should).
+The issue's Activity: one row per change, never edited (glossary N4). Recorded from day one and shown on the issue page.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -498,7 +498,7 @@ Whether one person closed (`true`) or opened (`false`) the group of one issue st
 | --- | --- | --- |
 | `id` | `uuid` | PK. Made by the server |
 | `workspace_id` | `uuid` | FK `workspace`. Every change names a workspace, so the row is per workspace; with one workspace per person (D13) it is the account's setting |
-| `user_id` | `uuid` | FK `user`, `ON DELETE RESTRICT` like every other table (the design note said cascade) |
+| `user_id` | `uuid` | FK `user`, `ON DELETE RESTRICT` (the design note said cascade) |
 | `status` | `text` | A value of `issueStatusSchema`. Check |
 | `collapsed` | `boolean` | |
 
@@ -819,7 +819,7 @@ Every path below filters with `visible_project` (and `visible_team` for team row
 | Sync bootstrap and purge | Bootstrap sends visible projects and teams in full. Purge lists those the client holds that are no longer visible |
 | Issue by URL (`/{workspace}/issue/WEB-42` and the UUID URL) | The issue's current project |
 | Old-ID redirect (alias resolution) | The issue's **current** project, not the alias's project |
-| Search API, if the server searches | Issues and aliases by the issue's current project |
+| Search API (`GET /api/workspaces/{workspaceId}/search`) | Issues and aliases by the issue's current project |
 | Comments and Activity | The parent issue's project. `activity_event_ref` also by its own `project_id` |
 | My issues and the "new" marker count | The issue's project, besides `assignee_id` / `user_id` = the person |
 | Assignee candidates | People for whom `visible_project` has the project |
@@ -956,6 +956,9 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Accept invitation | The invitee | `invitation`, memberships |
 | Impact of a team removal (F15 confirm, dry run of `team_member.remove`) | Owners | Nothing: the removal runs in a transaction that is rolled back, and the same D9 rule counts what it would unassign |
 | Impact of an access change (F5 confirm, dry run of `project.set_access`) | Owners | Nothing: the change runs in a transaction that is rolled back, and the same D9 rule counts who would lose access and what it would unassign. `POST` with the mutation's arguments, because the "who stays" list can hold 500 ids |
+| Make, list, revoke API tokens (#404) | Signed in, browser session only | `api_token` |
+| Manage webhooks (#440, #446) | Owners, browser session only | `webhook`, `webhook_delivery` |
+| One-click unsubscribe (#445) | Anyone with a signed link | `notification_preference` |
 
 ## Rules that span tables
 
@@ -1004,7 +1007,7 @@ These run inside the mutation's transaction. Tests in #62–#64 cover each.
 
 ## Decisions made here
 
-Open points the earlier documents left, decided for the MVP. Each is cheap to change before #62 lands.
+Open points the earlier documents left, decided for the MVP.
 
 1. **Every synced table has a UUID `id`**, also join tables, so the change log and the client store name rows the same way. Natural keys are unique constraints.
 2. **Enums are `text` with a check**, not PostgreSQL enum types, so migrations stay expand, then contract.

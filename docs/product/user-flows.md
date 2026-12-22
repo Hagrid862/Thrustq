@@ -130,7 +130,7 @@ flowchart TD
 
 ### F4. Create a team
 
-**Actor:** owner. **Trigger:** `⌘K` → "Create team", or "+" next to Teams in the sidebar.
+**Actor:** owner. **Trigger:** "+" next to Teams in the sidebar. (`⌘K` → "Create team" is not built yet, #586.)
 
 1. `[TEAM-CREATE]` asks for a name and the prefix of its Triage project (D21), proposed from the name (e.g. "Web" → `WEB`).
 2. Optionally add members from the workspace, or invite new ones (F2).
@@ -147,7 +147,7 @@ flowchart TD
 
 ### F5. Create a project
 
-**Actor:** owner. **Trigger:** `⌘K` → "Create project", or "+" next to a team's projects in the sidebar.
+**Actor:** owner. **Trigger:** "+" next to a team's projects in the sidebar, or "Create project" in the first-run empty state. (`⌘K` → "Create project" is not built yet, #586.)
 
 1. `[PROJECT-CREATE]` asks for:
    - **Team** (prefilled with the current team, D1).
@@ -243,7 +243,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone. **Trigger:** picks a project or team in the sidebar.
 
 1. `[SHELL]` sidebar lists: My issues, then each team the user is in, with the projects they can see.
-2. A project opens in `[LIST]`, grouped by status: active work first (In Progress, In Review, Todo, Backlog, Done, Canceled), with Done and Canceled collapsed. A click on a group header opens or closes it. In the MVP this resets on the next visit; remembering it per account is [later](../architecture/group-collapse-state.md) (#41). A filtered list hides empty groups. A team opens all its visible projects' issues together.
+2. A project opens in `[LIST]`, grouped by status: active work first (In Progress, In Review, Todo, Backlog, Done, Canceled), with Done and Canceled collapsed. A click on a group header opens or closes it. The choice is [remembered per account](../architecture/group-collapse-state.md) (#41). A filtered list hides empty groups. A team opens all its visible projects' issues together.
 3. `J`/`K` move the selection, `Enter` opens `[ISSUE]`, `Esc` goes back to the list with the selection kept. In `[ISSUE]` the title and description edit in place: the description saves when focus leaves the field or on `⌘Enter` (no Save button); if someone else changed it meanwhile, your text is kept as a draft ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)). Sub-issues (Should) are listed under the description with "Add sub-issue".
 4. `⌘K` → "Switch to board" (or the view toggle) opens `[BOARD]`: all six statuses as columns, scrolling sideways, with the same filters. Inside a column cards sort by priority, then newest. Arrow keys move between cards and columns. A filtered board keeps every column and says "No issues" in the empty ones.
 5. The chosen layout is remembered per project.
@@ -285,11 +285,11 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 3. `J`/`K` or arrows, `Enter` opens `[ISSUE]`.
 
 **Filter.** Trigger: `⌘K` → "Filter", or the filter button in `[LIST]` / `[BOARD]`.
-1. `[FILTERS]` is a panel on the right, toggled by the filter button: one collapsible section per field (status, priority, label, assignee, project). Picking a value applies it at once.
-2. Filters combine (AND across fields, OR within a field). Active filters show as removable chips, which stay when the panel is closed.
+1. `[FILTERS]` is a panel on the right, toggled by the filter button: one collapsible section per field (status, priority, label, assignee, creator, project, cycle, due date, created, updated). Picking a value applies it at once.
+2. Filters combine (AND across fields, or OR with "Match any"; OR within a field). Active filters show as removable chips, which stay when the panel is closed.
 3. On first open, Status and Label are expanded. Which sections are collapsed is remembered per browser.
 4. Filters stay while switching between list and board. To keep a set of filters, save it as a view (F19).
-5. Filters are part of the page address (`?status=todo,in_progress&priority=urgent&label=<id>&assignee=<id|none>&project=<id>`), so a reload or a shared link brings the same view back. Each change replaces the address, not adds to the history. A project's list has no Project filter and My issues no Assignee filter; a link that carries one is read without it. Filters v2 (#420) keeps these parameters as they are and adds `f=<field>:<operator>:<values>` for the conditions the MVP had no word for (`in` is any of, `nin` is none of, `empty`, `set` is not empty) and `match=any` for "any of the conditions" instead of all; the panel still writes only "is any of" until #422. A link written before v2 opens with the same issues.
+5. Filters are part of the page address (`?status=todo,in_progress&priority=urgent&label=<id>&assignee=<id|none>&project=<id>`), so a reload or a shared link brings the same view back. Each change replaces the address, not adds to the history. A project's list has no Project filter and My issues no Assignee filter; a link that carries one is read without it. Filters v2 (#420) keeps these parameters as they are and adds `f=<field>:<operator>:<values>` for the conditions the MVP had no word for (`in` is any of, `nin` is none of, `empty`, `set` is not empty) and `match=any` for "any of the conditions" instead of all; the panel also writes "is not" and "match any" (#422). A link written before v2 opens with the same issues.
 
 **Alternatives and errors**
 - No results: empty state with "Clear filters". The chips stay above it. A board that nothing matches keeps its six columns, each saying "No issues"; "Clear filters" in the filter bar is the way out.
@@ -305,14 +305,14 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone. **Trigger:** `⌘K` anywhere.
 
 1. `[CMDK]` opens. Empty query shows context actions first (for the selected issue: set status, assign, move to project…), then navigation.
-2. Typing matches: actions, issues (by ID or title), projects, teams.
+2. Typing matches: actions, issues (by ID, title, description or comment), projects, teams.
 3. `Enter` runs the action or opens the item. Actions that need a value continue in the same menu (e.g. "Set status" → status list); the step shows as a chip in the input.
 4. `Esc` closes, or goes back one step. Clicking the step chip (×, "<step>, back") or `Backspace` on an empty query also goes back one step; clicking outside, on the scrim, closes.
 
 Typing "copy" with an issue selected or open lists Copy issue ID, Copy link and Copy prompt (F18).
 
 **Alternatives and errors**
-- Owner-only actions (create team or project, invite, remove member) are hidden for members.
+- The menu has no actions to create a team or project, invite or remove a member. "Go to Settings" is listed for owners only.
 - No matches: "No results", with "Create issue '…'" as a fallback action _(proposed)_.
 
 **Screens:** `[CMDK]` (root, nested step, no results).
@@ -390,14 +390,14 @@ flowchart LR
 
 **Actor:** the assignee. **Trigger:** someone else assigns them an issue (D7).
 
-1. On next sync, the "new" marker appears: a dot on the issue row in `[MYISSUES]` and a count next to My issues in the sidebar (D24). There is no inbox page.
+1. On next sync, the "new" marker appears: a dot on the issue row in `[MYISSUES]` and a count next to My issues in the sidebar (D24). The assignment also shows in the Inbox (#436).
 2. Opening the issue clears its marker.
 3. "Mark all as seen" clears all: ⌘K, or the button in the `[MYISSUES]` header, shown only while something is unseen.
 
 **Alternatives and errors**
 - Assigning yourself: no marker.
 - Unassigned before seen: the marker disappears with the issue.
-- No email or push (D7).
+- No push. An assignment notification still unread after 15 minutes goes into the email digest, unless the person turns that off (P11).
 
 **Screens:** `[SHELL]` sidebar count, `[MYISSUES]` row marker.
 
@@ -423,7 +423,7 @@ flowchart LR
 
 ### F18. Copy an issue for an AI coding agent
 
-**Should** (D26). **Actor:** anyone who can see the issue. **Trigger:** the "Copy prompt" button in the `[ISSUE]` header, the issue menu ("⋯", right-click or `Shift+F10` on a row) or `⌘K` → "Copy prompt".
+**Should** (D26). **Actor:** anyone who can see the issue. **Trigger:** the "Copy prompt" button in the `[ISSUE]` header, the issue menu ("⋯" in `[ISSUE]`) or `⌘K` → "Copy prompt".
 
 1. Thrustq builds a Markdown prompt: issue ID, link, title, description, status, priority, assignee, labels, project, the parent issue and the sub-issues (ID, title, status, description), the relations (a "Relations" section: how this issue reads each one, and the other issue's ID, title and status), and the comments.
 2. Only what the person copying can see goes in (permission rule): a sub-issue, relation or comment they can't see is left out, never named. A relation shows only when they can see both issues (P15).

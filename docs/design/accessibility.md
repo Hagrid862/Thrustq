@@ -48,7 +48,7 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - A visible `<label>` for every input. A placeholder never replaces a label (the search input has no visible label, so it carries `aria-label="Search issues"`).
 - Error: `aria-invalid="true"` and `aria-describedby` pointing at the message under the input. The message says what to do ("Use 2–5 letters"); the red edge alone never signals an error. Validate on blur or submit, not on every keystroke.
 - Focus: the 2 px `focus-ring`, 2 px outside, edge unchanged. Hover only strengthens the edge (`text/tertiary`); the fill never changes, because `surface/hover` under `border/input` drops below 3:1.
-- Disabled uses `disabled` and leaves the tab order. `/` focuses search from anywhere; `Esc` clears the query, a second `Esc` blurs.
+- Disabled uses `disabled` and leaves the tab order. `/` opens the search step of the command menu from outside a text field; `Esc` closes it, or goes back one step when the step was opened from the menu.
 
 ## Pickers
 
@@ -168,7 +168,7 @@ In code, phone web gets the 44 px hit area from the `touch-target` utility (`app
 - **Sync status:** "Offline, changes will sync" is announced politely, once, when the connection drops. "Syncing…" isn't announced on every poll. When everything is synced the indicator disappears and nothing is announced (there is no wording for the synced state, glossary).
 - **Toasts** use `role="status"`; only errors that need action use `role="alert"`.
 
-**Structure (web):** lists use a listbox or grid pattern with `aria-selected`; group headers are headings; the board uses columns with headings and announces moves ("Moved to In Review").
+**Structure (web):** list rows are labelled groups with one roving tab stop, without `aria-selected`; group headers are headings; the board uses columns with headings and announces moves ("Moved to In Review").
 
 ## Native (later)
 

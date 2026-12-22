@@ -70,7 +70,7 @@ The counts to check the dry run against: in Linear, the issue count of each team
 
 ### The header
 
-Every description starts with the line the importer finds its own issues by, then the facts Thrustq has no field for:
+Every description starts with the line the importer finds its own issues by, then the facts kept as text:
 
 ```markdown
 Imported from Linear ENG-12 · https://linear.app/acme/issue/ENG-12/set-up-the-pipeline

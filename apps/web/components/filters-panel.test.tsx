@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
@@ -94,6 +94,14 @@ describe('the filters panel beside the list', () => {
     for (const name of ['Creator', 'Cycle', 'Due date', 'Created', 'Updated']) {
       expect(header(name).getAttribute('aria-expanded'), name).toBe('false');
     }
+  });
+
+  // Its radios are `sr-only`, absolute: from outside an unpositioned scroll box they stretch the document (#589).
+  it('scrolls its sections in a positioned box', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    const box = panel().querySelector('.overflow-y-auto') as HTMLElement;
+    expect(box.classList.contains('relative')).toBe(true);
   });
 
   it('moves focus to the first section header when it opens', async () => {
@@ -441,6 +449,17 @@ describe('the filters panel as an overlay', () => {
     const user = open('team');
     await user.click(toggle());
     expect(await screen.findByRole('dialog', { name: 'Filters' })).toBeTruthy();
+  });
+
+  it('puts focus on the toggle after Esc also when opening it left focus on the body, as a tap does', async () => {
+    setViewportWidth(390, 'coarse');
+    const user = open('team');
+    const button = toggle();
+    fireEvent.click(button);
+    await screen.findByRole('dialog', { name: 'Filters' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
   it('becomes the card when the window grows past 1024 px while open', async () => {

@@ -141,10 +141,12 @@ export function ToastViewport({ className }: { className?: string }) {
 
   return (
     <>
-      <div role="status" aria-atomic="false" className="sr-only">
+      {/* `aria-live` as well as the role: a modal dialog hides the rest of the page from screen readers, all but
+          the elements that carry the attribute. */}
+      <div role="status" aria-live="polite" aria-atomic="false" className="sr-only">
         {announced.map((entry) => !isUrgent(entry) && <p key={entry.id}>{entry.text}</p>)}
       </div>
-      <div role="alert" aria-atomic="false" className="sr-only">
+      <div role="alert" aria-live="assertive" aria-atomic="false" className="sr-only">
         {announced.map((entry) => isUrgent(entry) && <p key={entry.id}>{entry.text}</p>)}
       </div>
       {toasts.length > 0 && (

@@ -14,8 +14,9 @@ import {
   type ThrustqClient,
 } from './client.ts';
 import { planRelations, RELATION_WORDS, type Relation } from './relations.ts';
-import type { ImportSource, PlannedIssue } from './source.ts';
-import { clip, existingQuery, firstLine, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
+import { type ImportSource, isCommentOf, type PlannedIssue } from './source.ts';
+import { clip, existingQuery, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
+import type { Unreadable } from './unreadable.ts';
 
 // The run every importer shares: it resolves the workspace, team and projects, finds what an earlier run made by the
 // header, makes the labels, issues and comments that are missing, and counts. It writes only through the API and
@@ -67,6 +68,8 @@ export interface Report {
   droppedLinks: string[];
   byProject: Map<string, number>;
   failures: Failure[];
+  /** Sub-issues not made because their parent could not be read and is not in Thrustq (`leftWithParent`). */
+  leftOut: Unreadable[];
   /** Set when the run stopped before the end. */
   aborted: string | null;
 }
@@ -308,6 +311,7 @@ function newReport(context: Context): Report {
     droppedLinks: source.droppedLinks.filter((ref) => inScope.has(ref)),
     byProject: new Map(),
     failures: [],
+    leftOut: [],
     aborted: null,
   };
 }
@@ -403,6 +407,12 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
 
     for (const planned of context.scope) {
       const already = existing.get(planned.ref);
+      const without = already ? null : leftWithParent(source, planned, existing);
+      if (without) {
+        report.leftOut.push(without);
+        out(`leave    ${without.ref}: ${without.message}`);
+        continue;
+      }
       const parent = planned.parentRef === null ? undefined : existing.get(planned.parentRef)?.detail;
       // Thrustq has one level: a sub-issue there takes none of its own. The source's plan may have changed since it was
       // made (it got a sub-issue, so the plan now keeps that link and not its own). The new one is made top-level.
@@ -522,6 +532,20 @@ function differences(planned: PlannedIssue, detail: IssueDetail): string[] {
   if (detail.status !== planned.status) found.push('status');
   if (planned.priority !== undefined && detail.priority !== planned.priority) found.push('priority');
   return found;
+}
+
+/**
+ * A sub-issue that is not in Thrustq and whose parent could not be read and is not there either: it is not made, and
+ * this says so. Null for every other issue.
+ */
+export function leftWithParent(
+  source: ImportSource,
+  planned: PlannedIssue,
+  existing: ReadonlyMap<string, Existing>,
+): Unreadable | null {
+  const { ref, parentRef } = planned;
+  if (parentRef === null || !source.unreadableRefs?.has(parentRef) || existing.has(parentRef)) return null;
+  return { ref: source.labelOf(ref), message: `left out with its parent ${source.labelOf(parentRef)}` };
 }
 
 const bump = (counts: Map<string, number>, key: string): void => void counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -692,7 +716,7 @@ async function importComments(
 ): Promise<void> {
   for (const comment of planned.comments) {
     const ids = madeIds(context, `c${comment.id}`, 'comment');
-    if (existing.some((entry) => ids.includes(entry.id) || firstLine(entry.body).trimEnd() === comment.marker)) {
+    if (existing.some((entry) => ids.includes(entry.id) || isCommentOf(comment, entry.body))) {
       report.comments.skipped++;
       continue;
     }

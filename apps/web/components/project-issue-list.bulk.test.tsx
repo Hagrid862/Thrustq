@@ -134,6 +134,14 @@ describe('selecting several issues', () => {
     expect(marked()).toEqual([]);
   });
 
+  it('keeps focus on the selected row when Clear selection takes the bar away', async () => {
+    const { user } = await open(3);
+    await user.keyboard('jxjx');
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect(bar()).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-selected]'));
+  });
+
   it('lets J and K move on without changing the marks', async () => {
     const { user } = await open(4);
     await user.keyboard('jxjjj');
@@ -327,6 +335,19 @@ describe('the command menu', () => {
     expect(rows.join(' ')).not.toMatch(/WEB-\d/);
   });
 
+  it('puts focus on the selected row after a status change took the row into a closed group', async () => {
+    const { user } = await open(3);
+    await user.keyboard('j');
+    await menu(user);
+    await user.keyboard('status{Enter}done{Enter}');
+    await waitFor(() => expect(screen.queryByRole('group', { name: /^WEB-1: / })).toBeNull());
+    await waitFor(() => {
+      const selected = document.querySelector('[data-selected]');
+      expect(selected?.querySelector('a')?.textContent).toBe('Task 2');
+      expect(document.activeElement).toBe(selected);
+    });
+  });
+
   it('sets the status of all the selected issues, as one push', async () => {
     const { user, store, server } = await open(4);
     await user.keyboard('jxjxjj');
@@ -355,9 +376,19 @@ describe('the command menu', () => {
   });
 });
 
+describe('in a narrow window with a mouse and a keyboard', () => {
+  it('keeps bulk edit: X marks and the bar shows', async () => {
+    setViewportWidth(400);
+    const { user } = await open(3);
+    await user.keyboard('jx{Shift>}J{/Shift}');
+    expect(marked()).toEqual(['Task 1', 'Task 2']);
+    expect(bar()).not.toBeNull();
+  });
+});
+
 describe('on a phone', () => {
   it('keeps one selection: X, Shift+J, ⌘A and Shift+click mark nothing and no bar is shown', async () => {
-    setViewportWidth(400);
+    setViewportWidth(400, 'coarse');
     const { user } = await open(3);
     await user.keyboard('jx{Shift>}J{/Shift}{Control>}a{/Control}');
     expect(marked()).toEqual([]);

@@ -99,7 +99,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
         }}
       />
       <div className="flex flex-wrap items-center gap-x-24 gap-y-12">
-        <div className="flex items-center gap-8">
+        <div className="flex flex-wrap items-center gap-8">
           <span id={`${headingId}-length`} className="text-body text-text-secondary">
             Length
           </span>

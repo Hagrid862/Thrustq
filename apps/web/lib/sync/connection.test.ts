@@ -229,7 +229,7 @@ describe('connection state, retries and sign-in', () => {
   });
 
   it('shows error while the API can’t be reached online, and idle again after a success', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const environment = manualEnvironment();
     const pulls = pullEndpoint();
     pulls.up = false;
@@ -242,7 +242,7 @@ describe('connection state, retries and sign-in', () => {
   });
 
   it('retries a failed pull with a growing, bounded backoff, paused while hidden or offline, reset on success', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const environment = manualEnvironment();
     const pulls = pullEndpoint();
     pulls.up = false;
@@ -297,7 +297,7 @@ describe('connection state, retries and sign-in', () => {
   });
 
   it('pushes again with backoff after an error result, without a tight loop', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const environment = manualEnvironment();
     const pulls = pullEndpoint();
     const { db, engine } = await openTab({ environment, send: server.send, sendPull: pulls.send });
@@ -323,7 +323,7 @@ describe('connection state, retries and sign-in', () => {
   });
 
   it('honours Retry-After', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const environment = manualEnvironment();
     const pulls = pullEndpoint();
     pulls.up = false;
@@ -340,7 +340,7 @@ describe('connection state, retries and sign-in', () => {
   });
 
   it('stops at a 401, keeps the queue, and pushes it once the person signs in again', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const environment = manualEnvironment();
     const pulls = pullEndpoint();
     pulls.up = false;
@@ -378,7 +378,7 @@ describe('connection state, retries and sign-in', () => {
   });
 
   it('stops at a 404 not_found, the person was removed from the workspace, and says so once', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const environment = manualEnvironment();
     const pulls = pullEndpoint();
     pulls.up = false;
@@ -400,7 +400,7 @@ describe('connection state, retries and sign-in', () => {
   });
 
   it('does not treat a 404 from a proxy, or a network error, as removal', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const environment = manualEnvironment();
     const pulls = pullEndpoint();
     pulls.up = false;

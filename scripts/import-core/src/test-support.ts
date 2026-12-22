@@ -56,6 +56,8 @@ export class FakeThrustq {
   /** Which request each key is for, and what it made (apps/api/src/issue-api/issue-writer.service.ts, `claim`). */
   private readonly claims: Map<string, { path: string; body: string; id: unknown }>;
   readonly requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
+  /** What `GET /api/tokens/self` says the token may do. */
+  tokenScope: 'read' | 'read_write' = 'read_write';
   /** Throws or answers a failure for a request, to test failure handling. */
   failWhen: (method: string, path: string, body: unknown) => Response | null = () => null;
   private counters = new Map<string, number>();
@@ -172,6 +174,7 @@ export class FakeThrustq {
         workspace: { id: this.workspaceId, name: 'Acme', slug: 'acme', role: 'owner' },
       });
     }
+    if (method === 'GET' && path === '/api/tokens/self') return json(200, { scope: this.tokenScope });
     if (method === 'GET' && path === `${ws}/teams`) {
       return json(200, { teams: [{ id: this.teamId, name: 'Core', default_project_id: 'p-triage' }] });
     }

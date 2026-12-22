@@ -18,8 +18,8 @@ type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'description' | 'description
 /**
  * What one stay in the field knows about the saves it made: the version the text was written against (the issue's
  * `description_version` when the person started, and one more for each save of theirs, which the server counts the
- * same way) and the text last handed over, so the same text is not sent twice. The base is **not** read again from the
- * store while typing: a pull may bring someone else's version meanwhile, and a save against it would silently replace
+ * same way) and the text last handed over (to a save or to the draft), so the same text is not handed over twice. The
+ * base is **not** read again from the store while typing: a pull may bring someone else's version meanwhile, and a save against it would silently replace
  * their text. Against the version the person started from, the server refuses such a save and the text becomes a draft.
  */
 type Session = { base: number; saved: string };
@@ -36,7 +36,8 @@ type Session = { base: number; saved: string };
  *
  * When the server refuses a save because someone else changed the description meanwhile, the text is kept as a draft
  * (`IssueDescriptionConflict`: Compare, Use mine, Discard). While a draft exists the field edits the draft and nothing
- * is sent, so a later save can never replace the other person's text.
+ * is sent, so a later save can never replace the other person's text. Drafts are shared between tabs: a field nobody
+ * typed in follows the draft as another tab makes, edits or discards it, and only typed text is written into it.
  *
  * A region with its own heading, so the headings inside the Markdown start at `h3`.
  */
@@ -58,12 +59,14 @@ export function IssueDescription({ issue }: Props) {
 
   const persist = useCallback(
     (next: string) => {
+      const { base, saved } = session.current;
+      // Only what was typed here: a field left as it was must not replace another tab's draft, or send one it discarded.
+      if (next === saved) return;
       if (engine?.getDraft(issue.id)) {
+        session.current = { base, saved: next };
         engine.editDraft(issue.id, next).catch(safeReportError);
         return;
       }
-      const { base, saved } = session.current;
-      if (next === saved) return;
       session.current = { base: base + 1, saved: next };
       void mutate('issue.set_description', { issue_id: issue.id, description: next, base_version: base }).then(
         (handle) => {
@@ -78,10 +81,22 @@ export function IssueDescription({ issue }: Props) {
   const start = () => {
     if (!canEdit) return;
     refocus.current = false;
-    session.current = { base: issue.description_version, saved: issue.description };
-    setText(engine?.getDraft(issue.id)?.text ?? issue.description);
+    const shown = engine?.getDraft(issue.id)?.text ?? issue.description;
+    session.current = { base: issue.description_version, saved: shown };
+    setText(shown);
     setEditing(true);
   };
+
+  // The draft changed under an open field (another tab, or a refused save). A field still as it was handed over shows
+  // what there is now, so typing goes on from it and doesn't replace text the person hasn't seen.
+  const draftText = draft?.text;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the draft moves the field, never a pull.
+  useEffect(() => {
+    if (!live.current.editing || live.current.text !== session.current.saved) return;
+    const shown = draftText ?? issue.description;
+    session.current = { base: issue.description_version, saved: shown };
+    setText(shown);
+  }, [draftText]);
 
   // In the field: focus it with the caret after the text.
   useEffect(() => {

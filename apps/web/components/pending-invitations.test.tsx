@@ -189,6 +189,39 @@ describe('PendingInvitations', () => {
       await waitFor(() => expect(screen.queryByRole('region')).toBeNull());
     });
 
+    it('puts focus on the next invitation once the revoked one is gone, not on the body', async () => {
+      let revoked = false;
+      api.mockImplementation(async (method: string) => {
+        if (method === 'delete') {
+          revoked = true;
+          return pending('ben');
+        }
+        return { invitations: revoked ? [pending('cal')] : [pending('ben'), pending('cal')] };
+      });
+      const { user } = setup();
+      await user.click(await screen.findByRole('button', { name: 'More for ben@example.test' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Revoke ben@example.test' }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('button', { name: 'Resend the invitation to cal@example.test' }),
+        ),
+      );
+    });
+
+    it('leaves focus on blank space when the person went there before someone else removed the row', async () => {
+      answer([pending('ben'), pending('cal')]);
+      const { user, setStatus } = setup();
+      (await screen.findByRole('button', { name: 'More for ben@example.test' })).focus();
+      await user.click(document.body);
+      // Revoked by another owner: the list is asked for again, here after the connection came back.
+      answer([pending('cal')]);
+      setStatus(offline);
+      setStatus(online);
+      await waitFor(() => expect(screen.queryByText('ben@example.test')).toBeNull());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('names a link as "the invitation link"', async () => {
       answer([pending('link', { kind: 'link', email: null })]);
       const { user } = setup();

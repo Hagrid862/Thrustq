@@ -419,6 +419,26 @@ describe('the run, with a source that is not GitHub', () => {
     expect(fake.issues.flatMap((entry) => entry.comments)).toHaveLength(2);
   });
 
+  it('posts nothing for a comment known by its id alone, or by its link alone', async () => {
+    const by = (who: string): PlannedIssue[] => [
+      issue('ENG-1', {
+        comments: ['c1', 'c2'].map((id) => ({ ...comment(id, who), markerPattern: new RegExp(`· ${id}$`) })),
+      }),
+    ];
+    const { fake, deps } = setup();
+    await runImport(source(by('ada'), []), OPTIONS, deps);
+    const [first, second] = fake.issues[0]?.comments ?? [];
+    // The first line was rewritten in Thrustq: only the id says which comment this is.
+    if (first) first.body = 'Rewritten';
+    // Under an id this run cannot derive: only the link in the first line says which.
+    if (second) second.id = 'made-by-hand';
+    const sent = writes(fake).length;
+
+    const report = await runImport(source(by('grace'), []), OPTIONS, deps);
+    expect(report.comments).toEqual({ created: 0, skipped: 2, failed: 0 });
+    expect(writes(fake)).toHaveLength(sent);
+  });
+
   it('lists a comment that was refused and then changed, and goes on to the relations', async () => {
     // Two issues with six comments each: a new issue between them keeps the first run from stopping at ten refusals.
     const six = (prefix: string) => Array.from({ length: 6 }, (_, index) => comment(`${prefix}${index + 1}`));
@@ -905,5 +925,47 @@ describe('the run, with a source that is not GitHub', () => {
       /status is done, expected todo[\s\S]*priority is low, expected high/,
     );
     expect(result.sample.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a sub-issue whose parent could not be read', () => {
+  const without = (ref: string, issues: readonly PlannedIssue[] = ISSUES): ImportSource => ({
+    ...source(issues.filter((entry) => entry.ref !== ref)),
+    unreadableRefs: new Set([ref]),
+  });
+  const leftOut = [{ ref: 'ENG-2', message: 'left out with its parent ENG-1' }];
+
+  it('is not made while the parent is not in Thrustq, and a verify does not call that a difference', async () => {
+    const { fake, deps } = setup();
+    const dry = await runImport(without('ENG-1'), { ...OPTIONS, dryRun: true }, deps);
+    expect(dry.leftOut).toEqual(leftOut);
+    expect(dry.issues.created).toBe(1);
+
+    const report = await runImport(without('ENG-1'), OPTIONS, deps);
+    expect(report.leftOut).toEqual(leftOut);
+    expect(report.failures).toEqual([]);
+    expect(fake.issues.map((entry) => entry.title)).toEqual(['Issue ENG-3']);
+
+    const verified = await runVerify(await prepare(without('ENG-1'), OPTIONS, deps), 5);
+    expect(verified).toMatchObject({ checked: 1, mismatches: [], leftOut });
+  });
+
+  it('is completed when the parent is in Thrustq already, and made under it when it is new', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const later = [
+      ...ISSUES.map((entry) =>
+        entry.ref === 'ENG-2' ? { ...entry, comments: [...entry.comments, comment('c3')] } : entry,
+      ),
+      issue('ENG-4', { parentRef: 'ENG-1' }),
+    ];
+    const report = await runImport(without('ENG-1', later), OPTIONS, deps);
+    expect(report.leftOut).toEqual([]);
+    expect(report.issues).toEqual({ created: 1, skipped: 2, failed: 0 });
+    expect(report.comments).toEqual({ created: 1, skipped: 2, failed: 0 });
+
+    const verified = await runVerify(await prepare(without('ENG-1', later), OPTIONS, deps), 5);
+    expect(verified).toMatchObject({ checked: 3, mismatches: [], leftOut: [] });
+    expect(fake.issues).toHaveLength(4);
   });
 });

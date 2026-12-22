@@ -9,6 +9,7 @@ import {
   IconFilter2,
   IconInbox,
   IconKey,
+  IconKeyboard,
   IconLock,
   IconLogout,
   IconPlus,
@@ -53,6 +54,7 @@ import { CreateTeamDialog } from './create-team-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { InviteDialog } from './invite-dialog';
+import { KeyboardSettingsDialog } from './keyboard-settings-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
@@ -72,15 +74,17 @@ function isAt(pathname: string | null, href: string) {
 
 /**
  * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, then Profile,
- * Notifications and API tokens (the person's own, #585, #442 and #404, in a group of their own), then Sign out last
- * behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the bottom of the sidebar and in
- * `⌘K`. Choosing an item that
- * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
+ * Notifications, API tokens and Keyboard shortcuts (the person's own, #585, #442, #404 and #590, in a group of their
+ * own), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
+ * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
+ * click does by itself (`SidebarDrawer`).
  */
 function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: string; owner: boolean }) {
   const router = useRouter();
   const sidebar = useSidebar();
   const { start, dialog } = useSignOut();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   const open = (href: string) => () => {
     sidebar?.setDrawerOpen(false);
@@ -111,6 +115,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
           onSelect: open(routes.notifications(workspace)),
         },
         { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
+        { id: 'keyboard', label: 'Keyboard shortcuts', icon: IconKeyboard, onSelect: () => setKeyboardOpen(true) },
       ],
     },
     {
@@ -125,7 +130,11 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
         label="Workspace menu"
         items={items}
         trigger={
-          <button type="button" className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}>
+          <button
+            ref={trigger}
+            type="button"
+            className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}
+          >
             <Avatar name={name} userId={workspace} size={20} aria-hidden />
             <span className="min-w-0 truncate text-body-medium">{name}</span>
             <Icon as={IconChevronDown} className="shrink-0 text-text-secondary" />
@@ -133,6 +142,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
         }
       />
       {dialog}
+      <KeyboardSettingsDialog open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
     </>
   );
 }
@@ -405,7 +415,7 @@ function SavedViewsSection({ workspace, userId }: { workspace: string; userId: s
       >
         Saved views
       </h2>
-      <ul className="flex max-h-[30vh] flex-col gap-2 overflow-y-auto">
+      <ul className="flex flex-col gap-2">
         {views.map((view) => {
           const href = routes.view(workspace, view.id);
           return (
@@ -437,7 +447,7 @@ function TeamViewsSection({ workspace, userId }: { workspace: string; userId: st
       >
         Team views
       </h2>
-      <ul className="flex max-h-[30vh] flex-col gap-2 overflow-y-auto">
+      <ul className="flex flex-col gap-2">
         {views.map(({ view, team }) => {
           const href = routes.view(workspace, view.id);
           return (
@@ -493,7 +503,11 @@ export function Sidebar({ workspace, className }: Props) {
   const openSearch = useOpenIssueSearch();
 
   return (
-    <nav aria-label="Sidebar" className={cx('flex min-w-0 flex-1 flex-col gap-16 px-12', className)}>
+    // The bar itself scrolls only in a window too short for its fixed parts (400% zoom).
+    <nav
+      aria-label="Sidebar"
+      className={cx('relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12', className)}
+    >
       <div className="flex h-header shrink-0 items-center gap-4">
         <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} owner={owner} />
         <IconButton
@@ -536,10 +550,18 @@ export function Sidebar({ workspace, className }: Props) {
         />
       </div>
 
-      {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
-      {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
+      {/*
+        The views scroll in a box of their own, capped so that Teams, its sibling, starts in sight however many there
+        are. It does not shrink (a short window would squeeze it to nothing), and it takes no more than its views need.
+        The scroll boxes and the bar are `relative`: an `sr-only` text is absolute, and would leave an unpositioned box
+        and stretch the whole document.
+      */}
+      <div className="relative flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto empty:hidden">
+        {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
+        {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
+      </div>
 
-      <section aria-labelledby={teamsHeading} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+      <section aria-labelledby={teamsHeading} className="relative flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto">
         <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">
           <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
             Teams

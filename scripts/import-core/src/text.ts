@@ -87,9 +87,18 @@ export const headerLine = (source: string, id: string, url: string): string => `
 /** What every description of this source starts with, to search the workspace for the issues an earlier run made. */
 export const existingQuery = (source: string): string => `Imported from ${source}`;
 
+export const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A `markerPattern` (`PlannedComment`) for the first line `**author** commented on <day> · [<source>](<link>)`,
+ * whoever the author is. `link` is the source of a regular expression.
+ */
+export const commentLinePattern = (source: string, link: string): RegExp =>
+  new RegExp(`^\\*\\*.*\\*\\* commented on \\d{4}-\\d{2}-\\d{2} · \\[${escapeRegExp(source)}\\]\\(${link}\\)$`);
+
 /** The id and the url in the first line of a description when it is the header of `source`; else null. */
 export function parseHeader(source: string, description: string): { readonly id: string; readonly url: string } | null {
-  const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = escapeRegExp(source);
   const found = new RegExp(`^Imported from ${escaped} (\\S+) · (\\S+)$`).exec(firstLine(description).trim());
   return found?.[1] !== undefined && found[2] !== undefined ? { id: found[1], url: found[2] } : null;
 }

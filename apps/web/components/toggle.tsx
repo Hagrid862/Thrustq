@@ -30,6 +30,8 @@ export function Toggle({ label, description, className, id, 'aria-describedby': 
       descriptionId={descriptionId}
       controlId={controlId}
       className={className}
+      // A switch stands alone or a row apart, so on a phone its 20 px line takes a 44 px hit area.
+      labelClassName="touch-target"
       control={
         <>
           <input

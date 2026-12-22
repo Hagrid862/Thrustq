@@ -86,22 +86,24 @@ export function IssueSubIssues({ issue, workspace }: Props) {
     </>
   );
 
-  // Nothing yet: just the small button under the description (prototype), still a region for the form that opens.
-  if (ids.length === 0 && !adding) {
-    return (
-      <section aria-label="Sub-issues" className="flex items-center gap-8">
-        {add}
-      </section>
-    );
-  }
+  // Nothing yet: just the small buttons under the description (prototype), still a region for the form that opens.
+  const empty = ids.length === 0 && !adding;
 
+  // One tree for both, so the buttons stay the same nodes when the first sub-issue arrives: "Add existing issue…"
+  // gets focus back from the command menu, and a replaced button would drop it (WCAG 2.4.3).
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <div className="flex items-center gap-8">
-        <h2 id={headingId} className="text-header-title text-text-primary">
-          Sub-issues
-        </h2>
-        {progress.total > 0 && (
+    <section
+      aria-label={empty ? 'Sub-issues' : undefined}
+      aria-labelledby={empty ? undefined : headingId}
+      className="flex flex-col gap-4"
+    >
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-20">
+        {!empty && (
+          <h2 id={headingId} className="text-header-title text-text-primary">
+            Sub-issues
+          </h2>
+        )}
+        {!empty && progress.total > 0 && (
           <>
             <span aria-hidden className="text-small text-text-tertiary tabular-nums">
               {progressText(progress)}
@@ -109,7 +111,11 @@ export function IssueSubIssues({ issue, workspace }: Props) {
             <span className="sr-only">{progressLabel(progress)}</span>
           </>
         )}
-        {mayAdd && !adding && <span className="ml-auto flex items-center gap-8">{add}</span>}
+        {mayAdd && !adding && (
+          <span className={cx('flex flex-wrap items-center gap-x-8 gap-y-20', !empty && 'ml-auto justify-end')}>
+            {add}
+          </span>
+        )}
       </div>
       {ids.length > 0 && (
         <ul className="m-0 flex list-none flex-col p-0">

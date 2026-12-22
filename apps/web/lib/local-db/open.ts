@@ -5,6 +5,7 @@ import {
   LOCAL_SCHEMA_VERSION,
   type LocalDatabase,
   localDatabaseName,
+  type PushHold,
   type QueueEntry,
   storeDefinitions,
 } from './schema';
@@ -28,7 +29,7 @@ export type OpenedLocalDatabase = {
 };
 
 /** What survives a schema reset that IndexedDB can't do in place. */
-type Rescued = { clientId: string | null; queue: QueueEntry[]; drafts: DescriptionDraft[] };
+type Rescued = { clientId: string | null; pushHold?: PushHold; queue: QueueEntry[]; drafts: DescriptionDraft[] };
 
 function createDexie(name: string): LocalDatabase {
   const db = new Dexie(name) as LocalDatabase;
@@ -81,8 +82,16 @@ function toDraft(value: unknown): DescriptionDraft | null {
   };
 }
 
+/** The retry time written by another version, in this version's shape; `undefined` when it isn't one. */
+function toPushHold(value: unknown): PushHold | undefined {
+  if (!isRecord(value)) return undefined;
+  const { at, until, failures, firm_until } = value;
+  if (typeof at !== 'number' || typeof until !== 'number' || typeof failures !== 'number') return undefined;
+  return { at, until, failures, firm_until: typeof firm_until === 'number' ? firm_until : 0 };
+}
+
 /**
- * Reads the queue, the drafts and the `client_id` of a database this code can't open (a newer version after a rollback, or a
+ * Reads the queue, the drafts, the retry time and the `client_id` of a database this code can't open (a newer version after a rollback, or a
  * changed primary key), then deletes the database. Opened without a schema, Dexie takes whatever is on disk.
  */
 async function rescue(name: string): Promise<Rescued> {
@@ -101,7 +110,10 @@ async function rescue(name: string): Promise<Rescued> {
     }
     if (tableNames.has('meta')) {
       const meta: unknown = await old.table('meta').get('sync');
-      if (isRecord(meta) && typeof meta.client_id === 'string') rescued.clientId = meta.client_id;
+      if (isRecord(meta)) {
+        if (typeof meta.client_id === 'string') rescued.clientId = meta.client_id;
+        rescued.pushHold = toPushHold(meta.push_hold);
+      }
     }
   } finally {
     old.close();
@@ -112,8 +124,8 @@ async function rescue(name: string): Promise<Rescued> {
 
 /**
  * Opens the local database of a person in a workspace, creating it on first use. A database of another local schema
- * or protocol version loses its confirmed copy and keeps its queue, its description drafts and its `client_id`, then reports that a full download
- * is needed (ADR 0002). Flushing the queue before an update is the engine's business; nothing here needs the network.
+ * or protocol version loses its confirmed copy and keeps its queue, its description drafts, its retry time and its
+ * `client_id`, then reports that a full download is needed (ADR 0002). Flushing the queue before an update is the engine's business; nothing here needs the network.
  */
 export async function openLocalDatabase(userId: string, workspaceId: string): Promise<OpenedLocalDatabase> {
   const name = localDatabaseName(userId, workspaceId);
@@ -157,7 +169,10 @@ export async function openLocalDatabase(userId: string, workspaceId: string): Pr
       await Promise.all(db.tables.map((table) => table.clear()));
       await db.queue.bulkPut(queue);
       await db.drafts.bulkPut(drafts);
-      await db.meta.put(initialSyncMeta(userId, workspaceId, clientId));
+      // An app update is no reason to push early: the retry time stays with the queue.
+      const pushHold = rescued ? rescued.pushHold : toPushHold(meta?.push_hold);
+      const fresh = initialSyncMeta(userId, workspaceId, clientId);
+      await db.meta.put(pushHold ? { ...fresh, push_hold: pushHold } : fresh);
       return 'schema_reset';
     })
     .catch((error: unknown) => {

@@ -16,6 +16,7 @@ import { useRow } from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { Icon } from './icon';
@@ -92,7 +93,11 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
   ];
 
   return (
-    <li className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
+    // On a phone the address takes the first line, whole, and the buttons the second.
+    <li
+      data-row={invitation.id}
+      className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
+    >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
       ) : (
@@ -100,29 +105,33 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
           <Icon as={IconLink} />
         </span>
       )}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8">
-        <span className="min-w-0 truncate text-body text-text-primary">{label}</span>
-        <span className="min-w-0 shrink-0 truncate text-small text-text-tertiary">
+      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:basis-[calc(100%-30px)] max-md:flex-col max-md:gap-0">
+        <span className="min-w-0 truncate text-body text-text-primary max-md:max-w-full max-md:whitespace-normal max-md:wrap-anywhere">
+          {label}
+        </span>
+        <span className="min-w-0 shrink-0 truncate text-small text-text-tertiary max-md:max-w-full">
           {[where, expiryText(invitation.expiresAt)].filter(Boolean).join(' · ')}
         </span>
       </div>
-      {isEmail && (
-        <Button
-          size="small"
-          aria-label={`Resend the invitation to ${label}`}
-          aria-disabled={unavailable !== null || busy ? true : undefined}
-          aria-busy={busy || undefined}
-          onClick={() => void resend()}
-        >
-          Resend
-        </Button>
-      )}
-      <DropdownMenu
-        label={`Actions for ${label}`}
-        items={menu}
-        align="end"
-        trigger={<IconButton icon={IconDots} label={`More for ${label}`} size="small" />}
-      />
+      <div className="flex shrink-0 items-center gap-12 max-md:ml-auto">
+        {isEmail && (
+          <Button
+            size="small"
+            aria-label={`Resend the invitation to ${label}`}
+            aria-disabled={unavailable !== null || busy ? true : undefined}
+            aria-busy={busy || undefined}
+            onClick={() => void resend()}
+          >
+            Resend
+          </Button>
+        )}
+        <DropdownMenu
+          label={`Actions for ${label}`}
+          items={menu}
+          align="end"
+          trigger={<IconButton icon={IconDots} label={`More for ${label}`} size="small" />}
+        />
+      </div>
     </li>
   );
 }
@@ -158,17 +167,26 @@ export function PendingInvitations({ owner }: Props) {
     return () => controller.abort();
   }, [owner, online, version, attempt]);
 
+  const rows = useFocusAfterRemoval(
+    state.status === 'ready' ? state.invitations.map((invitation) => invitation.id) : null,
+  );
+
   if (!owner) return null;
   if (state.status === 'ready' && state.invitations.length === 0) return null;
 
   const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
   return (
     <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-16 pb-16">
-      <h2 id={headingId} className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary">
+      <h2
+        ref={rows.headingRef}
+        tabIndex={-1}
+        id={headingId}
+        className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary"
+      >
         Pending invitations
       </h2>
       {state.status === 'ready' ? (
-        <ul aria-label="Pending invitations" className="flex flex-col">
+        <ul aria-label="Pending invitations" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col">
           {state.invitations.map((invitation) => (
             <InvitationRow key={invitation.id} invitation={invitation} unavailable={unavailable} />
           ))}

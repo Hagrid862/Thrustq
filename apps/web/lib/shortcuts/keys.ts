@@ -37,6 +37,11 @@ function isNonLatin(key: string) {
   return key.length === 1 && key.charCodeAt(0) > 127;
 }
 
+/** A letter, digit, punctuation or symbol without `⌘` / `Ctrl`: the keys a person can turn off (WCAG 2.1.4). */
+export function isCharacterKey(chord: Chord) {
+  return !chord.mod && chord.key.length === 1 && chord.key !== ' ';
+}
+
 /** A single character is typed into a field when pressed without `⌘` / `Ctrl`. */
 export function isTypedCharacter(chord: Chord) {
   return !chord.mod && chord.key.length === 1;

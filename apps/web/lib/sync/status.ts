@@ -13,7 +13,7 @@
 export type SyncStatusState = 'idle' | 'syncing' | 'offline' | 'error';
 
 /** Why sync stopped for good, until the app reloads or the person signs in again. */
-export type SyncStopReason = 'unauthorized' | 'removed' | 'client_error' | 'upgrade_required' | 'closed';
+export type SyncStopReason = 'unauthorized' | 'removed' | 'conflict' | 'client_error' | 'upgrade_required' | 'closed';
 
 export type SyncStatus = {
   state: SyncStatusState;

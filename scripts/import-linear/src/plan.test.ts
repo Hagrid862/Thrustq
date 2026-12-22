@@ -56,6 +56,8 @@ describe('state', () => {
     expect(status('Reviewed and shipped', 'completed')).toBe('done');
     expect(status('Canceled', 'canceled')).toBe('canceled');
     expect(status('Duplicate', 'canceled')).toBe('canceled');
+    // Linear also has a state type of its own for duplicates.
+    expect(importStatus({ name: 'Duplicate', type: 'duplicate' })).toEqual({ status: 'canceled', guessed: false });
   });
 
   it('puts Triage and a type it does not know in Backlog and says it guessed', () => {
@@ -239,5 +241,13 @@ describe('the plan', () => {
       mapping,
     );
     expect(plan.issues.map((entry) => entry.projectKey)).toEqual(['Platform', null]);
+  });
+});
+
+describe('an issue that cannot be read', () => {
+  it('is not counted as a dropped link, which is in no header', () => {
+    const issues = [issue('ENG-1'), issue('ENG-3', { parentIdentifier: 'ENG-2' })];
+    const unreadable = [{ ref: 'ENG-2', message: 'no', parentRef: 'ENG-1' }];
+    expect(buildPlan(issues, mapping, unreadable).droppedLinks).toEqual([]);
   });
 });

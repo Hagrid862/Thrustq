@@ -227,3 +227,114 @@ describe('the import of the fixtures', () => {
     ]);
   });
 });
+
+describe('what changes in Linear between runs', () => {
+  it('knows its comments after the title and the authors were renamed, in a run and in a verify', async () => {
+    const { deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    const renamed = {
+      ...data,
+      issues: data.issues.map((issue) => ({
+        ...issue,
+        comments: issue.comments.map((comment) => ({
+          ...comment,
+          author: `${comment.author} (renamed)`,
+          url: comment.url.replace('#', '/another-title#'),
+        })),
+      })),
+    };
+    const after = linearSource(renamed, MAPPING).source;
+    const again = await runImport(after, OPTIONS, deps);
+    expect(again.comments).toEqual({ created: 0, skipped: 7, failed: 0 });
+    const verified = await runVerify(await prepare(after, OPTIONS, deps), 5);
+    expect(verified.mismatches).toEqual([]);
+  });
+
+  it('does not take one comment for another', async () => {
+    const { fake, deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    for (const entry of fake.issues)
+      for (const comment of entry.comments) comment.body = comment.body.replace(/#comment-\w+/, '#comment-ffffffff');
+    const verified = await runVerify(await prepare(source, OPTIONS, deps), 5);
+    expect(verified.mismatches.map((entry) => entry.problem)).toEqual(
+      expect.arrayContaining([expect.stringContaining('3 of 3 comments missing')]),
+    );
+  });
+});
+
+describe('a duplicate state', () => {
+  it('counts as canceled', async () => {
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    const issues = data.issues.map((issue) =>
+      issue.identifier === 'ENG-3' ? { ...issue, state: { name: 'Duplicate', type: 'duplicate' } } : issue,
+    );
+    const { source, counts, notes } = linearSource({ ...data, issues }, MAPPING);
+    expect(counts).toMatchObject({ open: 6, canceled: 1 });
+    expect(source.issues.find((issue) => issue.ref === 'ENG-3')?.status).toBe('canceled');
+    // Not one of the states this script does not know.
+    expect(notes).toContain('  Issues in a Triage state (or one this script does not know): 1. Imported as Backlog');
+  });
+});
+
+describe('an issue that cannot be read in one run and can in the next', () => {
+  // ENG-4 > ENG-5 > ENG-6 and ENG-1 > ENG-2, ENG-3: what Linear gives while one of them is broken.
+  const without = async (identifier: string) => {
+    linear.fail(identifier, 'state');
+    try {
+      return linearSource(await readFixtures(linear.url, FAKE_LINEAR_KEY), MAPPING).source;
+    } finally {
+      linear.heal();
+    }
+  };
+
+  it('counts as a sub-issue while it cannot: a clean run later puts it under its parent', async () => {
+    const { deps, source } = await setup();
+    const first = await runImport(await without('ENG-6'), OPTIONS, deps);
+    expect(first.failures).toEqual([]);
+    expect(first.issues.created).toBe(8);
+
+    const second = await runImport(source, OPTIONS, deps);
+    expect(second.failures).toEqual([]);
+    expect(second.issues).toEqual({ created: 1, skipped: 8, failed: 0 });
+    expect(second.subIssues).toBe(1);
+    expect((await runVerify(await prepare(source, OPTIONS, deps), 5)).mismatches).toEqual([]);
+  });
+
+  it('keeps its sub-issues out until it is there', async () => {
+    const { deps, source } = await setup();
+    const first = await runImport(await without('ENG-1'), OPTIONS, deps);
+    expect(first.leftOut.map((entry) => entry.ref)).toEqual(['ENG-2', 'ENG-3']);
+    expect(first.issues).toEqual({ created: 6, skipped: 0, failed: 0 });
+
+    const second = await runImport(source, OPTIONS, deps);
+    expect(second.failures).toEqual([]);
+    // ENG-6 went under ENG-5 in the first run.
+    expect(second.subIssues).toBe(2);
+    expect((await runVerify(await prepare(source, OPTIONS, deps), 5)).mismatches).toEqual([]);
+  });
+
+  it('leaves its sub-issues checked and completed when it is in Thrustq already', async () => {
+    const { deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    const broken = await without('ENG-1');
+    const added = { id: 'new', label: 'new', body: '**Ada** commented\n\nLater', marker: '**Ada** commented' };
+    const later = {
+      ...broken,
+      issues: broken.issues.map((issue) => (issue.ref === 'ENG-2' ? { ...issue, comments: [added] } : issue)),
+    };
+    const again = await runImport(later, OPTIONS, deps);
+    expect(again.leftOut).toEqual([]);
+    expect(again.comments.created).toBe(1);
+    const verified = await runVerify(await prepare(later, OPTIONS, deps), 5);
+    expect(verified).toMatchObject({ checked: 8, mismatches: [] });
+  });
+});
+
+describe('issues in the trash', () => {
+  it('are counted in what Thrustq has no place for', async () => {
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    const { notes } = linearSource({ ...data, trashed: 2 }, MAPPING);
+    expect(notes).toContain('  Issues in the trash: 2. Left out, not imported');
+  });
+});

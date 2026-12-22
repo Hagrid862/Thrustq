@@ -494,6 +494,31 @@ describe('ProjectSettings', () => {
         return screen.findByRole('alertdialog', { name: 'Remove Ben from the project?' });
       }
 
+      it('puts focus on the list heading once the last row is gone, not on the body', async () => {
+        vi.mocked(api).mockResolvedValue({ unassignedIssues: 7 } as never);
+        const { user, store } = setup({ prefix: 'SEC' });
+        const dialog = await openDialog(user);
+        await waitFor(() => expect(dialog.textContent).toContain('7 issues assigned to Ben'));
+        await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        const gone = sidebarRows.project_member.find((m) => m.user_id === BEN && m.project_id === SECURITY);
+        act(() => store.batch((tx) => tx.deleteConfirmed('project_member', gone?.id as string)));
+        await waitFor(() =>
+          expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Members' })),
+        );
+      });
+
+      it('leaves focus on blank space when the person went there before someone else removed the row', async () => {
+        const { user, store } = setup({ prefix: 'SEC' });
+        within(row('Ben')).getByRole('button', { name: 'More for Ben' }).focus();
+        await user.click(document.body);
+        const gone = sidebarRows.project_member.find((m) => m.user_id === BEN && m.project_id === SECURITY);
+        act(() => store.batch((tx) => tx.deleteConfirmed('project_member', gone?.id as string)));
+        await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+        expect(screen.queryByRole('button', { name: 'More for Ben' })).toBeNull();
+        expect(document.activeElement).toBe(document.body);
+      });
+
       it('says what the person loses, with the issues the server counts', async () => {
         // The local copy holds two of Ben's issues, the server counts seven: the server wins.
         vi.mocked(api).mockResolvedValue({ unassignedIssues: 7 } as never);

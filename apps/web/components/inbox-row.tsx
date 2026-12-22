@@ -60,6 +60,8 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
       data-unread={unread ? '' : undefined}
       className={cx(
         'group/row @container relative flex h-row items-center gap-12 rounded-6 px-16 outline-none max-md:h-44',
+        // Two lines on a phone: who did what and when, then the title under them.
+        'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:content-center max-md:gap-y-0',
         'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
         'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
@@ -72,7 +74,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
           className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
         />
       )}
-      <span className="flex max-w-[45%] shrink-0 items-center gap-8 text-body">
+      <span className="flex max-w-[45%] shrink-0 items-center gap-8 text-body max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:max-w-none">
         {actor && <Avatar name={who} userId={actor.id} size={18} />}
         <span className="flex min-w-0 items-baseline gap-4 whitespace-nowrap">
           <span className={cx('truncate', unread ? 'text-text-primary' : 'text-text-secondary')}>{who}</span>
@@ -88,6 +90,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
         onClick={() => onOpen(notificationId)}
         className={cx(
           "block min-w-0 flex-1 truncate text-body outline-none after:absolute after:inset-0 after:content-['']",
+          'max-md:col-span-2 max-md:col-start-1 max-md:row-start-2',
           unread ? 'text-text-primary' : 'text-text-tertiary',
         )}
       >
@@ -96,7 +99,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, item
       <time
         dateTime={notification.created_at}
         title={fullDate(notification.created_at)}
-        className="w-col-date shrink-0 whitespace-nowrap text-right text-small text-text-tertiary"
+        className="w-col-date shrink-0 whitespace-nowrap text-right text-small text-text-tertiary max-md:col-start-2 max-md:row-start-1 max-md:w-auto"
       >
         {inboxTime(notification.created_at)}
       </time>

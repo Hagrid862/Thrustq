@@ -133,7 +133,12 @@ export function MembersPage() {
         {storeStatus === 'loading' || !identity ? (
           <SkeletonList />
         ) : (
-          <ul aria-label="Members" onFocus={rows.onFocus} className="flex max-w-760 flex-col gap-2 p-16 pb-0">
+          <ul
+            aria-label="Members"
+            onFocus={rows.onFocus}
+            onBlur={rows.onBlur}
+            className="flex max-w-760 flex-col gap-2 p-16 pb-0"
+          >
             {people.map((person) => {
               const userId = person.user.id;
               const name = personLabel(person.user);

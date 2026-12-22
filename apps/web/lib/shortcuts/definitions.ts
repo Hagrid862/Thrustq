@@ -14,6 +14,7 @@ import {
   speakChord,
 } from './keys';
 import { isApplePlatform } from './platform';
+import { singleKeyShortcutsEnabled } from './preference';
 
 /**
  * Where a shortcut works. `issue` acts on the selected or open issue, `dialog` inside an open dialog. In
@@ -154,9 +155,14 @@ export type ShortcutId = keyof typeof shortcuts;
 
 export const shortcutDefinition = (id: ShortcutId): ShortcutDefinition => shortcuts[id];
 
-/** For a key handled where it happens (`⌘Enter` in a comment field): is this event that shortcut? */
+/**
+ * For a key handled where it happens (`⌘Enter` in a comment field, `P` on a chip of the create dialog): is this event
+ * that shortcut? A single character is not while the person has those off.
+ */
 export function matchesShortcut(event: KeyboardEvent, id: ShortcutId, apple = isApplePlatform()) {
-  return shortcutDefinition(id).keys.some((chord) => matchesChord(event, chord, apple));
+  return shortcutDefinition(id).keys.some(
+    (chord) => (!isCharacterKey(chord) || singleKeyShortcutsEnabled()) && matchesChord(event, chord, apple),
+  );
 }
 
 /** The keycap text of a shortcut. */

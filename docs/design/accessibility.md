@@ -36,11 +36,11 @@ Chip borders (`border/strong`, 1.28–1.52) aren't failures: the chip's text car
 - In Figma the ring is a separate `focus-ring` layer: a 2 px `accent/focus` stroke, 2 px outside the button; inside the segment for segments, because the segmented control clips its children. On the web it's `outline` + `outline-offset`, not a box-shadow spread.
 - Never remove the outline without replacing it. Never rely on a color change alone.
 - Focus order follows the visual order: sidebar, header, content. Dialogs and the command menu trap focus and return it to where it came from on close.
-- **Focus never ends on `body`** (WCAG 2.4.3). When what had focus goes away: a removed row (member, invitation, token, webhook) hands it to the next row, else to the list's heading or the page's content; an issue that left its group or column hands it to the selected issue; a button that took itself away ("Clear selection", "Update view") or a closed filters overlay hands it to what stays beside it.
+- **Focus never ends on `body`** (WCAG 2.4.3). When what had focus goes away: a removed row (member, invitation, token, webhook) hands it to the next row, else to the list's heading or the page's content; an issue that left its group or column hands it to the selected issue; a button that took itself away ("Clear selection", "Update view") or a closed filters overlay hands it to what stays beside it. Only focus that was still there moves: a person who has gone elsewhere, blank space included, is not pulled back by a later change.
 
 ## Single-key shortcuts
 
-WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcuts** with the switch **Single-key shortcuts**, on by default and kept per browser. Off, no key without `⌘` or `Ctrl` that types a character acts (letters, `/`, `Shift+J`); the arrows, `Enter`, `Esc`, `Space` and `⌘` / `Ctrl` shortcuts still do, and keycaps, hints and `aria-keyshortcuts` of the keys that are off are left out. Only the narrow touch screen (phone web, [layout.md](layout.md)) does without bulk edit and the `A` and `L` cells, never a narrow window with a keyboard.
+WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcuts** with the switch **Single-key shortcuts**, on by default and kept per browser. Off, no key without `⌘` or `Ctrl` that types a character acts (letters, `/`, `Shift+J`, also `J` `K` in menus and `P` `A` `L` on the chips of Create issue); the arrows, `Enter`, `Esc`, `Space` and `⌘` / `Ctrl` shortcuts still do, and keycaps, hints and `aria-keyshortcuts` of the keys that are off are left out. Only the narrow touch screen (phone web, [layout.md](layout.md)) does without bulk edit and the `A` and `L` cells, never a narrow window with a keyboard.
 
 ## Buttons
 

@@ -4,7 +4,7 @@
  * and `←` `→` mark cards across columns, `S P A L I` change all of them as one push, `Esc` clears; a card picked up for
  * a keyboard drag is one card even while others are marked.
  */
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
@@ -76,6 +76,22 @@ describe('focus after the command menu', () => {
       expect(selected()).toBe('Task 1');
       expect(document.activeElement).toBe(document.querySelector('[data-selected]'));
     });
+  });
+});
+
+describe('focus that the person took elsewhere', () => {
+  it('stays on blank space when the card’s status changes from somewhere else', async () => {
+    const { user, store } = await openBulk([issue(1), issue(2)], board);
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(document.querySelector('[data-selected]'));
+    await user.click(document.body);
+    expect(document.activeElement).toBe(document.body);
+    const moved = store.row('issue', issueId(1));
+    act(() =>
+      store.batch((tx) => tx.putConfirmed('issue', { ...(moved as NonNullable<typeof moved>), status: 'in_progress' })),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(document.activeElement).toBe(document.body);
   });
 });
 

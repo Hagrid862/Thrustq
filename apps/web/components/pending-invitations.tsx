@@ -178,7 +178,7 @@ export function PendingInvitations({ owner }: Props) {
         Pending invitations
       </h2>
       {state.status === 'ready' ? (
-        <ul aria-label="Pending invitations" onFocus={rows.onFocus} className="flex flex-col">
+        <ul aria-label="Pending invitations" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col">
           {state.invitations.map((invitation) => (
             <InvitationRow key={invitation.id} invitation={invitation} unavailable={unavailable} />
           ))}

@@ -360,6 +360,15 @@ describe('MembersPage', () => {
       );
     });
 
+    it('leaves focus on blank space when the person went there before someone else removed the row', async () => {
+      const { user, store } = renderPage();
+      within(row('Ben')).getByRole('button', { name: 'More for Ben' }).focus();
+      await user.click(document.body);
+      act(() => without(store, BEN));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('does not remove before the impact is known', async () => {
       vi.mocked(api).mockReturnValue(new Promise(() => {}) as never);
       const { user, mutate } = renderPage();

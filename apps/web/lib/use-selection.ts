@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { contentId } from '../components/app-shell';
 import { announce } from './announce';
-import { restoreLostFocus } from './focus';
+import { hasMovedAway, restoreLostFocus } from './focus';
 import { clearGroupMemory } from './list/group-memory';
 import {
   findSelection,
@@ -278,11 +278,8 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
   const cached = useRef(new Map<string, { key: string; props: SelectionItemProps }>());
   const onBlur = useRef((event?: FocusEvent) => {
     hasFocus.current = false;
-    // Gone to something else on the page: the item no longer holds it. Into a menu or picker, it still does.
-    const next = event?.relatedTarget;
-    if (next && !next.closest('[role="dialog"], [role="menu"]') && !event.currentTarget.contains(next)) {
-      held.current = null;
-    }
+    // Gone elsewhere, blank space too: the item no longer holds focus, and nothing that happens to it moves focus.
+    if (event && hasMovedAway(event, event.currentTarget)) held.current = null;
   }).current;
 
   const handlersOf = (id: string) => {

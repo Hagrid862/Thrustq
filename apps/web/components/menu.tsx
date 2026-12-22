@@ -8,6 +8,7 @@ import { type KeyboardEvent, type ReactElement, type Ref, useRef } from 'react';
 import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
+import { singleKeyShortcutsEnabled } from '../lib/shortcuts/preference';
 import { Icon } from './icon';
 import { overlayItemClass, overlayMotion, overlaySurface } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
@@ -61,9 +62,13 @@ function toSections(items: MenuItems): readonly MenuSection[] {
   return 'items' in first ? (items as readonly MenuSection[]) : [{ id: 'items', items: items as readonly MenuItem[] }];
 }
 
-/** `↑` / `↓` or `J` / `K` (accessibility.md): `J` and `K` are replayed as arrows for Base UI's list navigation. */
+/**
+ * `↑` / `↓` or `J` / `K` (accessibility.md): `J` and `K` are replayed as arrows for Base UI's list navigation. With the
+ * single-key shortcuts off they are ordinary letters, for type-ahead.
+ */
 function jkToArrows(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (!singleKeyShortcutsEnabled()) return;
   const key =
     event.key === 'j' || event.key === 'J' ? 'ArrowDown' : event.key === 'k' || event.key === 'K' ? 'ArrowUp' : null;
   if (!key) return;

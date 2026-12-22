@@ -2,13 +2,13 @@
 
 import { type FocusEvent, useCallback, useEffect, useRef } from 'react';
 import { contentId } from '../components/app-shell';
-import { restoreLostFocus } from './focus';
+import { hasMovedAway, restoreLostFocus } from './focus';
 
 /**
  * For a list whose rows can be removed (members, invitations, tokens, webhooks): when the row the person was on goes,
  * focus moves to the next row's first control, or to the list's heading (else the page's content) when there is none.
  *
- * Give each row `data-row={id}`, the list `onFocus`, and the heading above it `headingRef` with `tabIndex={-1}`.
+ * Give each row `data-row={id}`, the list `onFocus` and `onBlur`, and the heading above it `headingRef` with `tabIndex={-1}`.
  * `ids` are the rows in order, `null` while they aren't known.
  */
 export function useFocusAfterRemoval<Heading extends HTMLElement = HTMLHeadingElement>(ids: readonly string[] | null) {
@@ -41,5 +41,10 @@ export function useFocusAfterRemoval<Heading extends HTMLElement = HTMLHeadingEl
     if (row) focused.current = row.getAttribute('data-row');
   }, []);
 
-  return { onFocus, headingRef };
+  // Gone elsewhere, blank space too: a removal made later by someone else must not pull the person back.
+  const onBlur = useCallback((event: FocusEvent) => {
+    if (hasMovedAway(event, event.currentTarget)) focused.current = null;
+  }, []);
+
+  return { onFocus, onBlur, headingRef };
 }

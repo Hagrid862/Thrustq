@@ -7,7 +7,11 @@ const KEY = 'thrustq-single-key-shortcuts';
 
 const listeners = new Set<() => void>();
 
+/** The choice while storage refuses writes (a full quota, a locked profile): it then holds as long as the page. */
+let unsaved: boolean | null = null;
+
 export function singleKeyShortcutsEnabled(): boolean {
+  if (unsaved !== null) return unsaved;
   try {
     return window.localStorage.getItem(KEY) !== 'off';
   } catch {
@@ -20,8 +24,9 @@ export function setSingleKeyShortcuts(enabled: boolean) {
   try {
     if (enabled) window.localStorage.removeItem(KEY);
     else window.localStorage.setItem(KEY, 'off');
+    unsaved = null;
   } catch {
-    // Nothing to keep it in: the switch stays where it was.
+    unsaved = enabled;
   }
   for (const listener of listeners) listener();
 }

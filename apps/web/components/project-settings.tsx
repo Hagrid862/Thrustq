@@ -324,7 +324,12 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             {members.length === 0 ? (
               <p className="px-12 text-body text-text-tertiary">No one is listed. Only owners see this project.</p>
             ) : (
-              <ul aria-label="Project members" onFocus={rows.onFocus} className="-mx-12 flex flex-col">
+              <ul
+                aria-label="Project members"
+                onFocus={rows.onFocus}
+                onBlur={rows.onBlur}
+                className="-mx-12 flex flex-col"
+              >
                 {members.map((user) => (
                   <SettingsMemberRow
                     key={user.id}

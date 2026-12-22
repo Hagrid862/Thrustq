@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { ShortcutKeys } from './shortcut-keys';
 
 describe('ShortcutKeys', () => {
@@ -24,6 +25,16 @@ describe('ShortcutKeys', () => {
     render(<ShortcutKeys shortcut="toggle-sidebar" aria-hidden />);
     expect(screen.getByText('⌘\\').tagName).toBe('KBD');
     expect(renderToString(<ShortcutKeys shortcut="toggle-sidebar" aria-hidden />)).toContain('Ctrl \\');
+  });
+
+  it('draws nothing for a single-key shortcut that is off, and still draws one with ⌘ or Ctrl', () => {
+    const { container } = render(<ShortcutKeys shortcut="create-issue" />);
+    expect(container.querySelector('kbd')).not.toBeNull();
+    act(() => setSingleKeyShortcuts(false));
+    expect(container.innerHTML).toBe('');
+    render(<ShortcutKeys shortcut="toggle-sidebar" />);
+    expect(screen.getByText('Ctrl \\')).toBeDefined();
+    act(() => setSingleKeyShortcuts(true));
   });
 
   it('takes only shortcuts of the registry', () => {

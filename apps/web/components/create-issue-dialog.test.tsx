@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDraft } from '../lib/issue/create-issue';
 import { id, WEB } from '../lib/local-db/testing';
+import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, issueStore } from '../lib/store/issue-fixture';
 import { ANA, BEN, SECURITY } from '../lib/store/sidebar-fixture';
@@ -249,6 +250,18 @@ describe('CreateIssueDialog', () => {
     chip(/^Status:/).focus();
     await user.keyboard('l');
     expect(await screen.findByRole('listbox', { name: 'Add labels' })).toBeTruthy();
+  });
+
+  it('opens no picker with P, A or L from a chip when the single-key shortcuts are off (WCAG 2.1.4)', async () => {
+    setSingleKeyShortcuts(false);
+    const { user } = setup();
+    await user.type(title(), 'Keys');
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    chip(/^Status:/).focus();
+    await user.keyboard('pal');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(chip(/^Priority:/).getAttribute('aria-keyshortcuts')).toBeNull();
+    setSingleKeyShortcuts(true);
   });
 
   it('opens the project picker with Tab from the collapsed title; Esc returns focus to the chip', async () => {

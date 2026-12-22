@@ -192,7 +192,7 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
           {members.length === 0 ? (
             <p className="px-12 text-body text-text-tertiary">No one is in this team yet.</p>
           ) : (
-            <ul aria-label="Team members" onFocus={rows.onFocus} className="-mx-12 flex flex-col">
+            <ul aria-label="Team members" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-12 flex flex-col">
               {members.map((person) => (
                 <SettingsMemberRow
                   key={person.user.id}

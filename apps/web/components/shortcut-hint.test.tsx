@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { ShortcutHint } from './shortcut-hint';
 
 describe('ShortcutHint', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it('is not there for a single-key shortcut that is off', () => {
+    const { container } = render(<ShortcutHint shortcut="create-issue" />);
+    expect(container.querySelector('[data-shortcut-hint]')).not.toBeNull();
+    act(() => setSingleKeyShortcuts(false));
+    expect(container.innerHTML).toBe('');
+    act(() => setSingleKeyShortcuts(true));
   });
 
   it('is decorative, and drawn by a pseudo-element so it is not text content', () => {

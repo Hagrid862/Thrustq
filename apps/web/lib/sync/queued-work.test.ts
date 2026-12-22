@@ -467,6 +467,25 @@ describe('description drafts are shared between tabs', () => {
     expect(tab.engine.getDraft(ISSUE)?.text).toBe('Refused elsewhere');
   });
 
+  it("reads the drafts before it shows what another tab's pull brought, when that tab queues a change", async () => {
+    const tab = await syncedTab();
+    const other = await openTab();
+    await storeUnannounced(tab.db, {
+      issue_id: ISSUE,
+      text: 'Refused elsewhere',
+      base_version: 0,
+      server_version: 1,
+      source: 'rejected',
+      updated_at: '2026-12-08T10:00:00.000Z',
+    });
+    benWrites("Ben's text");
+    await other.engine.pull();
+    expect(tab.engine.getDraft(ISSUE)).toBeUndefined();
+    await tab.engine.refreshQueue();
+    expect(tab.store.row('issue', ISSUE)?.description).toBe("Ben's text");
+    expect(tab.engine.getDraft(ISSUE)?.text).toBe('Refused elsewhere');
+  });
+
   it('drops a discarded draft in every tab', async () => {
     const { typed, pushing } = await refusedElsewhere();
     const third = await openTab();

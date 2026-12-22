@@ -1546,17 +1546,20 @@ export class SyncEngine {
       if (this.closed) return;
       const { db } = this;
       const readAt = ++this.epoch;
-      const tables = [...ENTITY_TABLES.map((entity) => db[entity]), db.queue, db.meta];
-      const { state, queue, rows } = await db.transaction('r', tables, async () => {
+      const tables = [...ENTITY_TABLES.map((entity) => db[entity]), db.queue, db.meta, db.drafts];
+      const { state, queue, rows, drafts } = await db.transaction('r', tables, async () => {
         const state = await getSyncState(db);
         return {
           state,
           queue: await readQueue(db),
           rows: stateKey(state) === this.storeState ? null : await readConfirmedRows(db),
+          drafts: await readDrafts(db),
         };
       });
       if (this.closed) return;
       const layers = this.layersOf(queue, readAt);
+      // Before the rows, as in a pull: the text that refused a draft is not shown ahead of the draft.
+      this.draftStore.merge(drafts);
       this.store.batch((tx) => {
         if (rows) tx.replaceConfirmed(rows);
         tx.replaceLayers(layers);

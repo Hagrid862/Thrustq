@@ -122,8 +122,12 @@ export async function readWireRowsIn<E extends SyncEntity>(client: Client, entit
  * user scope (`userScopeEntities`), where every entity would otherwise cost the pull a statement of its own. `idsOf`
  * gives the subquery that selects the ids of one entity; an entity without rows is not in the map.
  *
- * Each row travels as JSON (`to_jsonb`), which gives every type the way the driver does, except a timestamp: that
- * comes as text with PostgreSQL's offset and microseconds, and is turned into the wire form here.
+ * Each row travels as JSON (`to_jsonb`), which is not always what the driver gives for the same column. A timestamp
+ * comes as text with PostgreSQL's offset and microseconds, and is turned into the wire form here. A `bigint` or a
+ * `numeric` would come as a JSON number, which loses digits past 2^53 (the driver gives a `numeric` as a string), and
+ * a type with its own driver mapping (`bytea`, a custom type) skips that mapping. No column on the wire in the user
+ * scope is one of these; an entity that adds one has to convert it here. `pull-user-scope.spec.ts` compares the two
+ * reads.
  */
 export async function readWireRowsGrouped(
   client: Client,

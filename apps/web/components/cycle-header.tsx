@@ -9,14 +9,19 @@ import { routes } from '../lib/routes';
 import { useCycleProgress } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 
+/** Done out of total of the cycle's issues that the person can see (P2). */
+export function useViewerCycleProgress(cycleId: string) {
+  const viewerId = useSyncIdentity()?.userId;
+  return useCycleProgress(cycleId, viewerId);
+}
+
 /**
  * A cycle's progress as the cycle pages write it: done out of total, the project's rule (F20, #205), counting only the
  * issues the person can see (P2). "3/7" for the eye, the sentence for a screen reader. Nothing shows for a cycle with
  * no issue to do, as for a project.
  */
 export function CycleProgress({ cycleId, className }: { cycleId: string; className?: string }) {
-  const viewerId = useSyncIdentity()?.userId;
-  const progress = useCycleProgress(cycleId, viewerId);
+  const progress = useViewerCycleProgress(cycleId);
   if (progress.total === 0) return null;
   return (
     <>

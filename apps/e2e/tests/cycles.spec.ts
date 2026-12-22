@@ -163,7 +163,7 @@ test('the cycle pages show a cycle’s issues with their progress, and pass axe'
   await page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: 'Cycles', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Cycles');
   const current = page.getByRole('region', { name: 'Current' });
-  await expect(current.getByRole('link', { name: /^Cycle 1\s*,.*1 of 2 issues done$/ })).toBeVisible();
+  await expect(current.getByRole('link', { name: /^Cycle 1, [^,]+, 1 of 2 issues done$/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Upcoming' }).getByRole('link')).toHaveCount(2);
   await expectNoSeriousAxeViolations(page, 'Cycles page');
   await current.getByRole('link').click();

@@ -69,24 +69,29 @@ describe('CyclesView', () => {
   it('gives each cycle its dates and the progress, done out of total, in its accessible name', () => {
     open();
     // The "1/4" is for the eye; a screen reader gets the sentence (the name has no "1/4" in it).
-    expect(links('Current')[0]?.getAttribute('aria-label')).toBeNull();
-    expect(screen.getByRole('link', { name: /^Cycle 2,\s*Dec 14 – Dec 27, 1 of 4 issues done$/ })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /^Cycle 1,\s*Nov 30 – Dec 13, 1 of 1 issue done$/ })).toBeTruthy();
-    expect(within(links('Current')[0] as HTMLElement).getByText('1/4')).toBeTruthy();
+    const current = links('Current')[0] as HTMLElement;
+    expect(current.getAttribute('aria-label')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Cycle 2, Dec 14 – Dec 27, 1 of 4 issues done' })).toBe(current);
+    // The name is one string; the drawn spans are hidden, or a browser puts a space before each comma (#506).
+    expect(within(current).getByText('Cycle 2, Dec 14 – Dec 27, 1 of 4 issues done')).toBeTruthy();
+    for (const drawn of ['Cycle 2', 'Dec 14 – Dec 27', '1/4']) {
+      expect(within(current).getByText(drawn).getAttribute('aria-hidden')).toBe('true');
+    }
+    expect(screen.getByRole('link', { name: 'Cycle 1, Nov 30 – Dec 13, 1 of 1 issue done' })).toBeTruthy();
     // A cycle with nothing to do has dates and no progress.
-    expect(screen.getByRole('link', { name: /^Cycle 3,\s*Dec 28 – Jan 10, 2027$/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Cycle 3, Dec 28 – Jan 10, 2027' })).toBeTruthy();
   });
 
   it('counts only what the person can see: the owner’s Cycle 2 is 2 of 5, the member’s 1 of 4', () => {
     open({ userId: ANA });
-    expect(screen.getByRole('link', { name: /^Cycle 2,\s*Dec 14 – Dec 27, 2 of 5 issues done$/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Cycle 2, Dec 14 – Dec 27, 2 of 5 issues done' })).toBeTruthy();
   });
 
   it('shows a cycle’s name, and its number after it', () => {
     const cycle = cyclePagesRows.cycle.map((row) => (row.number === 2 ? { ...row, name: 'Launch sprint' } : row));
     open({ store: cyclePagesStore({ cycle }) });
     expect(
-      screen.getByRole('link', { name: /^Launch sprint,\s*Cycle 2,\s*Dec 14 – Dec 27, 1 of 4 issues done$/ }),
+      screen.getByRole('link', { name: 'Launch sprint, Cycle 2, Dec 14 – Dec 27, 1 of 4 issues done' }),
     ).toBeTruthy();
   });
 

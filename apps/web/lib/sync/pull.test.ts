@@ -391,7 +391,7 @@ describe('pull', () => {
     expect(pulls.requests[1]?.cursor).toBe('1');
   });
 
-  describe('a server with no room for another first sync', () => {
+  describe('a first sync the server has no room for, or cuts off', () => {
     const busy = (code: 'service_unavailable' | 'invalid_response', retryAfterSeconds?: number) =>
       new ApiRequestError('Try again in a moment', { code, status: 503, retryAfterSeconds });
 
@@ -414,6 +414,33 @@ describe('pull', () => {
       await until(() => store.row('issue', ISSUE) !== undefined, 3000);
       expect(states).toEqual(['syncing']);
       await until(() => engine.getStatus().state === 'idle');
+    });
+
+    const cutOff = () => new ApiRequestError('The server could not be reached', { code: 'network_error', status: 200 });
+
+    it('keeps the new device loading while a first sync that was cut off is asked for again', async () => {
+      const { engine } = await openTab(server, pulls);
+      const states: string[] = [];
+      pulls.answer(cutOff(), async () => {
+        states.push(engine.getStatus().state);
+        return firstSync;
+      });
+
+      await engine.pull();
+      await sleep(20);
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: false });
+      await engine.pull();
+      expect(states).toEqual(['syncing']);
+      await until(() => engine.getStatus().state === 'idle');
+    });
+
+    it('says it failed when the first sync is cut off a second time', async () => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(cutOff(), busy('service_unavailable', 1), cutOff());
+      await engine.pull();
+      await engine.pull();
+      await engine.pull();
+      await until(() => engine.getStatus().state === 'error');
     });
 
     it.each([

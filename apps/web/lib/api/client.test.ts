@@ -117,6 +117,12 @@ describe('api client', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
+  it('keeps the status of a success that is cut off halfway', async () => {
+    const body = new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) });
+    const { api } = client(new Response(body, { status: 200 }));
+    expect(await failure(api('get', '/api/health'))).toMatchObject({ code: 'network_error', status: 200 });
+  });
+
   it('passes an abort by the caller through', async () => {
     const abort = new DOMException('Aborted', 'AbortError');
     const { api } = client(abort);

@@ -25,7 +25,7 @@ import {
 import type { Response } from 'express';
 import { ActorGuard, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
-import { FirstSyncGate, type FirstSyncSend } from './first-sync-gate.js';
+import { FirstSyncGate } from './first-sync-gate.js';
 import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
 import { encodePullBody } from './pull-body.js';
@@ -54,15 +54,11 @@ function answerOver(response: Response): AbortSignal {
   return over.signal;
 }
 
-/** The answer on its way out, for the gate: what the network has taken, and how to stop it. */
-function sendOf(response: Response, logger: Logger): FirstSyncSend {
-  const { socket } = response.req;
-  return {
-    sent: () => socket.bytesWritten - socket.writableLength,
-    cut: () => {
-      logger.warn({ requestId: response.locals.requestId, event: 'first_sync_cut' });
-      socket.destroy();
-    },
+/** Drops the connection of an answer the gate gives up on. */
+function cutOf(response: Response, logger: Logger): () => void {
+  return () => {
+    logger.warn({ requestId: response.locals.requestId, event: 'first_sync_cut' });
+    response.req.socket.destroy();
   };
 }
 
@@ -135,7 +131,7 @@ export class SyncController {
       const gzip = response.req.acceptsEncodings('gzip') === 'gzip';
       const chunks = await encodePullBody(await this.pulls.pull(userId, request), { gzip });
       const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-      place.built(length, sendOf(response, this.logger));
+      place.built(length, cutOf(response, this.logger));
       if (over.aborted) place.done();
       else over.addEventListener('abort', () => place.done(), { once: true });
       response.setTimeout(SEND_STALL_MS, () => response.destroy());

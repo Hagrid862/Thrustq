@@ -123,7 +123,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     });
     // The first request waits for this place, so the answer to the second is queued behind it.
     const taken = await enter(userId, new AbortController().signal);
-    taken.built(0, { sent: () => 0, cut: () => {} });
+    taken.built(0, () => {});
     try {
       const socket = await open();
       socket.write(raw(userId) + raw(other));

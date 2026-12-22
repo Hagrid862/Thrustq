@@ -12,29 +12,20 @@ export const FIRST_SYNC_RETRY_SECONDS = 5;
 export const FIRST_SYNC_UNSENT_BYTES = 256 * 1024 * 1024;
 
 /**
- * When that much is waiting and somebody else waits for a place, an answer is cut off if it has been going out for
- * `GRACE` and its reader has taken less than `BYTES_PER_SECOND` on average, or if it has been going out for `LIMIT`
- * however fast. Otherwise a couple of slow readers would stop every first sync for as long as they liked.
+ * When that much is waiting and somebody else waits for a place, an answer is cut off if it has been going out longer
+ * than `GRACE` plus the time its bytes take at `FLOOR`. The floor is far below an ordinary slow line, so only a reader
+ * that is all but idle is cut. With a high one, slow readers cut each other over and over and none of them finished.
  */
-export const FIRST_SYNC_SEND_GRACE_MS = 20_000;
-export const FIRST_SYNC_SEND_BYTES_PER_SECOND = 256 * 1024;
-export const FIRST_SYNC_SEND_LIMIT_MS = 120_000;
-
-/** How often the gate looks again while somebody waits for answers to go out. */
-const LOOK_AGAIN_MS = 1000;
-
-/** How the gate watches one answer go out, and stops it. */
-export interface FirstSyncSend {
-  /** Bytes the network has taken so far. Only the difference between two calls counts. */
-  sent(): number;
-  /** Cuts the connection. The client asks again. */
-  cut(): void;
-}
+export const FIRST_SYNC_SEND_GRACE_MS = 60_000;
+export const FIRST_SYNC_SEND_FLOOR_BYTES_PER_SECOND = 16 * 1024;
 
 /** The place of one first sync, from the start of its build until its answer has gone out. */
 export interface FirstSyncPlace {
-  /** The answer is built and `bytes` long: the next one can be built while this one is sent. */
-  built(bytes: number, send: FirstSyncSend): void;
+  /**
+   * The answer is built and `bytes` long: the next one can be built while this one is sent. `cut` drops the connection
+   * it goes out on, so the client asks again.
+   */
+  built(bytes: number, cut: () => void): void;
   /** Sent, or given up. Safe to call more than once. */
   done(): void;
 }
@@ -46,10 +37,9 @@ interface Waiter {
 
 /** A built answer on its way out. */
 interface Sending {
-  readonly since: number;
-  /** `send.sent()` when it was built. */
-  readonly from: number;
-  readonly send: FirstSyncSend;
+  /** When it has had its time. */
+  readonly until: number;
+  cut(): void;
   /** Frees the place without admitting anyone. */
   free(): void;
 }
@@ -71,7 +61,6 @@ export class FirstSyncGate {
   private readonly waiting: Waiter[] = [];
   /** In the order they were built. */
   private readonly sending = new Set<Sending>();
-  private again: NodeJS.Timeout | null = null;
 
   constructor(
     @Inject(CONFIG) private readonly config: Pick<Config, 'FIRST_SYNC_CONCURRENCY' | 'FIRST_SYNC_WAIT_SECONDS'>,
@@ -127,12 +116,13 @@ export class FirstSyncGate {
       if (sending) this.sending.delete(sending);
     };
     return {
-      built: (bytes, send) => {
+      built: (bytes, cut) => {
         if (gone || !building) return;
         builtOnce();
         unsent = bytes;
         this.unsentBytes += bytes;
-        sending = { since: Date.now(), from: send.sent(), send, free };
+        const allowed = FIRST_SYNC_SEND_GRACE_MS + (bytes / FIRST_SYNC_SEND_FLOOR_BYTES_PER_SECOND) * 1000;
+        sending = { until: Date.now() + allowed, cut, free };
         this.sending.add(sending);
         this.admit();
       },
@@ -149,10 +139,10 @@ export class FirstSyncGate {
     while (this.building < this.config.FIRST_SYNC_CONCURRENCY) {
       const next = this.waiting.findIndex((waiter) => !this.people.has(waiter.userId));
       if (next < 0) return;
+      // Looked at when somebody asks or a place is freed. One that waits asks again, so no timer is needed.
       if (this.unsentBytes >= FIRST_SYNC_UNSENT_BYTES) {
-        if (this.cutOneHoldingUp()) continue;
-        this.lookAgainLater();
-        return;
+        if (!this.cutOneHoldingUp()) return;
+        continue;
       }
       const [waiter] = this.waiting.splice(next, 1);
       waiter?.grant();
@@ -162,24 +152,12 @@ export class FirstSyncGate {
   /** Cuts the oldest answer that has had its time, if there is one. */
   private cutOneHoldingUp(): boolean {
     const now = Date.now();
-    for (const { since, from, send, free } of this.sending) {
-      const age = now - since;
-      const slow =
-        age >= FIRST_SYNC_SEND_GRACE_MS && (send.sent() - from) * 1000 < age * FIRST_SYNC_SEND_BYTES_PER_SECOND;
-      if (!slow && age < FIRST_SYNC_SEND_LIMIT_MS) continue;
+    for (const { until, cut, free } of this.sending) {
+      if (now < until) continue;
       free();
-      send.cut();
+      cut();
       return true;
     }
     return false;
-  }
-
-  private lookAgainLater(): void {
-    if (this.again) return;
-    this.again = setTimeout(() => {
-      this.again = null;
-      this.admit();
-    }, LOOK_AGAIN_MS);
-    this.again.unref();
   }
 }

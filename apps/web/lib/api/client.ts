@@ -105,9 +105,9 @@ export function createApiClient({
     const url = buildUrl(path, raw);
 
     // No response, or one cut off halfway. A caller that gave up gets its own abort, not an API failure.
-    const unreachable = (cause: unknown) => {
+    const unreachable = (cause: unknown, status = 0) => {
       if (signal?.aborted) return cause;
-      return new ApiRequestError('The server could not be reached', { code: 'network_error', status: 0, cause });
+      return new ApiRequestError('The server could not be reached', { code: 'network_error', status, cause });
     };
 
     const response = await send(url, {
@@ -129,7 +129,8 @@ export function createApiClient({
     if (response.status === 401) onUnauthorized();
 
     const text = await response.text().catch((cause: unknown) => {
-      throw unreachable(cause);
+      // A success cut off halfway keeps its status, so a caller can tell it from no answer at all.
+      throw unreachable(cause, response.ok ? response.status : 0);
     });
     // 204, or any success without a body.
     if (response.ok && text === '') return undefined as ApiData<M, P>;

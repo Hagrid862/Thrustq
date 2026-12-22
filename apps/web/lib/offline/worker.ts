@@ -172,13 +172,18 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
       String(match[1]).replaceAll('&amp;', '&'),
     );
 
-  /** Keeps a page, unless it is kept already, the built files its HTML names, and the files given. */
-  async function keep(cache: WorkerCache, pageUrl: URL, assets: string[]) {
+  /**
+   * Keeps a page, unless it is kept already, the built files its HTML names, and the files given. `false` when the server
+   * failed (a `5xx`) instead of answering for the page.
+   */
+  async function keep(cache: WorkerCache, pageUrl: URL, assets: string[]): Promise<boolean> {
+    let answered = true;
     if (isShellPage(pageUrl) && !(await cache.match(pageUrl.href, { ignoreVary: true }))) {
       const response = await scope.fetch(pageUrl.href, {
         credentials: 'same-origin',
         headers: { Accept: 'text/html' },
       });
+      answered = response.status < 500;
       // Not after a sign-out deleted the shell while the page was on its way.
       if (isCacheablePage(response) && (await scope.caches.keys()).includes(cacheName)) {
         assets.push(...assetsNamedBy(await response.clone().text()));
@@ -191,6 +196,7 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
         await cache.add(url.href).catch(() => {});
       }
     }
+    return answered;
   }
 
   /**
@@ -198,7 +204,7 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
    * build, then the newest of those pages, fetched from the network so they are this build's. The other caches are the
    * list (their addresses only, never what was kept), so it does not matter whether the page reports before or after
    * this worker activates, or whether the worker was stopped in between. They are deleted once every address was
-   * fetched; after a failed request they stay, for the next report.
+   * fetched; after a failed request or a server error they stay, for the next report.
    */
   async function keepAgain(cache: WorkerCache) {
     const names = (await scope.caches.keys()).filter((name) => name.startsWith(prefix) && name !== cacheName);
@@ -216,9 +222,7 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     for (const address of new Set([...startPages, ...pages.slice(-maxKeptAgain).reverse()])) {
       // A sign-out deletes the caches: nothing is kept after it.
       if (!(await scope.caches.keys()).includes(cacheName)) return;
-      await keep(cache, new URL(address), []).catch(() => {
-        failed = true;
-      });
+      if (!(await keep(cache, new URL(address), []).catch(() => false))) failed = true;
     }
     if (!failed) await Promise.all(names.map((name) => scope.caches.delete(name)));
   }

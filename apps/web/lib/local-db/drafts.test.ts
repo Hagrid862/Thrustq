@@ -25,8 +25,21 @@ describe('folding a text into a draft', () => {
     expect(foldSave(edited, { text: 'mine', over: null }).text).toBe('written since\n\nmine');
   });
 
-  it('leaves a draft that holds the "Use mine" text already', () => {
+  it('leaves a draft that is the "Use mine" text already, whole or as one of its parts', () => {
+    const whole = draft({ text: 'first\n\nmine', parts: ['first', 'mine'], source: 'edited' });
+    expect(foldSave(whole, { text: 'mine', over: null })).toBe(whole);
+    expect(foldSave(whole, { text: 'first\n\nmine', over: null })).toBe(whole);
+  });
+
+  it('leaves a draft where the person typed on after the "Use mine" text', () => {
     const edited = draft({ text: 'mine, and more', source: 'edited' });
     expect(foldSave(edited, { text: 'mine', over: null })).toBe(edited);
+  });
+
+  it('adds a "Use mine" text that only appears inside another one, or is shorter than a refused one', () => {
+    const edited = draft({ text: 'Do not ship', source: 'edited' });
+    expect(foldSave(edited, { text: 'ship', over: null }).text).toBe('Do not ship\n\nship');
+    const refused = draft({ text: 'ship after the review' });
+    expect(foldSave(refused, { text: 'ship', over: null }).text).toBe('ship after the review\n\nship');
   });
 });

@@ -99,6 +99,13 @@ export function descriptionSaveOf(entry: Pick<QueueEntry, 'name' | 'args' | 'ove
 }
 
 /**
+ * The parts `text` is made of. A tab of an older build edits `text` and leaves `parts` as they were: then `text` is all
+ * there is to go by.
+ */
+const partsOf = ({ text, parts }: Pick<DescriptionDraft, 'text' | 'parts'>): string[] =>
+  parts?.join('\n\n') === text ? [...parts] : [text];
+
+/**
  * Puts `text`, typed on top of `over`, into a draft that may hold text its writer never saw (another tab's). It
  * replaces what it was typed on (the whole draft, or one of its parts) and nothing else; anything else stays beside
  * it, a blank line between, so no text is lost. A text that starts with a whole part holds that part already, and
@@ -110,8 +117,7 @@ export function mergeDraftText(
   over: string,
 ): Pick<DescriptionDraft, 'text' | 'parts'> {
   if (over === draft.text) return { text };
-  // A tab of an older build edits `text` and leaves `parts` as they were: then `text` is all there is to go by.
-  const parts = draft.parts?.join('\n\n') === draft.text ? [...draft.parts] : [draft.text];
+  const parts = partsOf(draft);
   let at = parts.indexOf(over);
   if (at < 0) at = parts.findIndex((part) => text.startsWith(part));
   if (at < 0) parts.push(text);
@@ -131,8 +137,16 @@ export function mergeIntoDraft(draft: DescriptionDraft, text: string, over: stri
 /** The draft with a later save of its issue in it: one that was refused, or queued behind the refused one. */
 export function foldSave(draft: DescriptionDraft, save: Pick<DescriptionSave, 'text' | 'over'>): DescriptionDraft {
   if (typeof save.over === 'string') return mergeIntoDraft(draft, save.text, save.over);
-  // "Use mine" behind another save's refusal is added beside what waits, unless that holds the text already.
-  if (save.over === null) return draft.text.includes(save.text) ? draft : mergeIntoDraft(draft, save.text, '');
+  // "Use mine" behind another save's refusal is added beside what waits, unless that is this text already, whole or as
+  // one of its parts: words inside another text don't count ("ship" is not held by "Do not ship"). In a draft the
+  // person typed on, a part that goes on from it is the newer version of this text, and holds it too.
+  if (save.over === null) {
+    const typedOn = draft.source === 'edited';
+    const held =
+      draft.text === save.text ||
+      partsOf(draft).some((part) => part === save.text || (typedOn && part.startsWith(save.text)));
+    return held ? draft : mergeIntoDraft(draft, save.text, '');
+  }
   // A save queued by a version that recorded nothing replaces the draft, as that version did: the newest text wins,
   // and what the person wrote in the draft since stays alone.
   return draft.source === 'edited' ? draft : mergeIntoDraft(draft, save.text, draft.text);

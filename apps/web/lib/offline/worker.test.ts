@@ -576,6 +576,19 @@ describe('what opened offline before a deploy', () => {
     expect(stores.has(OLD)).toBe(false);
   });
 
+  it('is asked for again at the next report when the server answered with an error', async () => {
+    let status = 502;
+    const { worker, stores, texts } = newBuild(await kept(['/acme/inbox']), async () =>
+      status === 200 ? html(NEW_PAGE) : new Response('Bad gateway', { status }),
+    );
+    await message(worker);
+    expect(stores.has(OLD)).toBe(true);
+    status = 200;
+    await message(worker);
+    expect((await texts()).get('/acme/inbox')).toBe(NEW_PAGE);
+    expect(stores.has(OLD)).toBe(false);
+  });
+
   it('is not fetched a second time, and not at all when nothing was kept', async () => {
     const { worker, fetch } = newBuild(await kept(['/acme/inbox']));
     await message(worker);

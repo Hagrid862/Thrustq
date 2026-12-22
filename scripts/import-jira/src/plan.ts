@@ -12,6 +12,8 @@ import {
   type RelationSide,
   TEXT_MAX,
   TITLE_MAX,
+  type Unreadable,
+  unreadableLinks,
 } from '../../import-core/src/index.ts';
 import type { JiraComment, JiraIssue } from './jira.ts';
 
@@ -225,9 +227,17 @@ export function projectKeyOf(issue: Pick<JiraIssue, 'project'>, mapping: Mapping
  * sub-tasks, so nothing is dropped unless a site's own hierarchy gives a sub-task children. A parent that is not among
  * the issues (another project, or a query that did not return it) is named in the header too.
  */
-export function buildPlan(issues: readonly JiraIssue[], mapping: Mapping): Plan {
-  const known = new Set(issues.map((issue) => issue.key));
-  const structure = planStructure(issues.map((issue) => ({ ref: issue.key, parentRef: parentKeyOf(issue) })));
+export function buildPlan(
+  issues: readonly JiraIssue[],
+  mapping: Mapping,
+  unreadable: readonly Unreadable[] = [],
+): Plan {
+  const left = unreadableLinks(unreadable);
+  const known = new Set([...issues.map((issue) => issue.key), ...left.map((link) => link.ref)]);
+  const structure = planStructure([
+    ...issues.map((issue) => ({ ref: issue.key, parentRef: parentKeyOf(issue) })),
+    ...left,
+  ]);
   const planned = new Map<string, PlannedIssue>();
   for (const issue of issues) {
     const ref = issue.key;
@@ -254,6 +264,6 @@ export function buildPlan(issues: readonly JiraIssue[], mapping: Mapping): Plan 
   }
   return {
     issues: structure.order.map((ref) => planned.get(ref)).filter((entry) => entry !== undefined),
-    droppedLinks: [...structure.dropped],
+    droppedLinks: structure.dropped.filter((ref) => planned.has(ref)),
   };
 }

@@ -1,4 +1,10 @@
-import type { PlannedIssue as CoreIssue, ImportSource, Mapping } from '../../import-core/src/index.ts';
+import {
+  type PlannedIssue as CoreIssue,
+  commentLinePattern,
+  escapeRegExp,
+  type ImportSource,
+  type Mapping,
+} from '../../import-core/src/index.ts';
 import type { JiraData } from './jira.ts';
 import {
   buildPlan,
@@ -148,6 +154,8 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
     label: comment.url,
     body,
     marker: commentLine(comment),
+    // The link does not change; the author's name can.
+    markerPattern: commentLinePattern('Jira', escapeRegExp(comment.url)),
   })),
   sampleNote:
     planned.source.parent !== null && planned.parentKey !== null ? `, Jira parent ${planned.source.parent.key}` : '',
@@ -162,7 +170,7 @@ export interface JiraSource {
 
 /** The Jira issues of `data` as an `ImportSource`. The scope of the keys is the site (its host). */
 export function jiraSource(data: JiraData, mapping: Mapping): JiraSource {
-  const plan = buildPlan(data.issues, mapping);
+  const plan = buildPlan(data.issues, mapping, data.unreadable);
   const counts = countJira(data);
   const { baseUrl, host } = data.site;
   const source: ImportSource = {
@@ -172,6 +180,7 @@ export function jiraSource(data: JiraData, mapping: Mapping): JiraSource {
     summary: `Jira: ${plural(counts.issues, 'issue')} in ${plural(counts.projects, 'project')} (${counts.open} open, ${counts.done} done, ${counts.canceled} canceled), ${plural(counts.comments, 'comment')}`,
     issues: plan.issues.map(toCoreIssue),
     droppedLinks: plan.droppedLinks,
+    unreadableRefs: new Set(data.unreadable.map((entry) => entry.ref)),
     labelOf: (ref) => ref,
     refOfHeader: (description) => parseHeader(description, baseUrl),
   };

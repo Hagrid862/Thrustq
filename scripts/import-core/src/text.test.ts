@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { clip, existingQuery, headerLine, labelColor, parseHeader, parseMapping } from './text.ts';
+import {
+  clip,
+  commentLinePattern,
+  escapeRegExp,
+  existingQuery,
+  headerLine,
+  labelColor,
+  parseHeader,
+  parseMapping,
+} from './text.ts';
 
 describe('the header that is the identity', () => {
   const url = 'https://linear.app/acme/issue/ENG-42';
@@ -30,6 +39,18 @@ describe('the header that is the identity', () => {
   it('says what to search for to find the issues an earlier run made', () => {
     expect(existingQuery('Linear')).toBe('Imported from Linear');
     expect(headerLine('Linear', 'ENG-42', url).startsWith(existingQuery('Linear'))).toBe(true);
+  });
+});
+
+describe('the first line of a comment', () => {
+  const link = 'https://linear.app/acme/issue/ENG-1#comment-a1';
+  const line = `**Ada** commented on 2026-12-01 · [Linear](${link})`;
+  const pattern = commentLinePattern('Linear', escapeRegExp(link));
+
+  it('is recognised as the whole line only, not as a part of another', () => {
+    expect(pattern.test(line)).toBe(true);
+    expect(pattern.test(`> ${line}`)).toBe(false);
+    expect(pattern.test(`${line}, as said above`)).toBe(false);
   });
 });
 

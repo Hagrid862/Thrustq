@@ -242,6 +242,17 @@ describe('Sidebar', () => {
       expect(screen.queryByRole('link', { name: 'Ana only' })).toBeNull();
     });
 
+    // jsdom lays nothing out, so this holds the structure that keeps Teams in sight however many views there are.
+    it('scrolls the views in a capped box of their own, with Teams outside it (#589)', () => {
+      renderSidebar(BEN, sidebarStore({ saved_view: [view(id('f1'), 'Mine')] }));
+      const box = screen.getByRole('region', { name: 'Saved views' }).parentElement as HTMLElement;
+      expect(box.className).toContain('max-h-[max(96px,30%)]');
+      expect(box.className).toContain('overflow-y-auto');
+      const teams = screen.getByRole('region', { name: 'Teams' });
+      expect(box.contains(teams)).toBe(false);
+      expect(teams.parentElement).toBe(box.parentElement);
+    });
+
     it('keeps a view shared with a team out of "Saved views": it is under "Team views"', () => {
       const store = sidebarStore({
         saved_view: [view(id('f1'), 'Mine'), { ...view(id('f2'), 'Shared by me'), shared_with_team_id: TEAM }],

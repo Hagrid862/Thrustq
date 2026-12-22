@@ -32,10 +32,10 @@ export function ListStateBody({ state, list, empty, onClearFilters, filterBar }:
       return empty;
     case 'no-results':
       return (
-        <>
+        <div className="flex min-h-full flex-col">
           {filterBar}
           <EmptyState kind="no-results" onClearFilters={onClearFilters} />
-        </>
+        </div>
       );
     case 'offline':
       return <EmptyState kind="offline" />;

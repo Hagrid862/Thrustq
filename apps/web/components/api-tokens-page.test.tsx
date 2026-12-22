@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ApiToken } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -144,6 +144,13 @@ describe('ApiTokensPage', () => {
       expect(rows[1]?.textContent).toContain('Expired');
     });
 
+    it('keeps Revoke at the right edge on a phone, so it is in sight without scrolling (#589)', async () => {
+      setup([token({ name: 'CI' })]);
+      const cell = (await screen.findByRole('button', { name: 'Revoke CI' })).closest('td') as HTMLElement;
+      expect(cell.className).toContain('max-md:sticky');
+      expect(cell.className).toContain('max-md:right-0');
+    });
+
     it('shows no secret anywhere in it', async () => {
       setup([token({})]);
       await table();
@@ -187,6 +194,7 @@ describe('ApiTokensPage', () => {
       await user.click(within(box).getByRole('button', { name: 'Create token' }));
       expect(apiMock).toHaveBeenCalledWith('post', '/api/tokens', {
         body: { name: 'Claude on my laptop', scope: 'read_write', expiresInDays: 365 },
+        signal: expect.any(AbortSignal),
       });
     });
 
@@ -246,6 +254,31 @@ describe('ApiTokensPage', () => {
       expect(screen.getByRole('dialog')).toBe(box);
       answer({ token: token({ name: 'CI' }), secret: SECRET });
       expect(((await within(box).findByRole('textbox', { name: 'Token' })) as HTMLInputElement).value).toBe(SECRET);
+    });
+
+    it('gives up on a request with no answer, so the dialog can be closed, and reads the list again', async () => {
+      const { user } = setup();
+      const box = await openDialog(user);
+      await user.type(within(box).getByRole('textbox', { name: 'Name' }), 'CI');
+      apiMock.mockImplementationOnce(
+        (_method: string, _path: string, options: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+          }),
+      );
+      const lists = () => apiMock.mock.calls.filter(([method]) => method === 'get').length;
+      const before = lists();
+      vi.useFakeTimers();
+      try {
+        fireEvent.click(within(box).getByRole('button', { name: 'Create token' }));
+        await act(() => vi.advanceTimersByTimeAsync(30_000));
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(within(box).getByRole('alert').textContent).toContain('No answer from the server');
+      expect(lists()).toBe(before + 1);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
     it('closes on Esc again after the server refused', async () => {

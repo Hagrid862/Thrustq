@@ -36,7 +36,7 @@ export function CycleProgress({ cycleId, className }: { cycleId: string; classNa
 
 type Props = {
   workspace: string;
-  team: Pick<SyncRow<'team'>, 'id' | 'name'> | undefined;
+  team: Pick<SyncRow<'team'>, 'id' | 'name' | 'cycles_enabled'> | undefined;
   cycle: Pick<SyncRow<'cycle'>, 'id' | 'number' | 'name' | 'starts_on' | 'ends_on'>;
 };
 
@@ -52,11 +52,14 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
   const link =
     'min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
   const divider = 'shrink-0 px-6 text-text-tertiary';
+  // With cycles turned off the sidebar has no "Cycles", so this link is the only way to the past ones and stays at
+  // every width; the cycle's name goes under it when they don't fit on one line.
+  const off = team?.cycles_enabled === false;
   return (
-    <span className="flex min-w-0 items-baseline">
+    <span className={cx('flex min-w-0 items-baseline', off && 'max-md:flex-wrap')}>
       {team && (
-        // On a phone the cycle's own name comes first: "Cycles" leaves below `md` and the team below 400 px (both are
-        // links of the drawer too), and in between the team is what shortens.
+        // On a phone the cycle's own name comes first: "Cycles" leaves below `md` (the drawer has it) and the team below
+        // 400 px, and in between the team is what shortens.
         <>
           <Link href={routes.team(workspace, team.id)} className={cx(link, 'max-[25rem]:hidden max-md:shrink-999')}>
             {team.name}
@@ -64,15 +67,27 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
           <span aria-hidden className={cx(divider, 'max-[25rem]:hidden')}>
             /
           </span>
-          <Link href={routes.cycles(workspace, team.id)} className={cx(link, 'max-md:hidden')}>
+          <Link
+            href={routes.cycles(workspace, team.id)}
+            className={cx(link, off ? 'max-[22.5rem]:text-small' : 'max-md:hidden')}
+          >
             Cycles
           </Link>
-          <span aria-hidden className={cx(divider, 'max-md:hidden')}>
+          {/* Below 400 px the name is on the next line, so no slash is needed (and one would take a third line). */}
+          <span aria-hidden className={cx(divider, off ? 'max-[25rem]:hidden' : 'max-md:hidden')}>
             /
           </span>
         </>
       )}
-      <span className="min-w-0 truncate">{cycleLabel(cycle)}</span>
+      {/* On a phone a long name takes the header's two lines before it is cut, in smaller type at 320 px. */}
+      <span
+        className={cx(
+          'min-w-0 truncate max-[22.5rem]:text-small',
+          !off && 'max-md:line-clamp-2 max-md:whitespace-normal max-md:wrap-anywhere',
+        )}
+      >
+        {cycleLabel(cycle)}
+      </span>
       <span className="sr-only">, </span>
       <span className="ml-8 shrink-0 text-small text-text-tertiary max-md:hidden">{cycleRange(cycle, today)}</span>
       <span className="sr-only md:hidden">{cycleRange(cycle, today)}</span>
@@ -86,7 +101,10 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
       )}
       <CycleProgress
         cycleId={cycle.id}
-        className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden"
+        className={cx(
+          'ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden',
+          off && 'max-md:hidden',
+        )}
       />
     </span>
   );

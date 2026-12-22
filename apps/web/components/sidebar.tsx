@@ -401,7 +401,7 @@ function SavedViewsSection({ workspace, userId }: { workspace: string; userId: s
       >
         Saved views
       </h2>
-      <ul className="flex max-h-[30vh] flex-col gap-2 overflow-y-auto max-md:max-h-[20vh]">
+      <ul className="flex flex-col gap-2">
         {views.map((view) => {
           const href = routes.view(workspace, view.id);
           return (
@@ -433,7 +433,7 @@ function TeamViewsSection({ workspace, userId }: { workspace: string; userId: st
       >
         Team views
       </h2>
-      <ul className="flex max-h-[30vh] flex-col gap-2 overflow-y-auto max-md:max-h-[20vh]">
+      <ul className="flex flex-col gap-2">
         {views.map(({ view, team }) => {
           const href = routes.view(workspace, view.id);
           return (
@@ -533,24 +533,27 @@ export function Sidebar({ workspace, className }: Props) {
         />
       </div>
 
-      {/* Views and teams share one scroll, so many views can't squeeze Teams to nothing. */}
-      <div className="flex min-h-176 flex-1 flex-col gap-16 overflow-y-auto">
+      {/*
+        The views scroll in a box of their own, capped so that Teams, its sibling, starts in sight however many there
+        are. It does not shrink (a short window would squeeze it to nothing), and it takes no more than its views need.
+      */}
+      <div className="flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto empty:hidden">
         {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
         {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
-
-        <section aria-labelledby={teamsHeading} className="flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto">
-          <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">
-            <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
-              Teams
-            </h2>
-            {owner && <CreateTeamButton workspace={workspace} />}
-          </div>
-          {userId &&
-            teams.map((team) => (
-              <TeamSection key={team.id} workspace={workspace} team={team} userId={userId} owner={owner} />
-            ))}
-        </section>
       </div>
+
+      <section aria-labelledby={teamsHeading} className="flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto">
+        <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">
+          <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
+            Teams
+          </h2>
+          {owner && <CreateTeamButton workspace={workspace} />}
+        </div>
+        {userId &&
+          teams.map((team) => (
+            <TeamSection key={team.id} workspace={workspace} team={team} userId={userId} owner={owner} />
+          ))}
+      </section>
 
       <div className="flex shrink-0 flex-col gap-2">
         {owner && <InviteButton />}

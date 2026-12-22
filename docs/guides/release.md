@@ -108,7 +108,7 @@ After every release and every rollback, from your machine:
 SMOKE_BASE_URL=https://thrustq.hagrido.com SMOKE_WEB_URL=https://thrustq.hagrido.com pnpm smoke
 ```
 
-[The setup guide](setup.md#smoke-test) says how to add the sign-in email and sync pull checks, which are off by default. The script does not check that migrations are current: the green pre-deploy step in Railway does.
+[The setup guide](setup.md#smoke-test) says how to add the sign-in email and sync pull checks, which are off by default. Its `migrations` check speaks for the running `api` only: if the pre-deploy step failed, the old version keeps serving and reports `current`, so look at the deployment's status in Railway too. After a rollback to an image from before [#509](https://github.com/Hagrid862/Thrustq/issues/509), `health` fails with `unexpected answer`.
 
 Then by hand:
 
@@ -118,7 +118,7 @@ Then by hand:
 - [ ] Whatever the release pull request listed to check.
 - [ ] After the next 03:00 UTC, the new [backup](backups.md) is in the bucket.
 
-**Monitoring** (error tracking, uptime and backup monitors, alerts and the runbook) is [#143](https://github.com/Hagrid862/Thrustq/issues/143), in open pull requests [#538](https://github.com/Hagrid862/Thrustq/pull/538) and [#539](https://github.com/Hagrid862/Thrustq/pull/539). They add `docs/guides/monitoring.md`, which is not in this repository yet. Once they are merged and released, follow it here too; until then, look at the logs in Railway.
+**Monitoring** ([guide](monitoring.md)): after the release that first ships it, and after one that changes it or its variables, send the [test errors](monitoring.md#test-error). Errors, a site that is down and a failed backup are reported by email once set up ([alerts](monitoring.md#alerts)). When something breaks, start with the [runbook](monitoring.md#runbook).
 
 ## Success criteria
 

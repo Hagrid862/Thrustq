@@ -214,6 +214,7 @@ function SavedViewBody({
           matchCount={matchingCount}
           open={panel.open}
           onClose={panel.close}
+          onOpen={panel.show}
         />
       }
     >

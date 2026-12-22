@@ -126,6 +126,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
             matchCount={matchingCount}
             open={panel.open}
             onClose={panel.close}
+            onOpen={panel.show}
           />
         )
       }

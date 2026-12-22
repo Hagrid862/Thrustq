@@ -1,15 +1,16 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCalendarOff, IconRefreshOff, IconTagOff, IconUser, IconX } from '@tabler/icons-react';
+import { IconCalendarOff, IconFilter2, IconRefreshOff, IconTagOff, IconUser, IconX } from '@tabler/icons-react';
 import {
   ISSUE_FILTER_AGE_VALUES,
   ISSUE_FILTER_CYCLE_KEYWORDS,
   ISSUE_FILTER_DUE_VALUES,
   issuePrioritySchema,
 } from '@thrustq/shared';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { announce } from '../lib/announce';
+import type { CommandSource } from '../lib/command-menu/commands';
 import { cx } from '../lib/cx';
 import {
   AGE_NAMES,
@@ -40,6 +41,7 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { useDesktop } from '../lib/use-media-query';
 import { Avatar } from './avatar';
 import { Button } from './button';
+import { useRegisterCommands } from './command-menu-provider';
 import { filterValueName } from './filter-bar';
 import { FilterSection, type FilterSectionOption } from './filter-section';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
@@ -51,6 +53,9 @@ import { PriorityIcon, priorityNames } from './priority-icon';
 import { SegmentedControl } from './segmented-control';
 import { shellCard } from './shell-header';
 import { StatusIcon, statusNames } from './status-icon';
+
+/** The first section header of the panel, where focus goes when it opens. */
+type FirstHeader = React.RefObject<HTMLButtonElement | null>;
 
 /** Moves focus back to the Filter button, which opened the panel. */
 export function focusFiltersToggle() {
@@ -284,7 +289,7 @@ function PanelContent({
   firstHeader,
 }: Pick<PanelProps, 'state' | 'scope' | 'matchCount' | 'onClose'> & {
   overlay: boolean;
-  firstHeader: React.RefObject<HTMLButtonElement | null>;
+  firstHeader: FirstHeader;
 }) {
   const sections = useSections({ state, scope });
   const collapsed = useCollapsedSections();
@@ -356,10 +361,9 @@ function PanelContent({
 }
 
 /** From 1024 px: the 240 px card beside the main column, same height, 8 px gap. Slides in; opacity only with reduced motion. */
-function PanelCard(props: Omit<PanelProps, 'open'>) {
-  const firstHeader = useRef<HTMLButtonElement>(null);
+function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { firstHeader: FirstHeader }) {
   // The card only exists while open, so this runs as it opens: keyboard users land in it, not after the whole list.
-  useEffect(() => firstHeader.current?.focus(), []);
+  useEffect(() => firstHeader.current?.focus(), [firstHeader]);
   useEscape(
     () => {
       props.onClose();
@@ -385,8 +389,7 @@ function PanelCard(props: Omit<PanelProps, 'open'>) {
  * edges, `radius/12`, level 3, with close and "Show N issues" (layout.md, filters panel). A modal dialog: focus moves
  * in and is trapped, `Esc` or a click on the scrim closes it, and focus returns to what opened it.
  */
-function PanelOverlay({ open, ...props }: PanelProps) {
-  const firstHeader = useRef<HTMLButtonElement>(null);
+function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeader: FirstHeader }) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && props.onClose()}>
       <Dialog.Portal>
@@ -410,15 +413,51 @@ function PanelOverlay({ open, ...props }: PanelProps) {
 }
 
 /**
+ * "Filter…" in `⌘K` (#447): listed while a page with a list or a board is up, because the panel is mounted then. It
+ * opens the panel once the menu is gone and has returned focus, so it doesn't take focus back from the panel, and
+ * moves focus into a panel that was open already.
+ */
+function useFilterCommand(onOpen: () => void, firstHeader: FirstHeader) {
+  const source = useMemo<CommandSource>(
+    () => ({
+      id: 'filters',
+      commands: [
+        {
+          id: 'filters:open',
+          title: 'Filter…',
+          group: 'actions',
+          icon: IconFilter2,
+          run: (menu) => {
+            // The menu's dialog returns focus after `afterClose`, so wait a frame or it takes focus back from the panel.
+            menu.afterClose(() =>
+              requestAnimationFrame(() => {
+                onOpen();
+                firstHeader.current?.focus();
+              }),
+            );
+            menu.close();
+          },
+        },
+      ],
+    }),
+    [onOpen, firstHeader],
+  );
+  useRegisterCommands(source);
+}
+
+/**
  * The filters panel (F11, layout.md "Filters panel", components.md #24): collapsible sections, Status, Priority, Label,
  * Assignee, Creator, Project, Cycle, Due date, Created and Updated (a page lists the ones that make sense for it), where
  * picking a value applies at once and updates its chip. A card beside the main column
- * from 1024 px, an overlay below. Which sections are collapsed is remembered in this browser.
+ * from 1024 px, an overlay below. Which sections are collapsed is remembered in this browser. `onOpen` is what the
+ * command menu's "Filter…" calls.
  */
-export function FiltersPanel(props: PanelProps) {
+export function FiltersPanel({ onOpen, ...props }: PanelProps & { onOpen: () => void }) {
   const desktop = useDesktop();
-  if (!desktop) return <PanelOverlay {...props} />;
-  return props.open ? <PanelCard {...props} /> : null;
+  const firstHeader = useRef<HTMLButtonElement>(null);
+  useFilterCommand(onOpen, firstHeader);
+  if (!desktop) return <PanelOverlay {...props} firstHeader={firstHeader} />;
+  return props.open ? <PanelCard {...props} firstHeader={firstHeader} /> : null;
 }
 
 /**

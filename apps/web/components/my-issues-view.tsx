@@ -64,6 +64,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
           matchCount={matchingCount}
           open={panel.open}
           onClose={panel.close}
+          onOpen={panel.show}
         />
       }
     >

@@ -67,6 +67,7 @@ export function TeamView({ workspace, teamId }: Props) {
           matchCount={matchingCount}
           open={panel.open}
           onClose={panel.close}
+          onOpen={panel.show}
         />
       }
     >

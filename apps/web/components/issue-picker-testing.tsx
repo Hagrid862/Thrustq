@@ -27,6 +27,7 @@ export function fakeEngine(answer: Answer = { status: 'applied', result: {} }, s
     mutate,
     subscribeStatus: () => () => {},
     getStatus: () => status,
+    holdsComment: vi.fn(async () => false),
     getDraft: () => undefined,
     subscribeDrafts: () => () => {},
     editDraft: vi.fn(async () => {}),

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { putDraft } from './drafts';
 import { journalMutation } from './journal';
 import { openLocalDatabase } from './open';
 import { enqueueMutation, markMutationApplied } from './queue';
@@ -46,6 +47,20 @@ describe('countUnsentChanges', () => {
     journalMutation(db.name, { mutation_id: uuid7(), name: 'comment.create', args: {} });
     db.close();
     expect(await countUnsentChanges()).toBe(2);
+  });
+
+  it('counts a description draft: the text is only on this device (#579)', async () => {
+    const { db } = await openLocalDatabase(ANA, WORKSPACE);
+    await putDraft(db, {
+      issue_id: id('42'),
+      text: 'Kept after a conflict',
+      base_version: 1,
+      server_version: 2,
+      source: 'rejected',
+      updated_at: new Date().toISOString(),
+    });
+    db.close();
+    expect(await countUnsentChanges()).toBe(1);
   });
 
   it('leaves the databases as they were', async () => {

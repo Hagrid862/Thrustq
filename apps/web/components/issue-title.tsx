@@ -22,14 +22,24 @@ export function IssueTitle({ issueId, title }: Props) {
   /** `Esc` was pressed: the blur it causes must not save the text it throws away. */
   const discard = useRef(false);
 
+  /** The text the field had when the person entered it. */
+  const entered = useRef(title);
+
   // Not typing: follow the stored title (a pull, a rollback, someone else's rename).
   useEffect(() => {
-    if (!editing) setDraft(title);
+    if (editing) return;
+    setDraft(title);
+    entered.current = title;
   }, [title, editing]);
 
   const save = () => {
     if (discard.current) {
       discard.current = false;
+      setDraft(title);
+      return;
+    }
+    // Left as it was: there is nothing of the person's to save, and a newer name from a pull stays (#579).
+    if (draft === entered.current) {
       setDraft(title);
       return;
     }

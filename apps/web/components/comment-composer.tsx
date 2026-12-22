@@ -12,8 +12,9 @@ import {
 } from '../lib/issue/comment-drafts';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
+import { safeReportError } from '../lib/report-error';
 import { useCommentIds, useStore } from '../lib/store';
-import { useSyncIdentity } from '../lib/sync/provider';
+import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Button } from './button';
@@ -33,6 +34,7 @@ type Props = {
  */
 export function CommentComposer({ issueId, archived = false }: Props) {
   const identity = useSyncIdentity();
+  const engine = useSyncEngine();
   const { canEdit, mutate } = useIssueMutation();
   const mentionPeople = useIssueMentionPeople(issueId);
   const owner = useMemo(
@@ -99,12 +101,17 @@ export function CommentComposer({ issueId, archived = false }: Props) {
     inherited.current ??= new Set(pendingPosts(owner).map(([commentId]) => commentId));
     for (const commentId of inherited.current) {
       if (store.confirmed.comment.has(commentId)) takePendingPost(owner, commentId);
+      // Not in the thread may only mean this tab has not read it: another tab's comment waits in the shared queue
+      // (#579). Without an engine the queue can't be asked, so the record waits.
       else if (!ids.includes(commentId)) {
-        const body = takePendingPost(owner, commentId);
-        if (body !== null) restore(body);
+        void engine?.holdsComment(commentId).then((held) => {
+          if (held) return;
+          const body = takePendingPost(owner, commentId);
+          if (body !== null) restore(body);
+        }, safeReportError);
       }
     }
-  }, [owner, ids, store, restore]);
+  }, [owner, ids, store, restore, engine]);
 
   const post = useCallback(async () => {
     const body = textRef.current;

@@ -11,15 +11,19 @@ import { applyMigrations, migrationsFolder } from './migrate.js';
 
 const config = inject('testDatabase');
 
-// Migration 0030 runs while the API writes (#608). Each case is one open transaction that takes locks in the way of
-// the migration: neither of the two may fail.
-describe.runIf(config)('migration 0030 beside open writes', { timeout: 60_000 }, () => {
+// Migrations 0030 (#608) and 0031 (#615) run while the API writes. Each case is one open transaction that takes locks
+// in the way of a migration: neither of the two may fail. Pending migrations share one transaction, so 0031 is run
+// both behind 0030, as production gets it, and alone.
+describe.runIf(config).each([
+  ['migrations 0030 and 0031', 30],
+  ['migration 0031 alone', 31],
+])('%s beside open writes', { timeout: 60_000 }, (_name, firstPending) => {
   const adminUrl = config?.adminUrl ?? '';
   const prefix = `thrustq_test_${randomBytes(6).toString('hex')}`;
   const made: string[] = [];
   let folder: string;
 
-  const [user, workspace, team, project, issue, notification] = [1, 2, 3, 4, 5, 6].map(
+  const [user, workspace, team, project, issue, notification, comment] = [1, 2, 3, 4, 5, 6, 7].map(
     (n) => `00000000-0000-7000-8000-00000000000${n}`,
   );
 
@@ -31,13 +35,13 @@ describe.runIf(config)('migration 0030 beside open writes', { timeout: 60_000 },
     return databaseUrl(adminUrl, name);
   };
 
-  // A database at the schema before 0030, with one issue and one notification about it.
+  // A database at the schema before the first pending migration, with one issue, one comment and one notification.
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'thrustq-migrations-'));
     await cp(migrationsFolder, folder, { recursive: true });
     const journalPath = join(folder, 'meta/_journal.json');
     const journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { idx: number }[] };
-    journal.entries = journal.entries.filter((entry) => entry.idx < 30);
+    journal.entries = journal.entries.filter((entry) => entry.idx < firstPending);
     await writeFile(journalPath, JSON.stringify(journal));
 
     const url = await create(`${prefix}_base`);
@@ -57,6 +61,7 @@ describe.runIf(config)('migration 0030 beside open writes', { timeout: 60_000 },
         commit;
         insert into issue (id, project_id, number, title, creator_id)
           values ('${issue}', '${project}', 1, 'Issue', '${user}');
+        insert into comment (id, issue_id, author_id, body) values ('${comment}', '${issue}', '${user}', 'Comment');
         insert into notification (id, workspace_id, user_id, issue_id, type, actor_id)
           values ('${notification}', '${workspace}', '${user}', '${issue}', 'commented', '${user}');`);
     } finally {
@@ -77,6 +82,9 @@ describe.runIf(config)('migration 0030 beside open writes', { timeout: 60_000 },
   const writeIssue = `update issue set title = title where id = '${issue}'`;
   // A push reads the stored results before it writes anything.
   const readResults = 'select 1 from client_mutation_result';
+  const addComment = `insert into comment (id, issue_id, author_id, body)
+    values (gen_random_uuid(), '${issue}', '${user}', 'Another')`;
+  const editComment = `update comment set body = 'Edited' where id = '${comment}'`;
 
   it.each([
     ['a keyed API write, its claim first and then the issue', [storeResult], [writeIssue]],
@@ -86,6 +94,9 @@ describe.runIf(config)('migration 0030 beside open writes', { timeout: 60_000 },
       [readResults, `select * from notification where id = '${notification}'`],
       [`update notification set read_at = now() where id = '${notification}'`, storeResult],
     ],
+    ['comment.create, the comment first and then the issue', [readResults, addComment], [writeIssue, storeResult]],
+    ['comment.edit, the issue first and then the comment', [readResults, writeIssue], [editComment, storeResult]],
+    ['a write without a stored result, the issue and then a comment', [writeIssue], [addComment]],
   ])('lets both through: %s', async (_case, before, after) => {
     const name = `${prefix}_${made.length}`;
     const url = await create(name, `${prefix}_base`);

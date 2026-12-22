@@ -216,7 +216,7 @@ Synced entities and the columns sent. Types follow the [data model](data-model.m
 | `notification_preference` | user | All columns |
 | `group_collapse` | user | All columns |
 
-The scope of a row under an issue is always the issue's **current** project. Taking an issue number (`project.next_issue_number`) is not a change of the `project` row: it doesn't touch `updated_at` and writes no `change`, so creating or moving an issue doesn't re-send its project. Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation`, `workspace_counter`, `change`, `client_mutation_result`, `api_token`, `webhook`, `webhook_delivery`.
+The scope of a row under an issue is always the issue's **current** project. Taking an issue number (`project.next_issue_number`) is not a change of the `project` row: it doesn't touch `updated_at` and writes no `change`, so creating or moving an issue doesn't re-send its project. Not synced: `sign_in_request`, `session`, `rate_limit_counter`, `invitation`, `workspace_counter`, `change`, `client_mutation_result`, `api_token`, `webhook`, `webhook_delivery`, `issue_search`, `comment_search`.
 
 **Order of `changes`.** Incremental entries first, ascending by the `seq` of their last change. Then the snapshot, grouped by entity in the order of the table above, each group ascending by `id` (compared as strings). A client applies them in array order inside one local transaction; with each `(entity, id)` at most once, the order only matters for readability and test vectors.
 

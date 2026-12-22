@@ -424,7 +424,7 @@ describe('Markdown that has to be valid whatever the text', () => {
         { type: 'codeBlock', content: [text('x = 1\ny = 2')] },
       ],
     };
-    let inline: unknown = text('inner words');
+    let inline: unknown = { type: 'mystery', content: rich };
     for (let level = 0; level < 1000; level += 1) {
       block = { type: 'blockquote', content: [block] };
       inline = { type: 'mystery', content: [inline] };
@@ -439,8 +439,18 @@ describe('Markdown that has to be valid whatever the text', () => {
       'x = 1',
       'y = 2',
       '```',
-      'inner words',
+      '**bold** [site](https://e.test/x) 2023-11-14\\',
+      'next',
     ]);
+  });
+
+  // 41 is the first level past the limit, 441 the first whose text was gone.
+  it.each([41, 441, 20_000])('keeps marks, links, dates and breaks in inline nodes %i deep', (levels) => {
+    let node: unknown = { type: 'mystery', content: rich };
+    for (let level = 1; level < levels; level += 1) node = { type: 'mystery', content: [node] };
+    const { markdown, losses } = adfToMarkdown(doc({ type: 'paragraph', content: [node] }));
+    expect(markdown).toBe('**bold** [site](https://e.test/x) 2023-11-14\\\nnext');
+    expect(losses).toEqual(['node "mystery" read as text']);
   });
 
   it('reads 100,000 underscores before an e-mail address once', () => {
@@ -495,6 +505,30 @@ describe('Markdown that has to be valid whatever the text', () => {
     const { markdown, losses } = adfToMarkdown(input);
     expect(markdown.split('\n')).toHaveLength(42);
     expect(losses).toEqual(['merged table cells split']);
+  });
+
+  const tableOfRows = (...rows: unknown[]) => ({ type: 'table', content: rows });
+  const holding = (...content: unknown[]) => ({ type: 'tableCell', content });
+
+  it('writes a table inside a cell as the words of its cells, with no pipes of its own', () => {
+    const inner = tableOfRows(tableRow(wordCell('a|b'), wordCell('c')));
+    const list = { type: 'bulletList', content: [{ type: 'listItem', content: [inner] }] };
+    expect(adfToMarkdown(doc(tableOfRows(tableRow(holding(inner), holding(list)))))).toEqual({
+      markdown: '| | |\n| --- | --- |\n| a\\|b c | - a\\|b c |',
+      losses: ['table inside a table cell, written without its rows and columns'],
+    });
+  });
+
+  it('does not multiply the cells of tables nested in one another', () => {
+    const sparse = tableOfRows(
+      tableRow(...Array.from({ length: 20 }, (_, index) => wordCell(`w${index}`, { colspan: 50 }))),
+    );
+    let table = tableOfRows(tableRow(holding(...Array.from({ length: 20 }, () => sparse))));
+    for (let level = 0; level < 18; level += 1) table = tableOfRows(tableRow(holding(table)));
+    const input = doc(table);
+    const { markdown } = adfToMarkdown(input);
+    expect(markdown.length).toBeLessThan(JSON.stringify(input).length);
+    expect(markdown.match(/w19/g)).toHaveLength(20);
   });
 
   it('keeps a table of one line per row whatever the cell holds', () => {

@@ -1,0 +1,1 @@
+CREATE INDEX "change_row_idx" ON "change" USING btree ("workspace_id","entity","entity_id","seq");

@@ -9,6 +9,7 @@ import {
   type syncResetReasonSchema,
 } from '@thrustq/shared';
 import { and, asc, eq, or, type SQL, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import { change, project, team, workspaceCounter } from '../database/schema.js';
@@ -218,8 +219,8 @@ export class PullService {
   }
 
   /**
-   * Steps 6 and 7: of every row with a change in `(after, lastSeq]` that the person may receive, the **last** change
-   * in that window, in `seq` order.
+   * Steps 6 and 7: of every row with a change in `(after, lastSeq]` that the person may receive or may hold, the
+   * **last** change in that window, in `seq` order.
    *
    * The last change of a row is taken over every change in the window, not only the ones that pass the filter: a row
    * under an issue that moved to a project the person can't see has a visible `upsert` before the move and an
@@ -227,6 +228,16 @@ export class PullService {
    * answer a false `inconsistent`, and sending the row would leak it. Such a row is sent as a `delete` instead: its id
    * is one the person was allowed to receive, and the row is gone from what they can see. (The issue's own `delete`
    * already takes it along on the client; the extra `delete` is a no-op there.)
+   *
+   * Two kinds of row are sent, as a `delete`, though no change of theirs in the window is one the person may receive,
+   * when their newest change **at the cursor** was an `upsert` they may receive, so the client may hold them
+   * (decision 55):
+   *
+   * - A row that was deleted. One removed while its issue was in a project the person can't see has only invisible
+   *   changes, and if the issue came back within the window, no `delete` of the issue takes it along.
+   * - A saved view, the one row whose scope changes in place: a personal view shared with a team they lost since.
+   *
+   * Any other row the person can no longer see goes with the `delete` of its issue or with a purge.
    */
   private async incrementalChanges(
     tx: Transaction,
@@ -236,11 +247,18 @@ export class PullService {
     bootstrap: Bootstrap,
   ): Promise<SyncChange[]> {
     if (after >= lastSeq) return [];
+    const held = alias(change, 'held_change');
+    // The newest change of each row in the window, and beside it, for a delete or a saved view, the row's newest change
+    // at the cursor (one index lookup each). The pull filter is applied once, to both.
+    const columns = (table: typeof change | typeof held) => sql`
+      ${table.entity} as entity, ${table.entityId} as entity_id, ${table.seq} as seq, ${table.op} as op,
+      ${table.projectId} as project_id, ${table.refProjectId} as ref_project_id, ${table.teamId} as team_id,
+      ${table.userId} as user_id`;
     const visible = scopeVisibleTo(actor.userId, {
-      projectId: change.projectId,
-      refProjectId: change.refProjectId,
-      teamId: change.teamId,
-      userId: change.userId,
+      projectId: sql`candidate.project_id`,
+      refProjectId: sql`candidate.ref_project_id`,
+      teamId: sql`candidate.team_id`,
+      userId: sql`candidate.user_id`,
     });
     const { rows } = await tx.execute<{
       entity: SyncEntity;
@@ -253,20 +271,36 @@ export class PullService {
       user_id: string | null;
       visible: boolean;
     }>(sql`
-      select entity, entity_id, seq, op, project_id, ref_project_id, team_id, user_id, visible
-      from (
-        select
-          ${change.entity} as entity, ${change.entityId} as entity_id, ${change.seq} as seq, ${change.op} as op,
-          ${change.projectId} as project_id, ${change.refProjectId} as ref_project_id, ${change.teamId} as team_id,
-          ${change.userId} as user_id,
-          ${visible} as visible,
-          bool_or(${visible}) over per_row as ever_visible,
-          row_number() over (per_row order by ${change.seq} desc) as position
+      with in_window as materialized (
+        select ${columns(change)},
+          row_number() over (partition by ${change.entity}, ${change.entityId} order by ${change.seq} desc) as newest
         from ${change}
         where ${change.workspaceId} = ${actor.workspaceId} and ${change.seq} > ${after} and ${change.seq} <= ${lastSeq}
-        window per_row as (partition by ${change.entity}, ${change.entityId})
+      ), candidate as (
+        select entity, entity_id, seq, op, project_id, ref_project_id, team_id, user_id from in_window
+        union all
+        select at_cursor.*
+        from in_window
+        cross join lateral (
+          select ${columns(held)}
+          from ${change} as ${sql.identifier('held_change')}
+          where ${held.workspaceId} = ${actor.workspaceId} and ${held.entity} = in_window.entity
+            and ${held.entityId} = in_window.entity_id and ${held.seq} <= ${after}
+          order by ${held.seq} desc
+          limit 1
+        ) as at_cursor
+        where in_window.newest = 1 and (in_window.op = 'delete' or in_window.entity = 'saved_view')
+      )
+      select entity, entity_id, seq, op, project_id, ref_project_id, team_id, user_id, visible
+      from (
+        select judged.*,
+          -- Visible in the window, or the client may hold it: its row at the cursor was one the person may receive.
+          bool_or(visible and (seq > ${after} or op = 'upsert')) over per_row as relevant,
+          row_number() over (per_row order by seq desc) as position
+        from (select candidate.*, ${visible} as visible from candidate) as judged
+        window per_row as (partition by entity, entity_id)
       ) as window_changes
-      where position = 1 and ever_visible
+      where position = 1 and relevant
       order by seq
     `);
     const all: LastChange[] = rows.map((row) => ({
@@ -290,7 +324,9 @@ export class PullService {
     const upserts = new Map<SyncEntity, string[]>();
     for (const entry of last) {
       if (entry.visible && entry.op === 'upsert') {
-        upserts.set(entry.entity, [...(upserts.get(entry.entity) ?? []), entry.entityId]);
+        const ids = upserts.get(entry.entity);
+        if (ids) ids.push(entry.entityId);
+        else upserts.set(entry.entity, [entry.entityId]);
       }
     }
     const current = await this.currentRows(tx, actor, upserts);

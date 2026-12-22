@@ -48,7 +48,7 @@ export function ShellHeader({ title, breadcrumb, views, actions, className }: Pr
       )}
     >
       <SidebarToggle />
-      <div className="flex min-w-0 flex-1 items-center gap-12">
+      <div className="flex min-w-0 flex-1 items-center gap-12 max-md:gap-4">
         <div className="min-w-0">
           {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
           {title && (

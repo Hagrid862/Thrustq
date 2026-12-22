@@ -5,6 +5,7 @@
  */
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocalDatabase } from '../lib/local-db';
 import { ANA, useFreshIndexedDb, WORKSPACE } from '../lib/local-db/testing';
@@ -53,16 +54,19 @@ async function open() {
   });
   engines.push(engine);
   const user = userEvent.setup();
-  render(
-    <StoreProvider store={store}>
-      <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
-        <SyncEngineProvider value={engine}>
-          <IssueView workspace="acme" issueRef="WEB-42" />
-        </SyncEngineProvider>
-      </SyncIdentityProvider>
-    </StoreProvider>,
-  );
-  return { store, user, server, engine, db };
+  /** The issue page of this tab: opened now, and again after `cleanup()` took it off screen. */
+  const show = () =>
+    render(
+      <StoreProvider store={store}>
+        <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
+          <SyncEngineProvider value={engine}>
+            <IssueView workspace="acme" issueRef="WEB-42" />
+          </SyncEngineProvider>
+        </SyncIdentityProvider>
+      </StoreProvider>,
+    );
+  show();
+  return { store, user, server, engine, db, show };
 }
 
 const composer = () => screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
@@ -201,6 +205,48 @@ describe('Comments on the sync engine', () => {
     expect(safeReportError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Quota exceeded' }));
     // Not a post the next page would judge as refused: the draft has the text already.
     expect(Object.keys(window.localStorage).filter((key) => key.startsWith('thrustq:comment-pending:'))).toEqual([]);
+  });
+
+  it('keeps another tab’s queued comment out of the box, so it is not sent twice (#579)', async () => {
+    // This tab is already open, on another page: its store has not read what the other tab queues.
+    const second = await open();
+    cleanup();
+    const first = await open();
+    first.server.failWith = new Error('Offline');
+    await posted(first.user, 'From the other tab');
+    await expect.poll(() => first.db.queue.count()).toBe(1);
+    cleanup();
+
+    const held = vi.spyOn(second.engine, 'holdsComment');
+    second.show();
+    await waitFor(() => expect(held).toHaveBeenCalled());
+    await held.mock.results[0]?.value;
+    expect(composer().value).toBe('');
+    expect(screen.queryByText(/wasn’t posted/)).toBeNull();
+    expect(Object.keys(window.localStorage).filter((key) => key.startsWith('thrustq:comment-pending:'))).toHaveLength(
+      1,
+    );
+  });
+
+  it('posts one comment on two clicks and keeps what is typed while the write waits (#579)', async () => {
+    const { user, db, server } = await open();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const add = db.queue.add.bind(db.queue);
+    // The write waits behind a pull.
+    vi.spyOn(db.queue, 'add').mockImplementation(((entry: Parameters<typeof add>[0]) =>
+      Dexie.waitFor(gate).then(() => add(entry))) as never);
+    await user.type(composer(), 'Once');
+    const button = screen.getByRole('button', { name: 'Comment' });
+    await user.click(button);
+    await user.click(button);
+    await user.type(composer(), 'Next one');
+    release();
+    await expect.poll(() => server.runs.size).toBe(1);
+    expect(composer().value).toBe('Next one');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
   it('puts a comment the server refused back into the box, with a notice, and takes it off the page', async () => {

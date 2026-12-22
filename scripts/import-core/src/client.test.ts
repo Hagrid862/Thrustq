@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, checkToken, idempotencyKey, parseBaseUrl, ThrustqClient } from './client.ts';
+import { ApiError, checkToken, createdId, idempotencyKey, parseBaseUrl, ThrustqClient } from './client.ts';
 import { TOKEN } from './test-support.ts';
 
 const answer = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -58,6 +58,16 @@ describe('the address and the token', () => {
       expect(idempotencyKey('linear-import', 'a'.repeat(300), item)).toMatch(/^[\x21-\x7e]{1,128}$/);
     }
     expect(idempotencyKey('lin-import', 'a/b', 'l-a b')).not.toBe(idempotencyKey('lin-import', 'a/b', 'l-a c'));
+  });
+});
+
+describe('the id of what a write created', () => {
+  // The same vector as apps/api/src/issue-api/idempotency.spec.ts: the API derives these ids, the importer repeats it.
+  it('is the one the API derives from the person and the key', () => {
+    const of = (row: 'issue' | 'comment') =>
+      createdId('01900000-0000-7000-8000-000000000001', 'gh-import-0123456789ab-i1', row);
+    expect(of('issue')).toBe('4816ca6f-4887-7602-bfb3-16f3a426babc');
+    expect(of('comment')).toBe('d09e7a64-34c1-7dcf-b356-b1b7720f0909');
   });
 });
 

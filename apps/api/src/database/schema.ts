@@ -586,6 +586,44 @@ export const comment = pgTable(
   ],
 );
 
+// The searched texts, folded (`thrustq_fold`, migration 0031), so a search and a list with `q` don't fold the text of
+// every issue on each request (#615). Only triggers on `issue` and `comment` write them, in the transaction of the
+// write, and `migrate.ts` fills in the rows that were there before. Nothing else may write them.
+
+/** One row per issue: its title, and the searched part (the first 50,000 characters) of its description. */
+export const issueSearch = pgTable(
+  'issue_search',
+  {
+    issueId: uuid()
+      .primaryKey()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    description: text().notNull(),
+  },
+  // Trigrams (`pg_trgm`), so a word few texts have is found without reading them all.
+  (t) => [
+    index('issue_search_title_idx').using('gin', t.title.op('gin_trgm_ops')),
+    index('issue_search_description_idx').using('gin', t.description.op('gin_trgm_ops')),
+  ],
+);
+
+/** One row per comment: its whole body. */
+export const commentSearch = pgTable(
+  'comment_search',
+  {
+    commentId: uuid()
+      .primaryKey()
+      .references(() => comment.id, { onDelete: 'cascade' }),
+    /** The comment's issue: a comment never moves. */
+    issueId: uuid().notNull(),
+    body: text().notNull(),
+  },
+  (t) => [
+    index('comment_search_issue_id_idx').on(t.issueId),
+    index('comment_search_body_idx').using('gin', t.body.op('gin_trgm_ops')),
+  ],
+);
+
 /** The issue's Activity: one row per change, never edited. */
 export const activityEvent = pgTable(
   'activity_event',

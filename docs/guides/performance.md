@@ -68,6 +68,17 @@ Bulk edit ([#453](https://github.com/Hagrid862/Thrustq/issues/453), P16): 50 iss
 
 **Within the budget of criterion 7 (under 100 ms): the worst sample is 26 ms on this machine and 62 ms with the CPU 4 times slower.** Like one issue, the change is applied to the local copy first, so the network adds nothing. What keeps it that cheap is [`SyncEngine.mutateMany`](../../apps/web/lib/sync/engine.ts): the 50 optimistic changes reach the store in one batch (one re-render of the list, not 50) and the queue in one transaction. The push is also one request: the script counted every push request of the run, 24 of them for 24 steps, each with exactly 50 mutations (a request holds at most 100, `SYNC_LIMITS.mutationsPerPush`: more go out as several requests of the same push). The server takes about 0.4 s to answer 50 mutations of one project on this machine (p50 437 ms, longest 565 ms; 429 and 590 ms with the slow CPU), which the person doesn't wait for. In jsdom, `components/bulk-budget.test.tsx` runs the same three steps through the real list and engine with 1,000 issues and holds what doesn't depend on the machine (one update of the store and one push of 50 mutations per step, a small window of rows in the DOM); it prints about 15 to 50 ms for `Enter` to the rows and the queue, which is not the number to quote.
 
+**A label on thousands of issues** ([#606](https://github.com/Hagrid862/Thrustq/issues/606)). The store replays one mutation per issue, and each label mutation read every `issue_label` row of the copy and of the changes before it, so the time grew with the square of the selection. `SyncView.issueLabels` now answers from an index by issue, built once per replay. Measured on 2026-12-22 in Node with the test runner (not a browser), on a machine with other work (load average about 15 on 28 cores), 5,000 of 50,000 issues selected; `Enter` is the real project list, picker and engine in jsdom, the other rows call the engine alone:
+
+| What blocks the tab | Before | After |
+| --- | --- | --- |
+| Add the label: `Enter` in the picker | 13.3 s | 0.30 s |
+| Remove it: `Enter` in the picker | 15.3 s | 0.28 s |
+| `mutateMany`, add / remove | 12.8 / 14.7 s | 0.09 / 0.06 s |
+| Replaying the queue after a pull, 5,000 / 10,000 queued | 12.8 / 28.6 s | 0.02 / 0.03 s |
+
+`lib/store/view-budget.test.ts` holds that the time grows with the number of issues and no faster (16 times the issues: about 20 times the time, 250 before).
+
 ### Quick create (criterion 6)
 
 `C` from the project list, a 27-character title typed at 25 ms a key (0.7 s of typing, a brisk typist), `Enter`. Half of the 30 samples time the issue appearing in the project header's counter ("57/181"): the issue is in the local copy and the list. The other half time the toast "APP-201 created", which carries the number the server gave the issue and so waits for its answer.
@@ -380,12 +391,12 @@ Pages and their order are the same before and after: the page and the next curso
 - **The statement for a sort key can walk the primary key** when most issues have that key. If they are also the oldest ones, it reads through the newer issues: 670 buffers at 50,000 issues (1,730 before).
 - **Read notifications that are all older than the unread ones** mislead the estimate deep among them: one cursor read 1,800 buffers at 30,000 notifications (1,400 before), more than the table says.
 - **Writes cost more.** An update that moves `updated_at` writes every index of the issue: 5,000 single updates took 310 to 340 ms, and 235 to 245 ms without the five new ones. Marking a notification read writes its indexes too. The seven new indexes took 16 MB.
-- **A text search** (`q`) is not helped: it folds every visible text.
+- **A text search** (`q`) is not helped by these indexes. Since #615 it reads the stored folded texts, which have trigram indexes of their own ([`issue_search`](../architecture/data-model.md#issue_search-comment_search), [measurements](api.md#how-fast-it-is)).
 
 **Locks.** All pending migrations run in one transaction, so no `concurrently`, and every lock is held until the commit. Writes to `issue`, `notification` and the stored results wait while the indexes build; reads of the two tables go on. The writes lock these tables in different orders, and with plain `create index` statements the migration deadlocked with them. So it first takes all the locks or none: the stored results exclusively (every write by a push reads them before it writes, so new ones wait holding nothing), then the two tables without waiting, again every 50 ms for up to 60 seconds. It took under 1 s on 500,000 issues and 30,000 notifications with writers running. `migrate-locks.spec.ts` covers the three cases.
 
 - **The old Inbox index stays for now.** Dropping it takes an exclusive lock on `notification`, which deadlocks with a transaction that has read the table and then writes it, as `notification.mark_read` does. Drop it in a later release, in a migration that is applied on its own.
-- **Earlier migrations in the same deploy are not covered.** A database at `0025` applies `0026` to `0030` in one transaction and already holds their locks here, so a write under way can still fail with a deadlock. Apply up to `0029` first, or deploy while nothing writes.
+- **Other migrations in the same deploy are not covered.** A database at `0025` applies `0026` to `0031` in one transaction and already holds the earlier ones' locks here, so a write under way can still fail with a deadlock. Apply up to `0029` first, or deploy while nothing writes. `0031` (#615) then locks `issue` and `comment` the same way, while the locks of `0030` are still held: if something holds one of the two tables, writes can wait with the migration for up to 60 seconds, after which it fails and none is applied.
 - The migration also analyzes `issue` and `notification`, because an index on an expression has no statistics until then.
 
 `page-order.spec.ts` reads the plans of the real statements and fails when they stop using the indexes or read deep pages by scanning.
@@ -403,11 +414,11 @@ pnpm bundle-size    # measures .next and compares it with apps/web/bundle-budget
 
 ```
 Client JavaScript, gzip (budget in bundle-budget.json)
-  shared by every page     168.5 kB   budget   185.0 kB
-  largest chunk             71.9 kB   budget    80.0 kB
-  all client JavaScript    780.6 kB   budget   860.0 kB
+  shared by every page     168.6 kB   budget   185.0 kB
+  largest chunk             72.1 kB   budget    80.0 kB
+  all client JavaScript    754.3 kB   budget   860.0 kB
   first load of a route, budget 540.0 kB each:
-    /[workspace]/views/[viewId]                  513.5 kB
+    /[workspace]/issue/[issue]                   479.9 kB
     …
 ```
 
@@ -419,23 +430,34 @@ All sizes are **gzip level 9 bytes** of the files the browser downloads, read fr
 | --- | --- | --- |
 | `shared` | The polyfill and main chunks in `build-manifest.json`: loaded by every page | A growing runtime hurts every screen |
 | `route` | For each route, the shared files plus the chunks of the root layout and of the page (its `page_client-reference-manifest.js`), each file once. The limit is for **every** route, so the largest is the one that counts | The first visit to a screen |
-| `total` | Every `.js` file in `.next/static/chunks` | The whole app, including lazy chunks nobody loads at once |
+| `total` | Every `.js` file in `.next/static/chunks`, less those only the `/dev/*` pages can load | The whole app, including lazy chunks nobody loads at once |
 | `chunk` | The largest single file | A big dependency landing in one chunk |
 
-The `/dev/*` pages (design catalogue, test boards) and the error pages are left out: nobody loads them. Source maps are not JavaScript the browser downloads, so they are not counted.
+The `/dev/*` pages (design catalogue, test boards) and the error pages are left out of `route`: nobody loads them. Source maps are not JavaScript the browser downloads, so they are not counted.
+
+The build gives the `/dev/*` pages their own copies of code that is split off, so `total` leaves out a chunk only when a `/dev/*` page can load it **and** no other page can: not in its first load, not as one of its client components and not through a lazy `import()`, however deep (the script follows the file names a chunk lists). A chunk a `/dev/*` page shares with a real one is counted, and so is a chunk no page names. `scripts/bundle-size.test.ts` holds this.
 
 ### The budget
 
-`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured).
+`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured). Since 2026-12-22 ([#609](https://github.com/Hagrid862/Thrustq/issues/609)) `total` leaves out what only the `/dev/*` pages load, and the limit stayed at 860 kB. Splitting the board into its own chunk had taken the whole build from 854.1 kB to about 906 kB, all but 3 kB of it in the copies the `/dev/*` pages get; what people can download went from 751.6 kB to 754.3 kB.
 
 | Number | Measured | Budget |
 | --- | --- | --- |
-| `shared` | 168.5 kB | 185 kB (189,440 B) |
-| `route` | 513.5 kB, `/[workspace]/views/[viewId]` | 540 kB (552,960 B) |
-| `total` | 780.6 kB | 860 kB (880,640 B) |
-| `chunk` | 71.9 kB | 80 kB (81,920 B) |
+| `shared` | 168.6 kB | 185 kB (189,440 B) |
+| `route` | 479.9 kB, `/[workspace]/issue/[issue]` | 540 kB (552,960 B) |
+| `total` | 754.3 kB | 860 kB (880,640 B) |
+| `chunk` | 72.1 kB | 80 kB (81,920 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.
+
+### Kept out of a first load
+
+A route without the issue view stays under 470 kB ([#609](https://github.com/Hagrid862/Thrustq/issues/609)). The one `route` budget has room enough to let either of these slip back, so `components/lazy-bundles.test.ts` follows the static imports from every page and layout of `app/`, and fails when one of them reaches the renderer (other than the issue page) or the drag library.
+
+| What | Who gets it | How |
+| --- | --- | --- |
+| The Markdown renderer (`react-markdown`, `remark-gfm`; 46 kB) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
+| The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn (phone web has no board and fetches none) | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). A load that fails is tried again after 1, 5 and 30 seconds and when the connection returns. The board's place says so and offers Try again. It never reloads the page, which could take text typed in a dialog over it; where only a reload helps (a new build), the message asks the person for one |
 
 ### When it fails
 

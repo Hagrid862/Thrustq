@@ -20,6 +20,7 @@ import { toast } from '../lib/toast';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { Button } from './button';
 import { MarkdownEditor } from './markdown-editor';
+import { MentionMarkdown } from './mention-markdown';
 
 const NOT_POSTED = 'Your comment wasn’t posted. The text is still here.';
 
@@ -191,7 +192,7 @@ export function CommentComposer({ issueId, archived = false }: Props) {
         onSubmit={() => void post()}
         readOnly={!writable}
         mentionPeople={mentionPeople}
-        previewToggle
+        preview={MentionMarkdown}
         headingLevel={3}
       />
       <div className="flex items-center justify-end gap-12">

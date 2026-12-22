@@ -5,13 +5,14 @@
  * a keyboard drag is one card even while others are marked.
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts, getToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
 import { closeEngines, issue, issueId, openBulk, refuseIssues } from './bulk-testing';
+import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBoard } from './project-board';
 
 vi.mock('next/navigation', () => ({
@@ -49,6 +50,9 @@ async function pick(user: User, key: string, name: string | RegExp, typed: strin
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
   await user.keyboard(typed);
 }
+
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 beforeEach(() => {
   useFreshIndexedDb();

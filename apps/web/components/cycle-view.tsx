@@ -22,8 +22,8 @@ import { CycleBreadcrumb } from './cycle-header';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
-import { IssueBoard } from './issue-board';
 import { IssueList } from './issue-list';
+import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
 import { ProjectViews } from './project-header';
@@ -91,7 +91,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
   const list =
     shown &&
     (layout === 'board' ? (
-      <IssueBoard scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
+      <LazyIssueBoard scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
     ) : (
       <IssueList scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
     ));

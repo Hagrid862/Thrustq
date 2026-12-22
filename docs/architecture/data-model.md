@@ -305,6 +305,17 @@ U `(issue_id, related_issue_id, type)`. Index `(related_issue_id)`. Checks: `iss
 
 Index `(issue_id, created_at)`. Only the author edits or deletes. **Delete removes the row** (glossary: delete is gone for good). Activity records it. An edit that arrives after a delete finds no row and is rejected ("This comment was deleted.").
 
+#### `issue_search`, `comment_search`
+
+The texts the search and `q=` read (#615), folded like `fold()` in `packages/shared`: no case, no accents (Latin letters). Derived data: triggers on `issue` and `comment` write it with `thrustq_fold` (migration 0031), the app only reads it, and it is **not synced**. `migrate.js` fills in the rows that are older than the triggers ([setup](../guides/setup.md#where-migrations-run)). A change of the folding, or of how much of a description is searched, needs a migration that replaces the functions and rewrites the rows.
+
+| Table | Columns |
+| --- | --- |
+| `issue_search` | `issue_id` (PK, FK `issue`), `title`, `description` (of the first 50,000 characters) |
+| `comment_search` | `comment_id` (PK, FK `comment`), `issue_id`, `body` |
+
+Both foreign keys are `ON DELETE CASCADE`. Trigram (`pg_trgm`, GIN) indexes on `title`, `description` and `body`, and `comment_search (issue_id)`.
+
 #### `activity_event`
 
 The issue's Activity: one row per change, never edited (glossary N4). Recorded from day one and shown on the issue page.
@@ -722,7 +733,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Workspace member | `removed_at` set. Their `team_member` and `project_member` rows are deleted |
 | Team member, project member | Row deleted. A team removal also deletes the person's `project_member` rows in that team |
 | Cycle | Row deleted only when it has not started and has no issue, by turning cycles off. A cycle that started is kept |
-| Comment | Row deleted. `activity_event.comment_id` keeps the ID |
+| Comment | Row deleted, and its `comment_search` row with it. `activity_event.comment_id` keeps the ID |
 | Label | Not deleted in the MVP. If added later, `issue_label` rows cascade |
 | Issue label | Row deleted by `issue.remove_label` |
 | Issue relation | Row deleted by `issue_relation.remove` |
@@ -854,7 +865,7 @@ The pull also requires `$u` to be a current member of `$w`. Otherwise it answers
 | **User** | `user_id` (and `project_id` for markers, notifications and subscriptions) | `saved_view` while personal; `notification_preference`; `group_collapse`; `assignment_marker`, `notification` and `issue_subscription` (each with the issue's project) | Only that person. A marker, a notification and a subscription also need their issue visible (P8) |
 | **Team, shared** | `team_id` (and `project_id` for a view of a project), no `user_id` | `saved_view` while `shared_with_team_id` is set: `team_id` is that team ([shared views](#shared-views)) | People who can see the team. For a view of a project, the people who can see the project too |
 
-Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`.
+Not synced: `sign_in_request`, `session`, `api_token`, `webhook`, `webhook_delivery` (owners manage webhooks through plain endpoints, online), `rate_limit_counter`, `invitation` (owners read pending invitations through a plain endpoint, online), `workspace_counter`, `change`, `client_mutation_result`, `issue_search`, `comment_search`.
 
 Rules for the change writer, so the scopes stay right:
 

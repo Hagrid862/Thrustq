@@ -68,6 +68,28 @@ describe('registerShellWorker', () => {
     expect(next.postMessage).toHaveBeenCalledExactlyOnceWith(warmMessage(page().url, page().resources, ORIGIN));
   });
 
+  it('tells the worker about a file that was still on its way, and only the files', async () => {
+    const postMessage = vi.fn();
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
+    };
+    let arrive: (names: readonly string[]) => void = () => {};
+    await registerShellWorker({ enabled: true, container, page, watch: (onFiles) => (arrive = onFiles) });
+    postMessage.mockClear();
+
+    arrive([`${ORIGIN}/api/sync`]);
+    expect(postMessage).not.toHaveBeenCalled();
+    arrive([`${ORIGIN}/_next/static/chunks/board.js`, `${ORIGIN}/api/sync`]);
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith({
+      type: 'warm',
+      url: `${ORIGIN}/`,
+      assets: [`${ORIGIN}/_next/static/chunks/board.js`],
+    });
+  });
+
   it('does nothing outside production, or where the browser has no service workers', async () => {
     const register = vi.fn();
     const container = { register, ready: new Promise<never>(() => {}), controller: null, oncontrollerchange: null };

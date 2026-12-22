@@ -14,6 +14,8 @@ type RegisterOptions = {
   container?: Pick<ServiceWorkerContainer, 'register' | 'ready' | 'controller' | 'oncontrollerchange'> | null;
   /** For tests. The page's address and what it loaded so far. */
   page?: () => { url: string; resources: readonly string[] };
+  /** For tests. Calls back with the files that finish loading from now on without a worker having seen them. */
+  watch?: (onFiles: (names: readonly string[]) => void) => void;
 };
 
 /** The built files this page loaded: the worker keeps them, so the page opens without the network. */
@@ -34,6 +36,15 @@ const browserPage = () => ({
   resources: performance.getEntriesByType('resource').map((entry) => entry.name),
 });
 
+/** What finishes loading from now on. `workerStart` is `0` on a file no worker answered for. */
+function browserWatch(onFiles: (names: readonly string[]) => void) {
+  if (typeof PerformanceObserver !== 'function') return;
+  new PerformanceObserver((list) => {
+    const unseen = (list.getEntries() as PerformanceResourceTiming[]).filter((entry) => !entry.workerStart);
+    onFiles(unseen.map((entry) => entry.name));
+  }).observe({ type: 'resource' });
+}
+
 function browserContainer(): ServiceWorkerContainer | null {
   return typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null;
 }
@@ -48,14 +59,27 @@ export async function registerShellWorker({
   enabled = process.env.NODE_ENV === 'production',
   container = browserContainer(),
   page = browserPage,
+  watch = browserWatch,
 }: RegisterOptions = {}): Promise<boolean> {
   if (!enabled || !container) return false;
   let told: ServiceWorker | null = null;
+  let watching = false;
+  // A file still on its way when the worker was told (the board's code, fetched on demand) is in neither the list it got
+  // nor what it sees later, so the worker is told as it arrives. The files only: `/` is no page it keeps.
+  const tellLate = (origin: string) => (names: readonly string[]) => {
+    const message = warmMessage(`${origin}/`, names, origin);
+    if (message.assets.length > 0) told?.postMessage(message);
+  };
   const tell = (worker: ServiceWorker | null) => {
     if (!worker || worker === told) return;
     told = worker;
     const { url, resources } = page();
-    worker.postMessage(warmMessage(url, resources, new URL(url).origin));
+    const { origin } = new URL(url);
+    worker.postMessage(warmMessage(url, resources, origin));
+    if (!watching) {
+      watching = true;
+      watch(tellLate(origin));
+    }
   };
   try {
     // Set before registering, which is what may bring a new worker.

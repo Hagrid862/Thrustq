@@ -208,7 +208,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 | Component set | Node | Variants | Variant properties | Other properties |
 | --- | --- | --- | --- | --- |
 | `empty/state` | `12:7021` | 4 | `Kind` (project, my-issues, no-results, no-team) | — (text and action are overrides) |
-| `error/page` | `12:7046` | 4 | `Kind` (not-found, link-expired, invite-only, app-error) | — |
+| `error/page` | `12:7046` | 4 | `Kind` (not-found, link-expired, invite-only, app-error; three more in code only) | — |
 | `sync/indicator` | `12:7064` | 3 | `State` (offline, syncing, synced) | — |
 
 **`empty/state`**
@@ -219,6 +219,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 - Layout: up to 480 wide, padding 64 top and bottom and 24 sides, 12 px between title, body and action. Not found sits at the top of the content card (not centered vertically); `app-error` is centered in the window.
 - The shared "Not found" page: title "Not found" (`type/section`), body "This page doesn't exist, or you don't have access to it.", action Go to My issues. The same page for a missing page and for no access, so private projects don't leak. Never "Access denied", "Forbidden" or "You don't have permission" (glossary).
 - `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). `app-error` (`15:10790`): the generic app error page, title "Something went wrong", body "Reload the page to try again.", action Reload (secondary); queued changes stay in the local queue. Calm and plain: no "Oops", no exclamation marks, no error codes.
+- In code only, no Figma frame yet (#580), centered in the window like `app-error`, in place of a workspace's pages when there is no local copy to show: "Can't open your local copy" + Try again, "Local copy removed" + Reload, "Thrustq was updated" + Reload.
 
 **`sync/indicator`**
 - Sidebar footer, 28 px (`size/sidebar-item`), and, while the sidebar is out of sight, the header card (#441). Exactly two texts: "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion), `type/small`, `text/secondary`. `synced` renders nothing: no wording, no "Saved" badge, no modal.

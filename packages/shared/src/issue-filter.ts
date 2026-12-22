@@ -317,7 +317,7 @@ function dueTests(condition: Condition<'due_date'>, { clock }: IssueFilterContex
 function ageTests(condition: Condition<'created' | 'updated'>, { clock }: IssueFilterContext): FieldTests {
   // Windows are nested, so any of them is the widest one: the oldest cutoff.
   const cutoffs = (valuesOf(condition) as readonly IssueFilterAgeValue[]).map((value) => clock.since[value]);
-  const oldest = cutoffs.reduce((a, b) => (a < b ? a : b), '9999');
+  const [oldest = '9999'] = cutoffs.toSorted();
   const read =
     condition.field === 'created'
       ? (issue: FilterableIssue) => issue.created_at

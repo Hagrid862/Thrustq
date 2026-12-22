@@ -1,3 +1,5 @@
+import { createdId } from './client.ts';
+
 // What the tests of every importer share: a token that passes the check, and a small in-memory stand-in for the
 // Thrustq API that answers like the real one for the routes an importer uses (docs/guides/api.md).
 
@@ -27,9 +29,12 @@ interface StoredRelation {
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
+const replayed = (body: unknown): Response => json(201, body, { 'idempotent-replayed': 'true' });
+const notFound = (): Response => json(404, { code: 'not_found', message: 'Not found' });
+
 /** An in-memory Thrustq: one workspace, a team "Core" with its Triage project and two projects, no issues. */
 export class FakeThrustq {
-  readonly workspaceId = '11111111-1111-4111-8111-111111111111';
+  readonly workspaceId: string;
   readonly teamId = '22222222-2222-4222-8222-222222222222';
   readonly projects = [
     { id: 'p-triage', team_id: this.teamId, name: 'Triage', prefix: 'COR', archived: false },
@@ -39,16 +44,28 @@ export class FakeThrustq {
   labels: { id: string; name: string; color: string }[] = [];
   issues: Stored[] = [];
   relations: StoredRelation[] = [];
-  readonly replays = new Map<string, unknown>();
+  /** What each key made. The API keeps keys for the person, not for a workspace. */
+  readonly replays: Map<string, unknown>;
   /** A refusal is stored under its key like a success is, and answered again (apps/api/src/sync/push.service.ts). */
-  readonly refusals = new Map<string, { status: number; body: unknown }>();
+  readonly refusals: Map<string, { status: number; body: unknown }>;
   /** Which request each key is for, and what it made (apps/api/src/issue-api/issue-writer.service.ts, `claim`). */
-  private readonly claims = new Map<string, { path: string; body: string; id: unknown }>();
+  private readonly claims: Map<string, { path: string; body: string; id: unknown }>;
   readonly requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
   /** Throws or answers a failure for a request, to test failure handling. */
   failWhen: (method: string, path: string, body: unknown) => Response | null = () => null;
   private counters = new Map<string, number>();
   private ids = 0;
+
+  /**
+   * With `left`, the same person after leaving that workspace for another (one person is in one workspace, D13): no
+   * issues yet, and the keys they used there.
+   */
+  constructor(left?: FakeThrustq) {
+    this.workspaceId = left ? '33333333-3333-4333-8333-333333333333' : 'aaaaaaaa-1111-4111-8111-111111111111';
+    this.replays = left?.replays ?? new Map();
+    this.refusals = left?.refusals ?? new Map();
+    this.claims = left?.claims ?? new Map();
+  }
 
   readonly fetch: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -77,7 +94,9 @@ export class FakeThrustq {
     const refused = requestKey === null ? undefined : this.refusals.get(requestKey);
     if (refused) return json(refused.status, refused.body);
     const response = this.failWhen(method, path, body) ?? this.route(method, url, requestKey, body);
-    // A 409 is a mutation's own refusal. A 401, 403, 429 or 5xx is answered before or instead of one, and not stored.
+    // What the rules of the write refuse is stored, which for these routes is a 409. What is answered before the write
+    // runs is not (a 401, a read-only token's 403, a body that is not valid, the 404 of an issue the person can't see),
+    // nor is a 429 or a 5xx.
     if (requestKey !== null && response.status === 409) {
       this.refusals.set(requestKey, { status: 409, body: await response.clone().json() });
     }
@@ -152,8 +171,12 @@ export class FakeThrustq {
       return json(200, { items: found.map((entry) => this.summary(entry)), next_cursor: null });
     }
     if (method === 'POST' && path === `${ws}/issues`) {
-      const replay = key ? this.replays.get(key) : undefined;
-      if (replay) return json(201, replay, { 'idempotent-replayed': 'true' });
+      // A retried write answers what it made as it is now (apps/api/src/issue-api/issue-writer.service.ts).
+      const replay = key ? (this.replays.get(key) as { id: string } | undefined) : undefined;
+      if (replay) {
+        const now = this.issues.find((entry) => entry.id === replay.id);
+        return now ? replayed(this.detail(now)) : notFound();
+      }
       const input = body as Record<string, unknown>;
       const parent = input.parent_id ? this.issues.find((entry) => entry.id === input.parent_id) : undefined;
       if (input.parent_id && !parent) return json(404, { code: 'not_found', message: 'Not found' });
@@ -167,7 +190,7 @@ export class FakeThrustq {
       const number = (this.counters.get(project.id) ?? 0) + 1;
       this.counters.set(project.id, number);
       const stored: Stored = {
-        id: this.next('issue'),
+        id: key ? createdId('u1', key, 'issue') : this.next('issue'),
         key: `${project.prefix}-${number}`,
         number,
         title: String(input.title),
@@ -235,9 +258,15 @@ export class FakeThrustq {
         return json(200, { items, next_cursor: from + limit < target.comments.length ? String(from + limit) : null });
       }
       if (method === 'POST' && issuePath[2]) {
-        const replay = key ? this.replays.get(key) : undefined;
-        if (replay) return json(201, replay, { 'idempotent-replayed': 'true' });
-        const made = { id: this.next('comment'), body: String((body as { body: string }).body) };
+        const replay = key ? (this.replays.get(key) as { id: string } | undefined) : undefined;
+        if (replay) {
+          const now = target.comments.find((entry) => entry.id === replay.id);
+          return now ? replayed(now) : notFound();
+        }
+        const made = {
+          id: key ? createdId('u1', key, 'comment') : this.next('comment'),
+          body: String((body as { body: string }).body),
+        };
         target.comments.push(made);
         if (key) this.replays.set(key, made);
         return json(201, made);

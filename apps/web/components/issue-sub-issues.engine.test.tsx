@@ -15,7 +15,7 @@ import { SyncEngine } from '../lib/sync/engine';
 import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { showRollbackNotices } from '../lib/sync/rollbacks';
-import { fakeServer } from '../lib/sync/testing';
+import { fakeServer, hurriedClock } from '../lib/sync/testing';
 import { clearToasts, getToasts } from '../lib/toast';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueView } from './issue-view';
@@ -40,6 +40,7 @@ async function open() {
       throw new Error('No pull in these tests');
     },
     lock: processLock,
+    now: hurriedClock(),
     onRollback: showRollbackNotices,
     pushDelay: 0,
     environment: {

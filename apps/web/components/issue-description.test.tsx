@@ -474,6 +474,26 @@ describe('IssueDescription', () => {
       expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'First second');
     });
 
+    it('follows the draft of another tab in a field nobody typed in, and writes nothing into it', async () => {
+      const { user, mutate, editDraft, drafts } = setup({ description: 'Ben’s text', version: 1 });
+      await user.click(screen.getByText('Ben’s text'));
+      act(() => drafts.set(draft('My paragraphs')));
+      expect(field().value).toBe('My paragraphs');
+      await user.tab();
+      expect(editDraft).not.toHaveBeenCalled();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('does not send a draft discarded in another tab when an untouched field is left', async () => {
+      const { user, mutate, drafts } = setup({ description: 'Ben’s text', version: 1, draft: draft('My text') });
+      await user.click(screen.getByText('Ben’s text'));
+      expect(field().value).toBe('My text');
+      act(() => drafts.remove([ISSUE]));
+      expect(field().value).toBe('Ben’s text');
+      await user.tab();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
     it('does not let the person use or discard while sync cannot take a change', () => {
       setup({ description: 'Ben’s text', version: 1, draft: draft('My text'), engine: null });
       // Without an engine there is no draft to show at all: the copy is read-only.

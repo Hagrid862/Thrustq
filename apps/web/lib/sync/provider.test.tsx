@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
-import { applyPullChanges, enqueueMutation, listLocalDatabases, openLocalDatabase, uuid7 } from '../local-db';
+import {
+  applyPullChanges,
+  deleteAllLocalDatabases,
+  enqueueMutation,
+  listLocalDatabases,
+  openLocalDatabase,
+  uuid7,
+} from '../local-db';
 import { LOCAL_SCHEMA_VERSION, storeDefinitions } from '../local-db/schema';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { useIssue, useStoreStatus } from '../store/hooks';
@@ -18,7 +25,13 @@ import {
   useSyncIdentity,
   useSyncStatus,
 } from './provider';
-import { openWorkspaceSync, type StartOptions, type SyncIdentity, writeIdentityHint } from './start';
+import {
+  discardConflictedCopy,
+  openWorkspaceSync,
+  type StartOptions,
+  type SyncIdentity,
+  writeIdentityHint,
+} from './start';
 import { HAND_OVER_EVENT } from './upgrade';
 
 const ISSUE = id('d1');
@@ -458,6 +471,115 @@ describe('SyncProvider', () => {
     expect(localStorage.getItem('thrustq:workspace:acme')).toBeNull();
     expect(screen.getByText('loading no issue no engine')).toBeDefined();
   }, 20_000);
+
+  const conflict = () => new ApiRequestError('Another person', { code: 'conflict', status: 409 });
+
+  /** The `client_id` of Ana's database, and how much it has queued. */
+  async function anasCopy() {
+    const { db } = await openLocalDatabase(ANA, WORKSPACE);
+    const meta = await db.meta.get('sync');
+    const queued = await db.queue.count();
+    db.close();
+    return { clientId: meta?.client_id, queued };
+  }
+
+  it('starts a new database with a new client_id when a push answers 409 and the session names its owner', async () => {
+    await seedLocalCopy();
+    const before = await anasCopy();
+    writeIdentityHint('acme', ana);
+    pushFailure = conflict();
+    const identify = vi.fn(async () => ana);
+    renderProvider(identify);
+    await waitFor(() => expect(opened).toEqual([ana, ana]), slow);
+    await waitFor(() => expect(screen.getByText(/syncing$/)).toBeDefined(), slow);
+    expect(identify).toHaveBeenCalledTimes(2);
+    expect(stopped).toEqual([ana]);
+    const after = await anasCopy();
+    expect(after.clientId).not.toBe(before.clientId);
+    expect(after.queued).toBe(0);
+  }, 20_000);
+
+  it('keeps the database at a 409 when the session no longer names its owner', async () => {
+    await seedLocalCopy();
+    const before = await anasCopy();
+    writeIdentityHint('acme', ana);
+    pushFailure = conflict();
+    let answers = 0;
+    renderProvider(async () => (answers++ === 0 ? ana : ben));
+    await waitFor(() => expect(screen.getByText('loading no issue no engine')).toBeDefined(), slow);
+    await waitFor(() => expect(stopped).toEqual([ana]), slow);
+    await sleep(50);
+    expect(opened).toEqual([ana]);
+    expect(await anasCopy()).toEqual(before);
+  }, 20_000);
+
+  it.each([
+    ['is running', () => {}],
+    // The other tab ended the session and took its mark away before the answer arrived; its signal is what is left.
+    ['has ended', () => localStorage.removeItem('thrustq:sign-out-pending')],
+  ])(
+    'makes no new database after a 409 while a sign-out in another tab %s',
+    async (_state, finish) => {
+      await seedLocalCopy();
+      writeIdentityHint('acme', ana);
+      pushFailure = conflict();
+      const me = pendingIdentify();
+      renderProvider(me.identify);
+      await waitFor(() => expect(me.calls).toBe(1));
+      me.answer(ana);
+      await waitFor(() => expect(me.calls).toBe(2), slow);
+
+      localStorage.setItem('thrustq:sign-out-pending', '1');
+      await deleteAllLocalDatabases();
+      window.dispatchEvent(new StorageEvent('storage', { key: 'thrustq:signed-out', newValue: '1' }));
+      finish();
+      me.answer(ana);
+      await sleep(200);
+
+      expect(opened).toEqual([ana]);
+      expect(await listLocalDatabases()).toEqual([]);
+    },
+    20_000,
+  );
+
+  it('opens nothing more in a tab whose copy another tab deleted while both checked the session after a 409', async () => {
+    await seedLocalCopy();
+    const before = await anasCopy();
+    writeIdentityHint('acme', ana);
+    pushFailure = conflict();
+    // The second tab gets its 409 first, and its session check is still out when the first tab gets one.
+    const me = pendingIdentify();
+    const second = renderProvider(me.identify);
+    await waitFor(() => expect(me.calls).toBe(1));
+    me.answer(ana);
+    await waitFor(() => expect(me.calls).toBe(2), slow);
+
+    const first = renderProvider(async () => ana);
+    const inSecond = () => within(second.container).getByTestId('problem').textContent;
+    await waitFor(() => expect(inSecond()).toBe('deleted'), slow);
+    pushFailure = null;
+    await waitFor(() => expect(within(first.container).getByText(/\ssyncing$/)).toBeDefined(), slow);
+    const after = await anasCopy();
+    expect(after.clientId).not.toBe(before.clientId);
+    const opens = opened.length;
+
+    me.answer(ana);
+    await sleep(200);
+    expect(opened).toHaveLength(opens);
+    expect(inSecond()).toBe('deleted');
+    expect(within(second.container).getByText('loading no issue no engine')).toBeDefined();
+    expect(within(first.container).getByTestId('problem').textContent).toBe('none');
+    expect(await anasCopy()).toEqual(after);
+  }, 20_000);
+
+  it('leaves a database another tab already replaced', async () => {
+    await seedLocalCopy();
+    const before = await anasCopy();
+    expect(await discardConflictedCopy(ana, uuid7())).toBe(false);
+    expect(await anasCopy()).toEqual(before);
+    expect(await discardConflictedCopy(ana, before.clientId as string)).toBe(true);
+    expect(await listLocalDatabases()).toEqual([]);
+  });
 
   it("keeps other people's and other workspaces' copies when one is removed", async () => {
     await seedLocalCopy();

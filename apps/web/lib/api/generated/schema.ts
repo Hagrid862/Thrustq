@@ -4224,6 +4224,17 @@ export interface operations {
                                     from: string | null;
                                     to: string | null;
                                 } | null;
+                                rollover: {
+                                    from: {
+                                        number: number;
+                                        name: string | null;
+                                    } | null;
+                                    to: {
+                                        number: number;
+                                        name: string | null;
+                                    } | null;
+                                    text: string;
+                                } | null;
                                 /** Format: date-time */
                                 created_at: string;
                             }[];
@@ -4727,6 +4738,17 @@ export interface operations {
                             moved: {
                                 from: string | null;
                                 to: string | null;
+                            } | null;
+                            rollover: {
+                                from: {
+                                    number: number;
+                                    name: string | null;
+                                } | null;
+                                to: {
+                                    number: number;
+                                    name: string | null;
+                                } | null;
+                                text: string;
                             } | null;
                             /** Format: date-time */
                             created_at: string;

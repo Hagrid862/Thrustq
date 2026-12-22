@@ -122,8 +122,11 @@ export type PushHold = {
   until: number;
   /** Failed pushes in a row: the backoff's attempt. */
   failures: number;
-  /** The end of the server's `Retry-After`, or `0`. Coming back online cuts the backoff short, never this. */
-  server_until: number;
+  /**
+   * The end of the wait that coming back online doesn't cut short: the server's `Retry-After`, or the backoff after an
+   * `error` result. `0` when there was none.
+   */
+  firm_until: number;
 };
 
 type EntityTables = { [E in SyncEntity]: Table<SyncRow<E>, string> };

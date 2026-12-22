@@ -207,6 +207,14 @@ export type PullOutcome =
   /** `close()` was called, or an earlier answer was `upgrade_required`. */
   | { status: 'closed' };
 
+export type PushOptions = {
+  /**
+   * Don't wait out the backoff of a failed request, as when the connection comes back: the person signs out, and there
+   * is no later. A `Retry-After` and the wait after an `error` result stay.
+   */
+  endBackoff?: boolean;
+};
+
 /** What one `push()` has done so far, kept where its error handler can read it. */
 type PushProgress = { batches: number; callbackError?: unknown };
 
@@ -353,8 +361,8 @@ export class SyncEngine {
   private pullRetryTimer: ReturnType<typeof setTimeout> | null = null;
   /** The retry time the last push met or set, for its timer. */
   private pushHeldUntil: number | null = null;
-  /** When the connection last came back: a backoff from before is over. */
-  private onlineSince = 0;
+  /** When the connection last came back, or sign-out asked to send: a backoff from before is over. */
+  private backoffEndedAt = 0;
   private conflictedClientId = '';
   private stopWatchingDrafts: (() => void) | null = null;
   /** Counts connection changes: a request that failed across one says nothing about the connection now. */
@@ -535,7 +543,7 @@ export class SyncEngine {
       return;
     }
     // Back online: what failed while offline is not an error; the round the `online` wake-up runs decides.
-    this.onlineSince = this.now();
+    this.backoffEndedAt = this.now();
     this.pushFailing = false;
     this.pullFailing = false;
     this.pushFailures = 0;
@@ -725,7 +733,8 @@ export class SyncEngine {
    * Pushes every pending entry, oldest first, in batches, under the sync lock. One push at a time: a call while one
    * runs returns it and pushes once more after it, for entries queued meanwhile. Never rejects.
    */
-  push(): Promise<PushOutcome> {
+  push({ endBackoff = false }: PushOptions = {}): Promise<PushOutcome> {
+    if (endBackoff) this.backoffEndedAt = this.now();
     this.cancelScheduledPush();
     if (this.inFlight) {
       this.pushAgain = true;
@@ -992,18 +1001,32 @@ export class SyncEngine {
   private heldUntil(hold: PushHold | undefined): number | null {
     const now = this.now();
     if (!hold || now < hold.at) return null;
-    const until = hold.at < this.onlineSince ? hold.server_until : hold.until;
+    const until = hold.at < this.backoffEndedAt ? hold.firm_until : hold.until;
     return now < until ? until : null;
   }
 
   /**
    * After a push that failed: nothing is pushed again before the backoff ends, or the server's `Retry-After`
-   * (sync-protocol.md, Retries). `progressed`: the server settled something first, so the count starts again.
+   * (sync-protocol.md, Retries).
    */
-  private holdPush(retryAfter: number, progressed: boolean): Promise<void> {
+  private holdPush(retryAfter: number): Promise<void> {
+    return this.writeHold((failures, at) => ({
+      failures: failures + 1,
+      until: at + backoffDelay(failures + 1, this.options.random, retryAfter),
+      firm: retryAfter > 0 ? at + retryAfter : 0,
+    }));
+  }
+
+  /**
+   * After an `error` result. The server answered, so the connection coming back says nothing new and the whole wait
+   * stays. The attempt is at least the entry's `errors`, which every tab and a reload share: the waits before it is
+   * dropped are never cut short. `progressed`: the server settled something first, so the count starts again.
+   */
+  private holdErrored(errors: number, progressed: boolean): Promise<void> {
     return this.writeHold((failures, at) => {
-      const next = progressed ? 1 : failures + 1;
-      return { failures: next, until: at + backoffDelay(next, this.options.random, retryAfter), retryAfter };
+      const next = Math.max(progressed ? 1 : failures + 1, errors);
+      const until = at + backoffDelay(next, this.options.random);
+      return { failures: next, until, firm: until };
     });
   }
 
@@ -1012,22 +1035,24 @@ export class SyncEngine {
     return this.writeHold((failures, at, until) => ({
       failures,
       until: Math.max(until, at + retryAfter),
-      retryAfter,
+      firm: at + retryAfter,
     }));
   }
 
   private async writeHold(
-    make: (failures: number, at: number, until: number) => { failures: number; until: number; retryAfter: number },
+    make: (failures: number, at: number, until: number) => { failures: number; until: number; firm: number },
   ): Promise<void> {
     try {
       const previous = (await readSyncMeta(this.db)).push_hold;
-      // A count from before the connection came back is over.
-      const counts = previous && previous.at >= this.onlineSince ? previous : undefined;
+      // A count from before the backoff was ended is over.
+      const counts = previous && previous.at >= this.backoffEndedAt ? previous : undefined;
       const at = this.now();
-      const { failures, until, retryAfter } = make(counts?.failures ?? 0, at, this.heldUntil(previous) ?? at);
-      const server_until = retryAfter > 0 ? at + retryAfter : 0;
-      this.pushHeldUntil = until;
-      await writePushHold(this.db, { at, until, failures, server_until });
+      const { failures, until, firm } = make(counts?.failures ?? 0, at, this.heldUntil(previous) ?? at);
+      // The longest wait still running stays: a shorter `Retry-After` never replaces a longer one.
+      const firm_until = Math.max(firm, previous && previous.at <= at ? previous.firm_until : 0);
+      const hold = { at, until: Math.max(until, firm_until), failures, firm_until };
+      this.pushHeldUntil = hold.until;
+      await writePushHold(this.db, hold);
     } catch (error) {
       // The database closed or is full: the retry timer of this tab still waits.
       safeReportError(error);
@@ -1382,7 +1407,7 @@ export class SyncEngine {
         // request lost with the connection: coming back online runs the next one.
         const stops = isUnauthorized(error) || isRemoved(error) || isClientError(error) || isConflict(error);
         if (!stops && this.environment.isOnline() && sentOn === this.connectionEpoch) {
-          await this.holdPush(retryAfterMs(error), false);
+          await this.holdPush(retryAfterMs(error));
         }
         return { status: 'failed', batches, error };
       }
@@ -1416,7 +1441,7 @@ export class SyncEngine {
       }
       if (recorded.errored.length > 0) {
         const settled = recorded.applied.length + recorded.rejected.length + recorded.dropped.length;
-        await this.holdPush(0, settled > 0);
+        await this.holdErrored(Math.max(...recorded.errored.map(({ count }) => count)), settled > 0);
         return { status: 'retry', batches: progress.batches };
       }
       if (hold) await writePushHold(this.db, undefined);

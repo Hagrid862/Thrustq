@@ -3,6 +3,7 @@
 import type { PushRequest } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
+import { prepareSignOut } from '../auth/sign-out';
 import {
   type DescriptionDraft,
   LOCAL_SCHEMA_VERSION,
@@ -10,6 +11,7 @@ import {
   openLocalDatabase,
   readQueue,
   uuid7,
+  writePushHold,
 } from '../local-db';
 import { ANA, id, memoryStorage, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { rowTopic } from '../store/indexes';
@@ -204,6 +206,98 @@ describe('nothing is pushed before the retry time', () => {
     time += 1;
     expect(await tab.engine.push()).toMatchObject({ status: 'pushed' });
     expect(issue()?.title).toBe('Two');
+  });
+
+  it('keeps the whole wait after an error result, however often the connection comes back', async () => {
+    const tab = await syncedTab();
+    tab.engine.start();
+    await vi.waitFor(() => expect(tab.engine.getStatus().state).toBe('idle'));
+    const { settled } = await save(tab, 'An hour of writing', 0);
+    server.failNext = 5;
+    let attempts = 0;
+    for (const wait of [1_000, 2_000, 4_000, 8_000]) {
+      expect(await tab.engine.push()).toMatchObject({ status: 'retry' });
+      attempts++;
+      time += 10;
+      tab.environment.goOffline();
+      tab.environment.goOnline();
+      expect(await tab.engine.push()).toMatchObject({ status: 'waiting', retryAt: time - 10 + wait });
+      expect(pushes).toHaveLength(attempts);
+      time += wait - 10;
+    }
+    await tab.engine.push();
+    await expect(settled).resolves.toEqual({ status: 'dropped' });
+  });
+
+  it('keeps the longer Retry-After of a push when a pull is told a shorter one', async () => {
+    const limited = (retryAfterSeconds: number) =>
+      new ApiRequestError('Too many requests', { code: 'rate_limited', status: 429, retryAfterSeconds });
+    let limit = false;
+    const tab = await syncedTab({
+      send: async (request) => {
+        if (limit) throw limited(60);
+        return server.push(request);
+      },
+      sendPull: async (request) => {
+        if (limit) throw limited(5);
+        return server.pull(request);
+      },
+    });
+    tab.engine.start();
+    await vi.waitFor(() => expect(tab.engine.getStatus().state).toBe('idle'));
+    limit = true;
+    await tab.engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Held' });
+    const retryAt = time + 60_000;
+    expect(await tab.engine.push()).toMatchObject({ status: 'failed' });
+    await tab.engine.pull();
+    limit = false;
+
+    time += 7_000;
+    tab.environment.goOffline();
+    tab.environment.goOnline();
+    expect(await tab.engine.push()).toMatchObject({ status: 'waiting', retryAt });
+  });
+
+  it('keeps to the retry time across an app update', async () => {
+    const first = await syncedTab({
+      send: async () => {
+        throw new ApiRequestError('Unwell', { code: 'rate_limited', status: 503, retryAfterSeconds: 60 });
+      },
+    });
+    await first.engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Held' });
+    await first.engine.push();
+    const meta = await first.db.meta.get('sync');
+    if (!meta) throw new Error('No sync state');
+    await first.db.meta.put({ ...meta, schema_version: LOCAL_SCHEMA_VERSION - 1 });
+    close(first);
+
+    const tab = await openTab();
+    expect(await tab.engine.push()).toMatchObject({ status: 'waiting' });
+    expect(pushes).toEqual([]);
+  });
+
+  it('sends at sign-out although the backoff of a failed request ends after the flush', async () => {
+    const tab = await syncedTab();
+    // Sign-out's deadline is on the real clock.
+    time = Date.now();
+    await tab.engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Before I go' });
+    await writePushHold(tab.db, { at: time, until: time + 60_000, failures: 6, firm_until: 0 });
+    time += 1;
+    const count = async () => (await pending(tab)).length;
+    expect(await prepareSignOut(tab.engine, { online: () => true, count })).toBe(0);
+    expect(issue()?.title).toBe('Before I go');
+  });
+
+  it('keeps to a Retry-After at sign-out', async () => {
+    const tab = await syncedTab();
+    // Sign-out's deadline is on the real clock.
+    time = Date.now();
+    await tab.engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Told to wait' });
+    await writePushHold(tab.db, { at: time, until: time + 60_000, failures: 1, firm_until: time + 60_000 });
+    time += 1;
+    const count = async () => (await pending(tab)).length;
+    expect(await prepareSignOut(tab.engine, { online: () => true, count })).toBe(1);
+    expect(pushes).toEqual([]);
   });
 
   it('waits for the Retry-After a pull was answered too', async () => {

@@ -20,7 +20,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
-import { isSignOutPending } from '../auth/sign-out-state';
+import { isSignOutPending, onSignedOutElsewhere } from '../auth/sign-out-state';
 import { deleteLocalDatabase } from '../local-db';
 import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
@@ -176,6 +176,13 @@ export function SyncProvider({
     /** The local copy read into `store`: the remembered person's (read-only) or the confirmed person's (syncing). */
     let current: { key: string; store: Store; opened: Promise<OpenedSync | null> } | null = null;
 
+    // Another tab signed out: an answer still on its way opens nothing. Its pending mark may be gone by then.
+    let signedOutElsewhere = false;
+    const stopListening = onSignedOutElsewhere(() => {
+      signedOutElsewhere = true;
+    });
+    const signingOut = () => signedOutElsewhere || isSignOutPending();
+
     const openCopy = (identity: SyncIdentity, store: Store) => {
       // A `401` from a push or pull: sync stopped, the copy and its queue stay on disk, unseen; the API client sends
       // the person to sign-in. Signed in again as the same person, the next provider pushes the queue (#84 decides
@@ -234,7 +241,7 @@ export function SyncProvider({
     };
 
     const confirm = async (identity: SyncIdentity, hint: SyncIdentity | null) => {
-      if (isSignOutPending()) return;
+      if (signingOut()) return;
       writeIdentityHint(workspace, identity);
       const key = keyOf(identity);
       const remembered = current;
@@ -262,6 +269,8 @@ export function SyncProvider({
     /** `409` (spec, Request errors): the database goes, queue included, and one with a new `client_id` starts. */
     const startOver = async (identity: SyncIdentity, clientId: string) => {
       await hide();
+      // A sign-out deletes every database: none may be made after it. Asked again after each wait.
+      if (disposed || signingOut()) return;
       try {
         if (await discardConflictedCopy(identity, clientId)) {
           toast('Changes not yet saved on this device were removed.', { kind: 'rollback' });
@@ -270,10 +279,10 @@ export function SyncProvider({
         safeReportError(error);
         return;
       }
-      if (disposed) return;
+      if (disposed || signingOut()) return;
       const store = new Store();
       const copy = await openCopy(identity, store);
-      if (!copy || disposed) return;
+      if (!copy || disposed || signingOut()) return;
       copy.start();
       setSession({ store, engine: copy.engine, identity });
     };
@@ -333,6 +342,7 @@ export function SyncProvider({
     return () => {
       disposed = true;
       stopWaking();
+      stopListening();
       void current?.opened.then((copy) => copy?.stop());
     };
   }, [workspace, identify, open, environment, navigate, initialStore]);

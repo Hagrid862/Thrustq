@@ -24,11 +24,12 @@ type PrepareOptions = {
 };
 
 /**
- * Pushes, and again once a retry time that is closer than `deadline` has come: nothing is sent before it, and a short
- * backoff must not make sign-out count as lost what a moment's wait would send.
+ * Pushes, ending the backoff of a failed request: the person leaves now, so it is tried now. What is still held (a
+ * `Retry-After`, the wait after an `error` result) is waited out when it ends before `deadline`, so sign-out doesn't
+ * count as lost what a moment's wait would send.
  */
 async function flush(engine: Pick<SyncEngine, 'push'>, deadline: number): Promise<void> {
-  let outcome = await engine.push();
+  let outcome = await engine.push({ endBackoff: true });
   while (outcome.status === 'waiting' && outcome.retryAt < deadline) {
     const wait = Math.max(0, outcome.retryAt - Date.now());
     await new Promise((resolve) => setTimeout(resolve, wait));

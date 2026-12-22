@@ -2,7 +2,14 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../api/error';
-import { applyPullChanges, enqueueMutation, listLocalDatabases, openLocalDatabase, uuid7 } from '../local-db';
+import {
+  applyPullChanges,
+  deleteAllLocalDatabases,
+  enqueueMutation,
+  listLocalDatabases,
+  openLocalDatabase,
+  uuid7,
+} from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { useIssue, useStoreStatus } from '../store/hooks';
 import type { Store } from '../store/store';
@@ -353,6 +360,35 @@ describe('SyncProvider', () => {
     expect(opened).toEqual([ana]);
     expect(await anasCopy()).toEqual(before);
   }, 20_000);
+
+  it.each([
+    ['is running', () => {}],
+    // The other tab ended the session and took its mark away before the answer arrived; its signal is what is left.
+    ['has ended', () => localStorage.removeItem('thrustq:sign-out-pending')],
+  ])(
+    'makes no new database after a 409 while a sign-out in another tab %s',
+    async (_state, finish) => {
+      await seedLocalCopy();
+      writeIdentityHint('acme', ana);
+      pushFailure = conflict();
+      const me = pendingIdentify();
+      renderProvider(me.identify);
+      await waitFor(() => expect(me.calls).toBe(1));
+      me.answer(ana);
+      await waitFor(() => expect(me.calls).toBe(2), slow);
+
+      localStorage.setItem('thrustq:sign-out-pending', '1');
+      await deleteAllLocalDatabases();
+      window.dispatchEvent(new StorageEvent('storage', { key: 'thrustq:signed-out', newValue: '1' }));
+      finish();
+      me.answer(ana);
+      await sleep(200);
+
+      expect(opened).toEqual([ana]);
+      expect(await listLocalDatabases()).toEqual([]);
+    },
+    20_000,
+  );
 
   it('leaves a database another tab already replaced', async () => {
     await seedLocalCopy();

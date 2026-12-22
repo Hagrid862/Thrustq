@@ -768,7 +768,7 @@ This one rule covers three cases:
 ### Retries
 
 - Network failures and 5xx: same request again with [backoff](#request-errors). Same `mutation_id`s, so nothing applies twice.
-- **Nothing is pushed before the retry time**, after a failed push or an `error` result: not for a new change, a wake-up, another tab or a reload (the web client keeps the time in the local database). So five `error` results take at least 15 seconds. A `Retry-After` given to a pull holds pushes as well. Coming back online ends a backoff, never a `Retry-After`.
+- **Nothing is pushed before the retry time**, after a failed push or an `error` result: not for a new change, a wake-up, another tab or a reload (the web client keeps the time in the local database). So five `error` results take at least 15 seconds. A `Retry-After` given to a pull holds pushes as well. Coming back online, or signing out, ends the backoff after a failed request, never a `Retry-After` or the wait after an `error` result. A shorter `Retry-After` doesn't shorten a longer one that is running.
 - A failed push and a failed pull are retried separately: a pull that works does not cancel the retry of a push.
 - A pull that fails changes nothing locally. The next one sends the same cursor and held sets.
 

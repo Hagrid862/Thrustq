@@ -73,7 +73,7 @@ On a phone, see [phone web](#phone-web).
 
 ### F2. Invite people
 
-**Actor:** owner (D3). **Trigger:** "Invite people" at the bottom of the sidebar (the only entry).
+**Actor:** owner (D3). **Trigger:** "Invite people" at the bottom of the sidebar, or in `⌘K`.
 
 1. `[INVITE]` opens, scoped to the page you are on: a team or a project on its pages and settings, otherwise the workspace.
 2. Owner enters one or more email addresses (sent through Resend, D25), or chooses "Copy invitation link". Email invitations work only for that address, links are single-use, both expire after 7 days (D18).
@@ -130,7 +130,7 @@ flowchart TD
 
 ### F4. Create a team
 
-**Actor:** owner. **Trigger:** "+" next to Teams in the sidebar. (`⌘K` → "Create team" is not built yet, #586.)
+**Actor:** owner. **Trigger:** `⌘K` → "Create team", or "+" next to Teams in the sidebar.
 
 1. `[TEAM-CREATE]` asks for a name and the prefix of its Triage project (D21), proposed from the name (e.g. "Web" → `WEB`).
 2. Optionally add members from the workspace, or invite new ones (F2).
@@ -147,7 +147,7 @@ flowchart TD
 
 ### F5. Create a project
 
-**Actor:** owner. **Trigger:** "+" next to a team's projects in the sidebar, or "Create project" in the first-run empty state. (`⌘K` → "Create project" is not built yet, #586.)
+**Actor:** owner. **Trigger:** `⌘K` → "Create project", "+" next to a team's projects in the sidebar, or "Create project" in the first-run empty state.
 
 1. `[PROJECT-CREATE]` asks for:
    - **Team** (prefilled with the current team, D1).
@@ -208,7 +208,7 @@ The three setups from the scope:
 2. Otherwise, the last project the user created an issue in.
 3. Otherwise, the Triage project of the user's first team (D8).
 
-The project chip shows the choice. Change it with `Tab` → type to filter.
+The project chip shows the choice. Change it with `Tab` → type to filter; after a pick the focus is back in the title, so `Enter` creates.
 
 **Alternatives and errors**
 - User is in no team: `C` and the Create issue button show a toast, "You're not in a team yet. Ask an owner to add you." (no dead-end form).
@@ -312,7 +312,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 Typing "copy" with an issue selected or open lists Copy issue ID, Copy link and Copy prompt (F18).
 
 **Alternatives and errors**
-- The menu has no actions to create a team or project, invite or remove a member. "Go to Settings" is listed for owners only.
+- The menu has no action to remove a member. "Create team", "Create project", "Invite people" and "Go to Settings" are listed for owners only.
 - No matches: "No results", with "Create issue '…'" as a fallback action _(proposed)_.
 
 **Screens:** `[CMDK]` (root, nested step, no results).
@@ -469,7 +469,7 @@ Shared views (post-MVP, P5, [#444](https://github.com/Hagrid862/Thrustq/issues/4
 
 1. `[PROJECT-SETTINGS]` is a page in the content card: name, access (Public | Private), members of a private project.
 2. Access changes follow F5. Member changes follow F2 and F15.
-3. **Archive** (Should) asks for confirmation, then the project leaves the navigation.
+3. **Archive** (Should) asks for confirmation, which says that a project can't be unarchived, then the project leaves the navigation. Its issues stay in team lists, My issues and search, read-only.
 
 **Alternatives and errors**
 - The prefix can't be changed (D15). The Triage project has no access toggle and can't be deleted (D21).

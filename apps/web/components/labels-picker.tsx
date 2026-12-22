@@ -3,7 +3,7 @@
 import { labelColorSchema, nameSchema, type SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
 import { labelsChangeText } from '../lib/issue/change-announcement';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useIssueEditing } from '../lib/issue/use-archived';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useIssue, useIssueLabels, useLabels } from '../lib/store';
 import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
@@ -34,7 +34,7 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
   const issue = useIssue(issueId);
   const labels = useLabels();
   const applied = useIssueLabels(issueId);
-  const { canEdit, online, mutate } = useIssueMutation();
+  const { canEdit, online, mutate } = useIssueEditing(issueId);
 
   const items = useMemo(() => labelItems(labels), [labels]);
   const value = useMemo(() => applied.map((label) => label.id), [applied]);

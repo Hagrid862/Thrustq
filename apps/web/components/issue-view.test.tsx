@@ -291,6 +291,19 @@ describe('IssueView', () => {
       expect(document.activeElement).not.toBe(title());
     });
 
+    it.each(['{Enter}', '{Escape}'])('keeps focus on the title’s heading after %s, and Tab goes on', async (key) => {
+      const { user } = setup();
+      await user.type(title(), key);
+      const heading = screen.getByRole('heading', { level: 1 });
+      expect(document.activeElement).toBe(heading);
+      await user.tab();
+      expect(document.activeElement).not.toBe(title());
+      expect(document.activeElement).not.toBe(document.body);
+      // Back into the field from there: it is in the tab order again.
+      await user.tab({ shift: true });
+      expect(document.activeElement).toBe(title());
+    });
+
     it('saves when focus leaves the field', async () => {
       const { user, mutate } = setup();
       await user.type(title(), '!');

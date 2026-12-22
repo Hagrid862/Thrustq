@@ -2,7 +2,7 @@
 
 import { ISSUE_TITLE_MAX_LENGTH, titleSchema } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useIssueEditing } from '../lib/issue/use-archived';
 import { toast } from '../lib/toast';
 
 type Props = { issueId: string; title: string };
@@ -12,13 +12,20 @@ type Props = { issueId: string; title: string };
  * `Esc` restores the title and leaves the field, an empty title is not saved (the old one comes back). It is the
  * page's `h1`. A save is `issue.set_title`, which works offline; while sync can't take a change the field is read-only.
  *
+ * `Enter` and `Esc` leave the field for the heading around it, so focus is not dropped on the page (where the next `Tab`
+ * would start at "Skip to content"). While the heading has focus the field is out of the tab order: `Tab` goes on to
+ * what follows the title, not back into it.
+ *
  * What others change while you type waits: the field shows the new title when you are not in it.
  */
 export function IssueTitle({ issueId, title }: Props) {
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issueId);
   const [draft, setDraft] = useState(title);
   const [editing, setEditing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** The heading has focus, after a key left the field. */
+  const [resting, setResting] = useState(false);
   /** `Esc` was pressed: the blur it causes must not save the text it throws away. */
   const discard = useRef(false);
 
@@ -54,7 +61,15 @@ export function IssueTitle({ issueId, title }: Props) {
   };
 
   return (
-    <h1>
+    <h1
+      ref={heading}
+      tabIndex={-1}
+      onFocus={(event) => setResting(event.target === event.currentTarget)}
+      onBlur={(event) => {
+        if (event.target === event.currentTarget) setResting(false);
+      }}
+      className="rounded-6"
+    >
       <textarea
         ref={field}
         aria-label="Title"
@@ -62,6 +77,7 @@ export function IssueTitle({ issueId, title }: Props) {
         rows={1}
         value={draft}
         readOnly={!canEdit}
+        tabIndex={resting ? -1 : undefined}
         onChange={(event) => setDraft(event.currentTarget.value.replace(/\n/g, ' '))}
         onFocus={() => setEditing(true)}
         onBlur={() => {
@@ -72,11 +88,11 @@ export function IssueTitle({ issueId, title }: Props) {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Enter') {
             event.preventDefault();
-            field.current?.blur();
+            heading.current?.focus();
           } else if (event.key === 'Escape') {
             // The field handles its own `Esc` (the key order): back to the stored title, out of the field.
             discard.current = true;
-            event.currentTarget.blur();
+            heading.current?.focus();
           }
         }}
         className="block w-full resize-none rounded-6 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"

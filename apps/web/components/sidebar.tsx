@@ -73,7 +73,8 @@ function isAt(pathname: string | null, href: string) {
 /**
  * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, then Profile,
  * Notifications and API tokens (the person's own, #585, #442 and #404, in a group of their own), then Sign out last
- * behind a divider, in the danger tone. "Invite people" lives only at the bottom of the sidebar. Choosing an item that
+ * behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the bottom of the sidebar and in
+ * `⌘K`. Choosing an item that
  * opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
  */
 function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: string; owner: boolean }) {
@@ -174,7 +175,7 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
 }
 
 /**
- * "Invite people" at the bottom of the sidebar, for owners (F2): the only entry, the command menu doesn't list it. It
+ * "Invite people" at the bottom of the sidebar, for owners (F2); `⌘K` lists it too (#586). It
  * opens the dialog for the team or project of the page being shown, else the workspace. Inviting needs a connection,
  * so offline the row stays focusable and says "Needs a connection" (`aria-disabled`, accessibility.md); the dialog
  * itself says it too, should it be open when the connection drops. The phone drawer stays open under the dialog, which

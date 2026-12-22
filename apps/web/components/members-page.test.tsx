@@ -275,6 +275,8 @@ describe('MembersPage', () => {
       const member = await screen.findByRole('menuitem', { name: 'Member' });
       expect(member.getAttribute('aria-disabled')).toBe('true');
       expect(member.getAttribute('aria-description')).toBe('A workspace needs at least one owner');
+      // Also written in the menu, for whoever doesn't hover the greyed row.
+      expect(within(screen.getByRole('menu')).getByText('A workspace needs at least one owner')).toBeTruthy();
       await user.keyboard('{Escape}');
 
       await user.click(within(row('Ana')).getByRole('button', { name: 'More for Ana' }));

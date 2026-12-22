@@ -257,10 +257,13 @@ Merged pull requests into `dev` after the MVP table above, by number. Details ar
 | #564 | docs: keep the app's sign-in words over figma's (#373) |
 | #568 | fix(import): keep the adf converter linear and within the stack on very large input (#565) |
 | #569 | feat: keep webhook deliveries 30 days, revive a webhook by turning it on (#527) |
+| #570 | fix(web): keep a change shown on screen when the page goes before IndexedDB has it (#566) |
+| #571 | chore: clear the remaining lint warnings (#567) |
+| #574 | fix(import): keep a crafted adf table small and deep task lists whole (#573) |
 
 ## In progress
 
-Open pull requests into `dev` on 2026-12-22, **none merged**: #570 (#566, change lost on reload), #571 (#567, lint warnings), #574 (#573, ADF converter) and #575 (#572, refused comments in an import).
+Open pull requests into `dev` on 2026-12-22, **none merged**: #575 (#572, refused comments in an import), #587 (#584, webhooks), #588 (#581, issue API contract) and #591 (#585, display name).
 
 ## Not released yet
 
@@ -269,7 +272,7 @@ Production is live since 2026-12-14 (#141, the first release was #401). The last
 - Error tracking with Sentry, the backup's cron monitor ping and the [monitoring runbook](guides/monitoring.md) (#538, #539). Two new optional variables, `SENTRY_DSN` and `BACKUP_MONITOR_URL`.
 - `/api/health` says whether the migrations are current, and the smoke test checks it (#509).
 - The Filter command in `⌘K` and a Search button in the phone header (#447).
-- Fixes and tidy-ups: the `invite` workspace slug is reserved (#499), cycle settings on a day between two cycles (#504), readable rollover lines in the issue API and the MCP (#505), the ADF converter (#525, #552, #553, #565), two web names (#506, #477).
+- Fixes and tidy-ups: the `invite` workspace slug is reserved (#499), cycle settings on a day between two cycles (#504), readable rollover lines in the issue API and the MCP (#505), the ADF converter (#525, #552, #553, #565, #573), two web names (#506, #477), a change shown on screen is kept when the page goes before IndexedDB has it (#566), lint warnings (#567).
 - The Linear and Jira importers make real relations once both issues exist (#526).
 - Webhook deliveries are kept for 30 days, and turning on a webhook whose creator is no longer an owner makes you its creator (#527).
 - Speed and tests: #484, #500, #485, #492, #507, and a push latency budget (#487). Two new migrations, `0026_add-notification-emailed-index` and `0027_add-webhook-delivery-created-index`.
@@ -283,12 +286,12 @@ Waiting for Nikodem:
 - #146 acceptance and dogfooding.
 - #373: only the pixel comparison, which needs the Figwright plugin open in Figma. Its other items are decided (roadmap decision P18; the sign-in screen keeps the app's words).
 - The checks that need the live deploy, in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed): #172, #183 (the `Job runner started` log line is there: done), #404 (a token on the live app) and #405 (the issue API against production).
-- Decisions: the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search.
+- Decisions: the first-user rule (D17) and whether issues of an archived project leave My issues and search.
 - Planning in Thrustq (epic #403, closed): the production import (#407), the MCP tokens (#406) and the switch date above.
 
 Already done: #142 (the smoke test passed against production on 2026-12-22), #144 (nightly backups to Cloudflare R2, first restore drill on 2026-12-15, [backups](guides/backups.md)) and #145 (release guide).
 
-Open for agents: the follow-ups with a pull request above, and these with none yet: #577 (sync API), #578 (sync engine), #579 (web forms), #580 (offline), #581 (issue API and MCP), #582 and #583 (importers), #584 (webhooks), #585 (display name) and #586 (UX fixes from the acceptance dry run). The post-MVP epic #416 is closed.
+Open for agents: the follow-ups with a pull request above, and these with none yet: #577 (sync API), #578 (sync engine), #579 (web forms), #580 (offline), #582 and #583 (importers), #586 (UX fixes from the acceptance dry run), #589 (phone and narrow screens) and #590 (keyboard and screen readers). The post-MVP epic #416 is closed.
 
 Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push). The issue and pull request rules are in [How work is tracked](#how-work-is-tracked).
 

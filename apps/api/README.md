@@ -29,7 +29,7 @@ One module per domain area, each in its own folder under `src/`:
 | `project/`, `team/`    | The plain impact endpoints (what a removal or an access change would do).                                                                                                                                                           |
 | `webhook/`             | Webhooks: management and delivery. See [the webhooks guide](../../docs/guides/webhooks.md).                                                                                                                                         |
 | `monitoring/`          | Sentry error tracking. See [the monitoring guide](../../docs/guides/monitoring.md).                                                                                                                                                 |
-| `leak-suite/`          | The access leak tests. Not part of the build. See [the leak suite](../../docs/guides/leak-suite.md).                                                                                                                                |
+| `leak-suite/`          | The access leak tests. See [the leak suite](../../docs/guides/leak-suite.md).                                                                                                                                                       |
 
 `app.module.ts` imports the modules. `app.ts` has the settings shared by the server and the tests, and the OpenAPI document. `main.ts` starts the server.
 

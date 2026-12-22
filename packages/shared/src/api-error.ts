@@ -40,9 +40,9 @@ export const apiErrorSchema = z.object({
    * label), when it had the same target and the write was applied.
    */
   resource_id: z.uuid().optional(),
-  /** Only for a refused `PATCH` of an issue: the fields of the body that were changed before the refusal. */
+  /** Only for a `PATCH` of an issue that was refused or failed: the fields of the body that were changed before that. */
   applied_fields: z.array(z.string()).optional(),
-  /** Only for a refused `PATCH` of an issue: the field that was refused. The fields after it were not tried. */
+  /** Only for such a `PATCH`: the field that was refused or failed. The fields after it were not tried. */
   failed_field: z.string().optional(),
   /** Matches the `x-request-id` response header and the server logs. */
   requestId: z.string(),

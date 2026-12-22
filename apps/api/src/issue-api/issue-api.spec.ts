@@ -36,6 +36,8 @@ import {
   rateLimitCounter,
 } from '../database/schema.js';
 import { as, startApp, uuid7 } from '../leak-suite/world.js';
+import { mutationHandlers } from '../sync/handlers/index.js';
+import { PushService } from '../sync/push.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createCycle,
@@ -48,6 +50,7 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { IssueReader } from './issue-reader.service.js';
 
 // The issue endpoints (#405): the contract of every route, the idempotency of writes, the parity with the web app's
 // writes, and the limits. Who may see what is in `leak-suite/issue-api-paths.spec.ts`.
@@ -1288,6 +1291,40 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(same.body.id).toBe(created.id);
       expect(same.headers['idempotent-replayed']).toBe('true');
       expect(await maxSeq()).toBe(before);
+    });
+
+    it('leaves the key free when a request failed and nothing was stored', async () => {
+      const issue = await create({ title: 'Failed first' });
+      const headers = { 'Idempotency-Key': 'failed-first-1' };
+      const send = (body: string) => post(`/api/issues/${issue.id}/comments`, { body }, 'member', headers);
+      vi.spyOn(mutationHandlers, 'comment.create').mockRejectedValueOnce(new Error('connection lost'));
+      expect((await send('first text')).status).toBe(500);
+      // Nothing was written, so the same key may carry another text.
+      expect((await send('second text')).status).toBe(201);
+      expect((await send('first text')).status).toBe(422);
+      expect((await get(`/api/issues/${issue.id}/comments`)).body.items).toHaveLength(1);
+    });
+
+    it('says how far a PATCH got when it failed outside the rules', async () => {
+      const issue = await create({ title: 'Half way' });
+      const headers = { 'Idempotency-Key': 'half-way-1' };
+      const body = { title: 'Changed', priority: 'low' };
+      const pushes = app.get(PushService);
+      const push = pushes.push.bind(pushes);
+      // The second field fails before its transaction, as a lost connection would.
+      const spy = vi.spyOn(pushes, 'push').mockImplementationOnce(push).mockRejectedValueOnce(new Error('lost'));
+      const half = await patch(`/api/issues/${issue.id}`, body, 'member', headers);
+      spy.mockRestore();
+      expect(half.status).toBe(500);
+      expect(apiErrorSchema.parse(half.body)).toMatchObject({ applied_fields: ['title'], failed_field: 'priority' });
+      // The read of the answer fails: every field is changed, none is said to have failed.
+      const read = vi.spyOn(app.get(IssueReader), 'issueNow').mockRejectedValueOnce(new Error('lost'));
+      const unread = await patch(`/api/issues/${issue.id}`, body, 'member', headers);
+      read.mockRestore();
+      expect(unread.status).toBe(500);
+      expect(unread.body.applied_fields).toEqual(['title', 'priority']);
+      expect(unread.body.failed_field).toBeUndefined();
+      expect((await patch(`/api/issues/${issue.id}`, body, 'member', headers)).status).toBe(200);
     });
 
     it('lets one of two different requests racing on one key write', async () => {

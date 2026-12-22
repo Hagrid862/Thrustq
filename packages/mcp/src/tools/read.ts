@@ -206,7 +206,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
         'Read one issue: its fields, description (Markdown), sub-issues and the first comments (oldest first). ' +
         'rollovers says when the cycle job moved it to another cycle, oldest first. ' +
         'description_version is what update_issue needs to change the description. For more comments use list_comments. ' +
-        'A long description comes in parts (description_part): pass its next_offset as description_offset for the next one; description_version comes with the last part.',
+        'A long description comes in parts (description_part): for the next one pass its next_offset as description_offset and its of_version as description_version. If the description changed in between, the call is refused and you read it again from the start. The description_version for update_issue comes with the last part.',
       inputSchema: {
         issue: issueRef,
         comments_limit: limit.describe(`How many comments to include, 1 to ${MAX_LIMIT} (default 20)`),
@@ -215,10 +215,21 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
           .nonnegative()
           .optional()
           .describe('Where the part of a long description starts: description_part.next_offset of the last answer'),
+        description_version: z
+          .int()
+          .nonnegative()
+          .optional()
+          .describe('Needed with description_offset: description_part.of_version of the last answer'),
       },
       annotations: READ_ONLY,
     },
     async (args) => {
+      const offset = args.description_offset ?? 0;
+      if (offset > 0 && args.description_version === undefined) {
+        throw new ThrustqError(
+          'description_offset needs description_version: pass description_part.of_version of the part before.',
+        );
+      }
       const links = await ctx.links();
       const route = await ctx.issueRoute(args.issue);
       const detail = await ctx.api.get(route.path, issueWithRolloversSchema, {
@@ -226,6 +237,11 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
         comments_limit: args.comments_limit ?? 20,
         activity_limit: ISSUE_API_PAGE_MAX,
       });
+      if (offset > 0 && args.description_version !== detail.description_version) {
+        throw new ThrustqError(
+          `The description changed while you were reading it: it is now at version ${detail.description_version}. Drop the parts you have and call get_issue again without description_offset.`,
+        );
+      }
       let comments = detail.comments;
       const fit = commentsThatFit(comments.items);
       if (fit < comments.items.length) {
@@ -234,7 +250,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
         comments = await ctx.api.get(page.path, commentPageSchema, { ...page.query, limit: fit });
       }
       return {
-        ...describeIssue(detail, links, args.description_offset),
+        ...describeIssue(detail, links, offset),
         ...(await readRollovers(ctx, args.issue, detail.activity)),
         comments: { items: comments.items.map(describeBounded), next_cursor: comments.next_cursor },
       };

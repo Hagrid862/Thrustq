@@ -47,10 +47,13 @@ export function failureFor(status: number, body: unknown, retryAfter: string | n
   const parsed = apiErrorSchema.safeParse(body);
   const error = parsed.success ? parsed.data : undefined;
   const failure = refusalFor(status, error, retryAfter);
-  // An update of several fields that was refused half way: say what is changed already.
-  if (!error?.failed_field || !error.applied_fields?.length) return failure;
+  // An update of several fields that was refused or failed half way: say what is changed already.
+  if (!error?.applied_fields?.length) return failure;
+  const stopped = error.failed_field
+    ? ` ${clip(error.failed_field)} ${status < 500 ? 'was refused' : 'failed'}, and the fields after it were not tried.`
+    : '';
   return new ThrustqError(
-    `${failure.message} Changed before this: ${clip(error.applied_fields.join(', '))}. ${clip(error.failed_field)} was refused, and the fields after it were not tried.`,
+    `${failure.message} Changed before this: ${clip(error.applied_fields.join(', '))}.${stopped}`,
     status,
   );
 }
@@ -88,8 +91,12 @@ function refusalFor(status: number, error: ApiError | undefined, retryAfter: str
     }
     case 422:
       if (error?.code === 'idempotency_key_reused') {
+        // A create names what the first call made: a retry with another text must not make it a second time unseen.
+        const next = error.resource_id
+          ? ` The first call with it made the item with id ${error.resource_id}. Look at it (get_issue for an issue, list_comments for a comment, list_labels for a label) before you do anything else: a new key makes a second one.`
+          : ' Make a new key for this one.';
         return new ThrustqError(
-          `Nothing was changed: this idempotency_key was already used for a different call. Make a new key for this one.${requestId}`,
+          `Nothing was changed: this idempotency_key was already used for a different call.${next}${requestId}`,
           status,
         );
       }

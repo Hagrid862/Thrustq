@@ -687,26 +687,34 @@ describe('read tools', () => {
 describe('get_issue with long texts', () => {
   const long = `${'a'.repeat(29_999)}😀${'b'.repeat(40_000)}`;
 
-  it('reads a long description in parts, and gives its version with the last one only', async () => {
-    const { client } = await start(
-      api('read', (request) =>
-        path(request) === '/api/issues/WEB-42'
-          ? {
-              body: {
-                ...issueFull({ description: long }),
-                comments: { items: [], next_cursor: null },
-                activity: { items: [], next_cursor: null },
-              },
-            }
-          : undefined,
-      ),
+  /** `GET /api/issues/WEB-42` with the description and version `current` answers now. */
+  const longIssue = (current: () => { description: string; description_version: number }) =>
+    api('read', (request) =>
+      path(request) === '/api/issues/WEB-42'
+        ? {
+            body: {
+              ...issueFull(current()),
+              comments: { items: [], next_cursor: null },
+              activity: { items: [], next_cursor: null },
+            },
+          }
+        : undefined,
     );
+
+  it('reads a long description in parts, and gives the version to update with the last one only', async () => {
+    const { client } = await start(longIssue(() => ({ description: long, description_version: 3 })));
     const parts: string[] = [];
     let offset: number | null = 0;
+    let ofVersion: number | undefined;
     while (offset !== null) {
       const data: ReturnType<typeof dataOf> = dataOf(
-        await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42', description_offset: offset } }),
+        await client.callTool({
+          name: 'get_issue',
+          arguments: { issue: 'WEB-42', description_offset: offset, description_version: ofVersion },
+        }),
       );
+      ofVersion = data.description_part.of_version;
+      expect(ofVersion).toBe(3);
       expect(data.description.length).toBeLessThanOrEqual(30_000);
       expect(data.description_part.total_length).toBe(long.length);
       parts.push(data.description);
@@ -715,6 +723,25 @@ describe('get_issue with long texts', () => {
     }
     expect(parts.join('')).toBe(long);
     expect(parts.length).toBe(3);
+  });
+
+  it('refuses to join parts of a description that changed in between', async () => {
+    let current = { description: long, description_version: 3 };
+    const { client } = await start(longIssue(() => current));
+    const first = dataOf(await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } }));
+    current = { description: `edited ${long}`, description_version: 4 };
+    const next = { issue: 'WEB-42', description_offset: first.description_part.next_offset };
+
+    const unversioned = await client.callTool({ name: 'get_issue', arguments: next });
+    expect(unversioned.isError).toBe(true);
+    expect(textOf(unversioned)).toContain('needs description_version');
+    const stale = await client.callTool({
+      name: 'get_issue',
+      arguments: { ...next, description_version: first.description_part.of_version },
+    });
+    expect(stale.isError).toBe(true);
+    expect(textOf(stale)).toMatch(/now at version 4.*without description_offset/);
+    expect(textOf(stale)).not.toContain('edited');
   });
 
   it('takes a shorter page of comments that are too long together, and cuts one that is too long alone', async () => {
@@ -1055,6 +1082,56 @@ describe('write tools', () => {
     expect(textOf(wrong)).toMatch(/another team/);
     const listed = await client.listTools();
     expect(listed.tools.find((tool) => tool.name === 'update_issue')?.description).toMatch(/cycle_id/);
+  });
+
+  it('names what the first call made when a create comes back with other text', async () => {
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'POST'
+          ? {
+              status: 422,
+              body: {
+                code: 'idempotency_key_reused',
+                message: 'Used already',
+                resource_id: ids.comment,
+                requestId: 'r7',
+              },
+            }
+          : undefined,
+      ),
+    );
+    const result = await client.callTool({
+      name: 'add_comment',
+      arguments: { issue: 'WEB-42', body: 'Hi again', idempotency_key: 'k' },
+    });
+    expect(textOf(result)).toContain(`made the item with id ${ids.comment}`);
+    expect(textOf(result)).toMatch(/a new key makes a second one/);
+    expect(textOf(result)).not.toContain('Make a new key');
+  });
+
+  it('says which fields were changed when an update failed with a server error', async () => {
+    let failedField: string | undefined = 'priority';
+    const { client } = await start(
+      api('read_write', (request) =>
+        request.method === 'PATCH'
+          ? {
+              status: 500,
+              body: {
+                code: 'internal_error',
+                message: 'Internal server error',
+                applied_fields: ['title'],
+                ...(failedField ? { failed_field: failedField } : {}),
+                requestId: 'r9',
+              },
+            }
+          : undefined,
+      ),
+    );
+    const call = { name: 'update_issue', arguments: { issue: 'WEB-42', title: 'New', priority: 'low' } };
+    expect(textOf(await client.callTool(call))).toMatch(/Changed before this: title\. priority failed/);
+    failedField = undefined;
+    const atTheEnd = textOf(await client.callTool(call));
+    expect(atTheEnd).toMatch(/HTTP 500.*Changed before this: title\.$/);
   });
 
   it('says nothing was changed when an idempotency key was used for a different call', async () => {

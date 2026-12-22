@@ -53,7 +53,9 @@ export function textPart(text: string, offset: number) {
 
 /**
  * A description, or the part of it that fits. `description_version` comes with a whole description and with its last
- * part only: an agent that has read just the start of a long text has no version to overwrite it with.
+ * part only: an agent that has read just the start of a long text has no version to overwrite it with. Every part says
+ * which version it is of (`of_version`), and `get_issue` reads a later one only for that same version, so parts of two
+ * texts are never joined.
  */
 function describeText(issue: Issue, offset: number) {
   const part = textPart(issue.description, offset);
@@ -66,7 +68,8 @@ function describeText(issue: Issue, offset: number) {
       offset,
       next_offset: part.next_offset,
       total_length: issue.description.length,
-      note: 'Only a part of the description. Read the others with get_issue and description_offset, and join all of them before you send a description to update_issue.',
+      of_version: issue.description_version,
+      note: 'Only a part of the description. Read the others with get_issue, passing next_offset as description_offset and of_version as description_version, and join all of them before you send a description to update_issue.',
     },
   };
 }

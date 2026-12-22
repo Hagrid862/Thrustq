@@ -53,7 +53,7 @@ export class IdempotencyKeyReusedException extends HttpException {
 /** The header of an answer whose write was not run now: it is the stored result of an earlier request. */
 export const REPLAYED_HEADER = 'Idempotent-Replayed';
 
-/** What a refused write says besides its error: whether the refusal was a stored one, and how far a `PATCH` got. */
+/** What a refused or failed write says besides its error: whether it was a stored refusal, and how far a `PATCH` got. */
 export interface RefusedWrite {
   readonly replayed?: boolean;
   readonly applied_fields?: string[];

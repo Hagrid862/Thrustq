@@ -9,7 +9,17 @@ import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp, openApiDocument } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
-import { comment, issue, issueAlias, label, teamMember, workspaceCounter } from '../database/schema.js';
+import {
+  assignmentMarker,
+  comment,
+  issue,
+  issueAlias,
+  issueLabel,
+  issueRelation,
+  label,
+  teamMember,
+  workspaceCounter,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createComment,
@@ -259,6 +269,84 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull', () => {
       const owners = await pullChanges(owner(), before);
       expect(ids(owners)).toEqual(expect.arrayContaining([`upsert issue ${moving.id}`, `upsert comment ${note.id}`]));
       expect(owners.changes.find((entry) => entry.id === moving.id)).toMatchObject({ row: { project_id: hidden.id } });
+    });
+
+    /** What `inTeam` holds, and the cursor to send next. */
+    async function syncedInTeam() {
+      const answer = await pullChanges(inTeam(), null);
+      return {
+        cursor: answer.cursor,
+        held: { teams: answer.bootstrap.teams, projects: answer.bootstrap.projects },
+        ids: new Set(answer.changes.map((entry) => entry.id)),
+      };
+    }
+
+    it('sends a delete for every row removed while its issue was in a project the person cannot see', async () => {
+      const hidden = await createProject(database.db, { teamId: fixture.team.id, access: 'private' });
+      const shown = fixture.public.project.id;
+      const [moving, other, tag] = [uuid7(), uuid7(), uuid7()];
+      const note = uuid7();
+      await push(owner(), 'issue.create', { id: moving, project_id: shown, title: 'Out and back' });
+      await push(owner(), 'issue.create', { id: other, project_id: shown, title: 'Stays' });
+      await push(owner(), 'label.create', { id: tag, name: `away ${tag}`, color: 'red' });
+      await push(owner(), 'issue.add_label', { issue_id: moving, label_id: tag });
+      await push(owner(), 'comment.create', { id: note, issue_id: moving, body: 'Removed while away' });
+      await push(owner(), 'issue_relation.add', { issue_id: moving, related_issue_id: other, type: 'blocks' });
+      await push(owner(), 'issue.set_assignee', { issue_id: moving, assignee_id: inTeam() });
+      const [labelRow] = await database.db.select().from(issueLabel).where(eq(issueLabel.issueId, moving));
+      const [relation] = await database.db.select().from(issueRelation).where(eq(issueRelation.issueId, moving));
+      const [marker] = await database.db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, moving));
+      if (!labelRow || !relation || !marker) throw new Error('the rows were not made');
+      const before = await syncedInTeam();
+      for (const id of [note, labelRow.id, relation.id, marker.id]) expect(before.ids).toContain(id);
+
+      // Away (the move itself unassigns the person, who can't see the target), stripped, and back.
+      await push(owner(), 'issue.move', { issue_id: moving, project_id: hidden.id });
+      await push(owner(), 'comment.delete', { comment_id: note });
+      await push(owner(), 'issue.remove_label', { issue_id: moving, label_id: tag });
+      await push(owner(), 'issue_relation.remove', { issue_id: moving, related_issue_id: other, type: 'blocks' });
+      // Made and removed out of sight: the person never had it, so its id is never sent.
+      const unseen = uuid7();
+      await push(owner(), 'comment.create', { id: unseen, issue_id: moving, body: 'Never seen' });
+      await push(owner(), 'comment.delete', { comment_id: unseen });
+      await push(owner(), 'issue.move', { issue_id: moving, project_id: shown });
+
+      const answer = await pullChanges(inTeam(), before.cursor, before.held);
+      expect(ids(answer)).toEqual(
+        expect.arrayContaining([
+          `upsert issue ${moving}`,
+          `delete comment ${note}`,
+          `delete issue_label ${labelRow.id}`,
+          `delete issue_relation ${relation.id}`,
+          `delete assignment_marker ${marker.id}`,
+        ]),
+      );
+      expect(answer.changes.filter((entry) => entry.id === unseen)).toEqual([]);
+      expect(JSON.stringify(answer)).not.toContain(hidden.id);
+    });
+
+    it('sends the creator a delete for a view shared with a team they left before pulling the share', async () => {
+      const team = await createTeam(database.db, { workspaceId: workspaceId() });
+      const membership = await createTeamMember(database.db, { teamId: team.id, userId: inTeam() });
+      await record('team', team.id);
+      await record('team_member', membership.id);
+      const view = uuid7();
+      await push(inTeam(), 'saved_view.create', {
+        id: view,
+        name: 'Mine, then shared',
+        scope: 'team',
+        team_id: team.id,
+        filters: {},
+        layout: 'list',
+      });
+      const before = await syncedInTeam();
+      expect(before.ids).toContain(view);
+
+      await push(inTeam(), 'saved_view.set_sharing', { saved_view_id: view, team_id: team.id });
+      await push(owner(), 'team_member.remove', { team_id: team.id, user_id: inTeam() });
+
+      const answer = await pullChanges(inTeam(), before.cursor, before.held);
+      expect(ids(answer)).toContain(`delete saved_view ${view}`);
     });
 
     it('filters by visibility now, not when the change was written', async () => {

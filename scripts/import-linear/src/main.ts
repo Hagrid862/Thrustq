@@ -67,7 +67,8 @@ export function mappingWarnings(mappingKeys: readonly string[], data: LinearData
     names.add(team.key.toLowerCase());
     names.add(team.name.toLowerCase());
   }
-  for (const issue of data.issues) if (issue.project) names.add(issue.project.toLowerCase());
+  // Of every issue Linear listed: a project whose issues are all in the trash or unreadable is not a typo.
+  for (const project of data.projects) names.add(project.toLowerCase());
   return mappingKeys
     .filter((key) => !names.has(key.toLowerCase()))
     .map((key) => `warning: the mapping has "${key}", but no Linear team or project with issues is called that`);
@@ -136,7 +137,7 @@ export async function main(
     if (values.verify) {
       const result = await runVerify(await prepare(source, options, deps), sample);
       for (const line of formatVerify(result)) write(clean(line));
-      for (const line of formatUnreadable('Linear', data.unreadable)) write(clean(line));
+      for (const line of formatUnreadable('Linear', [...data.unreadable, ...result.leftOut])) write(clean(line));
       return result.mismatches.length === 0 && data.unreadable.length === 0 ? 0 : 1;
     }
     const report = await runImport(source, options, deps);
@@ -145,7 +146,7 @@ export async function main(
       write(clean('Linear data Thrustq has no place for (kept in the description header where it says so):'));
       for (const line of notes) write(clean(line));
     }
-    for (const line of formatUnreadable('Linear', data.unreadable)) write(clean(line));
+    for (const line of formatUnreadable('Linear', [...data.unreadable, ...report.leftOut])) write(clean(line));
     return hasFailed(report) || data.unreadable.length > 0 ? 1 : 0;
   } catch (error) {
     if (error instanceof PreflightError || error instanceof FatalError) {

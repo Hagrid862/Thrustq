@@ -410,6 +410,35 @@ function plainText(node: AdfNode): string {
   return parts.join('');
 }
 
+/**
+ * The text of a code block. It holds only text, so whatever else a broken one has keeps its lines: a node that is on a
+ * line of its own (`OWN_LINE`), at any depth, and a hard break. A loop: no depth is too deep.
+ */
+function codeText(block: AdfNode): string {
+  const parts: string[] = [];
+  let ended = true;
+  let apart = false;
+  // What is still to be written, the last first; null is the end of a node on a line of its own.
+  const open: (AdfNode | null)[] = [...childrenOf(block)].reverse();
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    if (next === null || OWN_LINE.has(next.type)) apart = true;
+    if (next === null) continue;
+    if (OWN_LINE.has(next.type)) open.push(null);
+    const children = typeof next.text === 'string' ? [] : childrenOf(next);
+    if (children.length > 0) {
+      for (let index = children.length - 1; index >= 0; index -= 1) open.push(children[index] as AdfNode);
+      continue;
+    }
+    const own = next.type === 'hardBreak' ? '\n' : plainText(next);
+    if (own === '') continue;
+    if (apart && !ended) parts.push('\n');
+    apart = false;
+    ended = own.endsWith('\n');
+    parts.push(own);
+  }
+  return parts.join('');
+}
+
 function mediaNote(node: AdfNode, ctx: Context): string {
   if (attr(node, 'type') === 'external') {
     const href = safeHref(attr(node, 'url'));
@@ -949,14 +978,7 @@ function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
     case 'decisionList':
       return listOf(node, depth, ctx);
     case 'codeBlock': {
-      const lines = childrenOf(node);
-      const text = lines
-        .map((child, index) => {
-          const own = typeof child.text === 'string' ? child.text : plainText(child);
-          const before = lines[index - 1];
-          return before !== undefined && (OWN_LINE.has(before.type) || OWN_LINE.has(child.type)) ? `\n${own}` : own;
-        })
-        .join('')
+      const text = codeText(node)
         .replace(CONTROL, '')
         // The look-behind: without it a long run of empty lines inside the code is read again from each of them.
         .replace(/(?<!\n)\n+$/, '');

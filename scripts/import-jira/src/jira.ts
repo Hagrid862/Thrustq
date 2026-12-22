@@ -1,4 +1,4 @@
-import { leaveOutSubIssues, PreflightError, type Unreadable } from '../../import-core/src/index.ts';
+import { PreflightError, type Unreadable } from '../../import-core/src/index.ts';
 
 // Reads a Jira Cloud site through its REST API v3 (https://<site>.atlassian.net/rest/api/3) with the email and an API
 // token of a person. Both are held here and nowhere else, go only into the `Authorization` header, and are scrubbed from
@@ -357,6 +357,13 @@ function toLinks(value: unknown): JiraIssue['links'] {
   return links;
 }
 
+/** The parent of a sub-task as the search answers it: the link Thrustq would keep (`parentKeyOf`). */
+function subtaskParent(raw: Record<string, unknown>): string | null {
+  const f = isRecord(raw.fields) ? raw.fields : {};
+  const subtask = isRecord(f.issuetype) && f.issuetype.subtask === true;
+  return subtask && isRecord(f.parent) ? orNull(f.parent.key) : null;
+}
+
 function toIssue(
   raw: Record<string, unknown>,
   fields: CustomFields,
@@ -518,7 +525,8 @@ export async function readJira(client: JiraClient, baseUrl: string, scope: JiraS
       const key = orNull(raw.key);
       if (key === null) {
         const id = text(raw.id) || 'unknown';
-        unreadable.push({ ref: `an issue with no key (id ${id})`, message: 'Jira gave no key' });
+        const parentRef = subtaskParent(raw);
+        unreadable.push({ ref: `an issue with no key (id ${id})`, message: 'Jira gave no key', parentRef });
         continue;
       }
       if (seen.has(key)) continue;
@@ -531,7 +539,7 @@ export async function readJira(client: JiraClient, baseUrl: string, scope: JiraS
       } catch (error) {
         // A refused token or a rate limit that did not end says nothing about this issue.
         if (!(error instanceof JiraError) || error.status === 401 || error.status === 429) throw error;
-        unreadable.push({ ref: key, message: error.message });
+        unreadable.push({ ref: key, message: error.message, parentRef: subtaskParent(raw) });
       }
     }
     const next = orNull(page.nextPageToken);
@@ -540,15 +548,11 @@ export async function readJira(client: JiraClient, baseUrl: string, scope: JiraS
     if (token !== null) tokens.add(token);
   } while (token !== null);
 
-  const kept = leaveOutSubIssues(issues, unreadable, (issue) => ({
-    ref: issue.key,
-    parentRef: issue.issueType.subtask ? (issue.parent?.key ?? null) : null,
-  }));
-  kept.sort(
+  issues.sort(
     (a, b) =>
       jiraTime(a.createdAt) - jiraTime(b.createdAt) ||
       issueNumber(a.key) - issueNumber(b.key) ||
       a.key.localeCompare(b.key),
   );
-  return { site, projects, issues: kept, unreadable };
+  return { site, projects, issues, unreadable };
 }

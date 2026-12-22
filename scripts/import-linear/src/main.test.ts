@@ -172,6 +172,37 @@ describe('a bad token or mapping', () => {
   });
 });
 
+describe('what the preflight asks of the token', () => {
+  it.each(['--dry-run', '--verify'])('lets a token that can only read %s', async (flag) => {
+    const thrustq = new FakeThrustq();
+    thrustq.tokenScope = 'read';
+    linear.requests.length = 0;
+    const { text } = await run([flag, '--mapping', mapping], thrustq);
+    expect(text).not.toContain('can only read');
+    expect(linear.requests).not.toEqual([]);
+  });
+});
+
+describe('a project whose issues are all in the trash', () => {
+  it('is not called a typo of the mapping', async () => {
+    const linearFetch: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      if (!String(init?.body).includes('"operationName":"Issues"')) return response;
+      const answer = (await response.json()) as { data: { issues: { nodes: { trashed: boolean }[] } } };
+      for (const node of answer.data.issues.nodes) node.trashed = true;
+      return new Response(JSON.stringify(answer), { status: 200 });
+    };
+    const output: string[] = [];
+    await main(['--dry-run', '--mapping', mapping], env(), (line) => output.push(line), {
+      fetch: new FakeThrustq().fetch,
+      linearFetch,
+      sleep: async () => {},
+    });
+    expect(output.join('\n')).toContain('Linear: 0 issues');
+    expect(output.join('\n')).not.toContain('warning: the mapping has');
+  });
+});
+
 describe('an issue that cannot be read', () => {
   it('is listed at the end of a run and of a verify, which then fail', async () => {
     const linearFetch: typeof fetch = async (input, init) =>

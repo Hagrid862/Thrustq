@@ -1,3 +1,5 @@
+import type { Linked } from './structure.ts';
+
 // The issues a source could not be read in full. Such an issue is left out, never made half: a later run does not
 // change an issue that is already there, so it would stay wrong. A run that can read it then makes it whole.
 
@@ -6,26 +8,16 @@ export interface Unreadable {
   readonly ref: string;
   /** What the source answered. */
   readonly message: string;
+  /** The parent the source has for it, when that much could be read. */
+  readonly parentRef?: string | null;
 }
 
 /**
- * Leaves out, and adds to `unreadable`, the sub-issues of an issue that was left out: made without it they would be
- * top-level, and a later run does not move an issue. One that has sub-issues of its own is top-level anyway and stays.
+ * The issues that were left out, for `planStructure` and next to those that were read: an issue with a sub-issue is
+ * top-level, whether that sub-issue could be read or not.
  */
-export function leaveOutSubIssues<T>(
-  issues: readonly T[],
-  unreadable: Unreadable[],
-  link: (issue: T) => { readonly ref: string; readonly parentRef: string | null },
-): T[] {
-  const out = new Set(unreadable.map((entry) => entry.ref));
-  const parents = new Set(issues.map((issue) => link(issue).parentRef));
-  return issues.filter((issue) => {
-    const { ref, parentRef } = link(issue);
-    if (parentRef === null || !out.has(parentRef) || parents.has(ref)) return true;
-    unreadable.push({ ref, message: `left out with its parent ${parentRef}` });
-    return false;
-  });
-}
+export const unreadableLinks = (unreadable: readonly Unreadable[]): Linked[] =>
+  unreadable.map(({ ref, parentRef }) => ({ ref, parentRef: parentRef ?? null }));
 
 /** The lines for the end of a report or a verify; none when everything was read. */
 export function formatUnreadable(source: string, unreadable: readonly Unreadable[]): string[] {

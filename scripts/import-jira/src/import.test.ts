@@ -295,3 +295,15 @@ describe('what changes in Jira between runs', () => {
     );
   });
 });
+
+describe('a site whose sub-tasks have sub-tasks', () => {
+  it('keeps one top-level when its only sub-task cannot be read', async () => {
+    const data = await readFixtures(jira.url, credentials);
+    // PLAT-3 is a sub-task of PLAT-2; give it one of its own, which is the one that fails.
+    const unreadable = [{ ref: 'PLAT-99', message: 'no', parentRef: 'PLAT-3' }];
+    const { source } = jiraSource({ ...data, unreadable }, MAPPING);
+    expect(source.issues.find((issue) => issue.ref === 'PLAT-3')?.parentRef).toBeNull();
+    expect(source.droppedLinks).toContain('PLAT-3');
+    expect(source.droppedLinks).not.toContain('PLAT-99');
+  });
+});

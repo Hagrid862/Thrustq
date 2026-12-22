@@ -170,7 +170,7 @@ export interface JiraSource {
 
 /** The Jira issues of `data` as an `ImportSource`. The scope of the keys is the site (its host). */
 export function jiraSource(data: JiraData, mapping: Mapping): JiraSource {
-  const plan = buildPlan(data.issues, mapping);
+  const plan = buildPlan(data.issues, mapping, data.unreadable);
   const counts = countJira(data);
   const { baseUrl, host } = data.site;
   const source: ImportSource = {
@@ -180,6 +180,7 @@ export function jiraSource(data: JiraData, mapping: Mapping): JiraSource {
     summary: `Jira: ${plural(counts.issues, 'issue')} in ${plural(counts.projects, 'project')} (${counts.open} open, ${counts.done} done, ${counts.canceled} canceled), ${plural(counts.comments, 'comment')}`,
     issues: plan.issues.map(toCoreIssue),
     droppedLinks: plan.droppedLinks,
+    unreadableRefs: new Set(data.unreadable.map((entry) => entry.ref)),
     labelOf: (ref) => ref,
     refOfHeader: (description) => parseHeader(description, baseUrl),
   };

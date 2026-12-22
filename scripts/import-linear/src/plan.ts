@@ -12,6 +12,8 @@ import {
   planStructure,
   TEXT_MAX,
   TITLE_MAX,
+  type Unreadable,
+  unreadableLinks,
 } from '../../import-core/src/index.ts';
 import type { LinearComment, LinearIssue, LinearLabel, LinearRelation, RelationType } from './linear.ts';
 
@@ -203,11 +205,17 @@ export function projectKeyOf(issue: Pick<LinearIssue, 'project' | 'team'>, mappi
  * the parent stays in its header, where the full chain is. A parent that is not among the issues (another team that was
  * not asked for) is named in the header too.
  */
-export function buildPlan(issues: readonly LinearIssue[], mapping: Mapping): Plan {
-  const known = new Set(issues.map((issue) => issue.identifier));
-  const structure = planStructure(
-    issues.map((issue) => ({ ref: issue.identifier, parentRef: issue.parentIdentifier })),
-  );
+export function buildPlan(
+  issues: readonly LinearIssue[],
+  mapping: Mapping,
+  unreadable: readonly Unreadable[] = [],
+): Plan {
+  const left = unreadableLinks(unreadable);
+  const known = new Set([...issues.map((issue) => issue.identifier), ...left.map((link) => link.ref)]);
+  const structure = planStructure([
+    ...issues.map((issue) => ({ ref: issue.identifier, parentRef: issue.parentIdentifier })),
+    ...left,
+  ]);
   const planned = new Map<string, PlannedIssue>();
   for (const issue of issues) {
     const ref = issue.identifier;
@@ -230,6 +238,6 @@ export function buildPlan(issues: readonly LinearIssue[], mapping: Mapping): Pla
   }
   return {
     issues: structure.order.map((ref) => planned.get(ref)).filter((entry) => entry !== undefined),
-    droppedLinks: [...structure.dropped],
+    droppedLinks: structure.dropped.filter((ref) => planned.has(ref)),
   };
 }

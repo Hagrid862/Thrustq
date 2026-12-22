@@ -157,7 +157,7 @@ export async function main(
     if (values.verify) {
       const result = await runVerify(await prepare(source, options, deps), sample);
       for (const line of formatVerify(result)) write(clean(line));
-      for (const line of formatUnreadable('Jira', data.unreadable)) write(clean(line));
+      for (const line of formatUnreadable('Jira', [...data.unreadable, ...result.leftOut])) write(clean(line));
       return result.mismatches.length === 0 && data.unreadable.length === 0 ? 0 : 1;
     }
     const report = await runImport(source, options, deps);
@@ -166,7 +166,7 @@ export async function main(
       write(clean('Jira data Thrustq has no place for (kept in the description header where it says so):'));
       for (const line of notes) write(clean(line));
     }
-    for (const line of formatUnreadable('Jira', data.unreadable)) write(clean(line));
+    for (const line of formatUnreadable('Jira', [...data.unreadable, ...report.leftOut])) write(clean(line));
     return hasFailed(report) || data.unreadable.length > 0 ? 1 : 0;
   } catch (error) {
     if (error instanceof PreflightError || error instanceof FatalError) {

@@ -1,7 +1,8 @@
 import { planRelations, RELATION_WORDS } from './relations.ts';
-import { type Context, hasRelation, loadExisting } from './run.ts';
+import { type Context, hasRelation, leftWithParent, loadExisting } from './run.ts';
 import { isCommentOf, type PlannedIssue } from './source.ts';
 import { clip, LABEL_NAME_MAX } from './text.ts';
+import type { Unreadable } from './unreadable.ts';
 
 // `verify`: reads the workspace (a read token is enough) and compares every issue of the scope with what the plan says
 // it should be: title, description, status, priority, labels, parent, comments and relations. It is how the owner checks
@@ -20,6 +21,8 @@ export interface VerifyResult {
   readonly source: string;
   readonly checked: number;
   readonly mismatches: readonly Mismatch[];
+  /** Sub-issues that no run could make yet (`leftWithParent`): they are not checked, and not a difference. */
+  readonly leftOut: readonly Unreadable[];
   /** Evenly spaced issues that have a parent or sub-issues, as lines to read by hand. */
   readonly sample: readonly string[];
 }
@@ -29,12 +32,15 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
   const existing = await loadExisting(context);
   const mismatches: Mismatch[] = [];
   const lines: { line: string; structural: boolean }[] = [];
+  const leftOut: Unreadable[] = [];
   const bad = (ref: string, problem: string) => mismatches.push({ ref, issue: source.labelOf(ref), problem });
 
   for (const planned of context.scope) {
     const found = existing.get(planned.ref);
     if (!found) {
-      bad(planned.ref, 'is not in Thrustq');
+      const without = leftWithParent(source, planned, existing);
+      if (without) leftOut.push(without);
+      else bad(planned.ref, 'is not in Thrustq');
       continue;
     }
     const { detail } = found;
@@ -101,7 +107,7 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
     { length: Math.min(sampleSize, pool.length) },
     (_, index) => pool[Math.floor(index * step)]?.line ?? '',
   );
-  return { source: source.name, checked: context.scope.length, mismatches, sample };
+  return { source: source.name, checked: context.scope.length - leftOut.length, mismatches, leftOut, sample };
 }
 
 function describeSample(

@@ -167,6 +167,8 @@ const nodeAt = (answer: Answer, identifier: string): number =>
 const failField = (answer: Answer, identifier: string, field: string): Answer => {
   const index = nodeAt(answer, identifier);
   if (index < 0) return answer;
+  // Only for a field that may be null: the others take `data` with them (`fake.fail`).
+  Object.assign(answer.data.issues.nodes[index] ?? {}, { [field]: null });
   return { ...answer, errors: [{ message: 'Entity not found', path: ['issues', 'nodes', index, field] }] };
 };
 const refs = (entries: readonly { ref: string }[]) => entries.map((entry) => entry.ref);
@@ -206,15 +208,55 @@ describe('what cannot be read', () => {
     expect(data.unreadable).toEqual([]);
   });
 
-  it('leaves out an issue with a field that stays unreadable, with its sub-issues, and reads the rest', async () => {
+  it('leaves out an issue with a field that stays unreadable, keeping its parent, and reads the rest', async () => {
     const { client: reader, sent } = altered('Issues', (answer) => failField(answer, 'ENG-1', 'cycle'));
     const data = await readLinear(reader, null);
-    expect(refs(data.unreadable)).toEqual(['ENG-1', 'ENG-2', 'ENG-3']);
-    expect(data.unreadable[0]?.message).toMatch(/^Entity not found \(at issues\.nodes\.\d+\.cycle\)$/);
-    expect(data.unreadable[1]?.message).toBe('left out with its parent ENG-1');
-    expect(data.issues).toHaveLength(6);
+    expect(data.unreadable).toEqual([
+      {
+        ref: 'ENG-1',
+        message: expect.stringMatching(/^Entity not found \(at issues\.nodes\.\d+\.cycle\)$/),
+        parentRef: null,
+      },
+    ]);
+    // Its sub-issues are read: whether they can be made depends on what is in Thrustq.
+    expect(data.issues).toHaveLength(8);
     // The page with the error was asked for three times, the other one once.
     expect(sent).toHaveLength(4);
+  });
+
+  it.each(['comments', 'labels', 'relations', 'inverseRelations', 'state', 'team'])(
+    'finds the one issue whose %s, never null, takes the whole page with it',
+    async (field) => {
+      fake.requests.length = 0;
+      fake.fail('ENG-6', field);
+      try {
+        const data = await readLinear(client(), null);
+        expect(data.unreadable).toEqual([
+          { ref: 'ENG-6', message: `Entity not found (at issue.${field})`, parentRef: 'ENG-5' },
+        ]);
+        expect(data.issues).toHaveLength(8);
+        // The page it was not on was not asked for one by one.
+        const asked = fake.requests.filter((request) => request.operationName === 'IssueOne');
+        expect(asked.length).toBeLessThan(9);
+        expect(asked.map((request) => request.variables.id)).toContain('ENG-6');
+      } finally {
+        fake.heal();
+      }
+    },
+  );
+
+  it.each([401, 403])('stops when a later read is refused with %i, instead of leaving issues out', async (status) => {
+    const { client: reader } = altered('IssueMore_comments', () => new Response('{}', { status }));
+    await expect(readLinear(reader, null)).rejects.toThrow(new RegExp(String(status)));
+  });
+
+  it('does not take a later read that has an error for a whole one', async () => {
+    const { client: reader } = altered('IssueMore_comments', (answer) => ({
+      ...answer,
+      errors: [{ message: 'Entity not found', path: ['issue', 'comments', 'nodes', 0, 'user'] }],
+    }));
+    const data = await readLinear(reader, null);
+    expect(refs(data.unreadable)).toEqual(['ENG-4']);
   });
 
   it('reports a node that is not there', async () => {

@@ -593,4 +593,13 @@ describe('a broken document', () => {
     expect(adfToMarkdown(doc({ type: 'heading', content: two })).markdown).toBe('# foo bar');
     expect(adfToMarkdown(doc({ type: 'codeBlock', content: two })).markdown).toBe('```\nfoo\nbar\n```');
   });
+
+  it('keeps the lines of a code block apart, however they are wrapped', () => {
+    const code = (...content: unknown[]) => adfToMarkdown(doc({ type: 'codeBlock', content })).markdown;
+    const wrapped = (value: string) => ({ type: 'mystery', content: [paragraph(value)] });
+    expect(code(text('a'), wrapped('b'), text('c'))).toBe('```\na\nb\nc\n```');
+    expect(code(wrapped('a'), wrapped('b'))).toBe('```\na\nb\n```');
+    expect(code(text('a'), { type: 'hardBreak' }, text('b'))).toBe('```\na\nb\n```');
+    expect(code({ type: 'mystery', content: [text('a'), { type: 'hardBreak' }, text('b')] })).toBe('```\na\nb\n```');
+  });
 });

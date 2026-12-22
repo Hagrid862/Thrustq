@@ -131,7 +131,7 @@ export interface LinearSource {
 
 /** The Linear issues of `data` as an `ImportSource`. The scope of the keys is the workspace (its url key). */
 export function linearSource(data: LinearData, mapping: Mapping): LinearSource {
-  const plan = buildPlan(data.issues, mapping);
+  const plan = buildPlan(data.issues, mapping, data.unreadable);
   const counts = countLinear(data);
   const { urlKey } = data.organization;
   const source: ImportSource = {
@@ -141,6 +141,7 @@ export function linearSource(data: LinearData, mapping: Mapping): LinearSource {
     summary: `Linear: ${plural(counts.issues, 'issue')} in ${plural(counts.teams, 'team')} (${counts.open} open, ${counts.completed} completed, ${counts.canceled} canceled; ${counts.archived} archived), ${plural(counts.comments, 'comment')}`,
     issues: plan.issues.map(toCoreIssue),
     droppedLinks: plan.droppedLinks,
+    unreadableRefs: new Set(data.unreadable.map((entry) => entry.ref)),
     labelOf: (ref) => ref,
     refOfHeader: (description) => parseHeader(description, urlKey),
   };

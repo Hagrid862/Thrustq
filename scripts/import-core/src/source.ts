@@ -81,6 +81,11 @@ export interface ImportSource {
   readonly issues: readonly PlannedIssue[];
   /** Issues whose parent link Thrustq could not keep (`planStructure`). Only the count is reported. */
   readonly droppedLinks: readonly string[];
+  /**
+   * The refs of the issues that could not be read, so are not in `issues`. A sub-issue of one is made only when its
+   * parent is in Thrustq already: made without it, it would be top-level, and a later run does not move an issue.
+   */
+  readonly unreadableRefs?: ReadonlySet<string>;
   /** How a person knows an issue: `#42`. For the progress lines and the failure list. */
   labelOf(ref: string): string;
   /** The ref of the issue an imported description is the import of, when its header is one of this source and scope. */

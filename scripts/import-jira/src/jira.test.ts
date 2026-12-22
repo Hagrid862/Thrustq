@@ -320,17 +320,22 @@ const broken = () =>
 const refs = (entries: readonly { ref: string }[]) => entries.map((entry) => entry.ref);
 
 describe('the comments of the search', () => {
-  it('are not continued when their page does not start at the first: all are read from there', async () => {
+  it.each([
+    ['says how many there are', 5],
+    ['does not say how many there are', undefined],
+  ])('are all read from the first when their page starts later and %s', async (_name, total) => {
     const all = ['1', '2', '3', '4', '5'].map((id) => ({ id, created: `2026-11-0${id}T09:00:00.000+0000` }));
     const reader = altered(/search\/jql$|PLAT-2\/comment$/, async (response, url) => {
       if (url.pathname.endsWith('/comment')) {
         const from = Number(url.searchParams.get('startAt'));
-        return answer({ startAt: from, total: 5, comments: all.slice(from, from + 2) });
+        // The second page gives the last of the first again.
+        const pages = [all.slice(0, 2), all.slice(1, 3), all.slice(3)];
+        return answer({ startAt: from, total: 6, comments: pages[from / 2] ?? [] });
       }
       const page = (await response.json()) as { issues: { key: string; fields: { comment: unknown } }[] };
       const plat2 = page.issues.find((issue) => issue.key === 'PLAT-2');
       // The newest two, as if the search gave the last page of the comments.
-      if (plat2) plat2.fields.comment = { startAt: 3, maxResults: 2, total: 5, comments: all.slice(3) };
+      if (plat2) plat2.fields.comment = { startAt: 3, maxResults: 2, total, comments: all.slice(3) };
       return answer(page);
     });
     const data = await readJira(reader, fake.url, everything);
@@ -356,17 +361,20 @@ describe('what cannot be read', () => {
     expect(data.issues).toHaveLength(12);
   });
 
-  it('leaves out the sub-tasks of an issue that is left out', async () => {
-    const reader = altered(/search\/jql$|PLAT-2\/comment$/, async (response, url) => {
+  it.each([
+    ['PLAT-2', null, /PLAT-2\/comment$/],
+    ['PLAT-3', 'PLAT-2', /PLAT-3\/comment$/],
+  ])('keeps the parent of %s when it is left out', async (key, parentRef, route) => {
+    const reader = altered(new RegExp(`search/jql$|${route.source}`), async (response, url) => {
       if (url.pathname.endsWith('/comment')) return answer({}, 404);
       const page = (await response.json()) as { issues: { key: string; fields: { comment: { total: number } } }[] };
-      const plat2 = page.issues.find((issue) => issue.key === 'PLAT-2');
-      if (plat2) plat2.fields.comment.total = 10;
+      const found = page.issues.find((issue) => issue.key === key);
+      if (found) found.fields.comment.total = 10;
       return answer(page);
     });
     const data = await readJira(reader, fake.url, everything);
-    expect(refs(data.unreadable)).toEqual(['PLAT-2', 'PLAT-3']);
-    expect(data.issues).toHaveLength(11);
+    expect(data.unreadable).toEqual([{ ref: key, message: expect.stringContaining(`${key}/comment`), parentRef }]);
+    expect(data.issues).toHaveLength(12);
   });
 
   it('reports an issue of the search that has no key', async () => {

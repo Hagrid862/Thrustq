@@ -1,4 +1,4 @@
-import { leaveOutSubIssues, PreflightError, type Unreadable } from '../../import-core/src/index.ts';
+import { PreflightError, type Unreadable } from '../../import-core/src/index.ts';
 
 // Reads a Linear workspace through its GraphQL API (https://api.linear.app/graphql) with a personal API key. The key is
 // held here and nowhere else, goes only into the `Authorization` header, and is scrubbed from every message this module
@@ -78,6 +78,8 @@ export interface LinearData {
   readonly unreadable: readonly Unreadable[];
   /** How many issues are in the trash, and are left out. */
   readonly trashed: number;
+  /** The name of every project that has an issue Linear listed: in the trash and unreadable ones too. */
+  readonly projects: readonly string[];
 }
 
 /** A failure of the Linear API, with what its answer says. Never carries a header or the key. */
@@ -101,7 +103,8 @@ export interface GraphQLProblem {
 }
 
 export interface GraphQLAnswer<T> {
-  readonly data: T;
+  /** Null when a field that may not be null could not be read: GraphQL then has nothing to put the rest in. */
+  readonly data: T | null;
   /** Fields that could not be read, after a few tries: `data` has null or nothing there. */
   readonly problems: readonly GraphQLProblem[];
 }
@@ -170,7 +173,8 @@ export class LinearClient {
     const { data, problems } = await this.request<T>(operationName, query, variables);
     const first = problems[0];
     if (first) throw new LinearError(200, `${operationName}: ${describeProblem(first)}`);
-    return data;
+    // With no errors, `request` answers only with data.
+    return data as T;
   }
 
   /**
@@ -219,7 +223,10 @@ export class LinearClient {
           (part): part is string | number => typeof part === 'string' || typeof part === 'number',
         ),
       }));
-      if (response.ok && !limited && !refused && isRecord(body?.data)) return { data: body.data as T, problems };
+      // `data: null` with a path for every error is one field of an answer, not a refusal of the request.
+      const nulled = body?.data === null && problems.length > 0 && problems.every((problem) => problem.path.length > 0);
+      if (response.ok && !limited && !refused && (nulled || isRecord(body?.data)))
+        return { data: body?.data as T | null, problems };
       const retryable = limited || response.status >= 500;
       if (!retryable || attempt >= MAX_ATTEMPTS) {
         const first = problems[0];
@@ -292,24 +299,32 @@ const WORKSPACE = `query Workspace($after: String) {
   teams(first: 100, after: $after) { nodes { key name } ${PAGE_INFO} }
 }`;
 
-const ISSUES = `query Issues($first: Int!, $after: String, $filter: IssueFilter) {
+const ISSUE_FIELDS = `id identifier title description url createdAt completedAt canceledAt archivedAt trashed dueDate priority estimate
+  state { name type }
+  team { key name }
+  project { name }
+  cycle { number name startsAt endsAt }
+  assignee { ${PERSON} }
+  creator { ${PERSON} }
+  parent { identifier }
+  labels(first: ${SMALL_FIRST}) { nodes { ${LABEL_FIELDS} } ${PAGE_INFO} }
+  relations(first: ${SMALL_FIRST}) { nodes { ${RELATION_FIELDS} } ${PAGE_INFO} }
+  inverseRelations(first: ${SMALL_FIRST}) { nodes { ${RELATION_FIELDS} } ${PAGE_INFO} }
+  comments(first: ${COMMENTS_FIRST}) { nodes { ${COMMENT_FIELDS} } ${PAGE_INFO} }`;
+
+const listOf = (operationName: string, fields: string): string =>
+  `query ${operationName}($first: Int!, $after: String, $filter: IssueFilter) {
   issues(first: $first, after: $after, filter: $filter, includeArchived: true, orderBy: createdAt) {
-    nodes {
-      id identifier title description url createdAt completedAt canceledAt archivedAt trashed dueDate priority estimate
-      state { name type }
-      team { key name }
-      project { name }
-      cycle { number name startsAt endsAt }
-      assignee { ${PERSON} }
-      creator { ${PERSON} }
-      parent { identifier }
-      labels(first: ${SMALL_FIRST}) { nodes { ${LABEL_FIELDS} } ${PAGE_INFO} }
-      relations(first: ${SMALL_FIRST}) { nodes { ${RELATION_FIELDS} } ${PAGE_INFO} }
-      inverseRelations(first: ${SMALL_FIRST}) { nodes { ${RELATION_FIELDS} } ${PAGE_INFO} }
-      comments(first: ${COMMENTS_FIRST}) { nodes { ${COMMENT_FIELDS} } ${PAGE_INFO} }
-    }
+    nodes { ${fields} }
     ${PAGE_INFO}
   }
+}`;
+
+const ISSUES = listOf('Issues', ISSUE_FIELDS);
+// For a page that answers with nothing: which issues it has, from fields that hardly fail, to then ask for one by one.
+const ISSUE_REFS = listOf('IssueRefs', 'id identifier trashed parent { identifier } project { name }');
+const ISSUE_ONE = `query IssueOne($id: String!) {
+  issue(id: $id) { ${ISSUE_FIELDS} }
 }`;
 
 /** The rest of one connection of one issue (`issue(id:)` takes the identifier too). `kind` is the name of the connection. */
@@ -447,6 +462,52 @@ function badIssues(problems: readonly GraphQLProblem[]): Map<number, string> {
   return bad;
 }
 
+/** One issue of a page of the list: what Linear answered for it, and why it could not be read, when it could not. */
+interface Entry {
+  readonly raw: Record<string, unknown>;
+  readonly problem?: string | undefined;
+}
+
+async function readOne(client: LinearClient, identifier: string, ref: Record<string, unknown>): Promise<Entry> {
+  try {
+    const { data, problems } = await client.request<{ issue?: unknown }>('IssueOne', ISSUE_ONE, { id: identifier });
+    const problem = problems[0];
+    if (!problem && isRecord(data?.issue)) return { raw: data.issue };
+    return { raw: ref, problem: problem ? describeProblem(problem) : 'the issue is not there any more' };
+  } catch (error) {
+    if (!(error instanceof LinearError) || error.fatal) throw error;
+    return { raw: ref, problem: error.message };
+  }
+}
+
+/**
+ * One page of the list. Most fields of an issue may not be null, so an error on one takes the whole answer with it
+ * (`data: null`): the issues of such a page are asked for one by one, which finds the ones that can't be read.
+ */
+async function readIssuePage(
+  client: LinearClient,
+  variables: Record<string, unknown>,
+): Promise<{ entries: Entry[]; page: Page }> {
+  const answer = await client.request<{ issues?: unknown }>('Issues', ISSUES, variables);
+  const bad = badIssues(answer.problems);
+  const whole = answer.data !== null;
+  const listed = whole ? answer : await client.request<{ issues?: unknown }>('IssueRefs', ISSUE_REFS, variables);
+  if (!whole) badIssues(listed.problems);
+  if (listed.data === null) throw new LinearError(200, `Issues: ${[...bad.values()][0]}`);
+  const connection = isRecord(listed.data.issues) ? listed.data.issues : {};
+  // Not `page.nodes`: the path of an error counts the nodes as they came, a null one too.
+  const nodes: unknown[] = Array.isArray(connection.nodes) ? connection.nodes : [];
+  const entries: Entry[] = [];
+  for (const [index, node] of nodes.entries()) {
+    const raw = isRecord(node) ? node : {};
+    const identifier = orNull(raw.identifier);
+    if (whole) entries.push({ raw, problem: bad.get(index) });
+    else if (identifier === null || raw.trashed === true) entries.push({ raw });
+    else entries.push(await readOne(client, identifier, raw));
+  }
+  return { entries, page: pageOf(connection) };
+}
+
 /** Every item of a connection the first page of an issue did not hold. */
 async function readMore(
   client: LinearClient,
@@ -516,31 +577,29 @@ export async function readLinear(client: LinearClient, teams: readonly string[] 
   const issues: LinearIssue[] = [];
   const unreadable: Unreadable[] = [];
   let trashed = 0;
+  const projects = new Set<string>();
   const seen = new Set<string>();
   after = null;
   do {
-    const answer: GraphQLAnswer<{ issues?: unknown }> = await client.request('Issues', ISSUES, {
+    const { entries, page }: { entries: Entry[]; page: Page } = await readIssuePage(client, {
       first: ISSUES_PAGE,
       after,
       filter,
     });
-    const badNodes = badIssues(answer.problems);
-    const connection = isRecord(answer.data.issues) ? answer.data.issues : {};
-    // Not `page.nodes`: the path of an error counts the nodes as they came, a null one too.
-    const nodes: unknown[] = Array.isArray(connection.nodes) ? connection.nodes : [];
-    for (const [index, node] of nodes.entries()) {
-      const raw = isRecord(node) ? node : {};
+    for (const { raw, problem } of entries) {
       const identifier = orNull(raw.identifier);
       if (identifier !== null && seen.has(identifier)) continue;
       if (identifier !== null) seen.add(identifier);
+      const project = isRecord(raw.project) ? orNull(raw.project.name) : null;
+      if (project !== null) projects.add(project);
       if (raw.trashed === true) {
         trashed++;
         continue;
       }
       const ref = identifier ?? `an issue with no identifier (id ${text(raw.id) || 'unknown'})`;
-      const problem = badNodes.get(index);
+      const parentRef = isRecord(raw.parent) ? orNull(raw.parent.identifier) : null;
       if (problem !== undefined || identifier === null) {
-        unreadable.push({ ref, message: problem ?? 'Linear gave no identifier' });
+        unreadable.push({ ref, message: problem ?? 'Linear gave no identifier', parentRef });
         continue;
       }
       try {
@@ -552,20 +611,15 @@ export async function readLinear(client: LinearClient, teams: readonly string[] 
         if (issue) issues.push(issue);
       } catch (error) {
         if (!(error instanceof LinearError) || error.fatal) throw error;
-        unreadable.push({ ref, message: error.message });
+        unreadable.push({ ref, message: error.message, parentRef });
       }
     }
-    const page = pageOf(connection);
     after = page.hasNext ? page.cursor : null;
   } while (after !== null);
 
-  const kept = leaveOutSubIssues(issues, unreadable, (issue) => ({
-    ref: issue.identifier,
-    parentRef: issue.parentIdentifier,
-  }));
-  kept.sort(
+  issues.sort(
     (a, b) =>
       a.createdAt.localeCompare(b.createdAt) || a.identifier.localeCompare(b.identifier, 'en', { numeric: true }),
   );
-  return { organization, teams: known, issues: kept, unreadable, trashed };
+  return { organization, teams: known, projects: [...projects], issues, unreadable, trashed };
 }

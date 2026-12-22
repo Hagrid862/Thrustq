@@ -56,7 +56,7 @@ The counts to check the dry run against: in Linear, the issue count of each team
 | State of type unstarted | Todo |
 | State of type started | In Progress; **In Review** when the state's name has "review" in it (`In Review`, `Code review`) |
 | State of type completed | Done |
-| State of type canceled (`Canceled`, `Duplicate`) | Canceled |
+| State of type canceled or duplicate (`Canceled`, `Duplicate`) | Canceled |
 | State of type triage | Backlog, and counted in the report ([open point](#open-points)) |
 | Priority 1, 2, 3, 4 | Urgent, High, Medium, Low |
 | Priority 0 (no priority) | No priority |
@@ -121,7 +121,7 @@ Linear nests sub-issues as deep as it likes. Thrustq has one level: an issue is 
 - `projects` maps a **Linear project (by name) or a Linear team (by key, then by name)**, any case, to the **name or prefix** of a Thrustq project. An issue goes by its Linear project if that is listed, else by its Linear team if that is listed.
 - Every other top-level issue goes to the **Triage** project of the team named in `triageTeam`.
 - A sub-issue is always in its parent's project.
-- The run **stops before writing anything** when the team or a project is not found, with all the problems in one message. Make them first, or point the file at the ones you have.
+- The run **stops before it reads Linear** when the team or a project is not found, with all the problems in one message. Make them first, or point the file at the ones you have. A Thrustq token that is refused, or one that can only read on a real run, stops it at the same place.
 - A name in the file that no Linear team or project has is a **warning** (it is almost always a typo, and the issues would go to Triage instead). With `--team` the warning is off, because only the issues of those teams are read and a project of another team could not be told from a typo.
 
 ## What could not be mapped
@@ -141,16 +141,17 @@ Linear data Thrustq has no place for (kept in the description header where it sa
   Parent links that need a second level of sub-issues: 1. The parent is in the header only
 ```
 
-Not imported at all (the script does not read them): attachments and link previews (GitHub pull requests, Figma), reactions, subscribers, issue history, SLAs, customer requests, documents, project updates and milestones, initiatives, views, templates. Draft and deleted (trashed) issues are not in Linear's issue list.
+Not imported at all (the script does not read them): attachments and link previews (GitHub pull requests, Figma), reactions, subscribers, issue history, SLAs, customer requests, documents, project updates and milestones, initiatives, views, templates. Draft issues are not imported. **Trashed issues are left out** and counted in the report: the script asks Linear for the trash flag of each issue (that Linear's list returns trashed issues at all is assumed, it was not tried). One that an earlier run imported before it was trashed stays in Thrustq.
 
 ## How it stays safe to repeat
 
 It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to-repeat), with Linear's identity:
 
-- **The header is the identity.** Before it writes, the script reads the issues of the workspace whose description starts with `Imported from Linear ENG-12 · https://linear.app/<workspace>/issue/ENG-12…` for this Linear workspace, and skips those. It adds only the comments that are missing, found by their first line, and the labels an imported issue lacks (it never removes one). The part of the link after the identifier is the slug of the title, which changes when the title does, so it is not compared: an issue renamed in Linear is not imported twice. An issue **moved to another team** gets a new identifier in Linear (`ENG-12` becomes `OPS-3`), and the next run would import it again: do not move issues between teams while you import.
+- **The header is the identity.** Before it writes, the script reads the issues of the workspace whose description starts with `Imported from Linear ENG-12 · https://linear.app/<workspace>/issue/ENG-12…` for this Linear workspace, and skips those. It adds only the comments that are missing, and the labels an imported issue lacks (it never removes one). The part of the link after the identifier is the slug of the title, which changes when the title does, so it is not compared: an issue renamed in Linear is not imported twice. An issue **moved to another team** gets a new identifier in Linear (`ENG-12` becomes `OPS-3`), and the next run would import it again: do not move issues between teams while you import. A **comment** is found by its first line, and also by the `#comment-…` part of its link, so renaming the issue (which changes the link) or the author does not make it look missing, to a run or to `--verify`.
 - **Every write has an `Idempotency-Key`** (`linear-import-<hash of the workspace>-<item>`) made from the Linear workspace, the Thrustq workspace and the identifier or comment id, so a retry of a write that the server did run answers with the first result. Keys of issues and comments are the same in every run, so **one that was refused** (a `409`, an archived project) **stays refused for 30 days**, without stopping later runs when it is a comment; keys of labels and relations are new in every run ([why](import-github.md#how-it-stays-safe-to-repeat)). **Never change the key prefix after a real run.**
 - **Pacing:** at most 50 writes a minute. A `429` waits for `Retry-After`; a network error or a `5xx` is retried up to 5 times. After 10 failures in a row, or a `401` or `403`, it stops and the report says why (a refused comment or relation, `409` or `404`, is not one of the 10).
 - **Reading Linear** is paced by Linear: a rate limit (`429`, or the `RATELIMITED` error) waits for `Retry-After` or the reset time Linear sends, up to 5 times. Pages are small (20 issues, 25 comments) because Linear limits the cost of one query; a comment list or a label list that is longer is read to the end in follow-up queries.
+- **What cannot be read.** A network error or a `5xx` is retried, and so is an answer with a GraphQL error (3 tries). An issue that still has a field with an error, or whose further comments, labels or relations cannot be read (deleted meanwhile, a `404`), is **left out, not imported half**: a later run does not change an issue that is already there. Its sub-issues are left out with it (one that has sub-issues of its own is top-level anyway and is imported). The rest is imported, the left-out ones are listed at the end with what Linear said, and the exit code is `1`; run it again to get them. A refused key, a rate limit that does not end, or an error about the list of issues itself stops the read before anything is written.
 - **Order:** a parent is made before its sub-issues, so `--limit N` never leaves a sub-issue without its parent.
 - **A failure of one issue does not stop the run**: it is listed in the report, and a second run tries it again.
 

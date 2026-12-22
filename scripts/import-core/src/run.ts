@@ -14,8 +14,8 @@ import {
   type ThrustqClient,
 } from './client.ts';
 import { planRelations, RELATION_WORDS, type Relation } from './relations.ts';
-import type { ImportSource, PlannedIssue } from './source.ts';
-import { clip, existingQuery, firstLine, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
+import { type ImportSource, isCommentOf, type PlannedIssue } from './source.ts';
+import { clip, existingQuery, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
 
 // The run every importer shares: it resolves the workspace, team and projects, finds what an earlier run made by the
 // header, makes the labels, issues and comments that are missing, and counts. It writes only through the API and
@@ -576,7 +576,7 @@ async function importComments(
 ): Promise<void> {
   for (const comment of planned.comments) {
     const earlier = createdId(context.userId, earlierKey(context, `c${comment.id}`), 'comment');
-    if (existing.some((entry) => entry.id === earlier || firstLine(entry.body).trimEnd() === comment.marker)) {
+    if (existing.some((entry) => entry.id === earlier || isCommentOf(comment, entry.body))) {
       report.comments.skipped++;
       continue;
     }

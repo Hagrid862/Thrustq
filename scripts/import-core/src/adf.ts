@@ -423,6 +423,55 @@ function mediaNote(node: AdfNode, ctx: Context): string {
   return name === '' ? '_Attachment not imported_' : `_Attachment not imported: ${escapeText(name)}_`;
 }
 
+const breakPiece = (ctx: Context): Piece => ({ text: ctx.flat ? ' ' : BREAK, key: '', raw: null, marks: [] });
+
+/**
+ * The nodes that start a line of their own. A broken document can hold them inside a line, and their words must not run
+ * into the words next to them.
+ */
+const OWN_LINE = new Set([
+  'paragraph',
+  'heading',
+  'codeBlock',
+  'blockquote',
+  'panel',
+  'rule',
+  'bulletList',
+  'orderedList',
+  'listItem',
+  'taskList',
+  'taskItem',
+  'decisionList',
+  'decisionItem',
+  'table',
+  'tableRow',
+  'tableHeader',
+  'tableCell',
+  'expand',
+  'nestedExpand',
+  'layoutSection',
+  'layoutColumn',
+]);
+
+/** The start or the end of such a node among the pieces: `lineBreaks` makes a break of it where there is text to part. */
+const BOUNDARY: Piece = { text: '', key: '', raw: null, marks: [] };
+
+/** One break wherever a boundary has text on both sides, however many boundaries meet there. */
+function lineBreaks(pieces: readonly Piece[], ctx: Context): Piece[] {
+  const out: Piece[] = [];
+  let due = false;
+  for (const piece of pieces) {
+    if (piece === BOUNDARY) {
+      due = out.length > 0;
+      continue;
+    }
+    if (due) out.push(breakPiece(ctx));
+    due = false;
+    out.push(piece);
+  }
+  return out;
+}
+
 /** The pieces of one inline node (a text node with its marks is one piece; a node with children can be several). */
 function inlinePieces(node: AdfNode, ctx: Context): Piece[] {
   const plain = (text: string): Piece[] => [{ text, key: '', raw: null, marks: [] }];
@@ -433,7 +482,7 @@ function inlinePieces(node: AdfNode, ctx: Context): Piece[] {
       return raw === '' ? [] : [{ text: '', key: markKey(marks), raw, marks }];
     }
     case 'hardBreak':
-      return plain(ctx.flat ? ' ' : BREAK);
+      return [breakPiece(ctx)];
     case 'mention': {
       const name = stringAttr(node, 'text').replace(/^@/, '').trim();
       return plain(`@${name === '' ? 'unknown' : escapeText(name)}`);
@@ -478,18 +527,26 @@ const isKnownInline = (node: AdfNode): boolean =>
  */
 function unknownPieces(root: AdfNode, ctx: Context): Piece[] {
   const pieces: Piece[] = [];
-  // What is still to be read, the last first.
-  const open: AdfNode[] = [root];
+  // What is still to be read, the last first: a node, or the end of one that has a line of its own.
+  const open: (AdfNode | null)[] = [root];
   for (let node = open.pop(); node !== undefined; node = open.pop()) {
+    if (node === null) {
+      pieces.push(BOUNDARY);
+      continue;
+    }
     if (isKnownInline(node)) {
       for (const piece of inlinePieces(node, ctx)) pieces.push(piece);
       continue;
     }
     ctx.lose(`node "${node.type}" read as text`);
+    if (OWN_LINE.has(node.type)) {
+      pieces.push(BOUNDARY);
+      open.push(null);
+    }
     const inner = childrenOf(node);
     if (inner.length === 0) {
       const text = escapeText(typeof node.text === 'string' ? node.text : plainText(node));
-      pieces.push({ text, key: '', raw: null, marks: [] });
+      if (text !== '') pieces.push({ text, key: '', raw: null, marks: [] });
     }
     for (let index = inner.length - 1; index >= 0; index -= 1) open.push(inner[index] as AdfNode);
   }
@@ -726,7 +783,8 @@ function spaceNotes(pieces: readonly Piece[]): Piece[] {
 
 /** One line of text from a run of inline nodes. */
 function inlineOf(nodes: readonly AdfNode[], ctx: Context): string {
-  const pieces = mergePieces(spaceNotes(nodes.flatMap((node) => inlinePieces(node, ctx))));
+  const read = nodes.flatMap((node) => inlinePieces(node, ctx));
+  const pieces = mergePieces(spaceNotes(lineBreaks(read, ctx)));
   let text = renderPieces(pieces, ctx, '', '');
   if (!marksPair(text)) {
     // A mix of marks `emphasis` does not foresee (the next piece loses its mark, two code spans meet): the line is made
@@ -762,7 +820,8 @@ function blocksOf(nodes: readonly Json[] | undefined, depth: number, ctx: Contex
     if (run.length > 0) out.push(escapeLineStarts(inlineOf(run, ctx)));
     run = [];
   };
-  for (const raw of nodes ?? []) {
+  // `content` of a broken document need not be a list, and the converter never throws.
+  for (const raw of Array.isArray(nodes) ? nodes : []) {
     const node = asNode(raw);
     if (node === null) continue;
     if (INLINE.has(node.type)) {
@@ -890,8 +949,13 @@ function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
     case 'decisionList':
       return listOf(node, depth, ctx);
     case 'codeBlock': {
-      const text = childrenOf(node)
-        .map((child) => (typeof child.text === 'string' ? child.text : plainText(child)))
+      const lines = childrenOf(node);
+      const text = lines
+        .map((child, index) => {
+          const own = typeof child.text === 'string' ? child.text : plainText(child);
+          const before = lines[index - 1];
+          return before !== undefined && (OWN_LINE.has(before.type) || OWN_LINE.has(child.type)) ? `\n${own}` : own;
+        })
         .join('')
         .replace(CONTROL, '')
         // The look-behind: without it a long run of empty lines inside the code is read again from each of them.

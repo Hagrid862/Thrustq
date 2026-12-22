@@ -149,3 +149,52 @@ describe('the command', () => {
     expect(output.join('\n')).toContain('JIRA_API_TOKEN');
   });
 });
+
+describe('a bad token or mapping', () => {
+  const nobody = () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'import-jira-')), 'mapping.json');
+    writeFileSync(file, JSON.stringify({ triageTeam: 'Nobody', projects: {} }));
+    return file;
+  };
+  const readOnly = () => {
+    const fake = new FakeThrustq();
+    fake.tokenScope = 'read';
+    return fake;
+  };
+
+  it.each([
+    ['a token Thrustq refuses', () => new FakeThrustq(), `${TOKEN}x`, () => mapping, 'does not accept THRUSTQ_TOKEN'],
+    ['a token that can only read', readOnly, TOKEN, () => mapping, 'can only read'],
+    ['a team that is not there', () => new FakeThrustq(), TOKEN, nobody, 'no team called "Nobody"'],
+  ])('is told before Jira is read: %s', async (_name, thrustq, token, file, problem) => {
+    jira.requests.length = 0;
+    const { code, text } = await run(['--mapping', file()], thrustq(), { ...env(), THRUSTQ_TOKEN: token });
+    expect(code).toBe(1);
+    expect(text).toContain(problem);
+    expect(jira.requests).toEqual([]);
+  });
+});
+
+describe('an issue that cannot be read', () => {
+  it('is listed at the end of a run and of a verify, which then fail', async () => {
+    const jiraFetch: typeof fetch = async (input, init) =>
+      String(input).includes('/issue/PLAT-4/comment') ? new Response('{}', { status: 404 }) : fetch(input, init);
+    const fake = new FakeThrustq();
+    for (const [argv, expected] of [
+      [[], 'Issues:   12 created'],
+      [['--verify'], 'Checked 12 issues against Jira: all match'],
+    ] as const) {
+      const output: string[] = [];
+      const code = await main([...argv, '--mapping', mapping], env(), (line) => output.push(line), {
+        fetch: fake.fetch,
+        jiraFetch,
+        sleep: async () => {},
+      });
+      expect(code).toBe(1);
+      expect(output.join('\n')).toContain(expected);
+      expect(output.join('\n')).toMatch(
+        /Could not be read from Jira, so left out \(1\)[\s\S]*\n {2}PLAT-4: Jira 404: /,
+      );
+    }
+  });
+});

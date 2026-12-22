@@ -134,3 +134,135 @@ describe('the settings', () => {
     expect(() => parseLinearUrl('not a url')).toThrow(/not an address/);
   });
 });
+
+// The fake server's answers to one operation, changed on the way: what the recorded fixtures cannot do by themselves.
+type Node = {
+  identifier?: string;
+  trashed?: boolean;
+  comments: { nodes: { externalUser: { name: string } }[] };
+};
+type Answer = {
+  data: { issues: { nodes: (Node | null)[] }; issue: { comments: Node['comments'] } | null };
+  errors?: unknown[];
+};
+function altered(operationName: string, change: (answer: Answer, call: number) => Response | Answer) {
+  const sent: string[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const response = await fetch(input, init);
+    const request = JSON.parse(String(init?.body)) as { operationName: string; query: string };
+    if (request.operationName !== operationName) return response;
+    sent.push(request.query);
+    const changed = change((await response.json()) as Answer, sent.length);
+    return changed instanceof Response ? changed : new Response(JSON.stringify(changed), { status: 200 });
+  };
+  return {
+    sent,
+    client: new LinearClient({ url: fake.url, apiKey: FAKE_LINEAR_KEY, fetch: fetcher, sleep: async () => {} }),
+  };
+}
+
+const nodeAt = (answer: Answer, identifier: string): number =>
+  answer.data.issues.nodes.findIndex((node) => node?.identifier === identifier);
+/** An error about one field of one issue, in a page that has it. */
+const failField = (answer: Answer, identifier: string, field: string): Answer => {
+  const index = nodeAt(answer, identifier);
+  if (index < 0) return answer;
+  return { ...answer, errors: [{ message: 'Entity not found', path: ['issues', 'nodes', index, field] }] };
+};
+const refs = (entries: readonly { ref: string }[]) => entries.map((entry) => entry.ref);
+/** A connection that breaks while the answer comes. */
+const broken = () =>
+  new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) }), {
+    status: 200,
+  });
+
+describe('what cannot be read', () => {
+  it('asks for the trash flag and leaves trashed issues out, counted', async () => {
+    const { client: reader, sent } = altered('Issues', (answer) => {
+      const index = nodeAt(answer, 'ENG-6');
+      const node = answer.data.issues.nodes[index];
+      if (node) node.trashed = true;
+      return answer;
+    });
+    const data = await readLinear(reader, null);
+    expect(sent[0]).toMatch(/\btrashed\b/);
+    expect(data.issues).toHaveLength(8);
+    expect(data.issues.map((issue) => issue.identifier)).not.toContain('ENG-6');
+    expect(data.trashed).toBe(1);
+    expect(data.unreadable).toEqual([]);
+  });
+
+  it('asks again when the connection breaks while the answer comes', async () => {
+    const { client: reader } = altered('Issues', (answer, call) => (call === 1 ? broken() : answer));
+    expect((await readLinear(reader, null)).issues).toHaveLength(9);
+  });
+
+  it('asks again after an error in an answer, and keeps everything when it was for a moment', async () => {
+    const { client: reader } = altered('Issues', (answer, call) =>
+      call === 1 ? failField(answer, 'ENG-1', 'assignee') : answer,
+    );
+    const data = await readLinear(reader, null);
+    expect(data.issues).toHaveLength(9);
+    expect(data.unreadable).toEqual([]);
+  });
+
+  it('leaves out an issue with a field that stays unreadable, with its sub-issues, and reads the rest', async () => {
+    const { client: reader, sent } = altered('Issues', (answer) => failField(answer, 'ENG-1', 'cycle'));
+    const data = await readLinear(reader, null);
+    expect(refs(data.unreadable)).toEqual(['ENG-1', 'ENG-2', 'ENG-3']);
+    expect(data.unreadable[0]?.message).toMatch(/^Entity not found \(at issues\.nodes\.\d+\.cycle\)$/);
+    expect(data.unreadable[1]?.message).toBe('left out with its parent ENG-1');
+    expect(data.issues).toHaveLength(6);
+    // The page with the error was asked for three times, the other one once.
+    expect(sent).toHaveLength(4);
+  });
+
+  it('reports a node that is not there', async () => {
+    const { client: reader } = altered('Issues', (answer) => {
+      const index = nodeAt(answer, 'MOB-1');
+      if (index < 0) return answer;
+      answer.data.issues.nodes[index] = null;
+      return { ...answer, errors: [{ message: 'Entity not found', path: ['issues', 'nodes', index] }] };
+    });
+    const data = await readLinear(reader, null);
+    expect(refs(data.unreadable)).toEqual(['an issue with no identifier (id unknown)']);
+    expect(data.issues).toHaveLength(8);
+  });
+
+  it('stops at an error about the list itself: what is missing cannot be told', async () => {
+    const { client: reader } = altered('Issues', (answer) => ({
+      ...answer,
+      errors: [{ message: 'Internal error', path: ['issues', 'pageInfo'] }],
+    }));
+    await expect(readLinear(reader, null)).rejects.toThrow(/Internal error/);
+  });
+
+  it.each([
+    ['is not found', () => ({ data: null, errors: [{ message: 'Entity not found: Issue' }] }) as unknown as Answer],
+    ['is gone', () => ({ data: { issue: null } }) as unknown as Answer],
+    ['answers 404', () => new Response('{}', { status: 404 })],
+    ['never answers', broken],
+  ])('leaves out the one issue whose other comments %s', async (_name, answer) => {
+    const { client: reader } = altered('IssueMore_comments', answer);
+    const data = await readLinear(reader, null);
+    expect(refs(data.unreadable)).toEqual(['ENG-4']);
+    // ENG-5, the sub-issue of ENG-4, has a sub-issue of its own, so it is top-level anyway and stays.
+    expect(data.issues).toHaveLength(8);
+  });
+
+  it('stops when the rate limit does not end, instead of leaving issues out', async () => {
+    const { client: reader } = altered('IssueMore_comments', () => new Response('{}', { status: 429 }));
+    await expect(readLinear(reader, null)).rejects.toThrow(/429/);
+  });
+
+  it('writes a name on one line, so that the first line of a comment stays whole', async () => {
+    const { client: reader } = altered('IssueMore_comments', (answer) => {
+      const author = answer.data.issue?.comments.nodes[0]?.externalUser;
+      if (author) author.name = 'Support\n(Intercom)';
+      return answer;
+    });
+    const data = await readLinear(reader, null);
+    const eng4 = data.issues.find((issue) => issue.identifier === 'ENG-4');
+    expect(eng4?.comments.at(-1)?.author).toBe('Support (Intercom)');
+  });
+});

@@ -5,7 +5,15 @@ import {
   type Mapping,
 } from '../../import-core/src/index.ts';
 import type { LinearData } from './linear.ts';
-import { buildPlan, commentBody, commentLine, importStatus, type PlannedIssue, parseHeader } from './plan.ts';
+import {
+  buildPlan,
+  commentBody,
+  commentLine,
+  commentPattern,
+  importStatus,
+  type PlannedIssue,
+  parseHeader,
+} from './plan.ts';
 
 // The Linear side of the shared importer core (`scripts/import-core`): what Linear gave, in the shape the core takes.
 
@@ -28,9 +36,9 @@ export function countLinear({ issues, teams }: LinearData): LinearCounts {
   const type = (name: string) => issues.filter((issue) => issue.state.type === name).length;
   return {
     issues: issues.length,
-    open: issues.length - type('completed') - type('canceled'),
+    open: issues.length - type('completed') - type('canceled') - type('duplicate'),
     completed: type('completed'),
-    canceled: type('canceled'),
+    canceled: type('canceled') + type('duplicate'),
     archived: issues.filter((issue) => issue.archivedAt !== null).length,
     comments: issues.reduce((sum, issue) => sum + issue.comments.length, 0),
     teams: new Set(issues.map((issue) => issue.team.key)).size || teams.length,
@@ -89,6 +97,7 @@ export function unmappedNotes(data: LinearData, droppedLinks: number): string[] 
     'Labels in a label group',
     'Imported by their own name, the group is dropped',
   );
+  add(data.trashed, 'Issues in the trash', 'Left out, not imported');
   add(droppedLinks, 'Parent links that need a second level of sub-issues', 'The parent is in the header only');
   return lines;
 }
@@ -108,6 +117,7 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
     label: comment.url || `${planned.identifier} comment ${comment.id}`,
     body: commentBody(comment),
     marker: commentLine(comment),
+    markerPattern: commentPattern(comment),
   })),
   sampleNote: planned.source.parentIdentifier === null ? '' : `, Linear parent ${planned.source.parentIdentifier}`,
 });

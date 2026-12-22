@@ -1,7 +1,7 @@
 import { planRelations, RELATION_WORDS } from './relations.ts';
 import { type Context, hasRelation, loadExisting } from './run.ts';
-import type { PlannedIssue } from './source.ts';
-import { clip, firstLine, LABEL_NAME_MAX } from './text.ts';
+import { isCommentOf, type PlannedIssue } from './source.ts';
+import { clip, LABEL_NAME_MAX } from './text.ts';
 
 // `verify`: reads the workspace (a read token is enough) and compares every issue of the scope with what the plan says
 // it should be: title, description, status, priority, labels, parent, comments and relations. It is how the owner checks
@@ -65,7 +65,7 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
       );
     }
     const missing = planned.comments.filter(
-      (comment) => !found.comments.some((entry) => firstLine(entry.body).trimEnd() === comment.marker),
+      (comment) => !found.comments.some((entry) => isCommentOf(comment, entry.body)),
     );
     if (missing.length > 0)
       bad(planned.ref, `${missing.length} of ${planned.comments.length} comments missing (${detail.key})`);

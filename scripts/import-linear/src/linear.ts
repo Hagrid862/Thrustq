@@ -1,4 +1,4 @@
-import { PreflightError } from '../../import-core/src/index.ts';
+import { leaveOutSubIssues, PreflightError, type Unreadable } from '../../import-core/src/index.ts';
 
 // Reads a Linear workspace through its GraphQL API (https://api.linear.app/graphql) with a personal API key. The key is
 // held here and nowhere else, goes only into the `Authorization` header, and is scrubbed from every message this module
@@ -74,17 +74,40 @@ export interface LinearData {
   readonly teams: readonly { readonly key: string; readonly name: string }[];
   /** Oldest first. */
   readonly issues: readonly LinearIssue[];
+  /** Issues that could not be read in full, and are left out. */
+  readonly unreadable: readonly Unreadable[];
+  /** How many issues are in the trash, and are left out. */
+  readonly trashed: number;
 }
 
 /** A failure of the Linear API, with what its answer says. Never carries a header or the key. */
 export class LinearError extends Error {
+  /** The HTTP status, or 0 when there was no answer. */
   readonly status: number;
-  constructor(status: number, message: string) {
-    super(`Linear ${status}: ${message}`);
+  /** A refused key or a rate limit that did not end: it says nothing about the one issue that was asked for. */
+  readonly fatal: boolean;
+  constructor(status: number, message: string, fatal = status === 401 || status === 403) {
+    super(status === 0 ? `Linear: ${message}` : `Linear ${status}: ${message}`);
     this.name = 'LinearError';
     this.status = status;
+    this.fatal = fatal;
   }
 }
+
+/** An error of a GraphQL answer: what it says, and which field of the answer it is about. */
+export interface GraphQLProblem {
+  readonly message: string;
+  readonly path: readonly (string | number)[];
+}
+
+export interface GraphQLAnswer<T> {
+  readonly data: T;
+  /** Fields that could not be read, after a few tries: `data` has null or nothing there. */
+  readonly problems: readonly GraphQLProblem[];
+}
+
+const describeProblem = ({ message, path }: GraphQLProblem): string =>
+  path.length === 0 ? message : `${message} (at ${path.join('.')})`;
 
 /** The address of the Linear API: https, except for this machine (the fake server of the tests and the local stack). */
 export function parseLinearUrl(value: string | undefined): string {
@@ -119,6 +142,8 @@ export interface LinearClientOptions {
 }
 
 const MAX_ATTEMPTS = 6;
+/** A GraphQL error in an answer is often for a moment only; one that stays is not waited for long. */
+const PARTIAL_ATTEMPTS = 3;
 
 export class LinearClient {
   private readonly url: string;
@@ -140,13 +165,27 @@ export class LinearClient {
     return text.split(this.apiKey).join('lin_api_…');
   }
 
+  /** One GraphQL request whose every field must be there. */
+  async query<T>(operationName: string, query: string, variables: Record<string, unknown>): Promise<T> {
+    const { data, problems } = await this.request<T>(operationName, query, variables);
+    const first = problems[0];
+    if (first) throw new LinearError(200, `${operationName}: ${describeProblem(first)}`);
+    return data;
+  }
+
   /**
    * One GraphQL request. A rate limit (HTTP 429, or Linear's `RATELIMITED` error, which comes with HTTP 400) waits and
-   * tries again, a network error or a `5xx` is retried with a growing wait, and any other error stops the import.
+   * tries again, and a network error or a `5xx` is retried with a growing wait. A `200` with errors is tried a few times;
+   * what it has then is answered with the errors, and an answer with no data, like any other error, is thrown.
    */
-  async query<T>(operationName: string, query: string, variables: Record<string, unknown>): Promise<T> {
+  async request<T>(
+    operationName: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<GraphQLAnswer<T>> {
     for (let attempt = 1; ; attempt++) {
       let response: Response;
+      let raw: string;
       try {
         response = await this.doFetch(this.url, {
           method: 'POST',
@@ -155,21 +194,38 @@ export class LinearClient {
           body: JSON.stringify({ operationName, query, variables }),
           signal: AbortSignal.timeout(60_000),
         });
+        // The connection can also break while the answer comes.
+        raw = await response.text();
       } catch (error) {
-        if (attempt >= MAX_ATTEMPTS)
-          throw new Error(this.scrub(`Linear ${operationName}: ${error instanceof Error ? error.name : 'failed'}`));
+        if (attempt >= MAX_ATTEMPTS) {
+          const what = error instanceof Error ? error.name : 'failed';
+          throw new LinearError(0, this.scrub(`${operationName}: ${what}`));
+        }
         await this.sleep(backoff(attempt));
         continue;
       }
-      const body = await readJson(response);
+      const body = parseJson(raw);
       const errors = Array.isArray(body?.errors) ? body.errors.filter(isRecord) : [];
       const limited = response.status === 429 || errors.some((entry) => errorCode(entry) === 'RATELIMITED');
-      if (response.ok && errors.length === 0 && isRecord(body?.data)) return body.data as T;
+      const refused = errors.some((entry) => errorCode(entry) === 'AUTHENTICATION_ERROR');
+      const partial = response.ok && errors.length > 0 && !limited && !refused;
+      if (partial && attempt < PARTIAL_ATTEMPTS) {
+        await this.sleep(backoff(attempt));
+        continue;
+      }
+      const problems = errors.map((entry) => ({
+        message: this.scrub(text(entry.message) || 'failed'),
+        path: (Array.isArray(entry.path) ? entry.path : []).filter(
+          (part): part is string | number => typeof part === 'string' || typeof part === 'number',
+        ),
+      }));
+      if (response.ok && !limited && !refused && isRecord(body?.data)) return { data: body.data as T, problems };
       const retryable = limited || response.status >= 500;
       if (!retryable || attempt >= MAX_ATTEMPTS) {
-        const message =
-          errors.map((entry) => text(entry.message)).find((entry) => entry !== '') ?? (response.statusText || 'failed');
-        throw new LinearError(response.status, this.scrub(`${operationName}: ${message}`));
+        const first = problems[0];
+        const message = first ? describeProblem(first) : response.statusText || 'failed';
+        const fatal = limited || refused || response.status === 401 || response.status === 403;
+        throw new LinearError(response.status, this.scrub(`${operationName}: ${message}`), fatal);
       }
       await this.sleep(limited ? this.rateLimitWait(response) : backoff(attempt));
     }
@@ -199,9 +255,9 @@ function errorCode(error: Record<string, unknown>): string {
   return text(extensions.code);
 }
 
-async function readJson(response: Response): Promise<Record<string, unknown> | null> {
+function parseJson(raw: string): Record<string, unknown> | null {
   try {
-    const body: unknown = await response.json();
+    const body: unknown = JSON.parse(raw);
     return isRecord(body) ? body : null;
   } catch {
     // An answer that is not JSON (a proxy's page): the status says enough.
@@ -239,7 +295,7 @@ const WORKSPACE = `query Workspace($after: String) {
 const ISSUES = `query Issues($first: Int!, $after: String, $filter: IssueFilter) {
   issues(first: $first, after: $after, filter: $filter, includeArchived: true, orderBy: createdAt) {
     nodes {
-      id identifier title description url createdAt completedAt canceledAt archivedAt dueDate priority estimate
+      id identifier title description url createdAt completedAt canceledAt archivedAt trashed dueDate priority estimate
       state { name type }
       team { key name }
       project { name }
@@ -275,9 +331,11 @@ function pageOf(value: unknown): Page {
   return { nodes: list(record.nodes), hasNext: info.hasNextPage === true && cursor !== null, cursor };
 }
 
+// A name is one line: it goes into the first line of a comment, which is how a comment is found again.
+const oneLine = (value: unknown): string | null => orNull(text(value).replace(/\s+/g, ' ').trim());
 const person = (value: unknown): string | null => {
   if (!isRecord(value)) return null;
-  return orNull(value.name) ?? orNull(value.displayName);
+  return oneLine(value.name) ?? oneLine(value.displayName);
 };
 
 function toComment(raw: Record<string, unknown>): LinearComment | null {
@@ -374,6 +432,21 @@ function toIssue(
   };
 }
 
+/**
+ * The issues of a page that have a field that could not be read, by their place in the page. An error about anything
+ * else (the list itself) ends the read: there is no telling what is missing.
+ */
+function badIssues(problems: readonly GraphQLProblem[]): Map<number, string> {
+  const bad = new Map<number, string>();
+  for (const problem of problems) {
+    const [root, nodes, index] = problem.path;
+    if (root !== 'issues' || nodes !== 'nodes' || typeof index !== 'number')
+      throw new LinearError(200, `Issues: ${describeProblem(problem)}`);
+    if (!bad.has(index)) bad.set(index, describeProblem(problem));
+  }
+  return bad;
+}
+
 /** Every item of a connection the first page of an issue did not hold. */
 async function readMore(
   client: LinearClient,
@@ -388,7 +461,9 @@ async function readMore(
       id: identifier,
       after: cursor,
     });
-    const next = pageOf(isRecord(data.issue) ? data.issue[kind] : null);
+    // Deleted, or no longer visible, since the list was read: without this the rest would be silently missing.
+    if (!isRecord(data.issue)) throw new LinearError(200, `IssueMore_${kind}: the issue is not there any more`);
+    const next = pageOf(data.issue[kind]);
     nodes.push(...next.nodes);
     hasNext = next.hasNext && next.cursor !== cursor;
     cursor = next.cursor;
@@ -439,28 +514,58 @@ export async function readLinear(client: LinearClient, teams: readonly string[] 
         };
 
   const issues: LinearIssue[] = [];
+  const unreadable: Unreadable[] = [];
+  let trashed = 0;
   const seen = new Set<string>();
   after = null;
   do {
-    const data: { issues?: unknown } = await client.query('Issues', ISSUES, { first: ISSUES_PAGE, after, filter });
-    const page = pageOf(data.issues);
-    for (const raw of page.nodes) {
+    const answer: GraphQLAnswer<{ issues?: unknown }> = await client.request('Issues', ISSUES, {
+      first: ISSUES_PAGE,
+      after,
+      filter,
+    });
+    const badNodes = badIssues(answer.problems);
+    const connection = isRecord(answer.data.issues) ? answer.data.issues : {};
+    // Not `page.nodes`: the path of an error counts the nodes as they came, a null one too.
+    const nodes: unknown[] = Array.isArray(connection.nodes) ? connection.nodes : [];
+    for (const [index, node] of nodes.entries()) {
+      const raw = isRecord(node) ? node : {};
       const identifier = orNull(raw.identifier);
-      if (identifier === null || seen.has(identifier)) continue;
-      seen.add(identifier);
-      const more = {} as { [K in Connection]: Record<string, unknown>[] };
-      for (const kind of Object.keys(CONNECTIONS) as Connection[]) {
-        more[kind] = await readMore(client, identifier, kind, pageOf(raw[kind]));
+      if (identifier !== null && seen.has(identifier)) continue;
+      if (identifier !== null) seen.add(identifier);
+      if (raw.trashed === true) {
+        trashed++;
+        continue;
       }
-      const issue = toIssue(raw, more);
-      if (issue) issues.push(issue);
+      const ref = identifier ?? `an issue with no identifier (id ${text(raw.id) || 'unknown'})`;
+      const problem = badNodes.get(index);
+      if (problem !== undefined || identifier === null) {
+        unreadable.push({ ref, message: problem ?? 'Linear gave no identifier' });
+        continue;
+      }
+      try {
+        const more = {} as { [K in Connection]: Record<string, unknown>[] };
+        for (const kind of Object.keys(CONNECTIONS) as Connection[]) {
+          more[kind] = await readMore(client, identifier, kind, pageOf(raw[kind]));
+        }
+        const issue = toIssue(raw, more);
+        if (issue) issues.push(issue);
+      } catch (error) {
+        if (!(error instanceof LinearError) || error.fatal) throw error;
+        unreadable.push({ ref, message: error.message });
+      }
     }
+    const page = pageOf(connection);
     after = page.hasNext ? page.cursor : null;
   } while (after !== null);
 
-  issues.sort(
+  const kept = leaveOutSubIssues(issues, unreadable, (issue) => ({
+    ref: issue.identifier,
+    parentRef: issue.parentIdentifier,
+  }));
+  kept.sort(
     (a, b) =>
       a.createdAt.localeCompare(b.createdAt) || a.identifier.localeCompare(b.identifier, 'en', { numeric: true }),
   );
-  return { organization, teams: known, issues };
+  return { organization, teams: known, issues: kept, unreadable, trashed };
 }

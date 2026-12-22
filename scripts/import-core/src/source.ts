@@ -1,4 +1,4 @@
-import type { IssuePriority, IssueStatus, LabelColor, RelationSide } from './text.ts';
+import { firstLine, type IssuePriority, type IssueStatus, type LabelColor, type RelationSide } from './text.ts';
 
 // What a source gives the core. A source reads its own system (with its own credentials, never stored), maps state,
 // priority, labels and parent links to the values of Thrustq, and hands over one `ImportSource`. The core does the
@@ -23,6 +23,17 @@ export interface PlannedComment {
    * time. It names the author and the date, since the author is not a Thrustq user.
    */
   readonly marker: string;
+  /**
+   * Any other first line that is this comment too, for a source where the author's name or the link in `marker` can
+   * change. It matches what does not change: the link's id of the comment.
+   */
+  readonly markerPattern?: RegExp;
+}
+
+/** Whether the first line of `body`, a comment in Thrustq, says it is this comment of the source. */
+export function isCommentOf(comment: PlannedComment, body: string): boolean {
+  const line = firstLine(body).trimEnd();
+  return line === comment.marker || (comment.markerPattern?.test(line) ?? false);
 }
 
 export interface PlannedRelation {

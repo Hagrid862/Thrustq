@@ -1,4 +1,4 @@
-import { PreflightError } from '../../import-core/src/index.ts';
+import { leaveOutSubIssues, PreflightError, type Unreadable } from '../../import-core/src/index.ts';
 
 // Reads a Jira Cloud site through its REST API v3 (https://<site>.atlassian.net/rest/api/3) with the email and an API
 // token of a person. Both are held here and nowhere else, go only into the `Authorization` header, and are scrubbed from
@@ -62,6 +62,8 @@ export interface JiraData {
   readonly projects: readonly JiraProject[];
   /** Oldest first. */
   readonly issues: readonly JiraIssue[];
+  /** Issues that could not be read in full, and are left out. */
+  readonly unreadable: readonly Unreadable[];
 }
 
 /** What to read: some projects (their keys), a JQL query of the person's own, or (both null) every project they see. */
@@ -72,9 +74,10 @@ export interface JiraScope {
 
 /** A failure of the Jira API, with what its answer says. Never carries a header, the email or the token. */
 export class JiraError extends Error {
+  /** The HTTP status, or 0 when there was no answer. */
   readonly status: number;
   constructor(status: number, message: string) {
-    super(`Jira ${status}: ${message}`);
+    super(status === 0 ? `Jira: ${message}` : `Jira ${status}: ${message}`);
     this.name = 'JiraError';
     this.status = status;
   }
@@ -174,6 +177,7 @@ export class JiraClient {
   private async request<T>(method: 'GET' | 'POST', path: string, body: unknown): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       let response: Response;
+      let raw: string;
       try {
         response = await this.doFetch(`${this.baseUrl}${path}`, {
           method,
@@ -185,22 +189,24 @@ export class JiraClient {
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: AbortSignal.timeout(60_000),
         });
+        // The connection can also break while the answer comes.
+        raw = await response.text();
       } catch (error) {
-        if (attempt >= MAX_ATTEMPTS)
-          throw new Error(
-            this.scrub(`Jira ${method} ${route(path)}: ${error instanceof Error ? error.name : 'failed'}`),
-          );
+        if (attempt >= MAX_ATTEMPTS) {
+          const what = error instanceof Error ? error.name : 'failed';
+          throw new JiraError(0, this.scrub(`${method} ${route(path)}: ${what}`));
+        }
         await this.sleep(backoff(attempt));
         continue;
       }
       if (response.ok) {
-        const answer = await readJson(response);
+        const answer = parseJson(raw);
         if (answer !== null) return answer as T;
         throw new JiraError(response.status, `${route(path)}: the answer is not JSON (is JIRA_URL a Jira Cloud site?)`);
       }
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt >= MAX_ATTEMPTS) {
-        throw new JiraError(response.status, this.scrub(`${route(path)}: ${await failureMessage(response)}`));
+        throw new JiraError(response.status, this.scrub(`${route(path)}: ${failureMessage(response, raw)}`));
       }
       await this.sleep(response.status === 429 ? this.rateLimitWait(response) : backoff(attempt));
     }
@@ -228,9 +234,9 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const orNull = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
 
-async function readJson(response: Response): Promise<unknown> {
+function parseJson(raw: string): unknown {
   try {
-    const body: unknown = await response.json();
+    const body: unknown = JSON.parse(raw);
     return isRecord(body) || Array.isArray(body) ? body : null;
   } catch {
     // An answer that is not JSON (a login page, a proxy's page): the status says enough.
@@ -239,8 +245,8 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 /** What Jira's error body says (`errorMessages` and `errors`), else the status text. */
-async function failureMessage(response: Response): Promise<string> {
-  const body = await readJson(response);
+function failureMessage(response: Response, raw: string): string {
+  const body = parseJson(raw);
   if (isRecord(body)) {
     const messages = Array.isArray(body.errorMessages)
       ? body.errorMessages.map(text).filter((entry) => entry !== '')
@@ -417,25 +423,39 @@ async function readProjects(client: JiraClient): Promise<JiraProject[]> {
   }
 }
 
-/** The comments of an issue that did not come with the search: `startAt` pages of `GET /issue/{key}/comment`. */
+/**
+ * The comments of an issue: those of the search when it brought all of them, else every one from `GET
+ * /issue/{key}/comment`, from the first. Nothing says the search's page starts at the first comment, or that its order is
+ * that endpoint's, so what it brought is then not continued.
+ */
 async function readComments(
   client: JiraClient,
   baseUrl: string,
   key: string,
   first: Record<string, unknown>,
 ): Promise<JiraComment[]> {
-  const comments = list(first.comments).map((raw) => toComment(raw, baseUrl, key));
-  let total = typeof first.total === 'number' ? first.total : comments.length;
-  while (comments.length < total) {
-    const page = await client.get<Record<string, unknown>>(
-      `/rest/api/3/issue/${encodeURIComponent(key)}/comment?startAt=${comments.length}&maxResults=${COMMENTS_PAGE}&orderBy=created`,
-    );
-    const more = list(page.comments);
-    if (more.length === 0) break;
-    comments.push(...more.map((raw) => toComment(raw, baseUrl, key)));
-    total = typeof page.total === 'number' ? page.total : total;
+  let raw = list(first.comments);
+  const startAt = typeof first.startAt === 'number' ? first.startAt : 0;
+  if (startAt !== 0 || (typeof first.total === 'number' && raw.length < first.total)) {
+    let total = typeof first.total === 'number' ? first.total : Number.POSITIVE_INFINITY;
+    raw = [];
+    while (raw.length < total) {
+      const page = await client.get<Record<string, unknown>>(
+        `/rest/api/3/issue/${encodeURIComponent(key)}/comment?startAt=${raw.length}&maxResults=${COMMENTS_PAGE}&orderBy=created`,
+      );
+      const more = list(page.comments);
+      if (more.length === 0) break;
+      raw.push(...more);
+      total = typeof page.total === 'number' ? page.total : total;
+    }
   }
-  return sortComments(comments.filter((entry): entry is JiraComment => entry !== null));
+  // By id: a comment deleted while the pages are read moves the ones after it, and a page can give one twice.
+  const byId = new Map<string, JiraComment>();
+  for (const entry of raw) {
+    const comment = toComment(entry, baseUrl, key);
+    if (comment) byId.set(comment.id, comment);
+  }
+  return sortComments([...byId.values()]);
 }
 
 const issueNumber = (key: string): number => Number(/-(\d+)$/.exec(key)?.[1] ?? 0);
@@ -483,6 +503,7 @@ export async function readJira(client: JiraClient, baseUrl: string, scope: JiraS
     ...[fields.sprint, fields.epicLink, fields.storyPoints].filter((id) => id !== null),
   ];
   const issues: JiraIssue[] = [];
+  const unreadable: Unreadable[] = [];
   const seen = new Set<string>();
   let token: string | null = null;
   const tokens = new Set<string>();
@@ -495,12 +516,23 @@ export async function readJira(client: JiraClient, baseUrl: string, scope: JiraS
     });
     for (const raw of list(page.issues)) {
       const key = orNull(raw.key);
-      if (key === null || seen.has(key)) continue;
+      if (key === null) {
+        const id = text(raw.id) || 'unknown';
+        unreadable.push({ ref: `an issue with no key (id ${id})`, message: 'Jira gave no key' });
+        continue;
+      }
+      if (seen.has(key)) continue;
       seen.add(key);
       const embedded = isRecord(raw.fields) && isRecord(raw.fields.comment) ? raw.fields.comment : {};
-      const comments = await readComments(client, site.baseUrl, key, embedded);
-      const issue = toIssue(raw, fields, site.baseUrl, comments);
-      if (issue) issues.push(issue);
+      try {
+        const comments = await readComments(client, site.baseUrl, key, embedded);
+        const issue = toIssue(raw, fields, site.baseUrl, comments);
+        if (issue) issues.push(issue);
+      } catch (error) {
+        // A refused token or a rate limit that did not end says nothing about this issue.
+        if (!(error instanceof JiraError) || error.status === 401 || error.status === 429) throw error;
+        unreadable.push({ ref: key, message: error.message });
+      }
     }
     const next = orNull(page.nextPageToken);
     // A token that comes back could only repeat a page: stop there.
@@ -508,11 +540,15 @@ export async function readJira(client: JiraClient, baseUrl: string, scope: JiraS
     if (token !== null) tokens.add(token);
   } while (token !== null);
 
-  issues.sort(
+  const kept = leaveOutSubIssues(issues, unreadable, (issue) => ({
+    ref: issue.key,
+    parentRef: issue.issueType.subtask ? (issue.parent?.key ?? null) : null,
+  }));
+  kept.sort(
     (a, b) =>
       jiraTime(a.createdAt) - jiraTime(b.createdAt) ||
       issueNumber(a.key) - issueNumber(b.key) ||
       a.key.localeCompare(b.key),
   );
-  return { site, projects, issues };
+  return { site, projects, issues: kept, unreadable };
 }

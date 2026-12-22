@@ -1,6 +1,8 @@
 import {
   clip,
+  commentLinePattern,
   headerLine as coreHeaderLine,
+  escapeRegExp,
   type IssuePriority,
   type IssueStatus,
   isoDay,
@@ -19,7 +21,7 @@ import type { LinearComment, LinearIssue, LinearLabel, LinearRelation, RelationT
 
 /**
  * A state of Linear has a type, and the type decides: backlog is Backlog, unstarted is Todo, started is In Progress,
- * completed is Done, canceled is Canceled. A started state whose name says "review" ("In Review", "Code review") is In
+ * completed is Done, canceled and duplicate are Canceled. A started state whose name says "review" ("In Review", "Code review") is In
  * Review. Triage (the inbox of a team that has one) and a type this script does not know are Backlog, and counted.
  */
 export function importStatus(state: { readonly name: string; readonly type: string }): {
@@ -36,6 +38,7 @@ export function importStatus(state: { readonly name: string; readonly type: stri
     case 'completed':
       return { status: 'done', guessed: false };
     case 'canceled':
+    case 'duplicate':
       return { status: 'canceled', guessed: false };
     default:
       return { status: 'backlog', guessed: true };
@@ -76,6 +79,17 @@ export function parseHeader(description: string, urlKey: string): string | null 
 
 export const commentLine = (comment: Pick<LinearComment, 'author' | 'createdAt' | 'url'>): string =>
   `**${comment.author}** commented on ${isoDay(comment.createdAt)} · [Linear](${comment.url})`;
+
+/**
+ * The first line this comment had in an earlier run too: another author (renamed since), and another slug of the title in
+ * the link (`/issue/ENG-1/the-title#comment-6b0720b5`). The workspace and the comment's part of the link stay. Undefined
+ * for a link of another shape: only the whole line says it then.
+ */
+export function commentPattern({ url }: Pick<LinearComment, 'url'>): RegExp | undefined {
+  const found = /^(https:\/\/[^/]+\/[^/]+\/issue\/)[^#]*(#comment-[^#]+)$/.exec(url);
+  if (found?.[1] === undefined || found[2] === undefined) return undefined;
+  return commentLinePattern('Linear', `${escapeRegExp(found[1])}[^\\s#]*${escapeRegExp(found[2])}`);
+}
 
 /** A comment of Thrustq made from a Linear one: the author is named in the text, the link says where it came from. */
 export function commentBody(comment: LinearComment): string {

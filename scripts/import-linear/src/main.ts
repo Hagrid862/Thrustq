@@ -5,12 +5,14 @@ import {
   checkToken,
   FatalError,
   formatReport,
+  formatUnreadable,
   formatVerify,
   hasFailed,
   type ImportOptions,
   PreflightError,
   parseBaseUrl,
   parseMapping,
+  preflight,
   prepare,
   runImport,
   runVerify,
@@ -115,6 +117,11 @@ export async function main(
   const clean = (line: string): string => client.scrub(linear.scrub(line));
   try {
     const mapping = parseMapping(JSON.parse(await readFile(values.mapping ?? DEFAULT_MAPPING, 'utf8')));
+    // Before Linear is read, which can take long: a bad token or mapping is told at once.
+    await preflight(client, mapping, {
+      workspaceId: values.workspace ?? null,
+      mode: values.verify ? 'verify' : values['dry-run'] ? 'dry-run' : 'import',
+    });
     write('Reading Linear…');
     const teams = values.team === undefined || values.team.length === 0 ? null : values.team;
     const data = await readLinear(linear, teams);
@@ -129,7 +136,8 @@ export async function main(
     if (values.verify) {
       const result = await runVerify(await prepare(source, options, deps), sample);
       for (const line of formatVerify(result)) write(clean(line));
-      return result.mismatches.length === 0 ? 0 : 1;
+      for (const line of formatUnreadable('Linear', data.unreadable)) write(clean(line));
+      return result.mismatches.length === 0 && data.unreadable.length === 0 ? 0 : 1;
     }
     const report = await runImport(source, options, deps);
     for (const line of formatReport(report)) write(clean(line));
@@ -137,7 +145,8 @@ export async function main(
       write(clean('Linear data Thrustq has no place for (kept in the description header where it says so):'));
       for (const line of notes) write(clean(line));
     }
-    return hasFailed(report) ? 1 : 0;
+    for (const line of formatUnreadable('Linear', data.unreadable)) write(clean(line));
+    return hasFailed(report) || data.unreadable.length > 0 ? 1 : 0;
   } catch (error) {
     if (error instanceof PreflightError || error instanceof FatalError) {
       write(clean(error.message));

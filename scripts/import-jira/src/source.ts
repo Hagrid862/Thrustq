@@ -1,4 +1,10 @@
-import type { PlannedIssue as CoreIssue, ImportSource, Mapping } from '../../import-core/src/index.ts';
+import {
+  type PlannedIssue as CoreIssue,
+  commentLinePattern,
+  escapeRegExp,
+  type ImportSource,
+  type Mapping,
+} from '../../import-core/src/index.ts';
 import type { JiraData } from './jira.ts';
 import {
   buildPlan,
@@ -148,6 +154,8 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
     label: comment.url,
     body,
     marker: commentLine(comment),
+    // The link does not change; the author's name can.
+    markerPattern: commentLinePattern('Jira', escapeRegExp(comment.url)),
   })),
   sampleNote:
     planned.source.parent !== null && planned.parentKey !== null ? `, Jira parent ${planned.source.parent.key}` : '',

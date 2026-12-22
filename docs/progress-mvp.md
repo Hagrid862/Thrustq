@@ -2,7 +2,7 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-14, all code and test issues of the MVP merged (125 pull requests merged)
+> **Last updated:** 2026-12-22, the MVP code and the post-MVP features merged and released to `main`
 
 **Planning moved to Thrustq on: not yet** (Nikodem sets this date, see [needs-nikodem.md](needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq). It is the one place the date is written; other documents link here.)
 
@@ -170,20 +170,86 @@ For the orchestrator, after a restart:
 | 090 | #373 Compare the built screens with Figma | #386, #380, #381, #382, #385 | 52 differences found, 45 fixed; decisions listed in #373 |
 | — | #297 Graphify for AI agents | #298 | Code-only, offline. Instructions in `AGENTS.md`; `graphify-out/` is not committed; three soft Claude Code hooks in `.claude/settings.json`. Markdown docs are not in the graph |
 
+## Done after the MVP
+
+Merged pull requests into `dev` after the MVP table above, by number. Details are in each pull request.
+
+| Pull request | Title |
+| --- | --- |
+| #400 | test(web): make the selector growth check robust against runner noise (#220) |
+| #402 | ci: skip commitlint for the release pull request, raise api hook timeout |
+| #410 | feat: personal access tokens with read and read+write scope (#404) |
+| #411 | feat: http endpoints to read and write issues for tokens and agents (#405) |
+| #413 | feat: import the github issues into thrustq (#407) |
+| #414 | feat(mcp): stdio MCP server for Thrustq issues |
+| #415 | docs: switch planning from github issues to thrustq on a recorded date |
+| #461 | feat(api): session lifetime of 90 days and a per-person request limit |
+| #462 | feat(shared): filters v2 model with any or all and negation (#420) |
+| #464 | fix(web): put the visible label at the start of group header and chip names |
+| #466 | fix(web): inset the issue title and description, details row on the auth preview cards (#423) |
+| #467 | feat: cycles tables, team cycle settings and cycle creation (#419) |
+| #468 | feat(web): any or all, is not and no label in the filter panel (#422) |
+| #469 | fix(web): escape backslashes in a pasted link url (#435) |
+| #470 | feat: put an issue in a cycle, issue.set_cycle (#421) |
+| #471 | feat(api): filters v2 in the issue list and list_issues (#428) |
+| #472 | feat: issue relations table, mutations and sync rows (#424) |
+| #474 | feat: relations in the copy prompt, the export, the issue api and mcp (#430) |
+| #475 | feat(web): relations in the issue view, the command menu and the list (#429) |
+| #476 | feat(web): cycles section in team settings and a cycle picker on the issue |
+| #479 | docs: record that Resend (#78) and the Railway deploy (#141) are done |
+| #480 | feat: nightly database backup to cloudflare r2 (#144) |
+| #482 | docs: record the first production backup and restore drill (#144) |
+| #483 | feat: notification tables, subscriptions and sync rows (#431) |
+| #486 | feat: notifications for assignment, comments and status changes (#434) |
+| #488 | feat: notify and subscribe people mentioned in comments and descriptions (#437) |
+| #489 | feat: notifications in the issue api and mcp (#439) |
+| #490 | feat: inbox page: list, read and unread, mark all read (#436) |
+| #494 | feat: @ picker in the markdown editor and mention chips (#438) |
+| #495 | feat: subscribe to an issue and the notification preferences page (#442) |
+| #496 | fix: mark all as read leaves the rows the inbox hides unread (#491) |
+| #497 | test(api): check the shape of a replaced request id, not that it lacks the word bad |
+| #498 | feat: notification email digest with one-click unsubscribe (#445) |
+| #501 | feat: hourly cycle job creates upcoming cycles and rolls issues over (#425) |
+| #502 | feat(web): cycle pages with list, board and progress (#427) |
+| #503 | feat: cycles in the issue api and mcp (#432) |
+| #508 | feat: post-deploy smoke script, production variables table and proxy check (#142) |
+| #510 | feat: webhooks table and owner-only management, secret shown once (#440) |
+| #511 | feat(import): a shared importer core taken from the github importer (#452) |
+| #512 | feat: due date, created, updated, creator and cycle filters (#433) |
+| #513 | feat(api,web): show how many issues removing a private project member unassigns |
+| #514 | feat(mcp): create_label and list_statuses tools |
+| #515 | fix(web): keep open list groups after esc, say a keyboard drop is hidden by the filter (#450) |
+| #516 | feat(web): add an existing issue as a sub-issue, set and remove a parent (#451) |
+| #517 | feat: workspace export carries the cycle of each issue (#473) |
+| #518 | feat(web): a service worker keeps the app shell, so a reload works offline (#457) |
+| #519 | feat(import): jira adf to markdown converter (#455) |
+| #520 | feat(import): import from Linear on the shared core, tested on recorded fixtures |
+| #521 | chore(web): raise the total javascript budget to 860 kb after the post-mvp screens |
+| #522 | feat(web): mark the matched words in the command menu results (#460) |
+| #523 | feat(api): signed webhook delivery from the change log, retries and ssrf guard |
+| #524 | feat: share a saved view with its team, team views in the sidebar |
+| #528 | feat(web): sync indicator in every layout and a test for the syncing flag (#441) |
+| #529 | test: e2e, axe and performance budgets for the post-MVP screens (#459) |
+| #530 | feat(import): import from Jira Cloud on the shared core, tested on recorded fixtures (#458) |
+| #531 | feat(web): bulk edit: select several issues in a list or board and change them together (#453) |
+| #532 | feat: remember collapsed list groups per account (#449) |
+| #533 | feat: webhooks settings page with delivery log, test event and redeliver (#446) |
+| #534 | test(web): give the bulk edit budget test 60 s, it timed out at 5 s on ci |
+
 ## In progress
 
-Nothing. All code and test issues of the MVP are merged; no open pull requests, no running worker.
+Nothing: no open pull requests, no running worker. Everything on `dev` is also on `main`.
 
-Production is live since 2026-12-14: #78 (Resend, domain `thrustq.hagrido.com`) and #141 (Railway deploy, `dev` merged into `main` in #401) are done. #144 is done too: the database is dumped every night to Cloudflare R2 and the first restore drill passed on 2026-12-15 ([backups](guides/backups.md)). Left, all needing Nikodem: #142 production configuration and smoke test, #143 monitoring, #145 release checklist, #146 acceptance and dogfooding; and the checks that need the live deploy, in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed): #172, #183 (the `Job runner started` log line is there: done), #404 (a token on the live app) and #405 (the issue API against production). Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
+Production is live since 2026-12-14: #78 (Resend, domain `thrustq.hagrido.com`) and #141 (Railway deploy, `dev` merged into `main` in #401) are done. #144 is done too: the database is dumped every night to Cloudflare R2 and the first restore drill passed on 2026-12-15 ([backups](guides/backups.md)). Left, all needing Nikodem: #142 production configuration and smoke test (the script is merged in #508, the run against production is open), #143 monitoring, #145 release checklist, #146 acceptance and dogfooding; and the checks that need the live deploy, in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed): #172, #183 (the `Job runner started` log line is there: done), #404 (a token on the live app) and #405 (the issue API against production). Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
+
+Open for agents: #447 (the Filter command in the command menu, and phone web opening the menu), and the review follow-ups #484, #485, #487, #492, #499, #500, #504 to #507, #509 and #525 to #527. The post-MVP epic is #416.
 
 Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push). The issue and pull request rules are in [How work is tracked](#how-work-is-tracked).
 
 Follow-ups collected from reviews:
 
 - Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
-- Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
-- First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
-- F15 remove dialog for private projects has no impact endpoint and no issue yet.
+- Command menu: "Filter" is not a command yet, and phone web does not open the menu (#447).
 - Project view: `not-found` is shown while offline or in error for a project whose pull has not landed yet (a project created, then the connection drops before the pull).
 
 ## Blocked

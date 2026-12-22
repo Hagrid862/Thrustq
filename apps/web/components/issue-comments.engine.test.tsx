@@ -314,10 +314,10 @@ describe('Comments on the sync engine', () => {
   });
 
   it.each([
-    { shown: false, then: 'had not read it' },
+    { shown: false, box: 'had not read it' },
     // As after another tab queued it (`refreshQueue`): the box's thread has it until the refusal.
-    { shown: true, then: 'already showed it from the shared queue' },
-  ])('gives a refused comment to another tab’s open box when its tab is gone, one that $then', async ({ shown }) => {
+    { shown: true, box: 'already showed it from the shared queue' },
+  ])('gives a refused comment to another tab’s open box when its tab is gone, one that $box', async ({ shown }) => {
     linkTabs();
     const second = await open();
     cleanup();

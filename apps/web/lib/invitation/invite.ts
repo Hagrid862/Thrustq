@@ -55,6 +55,15 @@ export function inviteTitle(scope: InviteScope, workspaceName: string): string {
 }
 
 /**
+ * The names as a sentence lists them. A workspace, team and project may share a name ("They join Acme, Acme and Web"),
+ * so when two of them do, each is said with what it is: "the Acme workspace, the Acme team and the Web project".
+ */
+function named(...names: [name: string, kind: string][]): string[] {
+  const shared = new Set(names.map(([name]) => name)).size < names.length;
+  return names.map(([name, kind]) => (shared ? `the ${name} ${kind}` : name));
+}
+
+/**
  * What joining does, in the three rules of F2 step 3. Shown in the dialog before anything is sent, because the owner
  * decides what the invited person sees.
  */
@@ -62,10 +71,18 @@ export function scopeExplanation(scope: InviteScope, workspaceName: string): str
   switch (scope.kind) {
     case 'workspace':
       return `They join ${workspaceName} and see nothing until you add them to a team.`;
-    case 'team':
-      return `They join ${workspaceName} and ${scope.teamName}, and see the team’s public projects.`;
-    case 'project':
-      return `They join ${workspaceName}, ${scope.teamName} and ${scope.projectName}. They see ${scope.projectName} and the team’s public projects.`;
+    case 'team': {
+      const [workspace, team] = named([workspaceName, 'workspace'], [scope.teamName, 'team']);
+      return `They join ${workspace} and ${team}, and see the team’s public projects.`;
+    }
+    case 'project': {
+      const [workspace, team, project] = named(
+        [workspaceName, 'workspace'],
+        [scope.teamName, 'team'],
+        [scope.projectName, 'project'],
+      );
+      return `They join ${workspace}, ${team} and ${project}. They see ${project} and the team’s public projects.`;
+    }
   }
 }
 

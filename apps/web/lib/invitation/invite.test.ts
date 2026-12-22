@@ -117,6 +117,15 @@ describe('scope', () => {
       'They join Acme, Web and Website. They see Website and the team’s public projects.',
     );
   });
+
+  it('says what each name is when two of them are the same', () => {
+    expect(scopeExplanation(team, 'Web')).toBe(
+      'They join the Web workspace and the Web team, and see the team’s public projects.',
+    );
+    expect(scopeExplanation(project, 'Web')).toBe(
+      'They join the Web workspace, the Web team and the Website project. They see the Website project and the team’s public projects.',
+    );
+  });
 });
 
 describe('words', () => {

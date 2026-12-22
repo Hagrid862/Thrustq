@@ -199,6 +199,178 @@ describe('the run, with a source that is not GitHub', () => {
     expect(aborted.aborted).toMatch(/10 failures in a row/);
   });
 
+  const RELATED: PlannedIssue[] = [
+    // The first issue points at one that is made after it.
+    issue('ENG-1', { relations: [{ type: 'blocked_by', ref: 'ENG-3' }] }),
+    issue('ENG-2', { relations: [{ type: 'related', ref: 'ENG-9' }] }),
+    issue('ENG-3', { relations: [{ type: 'blocks', ref: 'ENG-1' }] }),
+  ];
+
+  it('makes the relations after all the issues, once each, and says which have no other end', async () => {
+    const { fake, lines, deps } = setup();
+    const report = await runImport(source(RELATED), OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.relations).toEqual({ created: 1, skipped: 0, failed: 0, missing: 1 });
+    const last = writes(fake).at(-1);
+    const id = (title: string) => fake.issues.find((entry) => entry.title === title)?.id;
+    expect(last).toMatchObject({
+      path: `/api/issues/${id('Issue ENG-3')}/relations`,
+      body: { type: 'blocks', related_issue: id('Issue ENG-1') },
+    });
+    expect(last?.key).toMatch(/^trk-import-[0-9a-f]{12}-r-blocks-ENG-3-ENG-1-[0-9a-f]{12}$/);
+    expect(lines).toContain('created  ENG-3 blocks ENG-1');
+    expect(formatReport(report)).toContain(
+      'Relations: 1 created, 0 skipped (already there), 0 failed, 1 not made (the other issue is not in Thrustq)',
+    );
+  });
+
+  it('adds a relation in the run that brings its second issue, and never again', async () => {
+    const { fake, deps } = setup();
+    const first = await runImport(source(RELATED), { ...OPTIONS, limit: 2 }, deps);
+    expect(first.relations).toEqual({ created: 0, skipped: 0, failed: 0, missing: 2 });
+    const second = await runImport(source(RELATED), OPTIONS, deps);
+    expect(second.relations).toEqual({ created: 1, skipped: 0, failed: 0, missing: 1 });
+    const before = writes(fake).length;
+    const third = await runImport(source(RELATED), OPTIONS, deps);
+    expect(third.relations).toEqual({ created: 0, skipped: 1, failed: 0, missing: 1 });
+    expect(writes(fake)).toHaveLength(before);
+    expect(fake.relations).toHaveLength(1);
+  });
+
+  it('counts the relations of a dry run, before and after the issues exist', async () => {
+    const { fake, lines, deps } = setup();
+    const before = await runImport(source(RELATED), { ...OPTIONS, dryRun: true }, deps);
+    expect(before.relations).toEqual({ created: 1, skipped: 0, failed: 0, missing: 1 });
+    expect(lines).toContain('would    ENG-3 blocks ENG-1');
+    expect(writes(fake)).toEqual([]);
+    await runImport(source(RELATED), OPTIONS, deps);
+    const after = await runImport(source(RELATED), { ...OPTIONS, dryRun: true }, deps);
+    expect(after.relations).toEqual({ created: 0, skipped: 1, failed: 0, missing: 1 });
+  });
+
+  it('lists a relation that failed, and a verify sees it is missing until a run makes it', async () => {
+    const { fake, deps } = setup();
+    fake.failWhen = (method, path) =>
+      method === 'POST' && path.endsWith('/relations')
+        ? new Response(JSON.stringify({ code: 'conflict', message: 'The project is archived' }), { status: 409 })
+        : null;
+    const report = await runImport(source(RELATED), OPTIONS, deps);
+    expect(report.relations).toEqual({ created: 0, skipped: 0, failed: 1, missing: 1 });
+    expect(report.failures.map((failure) => failure.what)).toEqual(['relation ENG-3 blocks ENG-1']);
+    expect(hasFailed(report)).toBe(true);
+
+    const verified = await runVerify(await prepare(source(RELATED), OPTIONS, deps), 20);
+    expect(verified.mismatches).toEqual([
+      { ref: 'ENG-3', issue: 'ENG-3', problem: expect.stringMatching(/^relation is missing: blocks ENG-1 \(/) },
+    ]);
+
+    // The project is restored: the API still has the refusal under the key that got it, so the next run sends another.
+    fake.failWhen = () => null;
+    const mended = await runImport(source(RELATED), OPTIONS, deps);
+    expect(mended.relations).toEqual({ created: 1, skipped: 0, failed: 0, missing: 1 });
+    expect((await runVerify(await prepare(source(RELATED), OPTIONS, deps), 20)).mismatches).toEqual([]);
+  });
+
+  it('makes a relation again after someone removed it, though the API still has the first answer', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(RELATED), OPTIONS, deps);
+    fake.relations = [];
+    const again = await runImport(source(RELATED), OPTIONS, deps);
+    expect(again.relations).toEqual({ created: 1, skipped: 0, failed: 0, missing: 1 });
+    expect(fake.relations).toHaveLength(1);
+  });
+
+  it('retries one request under one key', async () => {
+    const { fake, deps } = setup();
+    let answers = 0;
+    fake.failWhen = (method, path) =>
+      method === 'POST' && path.endsWith('/relations') && answers++ === 0 ? new Response('{}', { status: 502 }) : null;
+    const report = await runImport(source(RELATED), OPTIONS, deps);
+    expect(report.relations).toMatchObject({ created: 1, failed: 0 });
+    const keys = writes(fake)
+      .filter((request) => request.path.endsWith('/relations'))
+      .map((request) => request.key);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it('adds a label again that was refused, or removed, in an earlier run', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const first = () => fake.issues.find((entry) => entry.title === 'Issue ENG-1');
+    const strip = () => {
+      const found = first();
+      if (found) found.labels = [];
+    };
+    strip();
+    fake.failWhen = (method, path) =>
+      method === 'POST' && path.endsWith('/labels')
+        ? new Response(JSON.stringify({ code: 'conflict', message: 'The project is archived' }), { status: 409 })
+        : null;
+    expect((await runImport(source(), OPTIONS, deps)).labels.failed).toBe(1);
+    fake.failWhen = () => null;
+    expect((await runImport(source(), OPTIONS, deps)).labelsAttached).toBe(1);
+    strip();
+    expect((await runImport(source(), OPTIONS, deps)).labelsAttached).toBe(1);
+    expect(first()?.labels.map((label) => label.name)).toEqual(['Bug']);
+  });
+
+  // ENG-1 is related to eleven issues, and one relation between two others is listed after all of those.
+  const MANY: PlannedIssue[] = Array.from({ length: 12 }, (_, index) =>
+    issue(`ENG-${index + 1}`, {
+      relations:
+        index === 0
+          ? Array.from({ length: 11 }, (_, other) => ({ type: 'blocks' as const, ref: `ENG-${other + 2}` }))
+          : index === 1
+            ? [{ type: 'blocks', ref: 'ENG-3' }]
+            : [],
+    }),
+  );
+  const refuseThoseOfTheFirst = (fake: FakeThrustq, status: number) => {
+    fake.failWhen = (method, path) => {
+      const first = fake.issues.find((entry) => entry.title === 'Issue ENG-1');
+      return method === 'POST' && path === `/api/issues/${first?.id}/relations`
+        ? new Response(JSON.stringify({ code: 'conflict', message: 'The project is archived' }), { status })
+        : null;
+    };
+  };
+
+  it('goes on past any number of refused relations to the ones that can be made', async () => {
+    const { fake, deps } = setup();
+    refuseThoseOfTheFirst(fake, 409);
+    const report = await runImport(source(MANY), OPTIONS, deps);
+    expect(report.aborted).toBeNull();
+    expect(report.relations).toEqual({ created: 1, skipped: 0, failed: 11, missing: 0 });
+  });
+
+  it('still stops after ten relation failures in a row that are not refusals of the data', async () => {
+    const { fake, deps } = setup();
+    refuseThoseOfTheFirst(fake, 400);
+    const report = await runImport(source(MANY), OPTIONS, deps);
+    expect(report.aborted).toMatch(/10 failures in a row/);
+    expect(report.relations).toMatchObject({ created: 0, failed: 10 });
+  });
+
+  it('finishes the relations of a run that stopped among them, with none twice', async () => {
+    const { fake, deps } = setup();
+    let sent = 0;
+    fake.failWhen = (method, path) =>
+      method === 'POST' && path.endsWith('/relations') && ++sent > 4
+        ? new Response(JSON.stringify({ code: 'forbidden', message: 'Read only' }), { status: 403 })
+        : null;
+    const stopped = await runImport(source(MANY), OPTIONS, deps);
+    expect(stopped.aborted).toContain('The token is not accepted for writing');
+    expect(stopped.relations).toMatchObject({ created: 4, failed: 0 });
+    expect(fake.relations).toHaveLength(4);
+
+    fake.failWhen = () => null;
+    const rest = await runImport(source(MANY), OPTIONS, deps);
+    expect(rest.aborted).toBeNull();
+    expect(rest.issues).toEqual({ created: 0, skipped: 12, failed: 0 });
+    expect(rest.relations).toEqual({ created: 8, skipped: 4, failed: 0, missing: 0 });
+    expect(fake.relations).toHaveLength(12);
+  });
+
   it('checks the result against the plan, and lists what differs', async () => {
     const { fake, deps } = setup();
     await runImport(source(), OPTIONS, deps);

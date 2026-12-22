@@ -5,6 +5,8 @@
 export type IssueStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled';
 export type IssuePriority = 'urgent' | 'high' | 'medium' | 'low' | 'none';
 export type LabelColor = 'red' | 'blue' | 'purple' | 'orange' | 'green';
+/** How one issue reads a relation to another. The other end reads it turned around. */
+export type RelationSide = 'blocks' | 'blocked_by' | 'related' | 'duplicate_of' | 'duplicated_by';
 
 /** The limits of the API (`packages/shared`): a title is at most 255 characters, a description or comment 100,000. */
 export const TITLE_MAX = 255;

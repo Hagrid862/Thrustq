@@ -8,6 +8,7 @@ import {
   importStatus,
   type PlannedIssue,
   parseHeader,
+  relationSide,
 } from './plan.ts';
 
 // The Jira side of the shared importer core (`scripts/import-core`): what Jira gave, in the shape the core takes.
@@ -85,10 +86,11 @@ export function unmappedNotes(data: JiraData, plan: readonly PlannedIssue[], dro
     'Issues under an epic (or another parent above a story)',
     'The epic is in the header, Thrustq nests only sub-tasks',
   );
+  const otherLinks = issues.flatMap((issue) => issue.links.filter((link) => relationSide(link.phrase) === undefined));
   add(
-    issues.reduce((sum, issue) => sum + issue.links.length, 0),
-    'Issue links (each is on both issues, when both are imported)',
-    'In the header as text, no Thrustq relation is made',
+    otherLinks.length,
+    `Issue links of another kind (${tally(otherLinks.map((link) => link.phrase))})`,
+    'In the header as text only; only blocks, duplicates and relates to become Thrustq relations',
   );
   add(
     issues.filter((issue) => importStatus(issue.status, issue.resolution).guessed).length,
@@ -139,6 +141,7 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
   // Jira labels have no colour: every one is the colour of a label with none (blue), as a grey label of another source is.
   labels: planned.labels.map((name) => ({ name, color: 'blue' as const })),
   parentRef: planned.parentKey,
+  relations: planned.relations,
   projectKey: planned.projectKey,
   comments: planned.comments.map(({ comment, body }) => ({
     id: comment.id,

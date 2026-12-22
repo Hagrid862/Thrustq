@@ -45,6 +45,12 @@ export interface CommentItem {
   readonly id: string;
   readonly body: string;
 }
+/** A relation as the issue that lists it reads it, with the issue at the other end. */
+export interface RelationItem {
+  readonly id: string;
+  readonly type: string;
+  readonly issue: { readonly id: string; readonly key: string };
+}
 export interface Page<T> {
   readonly items: readonly T[];
   readonly next_cursor: string | null;
@@ -52,6 +58,8 @@ export interface Page<T> {
 export interface IssueDetail extends IssueSummary {
   readonly description: string;
   readonly comments: Page<CommentItem>;
+  /** At most 100, oldest first, only to issues the token's person can see. */
+  readonly relations: readonly RelationItem[];
 }
 
 /** A refusal or failure of the API, with what its body says. Never carries a header or the token. */

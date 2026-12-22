@@ -1,4 +1,4 @@
-import type { IssuePriority, IssueStatus, LabelColor } from './text.ts';
+import type { IssuePriority, IssueStatus, LabelColor, RelationSide } from './text.ts';
 
 // What a source gives the core. A source reads its own system (with its own credentials, never stored), maps state,
 // priority, labels and parent links to the values of Thrustq, and hands over one `ImportSource`. The core does the
@@ -25,6 +25,13 @@ export interface PlannedComment {
   readonly marker: string;
 }
 
+export interface PlannedRelation {
+  /** How the issue that lists it reads it: `blocked_by` means the issue of `ref` blocks this one. */
+  readonly type: RelationSide;
+  /** The `ref` of the other issue. It need not be in this import. */
+  readonly ref: string;
+}
+
 export interface PlannedIssue {
   /** The id of the issue in the source, stable between runs (`42`, `ENG-42`). Part of the `Idempotency-Key`. */
   readonly ref: string;
@@ -41,6 +48,11 @@ export interface PlannedIssue {
   readonly projectKey: string | null;
   /** Oldest first. */
   readonly comments: readonly PlannedComment[];
+  /**
+   * The relations to other issues, made once both issues are in Thrustq. Both ends may list one: it is made once.
+   * Leave it out when the source has none.
+   */
+  readonly relations?: readonly PlannedRelation[];
   /** Something the verify sample says about the issue in the source's words, such as `, GitHub parent #5`. */
   readonly sampleNote?: string;
 }

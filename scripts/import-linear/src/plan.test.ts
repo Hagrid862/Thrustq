@@ -10,6 +10,7 @@ import {
   importStatus,
   parseHeader,
   projectKeyOf,
+  relationsOf,
 } from './plan.ts';
 
 const issue = (identifier: string, patch: Partial<LinearIssue> = {}): LinearIssue => ({
@@ -151,6 +152,23 @@ describe('the header', () => {
     expect(bare).not.toContain('---');
     expect(bare.endsWith('- Cycle: Polish')).toBe(true);
     expect([...describeIssue(issue('ENG-3', { description: 'x'.repeat(200_000) }), [])]).toHaveLength(100_000);
+  });
+});
+
+describe('relations', () => {
+  it('are every relation but a similar-issue suggestion', () => {
+    expect(
+      relationsOf({
+        relations: [
+          { type: 'blocked_by', identifier: 'ENG-2' },
+          { type: 'similar', identifier: 'ENG-3' },
+          { type: 'duplicated_by', identifier: 'ENG-4' },
+        ],
+      }),
+    ).toEqual([
+      { type: 'blocked_by', ref: 'ENG-2' },
+      { type: 'duplicated_by', ref: 'ENG-4' },
+    ]);
   });
 });
 

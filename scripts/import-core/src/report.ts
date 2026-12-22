@@ -16,6 +16,16 @@ export function formatReport(report: Report): string[] {
     `Labels:   ${report.labels.created} ${would ? 'would be created' : 'created'}, ${report.labels.existing} already there, ${report.labels.failed} failed`,
     `Sub-issues among the new issues: ${report.subIssues}`,
   ];
+  const { relations } = report;
+  if (relations.created + relations.skipped + relations.failed + relations.missing > 0) {
+    const missing =
+      relations.missing > 0
+        ? `, ${relations.missing} not ${would ? 'to be made' : 'made'} (the other issue is not in Thrustq)`
+        : '';
+    lines.push(
+      `Relations: ${relations.created} ${would ? 'would be created' : 'created'}, ${relations.skipped} skipped (already there), ${relations.failed} failed${missing}`,
+    );
+  }
   if (report.labelsAttached > 0) {
     lines.push(
       `Labels ${would ? 'that would be added' : 'added'} to issues of an earlier run: ${report.labelsAttached}`,

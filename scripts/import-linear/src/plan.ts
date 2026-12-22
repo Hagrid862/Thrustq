@@ -5,6 +5,7 @@ import {
   type IssueStatus,
   isoDay,
   type Mapping,
+  type PlannedRelation,
   parseHeader as parseCoreHeader,
   planStructure,
   TEXT_MAX,
@@ -105,6 +106,13 @@ const relationFacts = (relations: readonly LinearRelation[]): string[] =>
     return identifiers.length === 0 ? [] : [`${RELATION_WORDS[type]}: ${identifiers.join(', ')}`];
   });
 
+/**
+ * The relations Thrustq has too, as the issue reads them. `similar` is a suggestion of Linear, not a link a person made,
+ * and Thrustq has no such type: it stays in the header only.
+ */
+export const relationsOf = (issue: Pick<LinearIssue, 'relations'>): PlannedRelation[] =>
+  issue.relations.flatMap((entry) => (entry.type === 'similar' ? [] : [{ type: entry.type, ref: entry.identifier }]));
+
 const cycleFact = (cycle: NonNullable<LinearIssue['cycle']>): string => {
   const name = cycle.name ?? `Cycle ${cycle.number}`;
   const dates = cycle.startsAt && cycle.endsAt ? ` (${isoDay(cycle.startsAt)} to ${isoDay(cycle.endsAt)})` : '';
@@ -113,8 +121,8 @@ const cycleFact = (cycle: NonNullable<LinearIssue['cycle']>): string => {
 
 /**
  * The description: the header and the facts Thrustq has no field for, then the Linear description unchanged. Thrustq
- * has no assignee that is not a person of the workspace, no estimate and no cycle to import into, so those are here, with
- * the relations (see the guide: a relation is text, not a Thrustq relation).
+ * has no assignee that is not a person of the workspace, no estimate and no cycle to import into, so those are here. The
+ * relations are named too: the run makes them as Thrustq relations, but only between issues that are both in Thrustq.
  */
 export function describe(issue: LinearIssue, ancestors: readonly string[]): string {
   const facts = [`Opened ${isoDay(issue.createdAt)}${issue.creator ? ` by ${issue.creator}` : ''}`];
@@ -142,6 +150,8 @@ export interface PlannedIssue {
   readonly status: IssueStatus;
   readonly priority: IssuePriority;
   readonly labels: readonly LinearLabel[];
+  /** Made as Thrustq relations once both issues exist. */
+  readonly relations: readonly PlannedRelation[];
   /** The sub-issue link Thrustq keeps: the identifier of the parent, or null for a top-level issue. */
   readonly parentIdentifier: string | null;
   /** The key of `mapping.projects` that picks the project of a top-level issue, or null for Triage. */
@@ -197,6 +207,7 @@ export function buildPlan(issues: readonly LinearIssue[], mapping: Mapping): Pla
       status: importStatus(issue.state).status,
       priority: importPriority(issue.priority),
       labels: issue.labels,
+      relations: relationsOf(issue),
       parentIdentifier: parent,
       projectKey: parent !== null ? null : projectKeyOf(issue, mapping),
       comments: issue.comments,

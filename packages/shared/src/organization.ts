@@ -10,14 +10,24 @@ export const NAME_MAX_LENGTH = 80;
 /** A workspace, team, project or person name: 1–80 code points after trimming, storable as database text. */
 export const nameSchema = lengthBetween(z.string().trim(), 1, NAME_MAX_LENGTH);
 
+/** Line breaks, other control characters, and the characters that change the direction of the text around them. */
+const BREAKS_A_LINE = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
+
 /**
- * The display name a person gives themselves: a name on one line. It is printed inside lines of text others read
- * (lists, the copied prompt, tool output), so a line break or another control character can't be part of it.
+ * Characters that draw nothing: the ones Unicode says to ignore (zero-width space and joiners, fillers) and the empty
+ * Braille pattern. Some of the fillers are letters, so they are taken out before looking for one.
  */
-export const personNameSchema = nameSchema.refine(
-  (value) => !/[\p{Cc}\u2028\u2029]/u.test(value),
-  'Must be one line without control characters',
-);
+const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
+/**
+ * The display name a person gives themselves: a name on one line, with something to see in it. It is printed inside
+ * lines of text others read (lists, the copied prompt, tool output), so a line break, another control character or a
+ * direction override can't be part of it. A name of invisible characters only would show the person as blank, where no
+ * name shows their email address.
+ */
+export const personNameSchema = nameSchema
+  .refine((value) => !BREAKS_A_LINE.test(value), 'Must be one line without control characters')
+  .refine((value) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(value.replace(INVISIBLE, '')), 'Must have a visible character');
 
 /** The `{workspace}` part of URLs. Fixed after creation. */
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;

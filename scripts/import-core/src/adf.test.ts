@@ -101,7 +101,7 @@ describe('what is not a document, or is a hostile one', () => {
     expect(result.markdown).toBe('# Title\n\n###### Deep\n\n1.\n\nok\n\n@unknown');
   });
 
-  it('reads a document nested too deep as text, and never overflows the stack', () => {
+  it('writes a document nested too deep flat, and never overflows the stack', () => {
     const nested = (levels: number) => {
       let node: unknown = { type: 'paragraph', content: [{ type: 'text', text: 'bottom' }] };
       for (let level = 0; level < levels; level += 1) node = { type: 'blockquote', content: [node] };
@@ -109,7 +109,7 @@ describe('what is not a document, or is a hostile one', () => {
     };
     const result = adfToMarkdown(nested(300));
     expect(result.markdown).toContain('bottom');
-    expect(result.losses).toContain('nesting too deep, read as text');
+    expect(result.losses).toContain('nesting too deep, written without the deeper levels');
     expect(() => adfToMarkdown(nested(50_000))).not.toThrow();
   });
 
@@ -358,28 +358,99 @@ describe('Markdown that has to be valid whatever the text', () => {
   it('writes a table of 200,000 rows, as wide as its widest row', () => {
     const cell = (value: string) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [text(value)] }] });
     const row = (...content: unknown[]) => ({ type: 'tableRow', content });
-    const rows = Array.from({ length: 200_000 }, () => row(cell('a')));
+    // Empty cells: the text of each would be most of the test's time, and the count of rows is what is tested.
+    const rows = Array.from({ length: 200_000 }, () => row({ type: 'tableCell' }));
     rows[100_000] = row(cell('b'), cell('c'));
     const lines = adfToMarkdown(doc({ type: 'table', content: rows })).markdown.split('\n');
     expect(lines).toHaveLength(200_002);
-    expect([lines[0], lines[1], lines[2], lines[100_002]]).toEqual(['| | |', '| --- | --- |', '| a | |', '| b | c |']);
-  });
+    expect([lines[0], lines[1], lines[2], lines[100_002]]).toEqual(['| | |', '| --- | --- |', '| | |', '| b | c |']);
+    // About 2.5 s on a CI runner: the default of 5 s leaves too little room on a loaded one.
+  }, 20_000);
 
-  it('reads a node it does not know that holds 200,000 paragraphs', () => {
-    const content = Array.from({ length: 200_000 }, () => ({ type: 'paragraph', content: [text('a')] }));
+  it('reads a node it does not know that holds 200,000 blocks', () => {
+    // Rules, the cheapest block there is: the count is what is tested.
+    const content = Array.from({ length: 200_000 }, () => ({ type: 'rule' }));
     expect(adfToMarkdown(doc({ type: 'mystery', content }))).toEqual({
-      markdown: Array.from({ length: 200_000 }, () => 'a').join('\n\n'),
+      markdown: Array.from({ length: 200_000 }, () => '---').join('\n\n'),
       losses: ['node "mystery" read as text'],
     });
   });
 
-  it('reads task lists nested 20,000 deep as text past the limit, as any other node', () => {
+  it('writes the items of task lists nested 20,000 deep, all of them', () => {
     const item = { type: 'taskItem', content: [text('a')] };
     let list: unknown = { type: 'taskList', content: [item] };
     for (let level = 0; level < 20_000; level += 1) list = { type: 'taskList', content: [item, list] };
     const result = adfToMarkdown(doc(list));
     expect(result.markdown.startsWith('- [ ] a\n  - [ ] a\n    - [ ] a\n')).toBe(true);
-    expect(result.losses).toEqual(['nesting too deep, read as text']);
+    expect(result.markdown.match(/- \[ \] a$/gm)).toHaveLength(20_001);
+    expect(result.losses).toEqual(['nesting too deep, written without the deeper levels']);
+  });
+
+  const date = { type: 'date', attrs: { timestamp: '1700000000000' } };
+  const rich = [
+    text('bold', { type: 'strong' }),
+    text(' '),
+    text('site', { type: 'link', attrs: { href: 'https://e.test/x' } }),
+    text(' '),
+    date,
+    { type: 'hardBreak' },
+    text('next'),
+  ];
+
+  // 41 is the first level past the limit, 441 the first whose text was gone.
+  it.each([41, 441, 2000])('keeps checkboxes, marks, links, dates and breaks in task lists %i deep', (levels) => {
+    let list: unknown = {
+      type: 'taskList',
+      content: [
+        { type: 'taskItem', attrs: { state: 'DONE' }, content: rich },
+        { type: 'taskItem', content: [text('last')] },
+      ],
+    };
+    for (let level = 1; level < levels; level += 1)
+      list = { type: 'taskList', content: [{ type: 'taskItem', content: [text('a')] }, list] };
+    const lines = adfToMarkdown(doc(list))
+      .markdown.split('\n')
+      .map((line) => line.trimStart());
+    expect(lines.slice(-3)).toEqual(['- [x] **bold** [site](https://e.test/x) 2023-11-14\\', 'next', '- [ ] last']);
+    expect(lines.filter((line) => line === '- [ ] a')).toHaveLength(levels - 1);
+  });
+
+  it('keeps the blocks and their formatting under quotes and inline nodes nested 1,000 deep', () => {
+    let block: unknown = {
+      type: 'expand',
+      attrs: { title: 'more' },
+      content: [
+        { type: 'paragraph', content: rich },
+        { type: 'codeBlock', content: [text('x = 1\ny = 2')] },
+      ],
+    };
+    let inline: unknown = { type: 'mystery', content: rich };
+    for (let level = 0; level < 1000; level += 1) {
+      block = { type: 'blockquote', content: [block] };
+      inline = { type: 'mystery', content: [inline] };
+    }
+    const { markdown } = adfToMarkdown(doc(block, { type: 'paragraph', content: [inline] }));
+    const lines = markdown.split('\n').map((line) => line.replace(/^(?:> ?)+/, ''));
+    expect(lines.filter((line) => line !== '')).toEqual([
+      '**more**',
+      '**bold** [site](https://e.test/x) 2023-11-14\\',
+      'next',
+      '```',
+      'x = 1',
+      'y = 2',
+      '```',
+      '**bold** [site](https://e.test/x) 2023-11-14\\',
+      'next',
+    ]);
+  });
+
+  // 41 is the first level past the limit, 441 the first whose text was gone.
+  it.each([41, 441, 20_000])('keeps marks, links, dates and breaks in inline nodes %i deep', (levels) => {
+    let node: unknown = { type: 'mystery', content: rich };
+    for (let level = 1; level < levels; level += 1) node = { type: 'mystery', content: [node] };
+    const { markdown, losses } = adfToMarkdown(doc({ type: 'paragraph', content: [node] }));
+    expect(markdown).toBe('**bold** [site](https://e.test/x) 2023-11-14\\\nnext');
+    expect(losses).toEqual(['node "mystery" read as text']);
   });
 
   it('reads 100,000 underscores before an e-mail address once', () => {
@@ -404,6 +475,60 @@ describe('Markdown that has to be valid whatever the text', () => {
     expect(paragraph(text('      indented'))).toBe('indented');
     expect(paragraph(text('first'), { type: 'hardBreak' }, text('- second'))).toBe('first\\\n\\- second');
     expect(paragraph(text('2024. a year'))).toBe('2024\\. a year');
+  });
+
+  const wordCell = (value: string, attrs?: unknown) => ({
+    type: 'tableCell',
+    attrs,
+    content: [{ type: 'paragraph', content: [text(value)] }],
+  });
+  const tableRow = (...content: unknown[]) => ({ type: 'tableRow', content });
+
+  it.each([
+    ['wide colspans', Array.from({ length: 100 }, (_, index) => wordCell(`h${index}`, { colspan: 50 }))],
+    ['many cells in one row', Array.from({ length: 2000 }, (_, index) => wordCell(`h${index}`))],
+  ])('does not pad a table of %s to many times its size, and keeps its words', (_name, first) => {
+    const rest = Array.from({ length: 500 }, (_, index) => tableRow(wordCell(`r${index}`)));
+    const input = doc({ type: 'table', content: [tableRow(...first), ...rest] });
+    const { markdown, losses } = adfToMarkdown(input);
+    expect(markdown.length).toBeLessThan(JSON.stringify(input).length);
+    expect(markdown.split('\n\n')).toEqual([
+      ...first.map((_, index) => `h${index}`),
+      ...rest.map((_, index) => `r${index}`),
+    ]);
+    expect(losses).toEqual(['table with too many empty cells, written without its rows and columns']);
+  });
+
+  it('keeps a small table with many empty cells as a table', () => {
+    const rows = Array.from({ length: 39 }, () => tableRow(wordCell('a')));
+    const input = doc({ type: 'table', content: [tableRow(wordCell('w', { colspan: 25 })), ...rows] });
+    const { markdown, losses } = adfToMarkdown(input);
+    expect(markdown.split('\n')).toHaveLength(42);
+    expect(losses).toEqual(['merged table cells split']);
+  });
+
+  const tableOfRows = (...rows: unknown[]) => ({ type: 'table', content: rows });
+  const holding = (...content: unknown[]) => ({ type: 'tableCell', content });
+
+  it('writes a table inside a cell as the words of its cells, with no pipes of its own', () => {
+    const inner = tableOfRows(tableRow(wordCell('a|b'), wordCell('c')));
+    const list = { type: 'bulletList', content: [{ type: 'listItem', content: [inner] }] };
+    expect(adfToMarkdown(doc(tableOfRows(tableRow(holding(inner), holding(list)))))).toEqual({
+      markdown: '| | |\n| --- | --- |\n| a\\|b c | - a\\|b c |',
+      losses: ['table inside a table cell, written without its rows and columns'],
+    });
+  });
+
+  it('does not multiply the cells of tables nested in one another', () => {
+    const sparse = tableOfRows(
+      tableRow(...Array.from({ length: 20 }, (_, index) => wordCell(`w${index}`, { colspan: 50 }))),
+    );
+    let table = tableOfRows(tableRow(holding(...Array.from({ length: 20 }, () => sparse))));
+    for (let level = 0; level < 18; level += 1) table = tableOfRows(tableRow(holding(table)));
+    const input = doc(table);
+    const { markdown } = adfToMarkdown(input);
+    expect(markdown.length).toBeLessThan(JSON.stringify(input).length);
+    expect(markdown.match(/w19/g)).toHaveLength(20);
   });
 
   it('keeps a table of one line per row whatever the cell holds', () => {

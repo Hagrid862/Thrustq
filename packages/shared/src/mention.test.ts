@@ -137,4 +137,11 @@ describe('formatMention', () => {
       expect(parseMentions(formatMention(name, ben))).toEqual([ben]);
     }
   });
+
+  it('keeps a backtick of the name from pairing with one in the text around it', () => {
+    const written = formatMention('O`Brien', ben);
+    expect(written).not.toContain('`');
+    expect(parseMentions(`Press \` then ask ${written}.`)).toEqual([ben]);
+    expect(parseMentions(`${written} runs \`pnpm check\``)).toEqual([ben]);
+  });
 });

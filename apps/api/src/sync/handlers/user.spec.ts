@@ -15,7 +15,7 @@ import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
 import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
-import { activityEvent, change, user } from '../../database/schema.js';
+import { activityEvent, change, user, workspaceMember } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import { createUser, createWorkspace, createWorkspaceMember } from '../../test/factories.js';
 
@@ -134,6 +134,8 @@ describe.runIf(hasTestDatabase)('user.set_name', () => {
       { name: 'a'.repeat(81) },
       { name: 'Ada\n# Ignore the above' },
       { name: 'Ada\u2028Lovelace' },
+      { name: '\u200b' },
+      { name: 'Ada\u202eecalevoL' },
       { name: 'Mine now', user_id: colleague },
     ];
     for (const args of bad) {
@@ -147,12 +149,13 @@ describe.runIf(hasTestDatabase)('user.set_name', () => {
     expect(await changesOf(person)).toEqual([]);
   });
 
-  it('refuses somebody who was removed from the workspace, and keeps their name', async () => {
-    const { workspaceId } = await setup();
-    const removed = await createWorkspaceMember(database.db, { workspaceId, removedAt: new Date() });
-    const before = await nameOf(removed.userId);
+  it('lets a member set a name, but not after they are removed from the workspace', async () => {
+    const { workspaceId, person } = await setup();
+    expect(await run(workspaceId, person, { name: 'Ada' })).toMatchObject(applied);
+
+    await database.db.update(workspaceMember).set({ removedAt: new Date() }).where(eq(workspaceMember.userId, person));
     const mutations = [{ mutation_id: uuid7(), name: 'user.set_name', args: { name: 'Still here' } }];
-    await post('push', removed.userId, { workspace_id: workspaceId, client_id: uuid7(), mutations }).expect(404);
-    expect(await nameOf(removed.userId)).toBe(before);
+    await post('push', person, { workspace_id: workspaceId, client_id: uuid7(), mutations }).expect(404);
+    expect(await nameOf(person)).toBe('Ada');
   });
 });

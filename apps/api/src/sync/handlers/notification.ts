@@ -106,8 +106,7 @@ export const notificationMarkAllRead: MutationHandler<'notification.mark_all_rea
     .for('update', { of: notification });
   if (unread.length === 0) return {};
 
-  // In chunks: the change writer inserts one `change` row per notification in one statement, and a person with more
-  // than about 7,000 unread ones would pass Postgres' limit of 65,535 bind parameters and never be able to finish.
+  // In chunks: the `update` binds one parameter per id, and Postgres takes at most 65,535 in a statement.
   const ids = unread.map((row) => row.id);
   for (let from = 0; from < ids.length; from += MARK_ALL_READ_CHUNK) {
     const chunk = ids.slice(from, from + MARK_ALL_READ_CHUNK);

@@ -57,6 +57,19 @@ jobs:
           pnpm --filter @thrustq/api db:generate
           test -z "$(git status --porcelain apps/api/migrations)" || { echo "Run pnpm --filter @thrustq/api db:generate and commit the migration"; exit 1; }
       - run: pnpm test
+      - name: TEMPORARY, the push budget 20 times (#487)
+        working-directory: apps/api
+        run: |
+          fail=0
+          for i in $(seq 1 20); do
+            # The second half with every core busy, a stand-in for a loaded runner.
+            if [ "$i" -eq 11 ]; then for c in $(seq "$(nproc)"); do yes > /dev/null & done; fi
+            pnpm exec vitest run src/sync/push-budget.spec.ts --disableConsoleIntercept > /tmp/run.log 2>&1 || { fail=$((fail+1)); cat /tmp/run.log; }
+            grep 'push budget\]' /tmp/run.log | sed "s/^/run $i: /" || true
+          done
+          pkill yes || true
+          echo "failed runs: $fail of 20"
+          test "$fail" -eq 0
       - run: pnpm build
       - name: The JavaScript bundle stays within its budget
         run: pnpm bundle-size

@@ -97,7 +97,7 @@ A person's account (glossary: person). Not tied to a workspace, so one person ca
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `email` | `text` | U. Lowercased |
-| `name` | `text` | Null. Display name. The UI falls back to the email when it's null |
+| `name` | `text` | Null. Display name. The UI falls back to the email when it's null. The person sets it with `user.set_name` (#585) |
 | `created_at`, `updated_at` | `timestamptz` | |
 
 Created at the first successful sign-in of an email that may sign in (allowlisted, first user, or holding a valid invitation). Never deleted in the MVP. At sign-in, "first user" means no `user` row exists yet; new users are created one at a time (an advisory lock in the confirmation), so only one person can be it. Creating a workspace (D17) then checks that no workspace exists.
@@ -908,6 +908,12 @@ All offline, and all about the person's own rows only: another person's notifica
 | `issue.unsubscribe` | `issue_id` | yes | The row says `subscribed: false`, made if there was none: a manual unsubscribe wins over the automatic rules (P7) |
 | `notification_preference.set` | `type`, `in_app` and/or `email` (at least one) | yes | A switch left out keeps its value, which with no row is the default of P11 |
 | `preference.set_group_collapsed` | `status`, `collapsed` | yes | One group of the person's lists, for every list. The same value again is a no-op. The person is never an argument (strict) |
+
+### Your own account: any member, online
+
+| Mutation | Arguments | Notes |
+| --- | --- | --- |
+| `user.set_name` | `name` | The person's own display name: 1 to 80 characters on one line, with at least one visible character (no control or direction characters). The person is the one who pushes, never an argument (strict). Written to every workspace the person is or was a member of ([sync scopes](#sync-scopes)). The same name is a no-op. The name can be changed, not removed |
 
 ### Workspace, teams, projects, members: owners only, all online
 

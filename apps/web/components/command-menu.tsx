@@ -129,7 +129,11 @@ function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
  */
 export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props) {
   const baseId = useId();
-  const sources = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
+  const registered = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
+  // The menu stays mounted when closed. It stops taking the screens' changes then, or each one (`J` moving the focused
+  // issue) would run the last search again (#605). The list stays as it was while it fades out.
+  const [sources, setSources] = useState(registered);
+  if (open && sources !== registered) setSources(registered);
   const [steps, setSteps] = useState<readonly CommandStep[]>(() => (initialStep ? [initialStep] : []));
   // Steps below this are the menu's own first level; only the ones the person opened from there can be left.
   const baseDepth = initialStep ? 1 : 0;

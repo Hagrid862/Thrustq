@@ -166,7 +166,8 @@ function addressLink(found: string): { readonly markdown: string; readonly lengt
     return href === null ? null : { markdown: `[${escapeText(address)}](${href})`, length: address.length };
   }
   // Only an e-mail address with an underscore needs this: without one, the escaping leaves it as it is.
-  const email = found.replace(/[-_]+$/, '');
+  // The look-behind: without it a long run of `_` before the address is read again from each of them.
+  const email = found.replace(/(?<![-_])[-_]+$/, '');
   if (!email.includes('_')) return null;
   const href = safeHref(`mailto:${email}`, true);
   return href === null ? null : { markdown: `[${escapeText(email)}](${href})`, length: email.length };
@@ -298,9 +299,8 @@ function marksOf(node: AdfNode, ctx: Context): readonly Mark[] {
   }
   // One order whatever the document says: code inside, then emphasis, then the link around it all.
   const order = ['code', 'em', 'strong', 'strike', 'link'];
-  return found
-    .filter((mark, index) => found.findIndex((other) => other.type === mark.type) === index)
-    .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  // The first mark of each type. Not a search for each mark: that is quadratic on a long list of them.
+  return order.flatMap((type) => found.find((mark) => mark.type === type) ?? []);
 }
 
 /** Emphasis markers must hug the text, so the spaces around the text stay outside them. */
@@ -848,7 +848,8 @@ function listOf(node: AdfNode, depth: number, ctx: Context): string[] {
     if (item.type !== 'listItem' && item.type !== 'taskItem' && item.type !== 'decisionItem') {
       // A task list may hold a nested task list next to its items: it goes under the item before it.
       if (item.type === 'taskList' && items.length > 0) {
-        const nested = listOf(item, depth + 1, ctx).join('\n');
+        // Through `blockOf`, for its limit on depth: a list that calls itself has none.
+        const nested = blockOf(item, depth + 1, ctx).join('\n');
         items[items.length - 1] = `${items[items.length - 1]}\n${indentLines(nested, '  ')}`;
         continue;
       }

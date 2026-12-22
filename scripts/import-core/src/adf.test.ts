@@ -373,6 +373,33 @@ describe('Markdown that has to be valid whatever the text', () => {
     });
   });
 
+  it('reads task lists nested 20,000 deep as text past the limit, as any other node', () => {
+    const item = { type: 'taskItem', content: [text('a')] };
+    let list: unknown = { type: 'taskList', content: [item] };
+    for (let level = 0; level < 20_000; level += 1) list = { type: 'taskList', content: [item, list] };
+    const result = adfToMarkdown(doc(list));
+    expect(result.markdown.startsWith('- [ ] a\n  - [ ] a\n    - [ ] a\n')).toBe(true);
+    expect(result.losses).toEqual(['nesting too deep, read as text']);
+  });
+
+  it('reads 100,000 underscores before an e-mail address once', () => {
+    const address = `${'_'.repeat(100_000)}a@x.test`;
+    const started = performance.now();
+    const markdown = paragraph(text(address));
+    // 5 s while the end of the address was looked for again from each underscore.
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(markdown).toBe(`[${'\\_'.repeat(100_000)}a@x.test](mailto:${address})`);
+  });
+
+  it('reads 80,000 marks of one kind after 80,000 of another once', () => {
+    const marks = ['em', 'strong'].flatMap((type) => Array.from({ length: 80_000 }, () => ({ type })));
+    const started = performance.now();
+    const markdown = paragraph(text('a'), { type: 'text', text: 'b', marks });
+    // 4 s while each mark was looked for among all those before it.
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(markdown).toBe(paragraph(text('a'), text('b', { type: 'em' }, { type: 'strong' })));
+  });
+
   it('does not start a code block with leading spaces, and does not start a list or heading by itself', () => {
     expect(paragraph(text('      indented'))).toBe('indented');
     expect(paragraph(text('first'), { type: 'hardBreak' }, text('- second'))).toBe('first\\\n\\- second');

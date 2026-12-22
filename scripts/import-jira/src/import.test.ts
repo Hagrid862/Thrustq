@@ -264,3 +264,46 @@ describe('the import of the fixtures', () => {
     ]);
   });
 });
+
+describe('what changes in Jira between runs', () => {
+  it('knows its comments after the authors were renamed, in a run and in a verify', async () => {
+    const { deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    const data = await readFixtures(jira.url, credentials);
+    const renamed = {
+      ...data,
+      issues: data.issues.map((issue) => ({
+        ...issue,
+        comments: issue.comments.map((comment) => ({ ...comment, author: `${comment.author} (renamed)` })),
+      })),
+    };
+    const after = jiraSource(renamed, MAPPING).source;
+    const again = await runImport(after, OPTIONS, deps);
+    expect(again.comments).toEqual({ created: 0, skipped: 14, failed: 0 });
+    const verified = await runVerify(await prepare(after, OPTIONS, deps), 5);
+    expect(verified.mismatches.filter((entry) => entry.problem.includes('comments'))).toEqual([]);
+  });
+
+  it('does not take one comment for another', async () => {
+    const { fake, deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    for (const entry of fake.issues)
+      for (const comment of entry.comments) comment.body = comment.body.replace(/focusedCommentId=\d+/, '$&9');
+    const verified = await runVerify(await prepare(source, OPTIONS, deps), 5);
+    expect(verified.mismatches.map((entry) => entry.problem)).toEqual(
+      expect.arrayContaining([expect.stringContaining('comments missing')]),
+    );
+  });
+});
+
+describe('a site whose sub-tasks have sub-tasks', () => {
+  it('keeps one top-level when its only sub-task cannot be read', async () => {
+    const data = await readFixtures(jira.url, credentials);
+    // PLAT-3 is a sub-task of PLAT-2; give it one of its own, which is the one that fails.
+    const unreadable = [{ ref: 'PLAT-99', message: 'no', parentRef: 'PLAT-3' }];
+    const { source } = jiraSource({ ...data, unreadable }, MAPPING);
+    expect(source.issues.find((issue) => issue.ref === 'PLAT-3')?.parentRef).toBeNull();
+    expect(source.droppedLinks).toContain('PLAT-3');
+    expect(source.droppedLinks).not.toContain('PLAT-99');
+  });
+});

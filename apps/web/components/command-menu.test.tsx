@@ -183,6 +183,16 @@ describe('CommandMenu', () => {
     expect(menu()).toBeTruthy();
   });
 
+  it('says how many results there are for what was typed, and nothing before that', async () => {
+    const { user } = setup(source);
+    await open(user);
+    const status = within(menu()).getByRole('status');
+    expect(status.textContent).toBe('');
+    await user.keyboard('o');
+    const count = options().length;
+    expect(status.textContent).toBe(`${count} ${count === 1 ? 'result' : 'results'}`);
+  });
+
   describe('nested steps', () => {
     const enterStep = async () => {
       const view = setup(source);
@@ -245,6 +255,16 @@ describe('CommandMenu', () => {
 
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('gives focus back to the input when Esc is pressed on the step chip', async () => {
+      const { user } = await enterStep();
+      within(menu())
+        .getByRole('button', { name: /, back$/ })
+        .focus();
+      await user.keyboard('{Escape}');
+      expect(within(menu()).queryByRole('button', { name: /, back$/ })).toBeNull();
+      expect(document.activeElement).toBe(input());
     });
 
     it('shows the chevron of a command that opens a step, and Close or Back in the footer', async () => {

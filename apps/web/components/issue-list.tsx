@@ -10,6 +10,7 @@ import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { buildItems, drawnRuns, indexOfRow, layoutItems, listHeight, offsetAt } from '../lib/list/windowing';
 import { type IssueScope, useIssueGroups, useNewAssignmentIssueIds, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useNoBoard } from '../lib/use-phone';
 import { useSelection } from '../lib/use-selection';
 import { BULK_BAR_ROOM, BulkBar } from './bulk-bar';
 import { BulkIssueCommands } from './bulk-commands';
@@ -91,6 +92,9 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
   // Where a "+" on a group header creates: the project, or a team's Triage. My issues has none: the form picks (F7).
   const createIn = create ?? { projectId: 'projectId' in scope ? scope.projectId : team?.default_project_id };
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  // Phone web is a narrow **touch** screen: a narrow window with a mouse (a laptop at 200 % zoom) keeps bulk edit and
+  // every row key (layout.md, "Breakpoints (web)"). Its rows are still the narrow ones, so `phone` is for the layout.
+  const touchPhone = useNoBoard();
   // Which groups are open comes back with the list after `Esc` from an issue (kept per list, in memory): a selected row in a group the
   // person opened is still there to be selected. A list with nothing remembered (`null`) follows the account's setting,
   // read on every render: on a new browser it arrives with the first pull, after the list is on screen.
@@ -127,12 +131,12 @@ export function IssueList({ scope, workspace, filters, create }: Props) {
     columns,
     onOpen: openRow,
     memoryKey: selectionKey(scope),
-    multi: !phone,
+    multi: !touchPhone,
   });
   const pickers = useRowShortcuts({
     selectedId: selection.selectedId,
     reveal: selection.focusSelected,
-    cellsHidden: phone,
+    cellsHidden: touchPhone,
     assigneeHidden: mine,
     markedIds: selection.markedIds,
   });

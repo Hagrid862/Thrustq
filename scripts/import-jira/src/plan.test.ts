@@ -349,3 +349,12 @@ describe('the plan', () => {
     expect(plan.issues[0]?.priority).toBeUndefined();
   });
 });
+
+describe('an issue that cannot be read', () => {
+  it('is not counted as a dropped link, which is in no header', () => {
+    const subtask = (key: string, parent: string) =>
+      issue(key, { issueType: { name: 'Sub-task', subtask: true }, parent: { key: parent, type: 'Task' } });
+    const unreadable = [{ ref: 'PLAT-2', message: 'no', parentRef: 'PLAT-1' }];
+    expect(buildPlan([issue('PLAT-1'), subtask('PLAT-3', 'PLAT-2')], mapping, unreadable).droppedLinks).toEqual([]);
+  });
+});

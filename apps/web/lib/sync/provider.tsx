@@ -11,7 +11,9 @@
  * (sync-protocol.md, `401` in Request errors) and the confirmed person's own copy opens and syncs. A `401` (the API client
  * sends the person to sign-in) or a person signed in to another workspace hides the copy and keeps it on disk.
  * A `404` from a push or pull (removed from the workspace) deletes the whole local database, queue included, and opens
- * the start page. While a sign-out runs (F21, `lib/auth/sign-out.ts`) nothing opens and nothing syncs.
+ * the start page. A push answered `409` (the database's `client_id` belongs to someone else there) asks who is signed
+ * in again, and only when it is still the copy's owner deletes the database and starts a new one.
+ * While a sign-out runs (F21, `lib/auth/sign-out.ts`) nothing opens and nothing syncs.
  * Offline, the remembered copy stays on screen, read-only, and `/api/auth/me` is asked again on the next wake-up
  * (focus, the tab showing, the connection back), and with backoff while the server can't be reached; the indicator
  * shows the offline line meanwhile.
@@ -31,18 +33,20 @@ import {
 } from 'react';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
-import { isSignOutPending } from '../auth/sign-out-state';
+import { isSignOutPending, onSignedOutElsewhere } from '../auth/sign-out-state';
 import { deleteLocalDatabase } from '../local-db';
 import type { LocalDatabaseLoss } from '../local-db/watch';
 import { safeReportError } from '../report-error';
 import { StoreProvider } from '../store/hooks';
 import { Store } from '../store/store';
+import { toast } from '../toast';
 import { backoffDelay } from './backoff';
 import { type ConnectionGuard, connectionGuard } from './connection-guard';
 import type { SyncEngine } from './engine';
 import { browserEnvironment, type SyncEnvironment } from './environment';
 import {
   clearIdentityHint,
+  discardConflictedCopy,
   forgetOtherPeople,
   hasLocalDatabase,
   type OpenedSync,
@@ -227,6 +231,8 @@ export function SyncProvider({
     /** `/api/auth/me` has answered: the hint no longer opens anything. */
     let settled = false;
     let asking = false;
+    /** The copy a push's `409` condemned, until the session is checked again and it is deleted. */
+    let conflicted: { key: string; clientId: string } | null = null;
     /** Opening the copy failed: the next wake-up tries again. */
     let failed = false;
     /** The database was upgraded or deleted under this tab: nothing opens in this page again. */
@@ -236,6 +242,13 @@ export function SyncProvider({
     let failures = 0;
     /** The local copy read into `store`: the remembered person's (read-only) or the confirmed person's (syncing). */
     let current: { key: string; store: Store; opened: Promise<OpenedSync | null> } | null = null;
+
+    // Another tab signed out: an answer still on its way opens nothing. Its pending mark may be gone by then.
+    let signedOutElsewhere = false;
+    const stopListening = onSignedOutElsewhere(() => {
+      signedOutElsewhere = true;
+    });
+    const signingOut = () => signedOutElsewhere || isSignOutPending();
 
     const openCopy = (identity: SyncIdentity, store: Store) => {
       // A `401` from a push or pull: sync stopped, the copy and its queue stay on disk, unseen; the API client sends
@@ -250,17 +263,23 @@ export function SyncProvider({
         if (disposed || current?.store !== store) return;
         void remove(identity);
       };
+      const onConflict = (clientId: string) => {
+        if (disposed || current?.store !== store) return;
+        conflicted = { key: keyOf(identity), clientId };
+        settled = false;
+        ask();
+      };
       const onCopyLost = (loss: LocalDatabaseLoss) => {
         if (disposed || current?.store !== store) return;
         lost = loss;
         settled = true;
         void hide();
         // A sign-out in another tab: the copy goes without a word, and `SessionGate` takes this tab to sign-in.
-        if (isSignOutPending()) return;
+        if (signingOut()) return;
         setProblem(loss === 'upgraded' ? 'updated' : 'deleted');
         loadNewerCode();
       };
-      const opened = open(identity, store, { onUnauthorized, onRemoved, onCopyLost })
+      const opened = open(identity, store, { onUnauthorized, onRemoved, onConflict, onCopyLost })
         .then((copy) => {
           if (disposed) {
             copy.stop();
@@ -316,7 +335,7 @@ export function SyncProvider({
     };
 
     const confirm = async (identity: SyncIdentity, hint: SyncIdentity | null) => {
-      if (isSignOutPending() || lost) return;
+      if (signingOut() || lost) return;
       writeIdentityHint(workspace, identity);
       const key = keyOf(identity);
       const remembered = current;
@@ -341,8 +360,30 @@ export function SyncProvider({
       setSession({ store, engine: copy.engine, identity });
     };
 
+    /** `409` (spec, Request errors): the database goes, queue included, and one with a new `client_id` starts. */
+    const startOver = async (identity: SyncIdentity, clientId: string) => {
+      await hide();
+      // A sign-out deletes every database: none may be made after it. And a copy lost meanwhile (another tab got the
+      // same `409` first and deleted it) opens nothing in this page again. Asked again after each wait.
+      if (disposed || lost || signingOut()) return;
+      try {
+        if (await discardConflictedCopy(identity, clientId)) {
+          toast('Changes not yet saved on this device were removed.', { kind: 'rollback' });
+        }
+      } catch (error) {
+        safeReportError(error);
+        return;
+      }
+      if (disposed || lost || signingOut()) return;
+      const store = new Store();
+      const copy = await openCopy(identity, store);
+      if (!copy || disposed || lost || signingOut()) return;
+      copy.start();
+      setSession({ store, engine: copy.engine, identity });
+    };
+
     // A sign-out is deleting everything: nothing opens, nothing syncs, nothing is remembered again.
-    if (isSignOutPending()) return;
+    if (signingOut()) return;
 
     const hint = readIdentityHint(workspace);
     // The local copy of the person signed in last time, if this browser has it: read-only, no network needed.
@@ -383,7 +424,7 @@ export function SyncProvider({
     };
 
     const ask = () => {
-      if (settled || asking || disposed || isSignOutPending()) return;
+      if (settled || asking || disposed || signingOut()) return;
       asking = true;
       identify(workspace)
         .then((identity) => {
@@ -392,7 +433,12 @@ export function SyncProvider({
           setUnreachable(false);
           // Signed in, but not to this workspace: show nothing of it.
           if (!identity) return nothingToShow();
-          return confirm(identity, hint);
+          const condemned = conflicted;
+          if (!condemned) return confirm(identity, hint);
+          // Someone else: the copy stays on disk, unseen, as after a `401`.
+          if (condemned.key !== keyOf(identity)) return nothingToShow();
+          conflicted = null;
+          return startOver(identity, condemned.clientId);
         })
         .catch((error: unknown) => {
           if (disposed) return;
@@ -424,6 +470,7 @@ export function SyncProvider({
       disposed = true;
       clearTimeout(retryTimer);
       stopWaking();
+      stopListening();
       void current?.opened.then((copy) => copy?.stop());
     };
   }, [workspace, identify, open, environment, navigate, reload, retry, attempt]);

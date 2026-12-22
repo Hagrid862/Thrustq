@@ -21,6 +21,7 @@ import {
 import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
@@ -422,6 +423,7 @@ function TokenList({
   onRevoked: (id: string) => void;
   onCreate: () => void;
 }) {
+  const rows = useFocusAfterRemoval(state.status === 'ready' ? state.tokens.map((token) => token.id) : null);
   if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
@@ -471,7 +473,7 @@ function TokenList({
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody onFocus={rows.onFocus}>
           {state.tokens.map((token) => (
             <TokenRow key={token.id} token={token} onRevoked={() => onRevoked(token.id)} />
           ))}
@@ -495,7 +497,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
   };
 
   return (
-    <tr className="text-body text-text-primary hover:bg-surface-hover">
+    <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
       <th scope="row" className="max-w-240 truncate rounded-l-6 px-12 py-8 font-normal max-md:max-w-160">
         {token.name}
       </th>

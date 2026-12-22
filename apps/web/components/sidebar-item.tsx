@@ -2,7 +2,8 @@ import type { Icon as TablerIcon } from '@tabler/icons-react';
 import Link from 'next/link';
 import type { ReactNode, Ref } from 'react';
 import { cx } from '../lib/cx';
-import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
+import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
 import { Icon } from './icon';
 import { ShortcutKeys } from './shortcut-keys';
 import { Tooltip } from './tooltip';
@@ -67,7 +68,7 @@ export const sidebarOnOverlay = '[&_[aria-current=page]]:bg-surface-overlay-hove
  * server to client boundary.
  */
 export function SidebarItem({ icon, label, trailing, shortcut, indent, className, ref, ...target }: Props) {
-  const keyShortcuts = shortcut && ariaKeyShortcuts(shortcut);
+  const keyShortcuts = useAriaKeyShortcuts(shortcut);
   const selected = 'href' in target && target.selected;
   const classes = cx(
     sidebarRow,

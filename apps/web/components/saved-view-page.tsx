@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { resetViewAddress, useIssueFilters } from '../lib/filters/use-issue-filters';
+import { restoreLostFocus } from '../lib/focus';
 import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
 import { routes } from '../lib/routes';
 import { useViewLayout } from '../lib/saved-views/layout-param';
@@ -19,11 +20,12 @@ import {
   useTeamOfPerson,
 } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useDocumentTitle } from '../lib/use-document-title';
 import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
-import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { FiltersLayout, FiltersPanel, focusFiltersToggle } from './filters-panel';
 import { IssueList } from './issue-list';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
@@ -101,6 +103,8 @@ function SavedViewBody({
   const panel = useFiltersPanel();
   const noBoard = useNoBoard();
   const [leaving, setLeaving] = useState(false);
+  // The tab says which view this is, not only that it is one.
+  useDocumentTitle(`${view.name} · Thrustq`);
 
   const fields = filterFieldsOf(view.scope);
   const defaults = useMemo(() => fromStoredFilters(view.filters, fields), [view.filters, fields]);
@@ -149,7 +153,10 @@ function SavedViewBody({
 
   const changed = isChanged(view, filterState.filters, savedLayout);
   const update = async () => {
-    if (await actions.update(view.id, { filters: filterState.filters, layout: savedLayout })) resetViewAddress();
+    if (!(await actions.update(view.id, { filters: filterState.filters, layout: savedLayout }))) return;
+    resetViewAddress();
+    // The view is saved, so the button goes: focus moves to the header's Filter button, not to `body` (WCAG 2.4.3).
+    restoreLostFocus(focusFiltersToggle);
   };
   const remove = async () => {
     // Leave first: the row is gone from the copy as soon as the mutation is made, and its page would say Not found.

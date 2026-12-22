@@ -5,13 +5,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { avatarColor } from '../lib/avatar';
 import { Avatar } from './avatar';
 
+const initialsOf = (avatar: HTMLElement) => avatar.querySelector('[data-initials]')?.getAttribute('data-initials');
+
 describe('Avatar', () => {
   afterEach(cleanup);
 
   it('shows initials and is named after the person', () => {
     render(<Avatar name="Ana Kowalska" userId="user-1" />);
     const avatar = screen.getByRole('img', { name: 'Ana Kowalska' });
-    expect(avatar.textContent).toBe('AK');
+    expect(initialsOf(avatar)).toBe('AK');
+    // Drawn by CSS, so they are no part of the name of a control that holds the avatar (WCAG 2.5.3).
+    expect(avatar.textContent).toBe('');
     expect(avatar.querySelector('img')).toBeNull();
     expect(avatar.classList.contains('size-18')).toBe(true);
     expect(avatar.classList.contains('text-micro')).toBe(true);
@@ -49,6 +53,6 @@ describe('Avatar', () => {
     const picture = avatar.querySelector<HTMLElement>('[style]');
     expect(picture?.style.backgroundImage).toBe('url("/ana (1).png")');
     expect(picture?.getAttribute('aria-hidden')).toBe('true');
-    expect(avatar.textContent).toBe('AK');
+    expect(initialsOf(avatar)).toBe('AK');
   });
 });

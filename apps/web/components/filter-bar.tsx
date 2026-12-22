@@ -155,12 +155,14 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
           ref={bar}
           aria-label="Filters"
           className={cx(
-            'flex min-w-0 items-center gap-6',
+            // The list clips, and a chip's focus ring is drawn 4 px outside it: the box is that much larger than the
+            // chips on every side, and the negative margin keeps them where they were.
+            'flex min-w-0 items-center gap-6 -mx-4 px-4',
             // One line, the rest wrapped out of sight and counted; or all in one line that scrolls.
             // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 10 px down.
             onOpenPanel
-              ? 'h-24 flex-wrap overflow-hidden max-md:h-44 max-md:content-start max-md:pt-10'
-              : 'overflow-x-auto max-md:h-44',
+              ? 'flex-wrap overflow-hidden md:-my-4 md:h-32 md:py-4 max-md:h-44 max-md:content-start max-md:pt-10'
+              : 'overflow-x-auto md:-my-4 md:py-4 max-md:h-44',
           )}
         >
           {chips.map((chip, index) => {

@@ -146,3 +146,85 @@ describe('the command', () => {
     expect(output.join('\n')).toContain('LINEAR_API_KEY');
   });
 });
+
+describe('a bad token or mapping', () => {
+  const nobody = () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'import-linear-')), 'mapping.json');
+    writeFileSync(file, JSON.stringify({ triageTeam: 'Nobody', projects: {} }));
+    return file;
+  };
+  const readOnly = () => {
+    const fake = new FakeThrustq();
+    fake.tokenScope = 'read';
+    return fake;
+  };
+
+  it.each([
+    ['a token Thrustq refuses', () => new FakeThrustq(), `${TOKEN}x`, () => mapping, 'does not accept THRUSTQ_TOKEN'],
+    ['a token that can only read', readOnly, TOKEN, () => mapping, 'can only read'],
+    ['a team that is not there', () => new FakeThrustq(), TOKEN, nobody, 'no team called "Nobody"'],
+  ])('is told before Linear is read: %s', async (_name, thrustq, token, file, problem) => {
+    linear.requests.length = 0;
+    const { code, text } = await run(['--mapping', file()], thrustq(), { ...env(), THRUSTQ_TOKEN: token });
+    expect(code).toBe(1);
+    expect(text).toContain(problem);
+    expect(linear.requests).toEqual([]);
+  });
+});
+
+describe('what the preflight asks of the token', () => {
+  it.each(['--dry-run', '--verify'])('lets a token that can only read %s', async (flag) => {
+    const thrustq = new FakeThrustq();
+    thrustq.tokenScope = 'read';
+    linear.requests.length = 0;
+    const { text } = await run([flag, '--mapping', mapping], thrustq);
+    expect(text).not.toContain('can only read');
+    expect(linear.requests).not.toEqual([]);
+  });
+});
+
+describe('a project whose issues are all in the trash', () => {
+  it('is not called a typo of the mapping', async () => {
+    const linearFetch: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      if (!String(init?.body).includes('"operationName":"Issues"')) return response;
+      const answer = (await response.json()) as { data: { issues: { nodes: { trashed: boolean }[] } } };
+      for (const node of answer.data.issues.nodes) node.trashed = true;
+      return new Response(JSON.stringify(answer), { status: 200 });
+    };
+    const output: string[] = [];
+    await main(['--dry-run', '--mapping', mapping], env(), (line) => output.push(line), {
+      fetch: new FakeThrustq().fetch,
+      linearFetch,
+      sleep: async () => {},
+    });
+    expect(output.join('\n')).toContain('Linear: 0 issues');
+    expect(output.join('\n')).not.toContain('warning: the mapping has');
+  });
+});
+
+describe('an issue that cannot be read', () => {
+  it('is listed at the end of a run and of a verify, which then fail', async () => {
+    const linearFetch: typeof fetch = async (input, init) =>
+      String(init?.body).includes('"operationName":"IssueMore_comments"')
+        ? new Response('{}', { status: 404 })
+        : fetch(input, init);
+    const fake = new FakeThrustq();
+    for (const [argv, expected] of [
+      [[], 'Issues:   8 created'],
+      [['--verify'], 'Checked 8 issues against Linear: all match'],
+    ] as const) {
+      const output: string[] = [];
+      const code = await main([...argv, '--mapping', mapping], env(), (line) => output.push(line), {
+        fetch: fake.fetch,
+        linearFetch,
+        sleep: async () => {},
+      });
+      expect(code).toBe(1);
+      expect(output.join('\n')).toContain(expected);
+      expect(output.join('\n')).toMatch(
+        /Could not be read from Linear, so left out \(1\)[\s\S]*\n {2}ENG-4: Linear 404: IssueMore_comments/,
+      );
+    }
+  });
+});

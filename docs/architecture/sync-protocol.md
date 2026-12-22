@@ -673,7 +673,7 @@ Errors of the whole request use the API's one error body, `apiErrorSchema`. They
 | 400 | `bad_request` | The body isn't JSON, or is over 4 MB | Same |
 | 401 | `unauthorized` | No valid session | Stop syncing, keep the local copy and the queue but don't show them, ask the person to sign in. Signed in again as the **same** person: continue. As someone else: delete the local database first |
 | 404 | `not_found` | The person isn't a current member of `workspace_id`, or it doesn't exist | Delete the whole local database, queue included, and show the removal notice (F15). Only for a `404` whose body is a valid error body from a sync endpoint, never for a network or proxy error |
-| 409 | `conflict` | Push only: `client_id` has results stored for another person | Delete the local database and start again with a new `client_id`. It can only happen if a database survived a sign-out |
+| 409 | `conflict` | Push only: `client_id` has results stored for another person | Stop syncing and check the session again. While it still names the person the local database belongs to, delete the database, queue included, say so, and start again with a new `client_id`; otherwise keep it and show nothing of it. It can only happen if a database survived a sign-out |
 | 429 | `rate_limited` | Too many requests | Wait for `Retry-After` (seconds), then retry |
 | 500 | `internal_error` | Unexpected failure before any mutation ran, or in pull | Retry with backoff |
 | 503 | `service_unavailable` | The server is starting or stopping, or `protocol_version` is newer than the server's (a deploy in progress) | Retry with backoff |
@@ -720,7 +720,7 @@ Everything a client must do for the guarantees to hold. The web engine (#164–#
 
 ### The local database
 
-- Holds the confirmed copy, the queue, the [description drafts](#description-saves-and-drafts), the cursor, the held sets, the `client_id` and a **local schema version**. All of it is per person and workspace.
+- Holds the confirmed copy, the queue, the [description drafts](#description-saves-and-drafts), the cursor, the held sets, the `client_id`, the [time before which nothing is pushed](#retries) and a **local schema version**. All of it is per person and workspace.
 - **One sync loop per local database.** Several tabs share one database on the web; only one of them pushes and pulls at a time. At most one push or pull is in flight, and a pull is never sent while a push is.
   The web client holds an exclusive [Web Lock](https://developer.mozilla.org/docs/Web/API/Web_Locks_API) named `<database name>:sync` around each push (read the `pending` entries, send, store the results in one local transaction) and each pull. A tab reads the queue only once it holds the lock, so an entry another tab just pushed is already `applied` and is not sent again, and pushes of two tabs never interleave out of order. Where the browser has no Web Locks the lock covers one tab only; two tabs may then send the same mutations, which the server answers from its stored results, so only the request is wasted.
 - **Sync only for the person the server confirms.** A client may show the local copy of the person signed in last time before the session is checked (the web reads it at start, read-only), but it pushes and pulls only once the session names that same person and workspace. Until then nothing of the queue is sent and no answer is written into that database. If the session names someone else, the previous person's copy is never synced: it goes off screen and is deleted, as after a `401` (decision 34).
@@ -743,7 +743,8 @@ Everything a client must do for the guarantees to hold. The web engine (#164–#
 
 - **Sends at most one `issue.set_description` per issue in a request.** The next goes in the next request, after the answer to the first (the push loop continues until the queue is empty).
 - **Keeps a refused save as a draft** ([`description_conflict`](#rejection-codes)): one per issue, in the local database, with the text, the `base_version` it was written against and the `current_version` the server answered. The draft is written in the same local transaction that removes the refused entry from the queue, and shown before the rollback shows the other text, so the text is never in neither (if the write fails, the entry stays and the push is tried again).
-- **Folds saves queued behind a refused one into the draft.** While an issue has a draft, a `pending` `issue.set_description` of it is never sent: it leaves the queue, rolled back without a notice of its own, and its text (the newest) becomes the draft's, unless the person edited the draft since (their text stays).
+- **Folds saves queued behind a refused one into the draft.** While an issue has a draft, a `pending` `issue.set_description` of it is never sent: it leaves the queue, rolled back without a notice of its own, and its text (the newest) becomes the draft's, unless the person edited the draft since (their text stays). The push goes on with what is queued after them.
+- **Shows a draft everywhere at once.** Where several views share one database (web tabs), each follows the drafts as another one makes, edits or discards them, and has a new draft before it shows the text that refused it, so nobody edits the other person's text without seeing that their own is waiting. An open field nobody typed in follows the draft, and only typed text is written into it. "Use mine" sends nothing for a draft discarded or used meanwhile.
 - **Never queues a save against a draft's version by itself.** While a draft exists the client edits the draft. "Use mine" queues `issue.set_description` with the draft's text and the `description_version` the person can see now, and deletes the draft in the same local transaction; if the server refuses it again, that is a new draft. "Discard" deletes the draft.
 - **Drops the draft with its issue.** After a pull that purged or deleted the issue, its draft is deleted ([access loss](#access-loss-guarantee)). Sign-out and removal delete it with the rest of the database.
 - **Bases a save on the version the person started from, not on the latest pull.** The base is the issue's `description_version` when they started editing, plus one for each save of their own. A pull that brings someone else's version while they type must not move it, or their next save would replace that text without a conflict.
@@ -761,9 +762,11 @@ What a client shows for an offline mutation before the server confirms it. The m
 
 ### Dangling mutations
 
-After every applied pull and after every rejection or local drop, the client walks the queue in order, keeping a set `C` of IDs created by the entries it keeps (`id` of `issue.create`, `comment.create`, `label.create`, `saved_view.create`, `team.create` and its `default_project.id`, `project.create`).
+After every applied pull and after every rejection or local drop, the client (while it has a confirmed copy, that is a stored cursor) walks the queue in order, keeping a set `C` of IDs created by the entries it keeps (`id` of `issue.create`, `comment.create`, `label.create`, `saved_view.create`, `team.create` and its `default_project.id`, `project.create`).
 
 An entry is **dangling** when one of its **anchors** is neither in the confirmed copy nor in `C`. A dangling entry is dropped, rolled back, and its notice shown (one per issue). Anchors are the IDs in its arguments that name an issue, comment, notification, project, team, cycle or saved view: `issue_id`, `related_issue_id`, `comment_id`, `notification_id`, `project_id`, `team_id`, `cycle_id`, `saved_view_id`, `parent_id` when not null. Not anchors: label and user IDs (the server checks those), the IDs an entry creates, `team_id: null`, and `project_id` / `team_id` of `saved_view.create` (a view of a lost project simply matches nothing). The `team_id` of `saved_view.set_sharing` is one: a person who lost the team can't share a view with it.
+
+Without a confirmed copy (before the first pull, after a `reset` or a schema change) every anchor would look missing, so the rule does not run: a rejection removes only the rejected entry, the server answers `not_found` for its dependants, and the next pull runs the rule.
 
 This one rule covers three cases:
 
@@ -774,6 +777,8 @@ This one rule covers three cases:
 ### Retries
 
 - Network failures and 5xx: same request again with [backoff](#request-errors). Same `mutation_id`s, so nothing applies twice.
+- **Nothing is pushed before the retry time**, after a failed push or an `error` result: not for a new change, a wake-up, another tab or a reload (the web client keeps the time in the local database). So five `error` results take at least 15 seconds. A `Retry-After` given to a pull holds pushes as well. Coming back online, or signing out, ends the backoff after a failed request, never a `Retry-After` or the wait after an `error` result. A shorter `Retry-After` doesn't shorten a longer one that is running.
+- A failed push and a failed pull are retried separately: a pull that works does not cancel the retry of a push.
 - A pull that fails changes nothing locally. The next one sends the same cursor and held sets.
 
 ## Versioning

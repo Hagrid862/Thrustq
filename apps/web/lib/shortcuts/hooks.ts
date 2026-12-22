@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { ariaKeyShortcuts, type ShortcutId, shortcutSpokenText, shortcutText } from './definitions';
+import { ariaKeyShortcuts, type ShortcutId, shortcutDefinition, shortcutSpokenText, shortcutText } from './definitions';
+import { isCharacterKey } from './keys';
 import { isApplePlatform } from './platform';
+import { singleKeyShortcutsEnabled, subscribeToSingleKeyShortcuts } from './preference';
 import {
   type EscapeOptions,
   registerEscape,
@@ -54,9 +56,28 @@ export function useIsApplePlatform() {
   return useSyncExternalStore(never, isApplePlatform, () => false);
 }
 
-/** The words of a shortcut hint for this platform; nothing without a shortcut. */
+/** Whether single-key shortcuts are on. The server can't know, so it renders them on. */
+export function useSingleKeyShortcuts() {
+  return useSyncExternalStore(subscribeToSingleKeyShortcuts, singleKeyShortcutsEnabled, () => true);
+}
+
+/** `aria-keyshortcuts` for a control, without the keys the person turned off. */
+export function useAriaKeyShortcuts(id: ShortcutId | undefined) {
+  const characterKeys = useSingleKeyShortcuts();
+  return id ? ariaKeyShortcuts(id, undefined, characterKeys) : undefined;
+}
+
+/**
+ * The words of a shortcut hint for this platform; nothing without a shortcut, or when its key is a single character
+ * and those are off.
+ */
 export function useShortcutHint(id: ShortcutId | undefined) {
   const apple = useIsApplePlatform();
+  const characterKeys = useSingleKeyShortcuts();
   if (!id) return { text: undefined, spoken: undefined, aria: undefined };
-  return { text: shortcutText(id, apple), spoken: shortcutSpokenText(id, apple), aria: ariaKeyShortcuts(id, apple) };
+  const aria = ariaKeyShortcuts(id, apple, characterKeys);
+  if (!characterKeys && isCharacterKey(shortcutDefinition(id).keys[0])) {
+    return { text: undefined, spoken: undefined, aria };
+  }
+  return { text: shortcutText(id, apple), spoken: shortcutSpokenText(id, apple), aria };
 }

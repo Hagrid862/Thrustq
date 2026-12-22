@@ -65,6 +65,18 @@ export type FakeServer = {
   gate: Promise<void> | null;
 };
 
+/**
+ * A clock on which two minutes pass between any two looks, so every retry time has come: for tests of what an engine
+ * sends, not when.
+ */
+export function hurriedClock(): () => number {
+  let at = Date.now();
+  return () => {
+    at += 120_000;
+    return at;
+  };
+}
+
 export function fakeServer(): FakeServer {
   const stored = new Map<string, Stored>();
   let nextNumber = 1;

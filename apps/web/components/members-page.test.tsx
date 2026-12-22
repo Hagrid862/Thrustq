@@ -326,6 +326,51 @@ describe('MembersPage', () => {
       expect(toast).toHaveBeenCalledWith('Ben was removed.');
     });
 
+    const without = (store: Store, userId: string) =>
+      store.batch((tx) => {
+        tx.replaceConfirmed({
+          ...sidebarRows,
+          workspace_member: sidebarRows.workspace_member.filter((m) => m.user_id !== userId),
+        });
+      });
+
+    it('puts focus on the next row once the row is gone, not on the body', async () => {
+      const { user, store } = renderPage();
+      const dialog = await openDialog(user);
+      await within(dialog).findByText(/will lose access to 3 private projects/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      act(() => without(store, BEN));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(row('Cal')).getByRole('button', { name: /change role of Cal/ })),
+      );
+    });
+
+    it('does the same when the row goes while the dialog is still up', async () => {
+      const store = sidebarStore();
+      const fake = fakeEngine();
+      fake.mutate.mockImplementation(async () => {
+        act(() => without(store, BEN));
+        return { mutationId: id('f1'), settled: Promise.resolve({ status: 'applied', result: {} }) };
+      });
+      const { user } = renderPage({ store, fake });
+      const dialog = await openDialog(user);
+      await within(dialog).findByText(/will lose access to 3 private projects/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(row('Cal')).getByRole('button', { name: /change role of Cal/ })),
+      );
+    });
+
+    it('leaves focus on blank space when the person went there before someone else removed the row', async () => {
+      const { user, store } = renderPage();
+      within(row('Ben')).getByRole('button', { name: 'More for Ben' }).focus();
+      await user.click(document.body);
+      act(() => without(store, BEN));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('does not remove before the impact is known', async () => {
       vi.mocked(api).mockReturnValue(new Promise(() => {}) as never);
       const { user, mutate } = renderPage();

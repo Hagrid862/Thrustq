@@ -595,3 +595,45 @@ describe('the run, with a source that is not GitHub', () => {
     expect(result.sample.length).toBeGreaterThan(0);
   });
 });
+
+describe('a sub-issue whose parent could not be read', () => {
+  const without = (ref: string, issues: readonly PlannedIssue[] = ISSUES): ImportSource => ({
+    ...source(issues.filter((entry) => entry.ref !== ref)),
+    unreadableRefs: new Set([ref]),
+  });
+  const leftOut = [{ ref: 'ENG-2', message: 'left out with its parent ENG-1' }];
+
+  it('is not made while the parent is not in Thrustq, and a verify does not call that a difference', async () => {
+    const { fake, deps } = setup();
+    const dry = await runImport(without('ENG-1'), { ...OPTIONS, dryRun: true }, deps);
+    expect(dry.leftOut).toEqual(leftOut);
+    expect(dry.issues.created).toBe(1);
+
+    const report = await runImport(without('ENG-1'), OPTIONS, deps);
+    expect(report.leftOut).toEqual(leftOut);
+    expect(report.failures).toEqual([]);
+    expect(fake.issues.map((entry) => entry.title)).toEqual(['Issue ENG-3']);
+
+    const verified = await runVerify(await prepare(without('ENG-1'), OPTIONS, deps), 5);
+    expect(verified).toMatchObject({ checked: 1, mismatches: [], leftOut });
+  });
+
+  it('is completed when the parent is in Thrustq already, and made under it when it is new', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const later = [
+      ...ISSUES.map((entry) =>
+        entry.ref === 'ENG-2' ? { ...entry, comments: [...entry.comments, comment('c3')] } : entry,
+      ),
+      issue('ENG-4', { parentRef: 'ENG-1' }),
+    ];
+    const report = await runImport(without('ENG-1', later), OPTIONS, deps);
+    expect(report.leftOut).toEqual([]);
+    expect(report.issues).toEqual({ created: 1, skipped: 2, failed: 0 });
+    expect(report.comments).toEqual({ created: 1, skipped: 2, failed: 0 });
+
+    const verified = await runVerify(await prepare(without('ENG-1', later), OPTIONS, deps), 5);
+    expect(verified).toMatchObject({ checked: 3, mismatches: [], leftOut: [] });
+    expect(fake.issues).toHaveLength(4);
+  });
+});

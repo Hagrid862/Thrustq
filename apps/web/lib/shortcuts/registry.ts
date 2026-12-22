@@ -7,7 +7,8 @@
  * - the person is typing and the shortcut isn't marked `whileTyping`;
  * - a menu, popover, picker or dialog is open and the shortcut isn't in the `dialog` scope (or the handler
  *   accepts that overlay with `inOverlay`);
- * - the focused control needs the key itself (`Enter` on a button).
+ * - the focused control needs the key itself (`Enter` on a button);
+ * - it is a single character and the person turned those off (`preference.ts`); a shortcut's other keys still work.
  *
  * `Esc` goes, one press at a time, to: an open tooltip or overlay (they close themselves), the field being
  * typed in (it handles its own), then the newest `layer` (a peeking sidebar, an open filter panel), and
@@ -15,8 +16,9 @@
  */
 import { type ShortcutId, shortcutDefinition, shortcutScopes, shortcuts } from './definitions';
 import { isTextEntry, isTooltipOpen, openOverlay, targetNeedsKey } from './dom';
-import { chordId, matchesChord } from './keys';
+import { chordId, isCharacterKey, matchesChord } from './keys';
 import { isApplePlatform } from './platform';
+import { singleKeyShortcutsEnabled } from './preference';
 
 /** Return `false` to decline the key: it then goes on as if there were no handler. */
 export type ShortcutHandler = (event: KeyboardEvent) => unknown;
@@ -82,11 +84,15 @@ function onKeyDown(event: KeyboardEvent) {
 
   const { overlay } = pressed.get(event) ?? snapshot();
   const typing = isTextEntry(target);
+  const characterKeys = singleKeyShortcutsEnabled();
 
   for (const scope of shortcutScopes) {
     for (const registration of registrations) {
       const definition = shortcutDefinition(registration.id);
-      if (definition.scope !== scope || !definition.keys.some((chord) => matchesChord(event, chord, apple))) continue;
+      const pressedChord = definition.keys.some(
+        (chord) => (characterKeys || !isCharacterKey(chord)) && matchesChord(event, chord, apple),
+      );
+      if (definition.scope !== scope || !pressedChord) continue;
       if (typing && !definition.whileTyping) continue;
       if (overlay && scope !== 'dialog' && !registration.inOverlay?.(overlay)) continue;
       if (targetNeedsKey(event, target)) continue;

@@ -562,3 +562,44 @@ describe('Markdown that has to be valid whatever the text', () => {
     expect(markdown).toContain('a\\|b');
   });
 });
+
+describe('a broken document', () => {
+  const paragraph = (value: string) => ({ type: 'paragraph', content: [text(value)] });
+
+  it.each([{}, { type: 'text', text: 'lost' }, 7, 'words', true])('never throws on a content of %j', (content) => {
+    for (const node of [{ type: 'blockquote' }, { type: 'mystery' }, { type: 'caption' }, { type: 'paragraph' }]) {
+      expect(adfToMarkdown(doc({ ...node, content }, paragraph('kept')))).toMatchObject({ markdown: 'kept' });
+    }
+    expect(adfToMarkdown({ version: 1, type: 'doc', content }).markdown).toBe('');
+  });
+
+  // Inside a line, the paragraphs of a node this file does not know have nothing of their own between them.
+  it.each([0, 41, 441])('keeps the words of separate paragraphs apart, %i unknown nodes deep', (levels) => {
+    let node: unknown = { type: 'mystery', content: [paragraph('foo'), paragraph('bar')] };
+    for (let level = 0; level < levels; level += 1) node = { type: 'mystery', content: [node] };
+    expect(adfToMarkdown(doc({ type: 'paragraph', content: [text('a '), node, text('z')] })).markdown).toBe(
+      'a \\\nfoo\\\nbar\\\nz',
+    );
+    // Each in a wrapper of its own, so that none of them has a neighbour where it is.
+    const wrapped = (value: string) => ({ type: 'mystery', content: [paragraph(value)] });
+    expect(adfToMarkdown(doc({ type: 'paragraph', content: [wrapped('foo'), wrapped('bar')] })).markdown).toBe(
+      'foo\\\nbar',
+    );
+  });
+
+  it('keeps them apart in a paragraph, a heading and a code block', () => {
+    const two = [paragraph('foo'), paragraph('bar')];
+    expect(adfToMarkdown(doc({ type: 'paragraph', content: two })).markdown).toBe('foo\\\nbar');
+    expect(adfToMarkdown(doc({ type: 'heading', content: two })).markdown).toBe('# foo bar');
+    expect(adfToMarkdown(doc({ type: 'codeBlock', content: two })).markdown).toBe('```\nfoo\nbar\n```');
+  });
+
+  it('keeps the lines of a code block apart, however they are wrapped', () => {
+    const code = (...content: unknown[]) => adfToMarkdown(doc({ type: 'codeBlock', content })).markdown;
+    const wrapped = (value: string) => ({ type: 'mystery', content: [paragraph(value)] });
+    expect(code(text('a'), wrapped('b'), text('c'))).toBe('```\na\nb\nc\n```');
+    expect(code(wrapped('a'), wrapped('b'))).toBe('```\na\nb\n```');
+    expect(code(text('a'), { type: 'hardBreak' }, text('b'))).toBe('```\na\nb\n```');
+    expect(code({ type: 'mystery', content: [text('a'), { type: 'hardBreak' }, text('b')] })).toBe('```\na\nb\n```');
+  });
+});

@@ -168,6 +168,8 @@ Each of these also creates or upgrades pg-boss's schema ([Background jobs](#back
 - **CI:** applies them to an empty PostgreSQL 18, checks they match the schema, then the tests apply them again to their own databases.
 - **Railway:** `node dist/database/migrate.js` is the pre-deploy step of `api`, so a failed migration stops the deploy. The smoke test (`compose.smoke.yaml`) runs the same command.
 
+After the migrations, `migrate.js` fills in the [search's folded texts](../architecture/data-model.md#issue_search-comment_search) (#615) of the rows that are older than their triggers, 200 rows per transaction, while the running API keeps writing. Only the first run after that migration has anything to do: about a minute, and 250 MB of disk, for 50,000 issues with 2 KB descriptions and 65,000 comments. If it stops, the deploy stops, and the next run takes up what is left. The migration needs the `pg_trgm` extension, which a database owner may create.
+
 ### Tests
 
 The API tests never touch the data of the database in `DATABASE_URL`. A run creates a template database, migrates it, and gives each test file its own copy, dropped when the file finishes. So the `DATABASE_URL` user needs the `CREATEDB` right (the Compose and CI users have it).

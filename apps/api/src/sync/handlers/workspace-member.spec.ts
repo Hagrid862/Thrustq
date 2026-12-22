@@ -10,7 +10,7 @@ import {
   pushResponseSchema,
   workspaceMemberRemovalImpactSchema,
 } from '@thrustq/shared';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
@@ -24,11 +24,13 @@ import {
   change,
   comment,
   issue,
+  notification,
   projectMember,
   teamMember,
   workspaceCounter,
   workspaceMember,
 } from '../../database/schema.js';
+import { recordQueries } from '../../test/budget.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createComment,
@@ -528,6 +530,125 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
           });
         }
       }
+    });
+  });
+
+  // D9 works on the whole set at once (#607). What it writes is what one issue at a time wrote: the same rows, in issue
+  // id order, the change writer's chunks included.
+  describe('unassigning many issues at once (D9)', () => {
+    /**
+     * `count` more issues of Ana's in Web's public project, with their markers, inserted in one statement each. The
+     * markers go in against id order, so a statement that returns them as stored returns them in the wrong order.
+     */
+    async function assignMany(w: World, count: number): Promise<void> {
+      await database.db.execute(sql`
+        insert into ${issue} (project_id, creator_id, assignee_id, number, title)
+        select ${w.web.defaultProjectId}, ${w.ana}, ${w.ana}, 1000 + n, 'Bulk ' || n
+        from generate_series(1, ${count}::int) as n`);
+      await database.db.execute(sql`
+        insert into ${assignmentMarker} (issue_id, user_id, assigned_at)
+        select id, assignee_id, now() from ${issue}
+        where ${issue.projectId} = ${w.web.defaultProjectId} and ${issue.assigneeId} = ${w.ana} and ${issue.number} > 1000
+        order by id desc`);
+    }
+
+    /** What a removal of Ana has to take away: her issues and their markers, both in issue id order. */
+    async function assignedToAna(w: World) {
+      const issues = await database.db
+        .select({ id: issue.id, projectId: issue.projectId })
+        .from(issue)
+        .where(eq(issue.assigneeId, w.ana))
+        .orderBy(issue.id);
+      const markers = new Map((await markersOf(w.ana)).map((row) => [row.issueId, row.id]));
+      return issues.map((row) => ({ ...row, markerId: markers.get(row.id) ?? '' }));
+    }
+
+    const lastSeq = async (w: World) => {
+      const [counter] = await database.db
+        .select({ lastSeq: workspaceCounter.lastSeq })
+        .from(workspaceCounter)
+        .where(eq(workspaceCounter.workspaceId, w.workspaceId));
+      return counter?.lastSeq ?? 0;
+    };
+
+    /** Asserts the whole journal, Activity and notifications of the removal of Ana, who had `lost` assigned. */
+    async function expectRemovalWrote(w: World, lost: Awaited<ReturnType<typeof assignedToAna>>, since: number) {
+      const written = await database.db
+        .select()
+        .from(change)
+        .where(and(eq(change.workspaceId, w.workspaceId), gt(change.seq, since)))
+        .orderBy(asc(change.seq));
+      expect(written.map((row) => row.seq)).toEqual(written.map((_, index) => since + index + 1));
+
+      // Her membership, two team memberships and one project membership come first.
+      const memberships = written.slice(0, 4);
+      expect(memberships.map((row) => `${row.entity} ${row.op}`)).toEqual([
+        'workspace_member upsert',
+        'team_member delete',
+        'team_member delete',
+        'project_member delete',
+      ]);
+
+      const events = await database.db
+        .select()
+        .from(activityEvent)
+        .where(and(eq(activityEvent.actorId, w.nora), eq(activityEvent.kind, 'assignee_changed')))
+        .orderBy(activityEvent.id);
+      // One entry per issue, their ids ascending with the issues'.
+      expect(events.map((row) => row.issueId)).toEqual(lost.map((row) => row.id));
+      for (const event of events) {
+        expect(event.data).toStrictEqual({ from: w.ana, to: null, reason: 'lost_access' });
+        expect(event.commentId).toBeNull();
+      }
+      expect(new Set(events.map((row) => row.createdAt.getTime())).size).toBe(1);
+
+      const expected = [
+        ...lost.map((row) => ['issue', 'upsert', row.id, row.projectId, null]),
+        ...lost.map((row) => ['assignment_marker', 'delete', row.markerId, row.projectId, w.ana]),
+        ...lost.map((row, index) => ['activity_event', 'upsert', events[index]?.id, row.projectId, null]),
+      ];
+      expect(
+        written.slice(4).map((row) => [row.entity, row.op, row.entityId, row.projectId, row.userId]),
+      ).toStrictEqual(expected);
+      expect(written.every((row) => row.teamId === null || row.entity === 'team_member')).toBe(true);
+      expect(written.every((row) => row.refProjectId === null)).toBe(true);
+
+      expect(await markersOf(w.ana)).toEqual([]);
+      expect(await database.db.select().from(issue).where(eq(issue.assigneeId, w.ana))).toEqual([]);
+      expect(await database.db.select().from(notification).where(eq(notification.workspaceId, w.workspaceId))).toEqual(
+        [],
+      );
+    }
+
+    it('writes one journal row per issue, marker and entry, in issue id order, and no notification', async () => {
+      const w = await world();
+      await assignMany(w, 20);
+      const lost = await assignedToAna(w);
+      expect(lost).toHaveLength(23);
+      const since = await lastSeq(w);
+      expect(await remove(w, w.nora, w.ana)).toMatchObject({ status: 'applied' });
+      await expectRemovalWrote(w, lost, since);
+    });
+
+    it('takes under 50 queries for 10,000 assigned issues', { timeout: 120_000 }, async () => {
+      const w = await world();
+      // With her three, 10,000: two chunks of the change writer.
+      await assignMany(w, 9_997);
+      const lost = await assignedToAna(w);
+      expect(lost).toHaveLength(10_000);
+      const since = await lastSeq(w);
+      const sent = recordQueries();
+      try {
+        expect(await remove(w, w.nora, w.ana)).toMatchObject({ status: 'applied' });
+      } finally {
+        sent.stop();
+      }
+      // The transaction, which holds the locks. What the request does around it doesn't depend on the issues.
+      const texts = sent.queries.map((query) => query.text);
+      const transaction = texts.slice(texts.indexOf('begin'), texts.indexOf('commit') + 1);
+      expect(transaction.length).toBeGreaterThan(2);
+      expect(transaction.length).toBeLessThan(50);
+      await expectRemovalWrote(w, lost, since);
     });
   });
 

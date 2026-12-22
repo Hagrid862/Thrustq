@@ -208,7 +208,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 | Component set | Node | Variants | Variant properties | Other properties |
 | --- | --- | --- | --- | --- |
 | `empty/state` | `12:7021` | 4 | `Kind` (project, my-issues, no-results, no-team) | — (text and action are overrides) |
-| `error/page` | `12:7046` | 4 | `Kind` (not-found, link-expired, invite-only, app-error) | — |
+| `error/page` | `12:7046` | 4 | `Kind` (not-found, link-expired, invite-only, app-error; three more in code only) | — |
 | `sync/indicator` | `12:7064` | 3 | `State` (offline, syncing, synced) | — |
 
 **`empty/state`**
@@ -219,6 +219,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 - Layout: up to 480 wide, padding 64 top and bottom and 24 sides, 12 px between title, body and action. Not found sits at the top of the content card (not centered vertically); `app-error` is centered in the window.
 - The shared "Not found" page: title "Not found" (`type/section`), body "This page doesn't exist, or you don't have access to it.", action Go to My issues. The same page for a missing page and for no access, so private projects don't leak. Never "Access denied", "Forbidden" or "You don't have permission" (glossary).
 - `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). `app-error` (`15:10790`): the generic app error page, title "Something went wrong", body "Reload the page to try again.", action Reload (secondary); queued changes stay in the local queue. Calm and plain: no "Oops", no exclamation marks, no error codes.
+- In code only, no Figma frame yet (#580), centered in the window like `app-error`, in place of a workspace's pages when there is no local copy to show: "Can't open your local copy" + Try again, "Local copy removed" + Reload, "Thrustq was updated" + Reload.
 
 **`sync/indicator`**
 - Sidebar footer, 28 px (`size/sidebar-item`), and, while the sidebar is out of sight, the header card (#441). Exactly two texts: "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion), `type/small`, `text/secondary`. `synced` renders nothing: no wording, no "Saved" badge, no modal.
@@ -272,6 +273,13 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - **Workspace menu:** "Notifications" (`icon/notification-settings`, `bell-cog`) in the group of your own pages, above "API tokens".
 - **Page `/{workspace}/settings/notifications`:** the header title "Notifications", then a short text (`text/secondary`, 560 px wide): what "In-app" and "Email" mean and that both off means you are not told, and a line in `text/tertiary` that the choices are yours and for this workspace only. Then one row per type in the order of P7 (assigned to you, mentions, new comments, status changes): the name (`text-body-medium`, `text/primary`) and a line of what it is (`text-small`, `text/tertiary`) on the left, two `Toggle`s "In-app" and "Email" on the right, 1 px `border/default` between rows. On a narrow screen the switches go under the text. Each row is a group named by its type, so "In-app" and "Email" are told apart.
 - **Behaviour:** a switch applies at once (`notification_preference.set`, only that switch is sent) and works offline. While sync is stopped the switches stay focusable (`aria-disabled`) and a line says why.
+
+### Profile page (#585)
+
+**No Figma frame exists.** It is the field-and-Save form of the workspace settings.
+
+- **Workspace menu:** "Profile" (`icon/profile`, `user-edit`, [icons](icons.md)), first in the group of your own pages, above "Notifications", for every member.
+- **Page `/{workspace}/settings/profile`:** the header title "Profile", then one field "Display name" with the hint "People see it instead of your email address, …. It is the same in every workspace." and Save. Saving needs a connection, like the other renames; offline Save says so. A name is 1 to 80 characters on one line; the toast reads "Name saved".
 
 ### Webhooks page (#446)
 

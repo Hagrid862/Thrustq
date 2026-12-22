@@ -7,6 +7,7 @@ import { useDescriptionDraft } from '../lib/issue/use-description-draft';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { safeReportError } from '../lib/report-error';
 import { useSyncEngine } from '../lib/sync/provider';
+import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { IssueDescriptionConflict } from './issue-description-conflict';
 import { MarkdownEditor } from './markdown-editor';
@@ -88,7 +89,7 @@ export function IssueDescription({ issue }: Props) {
   }, [editing]);
 
   // The page hides or goes while the person is in the field: what they typed is handed over now, not lost with the
-  // timer. The same when the description leaves the page (navigation).
+  // timer. The same when the description leaves the page (navigation), and before an upgrade closes the engine (#580).
   useEffect(() => {
     const flush = () => {
       if (live.current.editing) persist(live.current.text);
@@ -98,9 +99,11 @@ export function IssueDescription({ issue }: Props) {
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', flush);
+    window.addEventListener(HAND_OVER_EVENT, flush);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', flush);
+      window.removeEventListener(HAND_OVER_EVENT, flush);
       flush();
     };
   }, [persist]);

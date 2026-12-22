@@ -464,6 +464,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       args: { status: p.rng.pick(STATUSES), collapsed: p.rng.chance(0.5) },
     }),
   ],
+  [1, (p) => ({ name: 'user.set_name', args: { name: `Person ${p.rng.hex(4)}` } })],
   [
     5,
     (p, userId) => {
@@ -484,7 +485,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    5,
+    7,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);

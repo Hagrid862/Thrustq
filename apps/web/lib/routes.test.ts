@@ -31,6 +31,7 @@ describe('routes', () => {
     expect(routes.view('acme', 'v1')).toBe('/acme/views/v1');
     expect(routes.settings('acme')).toBe('/acme/settings');
     expect(routes.members('acme')).toBe('/acme/settings/members');
+    expect(routes.profile('acme')).toBe('/acme/settings/profile');
     expect(routes.tokens('acme')).toBe('/acme/settings/tokens');
     expect(routes.notifications('acme')).toBe('/acme/settings/notifications');
   });
@@ -71,6 +72,7 @@ describe('routes', () => {
     expect(routes.view('acme', 'v1')).toBe(fill(routePatterns.view));
     expect(routes.settings('acme')).toBe(fill(routePatterns.settings));
     expect(routes.members('acme')).toBe(fill(routePatterns.members));
+    expect(routes.profile('acme')).toBe(fill(routePatterns.profile));
     expect(routes.tokens('acme')).toBe(fill(routePatterns.tokens));
     expect(routes.webhooks('acme')).toBe(fill(routePatterns.webhooks));
     expect(routes.notifications('acme')).toBe(fill(routePatterns.notifications));

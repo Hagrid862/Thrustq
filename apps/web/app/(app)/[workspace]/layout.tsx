@@ -5,6 +5,7 @@ import { IssueJumpCommands } from '../../../components/command-menu-issues';
 import { WorkspaceCommands } from '../../../components/command-menu-navigation';
 import { CommandMenuProvider } from '../../../components/command-menu-provider';
 import { CreateIssueProvider } from '../../../components/create-issue-provider';
+import { LocalCopyGate } from '../../../components/local-copy-gate';
 import { OwnChangeAnnouncer } from '../../../components/own-change-announcer';
 import { Sidebar } from '../../../components/sidebar';
 import { SyncAnnouncer } from '../../../components/sync-announcer';
@@ -25,6 +26,7 @@ import { SyncProvider } from '../../../lib/sync/provider';
  * render is already in that state: no flash and no hydration mismatch.
  *
  * `SyncProvider` opens the workspace's local copy and starts sync (#167); a new workspace mounts a new one.
+ * `LocalCopyGate` takes the pages' place when there is no local copy to show (#580).
  * `CreateIssueProvider` is the create issue form, opened by `C` and the Create issue buttons (#105).
  * `CommandMenuProvider` is the command menu, opened by `⌘K`; `WorkspaceCommands` fills it with the pages (#193) and `IssueJumpCommands` with the issues (#195).
  */
@@ -35,21 +37,23 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
 
   return (
     <SyncProvider key={workspace} workspace={workspace}>
-      <CreateIssueProvider workspace={workspace}>
-        <CommandMenuProvider>
-          <SyncAnnouncer />
-          <OwnChangeAnnouncer />
-          <WorkspaceCommands workspace={workspace} />
-          <IssueJumpCommands workspace={workspace} />
-          <AppShell
-            sidebar={<Sidebar workspace={workspace} />}
-            sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
-            sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
-          >
-            {children}
-          </AppShell>
-        </CommandMenuProvider>
-      </CreateIssueProvider>
+      <LocalCopyGate>
+        <CreateIssueProvider workspace={workspace}>
+          <CommandMenuProvider>
+            <SyncAnnouncer />
+            <OwnChangeAnnouncer />
+            <WorkspaceCommands workspace={workspace} />
+            <IssueJumpCommands workspace={workspace} />
+            <AppShell
+              sidebar={<Sidebar workspace={workspace} />}
+              sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
+              sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+            >
+              {children}
+            </AppShell>
+          </CommandMenuProvider>
+        </CreateIssueProvider>
+      </LocalCopyGate>
     </SyncProvider>
   );
 }

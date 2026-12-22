@@ -10,13 +10,13 @@ import type { ProjectLayout } from '../lib/project/layout-preference';
 import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
 import { useProjectProgress } from '../lib/store';
-import { useNoBoard, usePhone } from '../lib/use-phone';
+import { isNoBoard, useNoBoard, usePhone } from '../lib/use-phone';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { loadIssueBoard } from './lazy-issue-board';
+import { keepLoadingIssueBoard } from './lazy-issue-board';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
 
 const views: readonly SegmentedOption<ProjectLayout>[] = [
@@ -105,11 +105,13 @@ export function ProjectViews({
 }) {
   const narrow = usePhone();
   const noBoard = useNoBoard();
-  // The board's code is fetched as soon as there is a way to it, so it opens at once, also offline (#609). A failure is
-  // left alone here: the board itself says it couldn't load, when it is asked for.
+  // The board's code is fetched as soon as there is a way to it, so it opens at once, also offline (#609). Phone web has
+  // no board, so it fetches none; asked here too, because `noBoard` is still `false` in the pass that hydrates. A failure
+  // is left alone: the board itself says it couldn't load, when it is asked for.
   useEffect(() => {
-    loadIssueBoard().catch(() => {});
-  }, []);
+    if (noBoard || isNoBoard()) return;
+    return keepLoadingIssueBoard();
+  }, [noBoard]);
   const source = useMemo<CommandSource | null>(() => {
     if (noBoard) return null;
     const next: ProjectLayout = layout === 'board' ? 'list' : 'board';

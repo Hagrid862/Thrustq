@@ -37,6 +37,9 @@ export function usePhone(): boolean {
   return useSyncExternalStore(subscribePhone, snapshotPhone, () => false);
 }
 
+/** `useNoBoard` asked once, for an effect: right also in the pass that hydrates. */
+export const isNoBoard = (): boolean => snapshotNoBoard();
+
 /** Whether this is phone web, which shows the list only. `false` on the server and in the first client render. */
 export function useNoBoard(): boolean {
   return useSyncExternalStore(subscribeNoBoard, snapshotNoBoard, () => false);

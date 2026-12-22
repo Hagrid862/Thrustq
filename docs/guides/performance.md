@@ -441,12 +441,12 @@ The routes that sit well under the limit (the sign-in screens load 220 to 261 kB
 
 ### Kept out of a first load
 
-A route without the issue view stays under 470 kB ([#609](https://github.com/Hagrid862/Thrustq/issues/609)). The one `route` budget has room enough to let either of these slip back, so `components/lazy-bundles.test.ts` fails when a static import does that.
+A route without the issue view stays under 470 kB ([#609](https://github.com/Hagrid862/Thrustq/issues/609)). The one `route` budget has room enough to let either of these slip back, so `components/lazy-bundles.test.ts` follows the static imports from every page and layout of `app/`, and fails when one of them reaches the renderer (other than the issue page) or the drag library.
 
 | What | Who gets it | How |
 | --- | --- | --- |
 | The Markdown renderer (`react-markdown`, `remark-gfm`; 46 kB) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
-| The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). If it can't be fetched, the board's place says so and offers a reload, and it loads by itself when the connection returns |
+| The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn (phone web has no board and fetches none) | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). A load that fails is tried again after 1, 5 and 30 seconds and when the connection returns. The board's place says so, and Reload asks for the code again; the page is reloaded only if that fails too and the server answers |
 
 ### When it fails
 

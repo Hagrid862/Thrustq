@@ -1,5 +1,5 @@
 {
-  "id": "c49d5550-9e29-4283-a642-27f12217bafb",
+  "id": "47fc32b4-4491-4fa0-bc46-4de643cb1954",
   "prevId": "1600c635-3aad-4968-9697-b1d91f79d338",
   "version": "7",
   "dialect": "postgresql",
@@ -2300,6 +2300,27 @@
         }
       },
       "indexes": {
+        "notification_user_id_created_at_idx": {
+          "name": "notification_user_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "notification_inbox_idx": {
           "name": "notification_inbox_idx",
           "columns": [

@@ -757,6 +757,8 @@ export const notification = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    // The Inbox's page order before #608. Kept for now: dropping it in that migration would deadlock with open writes.
+    index('notification_user_id_created_at_idx').on(t.userId, t.createdAt),
     // The Inbox's page order, read backwards: unread first, each group newest first (#608).
     index('notification_inbox_idx').on(t.userId, t.workspaceId, sql`(${t.readAt} is null)`, t.createdAt, t.id),
     index('notification_issue_id_idx').on(t.issueId),

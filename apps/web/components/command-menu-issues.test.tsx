@@ -240,9 +240,13 @@ describe('search with / (F11)', () => {
     );
     const user = setup(BEN, store);
     await open(user);
-    await user.keyboard('search results{Enter}');
+    // A word the command's title has too, so only the command's `idleOnly` keeps it out.
+    await user.keyboard('search');
+    // Read before Enter: Enter closes the menu, so nothing in it can be checked after.
+    expect(options()[0]?.textContent).toBe('WEB-3Search results page');
+    await user.keyboard('{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-3');
-    expect(screen.queryByRole('button', { name: /, back$/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('finds an issue by an old ID, shows "moved to" and opens it by its current ID', async () => {

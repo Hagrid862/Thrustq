@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -57,12 +57,35 @@ export function trackConnections(pool: pg.Pool): { end(): Promise<void> } {
 /** PostgreSQL's `undefined_table`: nothing has ever been migrated. */
 const UNDEFINED_TABLE = '42P01';
 
+/** How long the health check's migration query may run, a lock wait included. */
+const MIGRATION_QUERY_TIMEOUT_MS = 2000;
+
+/** The `created_at` of every applied migration, in a transaction of its own so the timeout ends with it. */
+async function appliedMigrations(pool: pg.Pool): Promise<Set<number>> {
+  const connection = await pool.connect();
+  try {
+    await connection.query('begin read only');
+    await connection.query(`set local statement_timeout = ${MIGRATION_QUERY_TIMEOUT_MS}`);
+    const { rows } = await connection.query<{ created_at: string }>(
+      'select created_at from drizzle.__drizzle_migrations',
+    );
+    await connection.query('commit');
+    connection.release();
+    return new Set(rows.map((row) => Number(row.created_at)));
+  } catch (error) {
+    // Closing the connection ends the failed transaction.
+    connection.release(true);
+    throw error;
+  }
+}
+
 /** The connection pool and the Drizzle client on top of it. */
 @Injectable()
 export class Database implements OnApplicationShutdown {
   private readonly connections: pg.Pool | null;
   private readonly tracked: { end(): Promise<void> } | null;
   private readonly client: Db | null;
+  private readonly logger = new Logger(Database.name);
   /** When each migration shipped with this build was generated, which is how Drizzle records an applied one. */
   private shipped: number[] | undefined;
 
@@ -110,13 +133,13 @@ export class Database implements OnApplicationShutdown {
     if (!this.connections) return 'unknown';
     try {
       this.shipped ??= readMigrationFiles({ migrationsFolder }).map((migration) => migration.folderMillis);
-      const { rows } = await this.connections.query<{ created_at: string }>(
-        'select created_at from drizzle.__drizzle_migrations',
-      );
-      const applied = new Set(rows.map((row) => Number(row.created_at)));
+      const applied = await appliedMigrations(this.connections);
       return this.shipped.every((when) => applied.has(when)) ? 'current' : 'pending';
     } catch (error) {
-      return (error as { code?: unknown }).code === UNDEFINED_TABLE ? 'pending' : 'unknown';
+      if ((error as { code?: unknown }).code === UNDEFINED_TABLE) return 'pending';
+      // Only in the log: the route is public, so the answer says no more than `unknown`.
+      this.logger.warn(`migration state unknown: ${error instanceof Error ? error.message : String(error)}`);
+      return 'unknown';
     }
   }
 

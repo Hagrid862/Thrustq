@@ -11,6 +11,7 @@ import {
   type Team,
   type ThrustqClient,
 } from './client.ts';
+import { planRelations, RELATION_WORDS, type Relation } from './relations.ts';
 import type { ImportSource, PlannedIssue } from './source.ts';
 import { clip, existingQuery, firstLine, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
 
@@ -52,6 +53,8 @@ export interface Report {
   issues: { created: number; skipped: number; failed: number };
   comments: { created: number; skipped: number; failed: number };
   labels: { created: number; existing: number; failed: number };
+  /** `missing` are the ones whose other issue is not in Thrustq (outside the import or the limit, or it failed). */
+  relations: { created: number; skipped: number; failed: number; missing: number };
   /** Labels added to issues an earlier run had made without them. */
   labelsAttached: number;
   /** Issues made as the sub-issue of another. */
@@ -204,6 +207,7 @@ function newReport(context: Context): Report {
     issues: { created: 0, skipped: 0, failed: 0 },
     comments: { created: 0, skipped: 0, failed: 0 },
     labels: { created: 0, existing: 0, failed: 0 },
+    relations: { created: 0, skipped: 0, failed: 0, missing: 0 },
     labelsAttached: 0,
     subIssues: 0,
     droppedLinks: source.droppedLinks,
@@ -225,7 +229,7 @@ class Tracker {
     this.streak = 0;
   }
 
-  fail(kind: 'issues' | 'comments' | 'labels', what: string, error: unknown): void {
+  fail(kind: 'issues' | 'comments' | 'labels' | 'relations', what: string, error: unknown): void {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
       throw new FatalError(
         `${what}: ${error.message}. The token is not accepted for writing: stop here and check it (scope, expiry).`,
@@ -262,6 +266,8 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     const made = new Map<string, string>();
     for (const [ref, entry] of existing) made.set(ref, entry.detail.id);
     const projectNames = projectNamesOf(context.scope, deps.mapping, targets);
+    // The issues a real run would have made by the time it comes to the relations: only a dry run fills this.
+    const wouldMake = new Set<string>();
 
     for (const planned of context.scope) {
       const already = existing.get(planned.ref);
@@ -274,6 +280,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
       }
       if (options.dryRun) {
         report.issues.created++;
+        wouldMake.add(planned.ref);
         if (planned.parentRef !== null) report.subIssues++;
         bump(report.byProject, projectNames.get(planned.ref) ?? 'Triage');
         out(
@@ -330,6 +337,8 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         tracker.fail('issues', source.labelOf(planned.ref), error);
       }
     }
+    // Last, when every issue of the run exists: a relation may point at one made after the issue that lists it.
+    await importRelations(context, existing, made, wouldMake, report, tracker);
   } catch (error) {
     if (!(error instanceof FatalError)) throw error;
     report.aborted = error.message;
@@ -435,6 +444,60 @@ async function attachLabels(
       tracker.ok();
     } catch (error) {
       tracker.fail('labels', `label of ${context.source.labelOf(planned.ref)}`, error);
+    }
+  }
+}
+
+/**
+ * Whether an issue of an earlier run already lists the relation. Either end will do: both read the same row, and one may
+ * have more relations than the API lists. A repeat of the write would change nothing, so a miss here only costs one.
+ */
+export function hasRelation(relation: Relation, from: Existing | undefined, to: Existing | undefined): boolean {
+  if (!from || !to) return false;
+  const turned = { blocks: 'blocked_by', related: 'related', duplicate_of: 'duplicated_by' }[relation.type];
+  return (
+    from.detail.relations.some((entry) => entry.type === relation.type && entry.issue.id === to.detail.id) ||
+    to.detail.relations.some((entry) => entry.type === turned && entry.issue.id === from.detail.id)
+  );
+}
+
+/** Makes the relations the scope lists that Thrustq lacks, between issues that are in it now or from an earlier run. */
+async function importRelations(
+  context: Context,
+  existing: ReadonlyMap<string, Existing>,
+  made: ReadonlyMap<string, string>,
+  wouldMake: ReadonlySet<string>,
+  report: Report,
+  tracker: Tracker,
+): Promise<void> {
+  const { source } = context;
+  const { client, out } = context.deps;
+  for (const relation of planRelations(context.scope)) {
+    const what = `${source.labelOf(relation.from)} ${RELATION_WORDS[relation.type]} ${source.labelOf(relation.to)}`;
+    if (![relation.from, relation.to].every((ref) => made.has(ref) || wouldMake.has(ref))) {
+      report.relations.missing++;
+      continue;
+    }
+    if (hasRelation(relation, existing.get(relation.from), existing.get(relation.to))) {
+      report.relations.skipped++;
+      continue;
+    }
+    if (context.options.dryRun) {
+      report.relations.created++;
+      out(`would    ${what}`);
+      continue;
+    }
+    try {
+      await client.post(
+        `/api/issues/${made.get(relation.from)}/relations`,
+        { type: relation.type, related_issue: made.get(relation.to) },
+        idempotencyKey(source.keyPrefix, source.scope, `r-${relation.type}-${relation.from}-${relation.to}`),
+      );
+      report.relations.created++;
+      tracker.ok();
+      out(`created  ${what}`);
+    } catch (error) {
+      tracker.fail('relations', `relation ${what}`, error);
     }
   }
 }

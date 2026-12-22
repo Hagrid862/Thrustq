@@ -1,9 +1,11 @@
-import { type Context, loadExisting } from './run.ts';
+import { planRelations, RELATION_WORDS } from './relations.ts';
+import { type Context, hasRelation, loadExisting } from './run.ts';
 import type { PlannedIssue } from './source.ts';
 import { clip, firstLine, LABEL_NAME_MAX } from './text.ts';
 
 // `verify`: reads the workspace (a read token is enough) and compares every issue of the scope with what the plan says
-// it should be: title, description, status, priority, labels, parent and comments. It is how the owner checks a run.
+// it should be: title, description, status, priority, labels, parent, comments and relations. It is how the owner checks
+// a run.
 
 export interface Mismatch {
   /** The ref of the issue in the source. */
@@ -78,6 +80,18 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
       ),
       structural: planned.parentRef !== null || context.source.issues.some((other) => other.parentRef === planned.ref),
     });
+  }
+
+  // A relation can only be there when both issues are: a missing issue of the scope is already listed above, and one
+  // outside the import (or the limit) that no run has made yet is not a difference.
+  for (const relation of planRelations(context.scope)) {
+    const from = existing.get(relation.from);
+    const to = existing.get(relation.to);
+    if (!from || !to || hasRelation(relation, from, to)) continue;
+    bad(
+      relation.from,
+      `relation is missing: ${RELATION_WORDS[relation.type]} ${source.labelOf(relation.to)} (${from.detail.key}, ${to.detail.key})`,
+    );
   }
 
   const structural = lines.filter((entry) => entry.structural);

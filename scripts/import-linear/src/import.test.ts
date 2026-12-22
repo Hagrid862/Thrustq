@@ -93,6 +93,32 @@ describe('the import of the fixtures', () => {
     expect(byTitle('Old splash screen')?.description).toContain('- Archived in Linear 2026-12-10');
   });
 
+  it('makes each relation of Linear once, after both issues exist', async () => {
+    const { fake, deps, lines, source } = await setup();
+    const report = await runImport(source, OPTIONS, deps);
+    // Six entries in the fixtures, two for each relation.
+    expect(report.relations).toEqual({ created: 3, skipped: 0, failed: 0, missing: 0 });
+    expect(lines.filter((line) => / (blocks|is related to|is a duplicate of) /.test(line))).toEqual([
+      'created  ENG-1 blocks ENG-4',
+      'created  ENG-3 is a duplicate of ENG-2',
+      'created  ENG-5 is related to MOB-1',
+    ]);
+    expect(fake.relations.map((entry) => entry.type)).toEqual(['blocks', 'duplicate_of', 'related']);
+    const login = fake.issues.find((entry) => entry.title === 'Login page is slow');
+    const pipeline = fake.issues.find((entry) => entry.title === 'Set up the build pipeline');
+    expect(login && fake.relationsOf(login)).toMatchObject([{ type: 'blocked_by', issue: { key: pipeline?.key } }]);
+  });
+
+  it('makes a relation to another team once that team is imported too', async () => {
+    const { fake, deps, source } = await setup(['ENG']);
+    const first = await runImport(source, OPTIONS, deps);
+    expect(first.relations).toEqual({ created: 2, skipped: 0, failed: 0, missing: 1 });
+    const { source: mobile } = linearSource(await readFixtures(linear.url, FAKE_LINEAR_KEY, ['MOB']), MAPPING);
+    const second = await runImport(mobile, OPTIONS, deps);
+    expect(second.relations).toEqual({ created: 1, skipped: 0, failed: 0, missing: 0 });
+    expect(fake.relations).toHaveLength(3);
+  });
+
   it('creates nothing on a second run, and a verify finds no difference', async () => {
     const { fake, deps, source } = await setup();
     await runImport(source, OPTIONS, deps);
@@ -110,6 +136,7 @@ describe('the import of the fixtures', () => {
     expect(again.issues).toEqual({ created: 0, skipped: 9, failed: 0 });
     expect(again.comments).toEqual({ created: 0, skipped: 7, failed: 0 });
     expect(again.labels).toMatchObject({ created: 0, existing: 3 });
+    expect(again.relations).toEqual({ created: 0, skipped: 3, failed: 0, missing: 0 });
     expect(fake.requests.filter((request) => request.method !== 'GET')).toEqual([]);
     expect(fake.issues).toHaveLength(issues);
     expect(fake.issues.flatMap((entry) => entry.comments)).toHaveLength(comments);
@@ -192,7 +219,6 @@ describe('the import of the fixtures', () => {
       '  Issues with an assignee: 3. Named in the header, nobody is assigned (the people of Linear are not users of Thrustq)',
       '  Issues with an estimate: 2. In the header, Thrustq has no estimates',
       '  Issues in a cycle: 1. In the header, the cycles of Linear are not recreated',
-      '  Relations (each is on both issues): 6. In the header as text, no Thrustq relation is made',
       '  Issues with a due date: 1. In the header, Thrustq has no due dates',
       '  Issues in a Triage state (or one this script does not know): 1. Imported as Backlog',
       '  Comments that are replies in a thread: 1. Imported as ordinary comments, oldest first',

@@ -45,6 +45,23 @@ async function setup(scope?: JiraScope) {
 }
 
 describe('the import of the fixtures', () => {
+  it('makes each link of Jira that Thrustq has once, and a second run adds none', async () => {
+    const { fake, deps, lines, source } = await setup();
+    const report = await runImport(source, OPTIONS, deps);
+    // Six link entries in the fixtures, two for each link.
+    expect(report.relations).toEqual({ created: 3, skipped: 0, failed: 0, missing: 0 });
+    expect(lines.filter((line) => / (blocks|is related to|is a duplicate of) /.test(line))).toEqual([
+      'created  PLAT-2 blocks PLAT-4',
+      'created  PLAT-6 is a duplicate of PLAT-4',
+      'created  MOB-1 is related to PLAT-4',
+    ]);
+    fake.requests.length = 0;
+    const again = await runImport(source, OPTIONS, deps);
+    expect(again.relations).toEqual({ created: 0, skipped: 3, failed: 0, missing: 0 });
+    expect(fake.requests.filter((request) => request.method !== 'GET')).toEqual([]);
+    expect((await runVerify(await prepare(source, OPTIONS, deps), 20)).mismatches).toEqual([]);
+  });
+
   it('makes every issue with its status, priority, labels, parent, project, comments and header', async () => {
     const { fake, deps, source } = await setup();
     const report = await runImport(source, OPTIONS, deps);
@@ -237,7 +254,6 @@ describe('the import of the fixtures', () => {
       '  Issues in a sprint: 2. In the header, the sprints of Jira are not recreated',
       '  Issues with a due date: 1. In the header, Thrustq has no due dates',
       '  Issues under an epic (or another parent above a story): 4. The epic is in the header, Thrustq nests only sub-tasks',
-      '  Issue links (each is on both issues, when both are imported): 6. In the header as text, no Thrustq relation is made',
       '  Issues in a status with no category (or one this script does not know): 1. Imported as Backlog',
       '  Resolved issues whose resolution is not Done (Cannot Reproduce 1): 1. Imported as Done; only "Won\'t Do" and "Duplicate" are Canceled; the resolution is in the header',
       '  Issues with a priority this script does not map (Blocker 1): 1. Imported with no priority; the Jira priority is in the header',

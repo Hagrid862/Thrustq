@@ -143,7 +143,8 @@ The importer has two parts. **`scripts/import-core/`** (`@thrustq/import-core`, 
 | `adf.ts` | `adfToMarkdown(adf)`: Jira's description format (ADF) to the Markdown Thrustq shows, and a list of what it lost ([below](#adf-to-markdown)) |
 | `structure.ts` | `planStructure`: the [one level rule](#one-level-of-sub-issues), parent before sub-issues, loops broken |
 | `source.ts` | The interface a source implements (below) |
-| `run.ts` | `prepare` and `runImport`: workspace, team and projects of the mapping, what is already there, labels, issues, comments, the report, the stop after 10 failures in a row or a `401`/`403` |
+| `relations.ts` | `planRelations`: the relations the issues list, each once, in the form Thrustq stores them |
+| `run.ts` | `prepare` and `runImport`: workspace, team and projects of the mapping, what is already there, labels, issues, comments, then the relations, the report, the stop after 10 failures in a row or a `401`/`403` |
 | `verify.ts`, `report.ts` | `runVerify` (`--verify`) and the text of the report |
 | `test-support.ts` | `FakeThrustq`, an in-memory stand-in for the issue API, for the tests of a source |
 
@@ -155,7 +156,7 @@ A source reads its own system with its own credentials (never stored, never prin
 | --- | --- |
 | `name` | As in the header: `Linear` gives `Imported from Linear ENG-42 · <url>` |
 | `keyPrefix`, `scope` | The first part of every `Idempotency-Key`, and what the issues come from (the repository, a team). The key is `<keyPrefix>-<12 hex of the scope>-<item>`: another source or scope never shares a key. **Never change a prefix after a real run**: a retry would no longer find the earlier write |
-| `issues` | The issues to make, **a parent before its sub-issues** (`planStructure` gives that order). Each is a `PlannedIssue`: `ref` (its id in the source, stable), `title`, `description` (starts with `headerLine(...)`), `status` (`backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`), `priority` (leave it out when the source has none: the key is then not sent), `labels` (name and one of the five colours), `parentRef`, `projectKey` (a key of `mapping.projects`, or null for Triage), `comments` (oldest first) |
+| `issues` | The issues to make, **a parent before its sub-issues** (`planStructure` gives that order). Each is a `PlannedIssue`: `ref` (its id in the source, stable), `title`, `description` (starts with `headerLine(...)`), `status` (`backlog`, `todo`, `in_progress`, `in_review`, `done`, `canceled`), `priority` (leave it out when the source has none: the key is then not sent), `labels` (name and one of the five colours), `parentRef`, `projectKey` (a key of `mapping.projects`, or null for Triage), `comments` (oldest first), `relations` (optional, [below](#relations)) |
 | `droppedLinks` | The parent links the one level rule could not keep (only counted in the report) |
 | `labelOf(ref)`, `refOfHeader(description)` | How a person names an issue (`#42`), and the ref a description's header is the import of (`null` when the header is not of this source and scope: this is how a run finds what an earlier run made) |
 | `summary` | The report line about what the source had |
@@ -163,6 +164,15 @@ A source reads its own system with its own credentials (never stored, never prin
 A comment is a `PlannedComment` with `id`, `body` and a `marker`: the first line of `body`. The run adds a comment only when no comment of the issue starts with its marker, so the marker names the author and the date (the author is not a Thrustq user), and must come out the same on every run.
 
 Then a source needs a command like `scripts/import-github-issues/src/main.ts`: read the token from `THRUSTQ_TOKEN` (`checkToken`) and the address from `THRUSTQ_URL` (`parseBaseUrl`), make a `ThrustqClient`, build the source, call `runImport(source, options, { client, mapping, out })` (or `runVerify(await prepare(source, options, deps), n)`), print `formatReport` and exit `1` when `hasFailed`. Ground rules from [P17](../roadmap-post-mvp.md#decisions): a source is built and tested on **recorded fixtures**, so no account is needed to build it, and nothing here calls a live service in a test.
+
+### Relations
+
+A source can list the relations of an issue in `PlannedIssue.relations`: `{ type, ref }`, where `type` is how **this** issue reads it (`blocks`, `blocked_by`, `related`, `duplicate_of`, `duplicated_by`) and `ref` is the other issue. Both ends may list the same relation; the core makes it once. Linear and Jira use this ([#526](https://github.com/Hagrid862/Thrustq/issues/526)), GitHub lists none.
+
+- **When:** after all the issues of the run, so a relation may point at an issue made later than the one that lists it. It is written with `POST /api/issues/{id}/relations` ([the API](api.md#relations)).
+- **Which:** both issues must be in Thrustq, made now or by an earlier run of the same source and scope. Otherwise (the other issue is outside the import or the `--limit`, or it failed) the report counts it as `not made (the other issue is not in Thrustq)`, and a later run that has both makes it.
+- **Repeat:** a relation an imported issue already has is skipped. The `Idempotency-Key` is `<keyPrefix>-<12 hex of the scope>-r-<type>-<from>-<to>` (hashed when too long for the key).
+- **`--verify`** lists a relation as missing when both issues are there and the relation is not. A relation added by hand is not a difference, and the import never removes one. A `duplicate_of` relation does not change a status: the status is the one the source plans.
 
 ### The GitHub source
 

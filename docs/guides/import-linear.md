@@ -28,7 +28,7 @@ node scripts/import-linear/src/main.ts --dry-run
 # 2. A trial with the first 10 issues (a parent always comes before its sub-issues).
 node scripts/import-linear/src/main.ts --limit 10
 
-# 3. The real run. The API allows 60 writes a minute per token and the script stays under it (50): every issue, comment and label is a write, so 1,000 issues with 3 comments each take about 80 minutes.
+# 3. The real run. The API allows 60 writes a minute per token and the script stays under it (50): every issue, comment, label and relation is a write, so 1,000 issues with 3 comments each take about 80 minutes.
 node scripts/import-linear/src/main.ts
 
 # 4. Run it again: it must say "0 created".
@@ -63,7 +63,8 @@ The counts to check the dry run against: in Linear, the issue count of each team
 | Labels | The workspace's labels, with the same **name** (ignoring case). Missing ones are created, with the colour closest to the Linear colour (red, orange, green, blue, purple). Labels of different teams with the same name become one label |
 | Comments | Comments, oldest first, each starting with `**Ada Lovelace** commented on 2026-12-02 · [Linear](url)`: the author is not a Thrustq user, so the name and the date are in the first line. A bot or an external user (Slack, Intercom) is named as Linear names it |
 | Parent and sub-issues | The parent link, see [one level](#one-level-of-sub-issues) |
-| Assignee, estimate, cycle, due date, relations | In the header, as text: [below](#the-header) |
+| Assignee, estimate, cycle, due date | In the header, as text: [below](#the-header) |
+| Relations (blocks, related, duplicate) | Thrustq [relations](#relations), and in the header as text |
 | Linear project, team | In the header, and they pick the Thrustq project: [the mapping](#the-mapping-file) |
 | Created, completed and canceled dates | In the header: the API sets the dates of an issue to the moment it is made |
 
@@ -94,7 +95,13 @@ Imported from Linear ENG-12 · https://linear.app/acme/issue/ENG-12/set-up-the-p
 (the description of the Linear issue, unchanged)
 ```
 
-A line is only there when the issue has it. **Relations are text, not Thrustq relations** ([open point](#open-points)): the shared core makes issues, labels and comments, and has no step that adds a relation between two issues after both exist. Both ends of a relation carry it (`Blocks` on one issue, `Blocked by` on the other), and the identifiers are searchable (`Imported from Linear ENG-14`).
+A line is only there when the issue has it. Both ends of a relation carry it (`Blocks` on one issue, `Blocked by` on the other), and the identifiers are searchable (`Imported from Linear ENG-14`).
+
+### Relations
+
+After all the issues of a run are made, the script makes Linear's **blocks**, **related** and **duplicate** relations as Thrustq relations, once each ([how the core does it](import-github.md#relations)). Both issues must be in Thrustq: a relation to an issue outside the import (a team you did not ask for, beyond `--limit`) is counted in the report as not made, stays in the header, and a later run that has both makes it. Linear's **similar** suggestions are not relations a person made and Thrustq has no such type: they stay in the header only.
+
+A workspace imported before relations were made ([#526](https://github.com/Hagrid862/Thrustq/issues/526)) gets them on the next run.
 
 ### One level of sub-issues
 
@@ -126,7 +133,7 @@ Linear data Thrustq has no place for (kept in the description header where it sa
   Issues with an assignee: 3. Named in the header, nobody is assigned (the people of Linear are not users of Thrustq)
   Issues with an estimate: 2. In the header, Thrustq has no estimates
   Issues in a cycle: 1. In the header, the cycles of Linear are not recreated
-  Relations (each is on both issues): 6. In the header as text, no Thrustq relation is made
+  Similar-issue suggestions (each is on both issues): 2. In the header as text, Thrustq has no such relation
   Issues with a due date: 1. In the header, Thrustq has no due dates
   Issues in a Triage state (or one this script does not know): 1. Imported as Backlog
   Comments that are replies in a thread: 1. Imported as ordinary comments, oldest first
@@ -149,7 +156,7 @@ It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to
 
 ## Check the result
 
-`--verify` compares every issue with what the plan says it should be (title, description, status, priority, labels, parent, comments) and lists the differences; then it prints 20 issues with a parent or sub-issues, evenly spaced, as `ENG-12 → WEB-7: status, parent, Linear parent, labels, comments`, to open and check by hand. A row whose parent is `top-level` while `Linear parent` is shown is a link of the [one level rule](#one-level-of-sub-issues).
+`--verify` compares every issue with what the plan says it should be (title, description, status, priority, labels, parent, comments) and every [relation](import-github.md#relations) between two imported issues, and lists the differences; then it prints 20 issues with a parent or sub-issues, evenly spaced, as `ENG-12 → WEB-7: status, parent, Linear parent, labels, comments`, to open and check by hand. A row whose parent is `top-level` while `Linear parent` is shown is a link of the [one level rule](#one-level-of-sub-issues).
 
 ## Secrets
 
@@ -181,7 +188,7 @@ THRUSTQ_URL=http://127.0.0.1:3407 node scripts/import-linear/src/main.ts --dry-r
 Decided here because the issue and the roadmap do not say; say so if one should differ:
 
 1. **Triage state** (Linear's inbox state, type `triage`) is not in the list of the issue: it is imported as **Backlog**, and counted in the report.
-2. **Relations are header text**, not Thrustq relations, although relations exist now ([#424](https://github.com/Hagrid862/Thrustq/issues/424), [#430](https://github.com/Hagrid862/Thrustq/issues/430)): the core has no step that makes a relation after both issues exist. A follow-up to the core (a `relations` list on a planned issue, made after all issues, with the API's `POST /api/issues/{id}/relations`, which accepts a repeat) would let every importer do it.
+2. **Relations are both Thrustq relations and header text** ([#526](https://github.com/Hagrid862/Thrustq/issues/526)). The header keeps what the source said, also for an issue that is not imported and for `similar`, and a description of an earlier import stays as it was.
 3. **Archived issues are imported** (Linear leaves them out of its list unless asked): an import that skipped them would lose closed work. They come with their state (Done or Canceled) and a header line `Archived in Linear <date>`.
 4. **One Thrustq project per Linear project or team**, project first. The issue says "team or project"; where an issue's project and team are both in the file, the project wins.
 5. **Same-named labels merge** across teams (Thrustq labels are per workspace, matched by name), and the first issue that has a label sets its colour. The group of a Linear label group is dropped.

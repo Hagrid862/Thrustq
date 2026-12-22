@@ -29,7 +29,7 @@ node scripts/import-jira/src/main.ts --dry-run
 # 2. A trial with the first 10 issues (a parent always comes before its sub-tasks).
 node scripts/import-jira/src/main.ts --limit 10
 
-# 3. The real run. The API allows 60 writes a minute per token and the script stays under it (50): every issue, comment and label is a write, so 1,000 issues with 3 comments each take about 80 minutes.
+# 3. The real run. The API allows 60 writes a minute per token and the script stays under it (50): every issue, comment, label and relation is a write, so 1,000 issues with 3 comments each take about 80 minutes.
 node scripts/import-jira/src/main.ts
 
 # 4. Run it again: it must say "0 created".
@@ -63,7 +63,8 @@ The counts to check the dry run against: in Jira, the issue count of each projec
 | Comments | Comments, oldest first, each starting with `**Ada Lovelace** commented on 2026-11-03 · [Jira](url)`: the author is not a Thrustq user, so the name and the date are in the first line. An app is named as Jira names it |
 | Sub-task | A sub-issue of its parent, see [sub-tasks and epics](#sub-tasks-and-epics) |
 | Epic, and the epic of a story | In the header: `Epic: PLAT-1` |
-| Issue links (blocks, duplicates, relates to…) | In the header, as text |
+| Issue links blocks, duplicates, relates to | Thrustq [relations](#issue-links), and in the header as text |
+| Other issue links (clones, a site's own types) | In the header, as text |
 | Assignee, reporter, story points, sprints, due date | In the header, as text: [below](#the-header) |
 | Jira project | In the header, and it picks the Thrustq project: [the mapping](#the-mapping-file) |
 | Created and resolved dates | In the header: the API sets the dates of an issue to the moment it is made |
@@ -91,7 +92,19 @@ Imported from Jira PLAT-2 · https://acme.atlassian.net/browse/PLAT-2
 (the description of the Jira issue, as Markdown)
 ```
 
-A line is only there when the issue has it: `Resolved <date>`, `Jira resolution: Cannot Reproduce` (any resolution other than `Done`), `Jira priority: Blocker` (a priority that is not mapped), `Jira parents: PLAT-2` (for a sub-task), and one line per kind of link with the phrase Jira uses on this side (`Is blocked by: PLAT-2`, `Is duplicated by: PLAT-6`, `Relates to: MOB-1`). **Links are text, not Thrustq relations** ([open point](#open-points)): the shared core makes issues, labels and comments, and has no step that adds a relation between two issues after both exist ([#526](https://github.com/Hagrid862/Thrustq/issues/526)). Both ends of a link carry it, and the keys are searchable (`Imported from Jira PLAT-4`).
+A line is only there when the issue has it: `Resolved <date>`, `Jira resolution: Cannot Reproduce` (any resolution other than `Done`), `Jira priority: Blocker` (a priority that is not mapped), `Jira parents: PLAT-2` (for a sub-task), and one line per kind of link with the phrase Jira uses on this side (`Is blocked by: PLAT-2`, `Is duplicated by: PLAT-6`, `Relates to: MOB-1`). Both ends of a link carry it, and the keys are searchable (`Imported from Jira PLAT-4`).
+
+### Issue links
+
+After all the issues of a run are made, the script makes the links of Jira that Thrustq has as relations, once each ([how the core does it](import-github.md#relations)). A link is recognised by the phrase Jira shows, those of the built-in link types Blocks, Duplicate and Relates:
+
+| Jira shows | Thrustq relation |
+| --- | --- |
+| blocks, is blocked by | Blocks |
+| duplicates, is duplicated by | Duplicate of |
+| relates to | Related |
+
+Any other phrase (`clones`, `causes`, a renamed link type) stays in the header only and is counted in the report. Both issues must be in Thrustq: a link to an issue outside the import (another project, a query that did not return it, beyond `--limit`) is counted as not made, stays in the header, and a later run that has both makes it. A workspace imported before relations were made ([#526](https://github.com/Hagrid862/Thrustq/issues/526)) gets them on the next run.
 
 ### Sub-tasks and epics
 
@@ -125,7 +138,7 @@ Jira data Thrustq has no place for (kept in the description header where it says
   Issues in a sprint: 2. In the header, the sprints of Jira are not recreated
   Issues with a due date: 1. In the header, Thrustq has no due dates
   Issues under an epic (or another parent above a story): 4. The epic is in the header, Thrustq nests only sub-tasks
-  Issue links (each is on both issues, when both are imported): 6. In the header as text, no Thrustq relation is made
+  Issue links of another kind (clones 2): 2. In the header as text only; only blocks, duplicates and relates to become Thrustq relations
   Issues in a status with no category (or one this script does not know): 1. Imported as Backlog
   Resolved issues whose resolution is not Done (Cannot Reproduce 1): 1. Imported as Done; only "Won't Do" and "Duplicate" are Canceled; the resolution is in the header
   Issues with a priority this script does not map (Blocker 1): 1. Imported with no priority; the Jira priority is in the header
@@ -150,7 +163,7 @@ It is the core's, as in [the GitHub guide](import-github.md#how-it-stays-safe-to
 
 ## Check the result
 
-`--verify` compares every issue with what the plan says it should be (title, description, status, priority, labels, parent, comments) and lists the differences; then it prints 20 issues with a parent or sub-tasks, evenly spaced, as `PLAT-3 → API-7: status, parent, Jira parent, labels, comments`, to open and check by hand.
+`--verify` compares every issue with what the plan says it should be (title, description, status, priority, labels, parent, comments) and every [relation](import-github.md#relations) between two imported issues, and lists the differences; then it prints 20 issues with a parent or sub-tasks, evenly spaced, as `PLAT-3 → API-7: status, parent, Jira parent, labels, comments`, to open and check by hand.
 
 ## Secrets
 
@@ -192,7 +205,7 @@ Decided here because the issue and the roadmap do not say; say so if one should 
 3. **The resolution decides only inside the Done category.** `Won't Do` and `Duplicate` make a done issue Canceled; on an issue that is not done they change nothing. Every other resolution (`Won't Fix`, `Cannot Reproduce`, `Declined`, `Fixed`…) is **Done**, is named in the header and is counted in the report. Say so if some of them should be Canceled.
 4. **A priority the site named itself** (`Blocker`, `Critical`, `Major`…) maps to no priority, and the name is in the header and in the report.
 5. **Only sub-tasks nest.** An epic and its stories are top-level, with `Epic: KEY` in the story's header, as the issue says ("the epic link and issue links in the header"). Making a story a sub-issue of its epic would clash with its own sub-tasks (one level).
-6. **Links are header text, not Thrustq relations**, although relations exist ([#424](https://github.com/Hagrid862/Thrustq/issues/424), [#430](https://github.com/Hagrid862/Thrustq/issues/430)): the core has no step that makes a relation after all issues exist. [#526](https://github.com/Hagrid862/Thrustq/issues/526) is that follow-up; when it lands, the links of Jira (and of Linear) can become real relations.
+6. **Links are both Thrustq relations and header text** ([#526](https://github.com/Hagrid862/Thrustq/issues/526)), only for the three built-in link types, matched by their English phrase. Say so if another type (`Cloners`, one of the site's own) should become a relation.
 7. **Every label is blue.** Jira labels have no colour; the first issue that has a label creates it, so the colour does not depend on the order.
 8. **The default scope is every project the account can see**, as `project in (…)`, because Jira's search refuses a query with no limit. Archived projects are not in that list.
 9. **The keys are scoped by the site's host** (`acme.atlassian.net`), and the header address is the site's own `baseUrl`.

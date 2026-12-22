@@ -65,9 +65,9 @@ export function unmappedNotes(data: LinearData, droppedLinks: number): string[] 
     'In the header, the cycles of Linear are not recreated',
   );
   add(
-    sum((issue) => issue.relations.length),
-    'Relations (each is on both issues)',
-    'In the header as text, no Thrustq relation is made',
+    sum((issue) => issue.relations.filter((entry) => entry.type === 'similar').length),
+    'Similar-issue suggestions (each is on both issues)',
+    'In the header as text, Thrustq has no such relation',
   );
   add(
     issues.filter((issue) => issue.dueDate !== null).length,
@@ -101,6 +101,7 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
   priority: planned.priority,
   labels: planned.labels.map((label) => ({ name: label.name, color: labelColor(label.color) })),
   parentRef: planned.parentIdentifier,
+  relations: planned.relations,
   projectKey: planned.projectKey,
   comments: planned.comments.map((comment) => ({
     id: comment.id,

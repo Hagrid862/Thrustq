@@ -17,6 +17,13 @@ interface Stored {
   comments: { id: string; body: string }[];
 }
 
+interface StoredRelation {
+  id: string;
+  issueId: string;
+  relatedIssueId: string;
+  type: 'blocks' | 'related' | 'duplicate_of';
+}
+
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
@@ -31,6 +38,7 @@ export class FakeThrustq {
   ];
   labels: { id: string; name: string; color: string }[] = [];
   issues: Stored[] = [];
+  relations: StoredRelation[] = [];
   readonly replays = new Map<string, unknown>();
   readonly requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
   /** Throws or answers a failure for a request, to test failure handling. */
@@ -65,9 +73,22 @@ export class FakeThrustq {
     return rest;
   }
 
+  /** The relations of an issue as it reads them, as the API's answer has them. */
+  relationsOf(issue: Stored) {
+    const turned = { blocks: 'blocked_by', related: 'related', duplicate_of: 'duplicated_by' } as const;
+    return this.relations.flatMap((entry) => {
+      const own = entry.issueId === issue.id;
+      if (!own && entry.relatedIssueId !== issue.id) return [];
+      const other = this.issues.find((found) => found.id === (own ? entry.relatedIssueId : entry.issueId));
+      if (!other) return [];
+      return [{ id: entry.id, type: own ? entry.type : turned[entry.type], issue: { id: other.id, key: other.key } }];
+    });
+  }
+
   private detail(issue: Stored, commentsLimit = 50) {
     return {
       ...issue,
+      relations: this.relationsOf(issue),
       comments: {
         items: issue.comments.slice(0, commentsLimit),
         next_cursor: issue.comments.length > commentsLimit ? String(commentsLimit) : null,
@@ -145,6 +166,31 @@ export class FakeThrustq {
       if (!target || !label) return json(404, { code: 'not_found', message: 'Not found' });
       if (!target.labels.some((entry) => entry.id === label.id)) target.labels.push(label);
       return json(200, this.detail(target));
+    }
+    const relationPath = /^\/api\/issues\/([^/]+)\/relations$/.exec(path);
+    if (method === 'POST' && relationPath) {
+      const input = body as { type: string; related_issue: string };
+      const own = this.issues.find((entry) => entry.id === relationPath[1]);
+      const other = this.issues.find((entry) => entry.id === input.related_issue || entry.key === input.related_issue);
+      if (!own || !other) return json(404, { code: 'not_found', message: 'Not found' });
+      if (own === other) return json(400, { code: 'validation_failed', message: 'An issue cannot relate to itself' });
+      // As `canonicalIssueRelation` in packages/shared: one row per pair and type, `related` in id order.
+      const swapped = input.type === 'blocked_by' || input.type === 'duplicated_by';
+      const type = (
+        { blocks: 'blocks', blocked_by: 'blocks', duplicate_of: 'duplicate_of', duplicated_by: 'duplicate_of' } as Record<
+          string,
+          StoredRelation['type']
+        >
+      )[input.type] ?? 'related';
+      let [issueId, relatedIssueId] = swapped ? [other.id, own.id] : [own.id, other.id];
+      if (type === 'related' && issueId > relatedIssueId) [issueId, relatedIssueId] = [relatedIssueId, issueId];
+      const replay = key ? this.replays.get(key) : undefined;
+      const known = this.relations.some(
+        (entry) => entry.type === type && entry.issueId === issueId && entry.relatedIssueId === relatedIssueId,
+      );
+      if (!replay && !known) this.relations.push({ id: this.next('relation'), issueId, relatedIssueId, type });
+      if (key) this.replays.set(key, true);
+      return json(200, this.detail(own));
     }
     const issuePath = /^\/api\/issues\/([^/]+)(\/comments)?$/.exec(path);
     if (issuePath) {

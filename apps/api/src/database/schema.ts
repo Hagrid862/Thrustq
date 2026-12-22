@@ -1227,6 +1227,8 @@ export const webhookDelivery = pgTable(
   (t) => [
     unique('webhook_delivery_webhook_id_event_id_attempt_unique').on(t.webhookId, t.eventId, t.attempt),
     index('webhook_delivery_webhook_id_created_at_idx').on(t.webhookId, t.createdAt),
+    // The cleanup job's lookup (#527).
+    index('webhook_delivery_created_at_idx').on(t.createdAt),
     // The retry pickup (#443): what is due, and not delivered.
     index('webhook_delivery_next_attempt_at_idx')
       .on(t.nextAttemptAt)

@@ -7045,15 +7045,6 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Turned on while the person who made it is no longer an owner: take it over first */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
             /** @description Error. Every error has this body. */
             default: {
                 headers: {

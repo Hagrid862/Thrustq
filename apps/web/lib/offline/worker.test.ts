@@ -16,6 +16,8 @@ function fakeCache() {
       return entries.get(key(request))?.clone();
     },
     async put(request: string | Request, response: Response) {
+      // As the browser: a replaced entry moves to the end.
+      entries.delete(key(request));
       entries.set(key(request), response);
     },
     async add(request: string) {
@@ -33,8 +35,10 @@ function fakeCache() {
 const html = (body = '<html>shell</html>', headers: Record<string, string> = {}) =>
   new Response(body, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers } });
 
-function setup(fetchImpl: (input: string | Request, init?: RequestInit) => Promise<Response>) {
-  const stores = new Map<string, ReturnType<typeof fakeCache>>();
+function setup(
+  fetchImpl: (input: string | Request, init?: RequestInit) => Promise<Response>,
+  { buildId = 'build-1', stores = new Map<string, ReturnType<typeof fakeCache>>() } = {},
+) {
   const listeners = new Map<string, (event: never) => void>();
   const fetch = vi.fn(fetchImpl);
   const claim = vi.fn(async () => {});
@@ -60,7 +64,7 @@ function setup(fetchImpl: (input: string | Request, init?: RequestInit) => Promi
       listeners.set(type, listener);
     },
   } as WorkerScope;
-  const worker = installWorker(scope, shellConfig('build-1'));
+  const worker = installWorker(scope, shellConfig(buildId));
   const cache = async () => (await scope.caches.open(worker.cacheName)) as unknown as ReturnType<typeof fakeCache>;
   return { scope, worker, stores, listeners, fetch, claim, skipWaiting, cache };
 }
@@ -366,6 +370,115 @@ describe('what a page tells the worker', () => {
     }
     expect(stores.size).toBe(0);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('a cache that fails', () => {
+  it('keeps the old page when the new one cannot be stored', async () => {
+    let online = true;
+    let n = 0;
+    const { worker, cache } = setup(async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return html(`<html>visit ${++n}</html>`);
+    });
+    const first = fetchEvent(PAGE);
+    worker.onFetch(first.event);
+    await first.response();
+
+    (await cache()).put = async () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    const second = fetchEvent(PAGE);
+    worker.onFetch(second.event);
+    expect(await (await second.response()).text()).toBe('<html>visit 2</html>');
+
+    online = false;
+    const offline = fetchEvent(PAGE);
+    worker.onFetch(offline.event);
+    expect(await (await offline.response()).text()).toBe('<html>visit 1</html>');
+  });
+
+  it('leaves built files and pages to the network when CacheStorage is broken', async () => {
+    let online = true;
+    const { worker, scope } = setup(async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return new Response('code', { status: 200 });
+    });
+    const broken = async () => {
+      throw new DOMException('broken', 'UnknownError');
+    };
+    scope.caches.open = broken;
+    scope.caches.keys = broken;
+
+    const file = fetchEvent(`${ORIGIN}/_next/static/chunks/a.js`, { mode: 'no-cors' });
+    worker.onFetch(file.event);
+    expect(await (await file.response()).text()).toBe('code');
+
+    online = false;
+    const page = fetchEvent(PAGE);
+    worker.onFetch(page.event);
+    await expect(page.response()).rejects.toThrow('Failed to fetch');
+  });
+});
+
+describe('a deploy', () => {
+  const INBOX = `${ORIGIN}/acme/inbox`;
+  const SCRIPT = '/_next/static/chunks/new-3c4d.js';
+
+  /**
+   * The first load after a deploy still goes through the old build's worker, which is told about the page too. Only
+   * then does the new worker take over.
+   */
+  async function deploy() {
+    const stores = new Map<string, ReturnType<typeof fakeCache>>();
+    let build = 'old';
+    let online = true;
+    const server = async (input: string | Request) => {
+      if (!online) throw new TypeError('Failed to fetch');
+      const url = typeof input === 'string' ? input : input.url;
+      if (url.includes('/_next/static/')) return new Response('code', { status: 200 });
+      return html(build === 'old' ? '<html>old build</html>' : `<html><script src="${SCRIPT}"></script></html>`);
+    };
+    const old = setup(server, { buildId: 'build-0', stores });
+    for (const url of [PAGE, INBOX]) {
+      const visit = fetchEvent(url);
+      old.worker.onFetch(visit.event);
+      await visit.response();
+    }
+    build = 'new';
+    const first = fetchEvent(PAGE);
+    old.worker.onFetch(first.event);
+    await first.response();
+
+    const next = setup(server, { buildId: 'build-1', stores });
+    const activate: Promise<unknown>[] = [];
+    next.worker.onActivate({ waitUntil: (p) => activate.push(p) });
+    await Promise.all(activate);
+    return { ...next, goOffline: () => (online = false) };
+  }
+
+  it('serves no page of the build before offline: its code must not meet an upgraded local database', async () => {
+    const { worker, goOffline } = await deploy();
+    goOffline();
+    for (const url of [PAGE, INBOX]) {
+      const page = fetchEvent(url);
+      worker.onFetch(page.event);
+      await expect(page.response()).rejects.toThrow('Failed to fetch');
+    }
+  });
+
+  it('opens offline once the new worker is told the page, with the files its HTML names', async () => {
+    const { worker, cache, goOffline } = await deploy();
+    const pending: Promise<unknown>[] = [];
+    // A tab of the old build lists the old files only.
+    worker.onMessage({ data: { type: 'warm', url: PAGE, assets: [] }, waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    goOffline();
+
+    const page = fetchEvent(PAGE);
+    worker.onFetch(page.event);
+    expect(await (await page.response()).text()).toContain(SCRIPT);
+    expect((await cache()).entries.has(`${ORIGIN}${SCRIPT}`)).toBe(true);
   });
 });
 

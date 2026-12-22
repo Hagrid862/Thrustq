@@ -94,10 +94,24 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
 
   async function keepPage(url: string, response: Response) {
     const cache = await scope.caches.open(cacheName);
-    // Deleting first moves a revisited page to the end of the cache's order.
-    await cache.delete(url);
+    // `put` replaces the kept page and moves it to the end of the cache's order. No delete before it: a `put` that
+    // fails (a full disk) must leave the old page.
     await cache.put(url, response);
     await trim(cache);
+  }
+
+  /** The kept answer to a navigation the network failed, when there is one. */
+  async function keptPage(url: URL): Promise<Response | undefined> {
+    // This build's cache only: an old page runs old code against a local database a new build may have upgraded.
+    const cache = await scope.caches.open(cacheName);
+    const kept = await cache.match(url.href, { ignoreVary: true });
+    if (kept) return kept;
+    // A page that was never opened: go to the start page of the same workspace, if that was kept. A redirect, not the
+    // start page's HTML under this address: the app does not route on from a page served for another address, it
+    // would show My issues under the wrong URL. The redirected navigation is answered from the cache, right above.
+    const startUrl = `${url.origin}/${url.pathname.split('/')[1]}/my-issues`;
+    if (await cache.match(startUrl, { ignoreVary: true })) return Response.redirect(startUrl, 302);
+    return undefined;
   }
 
   /**
@@ -112,25 +126,21 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
       if (isCacheablePage(response)) event.waitUntil(keepPage(url.href, response.clone()).catch(() => {}));
       return response;
     } catch (error) {
-      const cache = await scope.caches.open(cacheName);
-      const kept = await cache.match(url.href, { ignoreVary: true });
+      // A broken CacheStorage answers as if nothing was kept: the browser shows the network error.
+      const kept = await keptPage(url).catch(() => undefined);
       if (kept) return kept;
-      // A page that was never opened: go to the start page of the same workspace, if that was kept. A redirect, not the
-      // start page's HTML under this address: the app does not route on from a page served for another address, it
-      // would show My issues under the wrong URL. The redirected navigation is answered from the cache, right above.
-      const startUrl = `${url.origin}/${url.pathname.split('/')[1]}/my-issues`;
-      if (await cache.match(startUrl, { ignoreVary: true })) return Response.redirect(startUrl, 302);
       throw error;
     }
   }
 
   /** The built files have a hash in their name: a kept one is always the right one. */
   async function asset(event: FetchEvent): Promise<Response> {
-    const cache = await scope.caches.open(cacheName);
-    const kept = await cache.match(event.request, { ignoreVary: true });
+    // The cache is only a help: when CacheStorage fails, the file comes from the network as without a worker.
+    const cache = await scope.caches.open(cacheName).catch(() => undefined);
+    const kept = await cache?.match(event.request, { ignoreVary: true }).catch(() => undefined);
     if (kept) return kept;
     const response = await scope.fetch(event.request);
-    if (response.status === 200) {
+    if (cache && response.status === 200) {
       event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
     }
     return response;
@@ -148,17 +158,30 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     }
   }
 
+  /**
+   * The built files the HTML of a page names. After a deploy the tab that reports may still run the old build, whose
+   * list says nothing about the new page.
+   */
+  const assetsNamedBy = (html: string) =>
+    [...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)].map((match) =>
+      String(match[1]).replaceAll('&amp;', '&'),
+    );
+
   async function warm(message: WarmMessage) {
     const cache = await scope.caches.open(cacheName);
     const pageUrl = new URL(message.url, scope.location.origin);
+    const assets = [...message.assets];
     if (isShellPage(pageUrl) && !(await cache.match(pageUrl.href, { ignoreVary: true }))) {
       const response = await scope.fetch(pageUrl.href, {
         credentials: 'same-origin',
         headers: { Accept: 'text/html' },
       });
-      if (isCacheablePage(response)) await keepPage(pageUrl.href, response);
+      if (isCacheablePage(response)) {
+        assets.push(...assetsNamedBy(await response.clone().text()));
+        await keepPage(pageUrl.href, response);
+      }
     }
-    for (const name of message.assets) {
+    for (const name of assets) {
       const url = new URL(name, scope.location.origin);
       if (isStaticAsset(url) && !(await cache.match(url.href, { ignoreVary: true }))) {
         await cache.add(url.href).catch(() => {});
@@ -192,7 +215,11 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
   }
 
   function onActivate(event: WorkerEvent) {
-    event.waitUntil(dropOldCaches().then(() => scope.clients.claim()));
+    event.waitUntil(
+      dropOldCaches()
+        .catch(() => {})
+        .then(() => scope.clients.claim()),
+    );
   }
 
   scope.addEventListener('install', onInstall);

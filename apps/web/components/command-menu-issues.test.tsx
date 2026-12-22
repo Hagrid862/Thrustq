@@ -2,8 +2,9 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
+import { type ReactNode, useMemo, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ISSUE_JUMP_LIMIT } from '../lib/issue/search';
+import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { KEYS, listRows, listStore, OPS_TASK } from '../lib/store/list-fixture';
@@ -12,20 +13,40 @@ import { Store } from '../lib/store/store';
 import { SyncIdentityProvider } from '../lib/sync/provider';
 import { slowdown, timeCalibration } from '../lib/testing/budget';
 import { IssueJumpCommands } from './command-menu-issues';
-import { CommandMenuProvider } from './command-menu-provider';
+import { CommandMenuProvider, useRegisterCommands } from './command-menu-provider';
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: navigation.push }), usePathname: () => '/acme' }));
+vi.mock('../lib/issue/search', { spy: true });
 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 
-function setup(userId: string, store: Store = listStore()) {
+/** A screen whose commands change, as the issue commands do when `J` moves the focused issue. */
+function ChangingCommands() {
+  const [focused, setFocused] = useState(0);
+  const source = useMemo(
+    () => ({
+      id: 'focused',
+      commands: [{ id: 'focused', title: `Copy issue ${focused}`, group: 'actions' as const, run: () => {} }],
+    }),
+    [focused],
+  );
+  useRegisterCommands(source);
+  return (
+    <button type="button" onClick={() => setFocused(focused + 1)}>
+      Focus the next issue
+    </button>
+  );
+}
+
+function setup(userId: string, store: Store = listStore(), extra?: ReactNode) {
   const user = userEvent.setup();
   render(
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
         <CommandMenuProvider>
           <IssueJumpCommands workspace="acme" />
+          {extra}
           <button type="button">Page</button>
         </CommandMenuProvider>
       </SyncIdentityProvider>
@@ -113,6 +134,22 @@ describe('IssueJumpCommands in the command menu', () => {
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('ops-1');
     expect(screen.getByText('No results')).toBeTruthy();
+  });
+
+  it.each([
+    ['/', '/'],
+    ['⌘K', '{Control>}k{/Control}'],
+  ])('runs no search after the menu opened with %s has closed (#605)', async (_, keys) => {
+    const user = setup(BEN, listStore(), <ChangingCommands />);
+    await user.keyboard(keys);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+    await user.keyboard('login');
+    expect(titles()).toEqual(['WEB-1Fix the login']);
+    vi.mocked(searchIssues).mockClear();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Focus the next issue' }));
+    expect(searchIssues).not.toHaveBeenCalled();
   });
 
   it('gives an owner every issue of the copy', async () => {

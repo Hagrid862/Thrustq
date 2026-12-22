@@ -12,6 +12,7 @@ import {
   notification,
   session,
   signInRequest,
+  webhookDelivery,
 } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
 import { defineJob } from './job.js';
@@ -27,6 +28,8 @@ export const API_TOKEN_RETENTION_DAYS = 30;
 export const MUTATION_RESULT_RETENTION_DAYS = 30;
 /** P10: a notification is deleted 90 days after it was made, read or not. */
 export const NOTIFICATION_RETENTION_DAYS = 90;
+/** #527: an entry of a webhook's delivery log is deleted 30 days after it was made, whatever became of it. */
+export const WEBHOOK_DELIVERY_RETENTION_DAYS = 30;
 
 /** The scheduled cleanup of expired rows (data-model.md, Deletion). No payload: each run looks at the clock. */
 export const cleanupJob = defineJob({
@@ -46,6 +49,7 @@ export const cleanupJob = defineJob({
  *   as the record of who joined through whom),
  * - API tokens expired or revoked more than 30 days ago,
  * - client mutation results older than 30 days,
+ * - webhook delivery log entries older than 30 days (#527),
  * - notifications older than 90 days (P10), each with a `delete` change, so a client that holds one drops it.
  * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
@@ -66,6 +70,10 @@ export const CLEANUP_TARGETS = {
   mutationResults: {
     table: clientMutationResult,
     expired: sql`${clientMutationResult.createdAt} <= now() - make_interval(days => ${MUTATION_RESULT_RETENTION_DAYS})`,
+  },
+  webhookDeliveries: {
+    table: webhookDelivery,
+    expired: sql`${webhookDelivery.createdAt} <= now() - make_interval(days => ${WEBHOOK_DELIVERY_RETENTION_DAYS})`,
   },
 } satisfies Record<string, { table: PgTable; expired: SQL }>;
 

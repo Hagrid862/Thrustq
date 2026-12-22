@@ -11661,16 +11661,6 @@
               }
             }
           },
-          "409": {
-            "description": "Turned on while the person who made it is no longer an owner: take it over first",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "default": {
             "description": "Error. Every error has this body.",
             "content": {

@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocalDatabase } from '../lib/local-db';
 import { ANA, useFreshIndexedDb, WORKSPACE } from '../lib/local-db/testing';
+import { safeReportError } from '../lib/report-error';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows } from '../lib/store/issue-fixture';
 import { Store } from '../lib/store/store';
@@ -18,6 +19,7 @@ import { fakeServer } from '../lib/sync/testing';
 import { clearToasts } from '../lib/toast';
 import { IssueView } from './issue-view';
 
+vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ workspace: 'acme' }), useRouter: () => ({ push: vi.fn() }) }));
 
 let engines: SyncEngine[] = [];
@@ -60,7 +62,7 @@ async function open() {
       </SyncIdentityProvider>
     </StoreProvider>,
   );
-  return { store, user, server, engine };
+  return { store, user, server, engine, db };
 }
 
 const composer = () => screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
@@ -157,6 +159,48 @@ describe('Comments on the sync engine', () => {
     await waitFor(() => expect(composer().value).toBe('Written, then the page was reloaded'));
     expect(screen.queryByRole('article')).toBeNull();
     expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
+  });
+
+  const storedDraft = () => window.localStorage.getItem(`thrustq:comment-draft:${ANA}:${WORKSPACE}:${ISSUE}`);
+
+  it('empties the box before the queue has the comment, so a reload cannot post it twice (#566)', async () => {
+    const first = await open();
+    first.server.failWith = new Error('Offline');
+    // The write waits behind a pull and the page is reloaded before it gets through.
+    vi.spyOn(first.db.queue, 'add').mockImplementation((() => new Promise<never>(() => {})) as never);
+    await post(first.user, 'Only once');
+    expect(within(mine()).getByText('Only once')).toBeTruthy();
+    expect(composer().value).toBe('');
+    expect(storedDraft()).toBeNull();
+    first.engine.close();
+    cleanup();
+
+    const { server, engine } = await open();
+    expect(within(mine()).getByText('Only once')).toBeTruthy();
+    expect(composer().value).toBe('');
+    await engine.push();
+    expect(server.runs.size).toBe(1);
+  });
+
+  it('gives the text back, ahead of what was typed since, when the comment could not be queued', async () => {
+    const { user, db } = await open();
+    let fail = () => {};
+    vi.spyOn(db.queue, 'add').mockImplementationOnce(
+      (() =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error('Quota exceeded'));
+        })) as never,
+    );
+    await post(user, 'Not saved');
+    await user.type(composer(), 'Typed since');
+    fail();
+
+    await waitFor(() => expect(composer().value).toBe('Not saved\n\nTyped since'));
+    expect(storedDraft()).toBe('Not saved\n\nTyped since');
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(safeReportError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Quota exceeded' }));
+    // Not a post the next page would judge as refused: the draft has the text already.
+    expect(Object.keys(window.localStorage).filter((key) => key.startsWith('thrustq:comment-pending:'))).toEqual([]);
   });
 
   it('puts a comment the server refused back into the box, with a notice, and takes it off the page', async () => {

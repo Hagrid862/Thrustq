@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { and, asc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CLOCK, type Clock } from '../common/clock.js';
@@ -19,6 +19,7 @@ import {
   workspaceMember,
 } from '../database/schema.js';
 import { as, push, uuid7 } from '../leak-suite/world.js';
+import { PermissionService } from '../permission/permission.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createComment,
@@ -39,6 +40,7 @@ import {
   reasonTooManyFailures,
   WEBHOOK_ATTEMPTS_PER_VISIT,
   WEBHOOK_CHANGE_BATCH,
+  WEBHOOK_LEASE_SECONDS,
   WEBHOOK_SENDER,
   WebhookDelivery,
   type WebhookSender,
@@ -638,6 +640,72 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       const sent = sentEmails(app).length;
       await delivery.run();
       expect(sentEmails(app)).toHaveLength(sent);
+    });
+
+    it('is turned on again by another owner, who becomes its creator, and then acts with their visibility (#527)', async () => {
+      const w = await world();
+      const { userId: second } = await createWorkspaceMember(database.db, {
+        workspaceId: w.workspaceId,
+        role: 'owner',
+      });
+      const { id } = await hook(w);
+      await database.db
+        .update(workspaceMember)
+        .set({ role: 'member' })
+        .where(and(eq(workspaceMember.workspaceId, w.workspaceId), eq(workspaceMember.userId, w.owner)));
+      await delivery.run();
+      const hidden = uuid7();
+      await pushAs(w, second, 'issue.create', { id: hidden, project_id: w.secret.id, title: 'While it was off' });
+
+      const on = await app.get(WebhookService).update(second, id, { enabled: true });
+      expect(on).toMatchObject({ enabled: true, disabledReason: null, createdById: second });
+      // The former creator is a member outside the private project: the new one is an owner and sees it.
+      const issueId = uuid7();
+      await pushAs(w, second, 'issue.create', { id: issueId, project_id: w.secret.id, title: 'Secret plans' });
+      expect(await delivery.run()).toMatchObject({ creatorsDisabled: 0, queued: 1, attempted: 1 });
+      expect(payloadOf()).toMatchObject({ data: { issue: { id: issueId, title: 'Secret plans' } } });
+      expect(hits).toHaveLength(1);
+    });
+
+    // The job reads the webhook, asks whether its creator is an owner, and turns it off. A take-over that commits
+    // between the two must win. `before` is how many of those questions come first in the run.
+    it.each([
+      ['at the start of a run', 0],
+      ['at an attempt', 1],
+    ])('does not turn off a webhook that was taken over after the job read it, %s (#527)', async (_, before) => {
+      const w = await world();
+      const { userId: second } = await createWorkspaceMember(database.db, {
+        workspaceId: w.workspaceId,
+        role: 'owner',
+      });
+      const { id } = await hook(w);
+      await newIssue(w);
+      const permissions = app.get(PermissionService);
+      const ask = permissions.findMembership.bind(permissions);
+      const spy = vi.spyOn(permissions, 'findMembership');
+      for (let call = 0; call < before; call++) spy.mockImplementationOnce(ask);
+      spy.mockImplementationOnce(async (client, actor) => {
+        await database.db
+          .update(workspaceMember)
+          .set({ role: 'member' })
+          .where(and(eq(workspaceMember.workspaceId, w.workspaceId), eq(workspaceMember.userId, w.owner)));
+        const membership = await ask(client, actor);
+        await app.get(WebhookService).takeOver(second, id);
+        return membership;
+      });
+      const mails = sentEmails(app).length;
+      try {
+        expect(await delivery.run()).toMatchObject({ creatorsDisabled: 0 });
+      } finally {
+        spy.mockRestore();
+      }
+      const [row] = await database.db.select().from(webhook).where(eq(webhook.id, id));
+      expect(row).toMatchObject({ enabled: true, disabledReason: null, createdBy: second });
+      expect(sentEmails(app)).toHaveLength(mails);
+      // The event is still sent: at once, or when the lease of the attempt that was given up runs out.
+      later(WEBHOOK_LEASE_SECONDS);
+      await delivery.run();
+      expect(hits).toHaveLength(1);
     });
 
     it('turns a webhook off when its creator has left the workspace', async () => {

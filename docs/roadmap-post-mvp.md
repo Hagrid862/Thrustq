@@ -88,6 +88,12 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 - **P13.** Delivery is at least once, from the change log, signed with HMAC-SHA256 (`Thrustq-Signature: t=…,v1=…`), retried with backoff for about 24 hours. After 20 events in a row fail every attempt, the webhook is disabled and the owners get an email. An SSRF guard allows only public addresses, checked on the resolved address at every attempt, `https` only in production, no redirects.
 - **P14.** The signing secret is shown once (create and rotate). It is stored encrypted with a key derived from `SIGN_IN_CODE_SECRET`, so production needs no new variable; rotating that variable means rotating every webhook secret.
 
+Decided by the owner on 2026-12-22 ([#527](https://github.com/Hagrid862/Thrustq/issues/527)), adding to P12 and P13:
+
+- **The delivery log is kept 30 days.** The cleanup job deletes `webhook_delivery` rows older than that.
+- **A webhook turned off because its creator stopped being an owner** is revived by another owner turning it on, and that owner becomes its creator: from then on it acts with their visibility. A webhook whose creator is an owner when it is turned on keeps that creator.
+- **A URL with a username or a password** (`https://user:pw@host`) is refused when it is saved.
+
 ### Relations and bulk edit
 
 - **P15.** Relations: **blocks** (shown as "blocked by" on the other side), **related**, **duplicate of**. Allowed across projects and teams. A relation shows only to people who can see both issues. "Mark as duplicate of" also cancels the issue. Relations join Copy prompt (D26), the export, Activity, the issue API and the MCP.

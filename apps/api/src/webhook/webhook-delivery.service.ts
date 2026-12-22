@@ -172,7 +172,7 @@ export class WebhookDelivery implements OnModuleInit {
     let disabled = 0;
     for (const hook of enabled) {
       if (await this.isOwner(hook)) continue;
-      if (await this.disable(hook.id, REASON_CREATOR_NOT_OWNER)) disabled++;
+      if (await this.disable(hook.id, REASON_CREATOR_NOT_OWNER, hook.createdBy)) disabled++;
     }
     return disabled;
   }
@@ -415,7 +415,7 @@ export class WebhookDelivery implements OnModuleInit {
     // Turned off, or deleted (the row went with it): nothing is sent.
     if (!hook?.enabled) return void (await this.close(delivery.id, 'skipped:webhook_disabled'));
     if (!(await this.isOwner(hook))) {
-      await this.disable(hook.id, REASON_CREATOR_NOT_OWNER);
+      await this.disable(hook.id, REASON_CREATOR_NOT_OWNER, hook.createdBy);
       return;
     }
     const secret = decryptWebhookSecret(this.key, hook.id, hook.secretEncrypted);
@@ -554,14 +554,21 @@ export class WebhookDelivery implements OnModuleInit {
   /**
    * Turns the webhook off with a reason, gives up what was waiting for it, and emails the owners. Returns false when it
    * was not enabled any more (nothing is done and nobody is emailed twice). A webhook turned off by the server keeps
-   * its `disabled_reason` until an owner turns it back on.
+   * its `disabled_reason` until an owner turns it back on. With `creator`, only while that person is still its creator:
+   * an owner may have taken it over since the caller read it (#527).
    */
-  private async disable(webhookId: string, reason: string): Promise<boolean> {
+  private async disable(webhookId: string, reason: string, creator?: string): Promise<boolean> {
     const hook = await this.database.transaction(async (tx) => {
       const [row] = await tx
         .update(webhook)
         .set({ enabled: false, disabledReason: reason })
-        .where(and(eq(webhook.id, webhookId), eq(webhook.enabled, true)))
+        .where(
+          and(
+            eq(webhook.id, webhookId),
+            eq(webhook.enabled, true),
+            creator ? eq(webhook.createdBy, creator) : undefined,
+          ),
+        )
         .returning();
       if (!row) return null;
       await tx

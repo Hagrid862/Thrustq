@@ -573,8 +573,8 @@ A webhook (epic #56, #440, decisions P12 to P14 of the [post-MVP roadmap](../roa
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `workspace_id` | `uuid` | FK `workspace`, `ON DELETE RESTRICT` |
-| `created_by` | `uuid` | FK `user`, `ON DELETE RESTRICT`. The owner whose visibility the webhook acts with at delivery (P12) |
-| `url` | `text` | 1 to 2,048 characters (check). `https`, or `http://localhost` outside production: checked by the API when it is saved, not by the database |
+| `created_by` | `uuid` | FK `user`, `ON DELETE RESTRICT`. The owner whose visibility the webhook acts with at delivery (P12). Changed by `take-over`, and by the owner who turns on a webhook whose creator is no longer an owner (#527) |
+| `url` | `text` | 1 to 2,048 characters (check). `https`, or `http://localhost` outside production, and no username or password (#527): checked by the API when it is saved, not by the database |
 | `events` | `text[]` | 1 to 6 of `issue.created`, `issue.updated`, `issue.moved`, `comment.created`, `comment.updated`, `comment.deleted` (check). Not repeated: the API refuses a repeat |
 | `team_id` | `uuid` | Null. Null is the whole workspace. Composite FK `(team_id, workspace_id)` to `team`, so the team is in the webhook's workspace |
 | `secret_encrypted` | `bytea` | The signing secret, encrypted (below). Never returned by any route |
@@ -609,7 +609,7 @@ One attempt to deliver one event to one webhook. Made by #440, written and read 
 | `delivered_at` | `timestamptz` | Null until delivered |
 | `created_at` | `timestamptz` | |
 
-Indexes `(webhook_id, created_at)` and a partial one on `(next_attempt_at)` where it is set and `delivered_at` is null (the retry pickup).
+Indexes `(webhook_id, created_at)`, a partial one on `(next_attempt_at)` where it is set and `delivered_at` is null (the retry pickup), and `(created_at)` (the cleanup job's lookup). The cleanup job deletes a row 30 days after it was made (#527), whatever became of it.
 
 #### `rate_limit_counter`
 
@@ -728,6 +728,7 @@ PK `(client_id, mutation_id)`, index `(created_at)` (the cleanup job's lookup). 
 | Rate limit counter | Deleted by the rate limiter a day after its window started |
 | Session | Revoked (`revoked_at`), deleted by the cleanup job after expiry or 90 days after it was created |
 | API token | Revoked (`revoked_at`). Deleted by the cleanup job 30 days after it expired or was revoked |
+| Webhook delivery | Deleted by the cleanup job 30 days after it was made (#527) |
 
 The cleanup job is a pg-boss schedule, hourly by default (`CLEANUP_CRON`, [setup guide](../guides/setup.md#background-jobs)). It deletes in batches of 1,000 rows, each its own statement, and skips rows another transaction holds.
 | Invitation | Revoked (`revoked_at`). Deleted by the cleanup job once past `expires_at`, unless accepted: an accepted one stays as the record of who joined |

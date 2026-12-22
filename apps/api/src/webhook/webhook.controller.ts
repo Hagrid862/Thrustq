@@ -73,14 +73,14 @@ export class WebhookController {
     return this.webhooks.list(signedIn.userId);
   }
 
-  /** Changes the url, the events, the team (`null` for the whole workspace) or turns the webhook on or off. */
+  /**
+   * Changes the url, the events, the team (`null` for the whole workspace) or turns the webhook on or off. Turning on a
+   * webhook whose creator is no longer an owner makes the signed-in owner its creator.
+   */
   @Patch(':webhookId')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: webhookSchema })
   @ApiBadRequestResponse({ description: 'The url is not an https address (or http://localhost in development)' })
-  @ApiConflictResponse({
-    description: 'Turned on while the person who made it is no longer an owner: take it over first',
-  })
   update(
     @SignedIn() signedIn: RequestUser,
     @Param({ schema: webhookParamsSchema }) params: WebhookParams,
@@ -112,7 +112,7 @@ export class WebhookController {
     return this.webhooks.rotateSecret(signedIn.userId, params.webhookId);
   }
 
-  /** The creator becomes the signed-in owner, so a webhook whose creator left can be turned on. It stays off until then. */
+  /** The creator becomes the signed-in owner: the webhook acts with their visibility. It does not turn it on. */
   @Post(':webhookId/take-over')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')

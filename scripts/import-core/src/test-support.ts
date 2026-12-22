@@ -220,7 +220,7 @@ export class FakeThrustq {
         id,
         key: `${project.prefix}-${number}`,
         number,
-        title: String(input.title),
+        title: String(input.title).trim(),
         description: String(input.description ?? ''),
         status: String(input.status ?? 'backlog'),
         priority: String(input.priority ?? 'none'),

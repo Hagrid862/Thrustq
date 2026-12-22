@@ -146,6 +146,14 @@ describe('the client', () => {
     await expect(made.create('/api/x', {}, 'k')).resolves.toEqual({ value: { id: 1 }, replayed });
   });
 
+  it('cannot say a create was replayed after a network error, which may have run the write', async () => {
+    const { made } = client([
+      () => Promise.reject(new TypeError('fetch failed')),
+      () => answer(201, { id: 1 }, { 'idempotent-replayed': 'true' }),
+    ]);
+    await expect(made.create('/api/x', {}, 'k')).resolves.toEqual({ value: { id: 1 }, replayed: false });
+  });
+
   it('keeps under the writes of a minute: the 3rd write waits until the first two are a minute old', async () => {
     const { made, sleeps } = client(
       Array.from({ length: 4 }, () => () => answer(201, {})),

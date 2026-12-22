@@ -247,8 +247,8 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
   for (const planned of context.scope) {
     if (found.has(planned.ref)) continue;
     const ids = madeIds(context, `i${planned.ref}`, 'issue');
-    if (planned.parentRef !== null)
-      ids.push(createdId(context.userId, lastingKey(context, topLevelItem(planned.ref)), 'issue'));
+    // Also when the plan gives it no parent now: the source may have changed since a run made it top-level.
+    ids.push(createdId(context.userId, lastingKey(context, topLevelItem(planned.ref)), 'issue'));
     for (const id of ids) {
       const detail = await issueById(context, id);
       if (!detail) continue;
@@ -369,7 +369,8 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
   ]);
   const targets = resolveTargets(deps.mapping, teams.teams, projects.projects);
   // The API stores a refusal under the write's key and repeats it for 30 days, and the key of an issue or a comment
-  // stays the same: so nothing is sent into an archived project, and restoring it is enough for the next run.
+  // stays the same: so no issue or comment is sent into an archived project, and restoring it is enough for the next run.
+  // Labels and relations are sent: their keys are new in every run.
   const archived = new Map(
     projects.projects.filter((entry) => entry.archived).map((entry) => [entry.id, entry.name] as const),
   );

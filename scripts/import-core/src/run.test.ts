@@ -713,6 +713,8 @@ describe('the run, with a source that is not GitHub', () => {
     const dry = await runImport(now, { ...OPTIONS, dryRun: true }, deps);
     expect(lines).toContain('would    ENG-3 todo (top-level: ENG-2 is a sub-issue in Thrustq)');
     expect(dry.subIssues).toBe(0);
+    // The project of the parent in Thrustq; the source's plan has ENG-2 in none.
+    expect(Object.fromEntries(dry.byProject)).toEqual({ API: 1 });
 
     const report = await runImport(now, OPTIONS, deps);
     expect(report.failures).toEqual([]);
@@ -748,6 +750,32 @@ describe('the run, with a source that is not GitHub', () => {
     expect((await runImport(now, OPTIONS, deps)).issues).toEqual({ created: 0, skipped: 3, failed: 0 });
   });
 
+  it.each([
+    ['its link to the parent is gone', [issue('ENG-3')], 0],
+    ['it has a sub-issue of its own', [issue('ENG-3'), issue('ENG-4', { parentRef: 'ENG-3' })], 1],
+  ])('finds an issue it made top-level by its id, when %s in the source since', async (_, later, created) => {
+    const { fake, deps } = setup();
+    const first = [issue('ENG-1'), issue('ENG-2', { parentRef: 'ENG-1' })];
+    await runImport(source(first, []), OPTIONS, deps);
+    await runImport(source([...first, issue('ENG-3', { parentRef: 'ENG-2' })], []), OPTIONS, deps);
+    const made = fake.issues.find((entry) => entry.title === 'Issue ENG-3');
+    if (made) made.description = 'Rewritten';
+
+    const report = await runImport(source([...first, ...later], []), OPTIONS, deps);
+    expect(report.issues).toEqual({ created, skipped: 3, failed: 0 });
+    expect(fake.issues.filter((entry) => entry.title === 'Issue ENG-3')).toHaveLength(1);
+  });
+
+  it('counts no dropped link for a sub-issue that has another parent in Thrustq', async () => {
+    const { deps } = setup();
+    const first = [issue('ENG-1'), issue('ENG-2'), issue('ENG-3', { parentRef: 'ENG-1' })];
+    await runImport(source([...first, issue('ENG-4', { parentRef: 'ENG-2' })], []), OPTIONS, deps);
+    // At the source, ENG-4 moved under ENG-3, which is a sub-issue in Thrustq.
+    const report = await runImport(source([...first, issue('ENG-4', { parentRef: 'ENG-3' })], []), OPTIONS, deps);
+    expect(report.issues).toEqual({ created: 0, skipped: 4, failed: 0 });
+    expect(report.droppedLinks).toEqual([]);
+  });
+
   const numbered = (from: number, to: number, patch: Partial<PlannedIssue> = {}) =>
     Array.from({ length: to - from + 1 }, (_, index) => issue(`ENG-${from + index}`, patch));
   const refuse = (fake: FakeThrustq, status: number, titles: readonly string[]) => {
@@ -777,6 +805,40 @@ describe('the run, with a source that is not GitHub', () => {
     const report = await runImport(source(issues, []), OPTIONS, deps);
     expect(report.aborted).toBeNull();
     expect(report.issues).toEqual({ created: 1, skipped: 0, failed: 12 });
+  });
+
+  it.each([408, 429])('stops at ten writes in a row that fail with %i', async (status) => {
+    const { fake, deps } = setup();
+    const issues = numbered(1, 12);
+    refuse(
+      fake,
+      status,
+      issues.map((entry) => entry.title),
+    );
+    const report = await runImport(source(issues, []), OPTIONS, deps);
+    expect(report.issues.failed).toBe(10);
+    expect(report.aborted).toMatch(/10 failures in a row/);
+  });
+
+  it('takes a title with spaces around it as the same, and names a priority that differs', async () => {
+    const { lines, deps } = setup();
+    const padded = issue('ENG-1', { title: '  Padded  ', priority: 'low' });
+    await runImport(source([padded], []), OPTIONS, deps);
+    const same = await runImport(source([padded], []), OPTIONS, deps);
+    expect(same.differing).toBe(0);
+    expect((await runVerify(await prepare(source([padded], []), OPTIONS, deps), 20)).mismatches).toEqual([]);
+
+    const raised = await runImport(source([{ ...padded, priority: 'high' }], []), OPTIONS, deps);
+    expect(raised.differing).toBe(1);
+    expect(lines).toContain('skip     ENG-1 is COR-1 (differs from Tracker: priority)');
+  });
+
+  it('counts the labels an issue has in Thrustq in the verify sample, not those of the source', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    for (const entry of fake.issues) entry.labels = [];
+    const verified = await runVerify(await prepare(source(), OPTIONS, deps), 20);
+    expect(verified.sample.find((line) => line.startsWith('ENG-1 '))).toContain('0 labels');
   });
 
   it('counts as skipped what another run made in the meantime', async () => {

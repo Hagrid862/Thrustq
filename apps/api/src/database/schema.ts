@@ -743,6 +743,8 @@ export const notification = pgTable(
     index('notification_user_id_created_at_idx').on(t.userId, t.createdAt),
     index('notification_issue_id_idx').on(t.issueId),
     index('notification_created_at_idx').on(t.createdAt),
+    // The digest's pause: has this person been emailed in the last 15 minutes (#500, docs/guides/performance.md).
+    index('notification_user_id_emailed_at_idx').on(t.userId, t.emailedAt).where(sql`${t.emailedAt} is not null`),
     check('notification_type_check', isOneOf(t.type, notificationTypeSchema.options)),
     check('notification_data_check', sql`jsonb_typeof(${t.data}) = 'object'`),
   ],

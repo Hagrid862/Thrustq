@@ -6,7 +6,7 @@ import { CLOCK, type Clock, ClockModule } from '../common/clock.js';
 import { Database, type Db } from '../database/database.js';
 import { activityEvent, cycle, issue, project, team } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
-import { addUpcomingCycles, layoutCycles } from '../sync/handlers/cycle-layout.js';
+import { keepCyclesLaidOut } from '../sync/handlers/cycle-layout.js';
 import { defineJob } from './job.js';
 import { Jobs } from './jobs.js';
 
@@ -29,7 +29,7 @@ export const cycleRolloverJob = defineJob({
 export interface CycleRolloverResult {
   /** Teams with cycles on that the run looked at. */
   teams: number;
-  /** Cycles created or laid out again (`layoutCycles`). */
+  /** Cycles created or laid out again (`keepCyclesLaidOut`). */
   cyclesWritten: number;
   /** Issues moved to the running cycle, each with one `cycle_rollover` entry. */
   issuesMoved: number;
@@ -54,7 +54,7 @@ interface TeamBatch {
 }
 
 /**
- * One transaction for one team: lock the team, bring its cycles to "the current cycle and the next two" (`layoutCycles`,
+ * One transaction for one team: lock the team, bring its cycles to "the current cycle and the next two" (`keepCyclesLaidOut`,
  * which writes nothing when everything is in place), then move up to `batchSize` issues of its ended cycles that are
  * not Done or Canceled to the running cycle.
  *
@@ -62,9 +62,9 @@ interface TeamBatch {
  * that belongs to no cycle (open point 1 of cycles.md) it is the next to start, and the planned cycles are not moved.
  * After downtime several cycles can be over: the issues of all of them go there in one step and one entry each, as if
  * the job had run on time and the issue had not been touched in between. A team with cycles on has such a cycle: if none
- * is left, `layoutCycles` makes the current one.
+ * is left, `keepCyclesLaidOut` makes the current one.
  *
- * Lock order: the team row first (`for no key update`, as `lockVisibleTeam` and `layoutCycles` require). When cycles are
+ * Lock order: the team row first (`for no key update`, as `lockVisibleTeam` and `keepCyclesLaidOut` require). When cycles are
  * made, the change writer takes the workspace's change counter then, before the issues are locked; that cannot deadlock
  * with a person's push, which takes the counter last after locking the issue, because the issues here are taken with
  * `for update skip locked`: one that another transaction holds is left for the next run, so the job never waits for a
@@ -80,18 +80,7 @@ async function rollOverBatch(db: Db, teamId: string, today: string, batchSize: n
 
     const settings = { lengthWeeks: row.cycleLengthWeeks, startWeekday: row.cycleStartWeekday };
     const where = { workspaceId: row.workspaceId, teamId };
-    const own = await tx
-      .select({ startsOn: cycle.startsOn, endsOn: cycle.endsOn })
-      .from(cycle)
-      .where(eq(cycle.teamId, teamId));
-    const running = own.some((cycleRow) => cycleRow.startsOn <= today && cycleRow.endsOn >= today);
-    const planned = own.some((cycleRow) => cycleRow.startsOn > today);
-    // A day that belongs to no cycle, with cycles planned after it (a start day was changed, open point 1 of cycles.md):
-    // `layoutCycles` would turn the next planned cycle into that day's own and move its dates, so only top up.
-    const written =
-      !running && planned
-        ? await addUpcomingCycles(tx, where, settings, today)
-        : await layoutCycles(tx, where, settings, today);
+    const written = await keepCyclesLaidOut(tx, where, settings, today);
 
     // The first cycle that has not ended: the running one, or in a gap the next to start. P3's "next cycle".
     const [target] = await tx

@@ -1,0 +1,1 @@
+CREATE INDEX "notification_user_id_emailed_at_idx" ON "notification" USING btree ("user_id","emailed_at") WHERE "notification"."emailed_at" is not null;

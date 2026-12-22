@@ -349,6 +349,57 @@ describe('Markdown that has to be valid whatever the text', () => {
     expect(markdown).toBe(`\`\`\`\`\`\`\n${code}\n\`\`\`\`\`\``);
   });
 
+  // The next three are each 200,000 of something: passed to a function as arguments, that many overflow the stack.
+  it('writes inline code with 200,000 runs of backticks, with a fence longer than the longest of them', () => {
+    const code = `${'`a'.repeat(100_000)}\`\`${'a`'.repeat(100_000)}`;
+    expect(paragraph(text(code, { type: 'code' }))).toBe(`\`\`\` ${code} \`\`\``);
+  });
+
+  it('writes a table of 200,000 rows, as wide as its widest row', () => {
+    const cell = (value: string) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [text(value)] }] });
+    const row = (...content: unknown[]) => ({ type: 'tableRow', content });
+    const rows = Array.from({ length: 200_000 }, () => row(cell('a')));
+    rows[100_000] = row(cell('b'), cell('c'));
+    const lines = adfToMarkdown(doc({ type: 'table', content: rows })).markdown.split('\n');
+    expect(lines).toHaveLength(200_002);
+    expect([lines[0], lines[1], lines[2], lines[100_002]]).toEqual(['| | |', '| --- | --- |', '| a | |', '| b | c |']);
+  });
+
+  it('reads a node it does not know that holds 200,000 paragraphs', () => {
+    const content = Array.from({ length: 200_000 }, () => ({ type: 'paragraph', content: [text('a')] }));
+    expect(adfToMarkdown(doc({ type: 'mystery', content }))).toEqual({
+      markdown: Array.from({ length: 200_000 }, () => 'a').join('\n\n'),
+      losses: ['node "mystery" read as text'],
+    });
+  });
+
+  it('reads task lists nested 20,000 deep as text past the limit, as any other node', () => {
+    const item = { type: 'taskItem', content: [text('a')] };
+    let list: unknown = { type: 'taskList', content: [item] };
+    for (let level = 0; level < 20_000; level += 1) list = { type: 'taskList', content: [item, list] };
+    const result = adfToMarkdown(doc(list));
+    expect(result.markdown.startsWith('- [ ] a\n  - [ ] a\n    - [ ] a\n')).toBe(true);
+    expect(result.losses).toEqual(['nesting too deep, read as text']);
+  });
+
+  it('reads 100,000 underscores before an e-mail address once', () => {
+    const address = `${'_'.repeat(100_000)}a@x.test`;
+    const started = performance.now();
+    const markdown = paragraph(text(address));
+    // 5 s while the end of the address was looked for again from each underscore.
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(markdown).toBe(`[${'\\_'.repeat(100_000)}a@x.test](mailto:${address})`);
+  });
+
+  it('reads 80,000 marks of one kind after 80,000 of another once', () => {
+    const marks = ['em', 'strong'].flatMap((type) => Array.from({ length: 80_000 }, () => ({ type })));
+    const started = performance.now();
+    const markdown = paragraph(text('a'), { type: 'text', text: 'b', marks });
+    // 4 s while each mark was looked for among all those before it.
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(markdown).toBe(paragraph(text('a'), text('b', { type: 'em' }, { type: 'strong' })));
+  });
+
   it('does not start a code block with leading spaces, and does not start a list or heading by itself', () => {
     expect(paragraph(text('      indented'))).toBe('indented');
     expect(paragraph(text('first'), { type: 'hardBreak' }, text('- second'))).toBe('first\\\n\\- second');

@@ -3,12 +3,13 @@
  * The issue title field against a name that changes under it (#579): what nobody typed is never saved over a newer name
  * from a pull.
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueStore } from '../lib/store/issue-fixture';
 import { SyncEngineProvider } from '../lib/sync/provider';
+import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { fakeEngine } from './issue-picker-testing';
 import { IssueTitle } from './issue-title';
 
@@ -56,6 +57,31 @@ describe('IssueTitle', () => {
     await user.type(field(), ' {Enter}');
     expect(mutate).not.toHaveBeenCalled();
     expect(field().value).toBe('Renamed elsewhere');
+  });
+
+  const handOver = () =>
+    act(() => {
+      window.dispatchEvent(new Event(HAND_OVER_EVENT));
+    });
+
+  it('saves the text still in the field before the page reloads for a newer build (#601), once', async () => {
+    const { user, mutate, field } = setup();
+    await user.clear(field());
+    await user.type(field(), 'Half typed');
+    handOver();
+    expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.set_title', { issue_id: ISSUE, title: 'Half typed' });
+    await user.tab();
+    expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it('hands over nothing from a field left as it was, empty, or not entered', async () => {
+    const { user, mutate, field } = setup();
+    handOver();
+    await user.click(field());
+    handOver();
+    await user.clear(field());
+    handOver();
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it('saves what the person typed, also over a newer name', async () => {

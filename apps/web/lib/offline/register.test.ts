@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { registerShellWorker, removeShell, SHELL_CACHE_PREFIX, warmMessage } from './register';
+import { dropOtherPages, registerShellWorker, removeShell, SHELL_CACHE_PREFIX, warmMessage } from './register';
 
 const ORIGIN = 'https://thrustq.test';
 
@@ -174,5 +174,47 @@ describe('removeShell', () => {
         null,
       ),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('dropOtherPages', () => {
+  const PAGE = `${ORIGIN}/acme/my-issues`;
+
+  it('leaves this page and the built files, in the shell’s caches only, and notes the addresses taken out', async () => {
+    const caches = new Map(
+      [`${SHELL_CACHE_PREFIX}build-1`, 'other'].map((name) => [
+        name,
+        new Set([PAGE, `${ORIGIN}/acme/inbox`, `${ORIGIN}/_next/static/chunks/a.js`]),
+      ]),
+    );
+    const storage = {
+      keys: async () => [...caches.keys()],
+      open: async (name: string) => {
+        const entries = caches.get(name) ?? new Set<string>();
+        caches.set(name, entries);
+        return {
+          keys: async () => [...entries].map((url) => new Request(url)),
+          put: async (request: RequestInfo | URL) => void entries.add(String(request)),
+          delete: async (request: RequestInfo | URL) => entries.delete((request as Request).url),
+        };
+      },
+    };
+    await dropOtherPages(`${PAGE}#comment-1`, storage);
+    // A second reset leaves the note as it is.
+    await dropOtherPages(PAGE, storage);
+    expect([...(caches.get(`${SHELL_CACHE_PREFIX}dropped`) ?? [])]).toEqual([`${ORIGIN}/acme/inbox`]);
+    expect([...(caches.get(`${SHELL_CACHE_PREFIX}build-1`) ?? [])]).toEqual([
+      PAGE,
+      `${ORIGIN}/_next/static/chunks/a.js`,
+    ]);
+    expect(caches.get('other')?.size).toBe(3);
+  });
+
+  it('never throws, with no cache storage or a blocked one', async () => {
+    await expect(dropOtherPages(PAGE, undefined)).resolves.toBeUndefined();
+    const blocked = async () => {
+      throw new Error('blocked');
+    };
+    await expect(dropOtherPages(PAGE, { keys: blocked, open: blocked })).resolves.toBeUndefined();
   });
 });

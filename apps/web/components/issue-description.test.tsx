@@ -173,11 +173,15 @@ describe('IssueDescription', () => {
       await user.type(field(), 'Steps to reproduce');
       await user.tab();
       expect(mutate).toHaveBeenCalledTimes(1);
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Steps to reproduce',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Steps to reproduce',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       // The field is gone and the page shows what was saved (the store applied the change).
       expect(screen.queryByRole('textbox')).toBeNull();
     });
@@ -186,11 +190,15 @@ describe('IssueDescription', () => {
       const { user, mutate } = setup();
       await open(user);
       await user.type(field(), 'Done{Control>}{Enter}{/Control}');
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Done',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Done',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       expect(screen.queryByRole('textbox')).toBeNull();
     });
 
@@ -215,11 +223,15 @@ describe('IssueDescription', () => {
       const { user, mutate } = setup();
       await open(user);
       await user.type(field(), 'Kept{Escape}');
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Kept',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Kept',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       expect(screen.getByText('Kept')).toBeDefined();
     });
 
@@ -232,11 +244,15 @@ describe('IssueDescription', () => {
       expect(mutate).not.toHaveBeenCalled();
       await act(() => vi.advanceTimersByTimeAsync(1100));
       expect(mutate).toHaveBeenCalledTimes(1);
-      expect(mutate).toHaveBeenLastCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Typed',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenLastCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Typed',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       // Leaving the field with the same text sends nothing more.
       await user.tab();
       expect(mutate).toHaveBeenCalledTimes(1);
@@ -251,9 +267,11 @@ describe('IssueDescription', () => {
       await act(() => vi.advanceTimersByTimeAsync(1100));
       await user.type(field(), ' two');
       await act(() => vi.advanceTimersByTimeAsync(1100));
-      expect(mutate.mock.calls.map(([, args]) => [args.description, args.base_version])).toEqual([
-        ['One', 3],
-        ['One two', 4],
+      const calls = mutate.mock.calls as unknown as [string, Record<string, unknown>, { over: string }][];
+      // Each save says what it was typed on top of.
+      expect(calls.map(([, args, options]) => [args.description, args.base_version, options.over])).toEqual([
+        ['One', 3, ''],
+        ['One two', 4, 'One'],
       ]);
     });
 
@@ -274,11 +292,15 @@ describe('IssueDescription', () => {
         document.dispatchEvent(new Event('visibilitychange'));
       });
       Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Unsaved',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Unsaved',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       expect(store.row('issue', ISSUE)).toBeDefined();
     });
 
@@ -289,11 +311,15 @@ describe('IssueDescription', () => {
       act(() => {
         window.dispatchEvent(new Event(HAND_OVER_EVENT));
       });
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Last words',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Last words',
+          base_version: 3,
+        },
+        { over: '' },
+      );
     });
 
     it('hands the text over when the description leaves the page', async () => {
@@ -301,11 +327,15 @@ describe('IssueDescription', () => {
       await open(user);
       await user.type(field(), 'Leaving');
       cleanup();
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Leaving',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Leaving',
+          base_version: 3,
+        },
+        { over: '' },
+      );
     });
 
     it('limits the text to what the server takes', async () => {
@@ -329,11 +359,15 @@ describe('IssueDescription', () => {
       expect(document.activeElement).toBe(field());
       // The save is against the version the text was written against: the server will refuse it and keep the text.
       await user.tab();
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Start and mine!',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Start and mine!',
+          base_version: 3,
+        },
+        { over: 'Start' },
+      );
     });
 
     it('shows the pulled text once the person is out of the field', async () => {
@@ -455,7 +489,7 @@ describe('IssueDescription', () => {
       await user.type(field(), ' again');
       await user.tab();
       expect(mutate).not.toHaveBeenCalled();
-      expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'My text again');
+      expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'My text again', 'My text');
     });
 
     it('turns to the draft when the save is refused while the person is still typing', async () => {
@@ -471,7 +505,7 @@ describe('IssueDescription', () => {
       expect(field().value).toBe('First second');
       await user.tab();
       expect(mutate).toHaveBeenCalledTimes(1);
-      expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'First second');
+      expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'First second', 'First');
     });
 
     it('follows the draft of another tab in a field nobody typed in, and writes nothing into it', async () => {

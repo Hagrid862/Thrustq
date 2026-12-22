@@ -238,6 +238,80 @@ describe('the description draft', () => {
     expect(await readQueue(ana.db)).toEqual([]);
   });
 
+  /** What a description field saves: the text, and the text it was typed on top of. */
+  const typed = (tab: Client, text: string, over: string, base: number) =>
+    tab.engine.mutate('issue.set_description', { issue_id: ISSUE, description: text, base_version: base }, { over });
+  const PARAGRAPHS = 'First paragraph.\n\nSecond paragraph.\n\nThird paragraph.';
+
+  it('keeps both texts when a second tab saved without having seen the refused one', async () => {
+    server.edit('Ben’s text');
+    const first = await openClient(server, ANA);
+    const second = await openClient(server, ANA);
+    await typed(first, PARAGRAPHS, '', 0);
+    await typed(second, 'One line.', '', 0);
+    await first.engine.push();
+
+    expect(first.engine.getDraft(ISSUE)).toMatchObject({ text: `${PARAGRAPHS}\n\nOne line.`, source: 'rejected' });
+    expect(await readQueue(first.db)).toEqual([]);
+  });
+
+  it('lets each tab’s later saves replace only its own text', async () => {
+    server.edit('Ben’s text');
+    const first = await openClient(server, ANA);
+    const second = await openClient(server, ANA);
+    await typed(first, 'Mine', '', 0);
+    await typed(second, 'Other', '', 0);
+    await typed(second, 'Other, rewritten', 'Other', 1);
+    // A deletion, not an addition: still a continuation.
+    await typed(first, 'Min', 'Mine', 1);
+    await first.engine.push();
+
+    expect(first.engine.getDraft(ISSUE)?.text).toBe('Min\n\nOther, rewritten');
+  });
+
+  it('keeps the refused text when a field that never saw the draft is saved into it', async () => {
+    server.edit('Ben’s text');
+    const tab = await openClient(server, ANA);
+    await typed(tab, PARAGRAPHS, '', 0);
+    await tab.engine.push();
+
+    // The other tab's field was typed in before the draft reached it: it hands over what it typed on an empty text.
+    await tab.engine.editDraft(ISSUE, 'One line.', '');
+    expect(tab.engine.getDraft(ISSUE)).toMatchObject({ text: `${PARAGRAPHS}\n\nOne line.`, source: 'edited' });
+    // It types on: only its own line changes.
+    await tab.engine.editDraft(ISSUE, 'One line, longer.', 'One line.');
+    expect((await readDraft(tab.db, ISSUE))?.text).toBe(`${PARAGRAPHS}\n\nOne line, longer.`);
+    // Typed on the whole draft, the person having seen both: it is what they wrote, nothing added.
+    await tab.engine.editDraft(ISSUE, 'All in one.', `${PARAGRAPHS}\n\nOne line, longer.`);
+    expect(tab.engine.getDraft(ISSUE)?.text).toBe('All in one.');
+  });
+
+  it('adds a save that never saw it to a draft the person has edited since', async () => {
+    server.edit('Ben’s text');
+    const tab = await openClient(server, ANA);
+    await typed(tab, 'Mine', '', 0);
+    await tab.engine.push();
+    await tab.engine.editDraft(ISSUE, 'Mine, edited', 'Mine');
+    await typed(tab, 'Typed elsewhere', '', 0);
+    await tab.engine.push();
+
+    expect(tab.engine.getDraft(ISSUE)).toMatchObject({ text: 'Mine, edited\n\nTyped elsewhere', source: 'edited' });
+  });
+
+  it('adds "Use mine" beside a text another tab’s refused save left', async () => {
+    server.edit('Ben’s text');
+    const first = await openClient(server, ANA);
+    const second = await openClient(server, ANA);
+    await typed(first, 'Chosen', '', 0);
+    await first.engine.push();
+    // Queued ahead of "Use mine" by a tab that had not seen the draft, and refused.
+    await typed(second, 'Other', '', 0);
+    await first.engine.sendDraft(ISSUE, 1);
+    await first.engine.push();
+
+    expect(first.engine.getDraft(ISSUE)?.text).toBe('Other\n\nChosen');
+  });
+
   it('sends two saves of one issue in separate requests, in order, when nobody interferes', async () => {
     const ana = await openClient(server, ANA);
     await ana.engine.mutate('issue.set_description', { issue_id: ISSUE, description: 'one', base_version: 0 });

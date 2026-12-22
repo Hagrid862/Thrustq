@@ -71,10 +71,17 @@ export function pruneDrafts(db: LocalDatabase): Promise<string[]> {
   });
 }
 
+/** What one queued description save brings to a draft. */
+export type DescriptionSave = {
+  issueId: string;
+  text: string;
+  baseVersion: number;
+  /** `QueuedMutation.over`; absent on a save queued before that was recorded. */
+  over?: string | null;
+};
+
 /** What a queued `issue.set_description` says, or `null` when it is another mutation or its arguments don't parse. */
-export function descriptionSaveOf(
-  entry: Pick<QueueEntry, 'name' | 'args'>,
-): { issueId: string; text: string; baseVersion: number } | null {
+export function descriptionSaveOf(entry: Pick<QueueEntry, 'name' | 'args' | 'over'>): DescriptionSave | null {
   if (entry.name !== 'issue.set_description') return null;
   const parsed = mutationRegistry.get('issue.set_description')?.args.safeParse(entry.args);
   if (!parsed?.success) return null;
@@ -83,19 +90,78 @@ export function descriptionSaveOf(
     description: string;
     base_version: number;
   };
-  return { issueId: issue_id, text: description, baseVersion: base_version };
+  return {
+    issueId: issue_id,
+    text: description,
+    baseVersion: base_version,
+    ...(entry.over !== undefined && { over: entry.over }),
+  };
+}
+
+/**
+ * The parts `text` is made of. A tab of an older build edits `text` and leaves `parts` as they were: then `text` is all
+ * there is to go by.
+ */
+const partsOf = ({ text, parts }: Pick<DescriptionDraft, 'text' | 'parts'>): string[] =>
+  parts?.join('\n\n') === text ? [...parts] : [text];
+
+/**
+ * Puts `text`, typed on top of `over`, into a draft that may hold text its writer never saw (another tab's). It
+ * replaces what it was typed on (the whole draft, or one of its parts) and nothing else; anything else stays beside
+ * it, a blank line between, so no text is lost. A text that starts with a whole part holds that part already, and
+ * replaces it.
+ */
+export function mergeDraftText(
+  draft: Pick<DescriptionDraft, 'text' | 'parts'>,
+  text: string,
+  over: string,
+): Pick<DescriptionDraft, 'text' | 'parts'> {
+  if (over === draft.text) return { text };
+  const parts = partsOf(draft);
+  let at = parts.indexOf(over);
+  if (at < 0) at = parts.findIndex((part) => text.startsWith(part));
+  if (at < 0) parts.push(text);
+  else parts[at] = text;
+  const kept = parts.filter((part) => part !== '');
+  return kept.length > 1 ? { text: kept.join('\n\n'), parts: kept } : { text: kept[0] ?? '' };
+}
+
+/** `draft` with `mergeDraftText` done to it; the same object when its text stays as it is. */
+export function mergeIntoDraft(draft: DescriptionDraft, text: string, over: string): DescriptionDraft {
+  const merged = mergeDraftText(draft, text, over);
+  if (merged.text === draft.text) return draft;
+  const { parts: _, ...rest } = draft;
+  return { ...rest, ...merged, updated_at: new Date().toISOString() };
+}
+
+/** The draft with a later save of its issue in it: one that was refused, or queued behind the refused one. */
+export function foldSave(draft: DescriptionDraft, save: Pick<DescriptionSave, 'text' | 'over'>): DescriptionDraft {
+  if (typeof save.over === 'string') return mergeIntoDraft(draft, save.text, save.over);
+  // "Use mine" behind another save's refusal is added beside what waits, unless that is this text already, whole or as
+  // one of its parts: words inside another text don't count ("ship" is not held by "Do not ship"). In a draft the
+  // person typed on, a part that goes on from it is the newer version of this text, and holds it too.
+  if (save.over === null) {
+    const typedOn = draft.source === 'edited';
+    const held =
+      draft.text === save.text ||
+      partsOf(draft).some((part) => part === save.text || (typedOn && part.startsWith(save.text)));
+    return held ? draft : mergeIntoDraft(draft, save.text, '');
+  }
+  // A save queued by a version that recorded nothing replaces the draft, as that version did: the newest text wins,
+  // and what the person wrote in the draft since stays alone.
+  return draft.source === 'edited' ? draft : mergeIntoDraft(draft, save.text, draft.text);
 }
 
 /**
  * The draft a refused save leaves (`description_conflict`): its text, the version it was written against and the
- * version the server answered. A draft the person already edited keeps their text and only learns the new version.
+ * version the server answered. A draft that is there already takes the text in (`foldSave`) and learns the new version.
  */
 export function refusedDraft(
-  save: { issueId: string; text: string; baseVersion: number },
+  save: DescriptionSave,
   serverVersion: number | null,
   existing: DescriptionDraft | undefined,
 ): DescriptionDraft {
-  if (existing?.source === 'edited') return { ...existing, server_version: serverVersion };
+  if (existing) return { ...foldSave(existing, save), server_version: serverVersion };
   return {
     issue_id: save.issueId,
     text: save.text,

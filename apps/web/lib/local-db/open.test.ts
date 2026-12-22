@@ -238,6 +238,28 @@ describe('openLocalDatabase', () => {
       }
     });
 
+    it('keeps what tells two tabs’ description texts apart: the parts of a draft and what a save was typed on', async () => {
+      const draft = {
+        issue_id: ISSUE,
+        text: 'Mine\n\nOther',
+        parts: ['Mine', 'Other'],
+        base_version: 0,
+        server_version: 1,
+        source: 'rejected',
+        updated_at: '2026-12-10T10:00:00.000Z',
+      };
+      const typed = { ...oldQueueEntry(uuid7(), 1), over: 'Mine' };
+      const useMine = { ...oldQueueEntry(uuid7(), 2), over: null };
+      await writeOtherVersion(
+        LOCAL_SCHEMA_VERSION + 1,
+        { queue: '++seq, &mutation_id', meta: 'key', drafts: 'issue_id' },
+        { queue: [typed, useMine], meta: [oldMeta(LOCAL_SCHEMA_VERSION + 1)], drafts: [draft] },
+      );
+      const { db } = await openLocalDatabase(ANA, WORKSPACE);
+      expect(await readDrafts(db)).toEqual([draft]);
+      expect((await readQueue(db)).map((entry) => entry.over)).toEqual(['Mine', null]);
+    });
+
     it('rescues the queue when a table changed its primary key', async () => {
       const mutationId = uuid7();
       await writeOtherVersion(

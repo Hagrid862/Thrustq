@@ -26,7 +26,11 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
       icon={IconFilter2}
       aria-pressed={pressed}
       {...{ [filtersToggleAttribute]: '' }}
-      className={cx('pr-8! max-[400px]:min-w-44 max-[400px]:justify-center', active && 'border-accent-focus! bg-surface-selected', className)}
+      className={cx(
+        'pr-8! max-[400px]:min-w-44 max-[400px]:justify-center',
+        active && 'border-accent-focus! bg-surface-selected',
+        className,
+      )}
       {...rest}
     >
       {/* The narrowest phones have the icon only: the header also holds the menu, Search and Create (#447). */}

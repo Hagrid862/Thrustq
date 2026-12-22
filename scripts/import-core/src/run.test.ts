@@ -378,11 +378,11 @@ describe('the run, with a source that is not GitHub', () => {
   ];
   const commentsOf = (fake: FakeThrustq) => fake.issues.flatMap((entry) => entry.comments);
 
-  it.each([409, 404])('makes the relations in a later run though the comments keep their %i', async (status) => {
+  it('makes the relations in a later run though the comments keep their 409', async () => {
     const { fake, deps } = setup();
     fake.failWhen = (method, path) =>
       method === 'POST' && /\/(comments|relations)$/.test(path)
-        ? new Response(JSON.stringify({ code: 'refused', message: 'The project is archived' }), { status })
+        ? new Response(JSON.stringify({ code: 'conflict', message: 'The project is archived' }), { status: 409 })
         : null;
     const first = await runImport(source(TALKATIVE), OPTIONS, deps);
     expect(first.aborted).toBeNull();
@@ -435,38 +435,90 @@ describe('the run, with a source that is not GitHub', () => {
     expect(commentsOf(fake)).toHaveLength(2);
   });
 
-  it('imports into a second workspace of the same person, with no comment twice there either', async () => {
-    const first = setup();
-    await runImport(source(), OPTIONS, first.deps);
-    const { fake, deps } = setup(new FakeThrustq(first.fake));
-    const there = { ...OPTIONS, workspaceId: fake.workspaceId };
-    const report = await runImport(source(), there, deps);
-    expect(report.failures).toEqual([]);
-    expect(report.issues).toEqual({ created: 3, skipped: 0, failed: 0 });
-    expect(report.comments).toEqual({ created: 2, skipped: 0, failed: 0 });
-
-    for (const entry of commentsOf(fake)) entry.body = 'Rewritten';
-    await runImport(source(), there, deps);
-    expect(commentsOf(fake)).toHaveLength(2);
+  const IMPORTED: PlannedIssue[] = [
+    issue('ENG-1', { labels: [{ name: 'Bug', color: 'red' }], comments: [comment('c1'), comment('c2')] }),
+    issue('ENG-2', { parentRef: 'ENG-1', relations: [{ type: 'blocks', ref: 'ENG-3' }] }),
+    issue('ENG-3', { comments: [comment('c3')] }),
+  ];
+  // A run from before the workspace was in the keys: the same requests, their keys made of the source's scope alone.
+  const earlierRun = (fake: FakeThrustq) => {
+    const scoped = (scope: string) => idempotencyKey('trk-import', scope, 'x').slice(0, -1);
+    const client = new ThrustqClient({
+      baseUrl: 'http://localhost:3000',
+      token: TOKEN,
+      sleep: async () => {},
+      fetch: (input, init) => {
+        const headers = new Headers(init?.headers);
+        const key = headers.get('idempotency-key');
+        if (key) headers.set('idempotency-key', key.replace(scoped(`${SCOPE}\n${fake.workspaceId}`), scoped(SCOPE)));
+        return fake.fetch(input, { ...init, headers });
+      },
+    });
+    return runImport(source(IMPORTED), OPTIONS, { client, mapping: MAPPING, out: () => {} });
+  };
+  const contents = (fake: FakeThrustq) => ({
+    issues: fake.issues.map((entry) => entry.id),
+    comments: commentsOf(fake).map((entry) => entry.id),
+    labels: fake.labels.map((entry) => entry.name),
+    attached: fake.issues.flatMap((entry) => entry.labels.map((label) => `${entry.id} ${label.name}`)),
+    relations: fake.relations.map((entry) => entry.id),
   });
 
-  it('keeps the keys of the person’s current workspace, named with --workspace or not', async () => {
+  it.each([
+    ['as that run left it', (_: FakeThrustq) => {}],
+    [
+      'with its headers and first lines rewritten',
+      (fake: FakeThrustq) => {
+        for (const entry of fake.issues) entry.description = 'Rewritten';
+        for (const entry of commentsOf(fake)) entry.body = 'Rewritten';
+      },
+    ],
+  ])('adds nothing to what a run with the earlier keys made, %s', async (_, change) => {
+    const { fake, deps } = setup();
+    await earlierRun(fake);
+    expect(writes(fake).map((request) => request.key)).toContain(idempotencyKey('trk-import', SCOPE, 'iENG-1'));
+    const before = contents(fake);
+    expect([before.issues.length, before.comments.length, before.relations.length]).toEqual([3, 3, 1]);
+    change(fake);
+    // The API has forgotten the keys (30 days), so nothing but the importer itself stands between it and a duplicate.
+    fake.replays.clear();
+    const sent = writes(fake).length;
+    const report = await runImport(source(IMPORTED), OPTIONS, deps);
+    expect(report.issues).toEqual({ created: 0, skipped: 3, failed: 0 });
+    expect(report.comments).toEqual({ created: 0, skipped: 3, failed: 0 });
+    expect(writes(fake)).toHaveLength(sent);
+    expect(contents(fake)).toEqual(before);
+  });
+
+  it('imports into the workspace the person joined after a trial in another one', async () => {
+    const trial = setup();
+    await earlierRun(trial.fake);
+    const { fake, deps } = setup(new FakeThrustq(trial.fake));
+    const report = await runImport(source(IMPORTED), OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    expect(report.issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    expect(report.comments).toEqual({ created: 3, skipped: 0, failed: 0 });
+
+    // And a second run there makes nothing twice.
+    for (const entry of commentsOf(fake)) entry.body = 'Rewritten';
+    await runImport(source(IMPORTED), OPTIONS, deps);
+    expect(commentsOf(fake)).toHaveLength(3);
+  });
+
+  it('names the workspace in the keys it keeps between runs, typed in capitals or not', async () => {
     const made = (fake: FakeThrustq) =>
       writes(fake)
         .filter((request) => /\/(issues|comments)$/.test(request.path))
         .map((request) => request.key);
-    const expected = ['iENG-1', 'iENG-2', 'cc1', 'cc2', 'iENG-3'].map((item) =>
-      idempotencyKey('trk-import', SCOPE, item),
-    );
-    const unnamed = setup();
-    await runImport(source(), OPTIONS, unnamed.deps);
-    expect(made(unnamed.fake)).toEqual(expected);
-    const named = setup();
-    await runImport(source(), { ...OPTIONS, workspaceId: named.fake.workspaceId }, named.deps);
-    expect(made(named.fake)).toEqual(expected);
-    // An id typed in capitals is the same workspace.
-    const capitals = { ...OPTIONS, workspaceId: named.fake.workspaceId.toUpperCase() };
-    expect((await prepare(source(), capitals, named.deps)).keyScope).toBe(SCOPE);
+    for (const typed of [null, 'AAAAAAAA-1111-4111-8111-111111111111']) {
+      const { fake, deps } = setup();
+      await runImport(source(), { ...OPTIONS, workspaceId: typed }, deps);
+      expect(made(fake)).toEqual(
+        ['iENG-1', 'iENG-2', 'cc1', 'cc2', 'iENG-3'].map((item) =>
+          idempotencyKey('trk-import', `${SCOPE}\n${fake.workspaceId}`, item),
+        ),
+      );
+    }
   });
 
   it('checks the result against the plan, and lists what differs', async () => {

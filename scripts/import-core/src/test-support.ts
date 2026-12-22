@@ -1,3 +1,5 @@
+import { createdId } from './client.ts';
+
 // What the tests of every importer share: a token that passes the check, and a small in-memory stand-in for the
 // Thrustq API that answers like the real one for the routes an importer uses (docs/guides/api.md).
 
@@ -33,8 +35,6 @@ const notFound = (): Response => json(404, { code: 'not_found', message: 'Not fo
 /** An in-memory Thrustq: one workspace, a team "Core" with its Triage project and two projects, no issues. */
 export class FakeThrustq {
   readonly workspaceId: string;
-  /** The person's current workspace, the one `/api/auth/me` names. */
-  private readonly currentWorkspaceId: string;
   readonly teamId = '22222222-2222-4222-8222-222222222222';
   readonly projects = [
     { id: 'p-triage', team_id: this.teamId, name: 'Triage', prefix: 'COR', archived: false },
@@ -53,15 +53,15 @@ export class FakeThrustq {
   failWhen: (method: string, path: string, body: unknown) => Response | null = () => null;
   private counters = new Map<string, number>();
   private ids = 0;
-  private readonly idPrefix: string;
 
-  /** With `first`, this is a second workspace of the same person: it has its own issues and shares the keys. */
-  constructor(first?: FakeThrustq) {
-    this.workspaceId = first ? '33333333-3333-4333-8333-333333333333' : 'aaaaaaaa-1111-4111-8111-111111111111';
-    this.currentWorkspaceId = first?.workspaceId ?? this.workspaceId;
-    this.replays = first?.replays ?? new Map();
-    this.refusals = first?.refusals ?? new Map();
-    this.idPrefix = first ? 'w2-' : '';
+  /**
+   * With `left`, the same person after leaving that workspace for another (one person is in one workspace, D13): no
+   * issues yet, and the keys they used there.
+   */
+  constructor(left?: FakeThrustq) {
+    this.workspaceId = left ? '33333333-3333-4333-8333-333333333333' : 'aaaaaaaa-1111-4111-8111-111111111111';
+    this.replays = left?.replays ?? new Map();
+    this.refusals = left?.refusals ?? new Map();
   }
 
   readonly fetch: typeof fetch = async (input, init) => {
@@ -80,16 +80,17 @@ export class FakeThrustq {
     const refused = requestKey === null ? undefined : this.refusals.get(requestKey);
     if (refused) return json(refused.status, refused.body);
     const response = this.failWhen(method, path, body) ?? this.route(method, url, requestKey, body);
-    // A mutation's own refusal (400, 403, 404, 409) is stored; a 401, 429 or 5xx is not. A key that made something
-    // stays made: a 404 for it is only the read of what it made (the thing is gone, or in another workspace).
-    if (requestKey !== null && [400, 403, 404, 409].includes(response.status) && !this.replays.has(requestKey)) {
-      this.refusals.set(requestKey, { status: response.status, body: await response.clone().json() });
+    // What the rules of the write refuse is stored, which for these routes is a 409. What is answered before the write
+    // runs is not (a 401, a read-only token's 403, a body that is not valid, the 404 of an issue the person can't see),
+    // nor is a 429 or a 5xx.
+    if (requestKey !== null && response.status === 409) {
+      this.refusals.set(requestKey, { status: 409, body: await response.clone().json() });
     }
     return response;
   };
 
   private next(prefix: string): string {
-    return `${prefix}-${this.idPrefix}${++this.ids}`;
+    return `${prefix}-${++this.ids}`;
   }
 
   private summary(issue: Stored) {
@@ -126,7 +127,7 @@ export class FakeThrustq {
     if (method === 'GET' && path === '/api/auth/me') {
       return json(200, {
         user: { id: 'u1', email: 'a@example.test', name: 'A' },
-        workspace: { id: this.currentWorkspaceId, name: 'Acme', slug: 'acme', role: 'owner' },
+        workspace: { id: this.workspaceId, name: 'Acme', slug: 'acme', role: 'owner' },
       });
     }
     if (method === 'GET' && path === `${ws}/teams`) {
@@ -171,7 +172,7 @@ export class FakeThrustq {
       const number = (this.counters.get(project.id) ?? 0) + 1;
       this.counters.set(project.id, number);
       const stored: Stored = {
-        id: this.next('issue'),
+        id: key ? createdId('u1', key, 'issue') : this.next('issue'),
         key: `${project.prefix}-${number}`,
         number,
         title: String(input.title),
@@ -244,7 +245,10 @@ export class FakeThrustq {
           const now = target.comments.find((entry) => entry.id === replay.id);
           return now ? replayed(now) : notFound();
         }
-        const made = { id: this.next('comment'), body: String((body as { body: string }).body) };
+        const made = {
+          id: key ? createdId('u1', key, 'comment') : this.next('comment'),
+          body: String((body as { body: string }).body),
+        };
         target.comments.push(made);
         if (key) this.replays.set(key, made);
         return json(201, made);

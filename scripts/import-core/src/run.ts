@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   ApiError,
   type CommentItem,
+  createdId,
   type IssueDetail,
   type IssueSummary,
   idempotencyKey,
@@ -93,11 +94,12 @@ export interface Context {
   readonly workspaceName: string;
   readonly scope: readonly PlannedIssue[];
   /**
-   * The scope of every `Idempotency-Key`: the source's, and the workspace when it is not the person's current one. The
-   * API keeps a key for the person, so without it an import into a second workspace would be answered with what the
-   * first one made, a 404 there. The current workspace's keys name no workspace: earlier runs made them so.
+   * The scope of every `Idempotency-Key`: the source's and the workspace's. The API keeps a key for the person, so
+   * without the workspace an import made after a trial in another one would be answered with what the trial made, a 404.
    */
   readonly keyScope: string;
+  /** The token's person: part of the id of what a write creates (`createdId`). */
+  readonly userId: string;
   /** New in every run: part of the keys of the writes that are safe to send again (`runKey`). */
   readonly runId: string;
 }
@@ -119,7 +121,8 @@ export function scopeOf(source: ImportSource, limit: number | null): readonly Pl
 /** Resolves the workspace and the scope. Only reads. */
 export async function prepare(source: ImportSource, options: ImportOptions, deps: Deps): Promise<Context> {
   const me = await deps.client.get<Me>('/api/auth/me');
-  const workspaceId = options.workspaceId ?? me.workspace?.id ?? null;
+  // Lower case, so that an id typed in capitals makes the same keys.
+  const workspaceId = (options.workspaceId ?? me.workspace?.id)?.toLowerCase() ?? null;
   if (workspaceId === null) throw new PreflightError(['The token’s person is in no workspace: pass --workspace <id>']);
   // The run makes issues in list order and finds a parent by what it has made, so a source that lists a sub-issue before
   // its parent would fail on the child. Say so before anything is written, in a dry run too. A parent that is not in the
@@ -141,10 +144,8 @@ export async function prepare(source: ImportSource, options: ImportOptions, deps
     workspaceId,
     workspaceName: me.workspace?.id === workspaceId ? me.workspace.name : workspaceId,
     scope: scopeOf(source, options.limit),
-    keyScope:
-      workspaceId.toLowerCase() === me.workspace?.id.toLowerCase()
-        ? source.scope
-        : `${source.scope}\n${workspaceId.toLowerCase()}`,
+    keyScope: `${source.scope}\n${workspaceId}`,
+    userId: me.user.id,
     runId: randomBytes(6).toString('hex'),
   };
 }
@@ -154,11 +155,41 @@ export interface Existing {
   readonly comments: readonly CommentItem[];
 }
 
+/**
+ * The key of an issue or a comment as runs before #572 sent it, without the workspace. A new key is not answered with
+ * what such a run made, so the run looks for it by its id (`createdId`): that holds when its header or first line was
+ * rewritten in Thrustq.
+ */
+const earlierKey = (context: Context, item: string): string =>
+  idempotencyKey(context.source.keyPrefix, context.source.scope, item);
+
+/** An issue by the id of what made it, or null when the workspace has none. */
+async function issueById(context: Context, id: string): Promise<IssueDetail | null> {
+  try {
+    return await context.deps.client.get<IssueDetail>(
+      `/api/issues/${id}?workspace_id=${context.workspaceId}&comments_limit=100&activity_limit=1`,
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 /** The issues of the workspace that an earlier run made from this source and scope, by ref. */
 export async function loadExisting(context: Context): Promise<Map<string, Existing>> {
   const { client } = context.deps;
   const { source } = context;
   const found = new Map<string, Existing>();
+  const keep = async (ref: string, detail: IssueDetail): Promise<void> => {
+    const comments = [...detail.comments.items];
+    let more = detail.comments.next_cursor;
+    while (more) {
+      const next: Page<CommentItem> = await client.get(`/api/issues/${detail.id}/comments?limit=100&cursor=${q(more)}`);
+      comments.push(...next.items);
+      more = next.next_cursor;
+    }
+    found.set(ref, { detail, comments });
+  };
   let cursor: string | null = null;
   do {
     const page: Page<IssueSummary> = await client.get(
@@ -174,19 +205,15 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
         );
         continue;
       }
-      const comments = [...detail.comments.items];
-      let more = detail.comments.next_cursor;
-      while (more) {
-        const next: Page<CommentItem> = await client.get(
-          `/api/issues/${detail.id}/comments?limit=100&cursor=${q(more)}`,
-        );
-        comments.push(...next.items);
-        more = next.next_cursor;
-      }
-      found.set(ref, { detail, comments });
+      await keep(ref, detail);
     }
     cursor = page.next_cursor;
   } while (cursor);
+  for (const planned of context.scope) {
+    if (found.has(planned.ref)) continue;
+    const detail = await issueById(context, createdId(context.userId, earlierKey(context, `i${planned.ref}`), 'issue'));
+    if (detail) await keep(planned.ref, detail);
+  }
   return found;
 }
 
@@ -548,7 +575,8 @@ async function importComments(
   tracker: Tracker,
 ): Promise<void> {
   for (const comment of planned.comments) {
-    if (existing.some((entry) => firstLine(entry.body).trimEnd() === comment.marker)) {
+    const earlier = createdId(context.userId, earlierKey(context, `c${comment.id}`), 'comment');
+    if (existing.some((entry) => entry.id === earlier || firstLine(entry.body).trimEnd() === comment.marker)) {
       report.comments.skipped++;
       continue;
     }

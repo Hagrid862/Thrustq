@@ -640,6 +640,31 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
       expect(sentEmails(app)).toHaveLength(sent);
     });
 
+    it('is turned on again by another owner, who becomes its creator, and then acts with their visibility (#527)', async () => {
+      const w = await world();
+      const { userId: second } = await createWorkspaceMember(database.db, {
+        workspaceId: w.workspaceId,
+        role: 'owner',
+      });
+      const { id } = await hook(w);
+      await database.db
+        .update(workspaceMember)
+        .set({ role: 'member' })
+        .where(and(eq(workspaceMember.workspaceId, w.workspaceId), eq(workspaceMember.userId, w.owner)));
+      await delivery.run();
+      const hidden = uuid7();
+      await pushAs(w, second, 'issue.create', { id: hidden, project_id: w.secret.id, title: 'While it was off' });
+
+      const on = await app.get(WebhookService).update(second, id, { enabled: true });
+      expect(on).toMatchObject({ enabled: true, disabledReason: null, createdById: second });
+      // The former creator is a member outside the private project: the new one is an owner and sees it.
+      const issueId = uuid7();
+      await pushAs(w, second, 'issue.create', { id: issueId, project_id: w.secret.id, title: 'Secret plans' });
+      expect(await delivery.run()).toMatchObject({ creatorsDisabled: 0, queued: 1, attempted: 1 });
+      expect(payloadOf()).toMatchObject({ data: { issue: { id: issueId, title: 'Secret plans' } } });
+      expect(hits).toHaveLength(1);
+    });
+
     it('turns a webhook off when its creator has left the workspace', async () => {
       const w = await world();
       const { id } = await hook(w);

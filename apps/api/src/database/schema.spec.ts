@@ -435,6 +435,7 @@ describe.runIf(hasTestDatabase)('schema: people and structure', () => {
         'sign_in_request USING btree (expires_at)',
         'team_member USING btree (user_id)',
         'team USING btree (workspace_id)',
+        'webhook_delivery USING btree (created_at)',
         'webhook_delivery USING btree (next_attempt_at) WHERE ((next_attempt_at IS NOT NULL) AND (delivered_at IS NULL))',
         'webhook_delivery USING btree (webhook_id, created_at)',
         'webhook USING btree (workspace_id, created_at)',

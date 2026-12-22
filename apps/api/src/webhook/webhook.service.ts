@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   type CreateWebhook,
   type UpdateWebhook,
@@ -13,6 +13,7 @@ import { CONFIG, type Config } from '../config/config.js';
 import { type Client, Database, type Transaction } from '../database/database.js';
 import { type NewWebhookRow, type WebhookRow, webhook, workspaceCounter } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
+import { REASON_CREATOR_NOT_OWNER } from './webhook-delivery.service.js';
 import { createWebhookSecret, encryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 import { webhookUrlProblem } from './webhook-url.js';
 
@@ -100,7 +101,8 @@ export class WebhookService {
 
   /**
    * `PATCH /api/webhooks/{webhookId}`: the url, the events, the team (`null` for the whole workspace) and `enabled`.
-   * Turning it on clears the reason the server turned it off; turning it off by hand leaves no reason.
+   * Turning it on clears the reason the server turned it off; turning it off by hand leaves no reason. Turning on a
+   * webhook whose creator is no longer an owner makes the signed-in owner its creator (#527).
    */
   async update(userId: string, webhookId: string, input: UpdateWebhook): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
@@ -110,9 +112,9 @@ export class WebhookService {
       if (input.teamId) await this.permissions.assertCanSeeTeam(tx, actor, input.teamId);
       // A webhook turned back on sends what happens from then on: what happened while it was off is not replayed.
       const resumed = input.enabled === true && !current.enabled;
-      // Turned on with a creator who is no longer an owner, the delivery job would turn it off again within 10 seconds
-      // and send another email (#527). Say so now: an owner takes it over first.
-      if (resumed) await this.assertCreatorIsOwner(tx, current);
+      // #527: the owner who revives a webhook that lost its creator becomes its creator, so it acts with their
+      // visibility from the first event on. Without that the delivery job would turn it off again within 10 seconds.
+      const adopted = resumed && (await this.lostCreator(tx, current));
       const [row] = await tx
         .update(webhook)
         .set({
@@ -121,11 +123,12 @@ export class WebhookService {
           ...(input.teamId !== undefined && { teamId: input.teamId }),
           ...(input.enabled !== undefined && { enabled: input.enabled, disabledReason: null }),
           ...(resumed && { changeSeq: await this.currentSeq(tx, actor.workspaceId), consecutiveFailures: 0 }),
+          ...(adopted && { createdBy: userId }),
         })
         .where(eq(webhook.id, webhookId))
         .returning();
       if (!row) throw new NotFoundException();
-      this.logger.log(`webhook ${row.id} changed`);
+      this.logger.log(`webhook ${row.id} ${adopted ? 'taken over and turned on' : 'changed'}`);
       return toWebhook(row);
     });
   }
@@ -143,9 +146,8 @@ export class WebhookService {
 
   /**
    * `POST /api/webhooks/{webhookId}/take-over` (#446, #527): the signed-in owner becomes the creator, the person whose
-   * visibility the webhook acts with (P12). It is how a webhook whose creator is no longer an owner is revived. Owners
-   * see every project, so the change shows nobody anything new. It does not turn the webhook on: that is its own
-   * step, which now works.
+   * visibility the webhook acts with (P12). Owners see every project, so the change shows nobody anything new. It does
+   * not turn the webhook on: that is its own step (which alone also takes over a webhook that lost its creator).
    */
   async takeOver(userId: string, webhookId: string): Promise<Webhook> {
     return this.database.transaction(async (tx) => {
@@ -192,14 +194,17 @@ export class WebhookService {
     return parsed.href;
   }
 
-  /** 409 unless the webhook's creator is a current owner of its workspace. */
-  private async assertCreatorIsOwner(tx: Transaction, hook: WebhookRow): Promise<void> {
+  /**
+   * The server turned the webhook off because its creator stopped being an owner, or the creator is not one now (a
+   * webhook an owner had turned off before its creator was demoted or removed).
+   */
+  private async lostCreator(tx: Transaction, hook: WebhookRow): Promise<boolean> {
+    if (hook.disabledReason === REASON_CREATOR_NOT_OWNER) return true;
     const membership = await this.permissions.findMembership(tx, {
       userId: hook.createdBy,
       workspaceId: hook.workspaceId,
     });
-    if (membership?.role !== 'owner')
-      throw new ConflictException('The person who made this webhook is no longer an owner. Take it over first.');
+    return membership?.role !== 'owner';
   }
 
   /** The `seq` the workspace's change log has reached: where a webhook starts reading (#443). */

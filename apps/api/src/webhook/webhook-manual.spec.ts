@@ -494,31 +494,58 @@ describe.runIf(hasTestDatabase)('webhook delivery log, test event and redelivery
   });
 
   describe('taking over a webhook (#527)', () => {
-    it('turns on a webhook whose creator left only after another owner takes it over', async () => {
-      const w = await world();
-      const { id } = await hook(w);
-      await database.db
+    const demote = (w: World, userId: string) =>
+      database.db
         .update(workspaceMember)
         .set({ role: 'member' })
-        .where(and(eq(workspaceMember.workspaceId, w.workspaceId), eq(workspaceMember.userId, w.owner)));
+        .where(and(eq(workspaceMember.workspaceId, w.workspaceId), eq(workspaceMember.userId, userId)));
+    const stored = async (id: string) => (await database.db.select().from(webhook).where(eq(webhook.id, id)))[0];
+
+    it('turns on a webhook whose creator left, and makes the owner who turned it on its creator', async () => {
+      const w = await world();
+      const { id } = await hook(w);
+      await demote(w, w.owner);
       await delivery.run();
-      const [off] = await database.db.select().from(webhook).where(eq(webhook.id, id));
-      expect(off).toMatchObject({ enabled: false, disabledReason: REASON_CREATOR_NOT_OWNER });
+      expect(await stored(id)).toMatchObject({ enabled: false, disabledReason: REASON_CREATOR_NOT_OWNER });
 
-      // Turning it on would be undone within 10 seconds: 409, and nothing changes.
-      const refused = await as(app, w.second).patch(`/api/webhooks/${id}`, { enabled: true });
-      expect(refused.status).toBe(409);
-      expect((await database.db.select().from(webhook).where(eq(webhook.id, id)))[0]?.enabled).toBe(false);
+      // The former creator is a member now, and another workspace's owner sees nothing.
+      expect((await as(app, w.owner).patch(`/api/webhooks/${id}`, { enabled: true })).status).toBe(403);
+      expect((await as(app, w.otherOwner).patch(`/api/webhooks/${id}`, { enabled: true })).status).toBe(404);
+      expect(await stored(id)).toMatchObject({ enabled: false, createdBy: w.owner });
 
+      const on = await as(app, w.second).patch(`/api/webhooks/${id}`, { enabled: true });
+      expect(on.status, JSON.stringify(on.body)).toBe(200);
+      expect(webhookSchema.parse(on.body)).toMatchObject({
+        enabled: true,
+        disabledReason: null,
+        createdById: w.second,
+      });
+      await delivery.run();
+      expect((await stored(id))?.enabled).toBe(true);
+    });
+
+    it('does the same for one that was off before its creator was demoted, and for no other webhook', async () => {
+      const w = await world();
+      const { id: paused } = await hook(w, { enabled: false });
+      const { id: other } = await hook(w, { enabled: false });
+      // The creator is still an owner: turning it on changes no creator.
+      const on = await as(app, w.second).patch(`/api/webhooks/${other}`, { enabled: true });
+      expect(on.body).toMatchObject({ enabled: true, createdById: w.owner });
+
+      await demote(w, w.owner);
+      // A change that does not turn it on takes nothing over.
+      const renamed = await as(app, w.second).patch(`/api/webhooks/${paused}`, { events: ['issue.moved'] });
+      expect(renamed.body).toMatchObject({ enabled: false, createdById: w.owner });
+      const revived = await as(app, w.second).patch(`/api/webhooks/${paused}`, { enabled: true });
+      expect(revived.body).toMatchObject({ enabled: true, createdById: w.second });
+    });
+
+    it('takes over without turning it on', async () => {
+      const w = await world();
+      const { id } = await hook(w, { enabled: false });
       const taken = await as(app, w.second).post(`/api/webhooks/${id}/take-over`);
       expect(taken.status, JSON.stringify(taken.body)).toBe(200);
       expect(webhookSchema.parse(taken.body)).toMatchObject({ createdById: w.second, enabled: false });
-
-      const on = await as(app, w.second).patch(`/api/webhooks/${id}`, { enabled: true });
-      expect(on.status).toBe(200);
-      expect(on.body).toMatchObject({ enabled: true, disabledReason: null, createdById: w.second });
-      await delivery.run();
-      expect((await database.db.select().from(webhook).where(eq(webhook.id, id)))[0]?.enabled).toBe(true);
     });
 
     it('is the owner’s only: 403 for a member, 404 for another workspace’s owner', async () => {

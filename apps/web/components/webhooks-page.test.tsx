@@ -455,21 +455,25 @@ describe('WebhooksPage', () => {
     });
 
     it('shows the server’s sentence when it refuses, and leaves the webhook as it was', async () => {
-      const { user } = setup({ webhooks: [webhook({ enabled: false, createdById: BEN })] });
+      const { user } = setup({ webhooks: [webhook({ enabled: false })] });
       await loaded();
       apiMock.mockRejectedValueOnce(
-        new ApiRequestError('The person who made this webhook is no longer an owner. Take it over first.', {
-          code: 'conflict',
-          status: 409,
-        }),
+        new ApiRequestError('This webhook can’t be turned on.', { code: 'conflict', status: 409 }),
       );
       await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
-      await waitFor(() =>
-        expect(toast).toHaveBeenCalledWith(
-          'The person who made this webhook is no longer an owner. Take it over first.',
-        ),
-      );
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('This webhook can’t be turned on.'));
       expect(screen.getByRole('button', { name: `Turn on ${URL_A}` })).toBeDefined();
+    });
+
+    it('asks first when turning it on would make the owner its maker (#527)', async () => {
+      // Whose maker is not an owner of this workspace any more.
+      const { user } = setup({ webhooks: [webhook({ enabled: false, createdById: BEN })] });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      const box = await dialog();
+      expect(within(box).getByText(/you become its maker/)).toBeDefined();
+      expect(calls('patch')).toHaveLength(0);
+      await user.click(within(box).getByRole('button', { name: 'Turn on' }));
+      await waitFor(() => expect(calls('patch')[0]?.[2]).toMatchObject({ body: { enabled: true } }));
     });
   });
 

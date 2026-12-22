@@ -42,6 +42,8 @@ Every request body is one JSON object:
 
 A webhook acts with the visibility of **the owner who made it** (P12), checked when each request is made, like an API token: an event about an issue in a project that person can not see is **not sent**, and nothing about it is in any other request. A webhook of a **team** gets the events of the issues that are in that team's projects, and a move out of the team. A webhook is turned off if its creator is no longer an owner of the workspace (a demotion, a removal, a departure): owners see every project, so a member's visibility is never used.
 
+Another owner brings such a webhook back by **turning it on**, and becomes its maker: from then on it acts with their visibility. They see every project, private ones included, so it sends what it did before, to the same address with the same secret. The former owner may control that address and know that secret: **check the address, and rotate the secret, before you turn it on.** The page says so and asks first. What happened while it was off is not sent.
+
 ## The request
 
 ```
@@ -112,7 +114,7 @@ An owner can send a **test event** from the settings page (**Webhooks** in the w
 - **`ping`** is the test event: `Thrustq-Event: ping`, and a body of the same shape with `"type": "ping"` and `"data": { "webhook_id": "…" }`. It holds no workspace data. Answer `2xx` like any other.
 - **A redelivery** is the event of a log entry sent again: the **same `id` in the body** (so a receiver that deduplicates on it sees a repeat, as with a retry), a new `Thrustq-Delivery`, and the payload as it is **now**.
 - **Neither is retried**, and neither counts toward the 20 events in a row that turn the webhook off. At most 10 of them a minute for one webhook.
-- **The log** on the page shows the last 50 attempts of a webhook: the event, the result (`Delivered (200)`, `Failed: status 500`, `Failed: no answer in 10 seconds`, `Failed: address not allowed`, `Not sent: …`), how long the receiver took and when. It keeps no body, signature or secret, and nothing your receiver answered. The routes are in the [API guide](api.md#the-delivery-log-the-test-event-and-redelivery).
+- **The log** on the page shows the last 50 attempts of a webhook: the event, the result (`Delivered (200)`, `Failed: status 500`, `Failed: no answer in 10 seconds`, `Failed: address not allowed`, `Not sent: …`), how long the receiver took and when. It keeps no body, signature or secret, and nothing your receiver answered. An entry is deleted **30 days** after it was made, so an older event can not be redelivered. The routes are in the [API guide](api.md#the-delivery-log-the-test-event-and-redelivery).
 
 ## Retries
 
@@ -136,6 +138,8 @@ The server also turns a webhook off, with a reason and an email to the owners, w
 Thrustq sends one request at a time **per webhook** (the next event waits for the answer to the last), and several webhooks at once. Events are queued from the change log after the change is committed, never inside the request of the person who made it, so a slow receiver can not slow down anyone's work.
 
 ## Which addresses Thrustq will call (the SSRF guard)
+
+An address with a username or a password in it (`https://user:pw@host`) is refused when the webhook is saved: check the signature to know a request is ours.
 
 The address of a webhook is typed by a person, and the request is made from inside Thrustq's network. So at **every attempt** (not only when the webhook is saved):
 

@@ -283,7 +283,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - **Create and edit** are a 400 px dialog like "Create token": URL, Events (a checkbox each, with a line of what it is), and Send ("Whole workspace" or "One team" in a segmented control, then the team in a native select). Nothing is chosen at first: the dialog asks for at least one event. A refused address is shown under the field with the server's words.
 - **The secret** is shown once, after Create and after Rotate, exactly as the token is: read-only field, `Copy` (then `Copied`), only `Done` closes it (`Esc` and the scrim do nothing), and it is in no list, no storage and no address. Rotate asks first and says that the old secret stops signing at once.
 - **The log** ("Deliveries") is a table of the last 50 attempts: Event (with "Attempt 3" or "Redelivery" under it), Result (`Delivered (200)`, `Failed: status 500`, `Waiting`, `Not sent: …`; failures in `danger/text`), Duration ("120 ms", "1.4 s"), Time, and a text button **Redeliver** on every entry that has been sent and is not a test event. It reads itself again every 3 seconds while an entry made in the last two minutes is waiting, and has a Refresh button.
-- **Delete, Take over** ask first, in the confirmation dialog; Delete is the red one.
+- **Delete, Take over** ask first, in the confirmation dialog; Delete is the red one. So does **Turn on** for a webhook whose maker is no longer an owner (#527): it says that you become its maker, and to check the address and rotate the secret.
 - **Offline:** like API tokens, nothing is queued. A request that cannot be made says "Needs a connection" and changes nothing.
 
 ### Cycle pages (#427)

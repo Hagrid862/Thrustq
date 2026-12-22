@@ -221,11 +221,14 @@ function WebhookItem({
 }) {
   const teams = useTeams();
   const maker = useUser(webhook.createdById);
+  const makerRole = useWorkspaceRole(webhook.createdById);
   const [expanded, setExpanded] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const log = `webhook-log-${webhook.id}`;
   const mine = webhook.createdById === userId;
+  // Turning on a webhook that lost its creator makes this owner its creator (#527), so it asks first.
+  const adopts = !webhook.enabled && !mine && makerRole !== 'owner';
   const scope = webhook.teamId
     ? `Team ${teams.find((team) => team.id === webhook.teamId)?.name ?? ''}`.trim()
     : 'Whole workspace';
@@ -253,15 +256,26 @@ function WebhookItem({
       setRefresh((count) => count + 1);
     });
 
+  /** Answers whether the server did it; a refusal is told in a toast. */
+  const setEnabled = async (enabled: boolean): Promise<boolean> => {
+    const answer = await updateWebhook(webhook.id, { enabled });
+    if (!answer.ok) {
+      toast(troubleText(answer.trouble, enabled ? 'turn the webhook on' : 'turn the webhook off'));
+      return false;
+    }
+    if (answer.value.createdById !== webhook.createdById) toast('Turned on. You made this webhook now.');
+    onChanged(answer.value);
+    return true;
+  };
+
   const toggleEnabled = () =>
     run(async () => {
-      const answer = await updateWebhook(webhook.id, { enabled: !webhook.enabled });
-      if (!answer.ok) {
-        toast(troubleText(answer.trouble, webhook.enabled ? 'turn the webhook off' : 'turn the webhook on'));
-        return;
-      }
-      onChanged(answer.value);
+      await setEnabled(!webhook.enabled);
     });
+
+  const adopt = async () => {
+    if (!(await setEnabled(true))) throw new Error('turn on failed');
+  };
 
   const takeOver = async () => {
     const answer = await takeOverWebhook(webhook.id);
@@ -333,16 +347,32 @@ function WebhookItem({
         >
           Edit
         </Button>
-        <Button
-          type="button"
-          variant="text"
-          size="small"
-          aria-disabled={inert}
-          aria-label={`${webhook.enabled ? 'Turn off' : 'Turn on'} ${webhook.url}`}
-          onClick={() => void toggleEnabled()}
-        >
-          {webhook.enabled ? 'Turn off' : 'Turn on'}
-        </Button>
+        {adopts ? (
+          <ConfirmDialog
+            title={`Turn on ${webhook.url}?`}
+            confirmLabel="Turn on"
+            onConfirm={adopt}
+            trigger={
+              <Button variant="text" size="small" aria-label={`Turn on ${webhook.url}`}>
+                Turn on
+              </Button>
+            }
+          >
+            Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every
+            project) to this address. Check that you trust the address, and rotate the secret, which the maker may know.
+          </ConfirmDialog>
+        ) : (
+          <Button
+            type="button"
+            variant="text"
+            size="small"
+            aria-disabled={inert}
+            aria-label={`${webhook.enabled ? 'Turn off' : 'Turn on'} ${webhook.url}`}
+            onClick={() => void toggleEnabled()}
+          >
+            {webhook.enabled ? 'Turn off' : 'Turn on'}
+          </Button>
+        )}
         <Button
           type="button"
           variant="text"

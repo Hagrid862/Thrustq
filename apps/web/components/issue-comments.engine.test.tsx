@@ -17,7 +17,7 @@ import { Store } from '../lib/store/store';
 import { SyncEngine } from '../lib/sync/engine';
 import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
-import { fakePulls, fakeServer } from '../lib/sync/testing';
+import { fakePulls, fakeServer, hurriedClock } from '../lib/sync/testing';
 import { clearToasts } from '../lib/toast';
 import { CommentComposer } from './comment-composer';
 import { IssueView } from './issue-view';
@@ -41,6 +41,7 @@ async function open() {
     // Fails like a dropped connection unless a test queued an answer.
     sendPull: pulls.send,
     lock: processLock,
+    now: hurriedClock(),
     pushDelay: 0,
     environment: {
       isVisible: () => true,
@@ -312,7 +313,11 @@ describe('Comments on the sync engine', () => {
     expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
   });
 
-  it('gives a refused comment to a box open in another tab when the tab that posted is gone', async () => {
+  it.each([
+    { shown: false, then: 'had not read it' },
+    // As after another tab queued it (`refreshQueue`): the box's thread has it until the refusal.
+    { shown: true, then: 'already showed it from the shared queue' },
+  ])('gives a refused comment to another tab’s open box when its tab is gone, one that $then', async ({ shown }) => {
     linkTabs();
     const second = await open();
     cleanup();
@@ -325,8 +330,10 @@ describe('Comments on the sync engine', () => {
     await expect.poll(() => first.db.queue.count()).toBe(1);
     first.view.unmount();
     first.engine.close();
+    if (shown) await act(() => second.engine.refreshQueue());
 
     const [queued] = await first.db.queue.toArray();
+    expect(second.store.visible.comment.has(queued?.args.id as string)).toBe(shown);
     second.server.rejectWith.set(queued?.mutation_id as string, 'not_found');
     await second.engine.push();
     await waitFor(() => expect(boxIn(theirs).value).toBe('Posted, then closed'));

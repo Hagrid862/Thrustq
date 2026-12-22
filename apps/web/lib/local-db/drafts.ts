@@ -4,6 +4,7 @@
  * sync engine and the issue page.
  */
 import { mutationRegistry } from '@thrustq/shared';
+import { liveQuery } from 'dexie';
 import type { DescriptionDraft, LocalDatabase, QueueEntry } from './schema';
 
 /** The draft of an issue, or `undefined`. */
@@ -14,6 +15,21 @@ export function readDraft(db: LocalDatabase, issueId: string): Promise<Descripti
 /** Every draft: what the engine shows the pages. */
 export function readDrafts(db: LocalDatabase): Promise<DescriptionDraft[]> {
   return db.drafts.toArray();
+}
+
+/**
+ * Calls `change` with every draft whenever the table changes, also by another tab. Never opens a database that was
+ * closed meanwhile: a query would bring a deleted one back, empty. Returns a function that stops it.
+ */
+export function watchDrafts(db: LocalDatabase, change: (drafts: DescriptionDraft[]) => void): () => void {
+  const subscription = liveQuery(async () => (db.isOpen() ? db.drafts.toArray() : null)).subscribe({
+    next: (drafts) => {
+      if (drafts) change(drafts);
+    },
+    // The database closed under the query: there is nothing to show any more.
+    error: () => {},
+  });
+  return () => subscription.unsubscribe();
 }
 
 /** Stores a draft, replacing the issue's earlier one. */

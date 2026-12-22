@@ -223,6 +223,21 @@ describe('openLocalDatabase', () => {
       expect(await readDrafts(upgraded.db)).toEqual([]);
     });
 
+    it('keeps the retry time, updated in place or rescued', async () => {
+      const push_hold = { at: 1, until: 3, failures: 2, firm_until: 3 };
+      for (const version of [0.5, LOCAL_SCHEMA_VERSION + 1]) {
+        await writeOtherVersion(
+          version,
+          { queue: '++seq, &mutation_id', meta: 'key' },
+          { meta: [{ ...oldMeta(0), push_hold }] },
+        );
+        const { db } = await openLocalDatabase(ANA, WORKSPACE);
+        expect((await db.meta.get('sync'))?.push_hold).toEqual(push_hold);
+        db.close();
+        await Dexie.delete(localDatabaseName(ANA, WORKSPACE));
+      }
+    });
+
     it('rescues the queue when a table changed its primary key', async () => {
       const mutationId = uuid7();
       await writeOtherVersion(

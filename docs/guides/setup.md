@@ -443,6 +443,8 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `api` | `LOG_LEVEL`, `MAIL_TRANSPORT`, `SIGN_IN_EMAIL_INTERVAL_SECONDS`, `SIGN_IN_EMAIL_LIMIT`, `SIGN_IN_EMAIL_WINDOW_MINUTES`, `SIGN_IN_IP_LIMIT`, `SIGN_IN_IP_WINDOW_MINUTES`, `SIGN_IN_CONFIRM_IP_LIMIT`, `PERSON_REQUEST_LIMIT`, `JOBS_RUNNER`, `JOBS_STOP_TIMEOUT_SECONDS`, `CLEANUP_CRON`, `CLEANUP_TIME_ZONE` | nobody | Optional, with defaults that production uses ([Rate limits](#rate-limits), [Background jobs](#settings)). Set one only to change it. |
 | `api`, `web`, `db-backup` | `RAILWAY_DOCKERFILE_PATH` | `railway.ts` | The Dockerfile each service builds. |
 | `web` | `API_URL` | `railway.ts` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001`, read when `web` is built (`next.config.ts`). |
+| `api`, `web` | `SENTRY_DSN` | **you** | Optional: the DSN of the service's own project in Sentry ([Monitoring](monitoring.md#error-tracking)). Without it nothing is sent. `web` reads it when it is built. |
+| `api`, `web` | `RAILWAY_GIT_COMMIT_SHA`, `RAILWAY_ENVIRONMENT_NAME` | Railway | The release and the environment of an error ([Monitoring](monitoring.md#error-tracking)). |
 | `db-backup` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. |
 | `db-backup` | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | **you** | The R2 bucket the dumps go to ([backups](backups.md#variables-of-the-db-backup-service)). Required. |
 | `db-backup` | `BACKUP_AGE_RECIPIENT`, `BACKUP_ALLOW_UNENCRYPTED` | **you** | Encrypt the dump, or say plain text is fine. One of them is required. |

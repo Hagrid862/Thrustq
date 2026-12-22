@@ -12,6 +12,7 @@ import { and, asc, eq, or, type SQL, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import { change, project, team, workspaceCounter } from '../database/schema.js';
+import { captureError } from '../monitoring/monitoring.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, scopeVisibleTo, teamVisibleTo } from '../permission/visibility.js';
 import {
@@ -86,8 +87,10 @@ export class PullService {
     } catch (error) {
       if (!(error instanceof PullReset)) throw error;
       const log = { reason: error.reason, detail: error.message, userId, workspaceId: actor.workspaceId };
-      if (error.reason === 'inconsistent') this.logger.error(log);
-      else this.logger.warn(log);
+      if (error.reason === 'inconsistent') {
+        this.logger.error(log);
+        captureError(error, { source: 'sync_pull' });
+      } else this.logger.warn(log);
       return { type: 'reset', reason: error.reason };
     }
   }

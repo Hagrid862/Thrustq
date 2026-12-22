@@ -100,6 +100,11 @@ const envSchema = z.object({
       }),
   ).default('0 * * * *'),
   CLEANUP_TIME_ZONE: optional(z.string().refine(isTimeZone, 'Must be an IANA time zone, like UTC')).default('UTC'),
+  // Error tracking (docs/guides/monitoring.md). Unset: nothing is sent.
+  SENTRY_DSN: optional(z.url({ protocol: /^https$/ })),
+  // Both set by Railway; they name the release and the environment of an error.
+  RAILWAY_GIT_COMMIT_SHA: optional(z.string()),
+  RAILWAY_ENVIRONMENT_NAME: optional(z.string()),
 });
 
 /** The validated environment. Read it through the `CONFIG` provider, never from `process.env`. */

@@ -21,6 +21,7 @@ import type { Response } from 'express';
 import { SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { errorForLog } from '../common/errors.js';
+import { captureError } from '../monitoring/monitoring.js';
 import { writeWithBackpressure } from './export-write.js';
 import { WorkspaceService } from './workspace.service.js';
 import { WorkspaceExportService } from './workspace-export.service.js';
@@ -102,7 +103,10 @@ export class WorkspaceController {
       if (!response.headersSent) throw error;
       // After it, the status is sent. End the connection abnormally so the download fails instead of looking like a
       // complete file, and say why in the log (a client that went away is not an error).
-      if (!closed) this.logger.error('The workspace export failed halfway', errorForLog(error));
+      if (!closed) {
+        this.logger.error('The workspace export failed halfway', errorForLog(error));
+        captureError(error, { source: 'export' });
+      }
       response.destroy();
     }
   }

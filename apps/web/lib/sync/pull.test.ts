@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ApiRequestError } from '../api/error';
 import { getSyncState, type LocalDatabase, openLocalDatabase, readQueue } from '../local-db';
 import {
   ANA,
@@ -14,6 +15,7 @@ import {
   WEB,
   WORKSPACE,
 } from '../local-db/testing';
+import { projectViewState } from '../project/view-state';
 import { Store } from '../store/store';
 import { type PullOutcome, SyncEngine, type SyncEngineOptions } from './engine';
 import { manualEnvironment } from './environment';
@@ -387,6 +389,69 @@ describe('pull', () => {
     await first;
     await until(() => pulls.requests.length === 2);
     expect(pulls.requests[1]?.cursor).toBe('1');
+  });
+
+  describe('a first sync the server has no room for, or cuts off', () => {
+    const busy = (code: 'service_unavailable' | 'invalid_response', retryAfterSeconds?: number) =>
+      new ApiRequestError('Try again in a moment', { code, status: 503, retryAfterSeconds });
+
+    it('keeps the new device loading and pulls when its turn comes', async () => {
+      const environment = manualEnvironment();
+      const { store, engine } = await openTab(server, pulls, { environment, random: () => 0, pullInterval: 60_000 });
+      const states: string[] = [];
+      pulls.answer(busy('service_unavailable', 1), async () => {
+        states.push(engine.getStatus().state);
+        return firstSync;
+      });
+
+      engine.start();
+      await until(() => pulls.requests.length === 1);
+      await sleep(50);
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: false });
+      const inputs = { identified: true, storeReady: true, projectFound: false, issueCount: 0 };
+      expect(projectViewState({ ...inputs, sync: engine.getStatus() })).toEqual({ kind: 'loading' });
+
+      await until(() => store.row('issue', ISSUE) !== undefined, 3000);
+      expect(states).toEqual(['syncing']);
+      await until(() => engine.getStatus().state === 'idle');
+    });
+
+    const cutOff = () => new ApiRequestError('The server could not be reached', { code: 'network_error', status: 200 });
+
+    it('keeps the new device loading while a first sync that was cut off is asked for again', async () => {
+      const { engine } = await openTab(server, pulls);
+      const states: string[] = [];
+      pulls.answer(cutOff(), async () => {
+        states.push(engine.getStatus().state);
+        return firstSync;
+      });
+
+      await engine.pull();
+      await sleep(20);
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: false });
+      await engine.pull();
+      expect(states).toEqual(['syncing']);
+      await until(() => engine.getStatus().state === 'idle');
+    });
+
+    it('says it failed when the first sync is cut off a second time', async () => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(cutOff(), busy('service_unavailable', 1), cutOff());
+      await engine.pull();
+      await engine.pull();
+      await engine.pull();
+      await until(() => engine.getStatus().state === 'error');
+    });
+
+    it.each([
+      ['without a Retry-After', busy('service_unavailable')],
+      ['that is not from the API', busy('invalid_response', 1)],
+    ])('counts a 503 %s as a failure', async (_, error) => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(error);
+      await engine.pull();
+      await until(() => engine.getStatus().state === 'error');
+    });
   });
 
   describe('two tabs', () => {

@@ -345,6 +345,20 @@ The others keep one read each on purpose. Their tables are the large ones (issue
 
 **The first request of an API instance costs one statement more:** `RateLimiter` deletes the rows of ended windows then, and once an hour. It was the reason for the budget test failing now and then with one statement over, when the first run happened to be the fastest one; the test now sends a pull before it measures.
 
+## First syncs at once
+
+[#616](https://github.com/Hagrid862/Thrustq/issues/616). A workspace seeded with `--issues 50000` (160 MB of JSON for an owner's first sync), the built API on one machine (Apple M3 Ultra, loaded by other work, so read the figures as approximate), PostgreSQL in Docker. While the first syncs run, `GET /api/health` and a pull with a current cursor are each asked every 250 ms. A client told `503` waits the `Retry-After` and asks again.
+
+| | Before, 14 at once | After, 20 at once (20 people) |
+| --- | --- | --- |
+| First syncs answered `200` | 10; 4 got `500` | 20 (16 `503` answers on the way) |
+| The last one done after | 17.6 s | 49.5 s |
+| Health, slowest | 7.1 s | 0.65 s |
+| Ordinary pull, slowest | 9.3 s, one `500` | 0.70 s |
+| API memory, peak | 4.7 GB | 2.1 GB |
+
+The peak follows `FIRST_SYNC_CONCURRENCY` (2 here), not how many ask.
+
 ## The notification digest scan
 
 The [email digest](setup.md#background-jobs) looks every 5 minutes for the people with a notification that is unread, not yet emailed and 15 minutes to 24 hours old ([#445](https://github.com/Hagrid862/Thrustq/issues/445)). [#500](https://github.com/Hagrid862/Thrustq/issues/500) asked whether that query needs a partial index once unread rows that nobody is emailed about pile up.

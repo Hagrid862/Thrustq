@@ -3604,7 +3604,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The protocol version is newer than the server */
+            /** @description The protocol version is newer than the server, or too many first syncs at once (`Retry-After`) */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -33,3 +33,31 @@ export const syncState = (page: Page) => page.getByRole('navigation', { name: 'S
 export async function expectSynced(page: Page): Promise<void> {
   await expect(syncState(page)).toHaveAttribute('data-sync-state', 'idle');
 }
+
+/**
+ * Waits until `count` changes that the server has not applied are stored in the queue on this device. A change shows on
+ * the page at once and is written to IndexedDB after that, so a reload or a closed tab right after the change can
+ * cancel the write. Call this before either.
+ */
+export async function expectQueued(page: Page, count: number): Promise<void> {
+  await expect.poll(() => page.evaluate(countUnsent)).toBe(count);
+}
+
+async function countUnsent(): Promise<number> {
+  const done = <T>(request: IDBRequest<T>) =>
+    new Promise<T>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  let unsent = 0;
+  for (const { name } of await indexedDB.databases()) {
+    if (!name) continue;
+    const db = await done(indexedDB.open(name));
+    if (db.objectStoreNames.contains('queue')) {
+      const entries: { state: string }[] = await done(db.transaction('queue').objectStore('queue').getAll());
+      unsent += entries.filter((entry) => entry.state !== 'applied').length;
+    }
+    db.close();
+  }
+  return unsent;
+}

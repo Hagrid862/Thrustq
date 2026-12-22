@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { apiErrorSchema, createdWorkspaceSchema, currentUserSchema } from '@thrustq/shared';
+import { apiErrorSchema, createdWorkspaceSchema, currentUserSchema, RESERVED_WORKSPACE_SLUGS } from '@thrustq/shared';
 import { asc, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -86,14 +86,18 @@ describe.runIf(hasTestDatabase)('POST /api/workspaces', () => {
       {},
       { name: '   ' },
       { name: 'x'.repeat(81) },
-      { name: 'Acme', slug: 'api' },
-      { name: 'Acme', slug: 'sign-in' },
       { name: 'Acme', slug: 'Acme' },
       { name: 'Acme', prefix: 'acm' },
       { name: 'Acme', role: 'owner' },
     ]) {
       expectError(await create(person.id, body), 400, 'validation_failed');
     }
+    expect(await workspaceCount()).toBe(0);
+  });
+
+  it.each(RESERVED_WORKSPACE_SLUGS)('refuses the reserved slug %s', async (slug) => {
+    const person = await createUser(database.db);
+    expectError(await create(person.id, { name: 'Acme', slug }), 400, 'validation_failed');
     expect(await workspaceCount()).toBe(0);
   });
 

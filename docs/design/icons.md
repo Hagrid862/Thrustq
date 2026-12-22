@@ -136,7 +136,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |
 | `icon/sidebar` | Show or hide the sidebar | `layout-sidebar` (`IconLayoutSidebar`) | `sidebar.left` | |
-| `icon/x` | Remove a filter chip (×), the command menu step chip (Back) | `x` (`IconX`) | `xmark` | On page "Components" (`3:1794`), not in frame `1:89`. Tabler `x` checked on jsDelivr (3.55.0); SF Symbol to verify in the SF Symbols app, like the others |
+| `icon/x` | Remove a filter chip (×), the command menu step chip (goes back a step) | `x` (`IconX`) | `xmark` | On page "Components" (`3:1794`), not in frame `1:89`. Tabler `x` checked on jsDelivr (3.55.0); SF Symbol to verify in the SF Symbols app, like the others |
 | `icon/check` | Checked picker item | `check` (`IconCheck`) | `checkmark` | In `accent/text` on the item. On page "Components" (`4:2881`). Tabler `check` checked on jsDelivr (3.55.0) |
 | `icon/user` | "Assign to me", "Unassigned" in the assignee picker | `user` (`IconUser`) | `person` | On page "Components" (`4:2883`). Tabler `user` checked on jsDelivr (3.55.0) |
 | `icon/logout` | Sign out (workspace menu) | `logout` (`IconLogout`) | `rectangle.portrait.and.arrow.right` | On page "Components" (`7:4558`). Tabler `logout` checked on jsDelivr (3.55.0) |

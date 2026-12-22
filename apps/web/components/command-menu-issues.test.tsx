@@ -168,7 +168,7 @@ describe('search with / (F11)', () => {
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
     expect(options()).toHaveLength(0);
     // It is the first level: there is no chip to leave, and Esc is "Close".
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /, back$/ })).toBeNull();
     expect(screen.getByText('Close')).toBeTruthy();
   });
 
@@ -221,7 +221,7 @@ describe('search with / (F11)', () => {
     const row = screen.getByRole('option', { name: /Search issues/ });
     expect(row.getAttribute('aria-keyshortcuts')).toBe('/');
     await user.click(row);
-    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /, back$/ })).toBeTruthy();
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
     await user.keyboard('login');
     expect(titles()).toEqual(['WEB-1Fix the login']);
@@ -240,9 +240,13 @@ describe('search with / (F11)', () => {
     );
     const user = setup(BEN, store);
     await open(user);
-    await user.keyboard('search results{Enter}');
+    // A word the command's title has too, so only the command's `idleOnly` keeps it out.
+    await user.keyboard('search');
+    // Read before Enter: Enter closes the menu, so nothing in it can be checked after.
+    expect(options()[0]?.textContent).toBe('WEB-3Search results page');
+    await user.keyboard('{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-3');
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('finds an issue by an old ID, shows "moved to" and opens it by its current ID', async () => {

@@ -63,7 +63,9 @@ describe('WorkspaceCommands in the command menu', () => {
     await user.keyboard('project');
     expect(titles()).toContain('Go to project…');
     await user.keyboard('{Enter}');
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Back' }).textContent).toBe('Go to project');
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /, back$/ }).textContent).toBe(
+      'Go to project',
+    );
     expect(titles()).toEqual(['TriageWeb', 'SecurityWeb', 'WebsiteWeb']);
     await user.keyboard('sec{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/project/SEC');

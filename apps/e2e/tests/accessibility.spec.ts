@@ -215,6 +215,9 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await runCommand(page, 'mark as blocked by');
   await page.keyboard.type('Order more');
   await expect(page.getByRole('dialog', { name: 'Command menu' }).getByRole('option').first()).toBeVisible();
+  // A nested step (#477): the chip shows the step's title, and its accessible name starts with it.
+  await expect(page.getByRole('button', { name: 'Blocked by, back', exact: true })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Command menu: nested step');
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('region', { name: 'Relations' }).getByRole('link', { name: /Order more fuel/ }),

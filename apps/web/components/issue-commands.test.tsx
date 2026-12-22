@@ -55,7 +55,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 const titles = () => optionTexts(screen.getByRole('listbox'));
 const said = () => getAnnouncements().map((entry) => entry.text);
-const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: 'Back' })?.textContent;
+const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: /, back$/ })?.textContent;
 
 describe('IssueCommands in the command menu', () => {
   afterEach(() => {

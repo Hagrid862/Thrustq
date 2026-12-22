@@ -123,7 +123,7 @@ function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
  * Keyboard and ARIA (accessibility.md, "Menus and command menu"): a modal `dialog` named "Command menu"; the input is
  * a combobox and the list a listbox with `aria-activedescendant`, the groups `role="group"` labelled by their name.
  * `↑` / `↓` move, `Enter` runs, `Esc` goes back a step or closes, `Backspace` on an empty query goes back, the chip
- * ("Back") too. "No results" is plain text in a polite live region. Focus is trapped and returns to where it came
+ * (named "<step>, back") too. "No results" is plain text in a polite live region. Focus is trapped and returns to where it came
  * from; a click on the scrim closes the menu.
  */
 export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props) {
@@ -234,7 +234,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             {step && canGoBack && (
               <button
                 type="button"
-                aria-label="Back"
+                // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
+                aria-label={`${step.title}, back`}
                 onClick={() => {
                   back();
                   input.current?.focus();

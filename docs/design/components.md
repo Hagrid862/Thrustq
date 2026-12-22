@@ -274,6 +274,13 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - **Page `/{workspace}/settings/notifications`:** the header title "Notifications", then a short text (`text/secondary`, 560 px wide): what "In-app" and "Email" mean and that both off means you are not told, and a line in `text/tertiary` that the choices are yours and for this workspace only. Then one row per type in the order of P7 (assigned to you, mentions, new comments, status changes): the name (`text-body-medium`, `text/primary`) and a line of what it is (`text-small`, `text/tertiary`) on the left, two `Toggle`s "In-app" and "Email" on the right, 1 px `border/default` between rows. On a narrow screen the switches go under the text. Each row is a group named by its type, so "In-app" and "Email" are told apart.
 - **Behaviour:** a switch applies at once (`notification_preference.set`, only that switch is sent) and works offline. While sync is stopped the switches stay focusable (`aria-disabled`) and a line says why.
 
+### Profile page (#585)
+
+**No Figma frame exists.** It is the field-and-Save form of the workspace settings.
+
+- **Workspace menu:** "Profile" (`icon/profile`, `user-edit`, [icons](icons.md)), first in the group of your own pages, above "Notifications", for every member.
+- **Page `/{workspace}/settings/profile`:** the header title "Profile", then one field "Display name" with the hint "People see it instead of your email address, …. It is the same in every workspace." and Save. Saving needs a connection, like the other renames; offline Save says so. A name is 1 to 80 characters on one line; the toast reads "Name saved".
+
 ### Webhooks page (#446)
 
 **No Figma frame exists.** It is built from the API tokens page (#404) and the settings pages: the header title, a short text in `text/secondary` (560 px wide), then the list; the build is what to accept or redraw.

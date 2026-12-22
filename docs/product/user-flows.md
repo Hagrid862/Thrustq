@@ -536,6 +536,7 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | `[INVITE]` | Invite dialog: emails, copy link, scope explanation | F2 | #29 |
 | `[INVITE-ACCEPT]` | Accept invitation: valid, expired / revoked, wrong account, blocked | F3 | #29 |
 | `[WS-MEMBERS]` | Workspace members: list, roles, pending invitations, remove. Opened from the workspace menu → "Members" | F2, F15 | #29 |
+| `[PROFILE]` | Your display name. Opened from the workspace menu → "Profile". Not prototyped (#585) | | _none yet_ |
 | `[TEAM-CREATE]` / `[TEAM-SETTINGS]` | Create team, team members | F4, F15 | #29 |
 | `[PROJECT-CREATE]` / `[PROJECT-SETTINGS]` | Create project, access toggle, members | F5, F15 | #29 |
 | Confirm dialog | Impact confirmations: access change, move, remove member, delete comment, discard issue, delete view, archive, sign out offline | F5, F6, F13, F14, F15, F19, F20, F21 | #22, #24, #29 |

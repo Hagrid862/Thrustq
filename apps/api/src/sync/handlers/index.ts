@@ -31,6 +31,7 @@ import { projectArchive, projectCreate, projectRename, projectSetAccess } from '
 import { projectMemberAdd, projectMemberRemove } from './project-member.js';
 import { savedViewCreate, savedViewDelete, savedViewSetSharing, savedViewUpdate } from './saved-view.js';
 import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
+import { userSetName } from './user.js';
 import { workspaceRename } from './workspace.js';
 import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
 
@@ -82,6 +83,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'project.archive': projectArchive,
   'project_member.add': projectMemberAdd,
   'project_member.remove': projectMemberRemove,
+  'user.set_name': userSetName,
   'workspace.rename': workspaceRename,
   'workspace_member.set_role': workspaceMemberSetRole,
   'workspace_member.remove': workspaceMemberRemove,

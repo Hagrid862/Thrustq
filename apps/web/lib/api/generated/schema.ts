@@ -2059,6 +2059,10 @@ export interface components {
             collapsed: boolean;
         };
         "SyncMutationResult.preference.set_group_collapsed": Record<string, never>;
+        "SyncMutationArgs.user.set_name": {
+            name: string;
+        };
+        "SyncMutationResult.user.set_name": Record<string, never>;
         "SyncMutationArgs.workspace.rename": {
             name: string;
         };

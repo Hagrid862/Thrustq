@@ -19410,6 +19410,25 @@
         "properties": {},
         "additionalProperties": false
       },
+      "SyncMutationArgs.user.set_name": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.user.set_name": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
       "SyncMutationArgs.workspace.rename": {
         "type": "object",
         "properties": {

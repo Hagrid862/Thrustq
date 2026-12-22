@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { nameSchema, projectPrefixSchema, RESERVED_WORKSPACE_SLUGS, workspaceSlugSchema } from './organization.js';
+import {
+  nameSchema,
+  personNameSchema,
+  projectPrefixSchema,
+  RESERVED_WORKSPACE_SLUGS,
+  workspaceSlugSchema,
+} from './organization.js';
 
 describe('nameSchema', () => {
   it('trims, and counts the length after trimming', () => {
@@ -15,6 +21,47 @@ describe('nameSchema', () => {
 
   it('refuses U+0000 and lone surrogates', () => {
     for (const name of ['a\u0000b', 'a\ud800', '\udc00a']) expect(nameSchema.safeParse(name).success).toBe(false);
+  });
+});
+
+describe('personNameSchema', () => {
+  it('takes a name with something to see, trimmed, in any script, with emoji and joiners between letters', () => {
+    expect(personNameSchema.parse('  Ada Lovelace ')).toBe('Ada Lovelace');
+    // A zero-width joiner inside an emoji and a non-joiner inside a Persian word are part of the name.
+    for (const name of ['Łukasz', '李', 'محمد', 'می\u200cخوام', '👩\u200d💻', '7', '.']) {
+      expect(personNameSchema.safeParse(name).success, name).toBe(true);
+    }
+  });
+
+  it('refuses a name of invisible characters, which would show the person as blank', () => {
+    const invisible = [
+      '\u200b',
+      '\u200b\u200c\u200d',
+      '\u2060',
+      '\u00ad',
+      '\u3164',
+      '\u115f\u1160',
+      '\u2800',
+      '\ufe0f',
+    ];
+    for (const name of [...invisible, ' \u200b ', '\u200b \u200b', '\u0301']) {
+      expect(personNameSchema.safeParse(name).success, JSON.stringify(name)).toBe(false);
+    }
+  });
+
+  it('refuses a direction control anywhere in the name', () => {
+    for (const code of [
+      0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069,
+    ]) {
+      const name = `Ada${String.fromCodePoint(code)}Lovelace`;
+      expect(personNameSchema.safeParse(name).success, code.toString(16)).toBe(false);
+    }
+  });
+
+  it('refuses a second line and other control characters', () => {
+    for (const name of ['Ada\nLovelace', 'Ada\tLovelace', 'Ada\u2028Lovelace', 'Ada\u0085Lovelace']) {
+      expect(personNameSchema.safeParse(name).success, JSON.stringify(name)).toBe(false);
+    }
   });
 });
 

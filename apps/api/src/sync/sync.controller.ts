@@ -27,8 +27,9 @@ import type { Response } from 'express';
 import { ActorGuard, SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { errorForLog } from '../common/error-for-log.js';
+import { ServerBusyException } from '../common/errors.js';
 import { captureError } from '../monitoring/monitoring.js';
-import { FirstSyncGate } from './first-sync-gate.js';
+import { FIRST_SYNC_RETRY_SECONDS, FirstSyncGate, type FirstSyncSend } from './first-sync-gate.js';
 import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
 import { PullBodyWriter } from './pull-body.js';
@@ -39,6 +40,38 @@ const SEND_STALL_MS = 60_000;
 
 /** The client closed the connection while its first sync was read: nothing to report. */
 class ClientGone extends Error {}
+
+/**
+ * Aborts once the answer has gone out or no longer can, also if that is so already. The connection is watched too: a
+ * response queued behind another one on it (HTTP pipelining) gets no `close` of its own when the connection drops.
+ */
+function answerOver(response: Response): AbortSignal {
+  const over = new AbortController();
+  const { socket } = response.req;
+  const end = () => {
+    response.off('close', end);
+    socket.off('close', end);
+    over.abort();
+  };
+  if (response.closed || socket.destroyed) over.abort();
+  else {
+    response.once('close', end);
+    socket.once('close', end);
+  }
+  return over.signal;
+}
+
+/** The answer on its way out, for the gate: what the network has taken, and how to stop it. */
+function sendOf(response: Response, logger: Logger): FirstSyncSend {
+  const { socket } = response.req;
+  return {
+    sent: () => socket.bytesWritten - socket.writableLength,
+    cut: () => {
+      logger.warn({ requestId: response.locals.requestId, event: 'first_sync_cut' });
+      socket.destroy();
+    },
+  };
+}
 
 /**
  * The sync protocol's endpoints (sync-protocol.md). Before anything here, the body parser answers `400` to a body that
@@ -105,15 +138,14 @@ export class SyncController {
    * yet is held here, compressed, and the gate counts it.
    */
   private async firstSync(userId: string, request: PullRequest, response: Response): Promise<StreamableFile> {
-    const gone = new AbortController();
-    response.once('close', () => gone.abort());
-    const place = await this.firstSyncs.enter(userId, gone.signal);
+    const over = answerOver(response);
+    const place = await this.firstSyncs.enter(userId, over);
     const body = new PassThrough();
     const gzip = response.req.acceptsEncodings('gzip') === 'gzip';
     const format = response.req.accepts(['application/json', PULL_LINES_TYPE]) === PULL_LINES_TYPE ? 'ndjson' : 'json';
     const writer = new PullBodyWriter((chunk) => body.write(chunk), { format, gzip });
     const goOn = () => {
-      if (gone.signal.aborted) throw new ClientGone();
+      if (over.aborted) throw new ClientGone();
     };
     // Resolves once there is something to answer with. A failure before that is an ordinary error response; after it
     // the status has gone out, so the connection is cut and the client sees an answer that never ended.
@@ -135,14 +167,17 @@ export class SyncController {
         .then(async () => {
           await writer.end();
           body.end();
-          place.built(writer.length);
-          if (response.closed) place.done();
-          else response.once('close', () => place.done());
+          place.built(writer.length, sendOf(response, this.logger));
+          if (over.aborted) place.done();
+          else over.addEventListener('abort', () => place.done(), { once: true });
         })
         .catch((error: unknown) => {
           writer.discard();
           place.done();
-          if (!answering) return failed(error);
+          // A client that has gone reads no answer, and leaving is not a fault: `ServerBusyException` isn't reported.
+          if (!answering) {
+            return failed(error instanceof ClientGone ? new ServerBusyException(FIRST_SYNC_RETRY_SECONDS) : error);
+          }
           if (!(error instanceof ClientGone)) {
             this.logger.error({ requestId: response.locals.requestId, error: errorForLog(error) });
             captureError(error, { source: 'sync_pull' });

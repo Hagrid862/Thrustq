@@ -109,9 +109,11 @@ How that was checked (#142), by reading the code: `clientIp` (`apps/api/src/comm
 
 A first sync (a pull with no cursor) reads the whole workspace into memory and holds a database connection, so the API builds only a few at a time ([decision 57](../architecture/sync-protocol.md#decisions-made-here); figures in the [performance guide](performance.md#first-syncs-at-once)). The counts are per API instance. No variable is needed in production.
 
+A `first_sync_cut` warning in the log is an answer cut off because its reader was too slow while others waited for room ([decision 57](../architecture/sync-protocol.md#decisions-made-here)). The client asks again.
+
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.2 GB for each in the measurements, which does not grow with the number of rows. |
+| `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.2 GB for each with browsers, which take the answer compressed. An answer is held until its reader has taken it, so memory still grows with the size of the workspace, and more for a client that asks for no compression. |
 | `FIRST_SYNC_WAIT_SECONDS` | `15` | How long one waits for its turn before `503` with `Retry-After`, 0 to 25. |
 
 ## Security headers

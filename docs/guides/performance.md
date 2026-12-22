@@ -223,7 +223,17 @@ The times are for the reference machine below; a slower machine gets them stretc
 | `comment.create` | 7.7 ms (8.7) | 8.3 ms (9.4) |
 | `issue.create` | 6.6 ms (7.2) | 7.0 ms (8.1) |
 
-The baseline was 3.0 ms p50 (2.7 to 5.4) and about 3.7 ms p95 (3.2 to 6.1). The budgets are three to seven times the measured time: the test is there to catch a push that got several times slower (a scan that grows with the data, work done per person or per row), not a drift of a few milliseconds. The statement limits catch a new round trip, which the times would not.
+The baseline was 3.0 ms p50 (2.7 to 5.4) and about 3.7 ms p95 (3.2 to 6.1). The budgets are three to seven times the time measured here: the test is there to catch a push that got several times slower (a scan that grows with the data, work done per person or per row), not a drift of a few milliseconds. The statement limits catch a new round trip, which the times would not.
+
+**On CI** (GitHub's `ubuntu-latest`, [#562](https://github.com/Hagrid862/Thrustq/pull/562), same day), 20 runs of the spec on its own, the last 10 with every core kept busy, and one run inside the whole `pnpm test`. All passed. "Held" is the time divided by the factor, which is what meets the budget:
+
+| Runner | p50 measured | p50 held | p95 measured | p95 held |
+| --- | --- | --- | --- | --- |
+| Spec on its own (runs 1 to 10) | 11 to 15 ms | 7 to 10 ms | 12 to 17 ms | 10 to 14 ms |
+| Every core busy (runs 11 to 20) | 16 to 24 ms | 5 to 12 ms | 20 to 34 ms | 6 to 18 ms |
+| Inside `pnpm test`, beside the other test files | 29 to 32 ms | 10 to 11 ms | 38 to 47 ms | 13 to 14 ms |
+
+The last row is why the baseline is there: measured, `comment.create` was over its 30 ms inside the full test run.
 
 **Slow machine and regression, tried by hand.** The test passed with the database limited to half a CPU (`docker run --cpus=0.5`) and also with the test process on macOS's background priority (`taskpolicy -b`), where a round's raw p95 reached 80 ms. About 50 ms of CPU work added to every mutation failed all three kinds in each of the three conditions.
 

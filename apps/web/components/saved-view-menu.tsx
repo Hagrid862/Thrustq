@@ -104,7 +104,9 @@ export function SavedViewMenu({ workspace, view, target, filters, layout, sharin
         label="View menu"
         align="end"
         items={items}
-        trigger={<IconButton ref={button} icon={IconDots} label="View menu" aria-haspopup="menu" />}
+        trigger={
+          <IconButton ref={button} icon={IconDots} label="View menu" aria-haspopup="menu" className="max-md:size-44" />
+        }
       />
       <SaveViewDialog
         open={saving}

@@ -99,7 +99,6 @@ const codeByStatus: Partial<Record<number, ApiErrorCode>> = {
   [HttpStatus.FORBIDDEN]: 'forbidden',
   [HttpStatus.NOT_FOUND]: 'not_found',
   [HttpStatus.CONFLICT]: 'conflict',
-  [HttpStatus.UNPROCESSABLE_ENTITY]: 'idempotency_key_reused',
   [HttpStatus.TOO_MANY_REQUESTS]: 'rate_limited',
   [HttpStatus.SERVICE_UNAVAILABLE]: 'service_unavailable',
 };

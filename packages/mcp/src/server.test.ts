@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ThrustqError } from './api.js';
 import { createThrustqServer } from './server.js';
 import {
+  at,
   CANARY,
   comment,
   connect,
@@ -55,6 +56,18 @@ function api(scope: 'read' | 'read_write', extra: Handler = () => undefined): Ha
     return extra(request);
   };
 }
+
+/** One Activity entry as the API sends it; `line` is the readable line of a `cycle_rollover`. */
+const activity = (kind: string, line?: string) => ({
+  id: ids.other,
+  kind,
+  actor: { id: ids.user, name: 'Ada Lovelace' },
+  data: {},
+  comment_id: null,
+  moved: null,
+  rollover: line ? { from: null, to: { number: 5, name: null }, text: line } : null,
+  created_at: at,
+});
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -420,8 +433,103 @@ describe('read tools', () => {
     expect(query(fake.seen.at(-1) as Seen)).toEqual({
       workspace_id: ids.workspace,
       comments_limit: '20',
-      activity_limit: '1',
+      activity_limit: '100',
     });
+    expect(data.rollovers).toEqual([]);
+    expect(data).not.toHaveProperty('rollovers_incomplete');
+  });
+
+  it('shows the cycle rollovers of an issue as readable lines, from every page of its Activity', async () => {
+    const { client, fake } = await start(
+      api('read', (request) => {
+        if (path(request) === '/api/issues/WEB-42') {
+          return {
+            body: {
+              ...issueFull(),
+              comments: { items: [], next_cursor: null },
+              // A kind this build does not know must not fail the read.
+              activity: { items: [activity('created'), activity('not_invented_yet')], next_cursor: 'a2' },
+            },
+          };
+        }
+        if (path(request) === '/api/issues/WEB-42/activity') {
+          return {
+            body: {
+              items: [activity('cycle_rollover', 'Moved to Cycle 5 (rollover)'), activity('cycle_changed')],
+              next_cursor: null,
+            },
+          };
+        }
+        return undefined;
+      }),
+    );
+    const data = dataOf(await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } }));
+    expect(data.rollovers).toEqual([{ at, text: 'Moved to Cycle 5 (rollover)' }]);
+    expect(data).not.toHaveProperty('activity');
+    expect(data).not.toHaveProperty('rollovers_incomplete');
+    expect(query(fake.seen.at(-1) as Seen)).toEqual({ workspace_id: ids.workspace, limit: '100', cursor: 'a2' });
+  });
+
+  /** `get_issue` over an Activity of `pages`, answered in turn: the first with the issue, the rest from `/activity`. */
+  async function readPaged(pages: (ReturnType<typeof activity>[] | Reply)[]) {
+    const page = (index: number) => ({
+      items: pages[index],
+      next_cursor: index + 1 < pages.length ? `a${index + 1}` : null,
+    });
+    const { client, fake } = await start(
+      api('read', (request) => {
+        if (path(request) === '/api/issues/WEB-42') {
+          return { body: { ...issueFull(), comments: { items: [], next_cursor: null }, activity: page(0) } };
+        }
+        if (path(request) !== '/api/issues/WEB-42/activity') return undefined;
+        const index = Number(query(request).cursor?.slice(1));
+        const answer = pages[index];
+        return Array.isArray(answer) ? { body: page(index) } : answer;
+      }),
+    );
+    const result = await client.callTool({ name: 'get_issue', arguments: { issue: 'WEB-42' } });
+    expect(result.isError).toBeFalsy();
+    const later = fake.seen.filter((request) => path(request) === '/api/issues/WEB-42/activity').length;
+    return { data: dataOf(result), later };
+  }
+
+  const line = (number: number) => `Moved to Cycle ${number} (rollover)`;
+  /** `count` entries, 100 a page. The 1000th and the 1001st are rollovers. */
+  const longActivity = (count: number) => {
+    const entries = Array.from({ length: count }, (_, index) =>
+      index === 999 || index === 1000 ? activity('cycle_rollover', line(index + 1)) : activity('title_changed'),
+    );
+    return Array.from({ length: Math.ceil(count / 100) }, (_, index) => entries.slice(index * 100, (index + 1) * 100));
+  };
+
+  it('reads an Activity of 1000 entries to its end', async () => {
+    const { data, later } = await readPaged(longActivity(1000));
+    expect(data.rollovers).toEqual([{ at, text: line(1000) }]);
+    expect(data).not.toHaveProperty('rollovers_incomplete');
+    expect(later).toBe(9);
+  });
+
+  it('stops after 1000 entries of 1001, and says that rollovers may be missing', async () => {
+    const { data, later } = await readPaged(longActivity(1001));
+    expect(data.rollovers).toEqual([{ at, text: line(1000) }]);
+    expect(data.rollovers_incomplete).toBe(true);
+    expect(later).toBe(9);
+  });
+
+  it.each([429, 503])('answers the issue with the rollovers it has when a later page is a %i', async (status) => {
+    const { data, later } = await readPaged([
+      [activity('cycle_rollover', line(1))],
+      [activity('cycle_rollover', line(2))],
+      { status, body: {} },
+      [activity('cycle_rollover', line(4))],
+    ]);
+    expect(data.key).toBe('WEB-42');
+    expect(data.rollovers).toEqual([
+      { at, text: line(1) },
+      { at, text: line(2) },
+    ]);
+    expect(data.rollovers_incomplete).toBe(true);
+    expect(later).toBe(2);
   });
 
   it('shows the relations of an issue as the issue reads them, without ids it can not use', async () => {

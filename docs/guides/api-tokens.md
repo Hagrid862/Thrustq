@@ -51,7 +51,7 @@ Every token expires: 1 to 365 days (the page offers 7, 30, 90 and 365; there is 
 | --- | --- |
 | `401 unauthorized` | A malformed, unknown, revoked or expired token, and any bearer value that does not start with `tq_pat_`. One body for all of them, the same as for the cookie, so a caller can't tell which. A bearer header never falls back to the cookie. |
 | `403 forbidden` | The route is not open to tokens ("This route needs a browser session, not an API token"; nothing is looked up), or the token is `read` and the route needs `read_write` ("This API token can only read"). |
-| `429 rate_limited` | Too many failed lookups: 30 in 5 minutes per client address, 10 in 5 minutes for the same presented value. `Retry-After` says when. Only failures count; a working token is never slowed down by them. A working token still has the [request and write limits](api.md#limits). |
+| `429 rate_limited` | Too many failed lookups: 30 in 5 minutes per client address, 10 in 5 minutes for the same presented value. `Retry-After` says when. Only failures count; a working token is never slowed down by them. Separately, more than 600 requests a minute from one person, with all tokens and the web app together ([API limits](api.md#limits)). |
 
 A token request needs no `Origin` (curl, Node and MCP clients send none). A foreign `Origin` on a `POST`, `PUT`, `PATCH` or `DELETE` is `403` before anything is looked up: tokens are not for browser pages, and the API has no CORS. The web app itself never sends an `Authorization` header.
 

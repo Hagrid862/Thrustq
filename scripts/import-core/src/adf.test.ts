@@ -364,7 +364,8 @@ describe('Markdown that has to be valid whatever the text', () => {
     const lines = adfToMarkdown(doc({ type: 'table', content: rows })).markdown.split('\n');
     expect(lines).toHaveLength(200_002);
     expect([lines[0], lines[1], lines[2], lines[100_002]]).toEqual(['| | |', '| --- | --- |', '| | |', '| b | c |']);
-  });
+    // About 2.5 s on a CI runner: the default of 5 s leaves too little room on a loaded one.
+  }, 20_000);
 
   it('reads a node it does not know that holds 200,000 blocks', () => {
     // Rules, the cheapest block there is: the count is what is tested.

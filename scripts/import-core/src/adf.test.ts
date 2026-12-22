@@ -246,7 +246,7 @@ describe('Markdown that has to be valid whatever the text', () => {
     const group = [text('a.', strong), text('b.', strong, { type: 'em' }), text('c')];
     const content = Array.from({ length: 24_000 }, () => group).flat();
     const started = performance.now();
-    expect(paragraph(...content)).toBe('a.b.c'.repeat(24_000));
+    expect(adfToMarkdown(doc({ type: 'paragraph', content })).markdown).toBe('a.b.c'.repeat(24_000));
     // 72,000 pieces take about 10 s when each dropped span copies the run.
     expect(performance.now() - started).toBeLessThan(3000);
   });
@@ -279,7 +279,9 @@ describe('Markdown that has to be valid whatever the text', () => {
     timed(() => paragraph(text('www.a['.repeat(16_000))), 1000);
     // 9 s while each `!` copied the line.
     const link = text('b', { type: 'link', attrs: { href: 'https://x.test/' } });
-    timed(() => paragraph(...Array.from({ length: 64_000 }, () => [text('a!'), link]).flat()), 2500);
+    // Not through `paragraph`: that many arguments overflow the stack.
+    const content = Array.from({ length: 64_000 }, () => [text('a!'), link]).flat();
+    timed(() => adfToMarkdown(doc({ type: 'paragraph', content })), 2500);
     // 9 s while the spaces were read again from each of them.
     const cell = { type: 'tableCell', content: [{ type: 'paragraph', content: [text(`a${' '.repeat(96_000)}b`)] }] };
     timed(() => adfToMarkdown(doc({ type: 'table', content: [{ type: 'tableRow', content: [cell] }] })), 1000);

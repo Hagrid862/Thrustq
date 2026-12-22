@@ -30,6 +30,15 @@ export function useCommandMenu(): Pick<CommandMenuControls, 'open' | 'close'> {
 }
 
 /**
+ * Opens the menu at its first level, for a button (phone web's search button in the header, #447). `null` without a
+ * provider around it.
+ */
+export function useOpenCommandMenu(): (() => void) | null {
+  const open = useContext(CommandMenuContext)?.open;
+  return useMemo(() => (open ? () => open() : null), [open]);
+}
+
+/**
  * Opens the menu inside the "Search issues" step, as `/` does: for a button that has no keyboard to press `/` (the
  * sidebar's "Search issues…" row, on phones too). `null` until the search is ready, and without a provider around it.
  */

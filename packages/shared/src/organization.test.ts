@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameSchema, projectPrefixSchema, workspaceSlugSchema } from './organization.js';
+import { nameSchema, projectPrefixSchema, RESERVED_WORKSPACE_SLUGS, workspaceSlugSchema } from './organization.js';
 
 describe('nameSchema', () => {
   it('trims, and counts the length after trimming', () => {
@@ -36,7 +36,8 @@ describe('workspaceSlugSchema', () => {
     }
   });
 
-  it('refuses the slugs the web app uses for itself', () => {
-    for (const slug of ['api', 'dev', 'sign-in']) expect(workspaceSlugSchema.safeParse(slug).success).toBe(false);
+  it.each(['api', 'dev', 'invite', 'sign-in', 'unsubscribe', '_next'])('refuses %s, which the web app uses', (slug) => {
+    expect(RESERVED_WORKSPACE_SLUGS).toContain(slug);
+    expect(workspaceSlugSchema.safeParse(slug).success).toBe(false);
   });
 });

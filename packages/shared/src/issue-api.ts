@@ -151,6 +151,17 @@ export const activityMovedSchema = z.object({
   to: z.string().nullable(),
 });
 
+/** A cycle as a `cycle_rollover` entry names it. */
+export const activityCycleSchema = z.object({ number: z.int(), name: z.string().nullable() });
+
+export const activityRolloverSchema = z.object({
+  /** `null` for a cycle the caller can't see (the issue has since moved to another team), or one that is gone. */
+  from: activityCycleSchema.nullable(),
+  to: activityCycleSchema.nullable(),
+  /** The line the web app shows: "Moved to Cycle 5 (rollover)". */
+  text: z.string(),
+});
+
 export const activityEntrySchema = z.object({
   id: z.uuid(),
   kind: activityEventKindSchema,
@@ -160,6 +171,8 @@ export const activityEntrySchema = z.object({
   comment_id: z.uuid().nullable(),
   /** Only for `moved`. */
   moved: activityMovedSchema.nullable(),
+  /** Only for `cycle_rollover`. A missing key reads as `null`, so a newer MCP server still reads an older API. */
+  rollover: activityRolloverSchema.nullable().default(null),
   created_at: timestampSchema,
 });
 export type ActivityEntry = z.infer<typeof activityEntrySchema>;

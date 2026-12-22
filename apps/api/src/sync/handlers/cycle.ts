@@ -5,7 +5,7 @@ import { cycle, team } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import type { MutationHandler } from '../mutation.js';
 import { lockVisibleTeam } from './checks.js';
-import { layoutCycles, removeEmptyUpcomingCycles } from './cycle-layout.js';
+import { keepCyclesLaidOut, layoutCycles, removeEmptyUpcomingCycles } from './cycle-layout.js';
 
 // The cycle mutations (docs/product/cycles.md, data-model.md "Named mutations": owners only, online).
 
@@ -14,8 +14,9 @@ import { layoutCycles, removeEmptyUpcomingCycles } from './cycle-layout.js';
  * value, and setting everything to what it is, is a no-op that writes nothing (decision 15). Otherwise the settings and
  * `cycle_settings_by` are written, then:
  *
- * - cycles on (turned on now, or on and changed): `layoutCycles`. Turning on creates the current cycle and the next
- *   two; a new length or start day applies from the next cycle that has not started.
+ * - cycles turned on: `layoutCycles`, which creates the current cycle and the next two.
+ * - on and changed: `keepCyclesLaidOut`. A new length or start day applies from the next cycle that has not started; on a
+ *   day between two cycles the planned ones keep their dates and only missing ones are added.
  * - cycles turned off: `removeEmptyUpcomingCycles`. The current and past cycles, and upcoming ones with issues, stay.
  * - settings changed while cycles are off: stored for when they are turned on.
  *
@@ -46,7 +47,8 @@ export const teamSetCycleSettings: MutationHandler<'team.set_cycle_settings'> = 
 
   const today = utcDate(now);
   if (next.cyclesEnabled) {
-    await layoutCycles(
+    const layout = current.cyclesEnabled ? keepCyclesLaidOut : layoutCycles;
+    await layout(
       tx,
       { workspaceId: actor.workspaceId, teamId: args.team_id },
       { lengthWeeks: next.cycleLengthWeeks, startWeekday: next.cycleStartWeekday },

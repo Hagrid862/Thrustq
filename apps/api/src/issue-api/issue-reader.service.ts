@@ -4,6 +4,8 @@ import {
   type ActivityPage,
   type Comment,
   type CommentPage,
+  cycleLabel,
+  cycleRolloverText,
   fold,
   ISSUE_API_PAGE_DEFAULT,
   ISSUE_API_RELATIONS_MAX,
@@ -459,6 +461,7 @@ export class IssueReader {
                 projectVisibleTo(userId, activityEventRef.projectId),
               ),
             );
+    const cycles = await rolloverCycles(tx, userId, page);
     const people = await personRefs(
       tx,
       found.workspaceId,
@@ -477,6 +480,7 @@ export class IssueReader {
         data: row.data,
         comment_id: row.commentId,
         moved: row.kind === 'moved' ? { from: side('from'), to: side('to') } : null,
+        rollover: row.kind === 'cycle_rollover' ? rolloverOf(row.data, cycles) : null,
         created_at: row.createdAt.toISOString(),
       };
     });
@@ -489,6 +493,32 @@ export class IssueReader {
           : null,
     };
   }
+}
+
+type CycleNames = ReadonlyMap<unknown, { number: number; name: string | null }>;
+
+/** The cycles the `cycle_rollover` entries of a page name, each only when the caller sees its team, as the pull sends them. */
+async function rolloverCycles(
+  tx: Transaction,
+  userId: string,
+  entries: readonly { kind: string; data: Record<string, unknown> }[],
+): Promise<CycleNames> {
+  const ids = entries
+    .filter((entry) => entry.kind === 'cycle_rollover')
+    .flatMap((entry) => [entry.data.from, entry.data.to])
+    .filter((id): id is string => typeof id === 'string');
+  if (ids.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: cycle.id, number: cycle.number, name: cycle.name })
+    .from(cycle)
+    .where(and(isAnyUuid(cycle.id, ids), teamVisibleTo(userId, cycle.teamId)));
+  return new Map(rows.map(({ id, ...named }) => [id, named]));
+}
+
+function rolloverOf(data: Record<string, unknown>, cycles: CycleNames): ActivityEntry['rollover'] {
+  const to = cycles.get(data.to) ?? null;
+  const line = cycleRolloverText(to && cycleLabel(to));
+  return { from: cycles.get(data.from) ?? null, to, text: line.charAt(0).toUpperCase() + line.slice(1) };
 }
 
 const otherIssue = alias(issue, 'other_issue');

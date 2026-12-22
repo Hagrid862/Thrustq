@@ -24,6 +24,8 @@ Only an owner changes them, and only while online (`team.set_cycle_settings`). A
 | New start day | Same rule. The next cycle that has not started begins on the first new start day after the running cycle ends, so a change can leave a few days between two cycles that belong to none. |
 | Turn off | Cycles that have not started and have no issue are removed. Everything else stays and stays readable. The length and the start day stay stored for the next time. |
 
+**On a day between two cycles** (see open point 1) a change of the length or the start day does what the job does on such a day: the planned cycles keep their dates and no cycle is made for that day; only missing upcoming cycles are added at the end, with the new settings ([#504](https://github.com/Hagrid862/Thrustq/issues/504)). The cycles already planned after the next one take the new settings when the next one starts. Turning cycles on is not affected: it always gives a current cycle (the "Turn on" row).
+
 A cycle that has started is never changed by the settings, only by renaming it (`cycle.rename`, owners, online; `name: null` removes the name, an empty string is refused).
 
 ## Who sees cycles
@@ -34,7 +36,7 @@ Cycle rows are **team data**, delivered like the team itself ([sync scopes](../a
 
 Decided in the first issue so that work could go on; Nikodem can change any of them:
 
-1. A change of the start day can leave **days between two cycles** that belong to no cycle. The alternative is to shorten or stretch the running cycle, which would change dates people already planned by.
+1. A change of the start day can leave **days between two cycles** that belong to no cycle. The alternative is to shorten or stretch the running cycle, which would change dates people already planned by. A settings change made on such a day does not move the planned cycles ([#504](https://github.com/Hagrid862/Thrustq/issues/504)), so the next cycle keeps its old length and start day; the alternative is to give the planned cycles new dates from their new start days, still without making a cycle for that day.
 2. With no cycle running, the new current cycle starts on the **latest start day** on or before today, not on a fixed grid of cycles from the first one. A team that turns cycles on on a Friday with Monday starts opens a cycle that began four days ago.
 3. **Turning off keeps the current cycle**, not only the past ones: it is running, and its issues still belong to it.
 4. A new cycle takes **the highest existing number plus one**. A cycle that was removed before it started (turning off) leaves no trace, so its number can be used again by the next one. A cycle that started is never removed, so a number that was ever shown to a person as a running or past cycle stays with it.

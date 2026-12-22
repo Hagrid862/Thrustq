@@ -34,8 +34,8 @@ type BreadcrumbProps = {
  * It is the page's `h1`: the team links to its list, the project is the page itself. The lock is decorative; the
  * sidebar reads "private" the same way.
  *
- * One flex row inside the `h1`, so on a narrow header the names shorten (each with an ellipsis) and the lock and the
- * progress keep their place: the `h1`'s own `truncate` would cut the end of the line, which is the progress.
+ * One flex row inside the `h1`, so on a narrow header the names shorten (each with an ellipsis, the team's first: the
+ * project is the page) and the lock and the progress keep their place: the `h1`'s own `truncate` would cut the end of the line, which is the progress.
  */
 export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps) {
   return (
@@ -44,7 +44,7 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
         <>
           <Link
             href={routes.team(workspace, team.id)}
-            className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+            className="min-w-24 shrink-9999 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
           >
             {team.name}
           </Link>

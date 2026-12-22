@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocalDatabase } from '../lib/local-db';
 import { ANA, useFreshIndexedDb, WORKSPACE } from '../lib/local-db/testing';
+import { safeReportError } from '../lib/report-error';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows } from '../lib/store/issue-fixture';
 import { Store } from '../lib/store/store';
@@ -18,6 +19,7 @@ import { fakeServer } from '../lib/sync/testing';
 import { clearToasts } from '../lib/toast';
 import { IssueView } from './issue-view';
 
+vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ workspace: 'acme' }), useRouter: () => ({ push: vi.fn() }) }));
 
 let engines: SyncEngine[] = [];
@@ -196,6 +198,7 @@ describe('Comments on the sync engine', () => {
     await waitFor(() => expect(composer().value).toBe('Not saved\n\nTyped since'));
     expect(storedDraft()).toBe('Not saved\n\nTyped since');
     expect(screen.queryByRole('article')).toBeNull();
+    expect(safeReportError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Quota exceeded' }));
     // Not a post the next page would judge as refused: the draft has the text already.
     expect(Object.keys(window.localStorage).filter((key) => key.startsWith('thrustq:comment-pending:'))).toEqual([]);
   });

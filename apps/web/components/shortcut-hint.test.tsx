@@ -8,6 +8,7 @@ describe('ShortcutHint', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    setSingleKeyShortcuts(true);
   });
 
   it('is not there for a single-key shortcut that is off', () => {
@@ -15,7 +16,6 @@ describe('ShortcutHint', () => {
     expect(container.querySelector('[data-shortcut-hint]')).not.toBeNull();
     act(() => setSingleKeyShortcuts(false));
     expect(container.innerHTML).toBe('');
-    act(() => setSingleKeyShortcuts(true));
   });
 
   it('is decorative, and drawn by a pseudo-element so it is not text content', () => {

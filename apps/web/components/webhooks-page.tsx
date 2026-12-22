@@ -190,7 +190,7 @@ function WebhookList({
     );
   }
   return (
-    <ul aria-label="Webhooks" onFocus={rows.onFocus} onBlur={rows.onBlur} className="m-0 flex list-none flex-col p-0">
+    <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
       {state.webhooks.map((webhook) => (
         <WebhookItem
           key={webhook.id}

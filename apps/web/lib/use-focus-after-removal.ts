@@ -8,8 +8,12 @@ import { hasMovedAway, restoreLostFocus } from './focus';
  * For a list whose rows can be removed (members, invitations, tokens, webhooks): when the row the person was on goes,
  * focus moves to the next row's first control, or to the list's heading (else the page's content) when there is none.
  *
- * Give each row `data-row={id}`, the list `onFocus` and `onBlur`, and the heading above it `headingRef` with `tabIndex={-1}`.
+ * Give each row `data-row={id}`, the list `onFocus`, and the heading above it `headingRef` with `tabIndex={-1}`.
  * `ids` are the rows in order, `null` while they aren't known.
+ *
+ * Give the list `onBlur` too where a row can go without the person acting on it (someone else removes it). Not where a
+ * row goes only through its own dialog: that dialog is a portal whose blurs bubble to the list, so wrapping `Tab` in it
+ * would read as leaving.
  */
 export function useFocusAfterRemoval<Heading extends HTMLElement = HTMLHeadingElement>(ids: readonly string[] | null) {
   const headingRef = useRef<Heading>(null);

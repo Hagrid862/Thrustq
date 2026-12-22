@@ -398,7 +398,7 @@ function TokenList({
             </th>
           </tr>
         </thead>
-        <tbody onFocus={rows.onFocus} onBlur={rows.onBlur}>
+        <tbody onFocus={rows.onFocus}>
           {state.tokens.map((token) => (
             <TokenRow key={token.id} token={token} onRevoked={() => onRevoked(token.id)} />
           ))}

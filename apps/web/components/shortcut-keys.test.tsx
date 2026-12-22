@@ -11,6 +11,7 @@ describe('ShortcutKeys', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    setSingleKeyShortcuts(true);
   });
 
   it('writes Ctrl outside Apple platforms and says the key names', () => {
@@ -34,7 +35,6 @@ describe('ShortcutKeys', () => {
     expect(container.innerHTML).toBe('');
     render(<ShortcutKeys shortcut="toggle-sidebar" />);
     expect(screen.getByText('Ctrl \\')).toBeDefined();
-    act(() => setSingleKeyShortcuts(true));
   });
 
   it('takes only shortcuts of the registry', () => {

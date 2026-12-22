@@ -51,6 +51,7 @@ describe('CreateIssueDialog', () => {
     cleanup();
     clearToasts();
     vi.clearAllMocks();
+    setSingleKeyShortcuts(true);
   });
 
   it('names the Priority, Assignee and Labels chips from their visible label, with the shortcut hint outside the text (Label in Name)', async () => {
@@ -261,7 +262,6 @@ describe('CreateIssueDialog', () => {
     await user.keyboard('pal');
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(chip(/^Priority:/).getAttribute('aria-keyshortcuts')).toBeNull();
-    setSingleKeyShortcuts(true);
   });
 
   it('opens the project picker with Tab from the collapsed title; Esc returns focus to the chip', async () => {

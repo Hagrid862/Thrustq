@@ -83,6 +83,7 @@ describe('Sidebar', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    setSingleKeyShortcuts(true);
   });
 
   it('is the navigation landmark with the frame of the sidebar, named by the workspace', () => {
@@ -544,7 +545,16 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Settings', 'Webhooks', 'Profile', 'Notifications', 'API tokens', 'Keyboard shortcuts', 'Sign out']);
+      ).toEqual([
+        'Members',
+        'Settings',
+        'Webhooks',
+        'Profile',
+        'Notifications',
+        'API tokens',
+        'Keyboard shortcuts',
+        'Sign out',
+      ]);
     });
 
     it('opens the webhooks page for an owner', async () => {

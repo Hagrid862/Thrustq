@@ -540,6 +540,22 @@ describe('WebhooksPage', () => {
       await waitFor(() => expect(document.activeElement?.closest('li')?.getAttribute('data-row')).toBe(second.id));
     });
 
+    it('still puts focus on the next webhook when Tab wrapped inside the dialog before confirming', async () => {
+      const second = webhook({ id: '0193f300-0000-7000-8000-000000000002', url: URL_B });
+      const { user } = setup({ webhooks: [webhook(), second] });
+      await user.click(await screen.findByRole('button', { name: `Delete ${URL_A}` }));
+      const box = await screen.findByRole('alertdialog');
+      await waitFor(() => expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Cancel' })));
+      // Back from the first button: past the dialog's focus guard and round to the last.
+      await user.tab({ shift: true });
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Delete webhook' })),
+      );
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+      await waitFor(() => expect(document.activeElement?.closest('li')?.getAttribute('data-row')).toBe(second.id));
+    });
+
     it('keeps the webhook and the dialog when the server fails', async () => {
       const { user } = setup({ webhooks: [webhook()] });
       await user.click(await screen.findByRole('button', { name: `Delete ${URL_A}` }));

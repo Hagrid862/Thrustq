@@ -101,7 +101,10 @@ function Controlled() {
 }
 
 describe('DropdownMenu', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    setSingleKeyShortcuts(true);
+  });
 
   it('has a menu button trigger and opens a named menu of menu items', async () => {
     const { user, trigger } = renderDropdown();

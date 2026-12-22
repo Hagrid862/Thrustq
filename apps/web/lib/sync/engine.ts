@@ -42,9 +42,11 @@ import {
   enqueueMutation,
   forgetDraft,
   forgetMutations,
+  forgetUsedDraft,
   getResultMark,
   getSyncState,
   journalDraft,
+  journaledDraft,
   journalMutation,
   type LocalDatabase,
   type PullChanges,
@@ -59,6 +61,8 @@ import {
   removeMutations,
   resetConfirmedCopy,
   type SyncState,
+  spendDraft,
+  type UsedDraft,
   uuid7,
 } from '../local-db';
 import { safeReportError } from '../report-error';
@@ -383,6 +387,8 @@ export class SyncEngine {
    * the same text, no change.
    */
   async editDraft(issueId: string, text: string): Promise<void> {
+    // A closed engine writes nothing, as in `mutate`: after a sign-out no text may be left in `localStorage`.
+    if (this.closed) return;
     const draft = this.draftStore.get(issueId);
     if (!draft || draft.text === text) return;
     const next: DescriptionDraft = { ...draft, text, source: 'edited', updated_at: new Date().toISOString() };
@@ -404,20 +410,31 @@ export class SyncEngine {
   /**
    * Use mine: queues the draft's text as a new `issue.set_description` against `baseVersion` (the version the person
    * has seen), and deletes the draft in the same local transaction, so a reload finds the text in the queue or in the
-   * draft, never in neither. A refusal again makes a new draft. Returns `null` when there is no draft.
+   * draft, never in neither. A refusal again makes a new draft. Returns `null` when there is no draft, or when another
+   * tab has newer text on its way to the database: that text is shown, and nothing is sent. Newer text already stored
+   * is not deleted either (`spendDraft`).
    */
   async sendDraft(issueId: string, baseVersion: number): Promise<MutationHandle | null> {
     const draft = this.draftStore.get(issueId);
     if (!draft) return null;
+    // Read synchronously: the page changes before the first `await`, and a reload from then on keeps the send.
+    const coming = journaledDraft(this.db.name, issueId);
+    if (coming && coming.updated_at > draft.updated_at && coming.text !== draft.text) {
+      this.draftStore.set(coming);
+      return null;
+    }
     this.draftStore.remove([issueId]);
     try {
       return await this.mutate(
         'issue.set_description',
         { issue_id: issueId, description: draft.text, base_version: baseVersion },
-        { consumeDraft: issueId },
+        { consumeDraft: { issue_id: issueId, text: draft.text, updated_at: draft.updated_at } },
       );
     } catch (error) {
       this.draftStore.set(draft);
+      // Another tab may have queued the save from its copy, which takes the row (`writeFailed` takes the save back).
+      // `add` puts it back and leaves a row that is there.
+      if (!this.closed && !this.databaseDeleted) await this.db.drafts.add(draft).catch(() => {});
       throw error;
     }
   }
@@ -481,7 +498,7 @@ export class SyncEngine {
   async mutate<N extends MutationName>(
     name: N,
     args: MutationArgs<N>,
-    options: { consumeDraft?: string } = {},
+    options: { consumeDraft?: UsedDraft } = {},
   ): Promise<MutationHandle> {
     if (this.closed) throw new Error('The sync engine is closed');
     const definition: MutationDefinition | undefined = mutationRegistry.get(name);
@@ -503,6 +520,7 @@ export class SyncEngine {
     this.waiters.set(mutationId, waiter);
     const { consumeDraft } = options;
     this.journal({ mutation_id: mutationId, name, args: parsed }, consumeDraft);
+    let newer: DescriptionDraft | undefined;
 
     try {
       if (consumeDraft === undefined) {
@@ -511,7 +529,7 @@ export class SyncEngine {
         const { db } = this;
         await db.transaction('rw', db.queue, db.drafts, async () => {
           await enqueueMutation(db, { mutation_id: mutationId, name, args: parsed });
-          await db.drafts.delete(consumeDraft);
+          newer = await spendDraft(db, consumeDraft);
         });
       }
     } catch (error) {
@@ -523,7 +541,9 @@ export class SyncEngine {
       throw error;
     }
     this.written([mutationId]);
-    if (consumeDraft !== undefined) forgetDraft(this.db.name, consumeDraft);
+    if (newer) this.draftStore.set(newer);
+    // Only the copy of the text that was used: another tab may have typed since.
+    else if (consumeDraft !== undefined) forgetUsedDraft(this.db.name, consumeDraft);
     const enqueuedAt = ++this.epoch;
     waiter.enqueuedAt = enqueuedAt;
     if (local) local.enqueuedAt = enqueuedAt;
@@ -607,7 +627,7 @@ export class SyncEngine {
   }
 
   /** The synchronous copy of a mutation, until the queue has it (#566). Before the first `await` of the caller. */
-  private journal(envelope: MutationEnvelope, consumeDraft?: string): void {
+  private journal(envelope: MutationEnvelope, consumeDraft?: UsedDraft): void {
     this.writing.add(envelope.mutation_id);
     if (!this.databaseDeleted) journalMutation(this.db.name, envelope, consumeDraft);
   }
@@ -619,17 +639,24 @@ export class SyncEngine {
   }
 
   /**
-   * The queue write failed and the caller tells the person, so the copies go too: nothing comes back after that. On a
-   * closed engine nobody is told, so they stay for the next page.
+   * The queue write failed and the caller tells the person, so the copies go too, and so does an entry another tab
+   * made from one meanwhile: nothing is sent after that. On a closed engine nobody is told, so they stay for the next
+   * page.
    */
   private writeFailed(mutationIds: readonly string[]): void {
-    if (!this.closed) this.written(mutationIds);
+    if (this.closed) return;
+    this.written(mutationIds);
+    // Made after the other tab's transaction, so it runs after it and before that tab reads the queue to push.
+    if (!this.databaseDeleted) void removeMutations(this.db, mutationIds).catch(safeReportError);
   }
 
   /** Never fails the caller: what can't be moved stays where it is for the next time. */
   private async recoverLeftBehind(): Promise<void> {
     try {
-      await recoverJournal(this.db, this.writing);
+      const { written, used } = await recoverJournal(this.db, this.writing);
+      // The page shows the drafts from memory: without this "use mine" would send the text from before.
+      for (const draft of written) this.draftStore.set(draft);
+      this.draftStore.remove(used);
     } catch (error) {
       safeReportError(error);
     }

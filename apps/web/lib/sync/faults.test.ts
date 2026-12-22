@@ -13,11 +13,14 @@ import type { PullRequest, PushRequest } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deleteAllLocalDatabases,
+  forgetMutations,
   getSyncState,
+  journalMutation,
   type LocalDatabase,
   openLocalDatabase,
   readQueue,
   recordPushResults,
+  recoverJournal,
   uuid7,
 } from '../local-db';
 import { ANA, id, memoryStorage, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
@@ -677,6 +680,191 @@ describe('fault injection on the web sync engine', () => {
       await settle(reopened, network, server);
       expect(reopened.store.row('issue', ISSUE)?.description).toBe('Mine');
       await expectConverged(reopened, server, 'after using mine');
+    });
+  });
+
+  describe('what a page left, in a tab that stayed open (#566 review)', () => {
+    async function draftedTab(issueId: string = ISSUE): Promise<Tab> {
+      const tab = await syncedTab();
+      await tab.engine.mutate('issue.set_description', { issue_id: issueId, description: 'Mine', base_version: 0 });
+      server.edit('issue.set_description', { issue_id: issueId, description: 'Ben was first', base_version: 0 });
+      await settle(tab, network, server);
+      expect(tab.engine.getDraft(issueId)?.text).toBe('Mine');
+      return tab;
+    }
+
+    /** The draft write of this tab alone never gets through; the rest of the database works. */
+    const loseDraftWrite = (tab: Tab) =>
+      vi.spyOn(tab.db.drafts, 'put').mockImplementationOnce((() => new Promise<never>(() => {})) as never);
+
+    /** A closed tab typed more into the draft the other tab still shows. */
+    async function typedInAClosedTab(): Promise<Tab> {
+      const closing = await draftedTab();
+      const other = await openTab(network);
+      // A later millisecond than the draft the other tab read.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      loseWrites(closing);
+      void closing.engine.editDraft(ISSUE, 'Mine, and more');
+      closeTab(closing);
+      return other;
+    }
+
+    it('shows the newer draft text there, and "use mine" sends that', async () => {
+      const other = await typedInAClosedTab();
+      await other.engine.push();
+      expect(other.engine.getDraft(ISSUE)?.text).toBe('Mine, and more');
+      await other.engine.sendDraft(ISSUE, 1);
+      await settle(other, network, server);
+      expect(other.store.row('issue', ISSUE)?.description).toBe('Mine, and more');
+    });
+
+    it('does not send an older text than it has when "use mine" comes first: it shows the newer one', async () => {
+      const other = await typedInAClosedTab();
+      expect(await other.engine.sendDraft(ISSUE, 1)).toBeNull();
+      expect(await readQueue(other.db), 'nothing the person has not seen').toEqual([]);
+      expect(other.engine.getDraft(ISSUE)?.text).toBe('Mine, and more');
+      await other.engine.sendDraft(ISSUE, 1);
+      await settle(other, network, server);
+      expect(other.store.row('issue', ISSUE)?.description).toBe('Mine, and more');
+    });
+
+    it('never deletes unsent a newer text another tab has stored', async () => {
+      const typing = await draftedTab();
+      const other = await openTab(network);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await typing.engine.editDraft(ISSUE, 'Mine, and more');
+
+      // This page never saw the newer text and asks to use what it shows.
+      await other.engine.sendDraft(ISSUE, 1);
+      await settle(other, network, server);
+      expect(await other.db.drafts.get(ISSUE)).toMatchObject({ text: 'Mine, and more' });
+      expect(other.engine.getDraft(ISSUE)?.text).toBe('Mine, and more');
+    });
+
+    it('nor when the closed tab\'s "use mine" is recovered after a newer text was stored', async () => {
+      const closing = await draftedTab();
+      const typing = await openTab(network);
+      loseWrites(closing);
+      void closing.engine.sendDraft(ISSUE, 1);
+      closeTab(closing);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await typing.engine.editDraft(ISSUE, 'Mine, and more');
+
+      await typing.engine.push();
+      expect(await typing.db.drafts.get(ISSUE)).toMatchObject({ text: 'Mine, and more' });
+      expect(typing.engine.getDraft(ISSUE)?.text).toBe('Mine, and more');
+    });
+
+    it('drops the draft there once the closed tab used it', async () => {
+      const closing = await draftedTab();
+      const other = await openTab(network);
+      loseWrites(closing);
+      void closing.engine.sendDraft(ISSUE, 1);
+      closeTab(closing);
+
+      await other.engine.push();
+      expect(other.engine.getDraft(ISSUE)).toBeUndefined();
+      await settle(other, network, server);
+      expect(other.store.row('issue', ISSUE)?.description).toBe('Mine');
+    });
+
+    it('does not send what a tab reported as not saved, though another tab had already queued it', async () => {
+      const failing = await syncedTab();
+      const other = await openTab(network);
+      let fail = () => {};
+      vi.spyOn(failing.db.queue, 'add').mockImplementationOnce(
+        (() =>
+          new Promise((_, reject) => {
+            fail = () => reject(new Error('Quota exceeded'));
+          })) as never,
+      );
+      const write = expect(
+        failing.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' }),
+      ).rejects.toThrow('Quota');
+      await recoverJournal(other.db);
+      fail();
+      await write;
+
+      await vi.waitFor(async () => expect(await readQueue(other.db)).toEqual([]));
+      await settle(other, network, server);
+      expect(server.runs.size).toBe(0);
+    });
+
+    it('keeps the draft when a "use mine" another tab had queued is reported as not saved', async () => {
+      const failing = await draftedTab();
+      const other = await openTab(network);
+      let fail = () => {};
+      vi.spyOn(failing.db, 'transaction').mockImplementationOnce(
+        (() =>
+          new Promise((_, reject) => {
+            fail = () => reject(new Error('Quota exceeded'));
+          })) as never,
+      );
+      const write = expect(failing.engine.sendDraft(ISSUE, 1)).rejects.toThrow('Quota');
+      await recoverJournal(other.db);
+      fail();
+      await write;
+
+      await vi.waitFor(async () => expect(await readQueue(other.db)).toEqual([]));
+      expect(await other.db.drafts.get(ISSUE)).toMatchObject({ text: 'Mine' });
+    });
+
+    it('does not queue what was given up while it was being recovered', async () => {
+      const tab = await syncedTab();
+      const mutationId = uuid7();
+      journalMutation(tab.db.name, { mutation_id: mutationId, name: 'issue.set_title', args: {} });
+      const recovery = recoverJournal(tab.db);
+      forgetMutations(tab.db.name, [mutationId]);
+      await recovery;
+      expect(await readQueue(tab.db)).toEqual([]);
+    });
+
+    it('writes no draft text beside the database once its engine is closed', async () => {
+      const tab = await draftedTab();
+      tab.engine.close();
+      tab.db.close();
+      await tab.engine.editDraft(ISSUE, 'Handed over as the page was torn down').catch(() => {});
+      expect(localStorage.length).toBe(0);
+    });
+
+    it('leaves a write of its own that is still in flight alone', async () => {
+      const tab = await syncedTab();
+      vi.spyOn(tab.db.queue, 'add').mockImplementationOnce((() => new Promise<never>(() => {})) as never);
+      void tab.engine.mutate('issue.set_status', { issue_id: ISSUE, status: 'done' });
+      expect(await tab.engine.push()).toMatchObject({ status: 'idle' });
+      expect(server.runs.size).toBe(0);
+      expect(localStorage.length, 'the copy stays until the write is through').toBe(1);
+    });
+
+    it('removes the copy of a draft the person discards', async () => {
+      const tab = await draftedTab();
+      loseDraftWrite(tab);
+      void tab.engine.editDraft(ISSUE, 'Never mind');
+      await tab.engine.discardDraft(ISSUE);
+      expect(localStorage.length).toBe(0);
+    });
+
+    it('removes the copy of a draft with the access to its issue', async () => {
+      const tab = await draftedTab(SECRET);
+      loseDraftWrite(tab);
+      void tab.engine.editDraft(SECRET, 'About the hidden issue');
+      server.setVisible(SEC, false);
+      await tab.engine.pull();
+      expect(tab.engine.getDraft(SECRET)).toBeUndefined();
+      expect(localStorage.length).toBe(0);
+    });
+
+    it('does not bring back a draft that is gone', async () => {
+      const closing = await draftedTab();
+      loseDraftWrite(closing);
+      void closing.engine.editDraft(ISSUE, 'Typed, then used in another tab');
+      await closing.db.drafts.delete(ISSUE);
+      closeTab(closing);
+
+      const reopened = await openTab(network);
+      expect(reopened.engine.getDraft(ISSUE)).toBeUndefined();
+      expect(await reopened.db.drafts.count()).toBe(0);
+      expect(localStorage.length).toBe(0);
     });
   });
 

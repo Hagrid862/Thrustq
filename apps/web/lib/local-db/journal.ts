@@ -8,13 +8,14 @@
  * Best effort: with storage blocked or full nothing is kept and the write is as safe as IndexedDB alone.
  */
 import type { MutationEnvelope } from '@thrustq/shared';
+import { spendDraft, type UsedDraft } from './drafts';
 import { enqueueMutation } from './queue';
 import type { DescriptionDraft, LocalDatabase } from './schema';
 
 const PREFIX = 'thrustq-journal/';
 
 /** A queued mutation the database may not have. `at` and `order` keep the order the person made them in. */
-type MutationRecord = { at: number; order: number; envelope: MutationEnvelope; consumeDraft?: string };
+type MutationRecord = { at: number; order: number; envelope: MutationEnvelope; consumeDraft?: UsedDraft };
 
 let order = 0;
 
@@ -76,8 +77,8 @@ function toDraft(value: string): DescriptionDraft | null {
   return typeof draft.updated_at === 'string' ? (draft as DescriptionDraft) : null;
 }
 
-/** Keeps a mutation until `forgetMutations`. `consumeDraft`: the draft the same write deletes. */
-export function journalMutation(database: string, envelope: MutationEnvelope, consumeDraft?: string): void {
+/** Keeps a mutation until `forgetMutations`. `consumeDraft`: the draft the same write uses up (`spendDraft`). */
+export function journalMutation(database: string, envelope: MutationEnvelope, consumeDraft?: UsedDraft): void {
   const record: MutationRecord = { at: Date.now(), order: order++, envelope, consumeDraft };
   write(mutationKey(database, envelope.mutation_id), record);
 }
@@ -105,6 +106,18 @@ export function forgetDraft(database: string, issueId: string, stored?: Descript
   remove(key);
 }
 
+/** Removes a draft's copy unless it holds a later text than the one a save used. */
+export function forgetUsedDraft(database: string, used: UsedDraft): void {
+  const coming = journaledDraft(database, used.issue_id);
+  if (!coming || coming.updated_at <= used.updated_at) remove(draftKey(database, used.issue_id));
+}
+
+/** The draft text still on its way into the database, if any. */
+export function journaledDraft(database: string, issueId: string): DescriptionDraft | undefined {
+  const kept = entries(draftKey(database, issueId)).find(({ key }) => key === draftKey(database, issueId));
+  return (kept && toDraft(kept.value)) ?? undefined;
+}
+
 /** The `mutation_id`s kept for a database: what `countUnsentChanges` adds to the queue. */
 export function journaledMutationIds(database: string): string[] {
   return entries(`${PREFIX}${database}/mutation/`).flatMap(
@@ -120,19 +133,34 @@ export function clearJournals(keep?: (database: string) => boolean): void {
   }
 }
 
+/** What `recoverJournal` changed in the drafts, for a page that already shows them. */
+export type RecoveredDrafts = {
+  /** Drafts that hold a newer text than before. */
+  written: DescriptionDraft[];
+  /** Issues whose draft a recovered mutation used. */
+  used: string[];
+};
+
 /**
  * Moves what a page left behind into the database: draft texts first, then the mutations, appended to the queue in the
  * order they were made (one that is already there is not added again). `skip`: the mutations this page is writing
  * itself. With nothing kept, the usual case, it doesn't touch IndexedDB.
  */
-export async function recoverJournal(db: LocalDatabase, skip: ReadonlySet<string> = new Set()): Promise<void> {
+export async function recoverJournal(
+  db: LocalDatabase,
+  skip: ReadonlySet<string> = new Set(),
+): Promise<RecoveredDrafts> {
+  const recovered: RecoveredDrafts = { written: [], used: [] };
   for (const { key, value } of entries(`${PREFIX}${db.name}/draft/`)) {
     const draft = toDraft(value);
     if (draft) {
       await db.transaction('rw', db.drafts, async () => {
         // No draft any more: it was used, discarded or its issue is gone. It doesn't come back.
         const current = await db.drafts.get(draft.issue_id);
-        if (current && current.updated_at <= draft.updated_at) await db.drafts.put(draft);
+        if (current && current.updated_at <= draft.updated_at) {
+          await db.drafts.put(draft);
+          recovered.written.push(draft);
+        }
       });
       // Not the newer text another open tab may have typed meanwhile.
       forgetDraft(db.name, draft.issue_id, draft);
@@ -142,14 +170,22 @@ export async function recoverJournal(db: LocalDatabase, skip: ReadonlySet<string
   const left = entries(`${PREFIX}${db.name}/mutation/`)
     .map(({ key, value }) => ({ key, record: toMutationRecord(value) }))
     .filter(({ record }) => !record || !skip.has(record.envelope.mutation_id));
-  if (left.length === 0) return;
-  const records = left.flatMap(({ record }) => record ?? []).sort((a, b) => a.at - b.at || a.order - b.order);
+  if (left.length === 0) return recovered;
+  const records = left
+    .flatMap(({ key, record }) => (record ? { key, ...record } : []))
+    .sort((a, b) => a.at - b.at || a.order - b.order);
   await db.transaction('rw', db.queue, db.drafts, async () => {
-    for (const { envelope, consumeDraft } of records) {
+    for (const { key, envelope, consumeDraft } of records) {
       if (await db.queue.get({ mutation_id: envelope.mutation_id })) continue;
+      // Gone since it was read: the tab that was writing it gave up and told the person.
+      if (!entries(key).some((kept) => kept.key === key)) continue;
       await enqueueMutation(db, envelope);
-      if (consumeDraft !== undefined) await db.drafts.delete(consumeDraft);
+      if (consumeDraft === undefined) continue;
+      const newer = await spendDraft(db, consumeDraft);
+      if (newer) recovered.written.push(newer);
+      else recovered.used.push(consumeDraft.issue_id);
     }
   });
   for (const { key } of left) remove(key);
+  return recovered;
 }

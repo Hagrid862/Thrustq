@@ -23,8 +23,12 @@ export async function listLocalDatabases(): Promise<LocalDatabaseRef[]> {
  */
 export async function deleteLocalDatabase(userId: string, workspaceId: string): Promise<void> {
   const name = localDatabaseName(userId, workspaceId);
+  const clear = () => clearJournals((database) => database !== name);
+  // Before: a delete that fails, or a page that closes during it, must not leave the person's text behind. After: what
+  // another tab wrote while its connection was still open.
+  clear();
   await Dexie.delete(name);
-  clearJournals((database) => database !== name);
+  clear();
 }
 
 /**
@@ -33,11 +37,13 @@ export async function deleteLocalDatabase(userId: string, workspaceId: string): 
  * everyone else's.
  */
 export async function deleteAllLocalDatabases(keep?: (database: LocalDatabaseRef) => boolean): Promise<void> {
-  const names = (await Dexie.getDatabaseNames()).filter(isLocalDatabaseName);
   const kept = (name: string) => {
     const parsed = parseLocalDatabaseName(name);
     return Boolean(keep && parsed && keep({ name, ...parsed }));
   };
+  // Before and after, as in `deleteLocalDatabase`.
+  clearJournals(kept);
+  const names = (await Dexie.getDatabaseNames()).filter(isLocalDatabaseName);
   await Promise.all(names.filter((name) => !kept(name)).map((name) => Dexie.delete(name)));
   // By the copies' own names: also those of a database the browser no longer has.
   clearJournals(kept);

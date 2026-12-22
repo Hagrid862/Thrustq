@@ -38,6 +38,7 @@ describe('deleting local databases', () => {
     useFreshIndexedDb();
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -102,6 +103,22 @@ describe('deleting local databases', () => {
 
     await deleteAllLocalDatabases();
     expect(localStorage.length).toBe(0);
+  });
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('The delete was blocked'))],
+    ['never ends, the page closing first', () => new Promise<never>(() => {})],
+  ])('leaves nothing of the person in localStorage when the delete %s', async (_case, outcome) => {
+    await filledDatabase(ANA, WORKSPACE);
+    leftBehind(ANA, WORKSPACE);
+    vi.spyOn(Dexie, 'delete').mockImplementation(outcome as never);
+
+    for (const remove of [() => deleteAllLocalDatabases(), () => deleteLocalDatabase(ANA, WORKSPACE)]) {
+      leftBehind(ANA, WORKSPACE);
+      void remove().catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(hasLeftBehind(ANA, WORKSPACE)).toBe(false);
+    }
   });
 
   it('deletes one workspace of one person, queue included', async () => {

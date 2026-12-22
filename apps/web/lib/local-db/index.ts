@@ -8,14 +8,26 @@ export {
   resetConfirmedCopy,
 } from './confirmed-copy';
 export { deleteAllLocalDatabases, deleteLocalDatabase, type LocalDatabaseRef, listLocalDatabases } from './delete';
-export { deleteDraft, descriptionSaveOf, pruneDrafts, putDraft, readDraft, readDrafts } from './drafts';
+export {
+  deleteDraft,
+  descriptionSaveOf,
+  pruneDrafts,
+  putDraft,
+  readDraft,
+  readDrafts,
+  spendDraft,
+  type UsedDraft,
+} from './drafts';
 export {
   clearJournals,
   forgetDraft,
   forgetMutations,
+  forgetUsedDraft,
   journalDraft,
+  journaledDraft,
   journaledMutationIds,
   journalMutation,
+  type RecoveredDrafts,
   recoverJournal,
 } from './journal';
 export { type LocalDatabaseStatus, type OpenedLocalDatabase, openLocalDatabase } from './open';

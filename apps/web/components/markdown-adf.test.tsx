@@ -86,6 +86,7 @@ describe('Markdown shows the output of the Jira ADF converter', () => {
     expect(html('blockquote').querySelector('blockquote ul')).not.toBeNull();
     expect(html('code block').querySelector('pre code.language-typescript')).not.toBeNull();
     expect(html('rule').querySelector('hr')).not.toBeNull();
+    expect(html('list item that starts with a rule').querySelector('ul ul > li > hr')).not.toBeNull();
     expect(html('links, and').querySelector('a[href="https://example.com/docs?a=1&b=%282%29"]')).not.toBeNull();
     expect(html('links, and').querySelector('a[href="mailto:team@example.com"] strong')).not.toBeNull();
   });

@@ -12,6 +12,7 @@ import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { DraftStore } from '../lib/sync/drafts';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { IssueDescription } from './issue-description';
 import { fakeEngine } from './issue-picker-testing';
 
@@ -279,6 +280,20 @@ describe('IssueDescription', () => {
         base_version: 3,
       });
       expect(store.row('issue', ISSUE)).toBeDefined();
+    });
+
+    it('hands the text over before an upgrade closes the engine', async () => {
+      const { user, mutate } = setup();
+      await open(user);
+      await user.type(field(), 'Last words');
+      act(() => {
+        window.dispatchEvent(new Event(HAND_OVER_EVENT));
+      });
+      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
+        issue_id: ISSUE,
+        description: 'Last words',
+        base_version: 3,
+      });
     });
 
     it('hands the text over when the description leaves the page', async () => {

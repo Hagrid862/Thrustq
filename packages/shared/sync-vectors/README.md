@@ -30,6 +30,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `22-notification-mark-all-read.json` | Mark all as read leaves the rows the Inbox hides (in-app off) unread, on the client and the server, until the switch is on (#491)                   |
 | `23-shared-views.json`               | A saved view shared with its team: share, unshare, leaving the team purges, a person outside the team or the project never receives it (#444)       |
 | `24-group-collapse.json`             | Collapsed list groups: only the person's own rows, two browsers keep both groups, the same value is a no-op, the person is never an argument (#449) |
+| `25-display-name.json`               | A person sets and changes their own display name and everyone in the workspace receives it; the same name is a no-op, nobody sets another's (#585)  |
 
 ## Format
 

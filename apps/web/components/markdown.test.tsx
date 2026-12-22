@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+
 import { cleanup, render, screen } from '@testing-library/react';
+import { formatMention } from '@thrustq/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { slowdown, timeCalibration } from '../lib/testing/budget';
@@ -323,6 +325,16 @@ describe('Markdown mentions (P9)', () => {
     expect(chip.getAttribute('role')).toBeNull();
     expect(chip.getAttribute('tabindex')).toBeNull();
     expect(container.querySelector('p')?.getAttribute('tabindex')).toBeNull();
+  });
+
+  it('stays a mention when the name has a backtick and the text around it has one too', () => {
+    const written = formatMention('O`Brien', ana);
+    for (const markdown of [`${written} runs \`pnpm check\``, `Press \` then ask ${written}.`]) {
+      const container = mentions(markdown);
+      expect(textOf(container)).toContain('@Ana Smith');
+      expect(container.textContent).not.toContain('mention:');
+      cleanup();
+    }
   });
 
   it('shows "Unknown person" for an id the copy does not know, and when no names are given', () => {

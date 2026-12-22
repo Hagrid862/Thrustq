@@ -37,6 +37,7 @@ const ONLINE_ONLY = [
   'team.set_cycle_settings',
   'team_member.add',
   'team_member.remove',
+  'user.set_name',
   'workspace.rename',
   'workspace_member.remove',
   'workspace_member.set_role',

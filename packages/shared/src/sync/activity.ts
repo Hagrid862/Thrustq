@@ -42,6 +42,7 @@ export const mutationActivityKinds = {
   'issue.unsubscribe': [],
   'notification_preference.set': [],
   'preference.set_group_collapsed': [],
+  'user.set_name': [],
   'workspace.rename': [],
   'workspace_member.set_role': ['assignee_changed'],
   'workspace_member.remove': ['assignee_changed'],

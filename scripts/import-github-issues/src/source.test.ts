@@ -1,10 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { readGitHub } from './github.ts';
 import { headerLine } from './plan.ts';
 import { githubSource, repoUrlOf } from './source.ts';
 import { comment, data, issue, MAPPING, REPO } from './test-support.ts';
 import { idempotencyKey } from './thrustq.ts';
 
 // The GitHub side of the core: the plan in the shape the core takes. The run itself is tested in import.test.ts.
+
+describe('the native parent', () => {
+  const api = 'https://api.github.com/repos';
+  const row = (number: number, parent?: string) => ({
+    number,
+    repository_url: `${api}/Acme/App`,
+    ...(parent ? { parent_issue_url: `${api}/${parent}` } : {}),
+  });
+
+  it('is taken only from this repository: a number elsewhere is another issue', async () => {
+    const rows = [row(1), row(2, 'acme/app/issues/1'), row(3, 'Acme/Other/issues/1'), row(4, 'Other/App/issues/1')];
+    const read = await readGitHub(
+      async (args) => JSON.stringify([args.at(-1)?.includes('comments') ? [] : rows]),
+      REPO,
+    );
+    expect(read.issues.map((entry) => entry.parentNumber)).toEqual([null, 1, null, null]);
+  });
+});
 
 describe('the GitHub source', () => {
   const source = (issues = [issue(1), issue(2, { parentNumber: 1 })]) =>

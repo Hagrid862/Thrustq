@@ -3,10 +3,19 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { InvitedAddress } from '../auth/invited-address.js';
 import type { Client } from '../database/database.js';
 import { invitation } from '../database/schema.js';
+import { sentByCurrentOwner } from '../permission/invitation-sender.js';
 import { hashInvitationToken } from './invitation-token.js';
 
-/** An invitation that can still be accepted: not accepted, not revoked and not expired by the database clock. */
-const pending = [isNull(invitation.acceptedAt), isNull(invitation.revokedAt), gt(invitation.expiresAt, sql`now()`)];
+/**
+ * An invitation that can still be accepted: not accepted, not revoked, not expired by the database clock, and sent by
+ * someone who is still an owner.
+ */
+const pending = [
+  isNull(invitation.acceptedAt),
+  isNull(invitation.revokedAt),
+  gt(invitation.expiresAt, sql`now()`),
+  sentByCurrentOwner,
+];
 
 /** The invitation rules of sign-in (D18), read from the `invitation` table. */
 @Injectable()

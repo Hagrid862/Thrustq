@@ -15,7 +15,7 @@ import {
 } from './client.ts';
 import { planRelations, RELATION_WORDS, type Relation } from './relations.ts';
 import { type ImportSource, isCommentOf, type PlannedIssue } from './source.ts';
-import { clip, existingQuery, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
+import { clip, defuseMentions, existingQuery, LABEL_NAME_MAX, type LabelColor, type Mapping } from './text.ts';
 import type { Unreadable } from './unreadable.ts';
 
 // The run every importer shares: it resolves the workspace, team and projects, finds what an earlier run made by the
@@ -64,11 +64,13 @@ export interface Report {
   subIssues: number;
   /** Already imported issues whose title, description, status or priority is not what the source has now. */
   differing: number;
+  /** Sub-issues made top-level: the mapping gives them another project than their parent's. */
+  apart: number;
   /** Links of the source that Thrustq has no place for, of the issues in scope: the refs. */
   droppedLinks: string[];
   byProject: Map<string, number>;
   failures: Failure[];
-  /** Sub-issues not made because their parent could not be read and is not in Thrustq (`leftWithParent`). */
+  /** Issues not made because of something above them that could not be read (`leftWithParent`). */
   leftOut: Unreadable[];
   /** Set when the run stopped before the end. */
   aborted: string | null;
@@ -106,7 +108,7 @@ export interface Context {
    * without the workspace an import made after a trial in another one would be answered with what the trial made, a 404.
    */
   readonly keyScope: string;
-  /** The token's person: part of the id of what a write creates (`createdId`). */
+  /** The token's person: who made what an earlier run made, and part of the id of what a write creates (`createdId`). */
   readonly userId: string;
   /** New in every run: part of the keys of the writes that are safe to send again (`runKey`). */
   readonly runId: string;
@@ -126,8 +128,20 @@ export function scopeOf(source: ImportSource, limit: number | null): readonly Pl
   return limit === null ? source.issues : source.issues.slice(0, limit);
 }
 
+/** An issue as it is written: no text of a source mentions anyone. The marker is the first line of a body, so it too. */
+const withoutMentions = (planned: PlannedIssue): PlannedIssue => ({
+  ...planned,
+  description: defuseMentions(planned.description),
+  comments: planned.comments.map((comment) => ({
+    ...comment,
+    body: defuseMentions(comment.body),
+    marker: defuseMentions(comment.marker),
+  })),
+});
+
 /** Resolves the workspace and the scope. Only reads. */
-export async function prepare(source: ImportSource, options: ImportOptions, deps: Deps): Promise<Context> {
+export async function prepare(input: ImportSource, options: ImportOptions, deps: Deps): Promise<Context> {
+  const source = { ...input, issues: input.issues.map(withoutMentions) };
   const me = await deps.client.get<Me>('/api/auth/me');
   // Lower case, so that an id typed in capitals makes the same keys.
   const workspaceId = (options.workspaceId ?? me.workspace?.id)?.toLowerCase() ?? null;
@@ -222,6 +236,37 @@ async function issueById(context: Context, id: string): Promise<IssueDetail | nu
   }
 }
 
+/**
+ * Whether the token's person made an issue that looks like the one an earlier run made. The header is ordinary text and
+ * an id is chosen when the row is made, so who made it is checked too.
+ */
+function isOwn(context: Context, ref: string, detail: IssueDetail, by: 'header' | 'id'): boolean {
+  if (detail.creator.id === context.userId) return true;
+  const { source } = context;
+  context.deps.out(
+    `warning: ${source.name} ${source.labelOf(ref)}: ${detail.key} has its ${by}, but ${detail.creator.name ?? 'someone else'} made it, not the token’s person: it is left alone`,
+  );
+  return false;
+}
+
+/**
+ * The ids an earlier run can have made the issue of a ref with, as a sub-issue or made top-level. `spelled` is the scope
+ * as the issue's header writes it, when that run may have made its keys of it.
+ */
+function madeIssueIds(context: Context, ref: string, spelled: string | null = null): string[] {
+  const under = (ctx: Context) => [
+    ...madeIds(ctx, `i${ref}`, 'issue'),
+    createdId(ctx.userId, lastingKey(ctx, topLevelItem(ref)), 'issue'),
+  ];
+  if (spelled === null || spelled === context.source.scope) return under(context);
+  const then = {
+    ...context,
+    source: { ...context.source, scope: spelled },
+    keyScope: `${spelled}\n${context.workspaceId}`,
+  };
+  return [...under(context), ...under(then)];
+}
+
 /** The issues of the workspace that an earlier run made from this source and scope, by ref. */
 export async function loadExisting(context: Context): Promise<Map<string, Existing>> {
   const { client } = context.deps;
@@ -236,10 +281,20 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
       const imported = await readImported(client, item.id);
       const { detail } = imported;
       const ref = source.refOfHeader(detail.description);
-      if (ref === null) continue;
-      if (found.has(ref)) {
+      if (ref === null || !isOwn(context, ref, detail, 'header')) continue;
+      // The person's own issue can have the header in its text without being an import: its id has to be one that a
+      // run makes.
+      const spelled = source.scopeOfHeader?.(detail.description) ?? null;
+      if (!madeIssueIds(context, ref, spelled).includes(detail.id)) {
         context.deps.out(
-          `warning: ${source.name} ${source.labelOf(ref)} is in Thrustq twice (${found.get(ref)?.detail.key}, ${detail.key}); the first is used`,
+          `warning: ${source.name} ${source.labelOf(ref)}: ${detail.key} has its header, but the import did not make it: it is left alone`,
+        );
+        continue;
+      }
+      const first = found.get(ref);
+      if (first) {
+        context.deps.out(
+          `warning: ${source.name} ${source.labelOf(ref)} is in Thrustq twice (${first.detail.key}, ${detail.key}); the first is used`,
         );
         continue;
       }
@@ -249,12 +304,11 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
   } while (cursor);
   for (const planned of context.scope) {
     if (found.has(planned.ref)) continue;
-    const ids = madeIds(context, `i${planned.ref}`, 'issue');
     // Also when the plan gives it no parent now: the source may have changed since a run made it top-level.
-    ids.push(createdId(context.userId, lastingKey(context, topLevelItem(planned.ref)), 'issue'));
-    for (const id of ids) {
+    for (const id of madeIssueIds(context, planned.ref)) {
       const detail = await issueById(context, id);
       if (!detail) continue;
+      if (!isOwn(context, planned.ref, detail, 'id')) continue;
       found.set(planned.ref, await withComments(client, detail));
       break;
     }
@@ -264,8 +318,11 @@ export async function loadExisting(context: Context): Promise<Map<string, Existi
 
 interface Targets {
   readonly triageTeamId: string;
+  readonly triageProjectId: string;
   /** Project id by lowercase key of the mapping. */
   readonly projectIds: ReadonlyMap<string, { id: string; name: string }>;
+  /** Name by id of every archived project: nothing is written into one. */
+  readonly archived: ReadonlyMap<string, string>;
 }
 
 /** Finds the team and projects of the mapping. All the problems at once, so the owner fixes the file in one go. */
@@ -288,7 +345,19 @@ export function resolveTargets(mapping: Mapping, teams: readonly Team[], project
     else if (matches[0]) projectIds.set(label.toLowerCase(), { id: matches[0].id, name: matches[0].name });
   }
   if (problems.length > 0 || !team) throw new PreflightError(problems);
-  return { triageTeamId: team.id, projectIds };
+  const archived = new Map(projects.filter((entry) => entry.archived).map((entry) => [entry.id, entry.name] as const));
+  return { triageTeamId: team.id, triageProjectId: team.default_project_id, projectIds, archived };
+}
+
+/** The team and projects of the mapping, read from the workspace. */
+export async function loadTargets(context: Context): Promise<Targets> {
+  const { client, mapping } = context.deps;
+  const ws = `/api/workspaces/${context.workspaceId}`;
+  const [{ teams }, { projects }] = await Promise.all([
+    client.get<{ teams: Team[] }>(`${ws}/teams`),
+    client.get<{ projects: Project[] }>(`${ws}/projects`),
+  ]);
+  return resolveTargets(mapping, teams, projects);
 }
 
 function newReport(context: Context): Report {
@@ -308,6 +377,7 @@ function newReport(context: Context): Report {
     labelsAttached: 0,
     subIssues: 0,
     differing: 0,
+    apart: 0,
     droppedLinks: source.droppedLinks.filter((ref) => inScope.has(ref)),
     byProject: new Map(),
     failures: [],
@@ -366,20 +436,15 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
   const context = await prepare(source, options, deps);
   const { client, out } = deps;
   const ws = `/api/workspaces/${context.workspaceId}`;
-  const [teams, projects, labels] = await Promise.all([
-    client.get<{ teams: Team[] }>(`${ws}/teams`),
-    client.get<{ projects: Project[] }>(`${ws}/projects`),
+  const [targets, labels] = await Promise.all([
+    loadTargets(context),
     client.get<{ labels: LabelRef[] }>(`${ws}/labels`),
   ]);
-  const targets = resolveTargets(deps.mapping, teams.teams, projects.projects);
   // The API stores a refusal under the write's key and repeats it for 30 days, and the key of an issue or a comment
   // stays the same: so no issue or comment is sent into an archived project, and restoring it is enough for the next run.
   // Labels and relations are sent: their keys are new in every run.
-  const archived = new Map(
-    projects.projects.filter((entry) => entry.archived).map((entry) => [entry.id, entry.name] as const),
-  );
   const closed = (projectId: string): NotSent | null => {
-    const name = archived.get(projectId);
+    const name = targets.archived.get(projectId);
     return name === undefined ? null : new NotSent(`not sent: the project "${name}" is archived`);
   };
   const existing = await loadExisting(context);
@@ -390,7 +455,7 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     const labelIds = await ensureLabels(context, labels.labels, report, tracker);
     const made = new Map<string, string>();
     for (const [ref, entry] of existing) made.set(ref, entry.detail.id);
-    const projectNames = projectNamesOf(context.scope, deps.mapping, targets);
+    const places = placeIssues(context.scope, deps.mapping, targets, existing);
     // The issues a real run would have made by the time it comes to the relations: only a dry run fills this.
     const wouldMake = new Set<string>();
     /** An issue that is in Thrustq: say how it differs, and add what it lacks. */
@@ -405,29 +470,43 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
       await importComments(context, planned, already.detail.id, already.comments, blocked, report, tracker);
     };
 
+    const left = new Set<string>();
     for (const planned of context.scope) {
       const already = existing.get(planned.ref);
-      const without = already ? null : leftWithParent(source, planned, existing);
+      const without = already ? null : leftWithParent(source, planned, existing, left);
       if (without) {
+        left.add(planned.ref);
         report.leftOut.push(without);
         out(`leave    ${without.ref}: ${without.message}`);
         continue;
       }
+      const { project, apart } = places.get(planned.ref) as Placement;
+      // Thrustq keeps a sub-issue in its parent's project, so one that belongs elsewhere is not made a sub-issue.
+      const elsewhere =
+        apart && planned.parentRef !== null
+          ? `not a sub-issue of ${source.labelOf(planned.parentRef)}: that one is in ${apart.parent.name}`
+          : null;
       const parent = planned.parentRef === null ? undefined : existing.get(planned.parentRef)?.detail;
       // Thrustq has one level: a sub-issue there takes none of its own. The source's plan may have changed since it was
       // made (it got a sub-issue, so the plan now keeps that link and not its own). The new one is made top-level.
-      const nested = parent?.parent ? parent : undefined;
+      const nested = !apart && parent?.parent ? parent : undefined;
       if (nested && !already?.detail.parent) report.droppedLinks.push(planned.ref);
       if (already) {
+        if (apart && already.detail.parent !== null) {
+          out(
+            `warning: ${source.labelOf(planned.ref)} (${already.detail.key}) is a sub-issue in ${already.detail.project.name}, but the mapping gives it ${apart.own.name}: it is left there, move it by hand`,
+          );
+        }
         await complete(planned, already);
         continue;
       }
-      const blocked = parent ? closed(parent.project.id) : null;
+      const into = parent && !apart ? parent.project : planned.placeBy ? project : null;
+      const blocked = into ? closed(into.id) : null;
       if (blocked) {
         tracker.fail('issues', source.labelOf(planned.ref), blocked);
         continue;
       }
-      const parentRef = nested ? null : planned.parentRef;
+      const parentRef = apart || nested ? null : planned.parentRef;
       const flattened =
         nested && planned.parentRef !== null
           ? `(top-level: ${source.labelOf(planned.parentRef)} is a sub-issue in Thrustq)`
@@ -436,9 +515,14 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         report.issues.created++;
         wouldMake.add(planned.ref);
         if (parentRef !== null) report.subIssues++;
-        bump(report.byProject, nested?.project.name ?? projectNames.get(planned.ref) ?? 'Triage');
-        const place = parentRef !== null ? `(sub-issue of ${source.labelOf(parentRef)})` : flattened;
-        out(`would    ${source.labelOf(planned.ref)} ${planned.status} ${place}`.trimEnd());
+        if (elsewhere) report.apart++;
+        bump(report.byProject, project.name);
+        const note = elsewhere
+          ? `(in ${project.name}, ${elsewhere})`
+          : parentRef !== null
+            ? `(sub-issue of ${source.labelOf(parentRef)})`
+            : flattened;
+        out(`would    ${source.labelOf(planned.ref)} ${planned.status} ${note}`.trimEnd());
         await importComments(context, planned, null, [], null, report, tracker);
         continue;
       }
@@ -466,13 +550,14 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         if (planned.priority !== undefined) body.priority = planned.priority;
         if (parentId !== null) body.parent_id = parentId;
         else if (nested) body.project_id = nested.project.id;
+        else if (planned.placeBy) body.project_id = project.id;
         else {
           const project =
             planned.projectKey === null ? undefined : targets.projectIds.get(planned.projectKey.toLowerCase());
           if (project) body.project_id = project.id;
           else body.team_id = targets.triageTeamId;
         }
-        const item = nested ? topLevelItem(planned.ref) : `i${planned.ref}`;
+        const item = apart || nested ? topLevelItem(planned.ref) : `i${planned.ref}`;
         const answer = await client.create<IssueDetail>(`${ws}/issues`, body, lastingKey(context, item));
         const created = answer.value;
         made.set(planned.ref, created.id);
@@ -486,9 +571,12 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
         }
         report.issues.created++;
         if (parentId !== null) report.subIssues++;
+        if (elsewhere) report.apart++;
         bump(report.byProject, created.project.name);
         const count = planned.comments.length > 0 ? `(${planned.comments.length} comments)` : '';
-        out(`${`created  ${source.labelOf(planned.ref)} → ${created.key} ${flattened}`.trimEnd()} ${count}`.trimEnd());
+        const line =
+          `${`created  ${source.labelOf(planned.ref)} → ${created.key} ${flattened}`.trimEnd()} ${count}`.trimEnd();
+        out(elsewhere ? `${line}, ${elsewhere}` : line);
         await importComments(context, planned, created.id, [], null, report, tracker);
       } catch (error) {
         if (error instanceof FatalError) throw error;
@@ -535,35 +623,64 @@ function differences(planned: PlannedIssue, detail: IssueDetail): string[] {
 }
 
 /**
- * A sub-issue that is not in Thrustq and whose parent could not be read and is not there either: it is not made, and
- * this says so. Null for every other issue.
+ * An issue that is not in Thrustq and is not to be made yet, with why: its parent is not there and cannot be made (it
+ * could not be read, or is itself in `left`, the refs left out before it), or the source cannot tell its project and
+ * nothing in Thrustq says. Null for every other issue.
  */
 export function leftWithParent(
   source: ImportSource,
   planned: PlannedIssue,
   existing: ReadonlyMap<string, Existing>,
+  left: ReadonlySet<string> = new Set(),
 ): Unreadable | null {
-  const { ref, parentRef } = planned;
-  if (parentRef === null || !source.unreadableRefs?.has(parentRef) || existing.has(parentRef)) return null;
-  return { ref: source.labelOf(ref), message: `left out with its parent ${source.labelOf(parentRef)}` };
+  const { ref, parentRef, placeBy } = planned;
+  const without = (message: string) => ({ ref: source.labelOf(ref), message });
+  if (
+    parentRef !== null &&
+    !existing.has(parentRef) &&
+    (source.unreadableRefs?.has(parentRef) || left.has(parentRef))
+  ) {
+    return without(`left out with its parent ${source.labelOf(parentRef)}`);
+  }
+  if (placeBy === undefined || placeBy.some((above) => existing.has(above))) return null;
+  const blocking = source.labelOf(placeBy.at(-1) as string);
+  return without(`left out: which project it belongs in cannot be told while ${blocking}, above it, cannot be read`);
 }
 
 const bump = (counts: Map<string, number>, key: string): void => void counts.set(key, (counts.get(key) ?? 0) + 1);
 const uniqueIds = (ids: readonly string[]): string[] => [...new Set(ids)];
 
-/** The project each issue of the scope lands in, for the dry run's counts: a sub-issue is in its parent's. */
-function projectNamesOf(scope: readonly PlannedIssue[], mapping: Mapping, targets: Targets): Map<string, string> {
-  const names = new Map<string, string>();
+type ProjectRef = Pick<Project, 'id' | 'name'>;
+
+export interface Placement {
+  /** The project an issue of an earlier run is in, or the one a new issue is made in. */
+  readonly project: ProjectRef;
+  /** Set for a sub-issue whose own mapping names another project than its parent's. */
+  readonly apart: { readonly own: ProjectRef; readonly parent: ProjectRef } | null;
+}
+
+/** Where each issue of the scope is or will be. A sub-issue with no mapping of its own goes with its parent. */
+export function placeIssues(
+  scope: readonly PlannedIssue[],
+  mapping: Mapping,
+  targets: Targets,
+  existing: ReadonlyMap<string, Existing>,
+): Map<string, Placement> {
+  const places = new Map<string, Placement>();
+  const triage = { id: targets.triageProjectId, name: `Triage (${mapping.triageTeam})` };
   for (const planned of scope) {
-    if (planned.parentRef !== null) names.set(planned.ref, names.get(planned.parentRef) ?? 'Triage');
-    else
-      names.set(
-        planned.ref,
-        (planned.projectKey === null ? undefined : targets.projectIds.get(planned.projectKey.toLowerCase()))?.name ??
-          `Triage (${mapping.triageTeam})`,
-      );
+    const own = planned.projectKey === null ? undefined : targets.projectIds.get(planned.projectKey.toLowerCase());
+    // A parent that is not in the scope (it could not be read this time) may still be in Thrustq from an earlier run.
+    const parent =
+      planned.parentRef === null
+        ? undefined
+        : (places.get(planned.parentRef)?.project ?? existing.get(planned.parentRef)?.detail.project);
+    const apart = own && parent && own.id !== parent.id ? { own, parent } : null;
+    const above = planned.placeBy?.map((ref) => existing.get(ref)?.detail.project).find((found) => found !== undefined);
+    const project = existing.get(planned.ref)?.detail.project ?? apart?.own ?? parent ?? own ?? above ?? triage;
+    places.set(planned.ref, { project, apart });
   }
-  return names;
+  return places;
 }
 
 /** Makes the labels of the scope that the workspace lacks. Answers label id by lowercase name. */
@@ -714,9 +831,11 @@ async function importComments(
   report: Report,
   tracker: Tracker,
 ): Promise<void> {
+  // As with the header of an issue, the first line is ordinary text, so only the person's own comments count.
+  const own = existing.filter((entry) => entry.author.id === context.userId);
   for (const comment of planned.comments) {
     const ids = madeIds(context, `c${comment.id}`, 'comment');
-    if (existing.some((entry) => ids.includes(entry.id) || isCommentOf(comment, entry.body))) {
+    if (own.some((entry) => ids.includes(entry.id) || isCommentOf(comment, entry.body))) {
       report.comments.skipped++;
       continue;
     }

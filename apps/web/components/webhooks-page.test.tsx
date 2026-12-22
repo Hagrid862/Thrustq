@@ -2,7 +2,7 @@
 
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Webhook, WebhookDelivery } from '@thrustq/shared';
+import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook, type WebhookDelivery } from '@thrustq/shared';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
@@ -35,6 +35,8 @@ const webhook = (overrides: Partial<Webhook> = {}): Webhook => ({
   enabled: true,
   disabledReason: null,
   createdById: ANA,
+  urlSetById: null,
+  signingKeySetById: null,
   createdAt: '2026-12-16T10:00:00.000Z',
   updatedAt: '2026-12-16T10:00:00.000Z',
   ...overrides,
@@ -473,7 +475,53 @@ describe('WebhooksPage', () => {
       expect(within(box).getByText(/you become its maker/)).toBeDefined();
       expect(calls('patch')).toHaveLength(0);
       await user.click(within(box).getByRole('button', { name: 'Turn on' }));
-      await waitFor(() => expect(calls('patch')[0]?.[2]).toMatchObject({ body: { enabled: true } }));
+      await waitFor(() =>
+        expect(calls('patch')[0]?.[2]).toMatchObject({ body: { enabled: true, confirmedUrl: URL_A } }),
+      );
+    });
+
+    it('reads the list again when the server wants it confirmed, and then asks about the address it has', async () => {
+      const { user } = setup({ webhooks: [webhook({ enabled: false })] });
+      await loaded();
+      const real = apiMock.getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
+      // Someone changed the address and lost the role since the page read the list.
+      apiMock.mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === 'patch') {
+          throw new ApiRequestError('Check the address, then confirm.', { code: 'conflict', status: 409 });
+        }
+        if (args[0] === 'get' && args[1] === '/api/webhooks') {
+          return { webhooks: [webhook({ enabled: false, url: URL_B, urlSetById: BEN })] };
+        }
+        return real(...args);
+      });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Check the address, then confirm.'));
+      // The page had nothing to ask about, so it did not say it had asked.
+      expect(calls('patch')[0]?.[2]).toEqual({ path: expect.anything(), body: { enabled: true } });
+
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_B}` }));
+      expect(within(await dialog()).getByText(/A former owner set its address or secret/)).toBeDefined();
+    });
+  });
+
+  describe('turning on after a former owner changed it', () => {
+    it('asks first, even for the owner who made it', async () => {
+      const off = webhook({ enabled: false, disabledReason: WEBHOOK_EDITOR_NOT_OWNER_REASON });
+      const { user } = setup({ webhooks: [off] });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      const box = await dialog();
+      expect(within(box).getByText(/A former owner set its address or secret/)).toBeDefined();
+      expect(calls('patch')).toHaveLength(0);
+    });
+  });
+
+  describe('turning on a paused webhook a former owner had changed', () => {
+    it.each(['urlSetById', 'signingKeySetById'] as const)('asks first (%s)', async (field) => {
+      const { user } = setup({ webhooks: [webhook({ enabled: false, [field]: BEN })] });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      const box = await dialog();
+      expect(within(box).getByText(/A former owner set its address or secret/)).toBeDefined();
+      expect(calls('patch')).toHaveLength(0);
     });
   });
 

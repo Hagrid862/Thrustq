@@ -1,6 +1,6 @@
 import type { IssueDetail } from './client.ts';
 import { planRelations, RELATION_WORDS } from './relations.ts';
-import { type Context, hasRelation, leftWithParent, loadExisting } from './run.ts';
+import { type Context, hasRelation, leftWithParent, loadExisting, loadTargets, placeIssues } from './run.ts';
 import { isCommentOf, type PlannedIssue } from './source.ts';
 import { clip, LABEL_NAME_MAX } from './text.ts';
 import type { Unreadable } from './unreadable.ts';
@@ -22,7 +22,7 @@ export interface VerifyResult {
   readonly source: string;
   readonly checked: number;
   readonly mismatches: readonly Mismatch[];
-  /** Sub-issues that no run could make yet (`leftWithParent`): they are not checked, and not a difference. */
+  /** Issues that no run could make yet (`leftWithParent`): they are not checked, and not a difference. */
   readonly leftOut: readonly Unreadable[];
   /** Evenly spaced issues that have a parent or sub-issues, as lines to read by hand. */
   readonly sample: readonly string[];
@@ -30,18 +30,23 @@ export interface VerifyResult {
 
 export async function runVerify(context: Context, sampleSize: number): Promise<VerifyResult> {
   const { source } = context;
+  const targets = await loadTargets(context);
   const existing = await loadExisting(context);
+  const places = placeIssues(context.scope, context.deps.mapping, targets, existing);
   const mismatches: Mismatch[] = [];
   const lines: { line: string; structural: boolean }[] = [];
   const leftOut: Unreadable[] = [];
   const bad = (ref: string, problem: string) => mismatches.push({ ref, issue: source.labelOf(ref), problem });
+  const left = new Set<string>();
 
   for (const planned of context.scope) {
     const found = existing.get(planned.ref);
     if (!found) {
-      const without = leftWithParent(source, planned, existing);
-      if (without) leftOut.push(without);
-      else bad(planned.ref, 'is not in Thrustq');
+      const without = leftWithParent(source, planned, existing, left);
+      if (without) {
+        left.add(planned.ref);
+        leftOut.push(without);
+      } else bad(planned.ref, 'is not in Thrustq');
       continue;
     }
     const { detail } = found;
@@ -64,7 +69,9 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
     const parent = planned.parentRef === null ? undefined : existing.get(planned.parentRef)?.detail;
     // A sub-issue in Thrustq takes none of its own, so the run made this one top-level (`runImport`).
     const expectedParent =
-      planned.parentRef === null || parent?.parent ? null : (parent?.key ?? `${source.labelOf(planned.parentRef)}?`);
+      planned.parentRef === null || places.get(planned.ref)?.apart || parent?.parent
+        ? null
+        : (parent?.key ?? `${source.labelOf(planned.parentRef)}?`);
     if ((detail.parent?.key ?? null) !== expectedParent) {
       bad(
         planned.ref,
@@ -72,7 +79,8 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
       );
     }
     const missing = planned.comments.filter(
-      (comment) => !found.comments.some((entry) => isCommentOf(comment, entry.body)),
+      (comment) =>
+        !found.comments.some((entry) => entry.author.id === context.userId && isCommentOf(comment, entry.body)),
     );
     if (missing.length > 0)
       bad(planned.ref, `${missing.length} of ${planned.comments.length} comments missing (${detail.key})`);

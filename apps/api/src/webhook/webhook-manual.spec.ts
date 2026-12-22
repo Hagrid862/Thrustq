@@ -513,7 +513,8 @@ describe.runIf(hasTestDatabase)('webhook delivery log, test event and redelivery
       expect((await as(app, w.otherOwner).patch(`/api/webhooks/${id}`, { enabled: true })).status).toBe(404);
       expect(await stored(id)).toMatchObject({ enabled: false, createdBy: w.owner });
 
-      const on = await as(app, w.second).patch(`/api/webhooks/${id}`, { enabled: true });
+      const confirmedUrl = (await stored(id))?.url;
+      const on = await as(app, w.second).patch(`/api/webhooks/${id}`, { enabled: true, confirmedUrl });
       expect(on.status, JSON.stringify(on.body)).toBe(200);
       expect(webhookSchema.parse(on.body)).toMatchObject({
         enabled: true,
@@ -536,8 +537,41 @@ describe.runIf(hasTestDatabase)('webhook delivery log, test event and redelivery
       // A change that does not turn it on takes nothing over.
       const renamed = await as(app, w.second).patch(`/api/webhooks/${paused}`, { events: ['issue.moved'] });
       expect(renamed.body).toMatchObject({ enabled: false, createdById: w.owner });
-      const revived = await as(app, w.second).patch(`/api/webhooks/${paused}`, { enabled: true });
+      const confirmedUrl = (await stored(paused))?.url;
+      const revived = await as(app, w.second).patch(`/api/webhooks/${paused}`, { enabled: true, confirmedUrl });
       expect(revived.body).toMatchObject({ enabled: true, createdById: w.second });
+    });
+
+    it('is turned on in place of a former owner only for the address the request confirms', async () => {
+      const w = await world();
+      const third = (await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role: 'owner' })).userId;
+      const { id } = await hook(w, { enabled: false });
+      const before = (await stored(id))?.url;
+      // `third` loads the list here. Then `second` changes the address and loses the role.
+      const moved = `http://localhost:${port}/elsewhere`;
+      expect((await as(app, w.second).patch(`/api/webhooks/${id}`, { url: moved })).status).toBe(200);
+      await demote(w, w.second);
+
+      for (const body of [{ enabled: true }, { enabled: true, confirmedUrl: before }]) {
+        const refused = await as(app, third).patch(`/api/webhooks/${id}`, body);
+        expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+        expect(await stored(id)).toMatchObject({ enabled: false, urlSetBy: w.second });
+      }
+      const on = await as(app, third).patch(`/api/webhooks/${id}`, { enabled: true, confirmedUrl: moved });
+      expect(on.body).toMatchObject({ enabled: true, urlSetById: third });
+    });
+
+    it('says to turn it off and on for a test event once only the address or secret is a former owner’s', async () => {
+      const w = await world();
+      const third = (await createWorkspaceMember(database.db, { workspaceId: w.workspaceId, role: 'owner' })).userId;
+      const { id } = await hook(w, { urlSetBy: w.second });
+      await demote(w, w.second);
+      expect((await as(app, third).post(`/api/webhooks/${id}/take-over`)).status).toBe(200);
+
+      const refused = await as(app, third).post(`/api/webhooks/${id}/ping`);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.message).toContain('Turn it off and on again');
     });
 
     it('leaves the creator alone when an owner took it over before another turned it on', async () => {
@@ -550,7 +584,8 @@ describe.runIf(hasTestDatabase)('webhook delivery log, test event and redelivery
       // The reason it was turned off is still there, and its creator is an owner again.
       expect(await stored(id)).toMatchObject({ disabledReason: REASON_CREATOR_NOT_OWNER, createdBy: w.second });
 
-      const on = await as(app, third).patch(`/api/webhooks/${id}`, { enabled: true });
+      const confirmedUrl = (await stored(id))?.url;
+      const on = await as(app, third).patch(`/api/webhooks/${id}`, { enabled: true, confirmedUrl });
       expect(on.body).toMatchObject({ enabled: true, disabledReason: null, createdById: w.second });
     });
 

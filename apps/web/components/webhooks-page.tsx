@@ -1,6 +1,6 @@
 'use client';
 
-import type { Webhook } from '@thrustq/shared';
+import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useStoreStatus, useTeams, useUser, useWorkspaceRole } from '../lib/store';
 import { personLabel } from '../lib/store/query';
@@ -197,6 +197,8 @@ function WebhookList({
           webhook={webhook}
           userId={userId}
           onChanged={onChanged}
+          // What "Try again" does: the list is read anew.
+          onStale={onRetry}
           onRemoved={() => onRemoved(webhook.id)}
           onEdit={(event) => onEdit(webhook, event)}
           onRotate={(event) => onRotate(webhook, event)}
@@ -210,6 +212,7 @@ function WebhookItem({
   webhook,
   userId,
   onChanged,
+  onStale,
   onRemoved,
   onEdit,
   onRotate,
@@ -217,6 +220,7 @@ function WebhookItem({
   webhook: Webhook;
   userId: string;
   onChanged: (webhook: Webhook) => void;
+  onStale: () => void;
   onRemoved: () => void;
   onEdit: (event: ClickFrom) => void;
   onRotate: (event: ClickFrom) => void;
@@ -224,13 +228,20 @@ function WebhookItem({
   const teams = useTeams();
   const maker = useUser(webhook.createdById);
   const makerRole = useWorkspaceRole(webhook.createdById);
+  const urlSetterRole = useWorkspaceRole(webhook.urlSetById ?? webhook.createdById);
+  const keySetterRole = useWorkspaceRole(webhook.signingKeySetById ?? webhook.createdById);
   const [expanded, setExpanded] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const log = `webhook-log-${webhook.id}`;
   const mine = webhook.createdById === userId;
-  // Turning on a webhook that lost its creator makes this owner its creator (#527), so it asks first.
-  const adopts = !webhook.enabled && !mine && makerRole !== 'owner';
+  // Turning on a webhook that lost its creator makes this owner its creator (#527), so it asks first. So does one whose
+  // address or secret a former owner had set, whatever turned it off: a pause leaves no reason.
+  const makerLost = !mine && makerRole !== 'owner';
+  const editorLost =
+    webhook.disabledReason === WEBHOOK_EDITOR_NOT_OWNER_REASON ||
+    (!makerLost && (urlSetterRole !== 'owner' || keySetterRole !== 'owner'));
+  const adopts = !webhook.enabled && (makerLost || editorLost);
   const scope = webhook.teamId
     ? `Team ${teams.find((team) => team.id === webhook.teamId)?.name ?? ''}`.trim()
     : 'Whole workspace';
@@ -258,11 +269,16 @@ function WebhookItem({
       setRefresh((count) => count + 1);
     });
 
-  /** Answers whether the server did it; a refusal is told in a toast. */
-  const setEnabled = async (enabled: boolean): Promise<boolean> => {
-    const answer = await updateWebhook(webhook.id, { enabled });
+  /**
+   * Answers whether the server did it; a refusal is told in a toast. `confirmedUrl` is the address the owner was asked
+   * about.
+   */
+  const setEnabled = async (enabled: boolean, confirmedUrl?: string): Promise<boolean> => {
+    const answer = await updateWebhook(webhook.id, { enabled, ...(confirmedUrl !== undefined && { confirmedUrl }) });
     if (!answer.ok) {
       toast(troubleText(answer.trouble, enabled ? 'turn the webhook on' : 'turn the webhook off'));
+      // The webhook is not as this page has it: read it again, so that it asks about what is there now.
+      if (answer.trouble.kind === 'conflict') onStale();
       return false;
     }
     // Not from the change of creator alone: on a stale page someone else may have taken it over before.
@@ -278,7 +294,7 @@ function WebhookItem({
     });
 
   const adopt = async () => {
-    if (!(await setEnabled(true))) throw new Error('turn on failed');
+    if (!(await setEnabled(true, webhook.url))) throw new Error('turn on failed');
   };
 
   const takeOver = async () => {
@@ -365,8 +381,9 @@ function WebhookItem({
               </Button>
             }
           >
-            Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every
-            project) to this address. Check that you trust the address, and rotate the secret, which the maker may know.
+            {editorLost
+              ? 'A former owner set its address or secret, and you answer for them from now on. Check that you trust the address, and rotate the secret, which they may know.'
+              : 'Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every project) to this address. Check that you trust the address, and rotate the secret, which the maker may know.'}
           </ConfirmDialog>
         ) : (
           <Button

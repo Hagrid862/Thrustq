@@ -213,6 +213,29 @@ describe('the import of the fixtures', () => {
     }
   });
 
+  it('keeps a sub-issue of another project in its own project, and says so', async () => {
+    const { fake, deps, lines } = await setup();
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    const moved = {
+      ...data,
+      issues: data.issues.map((issue) => (issue.identifier === 'ENG-2' ? { ...issue, project: 'Mobile app' } : issue)),
+    };
+    const { source } = linearSource(moved, MAPPING);
+
+    const dry = await runImport(source, { ...OPTIONS, dryRun: true }, deps);
+    expect(lines).toContain('would    ENG-2 in_review (in Web app, not a sub-issue of ENG-1: that one is in API)');
+    expect(dry.apart).toBe(1);
+
+    const report = await runImport(source, OPTIONS, deps);
+    expect(report.failures).toEqual([]);
+    const child = fake.issues.find((entry) => entry.title === 'Cache the install step');
+    expect(child?.project.name).toBe('Web app');
+    expect(child?.parent).toBeNull();
+    expect(child?.description).toContain('- Linear parents: ENG-1');
+    expect(report.subIssues).toBe(2);
+    expect((await runVerify(await prepare(source, OPTIONS, deps), 20)).mismatches).toEqual([]);
+  });
+
   it('says what it could not map', async () => {
     const { notes } = await setup();
     expect(notes).toEqual([
@@ -311,6 +334,22 @@ describe('an issue that cannot be read in one run and can in the next', () => {
     expect(second.failures).toEqual([]);
     // ENG-6 went under ENG-5 in the first run.
     expect(second.subIssues).toBe(2);
+    expect((await runVerify(await prepare(source, OPTIONS, deps), 5)).mismatches).toEqual([]);
+  });
+
+  it('keeps out what it would have placed, until it can be read', async () => {
+    const { fake, deps, source } = await setup();
+    const first = await runImport(await without('ENG-4'), OPTIONS, deps);
+    expect(first.failures).toEqual([]);
+    // ENG-5 has a sub-issue, so it is top-level, in the project ENG-4 would be in; ENG-6 goes with it.
+    expect(first.leftOut.map((entry) => entry.ref)).toEqual(['ENG-5', 'ENG-6']);
+    expect(first.issues).toEqual({ created: 6, skipped: 0, failed: 0 });
+    expect(fake.issues.map((entry) => entry.title)).not.toContain('Speed up the avatar request');
+
+    const second = await runImport(source, OPTIONS, deps);
+    expect(second.failures).toEqual([]);
+    expect(second.leftOut).toEqual([]);
+    expect(second.issues).toEqual({ created: 3, skipped: 6, failed: 0 });
     expect((await runVerify(await prepare(source, OPTIONS, deps), 5)).mismatches).toEqual([]);
   });
 

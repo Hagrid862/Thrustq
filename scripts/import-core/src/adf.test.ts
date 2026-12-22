@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseMentions } from '../../../packages/shared/src/mention.ts';
 import { adfAddressCases, adfFixtures } from './adf.fixtures.ts';
 import { adfToMarkdown } from './adf.ts';
 
@@ -192,6 +193,50 @@ describe('the losses', () => {
     for (const fixture of adfFixtures.filter((candidate) => candidate.losses === undefined)) {
       expect(adfToMarkdown(fixture.adf).losses).toEqual([]);
     }
+  });
+});
+
+describe('code in a table cell, which holds one line', () => {
+  const id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+  const link = `[@Ann](mention:${id})`;
+  const cell = (...content: unknown[]) =>
+    adfToMarkdown(doc({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content }] }] }));
+  const block = (value: string) => ({ type: 'codeBlock', content: [text(value)] });
+  const rows = (markdown: string) => markdown.split('\n').slice(2);
+
+  it('writes a code block as a code span that no run of backticks in it can end', () => {
+    const result = cell(block(`a \`\`\` ${link}\nb`));
+    expect(parseMentions(result.markdown)).toEqual([]);
+    expect(rows(result.markdown)).toEqual([`| \`\`\`\`a \`\`\` ${link} b\`\`\`\` |`]);
+    expect(result.losses).toEqual(['code block in a table cell written as inline code']);
+  });
+
+  it('keeps a backslash before a pipe in code from splitting the cell', () => {
+    for (const content of [
+      block(`x\\| ${link}`),
+      { type: 'paragraph', content: [text(`x\\| ${link}`, { type: 'code' })] },
+    ]) {
+      const result = cell(content);
+      // Three backslashes: the pipe stays inside the cell for every table parser.
+      expect(rows(result.markdown)).toEqual([`| \`x\\\\\\| ${link}\` |`]);
+      expect(result.losses).toContain('backslash added before a pipe in a table cell');
+    }
+  });
+});
+
+describe('a backtick in the target of a link', () => {
+  const code = '[@Ann](mention:0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b)';
+  const after = (first: unknown) =>
+    adfToMarkdown(doc({ type: 'paragraph', content: [first, text(' '), text(code, { type: 'code' })] })).markdown;
+
+  it.each([
+    ['a link mark', text('a', { type: 'link', attrs: { href: 'https://ok.test/?q=`' } })],
+    ['a card', { type: 'inlineCard', attrs: { url: 'https://ok.test/?q=`' } }],
+    ['an address in the text', text('https://ok.test/?q=`x')],
+  ])('does not open a code span with the one after it: %s', (_name, first) => {
+    const markdown = after(first);
+    expect(parseMentions(markdown)).toEqual([]);
+    expect(markdown).toContain('?q=%60');
   });
 });
 

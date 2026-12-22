@@ -1,5 +1,5 @@
 import { Dexie } from 'dexie';
-import { listLocalDatabases } from './delete';
+import { type LocalDatabaseRef, listLocalDatabases } from './delete';
 import { journaledMutationIds } from './journal';
 
 /** Reads one database without this code's schema: whatever is on disk counts. */
@@ -35,10 +35,12 @@ async function unsentIn(name: string): Promise<number> {
 /**
  * How many changes would be lost if every Thrustq database on this origin were deleted (sign-out does that):
  * what is still waiting to be sent, and the description drafts. `applied` entries are on the server already. A
- * database that can't be read counts nothing: the person is warned about what is known.
+ * database that can't be read counts nothing: the person is warned about what is known. With `only`, the databases it
+ * returns `true` for.
  */
-export async function countUnsentChanges(): Promise<number> {
-  const databases = await listLocalDatabases();
+export async function countUnsentChanges(only?: (database: LocalDatabaseRef) => boolean): Promise<number> {
+  const all = await listLocalDatabases();
+  const databases = only ? all.filter(only) : all;
   const counts = await Promise.all(databases.map(({ name }) => unsentIn(name).catch(() => 0)));
   return counts.reduce((sum, count) => sum + count, 0);
 }

@@ -55,8 +55,17 @@ export interface PlannedIssue {
   readonly labels: readonly PlannedLabel[];
   /** The sub-issue link Thrustq keeps (see `planStructure`), or null for a top-level issue. */
   readonly parentRef: string | null;
-  /** A key of `mapping.projects` (any case) that picks the project of a top-level issue, or null for Triage. */
+  /**
+   * A key of `mapping.projects` (any case) that picks the issue's project, or null: Triage, or for a sub-issue its
+   * parent's project. A sub-issue whose key names another project than its parent's is made top-level, in its own.
+   */
   readonly projectKey: string | null;
+  /**
+   * Set (with `projectKey` null) when the source cannot tell which project the issue belongs in, as something above it
+   * cannot be read: the refs whose project would do, nearest first. It is made where the first of them that is in
+   * Thrustq is, and left out when none is, since a guess could show it to more people.
+   */
+  readonly placeBy?: readonly string[];
   /** Oldest first. */
   readonly comments: readonly PlannedComment[];
   /**
@@ -90,4 +99,9 @@ export interface ImportSource {
   labelOf(ref: string): string;
   /** The ref of the issue an imported description is the import of, when its header is one of this source and scope. */
   refOfHeader(description: string): string | null;
+  /**
+   * How the header of such a description spells `scope`, for a source where an earlier run may have made its keys of
+   * another spelling. Leave it out when a scope is only ever written one way.
+   */
+  scopeOfHeader?(description: string): string | null;
 }

@@ -19,6 +19,8 @@ export interface JiraComment {
   readonly url: string;
   /** The display name of the author: a person, or an app; `unknown` if Jira gave none. */
   readonly author: string;
+  /** Not everyone who sees the issue in Jira sees it: it is for a role or a group, or is an internal note. */
+  readonly restricted: boolean;
 }
 
 export interface JiraIssue {
@@ -332,6 +334,8 @@ function toComment(raw: Record<string, unknown>, baseUrl: string, issueKey: stri
     createdAt: text(raw.created),
     url: `${baseUrl}/browse/${issueKey}?focusedCommentId=${id}`,
     author: person(raw.author) ?? 'unknown',
+    // `visibility` names the role or group; `jsdPublic: false` is an internal note of Jira Service Management.
+    restricted: isRecord(raw.visibility) || raw.jsdPublic === false,
   };
 }
 

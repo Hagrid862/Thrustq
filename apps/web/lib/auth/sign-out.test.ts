@@ -5,6 +5,7 @@ import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
 import { applyPullChanges, enqueueMutation, openLocalDatabase, uuid7 } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { readIdentityHint, writeIdentityHint } from '../sync/start';
+import { noteDiscarded, takeDiscarded } from './forget-others';
 import { prepareSignOut, retryPendingSignOut, signOut } from './sign-out';
 import { isSignOutPending, onSignedOutElsewhere } from './sign-out-state';
 
@@ -52,6 +53,12 @@ describe('signing out', () => {
       expect(engine.close).toHaveBeenCalledOnce();
       expect(end).toHaveBeenCalledOnce();
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/sign-in');
+    });
+
+    it('drops a count of discarded changes that was not shown, so the next person is not told it', async () => {
+      noteDiscarded(2);
+      await signOut(null, { end: async () => true, navigate: vi.fn() });
+      expect(takeDiscarded()).toBe(0);
     });
 
     it('forgets who was signed in, so nothing opens a copy next time', async () => {

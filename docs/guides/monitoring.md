@@ -65,13 +65,26 @@ The Sentry cron monitor `thrustq-db-backup` expects a run at 03:00 UTC. `backup.
 
 The free plan has one uptime monitor and one cron monitor in use here.
 
+## Setting the monitors up again
+
+They live in Sentry, not in this repository. In organization `hagrido`, project `thrustq-api`:
+
+| Monitor | Settings |
+| --- | --- |
+| Uptime "Thrustq /api/health" | `GET https://thrustq.hagrido.com/api/health`, every 60 s, timeout 10 s, environment `production`, down after 3 failures, recovered after 1. |
+| Cron `thrustq-db-backup` | Crontab `0 3 * * *`, UTC, check-in margin (grace period) 60 min, maximum runtime 60 min, an issue after 1 failure, resolved after 1 success. Keep the schedule equal to `cronSchedule` in `.railway/railway.ts`. |
+| Alert "Thrustq backup: email on every failed or missed run" | Connected to the cron monitor only. Trigger: every new event of its issue; action: email to the issue's owners, else active members; at most once every 12 hours. Without it a second failed night is silent, because Sentry's default alert speaks when an issue appears, not each time it repeats. |
+
+A new project also gets Sentry's default alert for high priority issues, which covers errors and the uptime monitor.
+
 ## Alerts
 
 Everything goes by email.
 
 | What | Sent by |
 | --- | --- |
-| A new or high priority error, the site down, a backup failed or missing | Sentry, to the members of the organization. |
+| A new high priority error, the site down | Sentry, to the members of the organization. |
+| Each failed or missing backup | Sentry, the same. |
 | A failed or crashed deployment | Railway, to the project's members, when deployment emails are on in the account's notification settings. |
 | Spending over a soft limit | Railway, when a limit is set (Workspace, Usage). |
 
@@ -99,23 +112,26 @@ People see "The sign-in email could not be sent", or no email arrives.
 1. Search the `api` logs for `sign_in_email_not_sent`. The line has Resend's answer. `invitation_email_not_sent` is the same for invitations.
 2. `HTTP 401` or `403`: the key or the sender's domain. Check `RESEND_API_KEY`, `EMAIL_FROM` and the domain in Resend ([Email](setup.md#email-resend)). `HTTP 429`: Resend's limit is used up; its dashboard shows which. `did not answer` or `could not be reached`: look at <https://resend-status.com>.
 3. No such line, but no email: find `Email accepted by Resend` and look its `emailId` up in Resend's dashboard (delivered, bounced, spam).
-4. `sign_in_rate_limited`: the person or their address asked too often ([Rate limits](setup.md#rate-limits)); it passes by itself. No line at all for an address that should get one: it has no account or invitation and is not in `SIGN_IN_ALLOWLIST`, and the answer is the same on purpose.
+4. `sign_in_rate_limited`: the person or their address asked too often ([Rate limits](setup.md#rate-limits)); it passes by itself. 
+5. The person sees "Thrustq is invite-only for now": the address has no account or invitation and is not in `SIGN_IN_ALLOWLIST`, so no email is sent and nothing is logged. Invite them, or add the address to `SIGN_IN_ALLOWLIST` on `api`.
 
 ### Sync errors rise
 
-1. In Sentry, `thrustq-api`, filter by the tag `source`: `sync_push` or `sync_pull`. The release says which deploy it started with.
+1. In Sentry, `thrustq-api`, look under two sets of tags. `source:sync_push` is a mutation that failed, and `source:sync_pull` a change log that disagrees with the tables. A push or pull request that fails as a whole (a 500) has `source:http` and the `route` of the sync endpoint. The release says which deploy it started with.
 2. In the `api` logs, a failed push has `mutationId`, `name` (the kind of change) and the error. It was rolled back and the client sends it again, so a fault in one mutation blocks that person's queue until it is fixed.
 3. A `reset` with reason `inconsistent` means the change log and the tables disagree: a bug. The client loads everything again. `cursor_expired`, `cursor_ahead` and `cursor_invalid` are ordinary after a long absence or a restore of the database.
-4. Started with a deploy: roll `api` back in Railway (Deployments, the previous one, Redeploy), then fix. Migrations only add first (ADR 0002), so the previous version runs on the new schema.
+4. Started with a deploy: roll `api` back in Railway (Deployments, the three dots of the previous one, **Rollback**; "Redeploy" builds that deployment's code again, which is not needed here), then fix. Hobby keeps an old image for 72 hours; after that, revert the commit and release. Migrations only add first (ADR 0002), so the previous version runs on the new schema.
 5. 503 or connection errors at the same time: look at `postgres` before looking at sync.
 
 ### The database is full
 
 Signs: Sentry errors with `No space left on device` (PostgreSQL code `53100`), the uptime monitor failing, `postgres` restarting.
 
-1. Look at the volume of `postgres` in Railway (the service, Metrics). Hobby volumes are 5 GB.
-2. Grow the volume first (the volume's settings, Resize). It cannot be shrunk again, and past the plan's size it needs Pro.
+1. Look at the volume of `postgres` in Railway (the service, Metrics). On Hobby a volume has 5 GB.
+2. 5 GB is the limit on Hobby: for more room, move the workspace to Pro, then grow the volume (the volume's settings). It cannot be shrunk again.
 3. Then find what takes the space:
+
+`railway connect` needs `psql` on your machine (`brew install libpq`, then add its `bin` to `PATH`). The database has no public address, so it tunnels over SSH.
 
 ```bash
 railway connect postgres

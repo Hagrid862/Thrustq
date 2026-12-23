@@ -248,8 +248,8 @@ export const projectSetAccess: MutationHandler<'project.set_access'> = async (ar
  * an issue, a member or an assignee.
  *
  * Checks: the project visible (step 3), the actor an owner (step 4), then `triage_project` (D21: quick create falls
- * back to it). Archiving an archived project is a no-op: it keeps its first `archived_at` and writes no change. There
- * is no mutation to bring it back (not designed, see the post-MVP list).
+ * back to it). Archiving an archived project is a no-op: it keeps its first `archived_at` and writes no change. `project.unarchive`
+ * brings it back.
  *
  * Lock order: the project row (`for no key update`), as every change to a project, so a move into the project, or an
  * issue mutation that has locked it, commits before the archive and the next one sees `archived`; then the change

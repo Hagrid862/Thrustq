@@ -10,7 +10,7 @@ import {
   projectIconSchema,
   type SyncRow,
 } from '@thrustq/shared';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import {
   dayLabel,
   PROJECT_STATUSES,
@@ -261,8 +261,9 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
 }
 
 /**
- * A date of the project, the browser's date input. A browser fires a change for each digit typed into the year, so the
- * field keeps what is typed and sends only a date whose year has four digits; clearing it sends `null`.
+ * A date of the project, the browser's date input. A browser fires a change for every digit typed into the day, the
+ * month or the year, so what is typed is sent only when the field is left or Enter is pressed: half a date is never
+ * saved. A date picked without the keyboard is sent at once. Only a whole date is sent, and clearing it sends `null`.
  */
 function DateField({
   label,
@@ -275,22 +276,43 @@ function DateField({
   disabled: boolean;
   save: (value: string | null) => Promise<boolean>;
 }) {
-  const [typed, setTyped] = useState<{ text: string; replaces: string | null } | null>(null);
-  if (typed && value !== typed.replaces) setTyped(null);
-  const shown = typed && value === typed.replaces ? typed.text : (value ?? '');
+  // Compared with the date last sent, not with the row's, which doesn't change until the pull brings it.
+  const [sent, send] = useSent(value, save);
+  const [typed, setTyped] = useState<string | null>(null);
+  const typing = useRef(false);
 
-  const change = (next: string) => {
-    setTyped({ text: next, replaces: value });
-    if (next !== '' && !(Number(next.slice(0, 4)) >= 1000 && dateSchema.safeParse(next).success)) return;
-    if ((next || null) === value) return;
-    void save(next || null).then((taken) => {
-      if (!taken) setTyped(null);
-    });
+  const commit = (text: string) => {
+    const whole = text === '' || (Number(text.slice(0, 4)) >= 1000 && dateSchema.safeParse(text).success);
+    if (!whole) return;
+    setTyped(null);
+    send(text || null);
   };
 
   return (
     <Field label={label} hint={dayLabel(value) ?? undefined}>
-      <TextInput type="date" value={shown} disabled={disabled} onChange={(event) => change(event.target.value)} />
+      <TextInput
+        type="date"
+        value={typed ?? sent ?? ''}
+        disabled={disabled}
+        onPointerDown={() => {
+          typing.current = false;
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') typing.current = true;
+          else if (typed !== null) commit(typed);
+        }}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          if (!typing.current) commit(event.target.value);
+        }}
+        onBlur={() => {
+          typing.current = false;
+          if (typed === null) return;
+          // Half a date is dropped: the field shows the date it has again.
+          setTyped(null);
+          commit(typed);
+        }}
+      />
     </Field>
   );
 }
@@ -300,6 +322,8 @@ function Description({ project, readOnly }: { project: SyncRow<'project'>; readO
   const set = useSetOverview(project.id);
   const { unavailable } = useConnectionGuard();
   const [draft, setDraft] = useState<string | null>(null);
+  /** The description when Edit was clicked: the text the editor started with, and the row's. */
+  const [base, setBase] = useState({ text: '', stored: '' });
   const [saving, setSaving] = useState(false);
   /** The text just saved, until the pull brings it. */
   const [saved, setSaved] = useState<{ text: string; replaces: string } | null>(null);
@@ -308,6 +332,11 @@ function Description({ project, readOnly }: { project: SyncRow<'project'>; readO
 
   const save = async () => {
     if (draft === null || saving || unavailable) return;
+    // Nothing was changed here: sending it would put back the old text over what someone else wrote meanwhile.
+    if (draft === base.text) {
+      setDraft(null);
+      return;
+    }
     if (draft.length > MARKDOWN_MAX_LENGTH) {
       toast('This description is too long.');
       return;
@@ -320,6 +349,9 @@ function Description({ project, readOnly }: { project: SyncRow<'project'>; readO
     setDraft(null);
   };
 
+  // The row changed under the editor, and not to what the editor started with.
+  const overwrites = project.description !== base.stored && project.description !== base.text;
+
   let body: ReactNode;
   if (draft !== null) {
     body = (
@@ -331,6 +363,11 @@ function Description({ project, readOnly }: { project: SyncRow<'project'>; readO
           onChange={setDraft}
           onSubmit={() => void save()}
         />
+        {overwrites && (
+          <p role="status" className="text-small text-text-secondary">
+            The description changed while you were editing. Saving replaces the new text.
+          </p>
+        )}
         <div className="flex items-center gap-8">
           <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
             Save description
@@ -355,7 +392,14 @@ function Description({ project, readOnly }: { project: SyncRow<'project'>; readO
           Description
         </h2>
         {!readOnly && draft === null && (
-          <Button size="small" aria-label="Edit description" onClick={() => setDraft(shown)}>
+          <Button
+            size="small"
+            aria-label="Edit description"
+            onClick={() => {
+              setBase({ text: shown, stored: project.description });
+              setDraft(shown);
+            }}
+          >
             Edit
           </Button>
         )}

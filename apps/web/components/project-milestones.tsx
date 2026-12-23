@@ -51,7 +51,8 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
   const engine = useSyncEngine();
   const { unavailable } = useConnectionGuard();
   const progress = useMilestoneProgress(milestone.id);
-  const [editing, setEditing] = useState(false);
+  // The values the edit form opened with; `null` while the row is not being edited.
+  const [editing, setEditing] = useState<{ name: string; date: string } | null>(null);
   const percent = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
 
   const remove = async () => {
@@ -65,16 +66,20 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
     return (
       <li className="py-6">
         <MilestoneForm
-          initial={{ name: milestone.name, date: milestone.target_date ?? '' }}
+          initial={editing}
           submitLabel="Save milestone"
-          onCancel={() => setEditing(false)}
+          onCancel={() => setEditing(null)}
           onSubmit={async (name, date) => {
-            const failure = await sendOverviewMutation(engine, 'milestone.update', {
-              milestone_id: milestone.id,
-              name,
-              target_date: date,
-            });
-            if (!failure) setEditing(false);
+            // Only what was changed here, so a change someone else made to the other field stays.
+            const change = {
+              ...(name !== editing.name && { name }),
+              ...(date !== (editing.date || null) && { target_date: date }),
+            };
+            const failure =
+              Object.keys(change).length === 0
+                ? null
+                : await sendOverviewMutation(engine, 'milestone.update', { milestone_id: milestone.id, ...change });
+            if (!failure) setEditing(null);
             return failure;
           }}
         />
@@ -95,7 +100,11 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
       <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
       {!readOnly && (
         <span className="flex items-center gap-8">
-          <Button size="small" aria-label={`Edit ${milestone.name}`} onClick={() => setEditing(true)}>
+          <Button
+            size="small"
+            aria-label={`Edit ${milestone.name}`}
+            onClick={() => setEditing({ name: milestone.name, date: milestone.target_date ?? '' })}
+          >
             Edit
           </Button>
           <ConfirmDialog

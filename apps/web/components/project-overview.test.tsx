@@ -150,6 +150,40 @@ describe('ProjectOverview', () => {
     expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2027-01-05' });
   });
 
+  it('sends a typed date when the field is left, not digit by digit', () => {
+    const { mutate } = setup();
+    const target = screen.getByLabelText('Target date') as HTMLInputElement;
+    // The 31st, typed: the first digit alone already reads as the 3rd.
+    fireEvent.keyDown(target, { key: '3' });
+    fireEvent.change(target, { target: { value: '2026-12-03' } });
+    fireEvent.keyDown(target, { key: '1' });
+    fireEvent.change(target, { target: { value: '2026-12-31' } });
+    expect(mutate).not.toHaveBeenCalled();
+    fireEvent.blur(target);
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2026-12-31' });
+
+    fireEvent.keyDown(target, { key: '5' });
+    fireEvent.change(target, { target: { value: '2026-12-05' } });
+    expect(mutate).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(target, { key: 'Enter' });
+    expect(mutate).toHaveBeenCalledTimes(2);
+
+    // Picked, not typed: sent at once. The row has neither date yet, so it is compared with the one last sent.
+    fireEvent.pointerDown(target);
+    fireEvent.change(target, { target: { value: '2026-12-31' } });
+    expect(mutate).toHaveBeenCalledTimes(3);
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2026-12-31' });
+  });
+
+  it('does not send a description nobody changed', async () => {
+    const { user, mutate } = setup();
+    await user.click(screen.getByRole('button', { name: 'Edit description' }));
+    await user.click(screen.getByRole('button', { name: 'Save description' }));
+    expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
   it('edits the description behind Edit, and keeps the saved text until the pull brings it', async () => {
     const { user, mutate } = setup();
     expect(screen.getByText('No description.')).toBeDefined();
@@ -187,7 +221,6 @@ describe('ProjectOverview', () => {
     expect(mutate).toHaveBeenLastCalledWith('milestone.update', {
       milestone_id: ALPHA,
       name: 'Alpha 2',
-      target_date: '2026-12-31',
     });
 
     await user.click(await screen.findByRole('button', { name: 'Delete Alpha' }));

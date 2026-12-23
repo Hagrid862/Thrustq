@@ -25,6 +25,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
+// The automations section asks the API itself; `team-git-automation.test.tsx` covers it.
+vi.mock('./team-git-automation', () => ({ TeamGitAutomation: () => null }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
 

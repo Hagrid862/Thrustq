@@ -6,6 +6,7 @@ export * from './display-options.js';
 export * from './estimate.js';
 export * from './example.js';
 export * from './export.js';
+export * from './git.js';
 export * from './group-collapse.js';
 export * from './health.js';
 export * from './invitation.js';

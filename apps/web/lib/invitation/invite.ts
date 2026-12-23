@@ -68,7 +68,8 @@ function named(...names: [name: string, kind: string][]): string[] {
  * What joining does, in the three rules of F2 step 3. Shown in the dialog before anything is sent, because the owner
  * decides what the invited person sees.
  */
-export function scopeExplanation(scope: InviteScope, workspaceName: string): string {
+export function scopeExplanation(scope: InviteScope, workspaceName: string, role: WorkspaceRole = 'member'): string {
+  if (role === 'owner') return ownerExplanation(scope, workspaceName);
   switch (scope.kind) {
     case 'workspace':
       return `They join ${workspaceName} and see nothing until you add them to a team.`;
@@ -84,6 +85,19 @@ export function scopeExplanation(scope: InviteScope, workspaceName: string): str
       );
       return `They join ${workspace}, ${team} and ${project}. They see ${project} and the team’s public projects.`;
     }
+  }
+}
+
+/** For an owner the scope only says what they are added to: they see all of the workspace (D10). */
+function ownerExplanation(scope: InviteScope, workspaceName: string): string {
+  const owner = `They join ${workspaceName} as an owner and can see and change everything in it.`;
+  switch (scope.kind) {
+    case 'workspace':
+      return owner;
+    case 'team':
+      return `${owner} They are added to the ${scope.teamName} team.`;
+    case 'project':
+      return `${owner} They are added to the ${scope.teamName} team and the ${scope.projectName} project.`;
   }
 }
 

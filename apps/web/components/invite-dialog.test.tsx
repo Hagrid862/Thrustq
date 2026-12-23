@@ -355,6 +355,8 @@ describe('InviteDialog', () => {
     const { user } = setup();
     api.mockResolvedValue({ results: [result('a@example.test', 'invited')] });
     await user.click(screen.getByRole('radio', { name: 'Owner' }));
+    expect(dialog().textContent).not.toContain('see nothing');
+    expect(dialog().textContent).toContain('They join Acme as an owner and can see and change everything in it.');
     expect(dialog().textContent).toContain('Owners can see and change everything, members and settings included.');
     expect(copy().getAttribute('aria-disabled')).toBe('true');
     expect(dialog().textContent).toContain('A link always invites a member.');

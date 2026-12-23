@@ -6,6 +6,7 @@
 import {
   IconBell,
   IconInbox,
+  IconSearch,
   IconSettings,
   IconSquareRounded,
   IconStack2,
@@ -77,6 +78,14 @@ export function navigationCommands({ workspace, owner, targets, go }: Options): 
       icon: IconBell,
       keywords: ['notifications', 'unread'],
       run: open(routes.inbox(workspace)),
+    },
+    {
+      id: 'go:search',
+      title: 'Go to Search',
+      group: 'navigation',
+      icon: IconSearch,
+      keywords: ['find', 'filter', 'results'],
+      run: open(routes.search(workspace)),
     },
     {
       id: 'go:my-issues',

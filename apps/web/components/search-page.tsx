@@ -1,0 +1,325 @@
+'use client';
+
+import { IconClockHour4, IconX } from '@tabler/icons-react';
+import { hasIssueNumber } from '@thrustq/shared';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { filtersKey } from '../lib/filters/model';
+import { useFiltersPanel } from '../lib/filters/use-filters-panel';
+import { useIssueFilters } from '../lib/filters/use-issue-filters';
+import type { IssueHit } from '../lib/issue/search';
+import { routes } from '../lib/routes';
+import {
+  addRecentSearch,
+  clearRecentSearches,
+  type RecentOwner,
+  removeRecentSearch,
+  useRecentSearches,
+} from '../lib/search/recent';
+import { type ProjectHit, SEARCH_PAGE_SIZE, useSearchResults } from '../lib/search/results';
+import { useStoreStatus } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { Button } from './button';
+import { FilterBar } from './filter-bar';
+import { FilterToggle } from './filter-toggle';
+import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { HighlightedText } from './highlighted-text';
+import { Icon } from './icon';
+import { IconButton } from './icon-button';
+import { ProjectGlyph } from './project-icon';
+import { ShellContent } from './shell-content';
+import { ShellHeader } from './shell-header';
+import { SkeletonList } from './skeleton-list';
+import { StatusIcon } from './status-icon';
+import { TextInput } from './text-input';
+
+/** The panel offers the values of every issue the person sees. */
+const EVERYTHING = { everything: true } as const;
+/** The address parameter of the words. */
+const TEXT_PARAM = 'q';
+/** How long typing has to pause before the words go into the address: browsers limit how often it may change. */
+const ADDRESS_DELAY_MS = 300;
+
+/**
+ * The words being searched for, kept in the address (`?q=`), so a reload, a shared link and the back button bring the
+ * search back. An address that changes from outside (a recent search in the command menu) changes the words.
+ */
+function useSearchText(): [string, (text: string) => void] {
+  const inAddress = useSearchParams().get(TEXT_PARAM) ?? '';
+  const [text, setText] = useState(inAddress);
+  const written = useRef(inAddress);
+
+  useEffect(() => {
+    if (inAddress === written.current) return;
+    written.current = inAddress;
+    setText(inAddress);
+  }, [inAddress]);
+
+  useEffect(() => {
+    if (text === written.current) return;
+    const timer = setTimeout(() => {
+      const { pathname, search, hash } = window.location;
+      const params = new URLSearchParams(search);
+      if (text) params.set(TEXT_PARAM, text);
+      else params.delete(TEXT_PARAM);
+      written.current = text;
+      const query = params.toString();
+      window.history.replaceState(null, '', `${pathname}${query ? `?${query}` : ''}${hash}`);
+    }, ADDRESS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+
+  return [text, setText];
+}
+
+const resultLink =
+  'flex min-h-row w-full items-center gap-8 rounded-6 px-12 py-6 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-44';
+
+function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: string; onOpen: () => void }) {
+  const { issue, project, key, movedFrom, match, titleRanges } = hit;
+  return (
+    <li>
+      <Link
+        data-result
+        href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+        onClick={onOpen}
+        className={resultLink}
+      >
+        <StatusIcon status={issue.status} />
+        <span className="w-col-id shrink-0 truncate text-small text-text-tertiary">{movedFrom ?? key}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate">
+            <HighlightedText text={issue.title} ranges={titleRanges} />
+          </span>
+          {(movedFrom || match) && (
+            <span className="truncate text-small text-text-tertiary">
+              {movedFrom ? (
+                `moved to ${key}`
+              ) : match ? (
+                <>
+                  {match.field === 'comment' && 'Comment: '}
+                  <HighlightedText text={match.snippet} ranges={match.ranges} />
+                </>
+              ) : null}
+            </span>
+          )}
+        </span>
+        <span className="max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
+      </Link>
+    </li>
+  );
+}
+
+function ProjectResult({ hit, workspace, onOpen }: { hit: ProjectHit; workspace: string; onOpen: () => void }) {
+  const { project, teamName, nameRanges } = hit;
+  return (
+    <li>
+      <Link data-result href={routes.project(workspace, project.prefix)} onClick={onOpen} className={resultLink}>
+        <ProjectGlyph project={project} />
+        <span className="min-w-0 flex-1 truncate">
+          <HighlightedText text={project.name} ranges={nameRanges} />
+        </span>
+        <span className="shrink-0 text-small text-text-tertiary">
+          {project.archived_at === null ? teamName : 'Archived'}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col pt-8">
+      <div className="flex min-h-32 items-center justify-between gap-8 px-12">
+        <h2 className="m-0 text-small text-text-tertiary">{title}</h2>
+        {action}
+      </div>
+      <ul className="m-0 flex list-none flex-col p-0">{children}</ul>
+    </section>
+  );
+}
+
+function RecentSearches({ owner, onChoose }: { owner: RecentOwner; onChoose: (text: string) => void }) {
+  const recent = useRecentSearches(owner);
+  if (recent.length === 0) {
+    return (
+      <p className="m-0 px-12 py-12 text-body text-text-tertiary">
+        Search issues and projects by title, ID, description or comment, or filter the issues.
+      </p>
+    );
+  }
+  return (
+    <Section
+      title="Recent searches"
+      action={
+        <Button variant="text" size="small" onClick={() => clearRecentSearches(owner)}>
+          Clear
+        </Button>
+      }
+    >
+      {recent.map((search) => (
+        <li key={search} className="flex items-center gap-4">
+          <button type="button" data-result className={`${resultLink} text-left`} onClick={() => onChoose(search)}>
+            <Icon as={IconClockHour4} className="shrink-0 text-text-tertiary" />
+            <span className="min-w-0 flex-1 truncate">{search}</span>
+          </button>
+          <IconButton
+            icon={IconX}
+            label={`Remove “${search}” from recent searches`}
+            className="max-md:size-44"
+            onClick={() => removeRecentSearch(owner, search)}
+          />
+        </li>
+      ))}
+    </Section>
+  );
+}
+
+/**
+ * The search page (#706), `/{workspace}/search`: the words and the filters of the address over the local copy, so it
+ * works offline and lists what the person may see. Projects are found by the words; issues by the words and the
+ * filters, or by the filters alone (the last updated first). Without either it lists the recent searches.
+ *
+ * Arrow keys move between the field and the results; `Enter` opens one. A search is remembered when it led somewhere
+ * (a result opened) or `Enter` was pressed in the field.
+ */
+export function SearchPage({ workspace }: { workspace: string }) {
+  const identity = useSyncIdentity();
+  const userId = identity?.userId ?? null;
+  const owner = identity ? { userId: identity.userId, workspaceId: identity.workspaceId } : null;
+  const ready = useStoreStatus() === 'ready';
+  const filterState = useIssueFilters();
+  const panel = useFiltersPanel();
+  const [text, setText] = useSearchText();
+  const input = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+
+  // "Show more" counts for one search: other words or filters start from the first page again.
+  const search = `${text.trim()}\n${filtersKey(filterState.filters)}`;
+  const [shown, setShown] = useState({ search, limit: SEARCH_PAGE_SIZE });
+  const limit = shown.search === search ? shown.limit : SEARCH_PAGE_SIZE;
+  const { issues, total, projects } = useSearchResults(userId, text, filterState.filters, limit);
+
+  const idle = text.trim() === '' && !filterState.active;
+  const nothing = !idle && issues.length === 0 && projects.length === 0;
+
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
+
+  const remember = () => {
+    if (owner) addRecentSearch(owner, text);
+  };
+
+  /** `↓` and `↑` walk the field and the results. */
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const rows = [...(results.current?.querySelectorAll<HTMLElement>('[data-result]') ?? [])];
+    const at = rows.indexOf(document.activeElement as HTMLElement);
+    if (at < 0 && document.activeElement !== input.current) return;
+    event.preventDefault();
+    const next = at + (event.key === 'ArrowDown' ? 1 : -1);
+    if (next < 0) input.current?.focus();
+    else rows[Math.min(next, rows.length - 1)]?.focus();
+  };
+
+  const count = idle ? '' : `${total === 1 ? '1 issue' : `${total} issues`}`;
+
+  return (
+    <FiltersLayout
+      find={false}
+      panel={
+        <FiltersPanel
+          state={filterState}
+          scope={EVERYTHING}
+          matchCount={total}
+          open={panel.open}
+          onClose={panel.close}
+          onOpen={panel.show}
+        />
+      }
+    >
+      <ShellHeader
+        title="Search"
+        actions={
+          <FilterToggle
+            onClick={panel.toggle}
+            count={filterState.count}
+            pressed={panel.open}
+            active={panel.open || filterState.active}
+          />
+        }
+      />
+      <ShellContent>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows move focus between the controls inside. */}
+        <div onKeyDown={onKeyDown}>
+          <div className="p-8">
+            <TextInput
+              ref={input}
+              type="search"
+              aria-label="Search issues and projects"
+              placeholder="Search…"
+              value={text}
+              onChange={(event) => setText(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') remember();
+                if (event.key === 'Escape' && text) {
+                  event.preventDefault();
+                  setText('');
+                }
+              }}
+            />
+          </div>
+          <FilterBar state={filterState} onOpenPanel={panel.show} />
+          <p role="status" className="sr-only">
+            {count}
+          </p>
+          <div ref={results}>
+            {!ready ? (
+              <SkeletonList />
+            ) : idle ? (
+              owner && (
+                <RecentSearches
+                  owner={owner}
+                  onChoose={(chosen) => {
+                    setText(chosen);
+                    input.current?.focus();
+                  }}
+                />
+              )
+            ) : nothing ? (
+              <p className="m-0 px-12 py-12 text-body text-text-secondary">
+                {text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
+              </p>
+            ) : (
+              <>
+                {projects.length > 0 && (
+                  <Section title="Projects">
+                    {projects.map((hit) => (
+                      <ProjectResult key={hit.project.id} hit={hit} workspace={workspace} onOpen={remember} />
+                    ))}
+                  </Section>
+                )}
+                {issues.length > 0 && (
+                  <Section title="Issues" action={<span className="text-small text-text-tertiary">{count}</span>}>
+                    {issues.map((hit) => (
+                      <IssueResult key={hit.issue.id} hit={hit} workspace={workspace} onOpen={remember} />
+                    ))}
+                  </Section>
+                )}
+                {total > issues.length && (
+                  <div className="px-12 py-8">
+                    <Button variant="secondary" onClick={() => setShown({ search, limit: limit + SEARCH_PAGE_SIZE })}>
+                      Show more
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </ShellContent>
+    </FiltersLayout>
+  );
+}

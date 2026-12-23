@@ -21,6 +21,7 @@ import type { IssueFilters } from '../lib/filters/model';
 import { restoreLostFocus } from '../lib/focus';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useReportFindCount } from '../lib/list/find-in-view';
 import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { type IssueScope, useIssue, useStore } from '../lib/store';
 import { Query } from '../lib/store/query';
@@ -129,6 +130,7 @@ export function IssueBoard({
   const kind = scopeKindOf(scope);
   const grouping = effectiveGrouping(options.group_by, kind, 'board');
   const groups = useDisplayGroups(scope, options, 'board', filters);
+  useReportFindCount(useMemo(() => new Set(groups.flatMap((group) => group.issueIds)).size, [groups]));
   const hidden = options.hidden_columns;
   const shownGroups = useMemo(() => groups.filter((group) => !hidden.includes(group.key)), [groups, hidden]);
   const hiddenGroups = useMemo(() => groups.filter((group) => hidden.includes(group.key)), [groups, hidden]);

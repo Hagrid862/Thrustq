@@ -72,6 +72,7 @@ describe('IssueJumpCommands in the command menu', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    window.localStorage.clear(); // Recent searches (#706) would show in the next test's empty search.
   });
 
   it('searches again, with the menu open, once the comments are read', async () => {
@@ -215,6 +216,7 @@ describe('search with / (F11)', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    window.localStorage.clear(); // Recent searches (#706) would show in the next test's empty search.
   });
 
   it('opens the menu in a search with focus in the field and nothing listed', async () => {
@@ -376,6 +378,7 @@ describe('search in descriptions and comments (#131)', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    window.localStorage.clear(); // Recent searches (#706) would show in the next test's empty search.
   });
 
   const textStore = () => {
@@ -540,14 +543,16 @@ describe('the command menu with 1,000 issues', () => {
       const start = performance.now();
       await user.type(input, character);
       times.push(performance.now() - start);
-      expect(options().length).toBeLessThanOrEqual(ISSUE_JUMP_LIMIT);
+      // The issues, and "See all" after them when there are more (#706).
+      expect(options().length).toBeLessThanOrEqual(ISSUE_JUMP_LIMIT + 1);
     }
     calibration.push(timeCalibration());
     const factor = slowdown(calibration);
     console.info(
       `/ search, 1,000 issues: slowest keystroke ${Math.max(...times).toFixed(0)} ms, median ${[...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]?.toFixed(0)} ms, ${options().length} rows in the DOM (bound ${KEYSTROKE_BUDGET_MS * factor} ms)`,
     );
-    expect(options()).toHaveLength(ISSUE_JUMP_LIMIT);
+    expect(options()).toHaveLength(ISSUE_JUMP_LIMIT + 1);
+    expect(options().at(-1)?.textContent).toMatch(/^See all \d+ results$/);
     expect(Math.max(...times)).toBeLessThan(KEYSTROKE_BUDGET_MS * factor);
   });
 });

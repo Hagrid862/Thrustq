@@ -68,6 +68,8 @@ export const shortcuts = defineShortcuts({
   },
   'create-issue': letter('global', 'c', 'Create issue'),
   search: { scope: 'global', label: 'Search issues', keys: [{ key: '/' }] },
+  /** Narrows the list or board on screen (#706). In its field the key is the browser's again. */
+  'find-in-view': { scope: 'global', label: 'Find in view', keys: [{ key: 'f', mod: true }] },
   'toggle-sidebar': {
     scope: 'global',
     label: 'Toggle sidebar',

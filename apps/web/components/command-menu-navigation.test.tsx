@@ -58,6 +58,7 @@ describe('WorkspaceCommands in the command menu', () => {
       'Change theme…',
       'Sign out',
       'Go to Inbox',
+      'Go to Search',
       'Go to My issues',
       'Go to team…',
       'Go to project…',

@@ -36,6 +36,7 @@ import { useCollapsedSections } from '../lib/filters/panel-sections';
 import { useFieldOptions } from '../lib/filters/section-options';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import { restoreLostFocus } from '../lib/focus';
+import { FindInViewProvider } from '../lib/list/find-in-view';
 import { useEscape } from '../lib/shortcuts/hooks';
 import { useDesktop } from '../lib/use-media-query';
 import { Button } from './button';
@@ -43,6 +44,7 @@ import { useRegisterCommands } from './command-menu-provider';
 import { DateRangeFields } from './date-range-fields';
 import { FilterSection } from './filter-section';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
+import { FindBar } from './find-bar';
 import { IconButton } from './icon-button';
 import { levelThree } from './overlay';
 import { SegmentedControl } from './segmented-control';
@@ -346,10 +348,25 @@ export function FiltersPanel({ onOpen, ...props }: PanelProps & { onOpen: () => 
  * The main column with the panel beside it (layout.md): the page's header and content card stay one column that shrinks
  * as the card opens. The panel is part of the layout, not of the page content.
  */
-export function FiltersLayout({ children, panel }: { children: ReactNode; panel: ReactNode }) {
+export function FiltersLayout({
+  children,
+  panel,
+  find = true,
+}: {
+  children: ReactNode;
+  panel: ReactNode;
+  /** A list or a board can be narrowed with "Find in view" (#706). The search page has its own field. */
+  find?: boolean;
+}) {
+  const column = (
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">
+      {children}
+      {find && <FindBar />}
+    </div>
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 md:gap-8">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">{children}</div>
+      {find ? <FindInViewProvider>{column}</FindInViewProvider> : column}
       {panel}
     </div>
   );

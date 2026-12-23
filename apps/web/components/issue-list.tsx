@@ -13,6 +13,7 @@ import {
 import { effectiveGrouping, scopeKindOf, visibleProperties } from '../lib/display/options';
 import { useCanCreateIn, useDisplayGroups, useGroupName } from '../lib/display/use-display-groups';
 import type { IssueFilters } from '../lib/filters/model';
+import { useFindText, useReportFindCount } from '../lib/list/find-in-view';
 import { rememberCollapsed, rememberedCollapsed } from '../lib/list/group-memory';
 import { useGroupCollapse } from '../lib/list/use-group-collapse';
 import { useRowShortcuts } from '../lib/list/use-row-shortcuts';
@@ -129,6 +130,9 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   const kind = scopeKindOf(scope);
   const grouping = effectiveGrouping(options.group_by, kind, 'list');
   const groups = useDisplayGroups(scope, options, 'list', filters);
+  // While "Find in view" narrows the list (#706), what it found shows: no group is closed over a match.
+  const find = useFindText();
+  useReportFindCount(useMemo(() => new Set(groups.flatMap((group) => group.issueIds)).size, [groups]));
   const shown = options.properties;
   const properties = useMemo(
     () => visibleProperties({ ...DEFAULT_DISPLAY_OPTIONS, properties: shown }, { kind, layout: 'list', grouping }),
@@ -167,7 +171,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     [byStatus, collapsed],
   );
 
-  const items = useMemo(() => buildItems(groups, collapsedKeys), [groups, collapsedKeys]);
+  const items = useMemo(() => buildItems(groups, find ? NONE_COLLAPSED : collapsedKeys), [groups, find, collapsedKeys]);
   const layout = useMemo(
     () => layoutItems(items, { header: HEADER_HEIGHT, row: phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT }),
     [items, phone],
@@ -208,6 +212,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
 
   const toggle = useCallback(
     (group: DisplayGroup) => {
+      if (find) return;
       const value = byStatus ? (group.value as IssueStatus) : group.key;
       const next = new Set(collapsed);
       if (!next.delete(value)) next.add(value);
@@ -215,7 +220,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
       setGroupState({ key: memoryKey, collapsed: next });
       if (byStatus) account.save(group.value as IssueStatus, next.has(value));
     },
-    [byStatus, collapsed, memoryKey, account.save],
+    [find, byStatus, collapsed, memoryKey, account.save],
   );
 
   const onPicker = pickers.setPickerOpen;
@@ -272,7 +277,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   if (items.length === 0) {
     return (
       <p ref={ref} className="m-0 px-16 py-12 text-small text-text-tertiary">
-        Nothing to show with these display options.
+        {find ? `No issues in this view match “${find}”.` : 'Nothing to show with these display options.'}
       </p>
     );
   }

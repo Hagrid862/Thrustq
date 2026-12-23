@@ -58,6 +58,8 @@ function subscribe(onChange: () => void) {
 
 export type DisplayState = {
   options: DisplayOptions;
+  /** What the page starts with: the view's own options, or the default. */
+  base: DisplayOptions;
   /** Whether they differ from what the page starts with: the menu offers "Reset", a saved view "Update view". */
   changed: boolean;
   /** Changes some of them. */
@@ -92,5 +94,5 @@ export function useDisplayOptions(key: string | undefined, base: DisplayOptions 
     if (key) write(key, null);
   }, [key]);
 
-  return useMemo(() => ({ options, changed, update, reset }), [options, changed, update, reset]);
+  return useMemo(() => ({ options, base: start, changed, update, reset }), [options, start, changed, update, reset]);
 }

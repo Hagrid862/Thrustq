@@ -156,6 +156,7 @@ export function ProjectActions({
   filters,
   onToggleFilters,
   panelOpen = false,
+  display,
   children,
 }: {
   projectId?: string;
@@ -165,6 +166,8 @@ export function ProjectActions({
   onToggleFilters?: () => void;
   /** The filters panel is open: the toggle is pressed. */
   panelOpen?: boolean;
+  /** The display options button (#694), after Filter. */
+  display?: ReactNode;
   /** More buttons after Create issue: a saved view's menu (F19). */
   children?: ReactNode;
 }) {
@@ -178,6 +181,7 @@ export function ProjectActions({
         pressed={panelOpen}
         active={panelOpen || filters?.active === true}
       />
+      {display}
       <IconButton
         icon={IconEdit}
         label="Create issue"

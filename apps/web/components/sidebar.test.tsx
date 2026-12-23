@@ -578,6 +578,7 @@ describe('Sidebar', () => {
         'Webhooks',
         'Profile',
         'Notifications',
+        'Sessions',
         'API tokens',
         'Keyboard shortcuts',
         'Sign out',
@@ -596,7 +597,16 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Labels', 'Profile', 'Notifications', 'API tokens', 'Keyboard shortcuts', 'Sign out']);
+      ).toEqual([
+        'Members',
+        'Labels',
+        'Profile',
+        'Notifications',
+        'Sessions',
+        'API tokens',
+        'Keyboard shortcuts',
+        'Sign out',
+      ]);
     });
 
     it('opens the members page', async () => {

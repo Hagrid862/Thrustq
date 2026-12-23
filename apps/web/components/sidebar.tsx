@@ -6,6 +6,7 @@ import {
   IconBellCog,
   IconCalendarEvent,
   IconChevronDown,
+  IconDevices,
   IconEdit,
   IconFilter2,
   IconInbox,
@@ -78,7 +79,7 @@ function isAt(pathname: string | null, href: string) {
 
 /**
  * The workspace menu (components.md, `menu` `workspace`): Members, Settings and Webhooks for an owner, then Profile,
- * Notifications, API tokens and Keyboard shortcuts (the person's own, #585, #442, #404 and #590, in a group of their
+ * Notifications, Sessions, API tokens and Keyboard shortcuts (the person's own, #585, #442, #700, #404 and #590, in a group of their
  * own), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
  * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
  * click does by itself (`SidebarDrawer`).
@@ -119,6 +120,7 @@ function WorkspaceMenu({ workspace, name, owner }: { workspace: string; name: st
           icon: IconBellCog,
           onSelect: open(routes.notifications(workspace)),
         },
+        { id: 'sessions', label: 'Sessions', icon: IconDevices, onSelect: open(routes.sessions(workspace)) },
         { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
         { id: 'keyboard', label: 'Keyboard shortcuts', icon: IconKeyboard, onSelect: () => setKeyboardOpen(true) },
       ],

@@ -1219,16 +1219,16 @@ export class SyncEngine {
     // Another tab applied pulls since this store was filled: their changes go in first. Not all of them here: the
     // whole copy is read again.
     const missed = this.pullsUpTo(sentState);
-    // A download of the whole copy into an empty store shows at once: writing a large workspace to the database takes
-    // several times as long as reading its answer (#610). The queue is replayed on top, as after the write.
-    const shownFirst = sent.cursor === null && this.storeState === sentState;
-    if (shownFirst) this.store.batch((tx) => tx.applyPull(response));
     // A draft another tab's push made is here before the text that refused it shows. No push runs meanwhile.
     try {
       this.draftStore.merge(await readDrafts(this.db));
     } catch (error) {
       safeReportError(error);
     }
+    // A download of the whole copy into an empty store shows at once: writing a large workspace to the database takes
+    // several times as long as reading its answer (#610). The queue is replayed on top, as after the write.
+    const shownFirst = sent.cursor === null && this.storeState === sentState;
+    if (shownFirst) this.store.batch((tx) => tx.applyPull(response));
     const readAt = ++this.epoch;
     let applied: Awaited<ReturnType<typeof applyPullChanges<Committed>>>;
     try {

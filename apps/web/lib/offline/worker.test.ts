@@ -264,6 +264,40 @@ describe('a page that is opened', () => {
   });
 });
 
+describe('the installed app’s start, `/`', () => {
+  it('is the server’s answer while it answers, and the start page kept last without a connection', async () => {
+    let online = true;
+    const { worker, cache } = setup(async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return html('<html>start</html>');
+    });
+
+    online = false;
+    const none = fetchEvent(`${ORIGIN}/`);
+    worker.onFetch(none.event);
+    await expect(none.response()).rejects.toThrow('Failed to fetch');
+
+    online = true;
+    for (const path of ['/first/my-issues', '/acme/my-issues', '/acme/inbox']) {
+      const visit = fetchEvent(`${ORIGIN}${path}`);
+      worker.onFetch(visit.event);
+      await visit.response();
+    }
+    const root = fetchEvent(`${ORIGIN}/`);
+    worker.onFetch(root.event);
+    expect((await root.response()).status).toBe(200);
+    // The root itself is never kept.
+    expect([...(await cache()).entries.keys()]).not.toContain(`${ORIGIN}/`);
+
+    online = false;
+    const offline = fetchEvent(`${ORIGIN}/`);
+    worker.onFetch(offline.event);
+    const redirect = await offline.response();
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get('location')).toBe(`${ORIGIN}/acme/my-issues`);
+  });
+});
+
 describe('everything else', () => {
   it('is not answered by the worker: the API, RSC fetches, writes, other origins, pages that are not kept', async () => {
     const { worker, fetch } = setup(async () => html());

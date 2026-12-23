@@ -118,6 +118,10 @@ A `first_sync_cut` warning in the log is an answer cut off because its reader wa
 | `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.2 GB for each while it is built. |
 | `FIRST_SYNC_WAIT_SECONDS` | `15` | How long one waits for its turn before `503` with `Retry-After`, 0 to 25. |
 
+## Installable web app
+
+[#699](https://github.com/Hagrid862/Thrustq/issues/699). The web app has a manifest (`apps/web/app/manifest.ts`, served as `/manifest.webmanifest`), so a browser offers to install it; it then opens in a window of its own. The icons are our own drawing, the lines of `brand/mark` on the accent square: `app/icon.svg` (the tab), `app/apple-icon.png` (iOS home screen) and `public/icon-*.png` (the manifest, one of them maskable). The production image copies `public/` (`apps/web/Dockerfile`); a file there is served from the root, so give it a name with a dot, which no workspace can have. Offline, the installed app's `/` opens the start page the [offline shell](offline-shell.md) kept.
+
 ## Security headers
 
 Issue [#222](https://github.com/Hagrid862/Thrustq/issues/222). The web app and the API each set their own headers. The API's reach the browser unchanged, because the web app forwards `/api/*` as it is.

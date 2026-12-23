@@ -178,6 +178,27 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     return new Response(body, { status, statusText, headers });
   }
 
+  /**
+   * The installed app opens `/` (`app/manifest.ts`), which redirects to the workspace when the server answers. Without
+   * a connection: the start page kept last, by a redirect, as for a page that was never opened.
+   */
+  async function root(event: FetchEvent): Promise<Response> {
+    try {
+      return await scope.fetch(event.request);
+    } catch (error) {
+      const keys = await scope.caches
+        .open(cacheName)
+        .then((cache) => cache.keys())
+        .catch(() => []);
+      const start = keys
+        .map((key) => new URL(key.url))
+        .filter((url) => isShellPage(url) && url.href === startPageOf(url))
+        .at(-1);
+      if (start) return Response.redirect(start.href, 302);
+      throw error;
+    }
+  }
+
   function onFetch(event: FetchEvent) {
     const { request } = event;
     if (request.method !== 'GET') return;
@@ -185,6 +206,7 @@ export function installWorker(scope: WorkerScope, config: ShellConfig): Installe
     // Everything else, the API above all, is not answered here: the browser asks the network as if there was no worker.
     if (request.mode === 'navigate') {
       if (isShellPage(url)) event.respondWith(page(event, url));
+      else if (sameOrigin(url) && url.pathname === '/') event.respondWith(root(event));
     } else if (isStaticAsset(url)) {
       event.respondWith(request.destination === 'worker' ? workerEntry(event) : asset(event));
     }

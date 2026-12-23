@@ -76,10 +76,16 @@ The token values live in one generated file per platform; nobody types hex value
 | `size/row` | `--size-row` | `h-row` | `Size.row` |
 | `type/body` | `--type-body-*` (size, line height, weight, tracking) | text utility `text-body` | `Font.Thrustq.body` (SF Pro, same size and weight) |
 
-- **Modes:** web uses `prefers-color-scheme` to pick Dark or Light values (system-driven; no manual override in the MVP). Swift uses the asset catalog's Any / Dark appearances.
+- **Modes:** web follows the system (`prefers-color-scheme`) unless the person chose Light or Dark ([Theme](#theme-web)). Swift uses the asset catalog's Any / Dark appearances.
 - **Generation:** export the variables from Figma (or a JSON copy kept in the repo) and generate the CSS, Tailwind theme and asset catalog from it with [Style Dictionary](https://styledictionary.com/), set up with the first styled screen ([setup guide](../guides/setup.md#conventions)).
 - **Effect styles:** `shadow/card-light` (light mode only, verified in Figma) becomes `--shadow-card-light`; in dark mode the variable is `none`.
 - **Not tokens yet:** the level-3 shadow, motion durations and easing exist in the spec ([tokens.md](tokens.md)) but not as Figma variables or styles. They are added in code under the same naming rule (`--shadow-overlay`, `--motion-menu-in`).
+
+## Theme (web)
+
+> [#699](https://github.com/Hagrid862/Thrustq/issues/699).
+
+System (the default), Light or Dark, from **Theme** in the workspace menu or "Change theme…" in the command menu. Kept **per browser** in the `thrustq-theme` cookie, so the server renders the page in it (`data-theme` on `<html>`): no flash and no inline script, which the Content Security Policy would refuse. The generated `tokens.css` has the dark values on `:root`, the light ones under `prefers-color-scheme: light` for a page without a chosen dark theme, and again for `data-theme="light"`. Code that needs the mode reads the CSS variables, never the media query.
 
 ## Headless primitives (web)
 

@@ -49,11 +49,11 @@ const BYTES_HEADROOM = 1.1;
  */
 const MAX_STATEMENTS = 25;
 /**
- * A snapshot reads the seven entities that grow with the workspace through a cursor (#617): a declare and one fetch per
+ * A snapshot reads the eight entities that grow with the workspace through a cursor (#617): a declare and one fetch per
  * 2,000 rows each instead of one select, and one statement to plan the cursors. At 5,000 issues, three of them (issues,
  * aliases, Activity) take three fetches.
  */
-const MAX_FIRST_SYNC_STATEMENTS = MAX_STATEMENTS + 14;
+const MAX_FIRST_SYNC_STATEMENTS = MAX_STATEMENTS + 16;
 /** Bind parameters of the largest statement of a pull, whatever the size of the workspace or of the held lists. */
 const MAX_PARAMETERS = 12;
 

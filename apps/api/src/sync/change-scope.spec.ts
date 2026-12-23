@@ -10,6 +10,7 @@ import {
   comment,
   issue,
   issueAlias,
+  reaction,
   savedView,
   teamMember,
 } from '../database/schema.js';
@@ -247,6 +248,15 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       },
       comment: async () => {
         expect(await upserted('comment', f.comment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      reaction: async () => {
+        const [made] = await database.db
+          .insert(reaction)
+          .values({ issueId: f.issue.id, commentId: f.comment.id, userId: f.owner.userId, emoji: '👍' })
+          .returning();
+        expect(await upserted('reaction', made?.id ?? '', f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
         );
       },

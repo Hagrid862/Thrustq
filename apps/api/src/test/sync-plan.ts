@@ -409,6 +409,57 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       return target ? { name: 'comment.delete', args: { comment_id: target.id } } : null;
     },
   ],
+  // Replies, resolving and reactions (#695). A reply goes to a thread's first comment, now and then to a reply, which
+  // the server refuses.
+  [
+    3,
+    (p) => {
+      const comments = p.world.rows.comment.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const target = p.rng.maybePick(comments);
+      if (!target) return null;
+      const parent_id = p.rng.chance(0.9) ? (target.parent_id ?? target.id) : target.id;
+      return {
+        name: 'comment.create',
+        args: { id: p.rng.uuid7(), issue_id: target.issue_id, body: `Reply ${p.rng.hex(6)}`, parent_id },
+      };
+    },
+  ],
+  [
+    2,
+    (p) => {
+      const comments = p.world.rows.comment.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const target = p.rng.maybePick(comments.filter((row) => row.parent_id === null));
+      return target
+        ? { name: 'comment.set_resolved', args: { comment_id: target.id, resolved: p.rng.chance(0.7) } }
+        : null;
+    },
+  ],
+  [
+    6,
+    (p) => {
+      const target = p.rng.maybePick(p.issues());
+      if (!target) return null;
+      const comment = p.rng.maybePick(p.world.rows.comment.filter((row) => row.issue_id === target.id));
+      const comment_id = comment && p.rng.chance(0.6) ? comment.id : null;
+      return {
+        name: 'reaction.add',
+        args: { id: p.rng.uuid7(), issue_id: target.id, comment_id, emoji: p.rng.pick(['👍', '🎉'] as const) },
+      };
+    },
+  ],
+  [
+    5,
+    (p, userId) => {
+      const reactions = p.world.rows.reaction.filter((row) => p.issues().some((issue) => issue.id === row.issue_id));
+      const own = reactions.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(p.rng.chance(0.8) && own.length > 0 ? own : reactions);
+      // With no reaction to take off, one that is not there: a no-op.
+      const bare = p.rng.maybePick(p.issues());
+      if (!target) return bare ? { name: 'reaction.remove', args: { issue_id: bare.id, emoji: '👍' } } : null;
+      const { issue_id, comment_id, emoji } = target;
+      return { name: 'reaction.remove', args: { issue_id, comment_id, emoji } };
+    },
+  ],
   [
     2,
     (p) => ({
@@ -430,7 +481,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   [1, () => ({ name: 'assignment.mark_all_seen', args: {} })],
   // Notifications (#431): mostly the person's own, sometimes another's (not_found) or one that does not exist.
   [
-    4,
+    7,
     (p, userId) => {
       const all = p.world.rows.notification;
       const own = all.filter((row) => row.user_id === userId);
@@ -510,7 +561,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   ],
   // Sharing (#444): mostly with the view's own team, sometimes with another or none, so refusals are planned too.
   [
-    6,
+    9,
     (p, userId) => {
       const views = p.world.rows.saved_view.filter((row) => row.workspace_id === p.workspaceId);
       const own = views.filter((row) => row.user_id === userId);

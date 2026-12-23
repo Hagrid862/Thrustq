@@ -136,6 +136,26 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'issue-api-paths.spec.ts',
   },
   'POST /api/issues/{idOrKey}/comments': { reach: 'read_write', kind: 'write', testedIn: 'issue-api-paths.spec.ts' },
+  'PUT /api/issues/{idOrKey}/comments/{commentId}/resolution': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'PUT /api/issues/{idOrKey}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
+  'DELETE /api/issues/{idOrKey}/reactions/{emoji}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'issue-api-paths.spec.ts',
+  },
   // The Inbox for tokens and agents (#439): the caller's own notifications, never one about an issue they can't see.
   'GET /api/workspaces/{workspaceId}/notifications': {
     reach: 'read',
@@ -176,6 +196,9 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'comment.create': 'member',
   'comment.edit': 'member',
   'comment.delete': 'member',
+  'comment.set_resolved': 'member',
+  'reaction.add': 'member',
+  'reaction.remove': 'member',
   'label.create': 'member',
   'assignment.mark_seen': 'own',
   'assignment.mark_all_seen': 'own',

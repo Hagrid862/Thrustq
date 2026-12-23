@@ -13,6 +13,7 @@ describe('notification preferences', () => {
       ['mentioned', { in_app: true, email: true }],
       ['commented', { in_app: true, email: false }],
       ['status_changed', { in_app: true, email: false }],
+      ['reacted', { in_app: true, email: false }],
     ]);
   });
 

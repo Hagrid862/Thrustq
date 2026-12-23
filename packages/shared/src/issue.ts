@@ -32,6 +32,8 @@ export const activityEventKindSchema = z.enum([
   'comment_created',
   'comment_edited',
   'comment_deleted',
+  'comment_resolved',
+  'comment_unresolved',
   'relation_added',
   'relation_removed',
 ]);

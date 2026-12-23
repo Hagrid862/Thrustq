@@ -24,6 +24,7 @@ import {
   issueAlias,
   issueRelation,
   projectMember,
+  reaction,
   teamMember,
   workspaceMember,
 } from '../database/schema.js';
@@ -428,6 +429,15 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     const note = await createComment(db, { issueId: created.id, authorId: owner.userId, body: `Comment zq-${tag}` });
     track('issue', created.id, `issue ${tag}`, to, { needles: [created.title, created.description ?? ''], projects });
     track('comment', note.id, `comment ${tag}`, to, { needles: [note.body], projects });
+    for (const row of await db
+      .insert(reaction)
+      .values([
+        { issueId: created.id, userId: owner.userId, emoji: '👍' },
+        { issueId: created.id, commentId: note.id, userId: owner.userId, emoji: '🎉' },
+      ])
+      .returning()) {
+      track('reaction', row.id, `reaction on ${tag}`, to, { projects });
+    }
     for (const row of await db.select().from(issueAlias).where(eq(issueAlias.issueId, created.id))) {
       track('issue_alias', row.id, `alias of ${tag}`, to, { projects });
     }
@@ -622,6 +632,9 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     retarget('issue', moving, nowIn, wasIn, inNow);
     for (const row of await db.select().from(comment).where(eq(comment.issueId, moving))) {
       retarget('comment', row.id, nowIn, wasIn, inNow);
+    }
+    for (const row of await db.select().from(reaction).where(eq(reaction.issueId, moving))) {
+      retarget('reaction', row.id, nowIn, wasIn, inNow);
     }
     for (const row of await db.select().from(issueAlias).where(eq(issueAlias.issueId, moving))) {
       if (!known.has(`issue_alias ${row.id}`)) {

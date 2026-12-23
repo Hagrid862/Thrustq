@@ -338,7 +338,7 @@ A warm start is a new browser process with the local copy already in IndexedDB. 
 
 ## The pull's statements
 
-`pull-budget.spec.ts` holds a pull to **25 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the seven entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 39 for the spec's 5,000 issues.
+`pull-budget.spec.ts` holds a pull to **25 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the eight entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 41 for the spec’s 5,000 issues.
 
 **When the budget still has to change.**
 

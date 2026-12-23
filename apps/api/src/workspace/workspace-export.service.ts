@@ -20,6 +20,7 @@ import {
   issueRelation,
   label,
   project,
+  reaction,
   team,
   workspace,
 } from '../database/schema.js';
@@ -318,6 +319,19 @@ export class WorkspaceExportService {
       .from(comment)
       .where(isAnyUuid(comment.issueId, ids))
       .orderBy(asc(comment.createdAt), asc(comment.id));
+    const reactions = await tx
+      .select()
+      .from(reaction)
+      .where(isAnyUuid(reaction.issueId, ids))
+      .orderBy(asc(reaction.createdAt), asc(reaction.id));
+    // Per target: a comment's id, or for a description the issue's.
+    const reactionsOf = new Map<string, WorkspaceExport['issues'][number]['reactions']>();
+    for (const item of reactions) {
+      const target = item.commentId ?? item.issueId;
+      const list = reactionsOf.get(target) ?? [];
+      list.push({ userId: item.userId, emoji: item.emoji, createdAt: iso(item.createdAt) });
+      reactionsOf.set(target, list);
+    }
     const events = await tx
       .select()
       .from(activityEvent)
@@ -375,6 +389,10 @@ export class WorkspaceExportService {
           body: item.body,
           createdAt: iso(item.createdAt),
           editedAt: item.editedAt ? iso(item.editedAt) : null,
+          parentId: item.parentId,
+          resolvedAt: item.resolvedAt ? iso(item.resolvedAt) : null,
+          resolvedById: item.resolvedBy,
+          reactions: reactionsOf.get(item.id) ?? [],
         })),
         activity: (eventsOf.get(row.id) ?? []).map((event) => ({
           id: event.id,
@@ -389,6 +407,7 @@ export class WorkspaceExportService {
               : null,
           createdAt: iso(event.createdAt),
         })),
+        reactions: reactionsOf.get(row.id) ?? [],
       };
     });
   }

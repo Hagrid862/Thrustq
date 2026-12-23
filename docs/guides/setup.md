@@ -256,7 +256,7 @@ The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random sour
 CI runs seeds 1 to 12 with 60 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
 
 ```bash
-SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=60 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
+SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=75 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
 SYNC_PROPERTY_SEED=100,101,102 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # several seeds
 SYNC_PROPERTY_RUNS=100 SYNC_PROPERTY_STEPS=150 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # search longer
 SYNC_PROPERTY_TRACE=1 …   # print every step of every run

@@ -177,7 +177,10 @@
         "author_id": "01939000-0000-7000-8000-0000000000a1",
         "body": "A fisrt thought",
         "edited_at": null,
-        "created_at": "2026-12-02T08:00:00.000Z"
+        "created_at": "2026-12-02T08:00:00.000Z",
+        "parent_id": null,
+        "resolved_at": null,
+        "resolved_by": null
       }
     ]
   },
@@ -403,7 +406,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a1",
                 "body": "A fisrt thought",
                 "edited_at": null,
-                "created_at": "2026-12-02T08:00:00.000Z"
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {
@@ -659,7 +665,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a1",
                 "body": "A fisrt thought",
                 "edited_at": null,
-                "created_at": "2026-12-02T08:00:00.000Z"
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {
@@ -835,7 +844,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a1",
                 "body": "A first thought",
                 "edited_at": "2026-12-09T10:00:00.000Z",
-                "created_at": "2026-12-02T08:00:00.000Z"
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {
@@ -907,7 +919,10 @@
                 "author_id": "01939000-0000-7000-8000-0000000000a1",
                 "body": "A first thought",
                 "edited_at": "2026-12-09T10:00:00.000Z",
-                "created_at": "2026-12-02T08:00:00.000Z"
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "parent_id": null,
+                "resolved_at": null,
+                "resolved_by": null
               }
             },
             {

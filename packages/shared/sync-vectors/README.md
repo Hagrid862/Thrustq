@@ -31,6 +31,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `23-shared-views.json`               | A saved view shared with its team: share, unshare, leaving the team purges, a person outside the team or the project never receives it (#444)       |
 | `24-group-collapse.json`             | Collapsed list groups: only the person's own rows, two browsers keep both groups, the same value is a no-op, the person is never an argument (#449) |
 | `25-display-name.json`               | A person sets and changes their own display name and everyone in the workspace receives it; the same name is a no-op, nobody sets another's (#585)  |
+| `26-threads-and-reactions.json`      | Threads and reactions: one level of replies, resolve and reopen, reactions from two people, a deleted first comment (#695)                          |
 
 ## Format
 

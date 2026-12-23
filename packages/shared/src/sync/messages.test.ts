@@ -110,7 +110,7 @@ describe('pull', () => {
       purge: { teams: [], projects: [] },
       bootstrap: { workspace: false, teams: [], projects: [] },
       changes: [
-        { entity: 'reaction', id: issueId, op: 'delete' },
+        { entity: 'attachment', id: issueId, op: 'delete' },
         { entity: 'comment', id: issueId, op: 'delete', reason: 'later' },
       ],
       poke_after: 5,

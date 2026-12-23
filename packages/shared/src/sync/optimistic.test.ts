@@ -303,11 +303,50 @@ describe('optimistic mutators', () => {
       body: ' Only in Safari. ',
       edited_at: null,
       created_at: AT,
+      parent_id: null,
+      resolved_at: null,
+      resolved_by: null,
     });
     run(view, 'comment.edit', { comment_id: id('e1'), body: 'Also Firefox.' });
     expect(view.get('comment', id('e1'))).toMatchObject({ body: 'Also Firefox.', edited_at: AT });
     run(view, 'comment.delete', { comment_id: id('e1') });
     expect(view.get('comment', id('e1'))).toBeUndefined();
+  });
+
+  it('keep threads one level deep, and resolve only a thread’s first comment', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'comment.create', { id: id('e1'), issue_id: ISSUE, body: 'First.' });
+    run(view, 'comment.create', { id: id('e2'), issue_id: ISSUE, body: 'A reply.', parent_id: id('e1') });
+    run(view, 'comment.create', { id: id('e3'), issue_id: ISSUE, body: 'Too deep.', parent_id: id('e2') });
+    run(view, 'comment.create', { id: id('e4'), issue_id: ISSUE, body: 'No thread.', parent_id: id('e9') });
+    expect(view.all('comment').map((row) => [row.id, row.parent_id])).toEqual([
+      [id('e1'), null],
+      [id('e2'), id('e1')],
+    ]);
+    run(view, 'comment.set_resolved', { comment_id: id('e2'), resolved: true });
+    expect(view.get('comment', id('e2'))).toMatchObject({ resolved_at: null, resolved_by: null });
+    run(view, 'comment.set_resolved', { comment_id: id('e1'), resolved: true });
+    expect(view.get('comment', id('e1'))).toMatchObject({ resolved_at: AT, resolved_by: ANA });
+    run(view, 'comment.set_resolved', { comment_id: id('e1'), resolved: false });
+    expect(view.get('comment', id('e1'))).toMatchObject({ resolved_at: null, resolved_by: null });
+  });
+
+  it('add a reaction once per person, emoji and target, take it off, and drop a deleted comment’s', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'comment.create', { id: id('e1'), issue_id: ISSUE, body: 'First.' });
+    run(view, 'reaction.add', { id: id('f1'), issue_id: ISSUE, comment_id: id('e1'), emoji: '👍' });
+    run(view, 'reaction.add', { id: id('f2'), issue_id: ISSUE, comment_id: id('e1'), emoji: '👍' });
+    run(view, 'reaction.add', { id: id('f3'), issue_id: ISSUE, emoji: '👍' });
+    run(view, 'reaction.add', { id: id('f4'), issue_id: ISSUE, comment_id: id('e1'), emoji: '🎉' });
+    expect(view.all('reaction').map((row) => [row.id, row.comment_id, row.emoji, row.user_id])).toEqual([
+      [id('f1'), id('e1'), '👍', ANA],
+      [id('f3'), null, '👍', ANA],
+      [id('f4'), id('e1'), '🎉', ANA],
+    ]);
+    run(view, 'reaction.remove', { issue_id: ISSUE, comment_id: id('e1'), emoji: '👍' });
+    expect(view.all('reaction').map((row) => row.id)).toEqual([id('f3'), id('f4')]);
+    run(view, 'comment.delete', { comment_id: id('e1') });
+    expect(view.all('reaction').map((row) => row.id)).toEqual([id('f3')]);
   });
 
   it('mark only the person’s unseen markers as seen', () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { estimateScaleSchema, estimateSchema } from './estimate.js';
 import { activityEventKindSchema, labelColorSchema } from './issue.js';
 import { type IssueFilter, issueFilterSchema, timeZoneSchema } from './issue-filter.js';
 import { issuePrioritySchema } from './issue-priority.js';
@@ -105,6 +106,8 @@ export const issueSummarySchema = z.object({
   /** The cycle the issue is in, always one of the team that owns its project (P2). */
   cycle: cycleRefSchema.nullable(),
   due_date: dateSchema.nullable(),
+  /** The issue's size on its team's estimate scale (`estimate_scale` of `GET …/teams`). */
+  estimate: z.int().positive().nullable(),
   created_at: timestampSchema,
   updated_at: timestampSchema,
 });
@@ -204,6 +207,8 @@ export const teamItemSchema = z.object({
   name: z.string(),
   /** The team's Triage project: where an issue goes when only the team is named. */
   default_project_id: z.uuid(),
+  /** Which estimates the team's issues take; `none` is off. */
+  estimate_scale: estimateScaleSchema,
   created_at: timestampSchema,
 });
 export const teamListSchema = z.object({ teams: z.array(teamItemSchema) });
@@ -425,6 +430,8 @@ export const createIssueBodySchema = z
     parent_id: uuidSchema.nullable().optional(),
     /** A cycle of the team that owns the project (P2). */
     cycle_id: uuidSchema.nullable().optional(),
+    /** A value of the team's estimate scale: 1, 2, 4, 8, 16 (exponential), and so on. */
+    estimate: estimateSchema.nullable().optional(),
   })
   .refine((body) => !(body.project_id !== undefined && body.team_id !== undefined), {
     message: 'Name the project or the team, not both',
@@ -439,7 +446,7 @@ export type CreateIssueBody = z.infer<typeof createIssueBodySchema>;
 /**
  * `PATCH /api/issues/{idOrKey}`: the fields to change, each one mutation of the registry (`issue.set_title`,
  * `issue.set_description`, `issue.set_status`, `issue.set_priority`, `issue.set_assignee`, `issue.set_due_date`,
- * `issue.set_parent`, `issue.set_cycle`), run in that order. `assignee_id: null` unassigns and `cycle_id: null` takes the
+ * `issue.set_parent`, `issue.set_cycle`, `issue.set_estimate`), run in that order. `assignee_id: null` unassigns and `cycle_id: null` takes the
  * issue out of its cycle. A description is written against a version, so
  * a change made since is a `409` and nobody's text is lost.
  */
@@ -455,6 +462,7 @@ export const updateIssueBodySchema = z
     due_date: dateSchema.nullable().optional(),
     parent_id: uuidSchema.nullable().optional(),
     cycle_id: uuidSchema.nullable().optional(),
+    estimate: estimateSchema.nullable().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     message: 'Needs at least one field to change',

@@ -53,6 +53,7 @@ export async function summaries(client: Client, workspaceId: string, ids: readon
       assigneeId: issue.assigneeId,
       parentId: issue.parentId,
       dueDate: issue.dueDate,
+      estimate: issue.estimate,
       createdAt: issue.createdAt,
       updatedAt: issue.updatedAt,
       projectId: project.id,
@@ -139,6 +140,7 @@ export async function summaries(client: Client, workspaceId: string, ids: readon
             )
           : null,
       due_date: row.dueDate,
+      estimate: row.estimate,
       created_at: row.createdAt.toISOString(),
       updated_at: row.updatedAt.toISOString(),
     });

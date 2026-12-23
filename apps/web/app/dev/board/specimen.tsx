@@ -78,6 +78,7 @@ export function boardStore(count: number): Store {
       due_date: index % 3 === 0 ? `2026-12-${String((index % 27) + 1).padStart(2, '0')}` : null,
       cycle_id: null,
       milestone_id: null,
+      estimate: null,
       created_at: new Date(Date.UTC(2026, 11, 1) - index * 3_600_000).toISOString(),
       updated_at: at,
     });

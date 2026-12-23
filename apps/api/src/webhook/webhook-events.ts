@@ -32,7 +32,7 @@ export function eventOfKind(kind: ActivityEventKind): WebhookEvent | null {
  * and ids of people, labels, cycles and issues (ids, never a name or a project of another scope).
  */
 export type ChangedField =
-  | { field: 'title' | 'status' | 'priority' | 'due_date' | 'parent'; from: unknown; to: unknown }
+  | { field: 'title' | 'status' | 'priority' | 'due_date' | 'estimate' | 'parent'; from: unknown; to: unknown }
   | { field: 'description'; version: unknown }
   | { field: 'assignee'; from: unknown; to: unknown; reason: unknown }
   | { field: 'cycle'; from: unknown; to: unknown; reason: unknown }
@@ -45,7 +45,7 @@ const scalar = (value: unknown): string | number | boolean | null =>
 
 /** The field an Activity entry of an `issue.updated` kind says changed, read from its `data`. */
 export function changedFieldOf(kind: ActivityEventKind, data: Record<string, unknown>): ChangedField | null {
-  const change = (field: 'title' | 'status' | 'priority' | 'due_date' | 'parent'): ChangedField => ({
+  const change = (field: 'title' | 'status' | 'priority' | 'due_date' | 'estimate' | 'parent'): ChangedField => ({
     field,
     from: scalar(data.from),
     to: scalar(data.to),
@@ -59,6 +59,8 @@ export function changedFieldOf(kind: ActivityEventKind, data: Record<string, unk
       return change('priority');
     case 'due_date_changed':
       return change('due_date');
+    case 'estimate_changed':
+      return change('estimate');
     case 'parent_changed':
       return change('parent');
     case 'description_changed':

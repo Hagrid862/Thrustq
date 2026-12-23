@@ -11,6 +11,7 @@ import {
   issueSetCycle,
   issueSetDescription,
   issueSetDueDate,
+  issueSetEstimate,
   issueSetMilestone,
   issueSetParent,
   issueSetPriority,
@@ -40,7 +41,7 @@ import {
   savedViewSetSharing,
   savedViewUpdate,
 } from './saved-view.js';
-import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename } from './team.js';
+import { teamCreate, teamMemberAdd, teamMemberRemove, teamRename, teamSetEstimateScale } from './team.js';
 import { userSetName } from './user.js';
 import { workspaceRename } from './workspace.js';
 import { workspaceMemberRemove, workspaceMemberSetRole } from './workspace-member.js';
@@ -68,6 +69,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'issue.set_parent': issueSetParent,
   'issue.set_cycle': issueSetCycle,
   'issue.set_milestone': issueSetMilestone,
+  'issue.set_estimate': issueSetEstimate,
   'issue.move': issueMove,
   'issue.add_label': issueAddLabel,
   'issue.remove_label': issueRemoveLabel,
@@ -104,6 +106,7 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'team_member.add': teamMemberAdd,
   'team_member.remove': teamMemberRemove,
   'team.set_cycle_settings': teamSetCycleSettings,
+  'team.set_estimate_scale': teamSetEstimateScale,
   'cycle.rename': cycleRename,
   'project.set_overview': projectSetOverview,
   'project.unarchive': projectUnarchive,

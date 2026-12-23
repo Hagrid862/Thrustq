@@ -197,6 +197,7 @@ export class WorkspaceExportService {
             cyclesEnabled: row.cyclesEnabled,
             cycleLengthWeeks: row.cycleLengthWeeks,
             cycleStartWeekday: row.cycleStartWeekday,
+            estimateScale: row.estimateScale,
             createdAt: iso(row.createdAt),
           })),
         )}\n  ],`,
@@ -409,6 +410,7 @@ export class WorkspaceExportService {
         labelIds: (labelsOf.get(row.id) ?? []).map((item) => item.labelId),
         cycleId: row.cycleId && cycleIds.has(row.cycleId) ? row.cycleId : null,
         milestoneId: row.milestoneId,
+        estimate: row.estimate,
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),
         comments: (commentsOf.get(row.id) ?? []).map((item) => ({

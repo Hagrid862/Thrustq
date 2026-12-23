@@ -1,4 +1,10 @@
-import { DEFAULT_DISPLAY_OPTIONS, DISPLAY_GROUPINGS, DISPLAY_ORDERINGS, syncEntities } from '@thrustq/shared';
+import {
+  DEFAULT_DISPLAY_OPTIONS,
+  DISPLAY_GROUPINGS,
+  DISPLAY_ORDERINGS,
+  estimateScaleSchema,
+  syncEntities,
+} from '@thrustq/shared';
 import type { Db } from '../database/database.js';
 import { changes } from '../sync/change-writer.js';
 import { syncTableOf } from '../sync/sync-rows.js';
@@ -163,6 +169,7 @@ type Maker = (p: Planner, userId: string) => Omit<Planned, 'userId'> | null;
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
+const ESTIMATES = [1, 2, 3, 4, 5, 8, 16] as const;
 const RELATION_TYPES = ['blocks', 'related', 'duplicate_of'] as const;
 const PROJECT_STATUSES = ['backlog', 'planned', 'in_progress', 'paused', 'completed', 'canceled'] as const;
 const PROJECT_ICONS = ['folder', 'rocket', 'target'] as const;
@@ -287,6 +294,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       if (rng.chance(0.4)) args.assignee_id = rng.chance(0.85) ? p.assigneeFor(target.id) : null;
       if (rng.chance(0.25)) args.label_ids = rng.sample(p.labels(), rng.between(1, 2)).map((row) => row.id);
       if (rng.chance(0.2)) args.due_date = '2027-03-14';
+      if (rng.chance(0.15)) args.estimate = rng.pick(ESTIMATES);
       if (rng.chance(0.2)) args.parent_id = rng.maybePick(inProject)?.id ?? null;
       return { name: 'issue.create', args };
     },
@@ -321,6 +329,8 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
       return { label_id: p.rng.chance(0.8) && own.length > 0 ? p.rng.pick(own).label_id : p.rng.pick(p.labels()).id };
     }),
   ],
+  // On a team without estimates, or off its scale, `validation_failed`.
+  [3, field('issue.set_estimate', (p) => ({ estimate: p.rng.chance(0.2) ? null : p.rng.pick(ESTIMATES) }))],
   [
     2,
     field('issue.set_due_date', (p) => ({
@@ -651,7 +661,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    1,
+    3,
     (p, userId) => {
       const target = p.inProjectFor(userId, p.world.rows.project_update);
       return target ? { name: 'project_update.delete', args: { project_update_id: target.id } } : null;
@@ -749,6 +759,13 @@ const adminMakers: readonly (readonly [weight: number, maker: Maker])[] = [
     }),
   ],
   [1, (p) => ({ name: 'team.rename', args: { team_id: p.rng.pick(p.teams()).id, name: `Team ${p.rng.hex(4)}` } })],
+  [
+    1,
+    (p) => ({
+      name: 'team.set_estimate_scale',
+      args: { team_id: p.rng.pick(p.teams()).id, scale: p.rng.pick(estimateScaleSchema.options) },
+    }),
+  ],
   [
     2,
     (p) => ({

@@ -84,6 +84,7 @@ const FIELDS: readonly {
   { field: 'due_date', name: 'issue.set_due_date', args: (b) => ({ due_date: b.due_date }) },
   { field: 'parent_id', name: 'issue.set_parent', args: (b) => ({ parent_id: b.parent_id }) },
   { field: 'cycle_id', name: 'issue.set_cycle', args: (b) => ({ cycle_id: b.cycle_id }) },
+  { field: 'estimate', name: 'issue.set_estimate', args: (b) => ({ estimate: b.estimate }) },
 ];
 
 /**
@@ -138,6 +139,7 @@ export class IssueWriter {
       due_date: body.due_date,
       parent_id: body.parent_id,
       cycle_id: body.cycle_id,
+      estimate: body.estimate,
     };
     // A label list is a set: its order does not make another request.
     const print = fingerprint(['issue.create', workspaceId], {

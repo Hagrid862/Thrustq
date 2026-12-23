@@ -1,6 +1,7 @@
 // The optimistic mutators (sync-protocol.md, Optimistic changes): what a client shows for a queued mutation before
 // the server confirms it. One per offline mutation, replayed on top of the confirmed copy after every pull (rebase).
 // The server doesn't run them: its handlers are the truth, and the pull that follows replaces every optimistic row.
+import { isEstimateOnScale } from '../estimate.js';
 import { canonicalIssueRelation, type IssueRelationKey } from '../issue-relation.js';
 import { notificationPreferenceOf, typesWithInAppOff } from '../notification.js';
 import type { MutationResult, OfflineMutationName, ParsedMutationArgs } from './mutations.js';
@@ -116,7 +117,8 @@ type IssueField =
   | 'due_date'
   | 'parent_id'
   | 'cycle_id'
-  | 'milestone_id';
+  | 'milestone_id'
+  | 'estimate';
 
 /** Sets one field of an issue. Setting the value it has is a no-op, as on the server (spec, No-ops). */
 function setIssueField<F extends IssueField>(
@@ -156,6 +158,16 @@ function canBeInCycle(view: SyncView, projectId: string, cycleId: string): boole
   const project = view.get('project', projectId);
   const cycle = view.get('cycle', cycleId);
   return project !== undefined && cycle !== undefined && cycle.team_id === project.team_id;
+}
+
+/**
+ * Whether the server would accept `estimate` for an issue of `projectId`: the value is on the scale of the team that
+ * owns the project (`validation_failed`). A project or team the view doesn't have is skipped too.
+ */
+function canEstimate(view: SyncView, projectId: string, estimate: number): boolean {
+  const project = view.get('project', projectId);
+  const team = project === undefined ? undefined : view.get('team', project.team_id);
+  return team !== undefined && isEstimateOnScale(team.estimate_scale, estimate);
 }
 
 function labelRows(view: SyncView, issueId: string, labelId: string): SyncRow<'issue_label'>[] {
@@ -279,6 +291,7 @@ export const optimisticMutators: OptimisticMutators = {
       due_date: args.due_date ?? null,
       cycle_id: args.cycle_id != null && canBeInCycle(view, args.project_id, args.cycle_id) ? args.cycle_id : null,
       milestone_id: null,
+      estimate: args.estimate != null && canEstimate(view, args.project_id, args.estimate) ? args.estimate : null,
       created_at: at,
       updated_at: at,
     });
@@ -322,6 +335,12 @@ export const optimisticMutators: OptimisticMutators = {
     if (!issue) return;
     if (args.milestone_id !== null && view.get('milestone', args.milestone_id)?.project_id !== issue.project_id) return;
     setIssueField(view, args.issue_id, 'milestone_id', args.milestone_id, at);
+  },
+  'issue.set_estimate': (view, args, { at }) => {
+    const issue = view.get('issue', args.issue_id);
+    if (!issue) return;
+    if (args.estimate !== null && !canEstimate(view, issue.project_id, args.estimate)) return;
+    setIssueField(view, args.issue_id, 'estimate', args.estimate, at);
   },
   // A relation needs both issues in the view: one the person can't see is `not_found` on the server, and the dangling
   // rule drops the entry.

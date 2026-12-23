@@ -12,6 +12,9 @@ import {
   CYCLE_LENGTH_WEEKS_MAX,
   CYCLE_LENGTH_WEEKS_MIN,
   type DisplayOptions,
+  ESTIMATE_MAX,
+  type EstimateScale,
+  estimateScaleSchema,
   type InvitationKind,
   ISSUE_TITLE_MAX_LENGTH,
   type IssuePriority,
@@ -214,6 +217,8 @@ export const team = pgTable(
     cycleStartWeekday: smallint().notNull().default(CYCLE_DEFAULT_START_WEEKDAY),
     /** The owner who last changed the cycle settings: the person named by a rollover's Activity entry (P3). */
     cycleSettingsBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /** Which estimates the team's issues take; `none` is off: `team.set_estimate_scale`. */
+    estimateScale: text().$type<EstimateScale>().notNull().default('none'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -234,6 +239,7 @@ export const team = pgTable(
     }).onDelete('restrict'),
     index('team_workspace_id_idx').on(t.workspaceId),
     check('team_name_check', isName(t.name)),
+    check('team_estimate_scale_check', isOneOf(t.estimateScale, estimateScaleSchema.options)),
   ],
 );
 
@@ -522,6 +528,8 @@ export const issue = pgTable(
     parentId: uuid(),
     /** `YYYY-MM-DD`, without a time zone. */
     dueDate: date({ mode: 'string' }),
+    /** A value of the estimate scale of the team that owns the project, or of one it had before. */
+    estimate: smallint(),
     /**
      * The issue's cycle, in the team that owns its project (P2). Set from #421 on; not on the wire until then.
      * Restrict: a cycle with issues is never deleted.
@@ -562,6 +570,7 @@ export const issue = pgTable(
     check('issue_description_check', isAtMost(t.description, MARKDOWN_MAX_LENGTH)),
     check('issue_status_check', isOneOf(t.status, issueStatusSchema.options)),
     check('issue_priority_check', isOneOf(t.priority, issuePrioritySchema.options)),
+    check('issue_estimate_check', sql`${t.estimate} between 1 and ${number(ESTIMATE_MAX)}`),
   ],
 );
 

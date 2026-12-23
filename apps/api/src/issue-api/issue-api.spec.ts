@@ -38,6 +38,7 @@ import {
   notification,
   project,
   rateLimitCounter,
+  team,
 } from '../database/schema.js';
 import { as, startApp, uuid7 } from '../leak-suite/world.js';
 import { mutationHandlers } from '../sync/handlers/index.js';
@@ -911,6 +912,32 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       const response = await patch(`/api/issues/${issue.id}`, { priority: 'urgent', cycle_id: cycles.hidden }, 'owner');
       expect(response.status).toBe(409);
       expect((await get(`/api/issues/${issue.id}`)).body).toMatchObject({ priority: 'urgent', cycle: null });
+    });
+  });
+
+  describe('the estimate (POST, PATCH and GET)', () => {
+    const giveScale = (estimateScale: 'none' | 'fibonacci') =>
+      database.db.update(team).set({ estimateScale }).where(eq(team.id, teamId));
+    afterAll(() => giveScale('none'));
+
+    it('takes a value of the team’s scale on create and update, answers it, and names the scale with the teams', async () => {
+      await giveScale('fibonacci');
+      const issue = await create({ title: 'Sized', estimate: 3 });
+      expect(issue.estimate).toBe(3);
+      const set = await patch(`/api/issues/${issue.key}`, { estimate: 8 });
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(issueSchema.parse(set.body).estimate).toBe(8);
+      expect((await patch(`/api/issues/${issue.id}`, { estimate: null })).body.estimate).toBeNull();
+      const teams = teamListSchema.parse((await get(`${base()}/teams`)).body).teams;
+      expect(teams.find((entry) => entry.id === teamId)?.estimate_scale).toBe('fibonacci');
+    });
+
+    it('is 400 for a value off the scale and for a number that is no estimate', async () => {
+      await giveScale('fibonacci');
+      const issue = await create({ title: 'Unsized' });
+      expect((await patch(`/api/issues/${issue.id}`, { estimate: 4 })).status).toBe(400);
+      expect((await patch(`/api/issues/${issue.id}`, { estimate: 0 })).status).toBe(400);
+      expect((await get(`/api/issues/${issue.id}`)).body.estimate).toBeNull();
     });
   });
 

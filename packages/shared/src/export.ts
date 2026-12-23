@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { estimateScaleSchema } from './estimate.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from './issue.js';
 import { issuePrioritySchema } from './issue-priority.js';
 import { issueRelationTypeSchema } from './issue-relation.js';
@@ -49,6 +50,8 @@ export const exportedTeamSchema = z.object({
   cycleLengthWeeks: z.number().int().default(2),
   /** 0 (Sunday) to 6 (Saturday). Version 2; a version 1 file reads as the default, 1 (Monday). */
   cycleStartWeekday: z.number().int().default(1),
+  /** The team's estimate scale; `none` is off. A file made before estimates reads as off. */
+  estimateScale: estimateScaleSchema.default('none'),
   createdAt: timestamp,
 });
 
@@ -171,6 +174,8 @@ export const exportedIssueSchema = z.object({
   cycleId: z.uuid().nullable().default(null),
   /** The `id` of an entry of `milestones`. */
   milestoneId: z.uuid().nullable().default(null),
+  /** The issue's size, on its team's `estimateScale`. */
+  estimate: z.number().int().nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
   comments: z.array(exportedCommentSchema),

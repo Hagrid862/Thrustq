@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
 import { displayOptionsSchema } from '../display-options.js';
+import { estimateScaleSchema } from '../estimate.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
@@ -68,6 +69,8 @@ export const syncRowSchemas = {
     cycle_start_weekday: cycleStartWeekdaySchema,
     /** The owner who last changed the cycle settings, `null` before the first change. */
     cycle_settings_by: uuidSchema.nullable(),
+    /** Which estimates the team's issues take; `none` is off. A row from a server before estimates reads as off. */
+    estimate_scale: estimateScaleSchema.default('none'),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -145,6 +148,8 @@ export const syncRowSchemas = {
     cycle_id: uuidSchema.nullable(),
     /** The issue's milestone, one of its project's. */
     milestone_id: uuidSchema.nullable().default(null),
+    /** The issue's size, on its team's `estimate_scale`. */
+    estimate: z.int().positive().nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

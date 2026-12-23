@@ -10,6 +10,7 @@ import {
   createIssueBodySchema,
   createLabelBodySchema,
   dateSchema,
+  estimateSchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
   ISSUE_API_RELATIONS_MAX,
   issueDetailSchema,
@@ -87,6 +88,10 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
           .nullable()
           .optional()
           .describe('Put the issue in this cycle (list_cycles). It must be a cycle of the project’s team'),
+        estimate: estimateSchema
+          .nullable()
+          .optional()
+          .describe('A value of the team’s estimate scale (list_teams: estimate_scale)'),
         idempotency_key: idempotencyKey,
       },
       annotations: WRITE,
@@ -105,6 +110,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         label_ids: args.label_ids,
         due_date: args.due_date,
         cycle_id: args.cycle_id,
+        estimate: args.estimate,
         parent_id: args.parent ? await resolveIssueId(ctx, args.parent) : undefined,
       });
       const issue = await ctx.api.send('POST', `/api/workspaces/${workspaceId}/issues`, issueSchema, {
@@ -122,9 +128,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     {
       title: 'Update an issue',
       description:
-        'Change the title, description, priority, due date, parent, cycle or labels of an issue. Send only what changes. ' +
+        'Change the title, description, priority, due date, estimate, parent, cycle or labels of an issue. Send only what changes. ' +
         'To change the description send the whole new text and the description_version you read with get_issue: if someone changed it since, the call fails and nothing is overwritten, so read the issue again and merge. ' +
-        'Use set_issue_status for the status and assign_issue for the assignee. due_date, parent and cycle_id set to null clear them. cycle_id is a cycle of the issue’s team from list_cycles; the issue is in at most one cycle.',
+        'Use set_issue_status for the status and assign_issue for the assignee. due_date, parent and cycle_id set to null clear them. cycle_id is a cycle of the issue’s team from list_cycles; the issue is in at most one cycle. estimate is a value of the team’s estimate_scale from list_teams (exponential 1, 2, 4, 8, 16; fibonacci and tshirt 1, 2, 3, 5, 8; linear 1 to 5); null clears it.',
       inputSchema: {
         issue: issueRef,
         title: titleSchema.optional(),
@@ -144,6 +150,10 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
           .nullable()
           .optional()
           .describe('Put the issue in this cycle (list_cycles), or null to take it out of its cycle'),
+        estimate: estimateSchema
+          .nullable()
+          .optional()
+          .describe('A value of the team’s estimate scale, or null to clear'),
         add_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to add (list_labels)'),
         remove_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to remove'),
       },
@@ -162,6 +172,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         parent_id:
           args.parent === undefined ? undefined : args.parent === null ? null : await resolveIssueId(ctx, args.parent),
         cycle_id: args.cycle_id,
+        estimate: args.estimate,
       };
       const hasFields = Object.values(fields).some((value) => value !== undefined);
       const labels = [

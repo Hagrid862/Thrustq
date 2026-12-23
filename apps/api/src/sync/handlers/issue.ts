@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { isEstimateOnScale } from '@thrustq/shared';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { isAnyUuid } from '../../database/database.js';
 import {
@@ -31,13 +32,31 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
 }
 
 /**
+ * A new estimate has to be on the scale of the team that owns the project, else `validation_failed` (no code of its
+ * own: an older client would not know it). Estimates already set stay when the scale changes, so no lock on the team.
+ */
+async function assertEstimateOnScale({ tx }: MutationContext, projectId: string, estimate: number): Promise<void> {
+  const [row] = await tx
+    .select({ scale: team.estimateScale })
+    .from(project)
+    .innerJoin(team, eq(team.id, project.teamId))
+    .where(eq(project.id, projectId));
+  if (!row || row.scale === 'none') {
+    throw new MutationRejection('validation_failed', "This team doesn't use estimates");
+  }
+  if (!isEstimateOnScale(row.scale, estimate)) {
+    throw new MutationRejection('validation_failed', "The estimate isn't on the team's scale");
+  }
+}
+
+/**
  * `issue.create` (data-model.md, "Named mutations"; offline). The server gives the number: the project's counter,
  * taken in this transaction, so numbers are unique and never reused (D4). It is the result, and the pull brings the
  * issue, its first alias and its `issue_created` entry.
  *
  * Order of checks: the project visible (step 3), the parent, the labels and the cycle in the workspace (step 3; a cycle
  * of a team the person can't see is `not_found`), the project not archived (step 5), then `id_conflict`,
- * `assignee_no_access`, `invalid_parent`, `invalid_cycle`. A rejection rolls the whole mutation back, the counter too,
+ * `assignee_no_access`, `invalid_parent`, `invalid_cycle`, then an estimate off the team's scale. A rejection rolls the whole mutation back, the counter too,
  * so a rejected create takes no number.
  *
  * Lock order (data-model.md, "Rules that span tables"): the project's counter row first, `no key update` as in
@@ -86,6 +105,8 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
     throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
   }
   if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
+  const estimate = args.estimate ?? null;
+  if (estimate !== null) await assertEstimateOnScale(context, projectId, estimate);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
   const [counter] = await tx
@@ -113,6 +134,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       parentId,
       dueDate: args.due_date ?? null,
       cycleId,
+      estimate,
     })
     .onConflictDoNothing()
     .returning({ id: issue.id });
@@ -311,6 +333,19 @@ export const issueSetDueDate: MutationHandler<'issue.set_due_date'> = async ({ i
 
   await context.tx.update(issue).set({ dueDate: due_date }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'due_date_changed', { from: current.dueDate, to: due_date });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return {};
+};
+
+/** `issue.set_estimate`, last write wins. Taking the estimate away is always allowed. */
+export const issueSetEstimate: MutationHandler<'issue.set_estimate'> = async ({ issue_id, estimate }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (current.estimate === estimate) return {};
+  if (estimate !== null) await assertEstimateOnScale(context, current.projectId, estimate);
+
+  await context.tx.update(issue).set({ estimate }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'estimate_changed', { from: current.estimate, to: estimate });
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
   return {};

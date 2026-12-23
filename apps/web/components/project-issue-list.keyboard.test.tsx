@@ -471,7 +471,8 @@ describe('the selection across pages', () => {
     await user.keyboard('j ');
     const panel = screen.getByRole('region', { name: 'Peek: WEB-1' });
     expect(within(panel).getByRole('heading', { name: 'Task 1' })).toBeTruthy();
-    expect(within(panel).getByText('reproduce')).toBeTruthy();
+    // The Markdown renderer is loaded on demand.
+    expect(await within(panel).findByText('reproduce')).toBeTruthy();
     // Focus stays on the row.
     expect(focusedTitle()).toBe('Task 1');
     await user.keyboard('j');

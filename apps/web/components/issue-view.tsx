@@ -98,7 +98,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
                 <li className="min-w-0">
                   <Link
                     href={routes.project(workspace, project.prefix)}
-                    className="truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
+                    className="block truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
                   >
                     {project.name}
                   </Link>

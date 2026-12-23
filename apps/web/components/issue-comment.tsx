@@ -31,6 +31,7 @@ import { useParseAhead } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
 import { DropdownMenu, type MenuItem } from './menu';
+import { OnFirstPress } from './on-first-press';
 import { ReactionPicker, Reactions } from './reactions';
 
 type Props = {
@@ -265,19 +266,29 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
               )}
               {writable && <ReactionPicker issueId={comment.issue_id} commentId={comment.id} />}
               {writable && onReply && (
-                <IconButton icon={IconArrowBackUp} label="Reply in thread" size="small" onClick={() => onReply()} />
+                <IconButton
+                  plain
+                  icon={IconArrowBackUp}
+                  label="Reply in thread"
+                  size="small"
+                  onClick={() => onReply()}
+                />
               )}
-              <DropdownMenu
-                label="Comment actions"
-                align="end"
-                items={menu}
-                finalFocus={() => {
-                  const next = focusNext.current?.();
-                  focusNext.current = null;
-                  return next ?? true;
-                }}
-                trigger={<IconButton icon={IconDots} label="Comment actions" size="small" />}
-              />
+              <OnFirstPress icon={IconDots} label="Comment actions" popup="menu">
+                {(trigger) => (
+                  <DropdownMenu
+                    label="Comment actions"
+                    align="end"
+                    items={menu}
+                    finalFocus={() => {
+                      const next = focusNext.current?.();
+                      focusNext.current = null;
+                      return next ?? true;
+                    }}
+                    trigger={trigger}
+                  />
+                )}
+              </OnFirstPress>
             </div>
           )}
         </header>

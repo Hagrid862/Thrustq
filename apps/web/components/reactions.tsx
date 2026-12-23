@@ -9,7 +9,7 @@ import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useReactionGroups } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
-import { IconButton } from './icon-button';
+import { OnFirstPress } from './on-first-press';
 import { Popover } from './popover';
 import { TextInput } from './text-input';
 import { Tooltip } from './tooltip';
@@ -45,48 +45,52 @@ export function ReactionPicker({ issueId, commentId }: Target) {
   };
 
   return (
-    <Popover
-      label="Add reaction"
-      open={open}
-      onOpenChange={show}
-      className="flex w-200 flex-col gap-8 p-8"
-      trigger={<IconButton icon={IconMoodPlus} label="Add reaction" size="small" />}
-    >
-      <div className="grid grid-cols-4 gap-4">
-        {COMMON_REACTIONS.map((emoji) => (
-          <button
-            key={emoji}
-            type="button"
-            aria-label={`React with ${emoji}`}
-            onClick={() => pick(emoji)}
-            className="touch-target flex size-button items-center justify-center rounded-6 text-body hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
-          >
-            {emoji}
-          </button>
-        ))}
-      </div>
-      <TextInput
-        aria-label="Another emoji"
-        placeholder="Another emoji"
-        value={other}
-        onChange={(event) => {
-          setOther(event.target.value);
-          setRefused(false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter') return;
-          event.preventDefault();
-          const emoji = other.trim();
-          if (isEmoji(emoji)) pick(emoji);
-          else setRefused(true);
-        }}
-      />
-      {refused && (
-        <p role="alert" className="m-0 text-small text-text-secondary">
-          Type or paste one emoji.
-        </p>
+    <OnFirstPress icon={IconMoodPlus} label="Add reaction" popup="dialog">
+      {(trigger) => (
+        <Popover
+          label="Add reaction"
+          open={open}
+          onOpenChange={show}
+          className="flex w-200 flex-col gap-8 p-8"
+          trigger={trigger}
+        >
+          <div className="grid grid-cols-4 gap-4">
+            {COMMON_REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={`React with ${emoji}`}
+                onClick={() => pick(emoji)}
+                className="touch-target flex size-button items-center justify-center rounded-6 text-body hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          <TextInput
+            aria-label="Another emoji"
+            placeholder="Another emoji"
+            value={other}
+            onChange={(event) => {
+              setOther(event.target.value);
+              setRefused(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              const emoji = other.trim();
+              if (isEmoji(emoji)) pick(emoji);
+              else setRefused(true);
+            }}
+          />
+          {refused && (
+            <p role="alert" className="m-0 text-small text-text-secondary">
+              Type or paste one emoji.
+            </p>
+          )}
+        </Popover>
       )}
-    </Popover>
+    </OnFirstPress>
   );
 }
 

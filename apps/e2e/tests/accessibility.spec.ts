@@ -216,7 +216,7 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(page.getByRole('region', { name: 'Activity' })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue view');
   await page.getByRole('textbox', { name: 'Add a comment' }).fill('Pad 39A needs a new coat of paint.');
-  await page.getByRole('button', { name: 'Comment' }).click();
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(page.getByRole('article').getByText('Pad 39A needs a new coat of paint.')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue view: with a comment');
   // Relations (#429): the block under the sub-issues, the command menu's step that adds one, and the blocked icon.

@@ -825,7 +825,7 @@ A push answered `400` sends nothing and stores nothing, and the same queue gets 
 
 **Reload and tabs.** The mark is in the queue, so it shows again after a reload, and every tab stops and goes on together. A reloaded client sends the marked mutation once more, alone: a server that takes it now (after a fix) clears the mark, and sync goes on.
 
-**Discard** removes the marked mutation and what cannot be sent without it, after telling the person which: the entries the [dangling rule](#dangling-mutations) would drop for want of an ID only the removed ones create, and uses of a label they create. An `issue.create` that only carried such a label stays, without it. A later `issue.set_description` of the same issue stays, with its `base_version` lowered by one, since the save it was counted on is gone, and by one more for each save before it that changes nothing without the removed one (it puts back the text that one was typed over), and never below the version the removed one was written against (two tabs can queue saves that share a base). Everything else in the queue is then pushed.
+**Discard** removes the marked mutation and what cannot be sent without it, after telling the person which: the entries the [dangling rule](#dangling-mutations) would drop for want of an ID only the removed ones create, and uses of a label they create. An `issue.create` that only carried such a label stays, without it. A later `issue.set_description` of the same issue stays, with its `base_version` lowered by one, since the save it was counted on is gone. Everything else in the queue is then pushed.
 
 ## Versioning
 

@@ -197,10 +197,12 @@ describe('a change the server refuses', () => {
     });
     const save = (description: string, base_version: number, over: string) =>
       tab.engine.mutate('issue.set_description', { issue_id: ISSUE, description, base_version }, { over });
-    // One tab saves; the other opens the field on that text; the first clears it; then the other writes.
+    // One tab saves; the other opens the field on that text; the first clears it; then the other writes, and pauses
+    // once on the way, so that its field saves twice.
     const first = await save('Steps', 0, '');
     await save('', 1, 'Steps');
     await save('Steps to reproduce', 1, 'Steps');
+    await save('Steps to reproduce: open the board twice', 2, 'Steps to reproduce');
     refusedId = first.mutationId;
     await tab.engine.push();
 
@@ -208,8 +210,8 @@ describe('a change the server refuses', () => {
     await tab.engine.push();
 
     expect(model.visibleRows().get('issue')?.get(ISSUE)).toMatchObject({
-      description: 'Steps to reproduce',
-      description_version: 1,
+      description: 'Steps to reproduce: open the board twice',
+      description_version: 2,
     });
     expect(await queued(tab.db)).toEqual([]);
     expect(await tab.db.drafts.count()).toBe(0);
@@ -350,15 +352,6 @@ describe('planDiscard', () => {
     const plan = planDiscard(queue, queue[0]?.mutation_id ?? '');
     expect(plan?.rewritten.map((each) => each.args.base_version)).toEqual([3, 4]);
     expect(plan?.dependents).toEqual([]);
-  });
-
-  it('counts a later save that only puts the old text back as making no version', () => {
-    const save = (base_version: number, description: string, more: Partial<QueueEntry> = {}) =>
-      entry('issue.set_description', { issue_id: 'a', base_version, description }, more);
-    // Refused over "old"; then undone, then written again. The undo changes nothing on the server.
-    const queue = [save(3, 'refused', { over: 'old' }), save(4, 'old'), save(5, 'new'), save(6, 'newer')];
-    const plan = planDiscard(queue, queue[0]?.mutation_id ?? '');
-    expect(plan?.rewritten.map((each) => each.args.base_version)).toEqual([3, 3, 4]);
   });
 
   it('finds the refused change among what is still waiting', () => {

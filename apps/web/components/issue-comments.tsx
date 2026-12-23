@@ -22,15 +22,9 @@ const NO_ROWS: readonly ThreadItem[] = [];
  * A thread can hold thousands of rows. All of them are in the page, in one list, so the browser's search and a screen
  * reader reach each one, and a row that changes place is moved, not made anew: an edit that is open in it keeps its
  * text. What keeps that usable: a row is drawn again only when its own data changes, it follows neither the clock nor
- * the sync status as a whole, the browser lays each row out on its own (`ROW`), and a long thread goes into the page a
- * step at a time (`useDrawnRows`).
+ * the sync status as a whole, the browser lays each row out on its own (`contain`), and a long thread goes into the page
+ * a step at a time (`useDrawnRows`).
  */
-
-/**
- * A change inside a row, or a new row, costs the browser that row and not the whole list. Not while the row is worked
- * in: the containment would cut off what an editor or a focus ring draws outside it.
- */
-const ROW = '[contain:content] focus-within:[contain:none]';
 
 /** The oldest rows drawn with the thread itself, more than a screen holds, and how many each step after that adds. */
 export const FIRST_ROWS = 100;
@@ -192,7 +186,8 @@ export function IssueComments({ issue }: Props) {
 
 const EventRow = memo(function EventRow({ id }: { id: string }) {
   return (
-    <li className={ROW}>
+    // A change elsewhere in the list then costs the browser nothing here. A comment does the same for itself.
+    <li className="[contain:content]">
       <IssueActivity eventId={id} />
     </li>
   );
@@ -200,7 +195,7 @@ const EventRow = memo(function EventRow({ id }: { id: string }) {
 
 const CommentRow = memo(function CommentRow({ id, myId, open }: { id: string; myId: string | null; open: boolean }) {
   const comment = useRow('comment', id);
-  return <li className={ROW}>{comment && <IssueComment comment={comment} myId={myId} open={open} />}</li>;
+  return <li>{comment && <IssueComment comment={comment} myId={myId} open={open} />}</li>;
 });
 
 const RECENT_MS = 2 * 60_000;

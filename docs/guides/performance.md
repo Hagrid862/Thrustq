@@ -487,30 +487,28 @@ Measured on 2026-12-23 in Chromium (production build, Apple Silicon): a 58,000-c
 
 An issue's Activity has no paging: a comment or an entry that was never drawn could not be found with the browser's search or read by a screen reader. What keeps a thread of thousands usable ([#610](https://github.com/Hagrid862/Thrustq/issues/610), `apps/web/components/issue-comments.tsx`):
 
-- **Rows are kept in chunks of 50**, and only a chunk whose rows differ is drawn again. A row stays in its chunk when others are added or removed above it (`lib/issue/thread-chunks.ts`), so an open edit is not made anew.
+- **One list, and a row that changes place is moved, not made anew.** An edit that is open keeps its text, focus, caret and undo history, however the thread is reordered. Do not group the rows into elements of their own: a row that moved from one group to another would be made anew.
 - **A row follows neither the clock nor the sync status as a whole**: it is drawn again when the words of its time change, or when sync stops.
-- **The chunks off screen are left alone by the browser** (`content-visibility: auto`), which keeps them findable and focusable. Each is laid out once as it arrives, so scrolling up into it moves nothing, also in a browser without scroll anchoring.
-- **A long thread goes into the page in steps**: 100 rows at once, then 200 at a time, with `aria-busy` on the list until the last is in.
+- **The browser lays each row out on its own** (CSS `contain`), so a new or changed row does not cost the whole list. A comment keeps its containment while it is edited, as starting or ending it costs a layout of the list; the edited one is raised, so the `@` picker reaches over the rows below.
+- **A long thread goes into the page in steps**: the oldest 100 rows and the newest 50 at once, then 200 at a time, with `aria-busy` on the list until the last is in. A step keeps the comment box where it is while it is on screen. A kept edit that is coming back after a reload draws every row at once.
 
-Measured on 2026-12-23 in headless Chromium against the production build, one issue with 1,000 comments and 3,000 other entries (about 4,000 rows, 54,000 DOM nodes), on an Apple M3 Ultra that was busy with other work (load average 18 to 40), so read the times as approximate. `4x` is the CPU slowed 4 times. Medians of 3 to 5 samples, in milliseconds.
+Measured on 2026-12-23 in headless Chromium against the production build, one issue with 1,000 comments and 3,000 other entries (about 4,000 rows), on an Apple M3 Ultra that was busy with other work (load average 8 to 45), so read the times as approximate. `4x` is the CPU slowed 4 times. Medians of 3 alternating runs, in milliseconds.
 
-| What | Before | After | Before, 4x | After, 4x |
+| What | `dev` | Now | `dev`, 4x | Now, 4x |
 | --- | --- | --- | --- | --- |
-| Add a comment (`⌘Enter`) to the next paint | 85 | 19 | 461 | 54 |
-| Its longest task | 70 | under 50 | 346 | under 50 |
-| Save an edited comment | 31 | 12 | 610 | 58 |
-| Open the editor of a comment | 31 | 9 | 171 | 26 |
-| A key in the comment box to the next paint | 14 | 14 | 36 | 9 |
-| Reload: the first rows in the document | 650 | 325 | 1,330 | 910 |
-| Reload: every row in and painted | 900 | 825 | 2,560 | 3,370 |
-| Reload: the longest task | 215 | under 50 | 700 | 215 |
-| Open the issue from the project list, every row painted | 390 | 470 | 2,140 | 2,890 |
-| A fast scroll with the wheel, 95th percentile frame | 12 (headed) | 8 (headed) | 49 | 20 |
-| JavaScript heap, MB | 68 | 52 | 69 | 53 |
+| Add a comment (`⌘Enter`) to the next paint | 76 | 23 | 460 | 112 |
+| Its longest task | 61 | under 50 | 344 | 60 |
+| Open the editor of a comment | 31 | 23 | 156 | 80 |
+| Save an edited comment | 36 | 25 | 526 | 120 |
+| A key in the comment box to the next paint | 14 | 14 | 37 | 25 |
+| Reload: the first comment in the document | 660 | 510 | 1,340 | 820 |
+| Reload: every row in and painted | 810 | 950 | 1,990 | 3,130 |
+| Reload: the longest task | 196 | under 50 | 642 | 133 |
+| A fast scroll with the wheel, 95th percentile frame | 22 | 22 | 44 | 48 |
 
-**The one cost is the time until the last row is in**: the steps let the page answer in between, and on a slow CPU they take about 0.8 s longer in total. Until then the browser's search does not find the rows still to come.
+**The cost is the time until the last row is in**: the steps let the page answer in between, and on a slow CPU they take about a second longer in total. Until then the browser's search does not find the rows still to come. `content-visibility: auto` would make adds and scrolling cheaper still, but is not used: rows the browser had never laid out were missing from an accessibility tree switched on after the load, and scrolling up over them moved the page.
 
-In Chromium and WebKit, driven by Playwright: the browser's `find` reaches a comment off screen, scrolling up from the bottom moves the rows by what was scrolled and no more, "Comment" from `⌘K` focuses the box, and an open edit keeps its text while comments are added and removed. With Chromium's accessibility tree on (`--force-renderer-accessibility`), it lists every row. The find bar itself, a real screen reader, Safari and Firefox were not tried.
+In Chromium and WebKit, driven by Playwright: the browser's `find` reaches a comment off screen; scrolling up from the bottom moves the rows by what was scrolled and no more; the comment box stays on screen when the person jumps to the bottom, or picks "Comment" from `⌘K`, while rows are still arriving; an open edit keeps its text field, focus and caret while a waiting comment gets the server's time and changes place; the `@` picker of an edited comment is drawn over the rows below. Chromium's accessibility tree, switched on after the load, lists every row. A real screen reader, the find bar itself, Safari and Firefox were not tried.
 
 ## Bundle budget
 

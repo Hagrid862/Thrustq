@@ -2,6 +2,7 @@
 
 import { bodySchema, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { takePendingPost } from '../lib/issue/comment-drafts';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { useRelativeTime } from '../lib/issue/use-now';
@@ -120,7 +121,16 @@ export function IssueComment({ comment, myId, open }: Props) {
   };
 
   return (
-    <article aria-label={`Comment by ${name}`} className="group/comment flex items-start gap-12 rounded-6 p-8">
+    // Contained, so that a change elsewhere in the thread costs the browser nothing here. Always, as starting or ending
+    // containment costs a layout of the whole list. It makes each comment a layer of its own, so the edited one is raised:
+    // the `@` picker of its editor reaches over the comments below.
+    <article
+      aria-label={`Comment by ${name}`}
+      className={cx(
+        'group/comment flex items-start gap-12 rounded-6 p-8 [contain:layout_style]',
+        editing && 'relative z-10',
+      )}
+    >
       <span className="flex h-20 shrink-0 items-center">
         {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
       </span>

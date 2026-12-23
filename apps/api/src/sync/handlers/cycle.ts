@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { utcDate } from '@thrustq/shared';
+import { CYCLE_DATES_MAX_DAYS_AHEAD, daysBetween, utcDate } from '@thrustq/shared';
 import { and, desc, eq, lt } from 'drizzle-orm';
 import { cycle, team } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
@@ -158,6 +158,9 @@ export const cycleSetDates: MutationHandler<'cycle.set_dates'> = async (args, co
   }
   if (current.startsOn === args.starts_on && current.endsOn === args.ends_on) return {};
   if (args.starts_on <= today) throw new MutationRejection('invalid_cycle', 'The first day must be after today');
+  if (daysBetween(today, args.starts_on) > CYCLE_DATES_MAX_DAYS_AHEAD) {
+    throw new MutationRejection('invalid_cycle', 'The first day is more than two years ahead');
+  }
   const [previous] = await tx
     .select({ endsOn: cycle.endsOn })
     .from(cycle)

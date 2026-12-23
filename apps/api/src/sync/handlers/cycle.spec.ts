@@ -527,6 +527,7 @@ describe.runIf(hasTestDatabase)('cycle mutations', () => {
     it.each([
       ['a first day that has come', '2026-12-16', '2026-12-30'],
       ['an overlap with the cycle before', '2026-12-27', '2027-01-10'],
+      ['a first day more than two years ahead', '9999-12-20', '9999-12-31'],
     ])('refuses %s as invalid_cycle', async (_, startsOn, endsOn) => {
       const { w, next } = await cycling();
       expect(await setDates(w, next.id, startsOn, endsOn)).toMatchObject({ status: 'rejected', code: 'invalid_cycle' });
@@ -579,6 +580,39 @@ describe.runIf(hasTestDatabase)('cycle mutations', () => {
       ]);
     });
 
+    it('keeps the last day of a next cycle with hand-set dates, or its length when the day is too far', async () => {
+      const near = await cycling();
+      await run(near.w, near.w.owner, 'cycle.set_dates', {
+        cycle_id: near.next.id,
+        starts_on: '2027-01-04',
+        ends_on: '2027-01-20',
+      });
+      await end(near.w, near.current.id);
+      expect((await dates(near.w.teamId))[1]).toEqual([2, '2026-12-16', '2027-01-20']);
+
+      const far = await cycling();
+      await run(far.w, far.w.owner, 'cycle.set_dates', {
+        cycle_id: far.next.id,
+        starts_on: '2027-03-01',
+        ends_on: '2027-04-25',
+      });
+      await end(far.w, far.current.id);
+      // 56 days, as long as it was set, not 131.
+      expect((await dates(far.w.teamId))[1]).toEqual([2, '2026-12-16', '2027-02-09']);
+    });
+
+    it('never makes the next cycle longer than 56 days', async () => {
+      const w = await world();
+      await settings(w, { cycles_enabled: true, cycle_length_weeks: 8 });
+      const [current] = await cyclesOf(w.teamId);
+      await end(w, current?.id ?? '');
+      // A full 8 weeks from Monday 12-21 would end on 02-14, 61 days from today.
+      expect((await dates(w.teamId)).slice(0, 2)).toEqual([
+        [1, '2026-12-14', '2026-12-15'],
+        [2, '2026-12-16', '2027-02-07'],
+      ]);
+    });
+
     it('refuses a cycle that is not running, one on its first day, and a member', async () => {
       const { w, current, next } = await cycling();
       expect(await end(w, next.id)).toMatchObject({ status: 'rejected', code: 'invalid_cycle' });
@@ -589,6 +623,24 @@ describe.runIf(hasTestDatabase)('cycle mutations', () => {
       } finally {
         clock.pin(TODAY);
       }
+    });
+  });
+
+  describe('turning cycles on again with a hand-set cycle that holds an issue', () => {
+    it('makes it the current one and no longer counts its dates as set by hand', async () => {
+      const { w, next } = await cycling();
+      await run(w, w.owner, 'cycle.set_dates', { cycle_id: next.id, starts_on: '2027-03-01', ends_on: '2027-03-14' });
+      const project = await createProject(database.db, { teamId: w.teamId });
+      await createIssue(database.db, { projectId: project.id, cycleId: next.id });
+      await settings(w, { cycles_enabled: false });
+      clock.pin('2027-01-05');
+      try {
+        await settings(w, { cycles_enabled: true });
+      } finally {
+        clock.pin(TODAY);
+      }
+      const [row] = await database.db.select().from(cycle).where(eq(cycle.id, next.id));
+      expect(row).toMatchObject({ startsOn: '2027-01-04', endsOn: '2027-01-17', datesManual: false });
     });
   });
 

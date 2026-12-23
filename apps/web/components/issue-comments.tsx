@@ -2,8 +2,7 @@
 
 import { IconMessage } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
-import { memo, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { type ThreadItem, useThread } from '../lib/issue/activity';
 import { type FormOwner, keptFormNames } from '../lib/kept-forms';
@@ -43,48 +42,37 @@ const keyOf = (item: ThreadItem) => `${item.type}:${item.id}`;
 type Drawn = { key: string; item: ThreadItem } | { key: string; height: number };
 
 /**
+ * How many of the oldest rows the thread starts with. Rows that arrive later go in above what the person may be reading,
+ * and the browser has to hold that still (`overflow-anchor`). Safari and iOS before 27 do not: they draw every row at
+ * once, as moving the page by hand would fight the person's own scrolling.
+ */
+const firstLimit = () =>
+  typeof CSS !== 'undefined' && CSS.supports?.('overflow-anchor', 'auto') === true
+    ? FIRST_ROWS
+    : Number.POSITIVE_INFINITY;
+
+/**
  * The rows of the thread to draw: the oldest and the newest at once, and the rest a step at a time, so that the page
  * answers in between. A row that was drawn stays. Once all are in, so is every row that comes later.
  */
-function useDrawnRows(thread: readonly ThreadItem[], section: RefObject<HTMLElement | null>) {
-  const [limit, setLimit] = useState(FIRST_ROWS);
+function useDrawnRows(thread: readonly ThreadItem[]) {
+  const [limit, setLimit] = useState(firstLimit);
   const identity = useSyncIdentity();
   const drawn = useRef(new Set<string>());
-  const held = useRef<Held | null>(null);
   const total = thread.length;
-  const drawingSteps = limit !== Number.POSITIVE_INFINITY;
-
-  // What the person does can move what a step holds (an editor opens above it): the next step looks afresh. The end of
-  // a press counts too, as a step can come between the pointer going down and the click that changes the page.
-  useEffect(() => {
-    if (!drawingSteps) return;
-    const forget = () => {
-      held.current = null;
-    };
-    const done = new AbortController();
-    for (const type of ['pointerdown', 'pointerup', 'click', 'keydown', 'input']) {
-      window.addEventListener(type, forget, { capture: true, signal: done.signal });
-    }
-    return () => done.abort();
-  }, [drawingSteps]);
 
   useEffect(() => {
     // No rows yet, or none any more (the copy is still being read, or was reset): the next ones arrive in steps again.
     if (total === 0) {
       drawn.current.clear();
-      held.current = null;
-      return setLimit(FIRST_ROWS);
+      return setLimit(firstLimit());
     }
     if (limit === Number.POSITIVE_INFINITY) return;
     // An edit that is coming back after a reload takes focus when its row is drawn, which must not be later.
-    if (identity && editComingBack(identity, thread)) return setLimit(Number.POSITIVE_INFINITY);
-    // The turn after the last step makes up for the text of that step that was formatted late.
-    const next = limit >= total ? Number.POSITIVE_INFINITY : limit + ROWS_PER_STEP;
-    const timer = setTimeout(() => {
-      held.current = drawStep(section.current, held.current, () => setLimit(next));
-    });
+    if (limit >= total || (identity && editComingBack(identity, thread))) return setLimit(Number.POSITIVE_INFINITY);
+    const timer = setTimeout(() => setLimit(limit + ROWS_PER_STEP));
     return () => clearTimeout(timer);
-  }, [limit, total, thread, identity, section]);
+  }, [limit, total, thread, identity]);
 
   const rows: Drawn[] = [];
   let height = -ROW_GAP;
@@ -111,57 +99,6 @@ function editComingBack(owner: FormOwner, thread: readonly ThreadItem[]): boolea
   return kept.size > 0 && thread.some((item) => item.type === 'comment' && kept.has(`comment:${item.id}`));
 }
 
-/** What a step held in place, where on screen it was, and how far the page was scrolled after it. */
-type Held = { element: Element; top: number; scrollTop: number };
-
-/**
- * What the person is looking at: the comment box while it is on screen, or else the first row on screen. Where only the
- * room for rows still to come is on screen, the first row after it, so that the person stays as far from the newest as
- * they were. The rows are in the order of the page, so the first one is found without measuring them all.
- */
-function inView(section: HTMLElement, main: HTMLElement): Element | null {
-  const composer = composerField(section);
-  const box = composer?.getBoundingClientRect();
-  if (composer && box && box.bottom > 0 && box.top < window.innerHeight) return composer;
-  const rows = section.querySelector(':scope > ul')?.children;
-  if (!rows) return null;
-  const top = main.getBoundingClientRect().top;
-  let low = 0;
-  let high = rows.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if ((rows[middle] as Element).getBoundingClientRect().bottom > top) high = middle;
-    else low = middle + 1;
-  }
-  // The room for rows still to come is blank: nothing to read there.
-  while (rows[low]?.hasAttribute('aria-hidden')) low++;
-  return rows[low] ?? null;
-}
-
-/**
- * Draws the next step with what the person is looking at kept where it is. Rows drawn above it are not as tall as the
- * room they had, a long run of text is formatted a turn later and grows, and not every browser holds the page still. So
- * a step also makes up for what has moved since the one before, unless the page has scrolled or the person has done
- * something. `flushSync` puts the rows in the page before it returns, so nothing comes between looking where things are
- * and drawing. In a browser that held the page still itself there is nothing left to move.
- */
-function drawStep(section: HTMLElement | null, held: Held | null, draw: () => void): Held | null {
-  const main = section?.closest('main');
-  if (!section || !main) {
-    flushSync(draw);
-    return null;
-  }
-  const before = held?.element.isConnected && main.scrollTop === held.scrollTop ? held : null;
-  const element = before?.element ?? inView(section, main);
-  const top = before?.top ?? element?.getBoundingClientRect().top;
-  flushSync(draw);
-  if (!element || top === undefined) return null;
-  const moved = element.getBoundingClientRect().top - top;
-  if (moved !== 0) main.scrollTop += moved;
-  // What was below the screen is looked for again: rows drawn above it may be what the person reads by then.
-  return top < window.innerHeight ? { element, top, scrollTop: main.scrollTop } : null;
-}
-
 /**
  * The issue's Activity (F13, components.md `issue/activity`): the comments and the entries of Activity in one stream,
  * oldest first, with the composer at the bottom. A region under the heading "Activity". Someone else's new comment is
@@ -177,7 +114,7 @@ export function IssueComments({ issue }: Props) {
   const myId = useSyncIdentity()?.userId ?? null;
   const archived = project?.archived_at != null;
   const section = useRef<HTMLElement>(null);
-  const { rows, drawing } = useDrawnRows(partial ? NO_ROWS : thread, section);
+  const { rows, drawing } = useDrawnRows(partial ? NO_ROWS : thread);
 
   const source = useMemo<CommandSource>(
     () => ({

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import type { ComponentProps } from 'react';
@@ -41,7 +41,7 @@ const comment = (n: number, extra: Partial<SyncRow<'comment'>> = {}): SyncRow<'c
   ...extra,
 });
 
-function setup({ partial = false, queued = [] as SyncRow<'comment'>[], inMain = false } = {}) {
+function setup({ partial = false, queued = [] as SyncRow<'comment'>[] } = {}) {
   const store = new Store();
   store.batch((tx) => {
     tx.replaceConfirmed({
@@ -66,16 +66,15 @@ function setup({ partial = false, queued = [] as SyncRow<'comment'>[], inMain = 
       status = next;
       for (const listener of listeners) listener();
     });
-  const page = (
+  render(
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId: ANA, workspaceId: id('1') }}>
         <SyncEngineProvider value={engine}>
           <IssueComments issue={{ id: ISSUE, project_id: issueRows.issue[0]?.project_id as string }} />
         </SyncEngineProvider>
       </SyncIdentityProvider>
-    </StoreProvider>
+    </StoreProvider>,
   );
-  render(inMain ? <main>{page}</main> : page);
   const put = (row: SyncRow<'comment'>) =>
     act(() => {
       store.batch((tx) => tx.putConfirmed('comment', row));
@@ -102,47 +101,21 @@ const items = () => [...document.querySelectorAll('section > ul > li:not([aria-h
 const texts = () => items().map((item) => item.querySelector('p')?.textContent);
 const all = (count: number) => waitFor(() => expect(items()).toHaveLength(count), { timeout: 5000 });
 
-/**
- * A layout for jsdom, which has none: the rows are 40 px tall (one can be made taller), the room for rows still to come
- * is as tall as it says, the comment box comes after them, and the page scrolls in `main`.
- */
-function fakeLayout() {
-  const page = { scrolled: 0, taller: new Map<Element, number>() };
-  const heightOf = (row: Element) =>
-    row.hasAttribute('aria-hidden')
-      ? Number.parseFloat((row as HTMLElement).style.height)
-      : 40 + (page.taller.get(row) ?? 0);
-  const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const rows = [...(list()?.children ?? [])];
-    const at = this.getAttribute('aria-label') === 'Add a comment' ? rows.length : rows.indexOf(this);
-    if (at < 0) return { top: 0, bottom: 0 } as DOMRect;
-    const top = rows.slice(0, at).reduce((sum, row) => sum + heightOf(row), 0) - page.scrolled;
-    return { top, bottom: top + (rows[at] ? heightOf(rows[at]) : 40) } as DOMRect;
+/** jsdom has no `CSS`: this says whether the browser holds the page still when rows arrive above what is on screen. */
+const scrollAnchoring = (supported: boolean) =>
+  vi.stubGlobal('CSS', {
+    supports: (property: string, value: string) => supported && property === 'overflow-anchor' && value === 'auto',
   });
-  Object.defineProperty(document.querySelector('main'), 'scrollTop', {
-    get: () => page.scrolled,
-    set: (value: number) => {
-      page.scrolled = value;
-    },
-  });
-  const topOf = (element: Element) => element.getBoundingClientRect().top;
-  /** Scrolls so that the element is `top` px down the window. */
-  const scrollTo = (element: Element, top: number) => {
-    page.scrolled += topOf(element) - top;
-  };
-  return { page, topOf, scrollTo, restore: () => spy.mockRestore() };
-}
-
-const composerBox = () => screen.getByRole('textbox', { name: 'Add a comment' });
 
 describe('a long thread', () => {
   beforeEach(() => {
     window.localStorage.clear();
     drawn.comments = 0;
+    scrollAnchoring(true);
   });
   afterEach(() => {
     cleanup();
-    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('draws the oldest and the newest rows first and then every row, oldest first, in one list', async () => {
@@ -271,70 +244,6 @@ describe('a long thread', () => {
     }
   }, 30_000);
 
-  it('keeps the comment box where it is while the rows arrive', async () => {
-    setup({ inMain: true });
-    const layout = fakeLayout();
-    // The person goes to the bottom before the rest of the rows is in.
-    layout.scrollTo(composerBox(), 500);
-
-    await all(COUNT);
-    expect(layout.topOf(composerBox())).toBe(500);
-    layout.restore();
-  });
-
-  it('keeps the row being read where it is while the rows arrive, with the comment box off screen', async () => {
-    setup({ inMain: true });
-    const layout = fakeLayout();
-    const read = items().at(-30) as Element;
-    layout.scrollTo(read, 100);
-    expect(layout.topOf(composerBox())).toBeGreaterThan(window.innerHeight);
-
-    await all(COUNT);
-    expect(layout.topOf(read)).toBe(100);
-    layout.restore();
-  });
-
-  it('stays as far from the newest rows when the person scrolls to where no row is yet', async () => {
-    setup({ inMain: true });
-    const layout = fakeLayout();
-    const newest = items().at(-NEWEST_ROWS) as Element;
-    // Above the newest rows, in the room for the rows still to come: nothing to read on screen.
-    layout.scrollTo(newest, window.innerHeight + 500);
-    const reading = () => layout.topOf(newest);
-
-    await all(COUNT);
-    // Rows fill the room from the top, and reach the screen. None of them pushes the person away from the newest.
-    expect(reading()).toBeGreaterThan(0);
-    expect(reading()).toBeLessThanOrEqual(window.innerHeight + 500);
-    layout.restore();
-  });
-
-  it('does not move a comment back up after the person has opened its editor while rows arrive', () => {
-    vi.useFakeTimers();
-    setup({ inMain: true });
-    const layout = fakeLayout();
-    layout.scrollTo(composerBox(), 500);
-    // One timer at a time: a clock the page keeps running never runs out.
-    const step = () => {
-      const before = items().length;
-      while (items().length === before) act(() => void vi.advanceTimersToNextTimer());
-    };
-    step();
-    // A press on "Edit" of the last comment, long enough for a step to come before the button is let go of. Then the
-    // editor opens: the comment grows, and pushes the comment box down.
-    const last = items().at(-1) as Element;
-    fireEvent.pointerDown(last);
-    step();
-    fireEvent.click(last);
-    layout.page.taller.set(last, 162);
-    const top = layout.topOf(last);
-
-    while (items().length < COUNT) step();
-    act(() => void vi.advanceTimersToNextTimer());
-    expect(layout.topOf(last)).toBe(top);
-    layout.restore();
-  });
-
   it('keeps an edit open in one of the newest rows while the older ones arrive', async () => {
     const { user, put } = setup();
     const row = items().at(-2) as HTMLElement;
@@ -358,6 +267,15 @@ describe('a long thread', () => {
     keepForm({ userId: ANA, workspaceId: id('1') }, `comment:${id('dead')}`, { body: 'left behind' });
     setup();
     expect(items()).toHaveLength(FIRST_ROWS + NEWEST_ROWS);
+  });
+
+  it('draws every row at once in a browser without scroll anchoring, also once the copy is read later', () => {
+    scrollAnchoring(false);
+    const { finishLoading } = setup({ partial: true, queued: [comment(COUNT)] });
+    finishLoading();
+    expect(items()).toHaveLength(COUNT + 1);
+    expect(list()?.getAttribute('aria-busy')).toBeNull();
+    expect(texts()).toEqual(Array.from({ length: COUNT + 1 }, (_, n) => `comment number ${n}`));
   });
 
   it('draws in steps once the copy is read, when the page opened before that', async () => {

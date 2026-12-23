@@ -62,4 +62,9 @@ END
 $do$;--> statement-breakpoint
 CREATE INDEX "issue_search_title_idx" ON "issue_search" USING gin ("public"."thrustq_trigram_keys"("workspace_id", "title"));--> statement-breakpoint
 CREATE INDEX "issue_search_description_idx" ON "issue_search" USING gin ("public"."thrustq_trigram_keys"("workspace_id", "description"));--> statement-breakpoint
-CREATE INDEX "comment_search_body_idx" ON "comment_search" USING gin ("public"."thrustq_trigram_keys"("workspace_id", "body"));
+CREATE INDEX "comment_search_body_idx" ON "comment_search" USING gin ("public"."thrustq_trigram_keys"("workspace_id", "body"));--> statement-breakpoint
+-- No statistics of the keys: a probe has one index to use whatever the texts are, and `analyze` would make the keys of
+-- every row of its sample again, which takes seconds.
+ALTER INDEX "issue_search_title_idx" ALTER COLUMN 1 SET STATISTICS 0;--> statement-breakpoint
+ALTER INDEX "issue_search_description_idx" ALTER COLUMN 1 SET STATISTICS 0;--> statement-breakpoint
+ALTER INDEX "comment_search_body_idx" ALTER COLUMN 1 SET STATISTICS 0;

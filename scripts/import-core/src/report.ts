@@ -67,6 +67,10 @@ export function formatVerify(result: VerifyResult): string[] {
     `Checked ${plural(result.checked, 'issue')} against ${result.source}: ${result.mismatches.length === 0 ? 'all match' : `${plural(result.mismatches.length, 'mismatch', 'mismatches')}`}`,
   ];
   for (const mismatch of result.mismatches) lines.push(`  ${mismatch.issue} ${mismatch.problem}`);
+  if (result.untold.length > 0) {
+    lines.push(`Project not checked, and not counted as a mismatch (${result.untold.length}):`);
+    for (const entry of result.untold) lines.push(`  ${entry.issue} ${entry.problem}`);
+  }
   if (result.sample.length > 0) {
     lines.push(`Sample of ${result.sample.length} issues with sub-issue links:`);
     for (const line of result.sample) lines.push(`  ${line}`);

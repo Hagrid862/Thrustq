@@ -1164,3 +1164,150 @@ describe('a sub-issue whose parent could not be read', () => {
     expect(made).toMatchObject({ project: { name: 'Web app' }, parent: null });
   });
 });
+
+describe('an issue the API made under its spare id', () => {
+  // Another person's issue holds the id the key of ENG-1 gives.
+  const held = async () => {
+    const context = setup();
+    const { fake, deps } = context;
+    await deps.client.post(
+      `/api/workspaces/${fake.workspaceId}/issues`,
+      { title: 'Theirs', description: 'No header', team_id: fake.teamId },
+      'theirs',
+    );
+    const theirs = fake.issues[0];
+    if (!theirs) throw new Error('not made');
+    const key = idempotencyKey('trk-import', `${SCOPE}\n${fake.workspaceId}`, 'iENG-1');
+    theirs.id = createdId('u1', key, 'issue');
+    theirs.creator = { id: 'u2', name: 'Bo' };
+    return context;
+  };
+
+  it('is taken as there by a run after the API forgot the key', async () => {
+    const { fake, deps } = await held();
+    expect((await runImport(source(), OPTIONS, deps)).issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    fake.forget();
+
+    const report = await runImport(source(), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    expect(report.issues).toEqual({ created: 0, skipped: 3, failed: 0 });
+    expect(fake.issues).toHaveLength(4);
+  });
+});
+
+describe('an issue of an earlier run that is in another project', () => {
+  const MAPPED: Mapping = { ...MAPPING, projects: { ...MAPPING.projects, Site: 'WEB' } };
+  const moveToTriage = (fake: FakeThrustq, title: string) => {
+    const found = fake.issues.find((entry) => entry.title === title);
+    if (!found) throw new Error('not made');
+    found.project = { id: 'p-triage', name: 'Triage', prefix: 'COR' };
+    return found;
+  };
+
+  it('is named by a run and by verify, and left where it is', async () => {
+    const { fake, lines, deps } = setup();
+    const mapped = { ...deps, mapping: MAPPED };
+    const issues = [...ISSUES, issue('ENG-4', { projectKey: 'Site' })];
+    await runImport(source(issues), OPTIONS, mapped);
+    const moved = moveToTriage(fake, 'Issue ENG-4');
+    const sent = writes(fake).length;
+
+    const report = await runImport(source(issues), OPTIONS, mapped);
+
+    expect(report.differing).toBe(1);
+    expect(lines).toContain(
+      `warning: ENG-4 (${moved.key}): project is Triage, expected Web app: it is left there, move it by hand`,
+    );
+    expect(writes(fake)).toHaveLength(sent);
+    const verified = await runVerify(await prepare(source(issues), OPTIONS, mapped), 5);
+    expect(verified.mismatches.map((entry) => entry.problem)).toEqual([
+      `project is Triage, expected Web app (${moved.key})`,
+    ]);
+  });
+
+  it('says nothing about one that nothing places, as people move issues out of Triage', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const found = fake.issues.find((entry) => entry.title === 'Issue ENG-3');
+    if (!found) throw new Error('not made');
+    found.project = { id: 'p-web', name: 'Web app', prefix: 'WEB' };
+
+    expect((await runImport(source(), OPTIONS, deps)).differing).toBe(0);
+    expect((await runVerify(await prepare(source(), OPTIONS, deps), 5)).mismatches).toEqual([]);
+  });
+
+  it('is named apart when what is above it cannot be read, and does not fail a check', async () => {
+    const { fake, lines, deps } = setup();
+    const issues = [...ISSUES, issue('ENG-5')];
+    await runImport(source(issues), OPTIONS, deps);
+    const later: ImportSource = {
+      ...source([...ISSUES, issue('ENG-5', { placeBy: ['ENG-4'] })]),
+      unreadableRefs: new Set(['ENG-4']),
+    };
+    const key = fake.issues.find((entry) => entry.title === 'Issue ENG-5')?.key;
+    const problem =
+      'project is Triage, and which one it should be cannot be told while ENG-4, above it, cannot be read';
+
+    const report = await runImport(later, OPTIONS, deps);
+    const verified = await runVerify(await prepare(later, OPTIONS, deps), 5);
+
+    expect(report.differing).toBe(0);
+    expect(lines).toContain(`warning: ENG-5 (${key}): ${problem}: it is left there, check that it belongs there`);
+    expect(verified.mismatches).toEqual([]);
+    expect(verified.untold.map((entry) => entry.problem)).toEqual([`${problem} (${key})`]);
+    expect(formatVerify(verified)).toContain('Project not checked, and not counted as a mismatch (1):');
+  });
+});
+
+describe('an issue that goes with one above it without being its sub-issue', () => {
+  // ENG-3 goes where ENG-2 goes, and is not a Thrustq sub-issue of it.
+  const first = [issue('ENG-2', { projectKey: 'Platform' })];
+  const later = [...first, issue('ENG-3', { projectKey: 'Platform', follows: ['ENG-2'] })];
+  const move = (fake: FakeThrustq, title: string, project: { id: string; name: string; prefix: string }) => {
+    const found = fake.issues.find((entry) => entry.title === title);
+    if (!found) throw new Error('not made');
+    found.project = project;
+  };
+  const projectOf = (fake: FakeThrustq, title: string) =>
+    fake.issues.find((entry) => entry.title === title)?.project.name;
+
+  it('is made where that one is now, which a later run and verify accept', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(first), OPTIONS, deps);
+    move(fake, 'Issue ENG-2', { id: 'p-web', name: 'Web app', prefix: 'WEB' });
+
+    await runImport(source(later), OPTIONS, deps);
+
+    expect(projectOf(fake, 'Issue ENG-3')).toBe('Web app');
+    const again = await runImport(source(later), OPTIONS, deps);
+    // ENG-2 itself was moved by hand, and that is said; ENG-3 is where it should be.
+    expect(again.differing).toBe(1);
+    const verified = await runVerify(await prepare(source(later), OPTIONS, deps), 5);
+    expect(verified.mismatches.map((entry) => entry.issue)).toEqual(['ENG-2']);
+  });
+
+  it('keeps to the mapping when that one is in an archived project', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(first), OPTIONS, deps);
+    const web = fake.projects.find((entry) => entry.id === 'p-web');
+    if (!web) throw new Error('no project');
+    web.archived = true;
+    move(fake, 'Issue ENG-2', { id: 'p-web', name: 'Web app', prefix: 'WEB' });
+
+    const report = await runImport(source(later), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    expect(projectOf(fake, 'Issue ENG-3')).toBe('API');
+  });
+
+  it('keeps to the mapping when that one is in Triage', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(first), OPTIONS, deps);
+    move(fake, 'Issue ENG-2', { id: 'p-triage', name: 'Triage', prefix: 'COR' });
+
+    await runImport(source(later), OPTIONS, deps);
+
+    expect(projectOf(fake, 'Issue ENG-3')).toBe('API');
+  });
+});

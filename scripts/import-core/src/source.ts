@@ -66,6 +66,12 @@ export interface PlannedIssue {
    * Thrustq is, and left out when none is, since a guess could show it to more people.
    */
   readonly placeBy?: readonly string[];
+  /**
+   * For an issue that is not a sub-issue in Thrustq and still goes where something above it goes: those refs, nearest
+   * first. A new one is made where the first of them that is in Thrustq is now, unless that is Triage (where the import
+   * puts what nothing places), else by `projectKey`.
+   */
+  readonly follows?: readonly string[];
   /** Oldest first. */
   readonly comments: readonly PlannedComment[];
   /**

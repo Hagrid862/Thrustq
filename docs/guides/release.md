@@ -58,9 +58,14 @@ The `Pull request body` check is skipped for `dev` into `main`. Do not merge on 
 
 ## Migrations
 
-`api` runs `node dist/database/migrate.js` as its pre-deploy step, before the new version takes traffic ([where migrations run](setup.md#where-migrations-run)). All pending migrations run in one transaction: if one fails, none is applied, the deploy stops and the old API keeps serving.
+`api` runs `node dist/database/migrate.js` as its pre-deploy step, before the new version takes traffic ([where migrations run](setup.md#where-migrations-run)). The old API keeps serving and writing while it runs.
 
-The same step can also fail after the migrations have committed, in the [backfill of the search texts](setup.md#where-migrations-run) (#615). The deploy stops and the old API keeps serving, but the migrations stay applied. Deploy again: the backfill takes up the rows that are left.
+**One ordinary deploy is enough, however many migrations are pending.** Do not release in stages and do not stop writes. Each migration runs in a transaction of its own, so it never waits while it holds the locks of an earlier one ([#631](https://github.com/Hagrid862/Thrustq/issues/631)). One that can't get its locks lets go of what it has and is run again, for up to a minute, so writes wait for it instead of failing.
+
+**If the step fails,** the deploy stops and the old API keeps serving. Read the `api` deployment's pre-deploy log:
+
+- `Migration <name> was not applied: …`: that migration left nothing behind. The ones before it stay applied, which the old API works with, since each follows expand, then contract on its own. For a lock that timed out, deploy again: the step goes on from that migration. For anything else, fix it first.
+- A failure after the migrations, in the [backfill of the search texts](setup.md#where-migrations-run) (#615): deploy again, and the backfill takes up the rows that are left. Until it has finished, `health` of the new version answers `migrations: pending`, so a version that serves without it does not pass the [smoke test](#smoke-test).
 
 Every migration follows [expand, then contract](setup.md#expand-then-contract): the API that is running while it is applied, and the one you would roll back to, must still work. Read the new SQL before the release:
 
@@ -69,6 +74,18 @@ git diff origin/main...origin/dev -- 'apps/api/migrations/*.sql'
 ```
 
 Stop and ask the owner when it drops or renames anything, adds a `NOT NULL` column without a default, changes a column's type or narrows a `CHECK` constraint. `create index` blocks writes to its table while it builds. A release with a contract step (a drop) cannot be rolled back past the last version that used what was dropped.
+
+### Measured upgrade under writes
+
+The upgrade from migration `0025` through `0033` in one step, with the API of `0025` writing through the sync push and the REST API during all of it. Measured on 2026-12-23 on PostgreSQL 18 in Docker on the development machine: 50,000 issues with 2 KB descriptions, 65,000 comments, 450,000 change rows, 200,000 stored mutation results and 100,000 notifications (about 400 MB), seven runs with 8 or 16 writers.
+
+| | |
+| --- | --- |
+| Deadlocks, failed requests | none in any run |
+| The whole step | 64 to 84 s (38 s with nobody writing), most of it the search backfill |
+| A request during it | 99 in 100 answered within 250 ms; the slowest of each run waited 3 to 9 s |
+
+Measure again when a release has a migration that builds an index on a large table or locks several tables.
 
 ## Rollback
 

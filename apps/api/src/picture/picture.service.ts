@@ -4,8 +4,15 @@ import { eq } from 'drizzle-orm';
 import { Database, type Transaction } from '../database/database.js';
 import { picture, user, workspace } from '../database/schema.js';
 import { PermissionService } from '../permission/permission.service.js';
+import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { changes } from '../sync/change-writer.js';
 import { readPicture, type UploadedFile } from './read-picture.js';
+
+/**
+ * Pictures one person may send, avatar and logos together. Each upload writes up to 512 KiB, and a change to every
+ * workspace that shows the picture, which the change log keeps.
+ */
+export const PICTURE_UPLOAD_LIMIT: RateLimit = { name: 'picture_upload:user', limit: 20, windowSeconds: 600 };
 
 /**
  * Avatars and workspace logos (#700). A person sets their own avatar, an owner the workspace's logo. Each write
@@ -18,10 +25,12 @@ export class PictureService {
   constructor(
     private readonly database: Database,
     private readonly permissions: PermissionService,
+    private readonly rateLimiter: RateLimiter,
   ) {}
 
   async setAvatar(userId: string, body: unknown): Promise<CurrentPicture> {
     const file = readPicture(body);
+    await this.rateLimiter.enforce(PICTURE_UPLOAD_LIMIT, userId);
     return this.database.transaction((tx) => this.replaceAvatar(tx, userId, file));
   }
 
@@ -31,6 +40,7 @@ export class PictureService {
   }
 
   async setLogo(userId: string, workspaceId: string, body: unknown): Promise<CurrentPicture> {
+    await this.rateLimiter.enforce(PICTURE_UPLOAD_LIMIT, userId);
     return this.database.transaction(async (tx) => {
       // The permission first: someone who may not is told so, whatever they sent.
       await this.assertLogoOwner(tx, userId, workspaceId);

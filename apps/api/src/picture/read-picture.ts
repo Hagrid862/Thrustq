@@ -20,6 +20,13 @@ function pngSize(data: Buffer): Size | null {
   return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
 }
 
+/**
+ * The segments that may stand before a JPEG's frame, besides APP0 to APP15 (E0 to EF): DHT, DAC, DQT, DRI and COM.
+ * Anything else is refused. A decoder reads some other markers differently (`FF 00` is no segment to it), and would
+ * then find another frame than the one whose size was checked here.
+ */
+const JPEG_HEADER_SEGMENTS: ReadonlySet<number> = new Set([0xc4, 0xcc, 0xdb, 0xdd, 0xfe]);
+
 /** A JPEG's size is in its start-of-frame segment, after however many others. */
 function jpegSize(data: Buffer): Size | null {
   if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8 || data[2] !== 0xff) return null;
@@ -37,12 +44,12 @@ function jpegSize(data: Buffer): Size | null {
       at += 2;
       continue;
     }
-    // The start of the scan or the end of the image: no frame came before it.
-    if (marker === 0xda || marker === 0xd9) return null;
     // SOF0 to SOF15, but for DHT (C4), JPG (C8) and DAC (CC).
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       return { height: data.readUInt16BE(at + 5), width: data.readUInt16BE(at + 7) };
     }
+    // The start of the scan or the end of the image among them: no frame came before it.
+    if (!JPEG_HEADER_SEGMENTS.has(marker) && !(marker >= 0xe0 && marker <= 0xef)) return null;
     const length = data.readUInt16BE(at + 2);
     if (length < 2) return null;
     at += 2 + length;

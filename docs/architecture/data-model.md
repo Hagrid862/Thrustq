@@ -124,7 +124,7 @@ The bytes of an avatar or a workspace logo (#700), kept in the database.
 | `data` | `bytea` | At most 512 KiB (`PICTURE_MAX_BYTES`, also a check). The header may declare at most 4096 pixels a side |
 | `created_at` | `timestamptz` | |
 
-One row per person or workspace that has a picture: an upload inserts a new row, points `avatar_id` or `logo_id` at it and deletes the old one in the same transaction, so what a picture's address shows never changes and browsers may keep it. The server stores the bytes as sent; the web app sends a 256 × 256 square it has drawn anew, which leaves a photo's metadata behind.
+One row per person or workspace that has a picture: an upload inserts a new row, points `avatar_id` or `logo_id` at it and deletes the old one in the same transaction, so what a picture's address shows never changes and browsers may keep it. The server stores the bytes as sent; the web app sends a 256 × 256 square it has drawn anew, on white, which leaves a photo's metadata behind. A person may upload 20 pictures in ten minutes.
 
 - **Who reads it** (`GET /api/pictures/{pictureId}`, session only): an avatar, its person and the current members of a workspace the person is or was in; a logo, the workspace's current members. Anyone else gets 404, as for a picture that doesn't exist.
 - **Who writes it:** a person their own avatar (`PUT`, `DELETE /api/me/avatar`), an owner the logo (`PUT`, `DELETE /api/workspaces/{workspaceId}/logo`). Plain endpoints, online; the body of a `PUT` is the file. The change reaches clients as an upsert of the `user` or `workspace` row.

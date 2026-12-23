@@ -13,12 +13,14 @@ import {
 import { effectiveGrouping, scopeKindOf, visibleProperties } from '../lib/display/options';
 import { useCanCreateIn, useDisplayGroups, useGroupName } from '../lib/display/use-display-groups';
 import type { IssueFilters } from '../lib/filters/model';
+import { useRememberTrail } from '../lib/issue/use-remember-trail';
 import { useFindText, useReportFindCount } from '../lib/list/find-in-view';
 import { rememberCollapsed, rememberedCollapsed } from '../lib/list/group-memory';
 import { useGroupCollapse } from '../lib/list/use-group-collapse';
 import { useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { buildItems, drawnRuns, indexOfRow, layoutItems, listHeight, offsetAt } from '../lib/list/windowing';
+import { useShortcut } from '../lib/shortcuts/hooks';
 import { type IssueScope, useNewAssignmentIssueIds, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
@@ -30,6 +32,7 @@ import { GroupIcon } from './group-icon';
 import { IssueCommands } from './issue-commands';
 import { IssueContextMenu } from './issue-context-menu';
 import { IssueGroupHeader } from './issue-group-header';
+import { IssuePeek } from './issue-peek';
 import { IssueRow } from './issue-row';
 
 type Props = {
@@ -118,7 +121,7 @@ function DisplayGroupHeader({
  * its own issue, so this component re-renders when a group's membership changes, not when an issue's fields do.
  *
  * The keyboard (#109): `J` / `K` (and the arrows) move the selection over the rows of the open groups, `Enter` opens the
- * selected one, `S P A L` open its pickers and `I` assigns it to you (F8). Bulk edit (#453, P16): `X`, `Shift+J` / `Shift+K`,
+ * selected one, `Space` peeks at it (#699), `S P A L` open its pickers and `I` assigns it to you (F8). Bulk edit (#453, P16): `X`, `Shift+J` / `Shift+K`,
  * `Shift+click` and `⌘A` mark several rows, a bar says how many ("3 selected"), `S P A L I` and the command menu then
  * change all of them, and `Esc` clears the marks. Phone web keeps one selection. The selected row is drawn even when it lies
  * outside the slice (`drawnRuns`), so it keeps its node and focus while the person scrolls away, and a key that moves to
@@ -209,6 +212,27 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     columns,
   });
   const pinned = indexOfRow(items, selection.selectedId);
+  // The issue view's previous and next walk this order (#699). Grouped by label an issue has a row per label: once is enough.
+  const trail = useMemo(() => issuesOfItemKeys(columns[0] ?? []), [columns]);
+  useRememberTrail(trail);
+  // Peek (#699): a panel with the selected issue. It follows the selection and goes with it.
+  const [peeking, setPeeking] = useState(false);
+  // With no row left to follow (every group closed) it is closed for good, not waiting to come back.
+  if (peeking && selection.selectedId === null) setPeeking(false);
+  const { focusSelected } = selection;
+  const closePeek = useCallback(() => {
+    // Focus inside the panel would be lost with it: it goes back to the row.
+    if (document.activeElement?.closest('[data-peek]')) focusSelected();
+    setPeeking(false);
+  }, [focusSelected]);
+  useShortcut(
+    'list.peek',
+    () => {
+      if (!selection.selectedId) return false;
+      setPeeking((open) => !open);
+    },
+    { enabled: !touchPhone },
+  );
 
   const toggle = useCallback(
     (group: DisplayGroup) => {
@@ -283,16 +307,20 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   }
 
   return (
-    <IssueContextMenu workspace={workspace} selection={selection}>
-      {/* A long press on a row opens its menu (#694), so on a touch screen it doesn't select text. */}
-      <div ref={ref} className="pointer-coarse:select-none">
-        {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
-        <IssueCommands issueId={markedIssueIds.length > 0 ? null : selectedIssueId} workspace={workspace} />
-        <BulkIssueCommands issueIds={markedIssueIds} />
-        {children}
-        {selection.markedIds.length > 0 && <div aria-hidden style={{ height: BULK_BAR_ROOM }} />}
-        <BulkBar count={markedIssueIds.length} onClear={selection.clearMarks} />
-      </div>
-    </IssueContextMenu>
+    <>
+      <IssueContextMenu workspace={workspace} selection={selection}>
+        {/* A long press on a row opens its menu (#694), so on a touch screen it doesn't select text. */}
+        <div ref={ref} className="pointer-coarse:select-none">
+          {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
+          <IssueCommands issueId={markedIssueIds.length > 0 ? null : selectedIssueId} workspace={workspace} />
+          <BulkIssueCommands issueIds={markedIssueIds} />
+          {children}
+          {selection.markedIds.length > 0 && <div aria-hidden style={{ height: BULK_BAR_ROOM }} />}
+          <BulkBar count={markedIssueIds.length} onClear={selection.clearMarks} />
+        </div>
+      </IssueContextMenu>
+      {/* After the list, so `Tab` from a row stays in it; outside the menu's element, so a right-click here is the browser's. */}
+      {peeking && selectedIssueId && <IssuePeek issueId={selectedIssueId} workspace={workspace} onClose={closePeek} />}
+    </>
   );
 }

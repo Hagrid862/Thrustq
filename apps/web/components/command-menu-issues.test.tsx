@@ -4,10 +4,11 @@ import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { type ReactNode, useMemo, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearRecentIssues, recordRecentIssue } from '../lib/issue/recent';
 import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
-import { KEYS, listRows, listStore, OPS_TASK } from '../lib/store/list-fixture';
+import { KEYS, LOGIN, listRows, listStore, OPS_TASK } from '../lib/store/list-fixture';
 import { ANA, BEN, OPS, SECURITY, sidebarRows } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { SyncIdentityProvider } from '../lib/sync/provider';
@@ -554,5 +555,42 @@ describe('the command menu with 1,000 issues', () => {
     expect(options()).toHaveLength(ISSUE_JUMP_LIMIT + 1);
     expect(options().at(-1)?.textContent).toMatch(/^See all \d+ results$/);
     expect(Math.max(...times)).toBeLessThan(KEYSTROKE_BUDGET_MS * factor);
+  });
+});
+
+describe('Recently viewed (#699)', () => {
+  afterEach(() => {
+    cleanup();
+    clearRecentIssues();
+    vi.clearAllMocks();
+  });
+
+  const recent = () =>
+    within(screen.getByRole('group', { name: 'Recently viewed' }))
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+
+  it('lists the issues opened last that the person may see, until something is typed', async () => {
+    // Ben can't see the private Ops.
+    for (const issueId of [LOGIN, OPS_TASK, KEYS]) recordRecentIssue(WORKSPACE, BEN, issueId);
+    const user = setup(BEN);
+    await open(user);
+    expect(recent()).toEqual(['SEC-1Rotate keys', 'WEB-1Fix the login']);
+    await user.keyboard('rotate');
+    expect(screen.queryByRole('group', { name: 'Recently viewed' })).toBeNull();
+  });
+
+  it('opens the issue', async () => {
+    recordRecentIssue(WORKSPACE, BEN, LOGIN);
+    const user = setup(BEN);
+    await open(user);
+    await user.click(screen.getByRole('option', { name: /Fix the login/ }));
+    expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-1');
+  });
+
+  it('has no section before any issue was opened', async () => {
+    const user = setup(BEN);
+    await open(user);
+    expect(screen.queryByRole('group', { name: 'Recently viewed' })).toBeNull();
   });
 });

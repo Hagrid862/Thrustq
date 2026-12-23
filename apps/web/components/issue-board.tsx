@@ -21,6 +21,7 @@ import type { IssueFilters } from '../lib/filters/model';
 import { restoreLostFocus } from '../lib/focus';
 import { useIssueArchived } from '../lib/issue/use-archived';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useRememberTrail } from '../lib/issue/use-remember-trail';
 import { useReportFindCount } from '../lib/list/find-in-view';
 import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { type IssueScope, useIssue, useStore } from '../lib/store';
@@ -157,6 +158,9 @@ export function IssueBoard({
     () => shownGroups.map((group) => group.issueIds.map((issueId) => itemKey(group, issueId))),
     [shownGroups],
   );
+  // The issue view's previous and next walk the cards column by column (#699), each issue once.
+  const trail = useMemo(() => issuesOfItemKeys(columns.flat()), [columns]);
+  useRememberTrail(trail);
   const openCard = useCallback((key: string) => {
     board.current?.querySelector<HTMLAnchorElement>(`[data-item-key="${CSS.escape(key)}"] a`)?.click();
   }, []);

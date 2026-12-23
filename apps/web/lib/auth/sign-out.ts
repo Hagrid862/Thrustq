@@ -1,4 +1,6 @@
 import { clearCommentDrafts } from '../issue/comment-drafts';
+import { clearRecentIssues } from '../issue/recent';
+import { clearTrails } from '../issue/trail';
 import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
 import { forgetQuick } from '../markdown/quick';
@@ -107,6 +109,8 @@ export async function signOut(
   clearIdentityHints();
   clearCommentDrafts();
   forgetRecentSearches();
+  clearRecentIssues();
+  clearTrails();
   clearKeptForms();
   forgetQuick();
   // A count of discarded changes not yet shown is this person's: the next one in this tab is not told it.

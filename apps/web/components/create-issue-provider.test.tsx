@@ -201,6 +201,12 @@ describe('CreateIssueProvider', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('raises a refusal once, however often it is asked for (#689)', async () => {
+    const { user } = setup({ running: false });
+    await user.keyboard('ccc');
+    expect(getToasts()).toHaveLength(1);
+  });
+
   it('does not call it "no team" while the first sync has not brought the workspace', async () => {
     const { user } = setup({ store: new Store(), hasCopy: false });
     await user.keyboard('c');

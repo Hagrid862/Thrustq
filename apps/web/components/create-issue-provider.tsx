@@ -18,9 +18,9 @@ import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { parseIssueKey, Query, useStore, useStoreStatus } from '../lib/store';
-import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useNoWorkspaceAccess, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCannotEditText } from '../lib/sync/use-needs-connection-text';
-import { toast } from '../lib/toast';
+import { getToasts, toast } from '../lib/toast';
 import { CreateIssueDialog } from './create-issue-dialog';
 
 /** What a button or column header may ask for when it opens the form. */
@@ -43,6 +43,13 @@ const CreateIssueContext = createContext<CreateIssue>({ open: () => {} });
  */
 export function useCreateIssue(): CreateIssue {
   return useContext(CreateIssueContext);
+}
+
+const NO_ACCESS_TEXT = 'This workspace doesn’t exist, or you don’t have access to it.';
+
+/** A refusal still on screen is not raised again: pressing `C` over and over stacks nothing (#689). */
+function sayOnce(text: string) {
+  if (!getToasts().some((entry) => entry.text === text && !entry.leaving)) toast(text);
 }
 
 /** The project the address names: a project's page, or an issue's page by its ID (`/{workspace}/issue/WEB-42`). */
@@ -76,6 +83,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
   const { canEdit } = useIssueMutation();
   const { hasCopy } = useSyncStatus();
   const cannotEdit = useCannotEditText();
+  const noAccess = useNoWorkspaceAccess();
   const storeStatus = useStoreStatus();
   const [session, setSession] = useState<{ id: number; open: boolean; initial: Draft; restored?: Draft } | null>(null);
 
@@ -106,7 +114,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
       if (session?.open) return;
       // Also with no copy on this device and no answer to the session check yet: whoever asks is told why (#680).
       if (!identity || !canEdit) {
-        toast(cannotEdit);
+        sayOnce(noAccess ? NO_ACCESS_TEXT : cannotEdit);
         return;
       }
       const query = new Query(store);
@@ -120,7 +128,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
           });
       if (!project) {
         // On a new device the first sync is still bringing the teams: an empty copy says nothing about membership yet.
-        toast(storeStatus === 'loading' || !hasCopy ? STILL_LOADING_NOTICE : NO_TEAM_NOTICE);
+        sayOnce(storeStatus === 'loading' || !hasCopy ? STILL_LOADING_NOTICE : NO_TEAM_NOTICE);
         return;
       }
       // P2: only a cycle of the project's team. A cycle the person can't see, or another team's, is left off.
@@ -132,7 +140,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
         initial: emptyDraft(project.id, options.status, cycleId),
       });
     },
-    [identity, cannotEdit, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
+    [identity, noAccess, cannotEdit, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
   );
 
   useShortcut('create-issue', () => open());

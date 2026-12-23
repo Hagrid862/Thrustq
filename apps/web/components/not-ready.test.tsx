@@ -164,6 +164,28 @@ describe('a field before the session is confirmed', () => {
     expect(field('Description').readOnly).toBe(false);
   });
 
+  it('names the field that asks for text again to a screen reader', async () => {
+    const { user, confirm } = setup();
+    await user.click(field('Title'));
+    await user.keyboard('x');
+    await user.click(field('Add a comment'));
+    await user.keyboard('x');
+    confirm();
+    expect(getAnnouncements().map((entry) => entry.text)).toEqual(
+      expect.arrayContaining([`Title: ${TYPE_AGAIN_TEXT}`, `Comment: ${TYPE_AGAIN_TEXT}`]),
+    );
+  });
+
+  it('keeps the line of a description while focus moves inside it, and takes it away when focus leaves', async () => {
+    const { user } = setup({ description: '```\nnpm start\n```' });
+    await user.click(await screen.findByText('npm start'));
+    expect(line()).toEqual([NOT_READY_TEXT]);
+    await user.click(field('Title'));
+    expect(line()).toEqual([NOT_READY_TEXT]);
+    await user.click(elsewhere());
+    expect(line()).toEqual([]);
+  });
+
   it('answers a click on a written description', async () => {
     const { user } = setup({ description: 'Some text' });
     await user.click(screen.getByText('Some text'));

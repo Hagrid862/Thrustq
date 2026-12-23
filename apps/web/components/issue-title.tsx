@@ -23,7 +23,7 @@ type Props = { issueId: string; title: string };
  */
 export function IssueTitle({ issueId, title }: Props) {
   const { canEdit, mutate } = useIssueEditing(issueId);
-  const notReady = useNotReady(useIssueArchived(issueId));
+  const notReady = useNotReady(useIssueArchived(issueId), 'Title');
   const [draft, setDraft] = useState(title);
   const [editing, setEditing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -86,7 +86,8 @@ export function IssueTitle({ issueId, title }: Props) {
 
   return (
     // Around the heading, so the line under it is not part of the page's `h1`.
-    <div className="relative">
+    // The margin and the page's gap make room for that line: 4 px clear of the focus ring, then its 16 px.
+    <div className="relative mb-4 max-md:mb-8">
       <h1
         ref={heading}
         tabIndex={-1}
@@ -133,7 +134,7 @@ export function IssueTitle({ issueId, title }: Props) {
           className="block w-full resize-none rounded-6 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
         />
       </h1>
-      <NotReadyLine message={notReady.message} below />
+      <NotReadyLine message={notReady.message} below className="mt-4" />
     </div>
   );
 }

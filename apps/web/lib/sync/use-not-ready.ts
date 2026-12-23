@@ -19,9 +19,10 @@ const changesText = (event: KeyboardEvent) =>
  * (sync-protocol.md, decision 34). A field says so to whoever tries to use it (#659): while they are in it, and, when
  * they typed into it too early, once it is ready, until they type there or leave it. That second line also waits for
  * someone who had already gone on. `message` is the line to show at the field, or `null`; the rest is what the field
- * tells. An archived project's field is read-only for good, so it is never "not ready".
+ * tells. An archived project's field is read-only for good, so it is never "not ready". `field` names the
+ * field to a screen reader where two fields can ask for their text again.
  */
-export function useNotReady(archived = false) {
+export function useNotReady(archived = false, field?: string) {
   const waiting = useSyncEngine() === null && !archived;
   const offline = useSyncStatus().state === 'offline';
   const [inField, setInField] = useState(false);
@@ -32,9 +33,10 @@ export function useNotReady(archived = false) {
     if (inField) message = offline ? NOT_READY_OFFLINE_TEXT : NOT_READY_TEXT;
   } else if (missed && !archived) message = TYPE_AGAIN_TEXT;
 
+  const spoken = message === TYPE_AGAIN_TEXT && field ? `${field}: ${message}` : message;
   useEffect(() => {
-    if (message) announce(message);
-  }, [message]);
+    if (spoken) announce(spoken);
+  }, [spoken]);
 
   const enter = useCallback(() => setInField(true), []);
   const leave = () => {

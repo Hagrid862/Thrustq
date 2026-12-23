@@ -4,7 +4,8 @@ type Props = {
   message: string | null;
   /**
    * Hang it under the field (whose box is `relative`) without taking room: the line comes and goes with focus, and
-   * nothing may move under a pointer that is about to press it.
+   * nothing may move under a pointer that is about to press it. So that it lies on nothing either, the box keeps a
+   * margin below: with the page's gap, at least the line's 16 px and the caller's offset.
    */
   below?: boolean;
   className?: string;
@@ -16,7 +17,7 @@ export function NotReadyLine({ message, below, className }: Props) {
     <p
       className={cx(
         'text-small text-text-secondary',
-        below && 'pointer-events-none absolute inset-x-0 top-full mt-4 px-8',
+        below && 'pointer-events-none absolute inset-x-0 top-full px-8',
         className,
       )}
     >

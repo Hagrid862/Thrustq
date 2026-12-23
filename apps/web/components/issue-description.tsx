@@ -160,15 +160,17 @@ export function IssueDescription({ issue }: Props) {
   const early = notReady.waiting
     ? {
         tabIndex: -1,
+        // A code block or a table inside takes focus itself: the line goes when focus leaves the whole box.
         onBlur: (event: FocusEvent) => {
-          if (event.target === event.currentTarget) notReady.leave();
+          if (!event.currentTarget.contains(event.relatedTarget)) notReady.leave();
         },
       }
     : {};
 
   const empty = issue.description.trim() === '';
   return (
-    <section aria-labelledby="issue-description-heading" className="relative">
+    // The margin and the page's gap make room for the line that hangs under this box (`NotReadyLine`): its 16 px.
+    <section aria-labelledby="issue-description-heading" className="relative max-md:mb-8">
       <h2 id="issue-description-heading" className="sr-only">
         Description
       </h2>

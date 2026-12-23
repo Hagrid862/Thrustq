@@ -83,7 +83,7 @@ export function CommentComposer({ issueId, archived = false }: Props) {
   };
 
   const writable = canEdit && !archived;
-  const notReady = useNotReady(archived);
+  const notReady = useNotReady(archived, 'Comment');
   const empty = text.trim() === '';
 
   /**
@@ -208,7 +208,8 @@ export function CommentComposer({ issueId, archived = false }: Props) {
         headingLevel={3}
       />
       <div className="flex items-center justify-end gap-12">
-        <NotReadyLine message={notReady.message} className="min-w-0 flex-1" />
+        {/* Two lines on a narrow screen: the negative margin keeps the row as tall as its button, so nothing moves. */}
+        <NotReadyLine message={notReady.message} className="-my-2 min-w-0 flex-1" />
         {notice && !notReady.message && (
           <p role="status" className="min-w-0 flex-1 text-small text-text-secondary">
             {notice}

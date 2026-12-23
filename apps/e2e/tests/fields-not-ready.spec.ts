@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expectSynced } from '../support/connection';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
@@ -104,4 +104,77 @@ test('text typed too early is asked for again, also by someone who has gone on',
   await page.keyboard.type('Hello');
   await expect(comment).toHaveValue('Hello');
   await expect(notAdded).toHaveCount(0);
+});
+
+test('the line of a field that is not ready lies on nothing, at any width', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  await createIssue(page, 'Fix the login page');
+  await page.goto('/acme-rockets/issue/ACM-1');
+  await page.getByRole('button', { name: 'Add a description…' }).click();
+  // Long enough to set the height of the top of the page, so the gaps in it are the page's own.
+  const steps = Array.from({ length: 6 }, (_, i) => `Step ${i + 1}.`).join('\n\n');
+  await page.getByRole('textbox', { name: 'Description' }).fill(`${steps}\n\n\`\`\`\nnpm start\n\`\`\``);
+  await page.keyboard.press('Escape');
+  // Back from the editor, focus rests on "Edit description", which shows while it has it: go off it before pressing
+  // what stands below.
+  await expect(page.getByRole('button', { name: 'Edit description' })).toBeFocused();
+  await page.getByRole('heading', { name: 'Activity' }).click();
+  const subIssues = page.getByRole('region', { name: 'Sub-issues' });
+  await subIssues.getByRole('button', { name: 'Add sub-issue' }).click();
+  await page.getByRole('textbox', { name: 'Sub-issue title' }).fill('Order more fuel');
+  await page.keyboard.press('Enter');
+  await expect(subIssues.getByRole('link', { name: /Order more fuel/ })).toBeVisible();
+  await expectSynced(page);
+
+  const main = page.getByRole('main');
+  const title = page.getByRole('textbox', { name: 'Title' });
+  const comment = page.getByRole('textbox', { name: 'Add a comment' });
+  const notReady = main.getByText(/Not ready yet\./);
+  const elsewhere = main.getByRole('heading', { name: 'Activity' });
+  /** How far the line reaches into what comes after its field. */
+  const overlap = async (next: Locator) => {
+    const [line, block] = await Promise.all([notReady.boundingBox(), next.boundingBox()]);
+    if (!line || !block) throw new Error('Nothing to measure');
+    return Math.max(0, line.y + line.height - block.y);
+  };
+  /** How tall the page is inside whatever scrolls it. */
+  const height = () =>
+    comment.evaluate((field) => {
+      let box = field.parentElement;
+      while (box && getComputedStyle(box).overflowY !== 'auto') box = box.parentElement;
+      return box?.scrollHeight;
+    });
+
+  await holdSession(page);
+  await page.reload();
+  await expect(subIssues).toBeVisible();
+  for (const width of [1280, 800, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.getByText('Step 3.').click();
+    await expect(notReady).toHaveCount(1);
+    expect(await overlap(subIssues), `description at ${width}`).toBe(0);
+    await elsewhere.click();
+    await expect(notReady).toHaveCount(0);
+
+    await title.click();
+    // Below the title: the description beside the properties from 1024 px, the properties themselves under that.
+    const next = page.getByRole('region', { name: width >= 1024 ? 'Description' : 'Properties' });
+    expect(await overlap(next), `title at ${width}`).toBe(0);
+    await elsewhere.click();
+
+    const before = await height();
+    await comment.click();
+    await expect(notReady).toHaveCount(1);
+    expect(await height(), `comment box at ${width}`).toBe(before);
+    await elsewhere.click();
+  }
+
+  // A code block takes focus itself: the line still goes when the person goes on from it.
+  await page.getByText('npm start').click();
+  await expect(notReady).toHaveCount(1);
+  await title.click();
+  await expect(notReady).toHaveCount(1);
+  await elsewhere.click();
+  await expect(notReady).toHaveCount(0);
 });

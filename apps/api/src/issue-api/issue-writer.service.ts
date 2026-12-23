@@ -16,7 +16,7 @@ import {
 } from '@thrustq/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { RequestUser } from '../actor/actor-resolver.js';
-import { IdempotencyKeyReusedException, noteRefusedWrite } from '../common/errors.js';
+import { CreatedEarlierException, IdempotencyKeyReusedException, noteRefusedWrite } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Transaction } from '../database/database.js';
 import { activityEvent, clientMutationResult, comment, issue, label } from '../database/schema.js';
@@ -48,6 +48,10 @@ interface Made {
 
 /** The second run of a create, with the spare id, is a mutation of its own: the first one's refusal is stored. */
 const spare = (part: Made['part']): string => `${part}:spare`;
+
+/** Whether the mutation was refused because a row has the id it was to create. */
+const idTaken = ({ entry }: { entry: MutationResultEntry }): boolean =>
+  entry.status === 'rejected' && entry.code === 'id_conflict';
 
 /** Takes the request's `Idempotency-Key` in the transaction of a mutation, or refuses it (`claim`). */
 type Claim = ((tx: Transaction) => Promise<void>) | undefined;
@@ -335,8 +339,8 @@ export class IssueWriter {
 
   /**
    * Runs a create, with the id the key gives its row. When a row of someone else holds that id, it runs again with the
-   * spare one (idempotency.ts). The person's own row there stays `id_conflict`: an earlier request with this key made
-   * it, and its stored result is gone.
+   * spare one (idempotency.ts). The person's own row at either id stays `id_conflict`: an earlier request with this key
+   * made it, and its stored result is gone. The answer names a row at the spare id, which the client can't work out.
    */
   private async make(
     user: RequestUser,
@@ -350,13 +354,19 @@ export class IssueWriter {
     const id = ids.row(row);
     const claim = this.claim(user, ids, print, made);
     const first = await this.send(user, workspaceId, ids, part, part, { id, ...args }, claim);
-    const taken = first.entry.status === 'rejected' && first.entry.code === 'id_conflict';
-    if (!taken || ids.key === undefined || (await this.isOwnRow(user.userId, row, id))) {
+    if (!idTaken(first) || ids.key === undefined || (await this.isOwnRow(user.userId, row, id))) {
       return { id, replayed: this.settle(first) };
     }
     const other = ids.spareRow(this.spareRowKey, row);
     const second = await this.send(user, workspaceId, ids, spare(part), part, { id: other, ...args }, claim);
+    if (idTaken(second) && (await this.isOwnRow(user.userId, row, other))) throw this.createdEarlier(second, other);
     return { id: other, replayed: this.settle(second) };
+  }
+
+  /** The `id_conflict` of a create whose row, at the spare id, is the person's own: it names that row. */
+  private createdEarlier({ entry, stored }: { entry: MutationResultEntry; stored: boolean }, id: string): Error {
+    const message = entry.status === 'rejected' ? entry.message : 'This id is already in use';
+    return noteRefusedWrite(new CreatedEarlierException(message, id), { replayed: stored });
   }
 
   /** Whether the person made the row with this id. A label has no maker, and its name is unique anyway. */

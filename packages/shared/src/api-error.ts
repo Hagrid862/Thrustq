@@ -36,8 +36,9 @@ export const apiErrorSchema = z.object({
   /** Only for a `409` on a description update: the issue's current `description_version`. */
   current_version: z.int().nonnegative().optional(),
   /**
-   * Only for `idempotency_key_reused` on a create: what the first request with the key made (the issue, comment or
-   * label), when it had the same target and the write was applied.
+   * Only on a create. For `idempotency_key_reused`: what the first request with the key made (the issue, comment or
+   * label), when it had the same target and the write was applied. For a `conflict` after the stored answer of the key
+   * is gone: the issue or comment of the caller's own that the key made under another id than its usual one.
    */
   resource_id: z.uuid().optional(),
   /** Only for a `PATCH` of an issue that was refused or failed: the fields of the body that were changed before that. */

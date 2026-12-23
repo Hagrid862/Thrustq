@@ -147,7 +147,9 @@ function leftOut(issues: LinearData['issues']): string {
 export function linearSource(all: LinearData, mapping: Mapping, options: LinearSourceOptions = {}): LinearSource {
   const hidden = options.privateTeams ? [] : all.issues.filter((issue) => issue.team.private);
   const data: LinearData = { ...all, issues: all.issues.filter((issue) => !hidden.includes(issue)) };
-  const plan = buildPlan(data.issues, mapping, data.unreadable, data.trashedPlaces);
+  // The left out issues of private teams, the trashed ones and those not asked for still place their sub-issues.
+  const notImported = [...(data.trashedPlaces ?? []), ...(data.outsidePlaces ?? []), ...hidden];
+  const plan = buildPlan(data.issues, mapping, data.unreadable, notImported);
   const counts = countLinear(data);
   const { urlKey } = data.organization;
   const source: ImportSource = {

@@ -206,12 +206,15 @@ function mappedKey(candidates: readonly (string | null)[], mapping: Mapping): st
 }
 
 /**
- * Whether a sub-issue goes where its parent goes: it is in the parent's team (an identifier starts with the key of its
- * team) and no mapping names its own Linear project. A mapped team does not take it from its parent: the parent's
- * project may be one that fewer people see.
+ * Whether a sub-issue goes where its parent goes: no mapping names its own Linear project, and it is in the parent's
+ * team (an identifier starts with the key of its team) or no mapping names its team. A mapped team does not take it from
+ * a parent in the same team: the parent's project may be one that fewer people see.
  */
 const goesWithParent = (issue: PlacedIssue, mapping: Mapping): boolean =>
-  issue.parentIdentifier?.startsWith(`${issue.team.key}-`) === true && mappedKey([issue.project], mapping) === null;
+  issue.parentIdentifier !== null &&
+  mappedKey([issue.project], mapping) === null &&
+  (issue.parentIdentifier.startsWith(`${issue.team.key}-`) ||
+    mappedKey([issue.team.key, issue.team.name], mapping) === null);
 
 /**
  * The issue whose mapping places `issue`: itself, or the nearest one above it that it does not go with. When one on the
@@ -248,7 +251,7 @@ export function buildPlan(
   issues: readonly LinearIssue[],
   mapping: Mapping,
   unreadable: readonly Unreadable[] = [],
-  trashed: readonly PlacedIssue[] = [],
+  notImported: readonly PlacedIssue[] = [],
 ): Plan {
   const left = unreadableLinks(unreadable);
   const known = new Set([...issues.map((issue) => issue.identifier), ...left.map((link) => link.ref)]);
@@ -256,8 +259,8 @@ export function buildPlan(
     ...issues.map((issue) => ({ ref: issue.identifier, parentRef: issue.parentIdentifier })),
     ...left,
   ]);
-  // An issue in the trash is not imported, and still says where its sub-issues go.
-  const byRef = new Map([...trashed, ...issues].map((issue) => [issue.identifier, issue]));
+  // An issue that is not imported (in the trash, of a team that is left out) still says where its sub-issues go.
+  const byRef = new Map([...notImported, ...issues].map((issue) => [issue.identifier, issue]));
   const planned = new Map<string, PlannedIssue>();
   for (const issue of issues) {
     const ref = issue.identifier;

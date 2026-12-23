@@ -178,12 +178,13 @@ export interface Existing {
 }
 
 /**
- * What an earlier run made under the key of this write, when that run sent another text than this one: the API answers
- * `422 idempotency_key_reused` and names it (#581). The key is the source's item, so it is that item, already there.
- * Null for any other error.
+ * What an earlier run made under the key of this write, when the API names it: `422 idempotency_key_reused` after that
+ * run sent another text than this one (#581), or `409` when its stored answer is gone and the row is still there (#637),
+ * which may have an id the script cannot work out (`createdId`). The key is the source's item, so it is that item,
+ * already there. Null for any other error.
  */
 const madeBefore = (error: unknown): string | null =>
-  error instanceof ApiError && error.code === 'idempotency_key_reused' ? error.resourceId : null;
+  error instanceof ApiError && (error.status === 409 || error.status === 422) ? error.resourceId : null;
 
 /** An issue with all its comments, the first page of which came with it. */
 async function withComments(client: ThrustqClient, detail: IssueDetail): Promise<Existing> {
@@ -462,9 +463,17 @@ export async function runImport(source: ImportSource, options: ImportOptions, de
     const complete = async (planned: PlannedIssue, already: Existing): Promise<void> => {
       report.issues.skipped++;
       const changed = differences(planned, already.detail);
-      if (changed.length > 0) report.differing++;
+      const place = places.get(planned.ref) as Placement;
+      const wrong = misplacement(source, planned, already, place, existing);
+      if (changed.length > 0 || wrong) report.differing++;
       const note = changed.length > 0 ? ` (differs from ${source.name}: ${changed.join(', ')})` : '';
       out(`skip     ${source.labelOf(planned.ref)} is ${already.detail.key}${note}`);
+      // A sub-issue whose mapping names another project than its parent's has a warning of its own.
+      if (wrong && !(place.apart && already.detail.parent !== null)) {
+        out(
+          `warning: ${source.labelOf(planned.ref)} (${already.detail.key}): ${wrong}: it is left there, move it by hand`,
+        );
+      }
       await attachLabels(context, planned, already.detail, labelIds, report, tracker);
       const blocked = closed(already.detail.project.id);
       await importComments(context, planned, already.detail.id, already.comments, blocked, report, tracker);
@@ -647,6 +656,28 @@ export function leftWithParent(
   return without(`left out: which project it belongs in cannot be told while ${blocking}, above it, cannot be read`);
 }
 
+/**
+ * What is wrong with the project an issue of an earlier run is in, or null. That run may have had a wrong parent, or less
+ * of what is above the issue than the source gives now; or the issue was moved in Thrustq on purpose. So nothing is
+ * moved, it is only said.
+ */
+export function misplacement(
+  source: ImportSource,
+  planned: PlannedIssue,
+  already: Existing,
+  place: Placement,
+  existing: ReadonlyMap<string, Existing>,
+): string | null {
+  const actual = already.detail.project;
+  // A mapping of its own says where it goes, whatever cannot be read above it.
+  if (planned.projectKey === null && leftWithParent(source, planned, existing)) {
+    const blocking = source.labelOf(planned.placeBy?.at(-1) ?? (planned.parentRef as string));
+    return `project is ${actual.name}, and which one it should be cannot be told while ${blocking}, above it, cannot be read`;
+  }
+  const { wanted } = place;
+  return wanted && wanted.id !== actual.id ? `project is ${actual.name}, expected ${wanted.name}` : null;
+}
+
 const bump = (counts: Map<string, number>, key: string): void => void counts.set(key, (counts.get(key) ?? 0) + 1);
 const uniqueIds = (ids: readonly string[]): string[] => [...new Set(ids)];
 
@@ -657,6 +688,11 @@ export interface Placement {
   readonly project: ProjectRef;
   /** Set for a sub-issue whose own mapping names another project than its parent's. */
   readonly apart: { readonly own: ProjectRef; readonly parent: ProjectRef } | null;
+  /**
+   * Where the mapping or what is above the issue puts it, whatever project it is in now. Undefined when neither says
+   * anything: it then starts in Triage, which people move issues out of.
+   */
+  readonly wanted: ProjectRef | undefined;
 }
 
 /** Where each issue of the scope is or will be. A sub-issue with no mapping of its own goes with its parent. */
@@ -677,8 +713,9 @@ export function placeIssues(
         : (places.get(planned.parentRef)?.project ?? existing.get(planned.parentRef)?.detail.project);
     const apart = own && parent && own.id !== parent.id ? { own, parent } : null;
     const above = planned.placeBy?.map((ref) => existing.get(ref)?.detail.project).find((found) => found !== undefined);
-    const project = existing.get(planned.ref)?.detail.project ?? apart?.own ?? parent ?? own ?? above ?? triage;
-    places.set(planned.ref, { project, apart });
+    const wanted = apart?.own ?? parent ?? own ?? above;
+    const project = existing.get(planned.ref)?.detail.project ?? wanted ?? triage;
+    places.set(planned.ref, { project, apart, wanted });
   }
   return places;
 }

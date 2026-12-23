@@ -81,6 +81,10 @@ export interface LinearData {
   readonly trashed: number;
   /** Where the issues in the trash were: they are not imported, but their sub-issues are placed by them. */
   readonly trashedPlaces?: readonly PlacedIssue[];
+  /**
+   * Where the parents that are not in the list are (a team that was not asked for): their sub-issues are placed by them.
+   */
+  readonly outsidePlaces?: readonly PlacedIssue[];
   /** The name of every project that has an issue Linear listed: in the trash and unreadable ones too. */
   readonly projects: readonly string[];
 }
@@ -337,6 +341,11 @@ const ISSUE_ONE = `query IssueOne($id: String!) {
   issue(id: $id) { ${ISSUE_FIELDS} }
 }`;
 
+// Only what says where its sub-issues go: nothing else of an issue outside the list is read.
+const ISSUE_PLACE = `query IssuePlace($id: String!) {
+  issue(id: $id) { team { key name } project { name } parent { identifier } }
+}`;
+
 /** The rest of one connection of one issue (`issue(id:)` takes the identifier too). `kind` is the name of the connection. */
 const issueMore = (kind: Connection): string => `query IssueMore_${kind}($id: String!, $after: String) {
   issue(id: $id) { ${kind}(first: ${MORE_PAGE}, after: $after) { nodes { ${CONNECTIONS[kind]} } ${PAGE_INFO} } }
@@ -519,6 +528,50 @@ async function readIssuePage(
   return { entries, page: pageOf(connection) };
 }
 
+/** Where one issue is, or null when that cannot be read: what goes with it is then left where no guess is made. */
+async function readPlace(client: LinearClient, identifier: string): Promise<PlacedIssue | null> {
+  try {
+    const { data, problems } = await client.request<{ issue?: unknown }>('IssuePlace', ISSUE_PLACE, {
+      id: identifier,
+    });
+    if (!isRecord(data?.issue)) return null;
+    const { team, project, parent } = data.issue;
+    if (!isRecord(team) || !orNull(team.key)) return null;
+    return {
+      identifier,
+      parentIdentifier: isRecord(parent) ? orNull(parent.identifier) : null,
+      project: isRecord(project) ? orNull(project.name) : null,
+      team: { key: text(team.key), name: text(team.name) },
+      ...(problems.length === 0 ? {} : { partlyRead: true }),
+    };
+  } catch (error) {
+    if (!(error instanceof LinearError) || error.fatal) throw error;
+    return null;
+  }
+}
+
+/** The places of the parents the list did not have, and of their parents in turn. */
+async function readOutsidePlaces(
+  client: LinearClient,
+  children: readonly Pick<PlacedIssue, 'parentIdentifier'>[],
+  listed: ReadonlySet<string>,
+): Promise<PlacedIssue[]> {
+  const asked = new Set(listed);
+  const places: PlacedIssue[] = [];
+  const refs = children.map((child) => child.parentIdentifier);
+  // The list grows while it is walked: a parent outside the list may have one too.
+  for (let index = 0; index < refs.length; index++) {
+    const ref = refs[index];
+    if (!ref || asked.has(ref)) continue;
+    asked.add(ref);
+    const place = await readPlace(client, ref);
+    if (!place) continue;
+    places.push(place);
+    refs.push(place.parentIdentifier);
+  }
+  return places;
+}
+
 /** Every item of a connection the first page of an issue did not hold. */
 async function readMore(
   client: LinearClient,
@@ -639,5 +692,15 @@ export async function readLinear(client: LinearClient, teams: readonly string[] 
     (a, b) =>
       a.createdAt.localeCompare(b.createdAt) || a.identifier.localeCompare(b.identifier, 'en', { numeric: true }),
   );
-  return { organization, teams: known, projects: [...projects], issues, unreadable, trashed, trashedPlaces };
+  const outsidePlaces = await readOutsidePlaces(client, [...issues, ...trashedPlaces], seen);
+  return {
+    organization,
+    teams: known,
+    projects: [...projects],
+    issues,
+    unreadable,
+    trashed,
+    trashedPlaces,
+    outsidePlaces,
+  };
 }

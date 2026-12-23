@@ -130,6 +130,24 @@ export class FakeThrustq {
     return `${prefix}-${++this.ids}`;
   }
 
+  /** The `id_conflict` of a create: it names the person's own issue at the spare id of the key, as the API does. */
+  private conflict(key: string | null): Response {
+    const spare = key && createdId('spare', key, 'issue');
+    if (!this.issues.some((entry) => entry.id === spare && entry.creator.id === 'u1')) return idConflict();
+    return json(409, { code: 'conflict', message: 'This id is already in use', resource_id: spare });
+  }
+
+  /** The id of a new issue. Another person's row at the key's id sends it to a spare one the client can't work out. */
+  private takeIssue(key: string | null): string | null {
+    const usual = key && createdId('u1', key, 'issue');
+    if (!key || !this.issues.some((entry) => entry.id === usual && entry.creator.id !== 'u1'))
+      return this.take(key, 'issue');
+    const spare = createdId('spare', key, 'issue');
+    if (this.taken.has(spare)) return null;
+    this.taken.add(spare);
+    return spare;
+  }
+
   /** The id of a new row, or null for `id_conflict`: what its key would make is there already, or was. */
   private take(key: string | null, row: 'issue' | 'comment'): string | null {
     const id = key ? createdId('u1', key, row) : this.next(row);
@@ -216,8 +234,8 @@ export class FakeThrustq {
           : this.projects.find((entry) => entry.id === 'p-triage');
       if (!project) return json(404, { code: 'not_found', message: 'Not found' });
       if (this.isArchived(project.id)) return archived();
-      const id = this.take(key, 'issue');
-      if (id === null) return idConflict();
+      const id = this.takeIssue(key);
+      if (id === null) return this.conflict(key);
       const number = (this.counters.get(project.id) ?? 0) + 1;
       this.counters.set(project.id, number);
       const stored: Stored = {

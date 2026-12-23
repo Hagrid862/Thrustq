@@ -324,6 +324,30 @@ describe('the plan', () => {
     expect(plan.issues.map((entry) => entry.projectKey)).toEqual(['Platform', 'MOB']);
   });
 
+  // ENG-4 > OPS-5 > OPS-6, and no mapping names the team OPS or a Linear project of its issues.
+  const ops = { key: 'OPS', name: 'Operations', private: false };
+  const acrossTeams = [
+    issue('OPS-5', { team: ops, parentIdentifier: 'ENG-4' }),
+    issue('OPS-6', { team: ops, parentIdentifier: 'OPS-5' }),
+  ];
+
+  it('puts a sub-issue of a team no mapping names with its parent, also one that has sub-issues', () => {
+    const plan = buildPlan([issue('ENG-4', { project: 'Platform' }), ...acrossTeams], mapping);
+    expect(plan.issues.map((entry) => [entry.identifier, entry.parentIdentifier, entry.projectKey])).toEqual([
+      ['ENG-4', null, 'Platform'],
+      ['OPS-5', null, 'Platform'],
+      ['OPS-6', 'OPS-5', null],
+    ]);
+  });
+
+  it('does not guess one for it while the parent cannot be read', () => {
+    const plan = buildPlan(acrossTeams, mapping, [{ ref: 'ENG-4', message: 'no', parentRef: null }]);
+    expect(plan.issues.map((entry) => [entry.identifier, entry.projectKey, entry.placeBy])).toEqual([
+      ['OPS-5', null, ['ENG-4']],
+      ['OPS-6', null, ['OPS-5', 'ENG-4']],
+    ]);
+  });
+
   it('puts a sub-issue made top-level where the issue above it goes, when it has no Linear project', () => {
     const plan = buildPlan(
       [

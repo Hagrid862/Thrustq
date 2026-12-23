@@ -1,12 +1,21 @@
 import type { IssueDetail } from './client.ts';
 import { planRelations, RELATION_WORDS } from './relations.ts';
-import { type Context, hasRelation, leftWithParent, loadExisting, loadTargets, placeIssues } from './run.ts';
+import {
+  type Context,
+  hasRelation,
+  leftWithParent,
+  loadExisting,
+  loadTargets,
+  misplacement,
+  type Placement,
+  placeIssues,
+} from './run.ts';
 import { isCommentOf, type PlannedIssue } from './source.ts';
 import { clip, LABEL_NAME_MAX } from './text.ts';
 import type { Unreadable } from './unreadable.ts';
 
 // `verify`: reads the workspace (a read token is enough) and compares every issue of the scope with what the plan says
-// it should be: title, description, status, priority, labels, parent, comments and relations. It is how the owner checks
+// it should be: title, description, status, priority, labels, parent, project, comments and relations. It is how the owner checks
 // a run.
 
 export interface Mismatch {
@@ -78,6 +87,8 @@ export async function runVerify(context: Context, sampleSize: number): Promise<V
         `parent is ${detail.parent?.key ?? 'none'}, expected ${expectedParent ?? 'none'} (${detail.key})`,
       );
     }
+    const wrong = misplacement(source, planned, found, places.get(planned.ref) as Placement, existing);
+    if (wrong) bad(planned.ref, `${wrong} (${detail.key})`);
     const missing = planned.comments.filter(
       (comment) =>
         !found.comments.some((entry) => entry.author.id === context.userId && isCommentOf(comment, entry.body)),

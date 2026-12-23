@@ -1444,6 +1444,26 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect((await get(`/api/issues/${issue.id}/comments`)).body.items).toHaveLength(1);
     });
 
+    it('names the row under the spare id when its stored result is gone', async () => {
+      const key = 'held-and-expired';
+      const taken = new RequestIds(member, key).row('issue');
+      await createIssue(database.db, { id: taken, projectId, creatorId: other });
+      const send = () =>
+        post(`${base()}/issues`, { title: 'Mine', project_id: projectId }, 'member', { 'Idempotency-Key': key });
+      const first = await send();
+      expect(first.status).toBe(201);
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
+
+      const late = await send();
+      const again = await send();
+
+      for (const answer of [late, again]) {
+        expect(answer.status).toBe(409);
+        expect(apiErrorSchema.parse(answer.body)).toMatchObject({ code: 'conflict', resource_id: first.body.id });
+      }
+      expect(again.headers['idempotent-replayed']).toBe('true');
+    });
+
     it('leaves the key free when a request failed and nothing was stored', async () => {
       const issue = await create({ title: 'Failed first' });
       const headers = { 'Idempotency-Key': 'failed-first-1' };

@@ -1164,3 +1164,93 @@ describe('a sub-issue whose parent could not be read', () => {
     expect(made).toMatchObject({ project: { name: 'Web app' }, parent: null });
   });
 });
+
+describe('an issue the API made under its spare id', () => {
+  // Another person's issue holds the id the key of ENG-1 gives.
+  const held = async () => {
+    const context = setup();
+    const { fake, deps } = context;
+    await deps.client.post(
+      `/api/workspaces/${fake.workspaceId}/issues`,
+      { title: 'Theirs', description: 'No header', team_id: fake.teamId },
+      'theirs',
+    );
+    const theirs = fake.issues[0];
+    if (!theirs) throw new Error('not made');
+    const key = idempotencyKey('trk-import', `${SCOPE}\n${fake.workspaceId}`, 'iENG-1');
+    theirs.id = createdId('u1', key, 'issue');
+    theirs.creator = { id: 'u2', name: 'Bo' };
+    return context;
+  };
+
+  it('is taken as there by a run after the API forgot the key', async () => {
+    const { fake, deps } = await held();
+    expect((await runImport(source(), OPTIONS, deps)).issues).toEqual({ created: 3, skipped: 0, failed: 0 });
+    fake.forget();
+
+    const report = await runImport(source(), OPTIONS, deps);
+
+    expect(report.failures).toEqual([]);
+    expect(report.issues).toEqual({ created: 0, skipped: 3, failed: 0 });
+    expect(fake.issues).toHaveLength(4);
+  });
+});
+
+describe('an issue of an earlier run that is in another project', () => {
+  const MAPPED: Mapping = { ...MAPPING, projects: { ...MAPPING.projects, Site: 'WEB' } };
+  const moveToTriage = (fake: FakeThrustq, title: string) => {
+    const found = fake.issues.find((entry) => entry.title === title);
+    if (!found) throw new Error('not made');
+    found.project = { id: 'p-triage', name: 'Triage', prefix: 'COR' };
+    return found;
+  };
+
+  it('is named by a run and by verify, and left where it is', async () => {
+    const { fake, lines, deps } = setup();
+    const mapped = { ...deps, mapping: MAPPED };
+    const issues = [...ISSUES, issue('ENG-4', { projectKey: 'Site' })];
+    await runImport(source(issues), OPTIONS, mapped);
+    const moved = moveToTriage(fake, 'Issue ENG-4');
+    const sent = writes(fake).length;
+
+    const report = await runImport(source(issues), OPTIONS, mapped);
+
+    expect(report.differing).toBe(1);
+    expect(lines).toContain(
+      `warning: ENG-4 (${moved.key}): project is Triage, expected Web app: it is left there, move it by hand`,
+    );
+    expect(writes(fake)).toHaveLength(sent);
+    const verified = await runVerify(await prepare(source(issues), OPTIONS, mapped), 5);
+    expect(verified.mismatches.map((entry) => entry.problem)).toEqual([
+      `project is Triage, expected Web app (${moved.key})`,
+    ]);
+  });
+
+  it('says nothing about one that nothing places, as people move issues out of Triage', async () => {
+    const { fake, deps } = setup();
+    await runImport(source(), OPTIONS, deps);
+    const found = fake.issues.find((entry) => entry.title === 'Issue ENG-3');
+    if (!found) throw new Error('not made');
+    found.project = { id: 'p-web', name: 'Web app', prefix: 'WEB' };
+
+    expect((await runImport(source(), OPTIONS, deps)).differing).toBe(0);
+    expect((await runVerify(await prepare(source(), OPTIONS, deps), 5)).mismatches).toEqual([]);
+  });
+
+  it('is named when what is above it cannot be read, so its project cannot be told', async () => {
+    const { fake, deps } = setup();
+    const issues = [...ISSUES, issue('ENG-5')];
+    await runImport(source(issues), OPTIONS, deps);
+    const later: ImportSource = {
+      ...source([...ISSUES, issue('ENG-5', { placeBy: ['ENG-4'] })]),
+      unreadableRefs: new Set(['ENG-4']),
+    };
+    const key = fake.issues.find((entry) => entry.title === 'Issue ENG-5')?.key;
+
+    const verified = await runVerify(await prepare(later, OPTIONS, deps), 5);
+
+    expect(verified.mismatches.map((entry) => entry.problem)).toEqual([
+      `project is Triage, and which one it should be cannot be told while ENG-4, above it, cannot be read (${key})`,
+    ]);
+  });
+});

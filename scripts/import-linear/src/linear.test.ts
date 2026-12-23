@@ -89,6 +89,50 @@ describe('reading the fixtures', () => {
   });
 });
 
+describe('a parent that is not in the list', () => {
+  // MOB-2 is made a sub-issue of ENG-1, which `--team MOB` does not list.
+  const underEng1: typeof fetch = async (input, init) => {
+    const response = await fetch(input, init);
+    const { operationName } = JSON.parse(String(init?.body)) as { operationName: string };
+    if (operationName !== 'Issues') return response;
+    const answer = (await response.json()) as {
+      data: { issues: { nodes: { identifier: string; parent: unknown }[] } };
+    };
+    for (const node of answer.data.issues.nodes) if (node.identifier === 'MOB-2') node.parent = { identifier: 'ENG-1' };
+    return new Response(JSON.stringify(answer), { status: 200 });
+  };
+  const read = () =>
+    readLinear(new LinearClient({ url: fake.url, apiKey: FAKE_LINEAR_KEY, fetch: underEng1, sleep: async () => {} }), [
+      'MOB',
+    ]);
+
+  it('has its place read, and nothing else of it', async () => {
+    const data = await read();
+    expect(data.issues.map((issue) => issue.identifier)).toEqual(['MOB-1', 'MOB-2']);
+    expect(data.outsidePlaces).toEqual([
+      { identifier: 'ENG-1', parentIdentifier: null, project: 'Platform', team: { key: 'ENG', name: 'Engineering' } },
+    ]);
+  });
+
+  it('is marked as read in part when a field of it cannot be read', async () => {
+    fake.fail('ENG-1', 'project');
+    try {
+      expect((await read()).outsidePlaces).toMatchObject([{ identifier: 'ENG-1', project: null, partlyRead: true }]);
+    } finally {
+      fake.heal();
+    }
+  });
+
+  it('is left unknown when it cannot be read at all', async () => {
+    fake.fail('ENG-1', 'team');
+    try {
+      expect((await read()).outsidePlaces).toEqual([]);
+    } finally {
+      fake.heal();
+    }
+  });
+});
+
 describe('the client', () => {
   it('sends the key as it is, without Bearer, and a wrong key is an error that does not print it', async () => {
     const wrong = 'lin_api_wrongwrongwrongwrongwrongwrongwrong1';

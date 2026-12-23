@@ -4,12 +4,12 @@ import { useDraggable, useDragOperation, useDroppable } from '@dnd-kit/react';
 import { IconEyeOff, IconPlus } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
-import { type DragData, type DropData, isDragData, landingIndex } from '../lib/board/drag';
+import { canDragIn, type DragData, type DropData, isDragData, landingIndex, movePatch } from '../lib/board/drag';
 import { heightChanged, layoutColumn } from '../lib/board/windowing';
 import { cx } from '../lib/cx';
 import { createInGroupLabel, type DisplayGroup, groupKey, itemKey } from '../lib/display/groups';
 import type { VisibleProperties } from '../lib/display/options';
-import { useGroupName } from '../lib/display/use-display-groups';
+import { useCanCreateIn, useGroupName } from '../lib/display/use-display-groups';
 import { issueKey } from '../lib/issue/issue-key';
 import type { OpenRowPicker, RowPicker } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
@@ -152,7 +152,7 @@ function CardSlot({
       role="listitem"
       aria-label={summary}
       aria-current={selected ? 'true' : undefined}
-      aria-roledescription="draggable issue"
+      aria-roledescription={canDragIn(group.grouping) ? 'draggable issue' : 'issue'}
       // The gap between cards (`space/8`) is the slot's own padding, so a slot's height is its stride.
       className="pb-8 outline-none"
       aria-posinset={index + 1}
@@ -176,25 +176,29 @@ function CardSlot({
 
 /**
  * The 2 px `accent/focus` insertion line of a drop target (components.md, `board/column` `drop-target`): where the
- * dragged card will land, which is by priority, then newest, not where the pointer is. A decorative shape.
+ * dragged card will land, which is by the board's ordering, not where the pointer is. A decorative shape.
  */
 function InsertionLine({
   ids,
   top,
   sourceId,
+  group,
   compare,
 }: {
   ids: readonly string[];
   top: (index: number) => number;
   sourceId: string;
+  group: DisplayGroup;
   compare: (a: SyncRow<'issue'>, b: SyncRow<'issue'>) => number;
 }) {
   const store = useStore();
   const dragged = useIssue(sourceId);
-  const index = useMemo(
-    () => (dragged ? landingIndex(ids, dragged, (id) => store.row('issue', id), compare) : 0),
-    [ids, dragged, store, compare],
-  );
+  const index = useMemo(() => {
+    if (!dragged) return 0;
+    // The card as the drop leaves it: with this column's value, and updated now.
+    const moved = { ...dragged, ...movePatch(group), updated_at: new Date().toISOString() };
+    return landingIndex(ids, moved, (id) => store.row('issue', id), compare);
+  }, [ids, dragged, group, store, compare]);
   // The line sits in the middle of the 8 px gap above the card it lands before (at the very top for the first).
   const y = index === 0 ? 0 : top(index) - 5;
   return (
@@ -230,6 +234,7 @@ export function BoardColumn({
   const headingId = useId();
   const { grouping, value, issueIds } = group;
   const name = useGroupName(group);
+  const canCreate = useCanCreateIn(group);
   const keys = useMemo(
     () => issueIds.map((issueId) => itemKey({ key: group.key, grouping }, issueId)),
     [issueIds, group.key, grouping],
@@ -291,12 +296,14 @@ export function BoardColumn({
         {onHide && (
           <IconButton icon={IconEyeOff} size="small" label={`Hide ${name} column`} onClick={() => onHide(group)} />
         )}
-        <IconButton
-          icon={IconPlus}
-          size="small"
-          label={createInGroupLabel(grouping, name)}
-          onClick={() => onCreate(group)}
-        />
+        {canCreate && (
+          <IconButton
+            icon={IconPlus}
+            size="small"
+            label={createInGroupLabel(grouping, name)}
+            onClick={() => onCreate(group)}
+          />
+        )}
       </header>
       {/* The 4 px around the cards keep their focus ring from being clipped by the scroll area. */}
       <div className="-m-4 min-h-0 flex-1 overflow-y-auto p-4">
@@ -344,6 +351,7 @@ export function BoardColumn({
                 ids={issueIds}
                 top={(index) => layout.offsets[index] ?? 0}
                 sourceId={dragged.issueId}
+                group={group}
                 compare={compare}
               />
             )}

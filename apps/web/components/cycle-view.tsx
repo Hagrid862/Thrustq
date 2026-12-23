@@ -137,7 +137,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
-            display={<DisplayButton display={display} kind="cycle" layout={layout} />}
+            display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
           />
         }
       />

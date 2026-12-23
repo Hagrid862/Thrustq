@@ -103,7 +103,7 @@ export function TeamView({ workspace, teamId }: Props) {
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
-            display={<DisplayButton display={display} kind="team" layout={layout} />}
+            display={<DisplayButton display={display} kind="team" layout={layout} onLayoutChange={setLayout} />}
           />
         }
       />

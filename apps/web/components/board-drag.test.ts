@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { dragAnnouncements } from './board-drag';
+import { dragAnnouncementsFor } from './board-drag';
+
+const dragAnnouncements = dragAnnouncementsFor(() => false);
 
 const column = (value: string, name: string) => ({ grouping: 'status', value, name });
 const card = { issueId: 'i1', key: 'WEB-42', ...column('todo', 'Todo') };

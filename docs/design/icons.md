@@ -124,6 +124,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/lock` | Private project | `lock` (`IconLock`) | `lock` | |
 | `icon/filter` | Filter button | `filter-2` (`IconFilter2`) | `line.3.horizontal.decrease` | Lines, not a funnel |
 | `icon/display` | Display button ([display options](components.md#display-options-694)) | `adjustments-horizontal` (`IconAdjustmentsHorizontal`) | `slider.horizontal.3` | Not in Figma (#694), SF Symbol to verify |
+| `icon/mark-all` | "Mark all as seen" below 768 px ([layout](layout.md#breakpoints-web)) | `checks` (`IconChecks`) | `checkmark.circle` | Not in Figma (#694), SF Symbol to verify |
 | `icon/hide` | Board column header: Hide column | `eye-off` (`IconEyeOff`) | `eye.slash` | Not in Figma (#694) |
 | `icon/show` | Hidden columns: Show | `eye` (`IconEye`) | `eye` | Not in Figma (#694) |
 | `icon/label` | "No label" group of a list or board | `tag` (`IconTag`) | `tag` | Not in Figma (#694) |

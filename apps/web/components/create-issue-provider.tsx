@@ -125,20 +125,25 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
       const query = new Query(store);
       const chosen =
         options.projectId && canPickProject(query, identity.userId, options.projectId) ? options.projectId : null;
-      const project = chosen
-        ? { id: chosen }
+      const cycle = options.cycleId ? query.row('cycle', options.cycleId) : undefined;
+      let project = chosen
+        ? query.row('project', chosen)
         : defaultProject(query, identity.userId, {
             openProjectPrefix: openProjectPrefix(pathname, workspace),
             lastProjectId: readLastProject(identity.workspaceId),
           });
+      // A cycle group on My issues names no project: the new issue goes to the cycle's team, so it keeps the cycle (#694).
+      if (!chosen && cycle && project?.team_id !== cycle.team_id) {
+        const triage = query.row('team', cycle.team_id)?.default_project_id;
+        if (triage && canPickProject(query, identity.userId, triage)) project = query.row('project', triage);
+      }
       if (!project) {
         // On a new device the first sync is still bringing the teams: an empty copy says nothing about membership yet.
         sayOnce(storeStatus === 'loading' || !hasCopy ? STILL_LOADING_NOTICE : NO_TEAM_NOTICE);
         return;
       }
       // P2: only a cycle of the project's team. A cycle the person can't see, or another team's, is left off.
-      const cycle = options.cycleId ? query.row('cycle', options.cycleId) : undefined;
-      const cycleId = cycle && cycle.team_id === query.row('project', project.id)?.team_id ? cycle.id : null;
+      const cycleId = cycle && cycle.team_id === project.team_id ? cycle.id : null;
       setSession({
         id: (session?.id ?? 0) + 1,
         open: true,

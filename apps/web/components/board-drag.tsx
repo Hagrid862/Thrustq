@@ -4,6 +4,10 @@ import { Accessibility, PointerActivationConstraints } from '@dnd-kit/dom';
 import { type DragDropProvider, PointerSensor } from '@dnd-kit/react';
 import type { ComponentProps } from 'react';
 import { columnToSet, dropTarget, isDragData } from '../lib/board/drag';
+import type { GroupRef } from '../lib/display/groups';
+
+/** Whether the board refuses to move an issue to a column (`moveRefusal`): the card then stays where it is. */
+type Refuses = (issueId: string, column: GroupRef) => boolean;
 
 type Announcements = NonNullable<NonNullable<ConstructorParameters<typeof Accessibility>[1]>['announcements']>;
 type Plugins = Exclude<NonNullable<ComponentProps<typeof DragDropProvider>['plugins']>, (...args: never[]) => unknown>;
@@ -13,7 +17,7 @@ type Plugins = Exclude<NonNullable<ComponentProps<typeof DragDropProvider>['plug
  * live region: "Picked up WEB-42", "Over In Review", "Moved WEB-42 to In Review". Moving over a status is debounced by
  * the library, so a fast drag across the columns is not read out step by step.
  */
-export const dragAnnouncements: Announcements = {
+export const dragAnnouncementsFor = (refuses: Refuses): Announcements => ({
   dragstart({ operation: { source } }) {
     return isDragData(source?.data) ? `Picked up ${source.data.key}.` : undefined;
   },
@@ -27,10 +31,10 @@ export const dragAnnouncements: Announcements = {
     const data = source?.data;
     if (!isDragData(data)) return undefined;
     const column = canceled ? null : columnToSet(data, target?.data);
-    if (column !== null) return `Moved ${data.key} to ${column.name}.`;
+    if (column !== null && !refuses(data.issueId, column)) return `Moved ${data.key} to ${column.name}.`;
     return `${canceled ? 'Move canceled. ' : ''}${data.key} stays in ${data.name}.`;
   },
-};
+});
 
 /** Read with each card: what dragging it does, with a pointer or the keyboard (#191, `useKeyboardDrag`). */
 const instructions = {
@@ -55,8 +59,13 @@ export const dragSensors = [
   }),
 ];
 
-/** The library's defaults with our announcements and instructions. Defined once: a new array would rebuild the plugins. */
-export const dragPlugins = (defaults: Plugins): Plugins => [
-  ...defaults.filter((plugin) => plugin !== Accessibility),
-  Accessibility.configure({ announcements: dragAnnouncements, screenReaderInstructions: instructions }),
-];
+/** The library's defaults with our announcements and instructions. Make it once per board: a new one rebuilds the plugins. */
+export const dragPluginsFor =
+  (refuses: Refuses) =>
+  (defaults: Plugins): Plugins => [
+    ...defaults.filter((plugin) => plugin !== Accessibility),
+    Accessibility.configure({
+      announcements: dragAnnouncementsFor(refuses),
+      screenReaderInstructions: instructions,
+    }),
+  ];

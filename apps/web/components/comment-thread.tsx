@@ -1,7 +1,7 @@
 'use client';
 
 import { IconCircleCheck } from '@tabler/icons-react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { commentElementId } from '../lib/issue/comment-anchor';
 import { pendingPosts, readCommentDraft } from '../lib/issue/comment-drafts';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
@@ -48,6 +48,13 @@ export const CommentThread = memo(function CommentThread({ id, issueId, myId, op
   useEffect(() => {
     if (targeted) setExpanded(true);
   }, [targeted]);
+
+  // Someone else resolved the thread while the person types in it: it stays open, or the field would go from under
+  // them.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (resolved && focused?.matches('textarea') && thread.current?.contains(focused)) setExpanded(true);
+  }, [resolved]);
 
   // Read once, when the person is known.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a reply that arrives later has nothing kept.

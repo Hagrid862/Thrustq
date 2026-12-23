@@ -332,7 +332,10 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           confirmLabel="Delete comment"
           onConfirm={async () => {
             // A deleted comment that was still waiting for the server must not come back as a refused post.
-            if (identity) takePendingPost({ ...identity, issueId: comment.issue_id }, comment.id);
+            if (identity) {
+              const threadId = comment.parent_id ?? undefined;
+              takePendingPost({ ...identity, issueId: comment.issue_id, threadId }, comment.id);
+            }
             forgetKept();
             await mutate('comment.delete', { comment_id: comment.id });
           }}

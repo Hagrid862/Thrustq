@@ -74,6 +74,22 @@ export function pendingPosts(owner: DraftOwner): [string, string][] {
   }
 }
 
+/** The threads of this issue whose reply box keeps a draft or a pending post. `owner` is the issue's own box. */
+export function threadsWithText({ userId, workspaceId, issueId }: DraftOwner): string[] {
+  const starts = [PREFIX, PENDING_PREFIX].map((prefix) => `${prefix}${userId}:${workspaceId}:${issueId}~`);
+  try {
+    const threads = new Set<string>();
+    for (const key of Object.keys(window.localStorage)) {
+      const start = starts.find((candidate) => key.startsWith(candidate));
+      // A pending post's key goes on with the comment's ID.
+      if (start) threads.add(key.slice(start.length).split(':', 1)[0] as string);
+    }
+    return [...threads];
+  } catch {
+    return [];
+  }
+}
+
 /** Forgets a pending post and returns its text, or `null` when there was none: only the first caller gets the text. */
 export function takePendingPost(owner: DraftOwner, commentId: string): string | null {
   try {

@@ -11,11 +11,12 @@ import {
   pendingPosts,
   readCommentDraft,
   takePendingPost,
+  threadsWithText,
   writeCommentDraft,
 } from '../lib/issue/comment-drafts';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { useCommentIds, useStore } from '../lib/store';
+import { useCommentIds, useStore, useStorePartial } from '../lib/store';
 import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNotReady } from '../lib/sync/use-not-ready';
 import { toast } from '../lib/toast';
@@ -169,29 +170,53 @@ export function CommentComposer({ issueId, archived = false, parentId, request, 
   // rare, and the person can clear it.)
   const store = useStore();
   const ids = useCommentIds(issueId);
+  const partial = useStorePartial();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `postedElsewhere` says that there are new records.
   useEffect(() => {
     if (!owner) return;
     const stops: (() => void)[] = [];
-    for (const [commentId] of pendingPosts(owner)) {
-      if (store.confirmed.comment.has(commentId)) takePendingPost(owner, commentId);
-      // Not in the thread may only mean this tab has not read it: another tab's comment waits in the shared queue
-      // (#579), and may be refused later, so it is watched. Without an engine the queue can't be asked, so the record
-      // waits.
-      else if (engine && !ids.includes(commentId)) {
-        stops.push(
-          engine.watchComment(commentId, (hold) => {
-            if (hold === 'queued') return;
-            const body = takePendingPost(owner, commentId);
-            if (hold === 'gone' && body !== null) restore(body);
-          }),
-        );
+    // A thread with no first comment and no replies left (#695) is drawn nowhere, its reply box included: the issue's
+    // own box takes what that one kept. While the comments are still being read, no thread is known to be gone.
+    const gone =
+      reply || partial
+        ? []
+        : threadsWithText(owner).filter(
+            (threadId) => !ids.some((id) => id === threadId || store.visible.comment.get(id)?.parent_id === threadId),
+          );
+    for (const box of [owner, ...gone.map((threadId) => ({ ...owner, threadId }))]) {
+      for (const [commentId] of pendingPosts(box)) {
+        if (store.confirmed.comment.has(commentId)) takePendingPost(box, commentId);
+        // Not in the thread may only mean this tab has not read it: another tab's comment waits in the shared queue
+        // (#579), and may be refused later, so it is watched. Without an engine the queue can't be asked, so the
+        // record waits.
+        else if (engine && !ids.includes(commentId)) {
+          stops.push(
+            engine.watchComment(commentId, (hold) => {
+              if (hold === 'queued') return;
+              const body = takePendingPost(box, commentId);
+              if (hold === 'gone' && body !== null) restore(body);
+            }),
+          );
+        }
       }
+    }
+    for (const threadId of gone) {
+      if (!engine) break;
+      const box = { ...owner, threadId };
+      stops.push(
+        // Its first comment may be one that still waits to be sent, in another tab.
+        engine.watchComment(threadId, (hold) => {
+          const draft = hold === 'gone' ? readCommentDraft(box) : '';
+          if (draft === '') return;
+          clearCommentDraft(box);
+          restore(draft);
+        }),
+      );
     }
     return () => {
       for (const stop of stops) stop();
     };
-  }, [owner, ids, store, restore, engine, postedElsewhere]);
+  }, [owner, reply, partial, ids, store, restore, engine, postedElsewhere]);
 
   const post = useCallback(async () => {
     const body = textRef.current;

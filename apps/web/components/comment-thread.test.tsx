@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commentHash } from '../lib/issue/comment-anchor';
-import { readCommentDraft, writeCommentDraft } from '../lib/issue/comment-drafts';
+import { addPendingPost, pendingPosts, readCommentDraft, writeCommentDraft } from '../lib/issue/comment-drafts';
 import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueRows } from '../lib/store/issue-fixture';
@@ -130,6 +130,33 @@ describe('a comment thread', () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
+  it('gives what the reply box of a thread that is gone had kept to the issue’s box', async () => {
+    writeCommentDraft(box, 'Half a thought');
+    addPendingPost(box, id('c9'), 'Sent offline');
+    setup(makeStore([OTHER]));
+    const issueBox = screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
+    await waitFor(() => expect(issueBox.value).toBe('Half a thought\n\nSent offline'));
+    expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
+    expect(readCommentDraft(box)).toBe('');
+    expect(pendingPosts(box)).toEqual([]);
+  });
+
+  it('forgets the pending post of a reply the person deletes', async () => {
+    const store = makeStore([ROOT]);
+    store.batch((tx) => tx.addLayers([{ id: id('b1'), apply: (view) => view.put('comment', REPLY) }]));
+    addPendingPost(box, REPLY.id, REPLY.body);
+    const fake = fakeEngine();
+    // It still waits to be sent.
+    vi.mocked(fake.engine.watchComment).mockImplementation((_commentId, change) => {
+      change('queued');
+      return () => {};
+    });
+    const { user } = setup(store, fake.engine);
+    await user.click(within(article('Reply by Ana')).getByRole('button', { name: 'Delete' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete comment' }));
+    expect(pendingPosts(box)).toEqual([]);
+  });
+
   it('quotes a comment into the reply box, a mention as a name', async () => {
     const { user } = setup(makeStore([ROOT]));
     await openMenu(user, 'Comment by Ben', 'Quote reply');
@@ -176,6 +203,19 @@ describe('a resolved thread', () => {
     expect(screen.queryByRole('article')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Reopen' }));
     expect(mutate).toHaveBeenCalledWith('comment.set_resolved', { comment_id: ROOT.id, resolved: false });
+  });
+
+  it('stays open when someone else resolves it under a comment being edited', async () => {
+    const store = makeStore([ROOT, REPLY]);
+    const { user } = setup(store);
+    await user.click(within(article('Reply by Ana')).getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('TEXTAREA'));
+    act(() => {
+      store.batch((tx) => tx.replaceConfirmed({ ...issueRows, comment: [{ ...ROOT, ...RESOLVED }, REPLY] }));
+    });
+    expect(screen.getByText('Thread by Ben, resolved by Ana · 1 reply')).toBeTruthy();
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+    expect(document.activeElement?.closest('[hidden]')).toBeNull();
   });
 
   it('offers no Reopen while the project is archived', () => {

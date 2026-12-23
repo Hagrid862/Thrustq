@@ -319,6 +319,23 @@ What CI can check without a browser, because it does not depend on the machine, 
 - **Notifications that arrive** while the Inbox is open, the email digest and the webhooks were not measured; what the notifications cost a push is in [Push budget](#push-budget).
 - **Shared views, webhooks and bulk edit** ([#444](https://github.com/Hagrid862/Thrustq/issues/444), [#446](https://github.com/Hagrid862/Thrustq/issues/446), [#453](https://github.com/Hagrid862/Thrustq/issues/453)) were not in `dev` when this was measured.
 
+## Warm start and search at 50,000 issues
+
+[#610](https://github.com/Hagrid862/Thrustq/issues/610). The seed with `--issues 50000` (65,000 comments, 200,000 Activity entries), the owner signed in, the production build in headless Chromium on an Apple M3 Ultra that other work kept loaded (load average 20 to 45), so read the figures as approximate. Before and after alternated. The script was a temporary one and is not in the repository.
+
+| | Before | After |
+| --- | --- | --- |
+| Warm start of a project, navigation to the first row (15 runs): p50 / worst | 2.87 / 3.25 s | 0.94 / 1.04 s |
+| Warm start of My issues (5 runs): p50 / worst | 2.78 / 2.99 s | 0.92 / 1.03 s |
+| Longest task during a warm start | 0.8 to 1.1 s | under 60 ms |
+| Search as you type, key to next paint (424 keys): p50 / p95 | 136 to 146 / 166 to 175 ms | 51 to 58 / 70 to 80 ms |
+
+A warm start is a new browser process with the local copy already in IndexedDB. About 0.4 s of it passes before the database can be read at all: the browser opens its storage.
+
+- **The copy is read in two steps** (`apps/web/lib/store/load.ts`), inside one read transaction and in slices of 10,000 rows. The screen is drawn when what lists and boards read is in. Comments, Activity and old issue IDs, most of the rows, are in about 2 s after navigation; until then the issue page says that Activity is loading, and an open search runs again when they arrive. Editing starts once the whole copy is read and the person is confirmed.
+- **A search reads the comments once**, grouped by issue (`apps/web/lib/issue/search.ts`), and again only after a comment changes.
+- **The first key after a load is slower**, about 130 ms before and after: it folds the titles, and the next longer words fold the texts.
+
 ## The pull's statements
 
 `pull-budget.spec.ts` holds a pull to **25 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the seven entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 39 for the spec's 5,000 issues.

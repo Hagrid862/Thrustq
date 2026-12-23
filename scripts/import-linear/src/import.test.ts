@@ -300,6 +300,45 @@ describe('a duplicate state', () => {
   });
 });
 
+describe('a sub-issue under a parent that is not imported', () => {
+  const projectOf = (source: ReturnType<typeof linearSource>['source'], ref: string) =>
+    source.issues.find((issue) => issue.ref === ref)?.projectKey;
+
+  it('goes where the parent would, when the parent’s team is private and left out', async () => {
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    // MOB (private) holds the parent of ENG-4, whose team no mapping names.
+    const issues = data.issues.map((issue) => {
+      if (issue.team.key === 'MOB') return { ...issue, team: { ...issue.team, private: true } };
+      return issue.identifier === 'ENG-4' ? { ...issue, parentIdentifier: 'MOB-1' } : issue;
+    });
+    const { source } = linearSource({ ...data, issues }, MAPPING);
+    expect(source.issues.map((issue) => issue.ref)).not.toContain('MOB-1');
+    expect(projectOf(source, 'ENG-4')).toBe('Mobile app');
+  });
+
+  it('goes where the parent would, when the parent’s team was not asked for', async () => {
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    const issues = data.issues.map((issue) =>
+      issue.identifier === 'ENG-7' ? { ...issue, parentIdentifier: 'OPS-9' } : issue,
+    );
+    const outsidePlaces = [
+      { identifier: 'OPS-9', parentIdentifier: null, project: 'Platform', team: { key: 'OPS', name: 'Operations' } },
+    ];
+    expect(projectOf(linearSource({ ...data, issues, outsidePlaces }, MAPPING).source, 'ENG-7')).toBe('Platform');
+  });
+
+  it('is left out while the parent cannot be read at all', async () => {
+    const { fake, deps } = await setup();
+    const data = await readFixtures(linear.url, FAKE_LINEAR_KEY);
+    const { source } = linearSource({ ...data, outsidePlaces: [] }, MAPPING);
+    const report = await runImport(source, OPTIONS, deps);
+    expect(report.leftOut).toEqual([
+      { ref: 'ENG-7', message: expect.stringContaining('while OPS-9, above it, cannot be read') },
+    ]);
+    expect(fake.issues).toHaveLength(8);
+  });
+});
+
 describe('an issue that cannot be read in one run and can in the next', () => {
   // ENG-4 > ENG-5 > ENG-6 and ENG-1 > ENG-2, ENG-3: what Linear gives while one of them is broken.
   const without = async (identifier: string) => {

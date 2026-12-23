@@ -23,7 +23,7 @@ async function written(response: Changes, format: PullBodyFormat, gzip: boolean)
   const writer = new PullBodyWriter((chunk) => chunks.push(chunk), { format, gzip });
   const { changes, ...head } = response;
   await writer.head(head);
-  for (let from = 0; from < changes.length; from += 1000) await writer.changes(changes.slice(from, from + 1000));
+  for (let from = 0; from < changes.length; from += 1000) await writer.changes(changes.slice(from, from + 1000).map((change) => JSON.stringify(change)));
   await writer.end();
   const bytes = Buffer.concat(chunks);
   expect(writer.length).toBe(bytes.length);

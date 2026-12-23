@@ -221,9 +221,9 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     });
     // More than a connection that nobody reads takes in.
     const filler = 'x'.repeat(1024 * 1024);
-    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<unknown[]> };
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<string[]> };
     const batches = vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
-      for (let i = 0; i < 32; i++) yield [{ entity: 'issue', op: 'upsert', row: { filler } }];
+      for (let i = 0; i < 32; i++) yield [JSON.stringify({ entity: 'issue', op: 'upsert', row: { filler } })];
     });
     const socket = await open();
     const closed = once(socket, 'close');

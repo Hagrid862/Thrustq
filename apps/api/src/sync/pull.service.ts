@@ -22,9 +22,10 @@ import {
   currentScopesOfAll,
   scopeQuery,
   scopeQueryOfAll,
+  scopeQueryWith,
   userScopeEntities,
 } from './change-scope.js';
-import { readWireRows, readWireRowsBatched, readWireRowsGrouped, readWireRowsIn, syncTables } from './sync-rows.js';
+import { readUpsertsBatched, readWireRows, readWireRowsGrouped, readWireRowsIn, syncTables } from './sync-rows.js';
 
 type ResetReason = z.infer<typeof syncResetReasonSchema>;
 type PullChanges = Extract<PullResponse, { type: 'changes' }>;
@@ -47,7 +48,8 @@ const BATCHED_ENTITIES: ReadonlySet<SyncEntity> = new Set([
 /** Takes a first sync as it is read: what comes ahead of the rows, then the rows, in the order of `changes`. */
 export interface FirstSyncSink {
   head(head: Omit<PullChanges, 'changes'>): Promise<void>;
-  changes(changes: readonly SyncChange[]): Promise<void>;
+  /** Each change as its JSON. */
+  changes(changes: readonly string[]): Promise<void>;
 }
 
 /** Thrown inside the pull's transaction to answer `reset`. */
@@ -175,7 +177,7 @@ export class PullService {
     const incremental = after === null ? [] : await this.incrementalChanges(tx, actor, after, lastSeq, bootstrap);
     const snapshot: SyncChange[] = [];
     for await (const batch of this.snapshotBatches(tx, actor, bootstrap)) {
-      for (const entry of batch) snapshot.push(entry);
+      for (const json of batch) snapshot.push(JSON.parse(json) as SyncChange);
     }
 
     // 9. Merge: a row in the snapshot is sent once, from there.
@@ -220,7 +222,7 @@ export class PullService {
    * snapshot of a project also has the references that name it from other visible projects: `issue_alias` and
    * `activity_event_ref` rows with that project as `ref_project_id`.
    */
-  private async *snapshotBatches(tx: Transaction, actor: Actor, bootstrap: Bootstrap): AsyncGenerator<SyncChange[]> {
+  private async *snapshotBatches(tx: Transaction, actor: Actor, bootstrap: Bootstrap): AsyncGenerator<string[]> {
     const touches: SQL[] = [];
     if (bootstrap.projects.length > 0) {
       touches.push(isAnyUuid(sql`scope.project_id`, bootstrap.projects));
@@ -252,16 +254,23 @@ export class PullService {
     // A cursor is planned for its first rows unless told otherwise; all of them are read here.
     await tx.execute(sql`set local cursor_tuple_fraction = 1`);
     const upsert = (entity: SyncEntity, rows: readonly { id: string }[]) =>
-      rows.map((row) => ({ entity, id: row.id, op: 'upsert', row }) as SyncChange);
+      rows.map((row) => JSON.stringify({ entity, id: row.id, op: 'upsert', row }));
     for (const entity of syncEntities) {
       if (!syncTables[entity]) continue;
       if (grouped.includes(entity)) {
         yield upsert(entity, userRows.get(entity) ?? []);
         continue;
       }
-      const ids = sql`select scope.id from (${scopeQuery(entity)}) as scope where ${inScope}`;
-      if (!BATCHED_ENTITIES.has(entity)) yield upsert(entity, await readWireRowsIn(tx, entity, ids));
-      else for await (const rows of readWireRowsBatched(tx, entity, ids)) yield upsert(entity, rows);
+      if (BATCHED_ENTITIES.has(entity)) {
+        yield* readUpsertsBatched(
+          tx,
+          entity,
+          (columns) => sql`from (${scopeQueryWith(entity, columns)}) as scope where ${inScope}`,
+        );
+      } else {
+        const ids = sql`select scope.id from (${scopeQuery(entity)}) as scope where ${inScope}`;
+        yield upsert(entity, await readWireRowsIn(tx, entity, ids));
+      }
     }
   }
 

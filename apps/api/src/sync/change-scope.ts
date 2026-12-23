@@ -618,7 +618,8 @@ const scopeColumns = (
   id: SQLWrapper,
   workspaceId: SQLWrapper,
   scope: { projectId?: SQLWrapper; refProjectId?: SQLWrapper; teamId?: SQLWrapper; userId?: SQLWrapper } = {},
-) => sql`select ${id} as id, ${workspaceId} as workspace_id,
+  also?: SQL,
+) => sql`select ${also ? sql`${also}, ` : sql``}${id} as id, ${workspaceId} as workspace_id,
   ${scope.projectId ?? sql`null::uuid`} as project_id, ${scope.refProjectId ?? sql`null::uuid`} as ref_project_id,
   ${scope.teamId ?? sql`null::uuid`} as team_id, ${scope.userId ?? sql`null::uuid`} as user_id`;
 
@@ -630,7 +631,7 @@ const fromUnderIssue = (table: PgTable, issueId: SQLWrapper) =>
 const RELATED = 'related_issue';
 const relatedIssue = alias(issue, RELATED);
 
-const scopeQueries: { [E in SyncEntity]: () => SQL } = {
+const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
   workspace: () => sql`${scopeColumns(workspace.id, workspace.id)} from ${workspace}`,
   // One entry per workspace the person is or was a member of.
   user: () =>
@@ -644,29 +645,29 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
   project: () => sql`${scopeColumns(project.id, project.workspaceId, { projectId: project.id })} from ${project}`,
   project_member: () =>
     sql`${scopeColumns(projectMember.id, project.workspaceId, { projectId: projectMember.projectId })} from ${projectMember} join ${project} on ${project.id} = ${projectMember.projectId}`,
-  issue: () =>
-    sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId })} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
-  issue_alias: () =>
+  issue: (also) =>
+    sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId }, also)} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
+  issue_alias: (also) =>
     sql`${scopeColumns(issueAlias.id, project.workspaceId, {
       projectId: issue.projectId,
       refProjectId: sql`nullif(${issueAlias.projectId}, ${issue.projectId})`,
-    })} ${fromUnderIssue(issueAlias, issueAlias.issueId)}`,
-  issue_label: () =>
-    sql`${scopeColumns(issueLabel.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(issueLabel, issueLabel.issueId)}`,
-  issue_relation: () =>
+    }, also)} ${fromUnderIssue(issueAlias, issueAlias.issueId)}`,
+  issue_label: (also) =>
+    sql`${scopeColumns(issueLabel.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(issueLabel, issueLabel.issueId)}`,
+  issue_relation: (also) =>
     sql`${scopeColumns(issueRelation.id, project.workspaceId, {
       projectId: issue.projectId,
       refProjectId: sql`nullif(${relatedIssue.projectId}, ${issue.projectId})`,
-    })} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
-  comment: () =>
-    sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(comment, comment.issueId)}`,
-  activity_event: () =>
-    sql`${scopeColumns(activityEvent.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(activityEvent, activityEvent.issueId)}`,
-  activity_event_ref: () =>
+    }, also)} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
+  comment: (also) =>
+    sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(comment, comment.issueId)}`,
+  activity_event: (also) =>
+    sql`${scopeColumns(activityEvent.id, project.workspaceId, { projectId: issue.projectId }, also)} ${fromUnderIssue(activityEvent, activityEvent.issueId)}`,
+  activity_event_ref: (also) =>
     sql`${scopeColumns(activityEventRef.id, project.workspaceId, {
       projectId: issue.projectId,
       refProjectId: activityEventRef.projectId,
-    })} from ${activityEventRef} join ${activityEvent} on ${activityEvent.id} = ${activityEventRef.activityEventId} join ${issue} on ${issue.id} = ${activityEvent.issueId} join ${project} on ${project.id} = ${issue.projectId}`,
+    }, also)} from ${activityEventRef} join ${activityEvent} on ${activityEvent.id} = ${activityEventRef.activityEventId} join ${issue} on ${issue.id} = ${activityEvent.issueId} join ${project} on ${project.id} = ${issue.projectId}`,
   assignment_marker: () =>
     sql`${scopeColumns(assignmentMarker.id, project.workspaceId, {
       projectId: issue.projectId,
@@ -702,6 +703,15 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
  */
 export function scopeQuery(entity: SyncEntity): SQL {
   return scopeQueries[entity]();
+}
+
+/**
+ * `scopeQuery` with `columns` selected too, from the same joins: a snapshot reads the rows with their scopes. Only the
+ * entities that grow with a workspace have it; the others throw.
+ */
+export function scopeQueryWith(entity: SyncEntity, columns: SQL): SQL {
+  if (scopeQueries[entity].length === 0) throw new Error(`Sync: ${entity} has no scope query with columns`);
+  return scopeQueries[entity](columns);
 }
 
 /** `scopeQuery` of several entities as one, with the entity's name in the column `entity`. */

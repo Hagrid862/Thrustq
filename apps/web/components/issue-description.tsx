@@ -169,8 +169,9 @@ export function IssueDescription({ issue }: Props) {
 
   const empty = issue.description.trim() === '';
   return (
-    // The margin and the page's gap make room for the line that hangs under this box (`NotReadyLine`): its 16 px.
-    <section aria-labelledby="issue-description-heading" className="relative max-md:mb-8">
+    // The margin and the page's gap make room for what hangs under this box: "Edit description" (24 px) and the line
+    // of a field that is not ready (`NotReadyLine`, 16 px).
+    <section aria-labelledby="issue-description-heading" className="relative mb-8 max-md:mb-12">
       <h2 id="issue-description-heading" className="sr-only">
         Description
       </h2>
@@ -240,11 +241,13 @@ export function IssueDescription({ issue }: Props) {
             {issue.description}
           </MentionMarkdown>
           {canEdit && (
+            // Shows while it has focus, hanging under the box without taking room: nothing moves when focus leaves it,
+            // so a press further down lands (#682). Above the 44 px hit area of what stands below.
             <button
               ref={opener}
               type="button"
               onClick={start}
-              className="sr-only focus-visible:not-sr-only focus-visible:mt-8 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-4 focus-visible:text-body focus-visible:text-text-secondary"
+              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-8 focus-visible:z-10 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-2 focus-visible:text-body focus-visible:text-text-secondary"
             >
               Edit description
             </button>

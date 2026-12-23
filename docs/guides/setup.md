@@ -109,7 +109,7 @@ How that was checked (#142), by reading the code: `clientIp` (`apps/api/src/comm
 
 A first sync (a pull with no cursor) reads the whole workspace and holds a database connection, so the API builds only a few at a time, and a pull with a cursor that reads about as much waits with them ([decisions 58 and 60](../architecture/sync-protocol.md#decisions-made-here); figures in the [performance guide](performance.md#first-syncs-at-once)). The counts are per API instance. No variable is needed in production.
 
-A finished answer waits for its reader compressed, and past 128 kB in a temporary file (`os.tmpdir()`, so `TMPDIR`), up to 1 GB for all of them. The files have no name once open and go with the process. The API needs a writable temporary directory with that much room; when a file can't be written the connection is dropped, the error reported, and the client asks again.
+A finished answer waits for its reader compressed, and past 128 kB in a temporary file (`os.tmpdir()`, so `TMPDIR`), up to 1 GB for all of them. The files have no name once open and go with the process. Give the API a writable temporary directory with that much room. When a file can't be written (a full or read-only disk), the answer waits in memory instead and the error is reported once for it; no other answer is built while 256 MB wait that way.
 
 A `first_sync_cut` warning in the log is an answer cut off because its reader was too slow while others waited for room ([decision 58](../architecture/sync-protocol.md#decisions-made-here)). The client asks again.
 

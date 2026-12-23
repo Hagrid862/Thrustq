@@ -58,12 +58,38 @@ describe('an answer waiting for its reader', () => {
     expect(failed).not.toHaveBeenCalled();
   });
 
-  it('says so, without throwing, when the file cannot be written', () => {
+  it('keeps the rest in memory, and says so once, when the file cannot be written', async () => {
     vi.stubEnv('TMPDIR', '/nonexistent/thrustq');
+    const all = parts();
     const failed = vi.fn();
-    const spool = new AnswerSpool(failed);
-    spool.append(randomBytes(2 * SPOOL_MEMORY_BYTES));
-    expect(failed).toHaveBeenCalledOnce();
-    expect(spool.destroyed).toBe(true);
+    const degraded = vi.fn();
+    const spool = new AnswerSpool(failed, degraded);
+    for (const part of all) spool.append(part);
+    spool.finish();
+    expect(degraded).toHaveBeenCalledOnce();
+    expect(spool.keptInMemory).toBeGreaterThan(Buffer.concat(all).length - 2 * SPOOL_MEMORY_BYTES);
+    expect((await read(spool)).equals(Buffer.concat(all))).toBe(true);
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('keeps the order when the disk fills up after part of the answer is in the file', async () => {
+    const all = parts();
+    const failed = vi.fn();
+    const degraded = vi.fn();
+    const spool = new AnswerSpool(failed, degraded);
+    const half = all.length / 2;
+    for (const part of all.slice(0, half)) spool.append(part);
+    const full = Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+    const writing = spool as unknown as { writeToFile: (chunk: Buffer) => boolean; fileBroken: boolean };
+    const write = vi.spyOn(writing, 'writeToFile').mockImplementationOnce(() => {
+      writing.fileBroken = true;
+      degraded(full);
+      return false;
+    });
+    for (const part of all.slice(half)) spool.append(part);
+    spool.finish();
+    expect(write).toHaveBeenCalledOnce();
+    expect((await read(spool)).equals(Buffer.concat(all))).toBe(true);
+    expect(failed).not.toHaveBeenCalled();
   });
 });

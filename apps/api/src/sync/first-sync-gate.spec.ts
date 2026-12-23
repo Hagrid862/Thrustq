@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerBusyException } from '../common/errors.js';
 import {
+  FIRST_SYNC_BEHIND_MS,
+  FIRST_SYNC_LOST_FORGIVEN,
+  FIRST_SYNC_MEMORY_BYTES,
   FIRST_SYNC_PLACE_KEPT_MS,
   FIRST_SYNC_SEND_FLOOR_BYTES_PER_SECOND,
   FIRST_SYNC_SEND_GRACE_MS,
@@ -72,21 +75,54 @@ describe('the first sync gate', () => {
     expect(granted).toEqual(['a', 'b']);
   });
 
-  it('gives a person one place at a time and lets others pass', async () => {
+  it('builds one answer of a person at a time and lets others pass', async () => {
     const { granted, enter, at } = queue(gate(2));
     void enter('tab 1', 'nora');
     void enter('tab 2', 'nora');
     void enter('ana');
     await settled();
     expect(granted).toEqual(['tab 1', 'ana']);
-
-    // Still being sent: the person's place is taken until it has gone out.
-    at('tab 1').built(10, vi.fn());
-    await settled();
-    expect(granted).toEqual(['tab 1', 'ana']);
     at('tab 1').done();
     await settled();
     expect(granted).toEqual(['tab 1', 'ana', 'tab 2']);
+  });
+
+  it('builds a second answer of a person while the first is still being sent, but not a third', async () => {
+    const { granted, enter, at } = queue(gate(2));
+    for (const tab of ['tab 1', 'tab 2', 'tab 3']) void enter(tab, 'nora');
+    await settled();
+    at('tab 1').built(10, vi.fn());
+    await settled();
+    expect(granted).toEqual(['tab 1', 'tab 2']);
+    at('tab 2').built(10, vi.fn());
+    await settled();
+    expect(granted).toEqual(['tab 1', 'tab 2']);
+    at('tab 1').done();
+    await settled();
+    expect(granted).toEqual(['tab 1', 'tab 2', 'tab 3']);
+  });
+
+  it('builds no second answer of a person while the room for unsent ones is half full', async () => {
+    const { granted, enter, at } = queue(gate(2));
+    void enter('tab 1', 'nora');
+    void enter('tab 2', 'nora');
+    await settled();
+    at('tab 1').built(FIRST_SYNC_UNSENT_BYTES / 2, vi.fn());
+    await settled();
+    expect(granted).toEqual(['tab 1']);
+  });
+
+  it('stops building while too much is held in memory', async () => {
+    const { granted, enter, at } = queue(gate(1));
+    void enter('a');
+    void enter('b');
+    await settled();
+    at('a').built(FIRST_SYNC_MEMORY_BYTES, vi.fn(), FIRST_SYNC_MEMORY_BYTES);
+    await settled();
+    expect(granted).toEqual(['a']);
+    at('a').done();
+    await settled();
+    expect(granted).toEqual(['a', 'b']);
   });
 
   const allowed = (bytes: number) => FIRST_SYNC_SEND_GRACE_MS + (bytes / FIRST_SYNC_SEND_FLOOR_BYTES_PER_SECOND) * 1000;
@@ -249,5 +285,96 @@ describe('the first sync gate', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(refused).toBe(true);
     expect(of.waitingFor('b')).toBe(0);
+  });
+
+  it.each([
+    [false, 'ana'],
+    [true, 'ben'],
+  ])('after an answer that arrived: %s, gives the next turn to %s', async (arrived, first) => {
+    vi.useFakeTimers();
+    const { granted, enter, at } = queue(gate(1));
+    void enter('ana');
+    await vi.advanceTimersByTimeAsync(1000);
+    void enter('holder');
+    await vi.advanceTimersByTimeAsync(0);
+    at('ana').done(arrived);
+    await vi.advanceTimersByTimeAsync(1000);
+    void enter('ben');
+    await vi.advanceTimersByTimeAsync(1000);
+    void enter('ana again', 'ana');
+    await vi.advanceTimersByTimeAsync(0);
+    at('holder').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted.at(-1)).toBe(first === 'ana' ? 'ana again' : first);
+  });
+
+  it('gives the place back to a request that asked again before the loss was seen', async () => {
+    vi.useFakeTimers();
+    const { granted, enter, at } = queue(gate(1));
+    void enter('ana');
+    await vi.advanceTimersByTimeAsync(1000);
+    at('ana').built(10, vi.fn());
+    void enter('holder');
+    await vi.advanceTimersByTimeAsync(1000);
+    void enter('ben');
+    await vi.advanceTimersByTimeAsync(1000);
+    void enter('ana again', 'ana');
+    await vi.advanceTimersByTimeAsync(0);
+    at('ana').done(false);
+    at('holder').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted.at(-1)).toBe('ana again');
+  });
+
+  it('gives a cut answer its place back', async () => {
+    vi.useFakeTimers();
+    const { granted, enter, at } = queue(gate(1, 1000));
+    void enter('ana');
+    await vi.advanceTimersByTimeAsync(0);
+    const cut = vi.fn();
+    at('ana').built(FIRST_SYNC_UNSENT_BYTES, cut);
+    await vi.advanceTimersByTimeAsync(allowed(FIRST_SYNC_UNSENT_BYTES));
+    // Somebody asks, so the answer that has had its time is cut.
+    void enter('holder');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cut).toHaveBeenCalledOnce();
+    void enter('ben');
+    void enter('ana again', 'ana');
+    await vi.advanceTimersByTimeAsync(0);
+    at('holder').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted.at(-1)).toBe('ana again');
+  });
+
+  it('forgives only so many answers that did not arrive', async () => {
+    vi.useFakeTimers();
+    const of = gate(1);
+    for (let time = 0; time <= FIRST_SYNC_LOST_FORGIVEN; time++) {
+      (await of.enter('ana', never)).done(false);
+    }
+    const { granted, enter, at } = queue(of);
+    void enter('holder');
+    void enter('ana again', 'ana');
+    void enter('nora');
+    await vi.advanceTimersByTimeAsync(0);
+    at('holder').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted.at(-1)).toBe('nora');
+  });
+
+  it('puts nobody behind later arrivals for longer than a while, whatever turns they had', async () => {
+    vi.useFakeTimers();
+    const { granted, enter, at } = queue(gate(1, 2 * (FIRST_SYNC_BEHIND_MS / 1000)));
+    void enter('ana');
+    await vi.advanceTimersByTimeAsync(1000);
+    at('ana').done();
+    void enter('holder');
+    void enter('ana again', 'ana');
+    await vi.advanceTimersByTimeAsync(1000);
+    void enter('nora');
+    await vi.advanceTimersByTimeAsync(FIRST_SYNC_BEHIND_MS);
+    at('holder').done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(granted.at(-1)).toBe('ana again');
   });
 });

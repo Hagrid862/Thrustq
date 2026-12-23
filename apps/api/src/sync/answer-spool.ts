@@ -15,7 +15,9 @@ const READ_BYTES = 64 * 1024;
  * client takes them. However slow the client, a large answer then holds disk and little memory (#629). The file has no
  * name once it is open, so the system frees it with the stream, or with the process.
  *
- * `failed` hears of a file that can't be written or read, and must drop the connection: the answer is incomplete.
+ * When the file can't be made or written (a full or read-only disk), the rest stays in memory, `keptInMemory` counts
+ * it and `degraded` hears of it once. `failed` hears of a file that can't be read back, and must drop the connection:
+ * the answer is incomplete.
  */
 export class AnswerSpool extends Readable {
   private readonly memory: Buffer[] = [];
@@ -23,34 +25,50 @@ export class AnswerSpool extends Readable {
   private fd: number | null = null;
   private fileBytes = 0;
   private fileRead = 0;
+  /** What came after the file could no longer be written, in order. */
+  private readonly rest: Buffer[] = [];
+  private fileBroken = false;
+  /** Bytes held in memory because the file can't take them. */
+  keptInMemory = 0;
   private complete = false;
   private reading = false;
   private wanted = false;
 
-  constructor(private readonly failed: (error: unknown) => void) {
+  constructor(
+    private readonly failed: (error: unknown) => void,
+    private readonly degraded: (error: unknown) => void = () => {},
+  ) {
     super();
   }
 
   /** Takes the next bytes. Never throws, and does nothing once the reader has gone. */
   append(chunk: Buffer): void {
     if (this.destroyed) return;
-    // Once one chunk is in the file, all that follow are: the reader takes memory first, then the file.
-    if (this.fd === null && this.memoryBytes + chunk.length <= SPOOL_MEMORY_BYTES) {
+    // Once one chunk is in the file, all that follow are: the reader takes memory first, then the file, then the rest.
+    if (!this.fileBroken && this.fd === null && this.memoryBytes + chunk.length <= SPOOL_MEMORY_BYTES) {
       this.memory.push(chunk);
       this.memoryBytes += chunk.length;
-    } else {
-      try {
-        this.fd ??= openUnnamed();
-        for (let at = 0; at < chunk.length; ) {
-          at += writeSync(this.fd, chunk, at, chunk.length - at, this.fileBytes + at);
-        }
-        this.fileBytes += chunk.length;
-      } catch (error) {
-        this.fail(error);
-        return;
-      }
+    } else if (this.fileBroken || !this.writeToFile(chunk)) {
+      this.rest.push(chunk);
+      this.keptInMemory += chunk.length;
     }
     this.serve();
+  }
+
+  private writeToFile(chunk: Buffer): boolean {
+    try {
+      this.fd ??= openUnnamed();
+      for (let at = 0; at < chunk.length; ) {
+        at += writeSync(this.fd, chunk, at, chunk.length - at, this.fileBytes + at);
+      }
+      this.fileBytes += chunk.length;
+      return true;
+    } catch (error) {
+      // Whatever part of the chunk got there is past `fileBytes` and never read.
+      this.fileBroken = true;
+      this.degraded(error);
+      return false;
+    }
   }
 
   /** No more bytes come: the stream ends after the last one. */
@@ -66,6 +84,7 @@ export class AnswerSpool extends Readable {
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
     this.memory.length = 0;
+    this.rest.length = 0;
     // A read in progress closes the file when it returns: the number must not be reused while it runs.
     if (!this.reading) this.close();
     callback(error);
@@ -80,6 +99,9 @@ export class AnswerSpool extends Readable {
       this.push(chunk);
     } else if (this.fd !== null && this.fileRead < this.fileBytes) {
       this.readFile(this.fd);
+    } else if (this.rest.length > 0) {
+      this.wanted = false;
+      this.push(this.rest.shift());
     } else if (this.complete) {
       this.wanted = false;
       this.push(null);

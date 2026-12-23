@@ -9,6 +9,7 @@ import {
   Post,
   Res,
   StreamableFile,
+  UnauthorizedException,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
@@ -27,7 +28,7 @@ import {
 } from '@thrustq/shared';
 import type { Response } from 'express';
 import { ActorGuard, SignedIn } from '../actor/actor.guard.js';
-import type { RequestUser } from '../actor/actor-resolver.js';
+import { ActorResolver, type RequestUser } from '../actor/actor-resolver.js';
 import { errorForLog } from '../common/error-for-log.js';
 import { ServerBusyException } from '../common/errors.js';
 import { captureError } from '../monitoring/monitoring.js';
@@ -42,8 +43,12 @@ import { SyncUserGuard } from './sync-user.guard.js';
 /** A large answer whose reader takes nothing for this long is cut off, so it can't wait for them for ever. */
 const SEND_STALL_MS = 60_000;
 
-/** A held answer says this often that it is still coming: well within the 30 s the web's proxy waits (`pad`). */
-const HELD_PAD_MS = 10_000;
+/**
+ * The web's proxy gives up on an API that sends nothing for 30 s. An answer that isn't built `quietAfterMs` after the
+ * request came is started all the same, and says every `padEveryMs` that it is still coming (`PullBodyWriter.pad`).
+ * Mutable for the tests only.
+ */
+export const ANSWER_PACE = { quietAfterMs: 20_000, padEveryMs: 10_000 };
 
 /** The longest an answer is held for its turn. */
 const HELD_WAIT_SECONDS = 10 * 60;
@@ -84,11 +89,40 @@ function afterAnswer(over: AbortSignal, then: () => void): void {
 }
 
 /**
- * A web build from before first syncs took turns shows a `503` as a failure to load (#629). It is told apart by what it
- * does not send: every later build names its person, and asks for a first sync as lines.
+ * A web build from before first syncs took turns shows a `503` to its first sync as a failure to load (#629). It is
+ * told apart by what it does not send: every later build names its person, and asks for a first sync as lines. Only a
+ * first sync is held for such a build: it pushes and pulls under one lock, so holding a later pull would hold the
+ * person's changes back, and with a copy on the device a `503` is no failure to load.
  */
 function isEarlierBuild({ req }: Response): boolean {
   return req.get(SYNC_USER_HEADER) === undefined && !req.get('accept')?.includes(PULL_LINES_TYPE);
+}
+
+/** Holds open an answer that has started and has no bytes ready, until the returned function is called. */
+function padding(writer: PullBodyWriter): () => void {
+  writer.pad();
+  const timer = setInterval(() => writer.pad(), ANSWER_PACE.padEveryMs);
+  return () => clearInterval(timer);
+}
+
+/** A request that waits for a turn. */
+interface Turn {
+  readonly userId: string;
+  readonly workspaceId: string;
+  readonly response: Response;
+  /** When it came, in ms. */
+  readonly arrived: number;
+  readonly format: PullBodyFormat;
+  /** Its `200` may be started ahead of the turn, and held open. */
+  readonly mayHold: boolean;
+}
+
+/** Where the answer of a turn goes. */
+interface Sink {
+  readonly writer: PullBodyWriter;
+  readonly answer: AnswerSpool;
+  readonly over: AbortSignal;
+  readonly response: Response;
 }
 
 /** Writes the answer of one large pull. Calls `started` once an error response can no longer be given. */
@@ -119,6 +153,7 @@ export class SyncController {
     private readonly pulls: PullService,
     private readonly pushes: PushService,
     private readonly firstSyncs: FirstSyncGate,
+    private readonly actors: ActorResolver,
   ) {}
 
   /**
@@ -140,8 +175,9 @@ export class SyncController {
     @Body({ schema: pullRequestSchema }) request: PullRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<PullResponse | StreamableFile> {
-    if (request.cursor === null) return this.firstSync(user.userId, request, response);
-    return this.laterPull(user.userId, request, response);
+    const arrived = Date.now();
+    if (request.cursor === null) return this.firstSync(user.userId, request, response, arrived);
+    return this.laterPull(user.userId, request, response, arrived);
   }
 
   /** An ordered batch of named mutations, each applied once in its own transaction (sync-protocol.md, "Push"). */
@@ -165,9 +201,22 @@ export class SyncController {
    * is sent while the rows are read, not built as one object (#617): as the JSON of the response, or, for a client that
    * accepts `application/x-ndjson`, one change a line.
    */
-  private firstSync(userId: string, request: PullRequest, response: Response): Promise<StreamableFile> {
+  private firstSync(
+    userId: string,
+    request: PullRequest,
+    response: Response,
+    arrived: number,
+  ): Promise<StreamableFile> {
     const format = response.req.accepts(['application/json', PULL_LINES_TYPE]) === PULL_LINES_TYPE ? 'ndjson' : 'json';
-    return this.inTurn(userId, request.workspace_id, response, format, async (writer, started, goOn) => {
+    const turn = {
+      userId,
+      workspaceId: request.workspace_id,
+      response,
+      arrived,
+      format: format as PullBodyFormat,
+      mayHold: isEarlierBuild(response),
+    };
+    return this.inTurn(turn, async (writer, started, goOn) => {
       await this.pulls.firstSync(userId, request.workspace_id, {
         head: async (head) => {
           goOn();
@@ -187,10 +236,19 @@ export class SyncController {
     userId: string,
     request: PullRequest,
     response: Response,
+    arrived: number,
   ): Promise<PullResponse | StreamableFile> {
     const small = await this.pulls.pullIfSmall(userId, request);
     if (small) return small;
-    return this.inTurn(userId, request.workspace_id, response, 'json', async (writer, started, goOn) => {
+    const turn = {
+      userId,
+      workspaceId: request.workspace_id,
+      response,
+      arrived,
+      format: 'json' as const,
+      mayHold: false,
+    };
+    return this.inTurn(turn, async (writer, started, goOn) => {
       const result = await this.pulls.pull(userId, request);
       goOn();
       started();
@@ -206,36 +264,35 @@ export class SyncController {
 
   /**
    * Waits for a turn and answers with what `build` writes. The database never waits for the client: what it has not
-   * taken yet waits compressed in an `AnswerSpool`, and the gate counts it. A current client that gets no turn in time
-   * is told to come back. An earlier web build can't say that it is waiting, so its `200` is started instead and held
-   * open until its turn.
+   * taken yet waits compressed in an `AnswerSpool`, and the gate counts it. A client that gets no turn in time is told
+   * to come back, except where the answer `mayHold`: its `200` is started instead and held open until its turn.
    */
-  private async inTurn(
-    userId: string,
-    workspaceId: string,
-    response: Response,
-    format: PullBodyFormat,
-    build: Build,
-  ): Promise<StreamableFile> {
+  private async inTurn(turn: Turn, build: Build): Promise<StreamableFile> {
+    const { userId, response, format } = turn;
     const over = answerOver(response);
     let place: FirstSyncPlace | null = null;
     try {
       place = await this.firstSyncs.enter(userId, over);
     } catch (error) {
-      const hold = !over.aborted && isEarlierBuild(response) && this.firstSyncs.waitingFor(userId) < HELD_PER_PERSON;
+      const hold = turn.mayHold && !over.aborted && this.firstSyncs.waitingFor(userId) < HELD_PER_PERSON;
       if (!hold) throw error;
       // While an error response can still be given.
-      await this.pulls.assertMember(userId, workspaceId);
+      await this.pulls.assertMember(userId, turn.workspaceId);
     }
+    if (place && !(await this.stillTheirs(turn, place))) throw new UnauthorizedException('Sign in to continue');
 
-    const answer = new AnswerSpool((error) => {
-      this.report(error, response);
-      response.destroy();
-    });
+    const answer = new AnswerSpool(
+      (error) => {
+        this.report(error, response);
+        response.destroy();
+      },
+      (error) => this.report(error, response),
+    );
     afterAnswer(over, () => answer.destroy());
     const writer = new PullBodyWriter((chunk) => answer.append(chunk), { format, gzip: true });
-    if (place) await this.produce(place, build, writer, answer, over, response, false);
-    else void this.holdForTurn(userId, build, writer, answer, over, response);
+    const sink: Sink = { writer, answer, over, response };
+    if (place) await this.produce(place, build, sink, turn.arrived);
+    else void this.holdForTurn(turn, build, sink);
 
     response.setTimeout(SEND_STALL_MS, () => response.destroy());
     response.setHeader('Vary', 'Accept, Accept-Encoding');
@@ -250,61 +307,89 @@ export class SyncController {
     return new StreamableFile(plain, { type });
   }
 
-  private async holdForTurn(
-    userId: string,
-    build: Build,
-    writer: PullBodyWriter,
-    answer: AnswerSpool,
-    over: AbortSignal,
-    response: Response,
-  ): Promise<void> {
-    writer.pad();
-    const padding = setInterval(() => writer.pad(), HELD_PAD_MS);
+  /**
+   * Whether the session that sent the request is still this person's, asked when its turn has come: they may have signed
+   * out while it waited, and then nothing is read for them. If not, or if that can't be told, the place is given up.
+   */
+  private async stillTheirs({ userId, response }: Turn, place: FirstSyncPlace): Promise<boolean> {
     try {
-      const turn = this.firstSyncs.enter(userId, over, HELD_WAIT_SECONDS);
-      const place = await turn.finally(() => clearInterval(padding));
-      await this.produce(place, build, writer, answer, over, response, true);
-    } catch {
-      // No turn: the status has gone out, so the connection is cut and the client asks again.
-      writer.discard();
-      response.destroy();
+      const signedIn = await this.actors.stillSignedIn(response.req);
+      if (signedIn === userId) return true;
+    } catch (error) {
+      place.done();
+      throw error;
     }
+    place.done();
+    return false;
+  }
+
+  private async holdForTurn(turn: Turn, build: Build, sink: Sink): Promise<void> {
+    const { writer, over, response } = sink;
+    const stopPadding = padding(writer);
+    try {
+      const place = await this.firstSyncs.enter(turn.userId, over, HELD_WAIT_SECONDS);
+      // The status has gone out, so there is no `401` to give: the connection is cut, and the retry gets it.
+      if (await this.stillTheirs(turn, place)) return await this.produce(place, build, sink, null, stopPadding);
+    } catch (error) {
+      // No turn in time, or the client left. Anything else is a fault.
+      if (!(error instanceof ServerBusyException)) this.report(error, response);
+    }
+    stopPadding();
+    writer.discard();
+    response.destroy();
   }
 
   /**
    * Runs `build`. Resolves once there is something to answer with: a failure before that is thrown, and becomes an
-   * ordinary error response. After it, or if `answering` from the start, the status has gone out, so the connection is
-   * cut and the client sees an answer that never ended.
+   * ordinary error response. After it the status has gone out, so the connection is cut and the client sees an answer
+   * that never ended. `arrived` is when the request came; `null` when the answer has started already, and `stopPadding`
+   * then ends what holds it open.
    */
   private produce(
     place: FirstSyncPlace,
     build: Build,
-    writer: PullBodyWriter,
-    answer: AnswerSpool,
-    over: AbortSignal,
-    response: Response,
-    answering: boolean,
+    { writer, answer, over, response }: Sink,
+    arrived: number | null,
+    stopPadding: () => void = () => {},
   ): Promise<void> {
     const goOn = () => {
       if (over.aborted) throw new ClientGone();
     };
     return new Promise<void>((resolve, reject) => {
-      let started = answering;
+      let started = arrived === null;
       const start = () => {
         started = true;
         resolve();
       };
+      let stop = stopPadding;
+      const quiet =
+        arrived === null
+          ? undefined
+          : setTimeout(
+              () => {
+                stop = padding(writer);
+                start();
+              },
+              Math.max(0, arrived + ANSWER_PACE.quietAfterMs - Date.now()),
+            );
+      // Nothing may be padded once the answer is being closed.
+      const settle = () => {
+        clearTimeout(quiet);
+        stop();
+      };
       build(writer, start, goOn)
         .then(async () => {
+          settle();
           await writer.end();
           answer.finish();
-          place.built(writer.length, cutOf(response, this.logger));
-          afterAnswer(over, () => place.done());
+          place.built(writer.length, cutOf(response, this.logger), answer.keptInMemory);
+          afterAnswer(over, () => place.done(response.writableFinished));
           resolve();
         })
         .catch((error: unknown) => {
+          settle();
           writer.discard();
-          place.done();
+          place.done(false);
           // A client that has gone reads no answer, and leaving is not a fault: `ServerBusyException` isn't reported.
           if (!started) {
             return reject(error instanceof ClientGone ? new ServerBusyException(FIRST_SYNC_RETRY_SECONDS) : error);

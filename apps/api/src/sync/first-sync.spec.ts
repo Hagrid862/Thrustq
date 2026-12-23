@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { type AddressInfo, connect } from 'node:net';
 import { type INestApplication, Logger } from '@nestjs/common';
@@ -17,8 +18,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ActorResolver, TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
+import { SessionService } from '../auth/session.service.js';
+import { SessionCookie } from '../auth/session-cookie.js';
 import { ServerBusyException } from '../common/errors.js';
 import { CONFIG, loadConfig } from '../config/config.js';
+import { transaction } from '../database/database.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createComment,
@@ -29,6 +33,7 @@ import {
 } from '../test/factories.js';
 import { FIRST_SYNC_UNSENT_BYTES, FirstSyncGate } from './first-sync-gate.js';
 import { LARGE_PULL_CHANGES, LARGE_PULL_ROWS, PullService } from './pull.service.js';
+import { ANSWER_PACE } from './sync.controller.js';
 
 // First syncs over HTTP when every place is taken (#616): the gate's own rules are in `first-sync-gate.spec.ts`.
 describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () => {
@@ -316,6 +321,8 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     const gate = app.get(FirstSyncGate);
     const before = gate.waitingFor(who);
     const answered = test.then((response) => response);
+    // A test may expect it to fail, and looks later.
+    answered.catch(() => {});
     await vi.waitFor(() => expect(gate.waitingFor(who)).toBeGreaterThan(before), { timeout: 5000 });
     return { answered };
   }
@@ -388,7 +395,204 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
     await whileTaken(async () => {
       await behind(LARGE_PULL_CHANGES + 1).expect(503);
       await behind(LARGE_PULL_CHANGES).expect(200);
+      // An earlier build with a copy is not held: it could not send its own changes meanwhile.
+      await earlierPull(String(Number(cursor) - LARGE_PULL_CHANGES - 1), userId, { teams, projects }).expect(503);
     });
     await behind(LARGE_PULL_CHANGES + 1).expect(200);
   });
+
+  /** A first sync of a person signed in with a cookie, as from a web build that names no person or one that does. */
+  async function signedIn(earlier: boolean) {
+    const sessions = app.get(SessionService);
+    const { token } = await transaction(database.db, (tx) => sessions.create(tx, userId, undefined));
+    const test = request(app.getHttpServer())
+      .post('/api/sync/pull')
+      .set('cookie', `${app.get(SessionCookie).name}=${token}`)
+      .send({ protocol_version: 1, workspace_id: workspaceId, cursor: null, held: nothing });
+    if (!earlier) test.set(SYNC_USER_HEADER, userId);
+    return { test, signOut: () => sessions.signOut(token) };
+  }
+
+  it('reads nothing for a held pull whose session ended while it waited', async () => {
+    const reads = vi.spyOn(app.get(PullService), 'firstSync');
+    try {
+      const { test, signOut } = await signedIn(true);
+      const { answered } = await whileTaken(async () => {
+        const held = await inLine(test);
+        await signOut();
+        return held;
+      });
+      // Its status had gone out, so the connection is cut.
+      await expect(answered).rejects.toThrow();
+      expect(reads).not.toHaveBeenCalled();
+      await pull(null).expect(200);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it.each([true, false])('answers a pull that waited by its session then: signed out %s', async (signsOut) => {
+    Object.assign(app.get(CONFIG), { FIRST_SYNC_WAIT_SECONDS: 10 });
+    try {
+      const { test, signOut } = await signedIn(false);
+      const { answered } = await whileTaken(async () => {
+        const waiting = await inLine(test);
+        if (signsOut) await signOut();
+        return waiting;
+      });
+      expect((await answered).status).toBe(signsOut ? 401 : 200);
+    } finally {
+      Object.assign(app.get(CONFIG), { FIRST_SYNC_WAIT_SECONDS: 0 });
+    }
+  });
+
+  it.each([
+    ['held', 'application/json'],
+    ['slow to build', 'application/json'],
+    ['slow to build', PULL_LINES_TYPE],
+  ])('keeps the connection of an answer that is %s busy until it is read: %s', async (why, accept) => {
+    const pace = { ...ANSWER_PACE };
+    Object.assign(ANSWER_PACE, { quietAfterMs: 50, padEveryMs: 20 });
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<unknown[]> };
+    const change = (size: number) => ({ entity: 'issue', op: 'upsert', row: { filler: 'x'.repeat(size) } });
+    const batches = vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
+      // Long enough to be handed on at once, so bytes follow between two changes too.
+      yield [change(300 * 1024)];
+      await released;
+      yield [change(1)];
+    });
+    const taken = why === 'held' ? await takePlace() : null;
+    try {
+      const server = app.getHttpServer();
+      if (!server.listening) await new Promise<void>((done) => server.listen(0, done));
+      const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/sync/pull`, {
+        method: 'POST',
+        headers: {
+          [TEST_USER_HEADER]: userId,
+          ...(why === 'held' ? {} : { [SYNC_USER_HEADER]: userId }),
+          accept,
+          'accept-encoding': 'identity',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ protocol_version: 1, workspace_id: workspaceId, cursor: null, held: nothing }),
+      });
+      // The status is here before the answer is built.
+      expect(response.status).toBe(200);
+      taken?.done();
+      const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      const next = async () => {
+        const { done, value } = await reader.read();
+        text += decoder.decode(value, { stream: true });
+        return !done;
+      };
+      // The first change, and bytes that go on coming while the next is read.
+      while (text.length < 300 * 1024) expect(await next()).toBe(true);
+      const sofar = text.length;
+      while (text.length < sofar + 5) expect(await next()).toBe(true);
+      release();
+      while (await next());
+      if (accept === PULL_LINES_TYPE) {
+        const lines = text
+          .trimEnd()
+          .split('\n')
+          .map((line) => JSON.parse(line) as unknown);
+        expect(lines).toHaveLength(4);
+        expect(lines.at(-1)).toEqual({ end: 2 });
+      } else expect((JSON.parse(text) as { changes: unknown[] }).changes).toHaveLength(2);
+    } finally {
+      release();
+      taken?.done();
+      batches.mockRestore();
+      Object.assign(ANSWER_PACE, pace);
+    }
+  });
+
+  /** Records how each place taken from here on ends. */
+  function places() {
+    const gate = app.get(FirstSyncGate);
+    const enter = gate.enter.bind(gate);
+    const done = vi.fn();
+    const built = vi.fn();
+    const spy = vi.spyOn(gate, 'enter').mockImplementation(async (who, signal) => {
+      const place = await enter(who, signal);
+      return {
+        built: (...args) => {
+          place.built(...args);
+          built();
+        },
+        done: (arrived) => {
+          done(arrived);
+          place.done(arrived);
+        },
+      };
+    });
+    return { done, built, spy };
+  }
+
+  /** A first sync of `changes` that don't compress away. */
+  const large = (changes: number) => {
+    const internals = app.get(PullService) as unknown as { snapshotBatches: () => AsyncGenerator<unknown[]> };
+    return vi.spyOn(internals, 'snapshotBatches').mockImplementationOnce(async function* () {
+      for (let i = 0; i < changes; i++) {
+        yield [{ entity: 'issue', op: 'upsert', row: { filler: randomBytes(768 * 1024).toString('base64') } }];
+      }
+    });
+  };
+
+  it('tells the gate whether the answer went out whole', async () => {
+    const { done, built, spy } = places();
+    const batches = large(16);
+    try {
+      await pull(null).expect(200);
+      await vi.waitFor(() => expect(done).toHaveBeenLastCalledWith(true));
+
+      large(16);
+      const socket = await open();
+      socket.write(raw(userId));
+      socket.pause();
+      await vi.waitFor(() => expect(built).toHaveBeenCalledTimes(2), { timeout: 10_000 });
+      socket.destroy();
+      await vi.waitFor(() => expect(done).toHaveBeenLastCalledWith(false));
+    } finally {
+      spy.mockRestore();
+      batches.mockRestore();
+    }
+  }, 30_000);
+
+  it('still sends a large answer whole when the temporary file cannot be written', async () => {
+    const errors = vi.spyOn(Logger.prototype, 'error');
+    const { built, spy } = places();
+    const batches = large(16);
+    vi.stubEnv('TMPDIR', '/nonexistent/thrustq');
+    const socket = await open();
+    try {
+      // A reader that takes nothing until the answer is built, so it has to wait somewhere.
+      socket.write(raw(userId));
+      socket.pause();
+      await vi.waitFor(() => expect(built).toHaveBeenCalled(), { timeout: 10_000 });
+      let length = 0;
+      let tail = '';
+      socket.setEncoding('latin1');
+      socket.on('data', (chunk: string) => {
+        length += chunk.length;
+        tail = (tail + chunk).slice(-16);
+      });
+      socket.resume();
+      // The last chunk of a whole answer.
+      await vi.waitFor(() => expect(tail.endsWith('0\r\n\r\n')).toBe(true), { timeout: 10_000 });
+      expect(length).toBeGreaterThan(16 * 1024 * 1024);
+      // Said once, not once a chunk.
+      expect(errors).toHaveBeenCalledOnce();
+    } finally {
+      socket.destroy();
+      vi.unstubAllEnvs();
+      spy.mockRestore();
+      batches.mockRestore();
+      errors.mockRestore();
+    }
+  }, 30_000);
 });

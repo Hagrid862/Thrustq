@@ -61,8 +61,9 @@ export class PullBodyWriter implements FirstSyncSink {
   }
 
   /**
-   * A space, sent at once, ahead of the answer: JSON allows any number of them. It keeps a connection open whose answer
-   * is not built yet. Only for `json`, and only before `head` or `value`.
+   * A space, sent at once, ahead of whatever is written next: before the answer, or between two of its values, where
+   * JSON, and each line of lines, allows any number of them. It keeps a connection open whose answer is not built yet.
+   * Never after `end`.
    */
   pad(): void {
     if (this.zip) {

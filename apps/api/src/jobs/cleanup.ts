@@ -1,4 +1,4 @@
-import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
 import { asc, inArray, type SQL, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
@@ -152,6 +152,8 @@ export interface CleanupOptions {
   readonly maxBatches?: number;
   /** Stops between batches: the run timed out or the API is stopping. */
   readonly signal?: AbortSignal;
+  /** Says which workspace could not be removed. */
+  readonly logger?: Logger;
 }
 
 /** One cleanup run. Idempotent: a second run right after deletes nothing more. */
@@ -168,6 +170,8 @@ export async function cleanUp(db: Db, options: CleanupOptions = {}): Promise<Cle
 /** Registers the cleanup and its schedule (CLEANUP_CRON in CLEANUP_TIME_ZONE). */
 @Injectable()
 export class Cleanup implements OnModuleInit {
+  private readonly logger = new Logger(Cleanup.name);
+
   constructor(
     private readonly jobs: Jobs,
     private readonly database: Database,
@@ -182,7 +186,7 @@ export class Cleanup implements OnModuleInit {
   }
 
   async run(signal?: AbortSignal): Promise<CleanupResult> {
-    return cleanUp(this.database.db, { signal });
+    return cleanUp(this.database.db, { signal, logger: this.logger });
   }
 }
 

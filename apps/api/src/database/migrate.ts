@@ -52,6 +52,10 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.webhook', 'access exclusive'],
     ['public."user"', 'share row exclusive'],
   ],
+  '0035_search-by-workspace': [
+    ['public.issue_search', 'access exclusive'],
+    ['public.comment_search', 'access exclusive'],
+  ],
 };
 
 /**
@@ -76,7 +80,7 @@ const SEARCH_TEXTS = [
 ] as const;
 
 /** How many rows one backfill transaction holds locked: a write of one of them waits at most that long. */
-const BACKFILL_BATCH = 200;
+const BACKFILL_BATCH = 50;
 /** How long the backfill goes back for rows that open writes hold before it gives up. */
 const BACKFILL_DEADLINE_MS = 5 * 60_000;
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
@@ -88,7 +92,8 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000';
  * pass, after everything else. With nothing missing (every run but the first) it is one anti-join per table.
  */
 async function backfillSearchText(pool: pg.Pool): Promise<void> {
-  const deadline = Date.now() + BACKFILL_DEADLINE_MS;
+  // Set after the first pass, which takes as long as there are rows.
+  let deadline: number | undefined;
   const written = new Set<string>();
   let left = true;
   while (left) {
@@ -119,6 +124,7 @@ async function backfillSearchText(pool: pg.Pool): Promise<void> {
       if (skipped.rows.length > 0) left = true;
     }
     if (!left) break;
+    deadline ??= Date.now() + BACKFILL_DEADLINE_MS;
     if (Date.now() > deadline) throw new Error('Open writes kept rows from the search backfill');
     await new Promise((resolve) => setTimeout(resolve, 200));
   }

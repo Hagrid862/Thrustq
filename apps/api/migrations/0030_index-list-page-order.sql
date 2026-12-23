@@ -1,4 +1,4 @@
--- Hand-edited (#608). All pending migrations run in one transaction, and writes lock these three tables in more than one
+-- Hand-edited (#608). This migration runs beside writes, and writes lock these three tables in more than one
 -- order (a keyed API write its stored result first, a push the issue first). So the locks are taken first, all or none.
 -- The stored results go first and exclusively: a push reads them before it writes anything, so new writes wait at their
 -- first statement, holding nothing, while those under way finish. `issue` and `notification` are then taken without

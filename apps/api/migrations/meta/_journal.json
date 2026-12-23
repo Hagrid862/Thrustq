@@ -246,6 +246,13 @@
       "when": 1798005278624,
       "tag": "0034_add-invitation-excluded-users",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798012155097,
+      "tag": "0035_search-by-workspace",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,184 @@
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  DEFAULT_GIT_AUTOMATION,
+  type GitAutomation,
+  type GithubIntegration,
+  type GithubIntegrationState,
+  type GithubIntegrationWithSecret,
+  type GitSettings,
+  type UpdateGithubIntegration,
+  type UpdateGitSettings,
+} from '@thrustq/shared';
+import { eq, sql } from 'drizzle-orm';
+import { CONFIG, type Config } from '../config/config.js';
+import { type Client, Database, type Transaction } from '../database/database.js';
+import { githubIntegration, gitSettings, teamGitAutomation } from '../database/schema.js';
+import { type Actor, PermissionService } from '../permission/permission.service.js';
+import { changes } from '../sync/change-writer.js';
+import { createWebhookSecret, WEBHOOK_SECRET_KEY } from '../webhook/webhook-secret.js';
+import { isPaused } from './github-paused.js';
+import { encryptGithubSecret } from './github-secret.js';
+
+type IntegrationRow = typeof githubIntegration.$inferSelect;
+
+/**
+ * The settings of the integration (docs/guides/github.md). Owners only: someone in no workspace gets 404, a member 403,
+ * and everything is of the signed-in person's current workspace (D13).
+ */
+@Injectable()
+export class GithubSettings {
+  private readonly logger = new Logger(GithubSettings.name);
+  private readonly appUrl: string;
+
+  constructor(
+    private readonly database: Database,
+    private readonly permissions: PermissionService,
+    @Inject(WEBHOOK_SECRET_KEY) private readonly key: Buffer,
+    @Inject(CONFIG) config: Config,
+  ) {
+    this.appUrl = config.PUBLIC_APP_URL;
+  }
+
+  async get(userId: string): Promise<GithubIntegrationState> {
+    const actor = await this.ownerActor(this.database.db, userId);
+    const [row] = await this.database.db
+      .select()
+      .from(githubIntegration)
+      .where(eq(githubIntegration.workspaceId, actor.workspaceId));
+    if (!row) return { integration: null };
+    return { integration: this.toIntegration(row, await isPaused(this.permissions, this.database.db, row)) };
+  }
+
+  async create(userId: string): Promise<GithubIntegrationWithSecret> {
+    return this.database.transaction(async (tx) => {
+      const actor = await this.ownerActor(tx, userId);
+      // The id is needed before the row: the secret is bound to it.
+      const { rows } = await tx.execute<{ id: string }>(sql`select uuidv7() as id`);
+      const id = rows[0]?.id ?? '';
+      const secret = createWebhookSecret();
+      const [row] = await tx
+        .insert(githubIntegration)
+        .values({
+          id,
+          workspaceId: actor.workspaceId,
+          createdBy: userId,
+          secretEncrypted: encryptGithubSecret(this.key, id, secret),
+        })
+        .onConflictDoNothing({ target: githubIntegration.workspaceId })
+        .returning();
+      if (!row) throw new ConflictException('GitHub is already connected');
+      this.logger.log(`github integration ${row.id} made in workspace ${actor.workspaceId}`);
+      return { integration: this.toIntegration(row, false), secret };
+    });
+  }
+
+  async update(userId: string, input: UpdateGithubIntegration): Promise<GithubIntegration> {
+    return this.database.transaction(async (tx) => {
+      const actor = await this.ownerActor(tx, userId);
+      const [row] = await tx
+        .update(githubIntegration)
+        .set({ linkCommits: input.linkCommits })
+        .where(eq(githubIntegration.workspaceId, actor.workspaceId))
+        .returning();
+      if (!row) throw new NotFoundException();
+      return this.toIntegration(row, await isPaused(this.permissions, tx, row));
+    });
+  }
+
+  /** A new secret, shown once. The old one stops working at once. The owner now answers for the integration. */
+  async rotateSecret(userId: string): Promise<GithubIntegrationWithSecret> {
+    return this.database.transaction(async (tx) => {
+      const actor = await this.ownerActor(tx, userId);
+      const [current] = await tx
+        .select({ id: githubIntegration.id })
+        .from(githubIntegration)
+        .where(eq(githubIntegration.workspaceId, actor.workspaceId))
+        .for('update');
+      if (!current) throw new NotFoundException();
+      const secret = createWebhookSecret();
+      const [row] = await tx
+        .update(githubIntegration)
+        .set({ secretEncrypted: encryptGithubSecret(this.key, current.id, secret), createdBy: userId })
+        .where(eq(githubIntegration.id, current.id))
+        .returning();
+      if (!row) throw new NotFoundException();
+      this.logger.log(`github integration ${row.id} secret rotated`);
+      return { integration: this.toIntegration(row, false), secret };
+    });
+  }
+
+  /** Disconnects. The links already made stay on their issues. */
+  async remove(userId: string): Promise<GithubIntegrationState> {
+    return this.database.transaction(async (tx) => {
+      const actor = await this.ownerActor(tx, userId);
+      const [row] = await tx
+        .delete(githubIntegration)
+        .where(eq(githubIntegration.workspaceId, actor.workspaceId))
+        .returning({ id: githubIntegration.id });
+      if (!row) throw new NotFoundException();
+      this.logger.log(`github integration ${row.id} deleted`);
+      return { integration: null };
+    });
+  }
+
+  /** The workspace's branch name format. It syncs, so every member's "Copy git branch name" uses it. */
+  async setBranchFormat(userId: string, input: UpdateGitSettings): Promise<GitSettings> {
+    return this.database.transaction(async (tx) => {
+      const actor = await this.ownerActor(tx, userId);
+      const { branchFormat } = input;
+      const [row] = await tx
+        .insert(gitSettings)
+        .values({ workspaceId: actor.workspaceId, branchFormat })
+        .onConflictDoUpdate({
+          target: gitSettings.workspaceId,
+          set: { branchFormat },
+          // The same format again changes nothing, and writes no change.
+          setWhere: sql`${gitSettings.branchFormat} <> excluded.branch_format`,
+        })
+        .returning({ id: gitSettings.id });
+      if (row) await changes.upsert(tx, 'git_settings', row.id);
+      return { branchFormat };
+    });
+  }
+
+  async automation(userId: string, teamId: string): Promise<GitAutomation> {
+    const actor = await this.ownerActor(this.database.db, userId);
+    await this.permissions.assertCanSeeTeam(this.database.db, actor, teamId);
+    const [row] = await this.database.db
+      .select({ rules: teamGitAutomation.rules })
+      .from(teamGitAutomation)
+      .where(eq(teamGitAutomation.teamId, teamId));
+    return row?.rules ?? { ...DEFAULT_GIT_AUTOMATION, branchRules: [] };
+  }
+
+  async setAutomation(userId: string, teamId: string, rules: GitAutomation): Promise<GitAutomation> {
+    return this.database.transaction(async (tx: Transaction) => {
+      const actor = await this.ownerActor(tx, userId);
+      await this.permissions.assertCanSeeTeam(tx, actor, teamId);
+      await tx
+        .insert(teamGitAutomation)
+        .values({ teamId, rules })
+        .onConflictDoUpdate({ target: teamGitAutomation.teamId, set: { rules, updatedAt: sql`now()` } });
+      return rules;
+    });
+  }
+
+  private async ownerActor(client: Client, userId: string): Promise<Actor> {
+    const workspace = await this.permissions.currentWorkspace(client, userId);
+    if (!workspace) throw new NotFoundException();
+    const actor = { userId, workspaceId: workspace.id };
+    await this.permissions.assertOwner(client, actor);
+    return actor;
+  }
+
+  private toIntegration(row: IntegrationRow, paused: boolean): GithubIntegration {
+    return {
+      id: row.id,
+      webhookUrl: `${this.appUrl}/api/integrations/github/${row.id}/webhook`,
+      linkCommits: row.linkCommits,
+      lastDeliveryAt: row.lastDeliveryAt?.toISOString() ?? null,
+      paused,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+}

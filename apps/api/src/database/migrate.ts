@@ -74,6 +74,13 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  '0039_add-github-integration': [
+    ['public.issue', 'share row exclusive'],
+    ['public.team', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
 };
 
 /**

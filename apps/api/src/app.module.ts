@@ -8,6 +8,7 @@ import { ApiExceptionFilter, validationPipe } from './common/errors.js';
 import { ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExampleModule } from './example/example.module.js';
+import { GithubModule } from './github/github.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitationModule } from './invitation/invitation.module.js';
 import { InvitationAcceptModule } from './invitation/invitation-accept.module.js';
@@ -42,6 +43,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     ProjectModule,
     TeamModule,
     WebhookModule,
+    GithubModule,
     WorkspaceModule,
     ExampleModule,
   ],
